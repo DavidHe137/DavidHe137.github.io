@@ -119,7 +119,8 @@ a:hover {
 	transform: translateX(-50%);
 }
 
-.dock button {
+.dock button,
+.dock a {
 	padding: 0.35em 0.9em;
 	border: 0;
 	border-radius: 999px;
@@ -129,9 +130,11 @@ a:hover {
 	background: rgba(30, 20, 14, 0.7);
 	backdrop-filter: blur(6px);
 	cursor: pointer;
+	text-decoration: none;
 }
 
 .dock button:hover,
+.dock a:hover,
 .dock button.active {
 	background: var(--wine);
 }
