@@ -138,16 +138,41 @@ if (propsGltf) {
 ctx.props = propsRoot;
 
 // Characters: rat.glb + rat_anims.glb through src/characters/{rat,fur,rig,director}.js
-const [ratGltf, animGltf, ratMod, furMod, rigMod, dirMod] = await Promise.all([
-	tryGLTF("/assets/models/rat.glb"), tryGLTF("/assets/models/rat_anims.glb"),
+const [animGltf, ratMod, furMod, rigMod, dirMod] = await Promise.all([
+	tryGLTF("/assets/models/rat_anims.glb"),
 	tryImport("/src/characters/rat.js"), tryImport("/src/characters/fur.js"), tryImport("/src/characters/rig.js"), tryImport("/src/characters/director.js"),
 ]);
 let charactersReal = false;
-if (ratGltf && ratMod) {
-	const extra = { gltf: ratGltf, clips: animGltf?.animations || ratGltf.animations, animGltf, props: propsRoot, modules: { rat: ratMod, fur: furMod, rig: rigMod, director: dirMod } };
-	charactersReal = await runHook(ratMod, ratGltf.scene, "rat", extra);
-	if (charactersReal && furMod && furMod !== ratMod) await runHook(furMod, ratGltf.scene, "fur", extra);
-	if (charactersReal && dirMod) await runHook(dirMod, ratGltf.scene, "director", extra);
+const clips = animGltf?.animations || [];
+if (ratMod?.createRat) {
+	// Character track API: createRat(variant, { quality, fur }) -> { object, skeleton, root, morphs, sockets, mixer, update(t, camera) }
+	try {
+		if (dirMod?.createDirector) {
+			// Animation track director owns placement/choreography.
+			const director = await dirMod.createDirector({ ...ctx, createRat: ratMod.createRat, rat: ratMod, fur: furMod, rig: rigMod, clips, props: propsRoot, stations: STATIONS });
+			if (director.object) scene.add(director.object);
+			updaters.push(director);
+		} else {
+			const group = new THREE.Group();
+			group.name = "rats";
+			for (const [id, st] of Object.entries(STATIONS)) {
+				const rat = await ratMod.createRat(id, { quality: quality.name, fur: true });
+				rat.object.position.set(...st.pos);
+				rat.object.rotation.y = st.rotY;
+				if (ratMod.applyPose) ratMod.applyPose(rat, "stand");
+				const idle = clips.find((c) => /^idle_breathe$|^idle$/.test(c.name));
+				if (idle) rat.mixer.clipAction(idle).play();
+				group.add(rat.object);
+				updaters.push({ update: (dt, t) => { if (idle) rat.mixer.setTime(t + st.pos[0] * 3); rat.update(t, camera); } });
+			}
+			scene.add(group);
+		}
+		charactersReal = true;
+	} catch (e) { console.error("[engine] characters failed, using stand-ins", e); }
+} else if (ratMod) {
+	const ratGltf = await tryGLTF("/assets/models/rat.glb");
+	const extra = { gltf: ratGltf, clips, animGltf, props: propsRoot, modules: { rat: ratMod, fur: furMod, rig: rigMod, director: dirMod } };
+	if (ratGltf) charactersReal = await runHook(ratMod, ratGltf.scene, "rat", extra);
 }
 if (!charactersReal) {
 	standins.push("characters");
