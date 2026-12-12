@@ -104,16 +104,39 @@ def bevel_obj(o, width, segs=3, angle=40, harden=True, weight=False, profile=0.5
     return m
 
 
-def box(name, x0, x1, y0, y1, z0, z1, material, group, bevel=0.002, segs=2, uv=None, harden=True):
-    bm = box_bm(min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1), min(z0, z1), max(z0, z1))
+def box(name, x0, x1, y0, y1, z0, z1, material, group, bevel=0.002, segs=2, uv=None, harden=True, cull=""):
+    """Bevelled box. cull: never-visible sides to delete (e.g. "-y,-z" = bottom and back), saving lightmap space."""
+    x0, x1, y0, y1, z0, z1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1), min(z0, z1), max(z0, z1)
+    bm = box_bm(x0, x1, y0, y1, z0, z1)
     o = obj_from_bm(name, bm, [material], group)
     for p in o.data.polygons:
-        p.use_smooth = True
+        p.use_smooth = bool(bevel)
     if bevel:
         bevel_obj(o, bevel, segs, harden=harden)
         apply_mods(o)
+    if cull:
+        cull_faces(o, cull, (x0, x1, y0, y1, z0, z1))
     world_uv(o, **(uv or {}))
     return o
+
+
+def cull_faces(o, dirs, bounds, tol=1e-4):
+    """Delete faces lying on the given extreme planes of the box (glTF axes: +x -x +y -y +z -z)."""
+    x0, x1, y0, y1, z0, z1 = bounds
+    planes = {"+x": (0, x1), "-x": (0, x0), "+y": (1, y1), "-y": (1, y0), "+z": (2, z1), "-z": (2, z0)}
+    want = [planes[d.strip()] for d in dirs.split(",") if d.strip()]
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    dead = []
+    for f in bm.faces:
+        g = [(v.co.x, v.co.z, -v.co.y) for v in f.verts]
+        for ax, val in want:
+            if all(abs(p[ax] - val) < tol for p in g):
+                dead.append(f)
+                break
+    bmesh.ops.delete(bm, geom=dead, context="FACES")
+    bm.to_mesh(o.data)
+    bm.free()
 
 
 def lathe(name, profile, material, group, segs=48, cx=0.0, cy=0.0, cz=0.0, smooth=50, cap=True, uv_scale=0.2, mats=None):

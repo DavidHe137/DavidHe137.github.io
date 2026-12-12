@@ -231,10 +231,14 @@ def steel():
     fp = load("ambientcg/Fingerprints002/Fingerprints002_2K-JPG_Opacity.jpg", "L")
     rng = np.random.default_rng(15)
     h, w = rough.shape
-    smudge = np.clip(fp * 1.2, 0, 1) * (0.35 + 0.65 * noise(w, h, 3, rng, 3))
-    base = np.full((h, w, 3), 0.62, np.float32) * (0.93 + 0.1 * lum(srgb2lin(col))[..., None] / lum(srgb2lin(col)).mean() * 0.5)
-    rgh = np.clip(0.2 + 0.25 * (rough - rough.min()) / np.ptp(rough) + 0.22 * smudge, 0.12, 0.6)
-    save("steel_col.jpg", lin2srgb(base * (1 - 0.08 * smudge[..., None])))
+    # clean, well-kept stainless: smudges only in patches (handles, edges), subtle
+    smudge = np.clip(fp * 0.8, 0, 1) * np.clip(noise(w, h, 3, rng, 3) * 1.6 - 0.5, 0, 1)
+    brush = (rough - rough.mean(dtype=np.float64)) / (rough.std(dtype=np.float64) + 1e-6)
+    l = lum(srgb2lin(col))
+    base = np.full((h, w, 3), 0.60, np.float32) * (1 + 0.04 * ((l - l.mean(dtype=np.float64)) / (l.std(dtype=np.float64) + 1e-6)))[..., None]
+    base *= np.array([1.0, 1.0, 1.02], np.float32)
+    rgh = np.clip(0.22 + 0.035 * brush + 0.12 * smudge, 0.14, 0.45)
+    save("steel_col.jpg", lin2srgb(base * (1 - 0.05 * smudge[..., None])))
     save("steel_nrm.jpg", nrm)
     save("steel_orm.jpg", orm(1, rgh, 1))
 
@@ -275,7 +279,7 @@ def beam():
 
 # ---------------------------------------------------------------- butcher block
 BB_W, BB_H = (2048, 1024) if FAST else (4096, 2048)
-BB_LEN, BB_DEPTH = 2.75, 0.70     # metres covered by the atlas (u along x, v from back edge to front edge + nosing)
+BB_LEN, BB_DEPTH = 3.05, 0.70     # metres covered by the atlas (u along x, v from back edge to front edge + nosing)
 STRIP_DEPTH = 0.64                # strips across the top; the last strip continues over the rounded nosing
 
 
@@ -346,7 +350,7 @@ def butcher():
     # hero / prep zone around the cutting board (x≈-0.35 → u=(x+2)/2.75), and the sink end
     uu = np.linspace(-2.0, -2.0 + BB_LEN, W)[None, :]
     vv = np.linspace(0, BB_DEPTH, H)[:, None]
-    for cx, cz, sx, sz, k in ((-0.35, 0.36, 0.45, 0.18, 1.0), (-1.45, 0.38, 0.35, 0.2, 0.8), (0.35, 0.40, 0.4, 0.2, 0.6)):
+    for cx, cz, sx, sz, k in ((-0.35, 0.34, 0.45, 0.18, 1.0), (-1.45, 0.38, 0.35, 0.2, 0.8), (0.45, 0.40, 0.4, 0.2, 0.6)):
         use += k * np.exp(-(((uu - cx) / sx) ** 2 + ((vv - cz) / sz) ** 2))
     use = np.clip(use, 0, 1)
     lin = col * (0.86 + 0.28 * oil[..., None])
@@ -356,14 +360,14 @@ def butcher():
     img = Image.new("L", (W, H), 0)
     d = ImageDraw.Draw(img)
     for _ in range(14):
-        cx = rng.uniform(-1.95, 0.7)
+        cx = rng.uniform(-1.95, 1.0)
         cz = rng.uniform(0.1, 0.55)
         r = rng.uniform(0.025, 0.05)
         px, py, rr, rv = (cx + 2) * pxm_u, cz * pxm_v, r * pxm_u, r * pxm_v
         d.ellipse([px - rr, py - rv, px + rr, py + rv], outline=int(rng.uniform(40, 110)), width=max(1, int(0.002 * pxm_u)))
     stains = blur(np.asarray(img, np.float32) / 255, 1.5)
     lin *= (1 - 0.35 * stains[..., None])
-    scorch = np.exp(-(((uu - 0.62) / 0.12) ** 2 + ((vv - 0.42) / 0.06) ** 2)) * 0.5
+    scorch = np.exp(-(((uu - 0.98) / 0.10) ** 2 + ((vv - 0.42) / 0.06) ** 2)) * 0.5
     lin *= (1 - 0.55 * scorch[..., None] * noise(W, H, 40, rng, 3)[..., None])
 
     # knife marks: thousands of short fine cuts, dense where food is prepped
@@ -373,8 +377,8 @@ def butcher():
     for _ in range(ncut):
         # sample position with density ~ use
         for _try in range(8):
-            cx, cz = rng.uniform(-2.0, 0.75), rng.uniform(0.02, 0.62)
-            if rng.random() < 0.12 + 0.88 * np.exp(-(((cx + 0.35) / 0.5) ** 2 + ((cz - 0.36) / 0.2) ** 2)):
+            cx, cz = rng.uniform(-2.0, 1.05), rng.uniform(0.02, 0.62)
+            if rng.random() < 0.12 + 0.88 * np.exp(-(((cx + 0.35) / 0.5) ** 2 + ((cz - 0.34) / 0.2) ** 2)):
                 break
         ang = rng.normal(np.pi / 2, 0.5) if rng.random() < 0.7 else rng.uniform(0, np.pi)
         ln = rng.uniform(0.008, 0.05)
@@ -391,7 +395,7 @@ def butcher():
     lin *= (1 - 0.35 * glue_s[..., None])
 
     # roughness: oiled 0.35-0.5, dry / scrubbed up to 0.72, cuts catch light differently (rougher)
-    r = 0.42 + 0.18 * (1 - oil) + 0.15 * use + 0.1 * (rgh - rgh.mean()) + 0.25 * cut_soft + 0.15 * stains
+    r = 0.33 + 0.16 * (1 - oil) + 0.14 * use + 0.1 * (rgh - rgh.mean()) + 0.25 * cut_soft + 0.15 * stains
     r = np.clip(r, 0.25, 0.85)
     # normal: board grain + cut grooves + glue grooves + subtle cupping per strip
     hgt = -cut_soft * 1.0 - glue_s * 0.6
@@ -448,7 +452,38 @@ def butcher_end(edges, rng):
     save("butcher_end_orm.jpg", orm(1, np.full((H, W), 0.55, np.float32) + 0.2 * blur(pores, 1), 0), 92)
 
 
-JOBS = {"beam": beam, "floor": floor, "walnut": walnut, "brick": brick, "plaster": plaster, "tile": tile, "steel": steel, "grunge": paint_grunge, "butcher": butcher}
+def rug():
+    """Flat-woven cotton runner: cream ground, indigo and rust stripes, weave texture (2.4 x 0.7 m)."""
+    rng = np.random.default_rng(18)
+    W, H = 2048, 640
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    v = yy / H  # across the runner
+    ground = np.array([0.62, 0.55, 0.43], np.float32)
+    indigo = np.array([0.05, 0.08, 0.20], np.float32)
+    rust = np.array([0.38, 0.10, 0.05], np.float32)
+    col = np.broadcast_to(ground, (H, W, 3)).copy()
+    bands = [(0.06, 0.10, indigo), (0.12, 0.135, rust), (0.20, 0.23, indigo), (0.45, 0.55, indigo), (0.49, 0.51, rust),
+             (0.77, 0.80, indigo), (0.865, 0.88, rust), (0.90, 0.94, indigo)]
+    # hand-woven irregularity: band edges wander, colour abrashes along the length
+    wob = (noise(W, 1, 40, rng, 3, tile=False)[0] - 0.5) * 0.006
+    for a, b, c in bands:
+        m = ((v >= a + wob[None, :]) & (v < b + wob[None, :])).astype(np.float32)
+        col = col * (1 - m[..., None]) + c * m[..., None]
+    abrash = noise(W, H, (24, 2), rng, 3)
+    col *= (0.85 + 0.3 * abrash)[..., None]
+    # weave: warp threads along the length (x), weft picks across
+    weft = 0.5 + 0.5 * np.sin(yy * np.pi * 2 / 3.2)
+    warp = 0.5 + 0.5 * np.sin(xx * np.pi * 2 / 2.6 + np.sin(yy * 0.9) * 0.5)
+    hgt = weft * 0.7 + warp * 0.3 + noise(W, H, 128, rng, 2) * 0.4
+    col *= (0.82 + 0.25 * hgt)[..., None]
+    dirt = noise(W, H, (6, 2), rng, 4)
+    col *= (1 - 0.12 * np.clip(dirt - 0.5, 0, 1) * 2)[..., None]
+    save("rug_col.jpg", lin2srgb(col))
+    save("rug_nrm.jpg", enc(normal_from_height(hgt, 1.5)))
+    save("rug_orm.jpg", orm(0.6 + 0.4 * hgt, np.full((H, W), 0.92, np.float32), 0))
+
+
+JOBS = {"rug": rug, "beam": beam, "floor": floor, "walnut": walnut, "brick": brick, "plaster": plaster, "tile": tile, "steel": steel, "grunge": paint_grunge, "butcher": butcher}
 
 if __name__ == "__main__":
     only = None
