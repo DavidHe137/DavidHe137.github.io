@@ -75,6 +75,34 @@ console.log("fake player: play -> playing, beat advances, stop -> off");
   await ctx.close();
 }
 
+console.log("tap-along calibration (synthetic taps 30 ms late) and ?offset=");
+{
+  const { page, ctx } = await open("?fake=play&offset=0.05");
+  check((await page.evaluate(() => window.__music.offset)) === 0.05, "?offset= overrides the map");
+  await page.click("#play");
+  await page.waitForFunction(() => window.__clock.state === "playing", null, { timeout: 5000 });
+  // press Space 30 ms after each of the next 16 beats, as a late human would
+  await page.evaluate(() => new Promise((done) => {
+    let n = 0;
+    const loop = () => {
+      const c = window.__clock;
+      const toNext = (1 - c.beatPhase) * 0.4938 + 0.03;
+      setTimeout(() => {
+        dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " }));
+        if (++n < 16) setTimeout(loop, 150); else done();
+      }, toNext * 1000);
+    };
+    loop();
+  }));
+  const cal = await page.evaluate(() => window.__calibration);
+  const line = await page.$eval("#paste", (e) => e.textContent).catch(() => "");
+  check(cal && Math.abs(cal.median_ms - 30) < 15 && Math.abs(cal.suggested - 0.02) < 0.015,
+    `median ${cal && cal.median_ms.toFixed(1)} ms -> suggested ${cal && cal.suggested}`);
+  check(/^"calibration_offset_s": -?\d+\.\d{3}$/.test(line), "paste line: " + line);
+  await shot(page, "debug_tap_calibration.jpg");
+  await ctx.close();
+}
+
 console.log("blocked: unembeddable (error 150) -> blocked -> skipping, toast");
 {
   const { page, ctx } = await open("?fake=error150");

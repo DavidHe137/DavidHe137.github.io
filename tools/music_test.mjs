@@ -3,12 +3,13 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import assert from "node:assert/strict";
-import { prepareMap, clockAt, timeToBeat, beatToTime, nextBeatTime, songParam, createMusic } from "../src/world/music.js";
+import { prepareMap, clockAt, timeToBeat, beatToTime, nextBeatTime, songParam, musicParams, loadSong, createMusic } from "../src/world/music.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const real = prepareMap(JSON.parse(readFileSync(join(here, "../content/music/worlds_end_rhapsody.beats.json"), "utf8")));
 
 let passed = 0, failed = 0;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function test(name, fn) {
   try { await fn(); passed++; console.log("  ok  " + name); }
   catch (e) { failed++; console.log("  FAIL " + name + "\n       " + (e.stack || e).toString().split("\n").slice(0, 3).join("\n       ")); }
@@ -133,6 +134,46 @@ await test("beat is monotonic across the song", () => {
   for (let t = 0; t < 342; t += 0.01) { const b = clockAt(real, t).beat; assert.ok(b >= prev - 1e-9); prev = b; }
 });
 
+console.log("song selection (data) and URL params");
+await test("musicParams: ?song= ?offset= ?track=", () => {
+  assert.deepEqual(musicParams("?song=12.5&offset=-0.03&track=foo"), { song: 12.5, offset: -0.03, track: "foo" });
+  assert.deepEqual(musicParams(""), { song: null, offset: null, track: null });
+  assert.equal(musicParams("?offset=x").offset, null);
+});
+{
+  const files = {
+    "http://localhost/content/music/playlist.json": { version: 1, default: "a", songs: { a: { beats: "content/music/a.json" }, b: { beats: "/content/music/b.json" } } },
+    "http://localhost/content/music/a.json": { beats: [1, 2], section_starts: [0], audio_source: { id: "AAA" } },
+    "http://localhost/content/music/b.json": { beats: [1, 2, 3], section_starts: [0], audio_source: { id: "BBB" } },
+  };
+  const realFetch = globalThis.fetch, warn = console.warn; const warnings = [];
+  globalThis.fetch = async (u) => files[u] ? { ok: true, json: async () => structuredClone(files[u]) } : { ok: false, status: 404 };
+  console.warn = (m) => warnings.push(m);
+  await test("loadSong picks default, ?track=, unknown track -> default + warn", async () => {
+    const pl = "http://localhost/content/music/playlist.json";
+    assert.equal((await loadSong({ playlist: pl })).audio_source.id, "AAA");
+    const b = await loadSong({ playlist: pl, id: "b" });
+    assert.equal(b.audio_source.id, "BBB"); assert.equal(b.songId, "b");
+    assert.equal((await loadSong({ playlist: pl, id: "zzz" })).audio_source.id, "AAA");
+    assert.ok(warnings.some((w) => /zzz/.test(w)));
+  });
+  await test("loadSong: missing playlist -> fallback beats, else null (never throws)", async () => {
+    const m = await loadSong({ playlist: "http://localhost/nope.json", fallback: "http://localhost/content/music/b.json" });
+    assert.equal(m.audio_source.id, "BBB");
+    assert.equal(await loadSong({ playlist: "http://localhost/nope.json" }), null);
+  });
+  globalThis.fetch = realFetch; console.warn = warn;
+}
+await test("createMusic with no map is a safe stand-in (skips, never plays)", async () => {
+  const warn = console.warn; console.warn = () => {};
+  const m = createMusic({ map: null, toast: false, YT: { Player: class {} } });
+  console.warn = warn;
+  assert.equal(m.clock(1).playing, false);
+  m.play(); await wait(10);
+  assert.equal(m.state, "blocked"); assert.match(m.lastError, /no song/);
+  m.dispose();
+});
+
 // ------------------------------------------------------------------ player state machine
 console.log("createMusic (fake YouTube API)");
 function fakeYT({ errorCode = null, neverPlays = false, startDelay = 20 } = {}) {
@@ -158,7 +199,6 @@ function fakeYT({ errorCode = null, neverPlays = false, startDelay = 20 } = {}) 
   const fake = { Player, log, now: 0 };
   return fake;
 }
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 await test("frozen ?song= mode returns clockAt(map, song), no player", () => {
   const m = createMusic({ map: real, song: 103.05 });

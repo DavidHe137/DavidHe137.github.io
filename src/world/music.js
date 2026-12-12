@@ -7,10 +7,11 @@
 //
 // Two layers:
 //   1. Pure, DOM-free helpers (Node-testable, used for ?song= screenshots):
+//        loadSong({ playlist, id, fallback }) -> map   (song chosen by data: playlist.json)
 //        loadBeatMap(url) -> map          prepareMap(json) -> map (idempotent)
 //        clockAt(map, t, { playing = true, state }) -> clock
 //        beatToTime(map, beat)            timeToBeat(map, t)
-//        nextBeatTime(map, t, { downbeat })   songParam(search)
+//        nextBeatTime(map, t, { downbeat })   songParam(search)   musicParams(search)
 //   2. createMusic({ map, container, onState, ... }) -> music: the hidden player + a smooth,
 //      drift-corrected clock. music.clock(nowSeconds) returns the same clock object.
 //
@@ -21,11 +22,13 @@
 // ----------------------------------------------------------------------------------------
 // ENGINE INTEGRATION (engine track wires this; nothing here touches three.js)
 //
-//   import { loadBeatMap, createMusic, songParam } from "./world/music.js";
-//   const map = await loadBeatMap("/content/music/worlds_end_rhapsody.beats.json");
+//   import { loadSong, createMusic, musicParams } from "./world/music.js";
+//   const p = musicParams(location.search);       // { song, offset, track } from ?song= ?offset= ?track=
+//   const map = await loadSong({ playlist: "/content/music/playlist.json", id: p.track });
 //   const music = createMusic({
-//     map,
-//     song: songParam(location.search),           // number|null: ?song=<s> freezes song time
+//     map,                                         // null map -> stand-in: toggle() just "skips"
+//     song: p.song,                                // number|null: ?song=<s> freezes song time
+//     offset: p.offset ?? undefined,               // ?offset=<s> overrides audio_source.calibration_offset_s
 //     onState: (state) => recordPlayer.setState(state),   // "off"|"loading"|"playing"|...
 //   });
 //   // Raycast click on the record player (inside the pointer/click handler itself, so the
@@ -51,7 +54,12 @@
 //   keydown), so by the time the record is clicked the player is usually ready.
 // ----------------------------------------------------------------------------------------
 
-const DEFAULT_VIDEO = "0XJFSTYryv4";
+// The song is data: content/music/playlist.json -> <song>.beats.json -> audio_source.id.
+// Proposed playlist shape (owned by the dance lead):
+//   { "version": 1, "default": "worlds_end_rhapsody",
+//     "songs": { "worlds_end_rhapsody": { "beats": "content/music/worlds_end_rhapsody.beats.json",
+//                                          "title": "World's End Rhapsody", "artist": "Nujabes" } } }
+// "beats" is resolved relative to the playlist URL's site root (leading "/" optional).
 const DOWNBEAT_WINDOW = 0.04; // s
 const FAIL_CODES = new Set([2, 5, 100, 101, 150]);
 
@@ -195,6 +203,39 @@ export function songParam(search) {
   } catch { return null; }
 }
 
+/** { song, offset, track } from ?song=<s> ?offset=<s> ?track=<id> (numbers or null). */
+export function musicParams(search) {
+  let p;
+  try { p = typeof search === "string" ? new URLSearchParams(search) : search; } catch { p = null; }
+  const num = (k) => { const v = p && p.get(k); if (v == null || v === "") return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+  return { song: num("song"), offset: num("offset"), track: (p && p.get("track")) || null };
+}
+
+/**
+ * Load the beat map of a song chosen by data. Never throws: on any failure it warns and
+ * tries `fallback` (a beats URL), then resolves null (createMusic(null map) is a safe stand-in).
+ */
+export async function loadSong({ playlist = "/content/music/playlist.json", id = null, fallback = null } = {}) {
+  try {
+    const res = await fetch(playlist);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const pl = await res.json();
+    const key = id && pl.songs?.[id] ? id : pl.default ?? Object.keys(pl.songs || {})[0];
+    if (id && key !== id) console.warn(`[music] track "${id}" not in playlist; using "${key}"`);
+    const entry = pl.songs?.[key];
+    if (!entry?.beats) throw new Error(`no beats for "${key}"`);
+    const url = new URL(entry.beats, new URL("/", new URL(playlist, baseURL()))).href;
+    const map = await loadBeatMap(url);
+    Object.defineProperty(map, "songId", { value: key, enumerable: false });
+    return map;
+  } catch (e) {
+    console.warn(`[music] playlist ${playlist}: ${e.message || e}` + (fallback ? `; falling back to ${fallback}` : ""));
+    if (!fallback) return null;
+    try { return await loadBeatMap(fallback); } catch (e2) { console.warn(`[music] fallback failed: ${e2.message}`); return null; }
+  }
+}
+function baseURL() { return typeof location !== "undefined" ? location.href : "http://localhost/"; }
+
 // ======================================================================== live player
 
 /**
@@ -208,9 +249,10 @@ export function songParam(search) {
  *  - YT: inject a YouTube-API-compatible namespace (tests); otherwise iframe_api is loaded lazily
  */
 export function createMusic(opts = {}) {
-  const map = prepareMap(opts.map);
+  if (!opts.map) console.warn("[music] no beat map: record player will only skip");
+  const map = prepareMap(opts.map || { beats: [], section_starts: [0], duration: 0 });
   const onState = opts.onState || (() => {});
-  const videoId = opts.videoId || map.audio_source?.id || DEFAULT_VIDEO;
+  const videoId = opts.videoId || map.audio_source?.id || null;
   const apiTimeoutMs = opts.apiTimeoutMs ?? 6000;
   const startTimeoutMs = opts.startTimeoutMs ?? 5000;
   let offset = opts.offset ?? map.audio_source?.calibration_offset_s ?? 0;
@@ -388,6 +430,7 @@ export function createMusic(opts = {}) {
       modelOff = null;
       pendingSnap = true;
       setState("loading");
+      if (!videoId) { fail("no song configured (audio_source.id)"); return; }
       if (ready) { startPlayback(); return; }   // synchronous inside the gesture
       ensurePlayer().then(startPlayback, (e) => fail(String(e && e.message || e)));
     },

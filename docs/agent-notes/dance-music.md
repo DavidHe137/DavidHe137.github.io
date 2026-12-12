@@ -13,7 +13,9 @@ Branch `claude/kitchen-dance-music`. Owns `src/world/music.js`, `tools/music_*`,
 | `clockAt(map, t, {playing=true, state})` | Pure beat clock at song time `t`. |
 | `timeToBeat`, `beatToTime`, `nextBeatTime(map, t, {downbeat})` | Lookahead helpers for scheduling on future beats. |
 | `songParam(location.search)` | Reads `?song=<s>` as a number, or `null`. |
-| `createMusic({ map, container, onState, song, offset, videoId, YT, apiTimeoutMs, startTimeoutMs, toast, gestureWarmup })` | The hidden YouTube player. Returns `{ play, stop, toggle, clock(nowSeconds), setOffset, state, offset, warm, dispose, lastError, frozen }`. |
+| `loadSong({ playlist, id, fallback })` | Song chosen by data (playlist.json → beats JSON). Never throws; resolves `null` if nothing loads. |
+| `musicParams(search)` | Returns `{ song, offset, track }` from `?song=` `?offset=` `?track=`. |
+| `createMusic({ map, container, onState, song, offset, videoId, host, YT, apiTimeoutMs, startTimeoutMs, toast, gestureWarmup })` | The hidden YouTube player. Returns `{ play, stop, toggle, clock(nowSeconds), setOffset, state, offset, warm, dispose, lastError, frozen }`. |
 
 The clock object has the §1 contract keys plus these additions: `beatInBar` (0..3), `barPhase`, `phrase`
 (8-bar phrase index, −1 before the first), `phrasePhase`, `sectionLabel` ("verse A"…), `sectionPhase` and `duration`.
@@ -72,23 +74,56 @@ then the same `refine` pass. It was checked on a synthetic 121.5 BPM click track
   - **Play** uses the real YouTube player. **Simulate** uses an in-page fake player.
   - Optional **metronome** (generated WebAudio click, high on beat 1, scheduled against `outputLatency`).
   - Offset slider and ±10 ms nudges (`[` `]`). The value is remembered per browser in localStorage.
-  - **Tap calibration**: press T on the kick for 8 or more beats and it suggests and applies an offset.
-  - URL params: `?song=` freezes the clock, `?fake=play|error150|never` fakes the player, `?video=<id>` and
+  - **Tap-along calibration**: while playing, tap Space (or T) on 16 beats. It shows the median, the spread and a `"calibration_offset_s": x` line to paste.
+  - URL params: `?song=` freezes the clock, `?offset=` overrides the calibration, `?track=` picks a playlist song, `?fake=play|error150|never` fakes the player, `?video=<id>` and
     `?ythost=` choose the upload and host, and `?apitimeout=` sets the API timeout.
-- `node tools/music_test.mjs` runs 30 pure and state-machine tests in Node, with a fake YT API. They cover known times,
+- `node tools/music_test.mjs` runs 34 pure and state-machine tests in Node, with a fake YT API. They cover known times,
   extrapolation, bars, the ±40 ms downbeat window, energy interpolation, sections and phrases, map invariants, the
   PLL slew and seek snap, buffering freeze, pause, error codes 2/5/100/101/150, autoplay refusal and API absence.
-- `node tools/music_web_test.mjs [--real] [--shots docs/shots/dance/music]` runs 16 Chromium checks: frozen mode,
+- `node tools/music_web_test.mjs [--real] [--shots docs/shots/dance/music]` runs 19 Chromium checks: frozen mode, a
+  synthetic tap-along (16 taps at +30 ms give a 30 ms median, a −0.030 correction and a valid paste line), `?offset=`,
   the fake playback rate (1.000 s per s, about 2.02 beats per s), seek, stop, error 150 → blocked → skipping with the
   toast, never-start → blocked, YouTube routes aborted → blocked in under 3 s, and, with `--real`, a live attempt.
 
-### To calibrate (needs a real browser with sound)
-1. Open `/tools/web/dance_music.html` from the served site, press **Play** and turn on **metronome**.
-2. Nudge with `[` / `]` until the clicks sit on the kick, or tap T along the kick and press apply.
-3. Put the value in `audio_source.calibration_offset_s`.
-4. Check bar 1. With downbeats-only clicks, the high click should land where the groove "turns over" at 0:16.3
-   (verse A) and 1:43 (peak A). If it lands two beats off, set `downbeat_phase` back to 2: restore `downbeats` from
-   `downbeats_raw` and re-run `refine` after deleting the vote, or ask the music unit.
+### Human calibration path (an agent can't do this: there are no speakers)
+1. Open `/tools/web/dance_music.html` on the served site and press **Play** (or P).
+2. While the song plays, tap **Space** on every beat (kick or snare) **16 times**. The page computes the median of
+   (tap − clock beat) and prints the line to paste into `audio_source`, for example `"calibration_offset_s": 0.020`, along with
+   the spread of the taps. Re-tap if the spread is over 60 ms. Optionally turn on the **metronome** to confirm: the clicks should sit on the kick.
+3. Try a value without editing the JSON using `?offset=<s>` on any page that uses music.js. The debug page also remembers its
+   last calibration in this browser.
+4. Bar-1 check: with **downbeats only** ticked, the high click should land where the groove turns over at 0:16.3 (verse A)
+   and 1:43 (peak A). If it lands two beats off, the old `downbeat_phase` 2 was right. Restore `downbeats` from
+   `downbeats_raw`, and set `downbeat_phase_confidence` to "by ear".
+
+### Residual uncertainty (what is *not* verified)
+| Quantity | Status | Expected error |
+|---|---|---|
+| `calibration_offset_s` = 0 | Not measured. The map was analysed from the official upload, which is normally sample-aligned to the master. | < ~50 ms of content offset, plus the listener's output latency (10–40 ms wired, 100–250 ms on Bluetooth). Visuals that lead the audio by 50 ms are noticeable, and visuals that lag by 50 ms are mostly not. |
+| `downbeat_phase` = 0 | Inferred from section boundaries (`downbeat_phase_confidence` records this). | Either right or off by exactly 2 beats. |
+| Section names | Structural heuristic, not checked by ear. | Labels may be swapped (for example verse vs build). The boundaries come from the original analysis. |
+| Beat times | De-jittered linear fit; residual tempo wander is under 12 ms. | Under 10 ms relative to the raw tracker. The raw tracker's absolute bias is unknown, so it is folded into the offset. |
+| Live clock tracking | Fake-player tests only. Real YouTube gives error 150 in this container. | By design: a forward error is fixed at the next poll (≤ 250 ms) plus a 0.5 s slew; a backward error is detected within 0.6 s. |
+
+## Learnings (techniques, tuned values, reasoning)
+- **Song as data.** `content/music/playlist.json` (owned by the lead) selects `<song>.beats.json`, and the video id lives only
+  in that map's `audio_source.id`. `loadSong({playlist, id, fallback})` never throws. If anything is missing it warns and falls back,
+  and `createMusic({map:null})` gives a stand-in whose `play()` goes straight to `skipping`. Swapping the song means writing a new
+  beats JSON (`music_analyze.py analyze`) and adding one playlist entry.
+- **Poll inside `clock(now)`, not with a timer.** The YouTube poll and the engine then share one time base (the engine's
+  `now`), which keeps the module free of `performance.now()` and avoids lining up two clocks.
+- **Upper-envelope estimator.** `getCurrentTime()` values are only ever stale (late), never early, so take the max of
+  `media − now` over a short window (0.6 s). A shorter window reacts faster to a real backward drift. A longer one smooths
+  stale reports but delays correction (2.5 s measured too slow in tests).
+- **Slew limits.** τ = 0.2 s with the rate clamped to [0.75, 1.25]. Rate changes are invisible in dance motion, while jumps are visible.
+  Snap only past 0.75 s (a seek).
+- **Set the state before calling side-effecting player methods.** YouTube (and the fake) can fire events synchronously.
+- **Downbeat voting with structure.** Structural boundaries (from novelty segmentation) almost always fall on bar 1, so they are
+  a cheap, audio-free check on a tracker's bar phase. They caught a 2-beat (half-bar) error here.
+- **Raw per-beat RMS energy is a poor choreography signal** for dense, compressed hip-hop: the whole song sits within ±0.1.
+  A section-level arc with a little per-beat detail gives the choreography usable contrast.
+- **Perf.** `clockAt` is a few binary searches over arrays of 680/170/23. In Node, a 34k-call loop (the monotonicity test over
+  342 s at 10 ms) runs in well under 100 ms, so it costs effectively nothing per frame.
 
 ## Roadblocks (Problem → Workaround → Where it applies)
 
