@@ -110,6 +110,20 @@ class Sweep:
         return self.c
 
 
+class Squash:
+    """Non-uniform scale of another primitive about a centre (Lipschitz-corrected)."""
+
+    def __init__(self, prim, c, k):
+        self.prim, self.c, self.k = prim, np.asarray(c, float), np.asarray(k, float)
+        self.bound = prim.bound * float(self.k.max())
+
+    def __call__(self, p):
+        return self.prim(self.c + (p - self.c) / self.k) * float(self.k.min())
+
+    def center(self):
+        return self.c + (self.prim.center() - self.c) * self.k
+
+
 def smin(a, b, k):
     if k <= 0:
         return np.minimum(a, b)
@@ -192,13 +206,13 @@ def _anatomy(v="chef", scaled=True):
     A["head"] = (0.0, -0.002, 0.114)
     A["head_top"] = (0.0, -0.002, 0.152)
     A["jaw"] = (0.0, -0.012, 0.1175)
-    A["jaw_tip"] = (0.0, -0.041, 0.1115)
+    A["jaw_tip"] = (0.0, -0.0440, 0.1120)
     A["nose"] = (0.0, -0.046, 0.1235)
     A["nose_tip"] = (0.0, -0.0595, 0.1230)
-    A["eye.L"] = (0.0109, -0.0245, 0.1335)
+    A["eye.L"] = (0.0121, -0.0222, 0.1378)
     A["eye_r"] = 0.0068
     A["ear.L"] = (0.0150, 0.0035, 0.1440)
-    A["brow.L"] = (0.0100, -0.0262, 0.1425)
+    A["brow.L"] = (0.0105, -0.0245, 0.1450)
     A["whiskers.L"] = (0.0060, -0.0405, 0.1170)
     # arm (T-pose along +X, palm down)
     A["shoulder.L"] = (0.0040, 0.0010, 0.0960)
@@ -262,6 +276,10 @@ def scale_prim(pr, pivot, k):
         pr.ra *= k
         pr.rb *= k
         pr.bound *= k
+    elif isinstance(pr, Squash):
+        scale_prim(pr.prim, pivot, k)
+        pr.c = pivot + (pr.c - pivot) * k
+        pr.bound *= k
     elif isinstance(pr, Sweep):
         for c in pr.parts:
             scale_prim(c, pivot, k)
@@ -273,6 +291,17 @@ def scale_prim(pr, pivot, k):
 
 def _sp(p, pivot, k):
     return tuple(np.asarray(pivot) + (np.asarray(p, float) - pivot) * k)
+
+
+def lip_curve(A, sn=1.0, droop=0.0, n=9):
+    """Mouth line (unscaled head space): right corner -> centre -> left corner."""
+    off = np.array([0, -0.0035 * (sn - 1) * 2, -0.0015 * droop])
+    half = [np.array([0.0, -0.0478, 0.1158]), np.array([0.0030, -0.0455, 0.1150]), np.array([0.0058, -0.0400, 0.1138]), np.array([0.0076, -0.0330, 0.1136]), np.array([0.0084, -0.0270, 0.1145])]
+    pts = [p * np.array([-1, 1, 1]) for p in half[::-1]] + half[1:]
+    for i, p in enumerate(pts):
+        t = 1 - abs(p[0]) / 0.0084
+        pts[i] = p + off * t
+    return np.array(pts)
 
 
 def tail_radius(t):
@@ -312,7 +341,7 @@ def build_ops(variant="chef", detail=True):
     add(Ell((0, -0.0005 * bs, 0.0585 - 0.004 * bd), (0.0250 * bs ** 0.8, 0.0230 * bs, 0.0300 * (1 + 0.04 * (bs - 1)))), 0.0, "spine_01")
     add(Ell((0, 0.0075, 0.049), (0.0250 * P["hips"], 0.0230 * P["hips"], 0.0225)), 0.010, "hips")
     add(Ell((0, 0.0015, 0.0835), (0.0190 * P["chest"], 0.0175 * P["chest"], 0.0205), rot=(-6, 0, 0)), 0.012, "chest")
-    add(Ell((0, 0.0005, 0.1020), (0.0150 * P["neck"], 0.0150 * P["neck"], 0.0125)), 0.012, "neck")
+    add(Ell((0, 0.0005, 0.1020), (0.0165 * P["neck"], 0.0160 * P["neck"], 0.0130)), 0.012, "neck")
     # rump above the tail
     add(Ell((0, 0.0170, 0.0470), (0.0160 * P["hips"], 0.0120, 0.0140)), 0.010, "hips")
 
@@ -325,34 +354,33 @@ def build_ops(variant="chef", detail=True):
     add(Ell((0, 0.0070, 0.1270), (0.0170 * hs, 0.0155 * hs, 0.0165 * hs)), 0.008, "head")
     nose_c = np.array(A["nose_tip"]) + np.array([0, -0.004 * (sn - 1) * 2.0, -0.002 * droop])
     snout_root = np.array([0, -0.0110, 0.1285])
-    add(Cone(snout_root, nose_c + np.array([0, 0.0040, -0.0006]), 0.0148 * hs, 0.0047), 0.012, "head")
+    add(Squash(Cone(snout_root, nose_c + np.array([0, 0.0040, -0.0006]), 0.0148 * hs, 0.0047), snout_root, (0.82, 1, 1)), 0.012, "head")
     # muzzle bridge (slight convex arch from brow to nose)
-    add(Cone((0, -0.0210, 0.1365), nose_c + np.array([0, 0.0055, 0.0016]), 0.0078, 0.0036), 0.010, "head")
+    add(Squash(Cone((0, -0.0210, 0.1365), nose_c + np.array([0, 0.0055, 0.0016]), 0.0078, 0.0036), (0, -0.021, 0.1365), (0.85, 1, 1)), 0.010, "head")
     ch = P["cheeks"]
     for s in (1, -1):
-        add(Ell((s * 0.0118, -0.0165, 0.1190), (0.0088 * ch, 0.0105 * ch, 0.0082 * ch), rot=(0, 0, s * 18)), 0.0080, "head", "fur")
+        add(Ell((s * 0.0112, -0.0150, 0.1195), (0.0078 * ch, 0.0098 * ch, 0.0074 * ch), rot=(0, 0, s * 18)), 0.0090, "head", "fur")
         # whisker pads
         wp = nose_c + np.array([s * 0.0050, 0.0095, -0.0038])
         add(Ell(wp, (0.0042, 0.0068, 0.0040), rot=(0, 0, s * 14)), 0.0040, "head", "muzzle")
         # brow ridge over each eye
         e = np.array(A["eye.L"]) * np.array([s, 1, 1])
-        add(Cone(e + np.array([-s * 0.0060, -0.0030, 0.0072]), e + np.array([s * 0.0050, 0.0020, 0.0068]), 0.0030, 0.0034), 0.0040, "head")
+        add(Ell(e + np.array([s * 0.0004, 0.0042, 0.0074]), (0.0058, 0.0050, 0.0030), rot=(-20, s * 8, 0)), 0.0070, "head")
         # ear base bump
         ea = np.array(A["ear.L"]) * np.array([s, 1, 1])
         add(Ell(ea + np.array([-s * 0.002, 0.0005, -0.0035]), (0.0055, 0.0045, 0.0050)), 0.0050, "head")
     # lower jaw / chin
     jt = np.array(A["jaw_tip"]) + np.array([0, -0.0035 * (sn - 1) * 2, -0.0015 * droop])
-    add(Cone(np.array(A["jaw"]) + np.array([0, 0.002, -0.001]), jt, 0.0088 * ch ** 0.5, 0.0038), 0.0045, "jaw", "muzzle")
-    # mouth crease (subtractive, between upper lip and chin), only a groove
-    mouth_a = jt + np.array([0, -0.0015, 0.0034])
-    for s in (1, -1):
-        corner = np.array([s * 0.0072, -0.0240, 0.1130])
-        add(Cone(mouth_a, corner, 0.00045, 0.0004), 0.0008, "jaw", "lip", op="sub")
+    add(Cone(np.array(A["jaw"]) + np.array([0, 0.002, -0.0015]), jt, 0.0068 * ch ** 0.5, 0.0030), 0.0050, "jaw", "muzzle")
+    # mouth crease (subtractive groove along the lip line); the mesh is split along it later
+    lc = lip_curve(A, sn, droop)
+    for i in range(len(lc) - 1):
+        add(Cone(lc[i], lc[i + 1], 0.00040, 0.00040), 0.0007, "jaw", "lip", op="sub")
     # eye sockets
     er = A["eye_r"] * P["eye"]
     for s in (1, -1):
         e = np.array(A["eye.L"]) * np.array([s, 1, 1])
-        add(Ell(e, (er + 0.0011,) * 3), 0.0016, "head", "socket", op="sub")
+        add(Ell(e, (er + 0.00072,) * 3), 0.0014, "head", "socket", op="sub")
 
     # ---------------- arms (T-pose along X, palms down)
     lt = P["limb"]
@@ -412,7 +440,8 @@ def build_ops(variant="chef", detail=True):
     tp, radii, _ = tail_curve(A, 40)
     add(Sweep(tp, list(radii)), 0.0090, "tail_01", "tail")
 
-    extras = dict(eye_r=er, nose_c=nose_c, tail_pts=tp, tail_r=radii, jaw_tip=jt)
+    lip = np.array([_sp(q, HEAD_PIVOT, HEAD_K) for q in lc])
+    extras = dict(lip=lip, eye_r=er, nose_c=nose_c, tail_pts=tp, tail_r=radii, jaw_tip=jt)
     return ops, extras
 
 
