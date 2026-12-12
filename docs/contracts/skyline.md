@@ -28,6 +28,18 @@ Version 1. Owner: the skyline lead (`claude/kitchen-skyline`). Changes are addit
   `blender -b -P tools/blender/skyline_build.py -- --final`. Never edit the glb by hand.
 
 ## Consumes
+- **`tools/skyline/geo.json`** (data unit) is the single source for the anchor lat/lon, `bearing_neg_z_deg`, `projection` (to and from
+  world), `vertical.y_offset` (world_y = NAVD88 + offset), `street_y`, `moment` (local date and time, tide station), `river.y`,
+  `manhattan_ground_y`, the window/camera box, and the landmark tower xz. Python helpers are in `tools/skyline/geo.py`
+  (`to_world`, `from_world`, `navd_to_y`, `bearing_of`). JS consumers read the JSON and never copy the numbers.
+  `python3 tools/skyline/tide.py [--at "YYYY-MM-DD HH:MM"]` re-derives the river level from NOAA.
+  To switch vantage: edit anchor/bearing, then run fetch_footprints.py, make_manifest.py, landmark_table.py and shots.sh,
+  then rebuild skyline.glb.
+- **`assets/data/skyline/footprints.json`** (data unit, v2) has a `geo` copy plus, per building: id, name, landmark slug, poly, holes,
+  ground_y, height, spire, yearbuilt, levels, era, class, material, parts[{poly,min_h,h}], vis and extras. It also carries shoreline,
+  water, piers and fdr. Regenerate with `tools/skyline/fetch_footprints.py [--offline|--refresh]`.
+- **`content/scene/skyline.json`** (data unit) is the placement manifest: {id, ref → footprint id, gen, layer, params}. Units may
+  rewrite gen/params for their own layer but must keep ref.
 - **`tools/skyline/geo.json`** (data unit): the anchor lat/lon (25 Washington St, DUMBO), the bearing of world −Z (318°), the y of the
   street, river and Manhattan ground, and the projection. Change the vantage here and regenerate.
 - **`assets/data/skyline/footprints.json`** (data unit): the buildings in the window frustum.

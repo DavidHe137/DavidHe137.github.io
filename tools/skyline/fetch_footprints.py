@@ -172,11 +172,16 @@ LANDMARKS = [
     ("125 Greenwich Street", 40.70910, -74.01270, "glass_curtain", 278.0, None),
     ("130 William Street", 40.70880, -74.00680, "precast_concrete", 244.0, None),
     ("28 Liberty Street", 40.70770, -74.00890, "glass_aluminium", 248.0, None),
-    ("One Manhattan Square", 40.71060, -73.98780, "glass_curtain", 258.0, None),
+    ("One Manhattan Square", 40.71043, -73.99147, "glass_curtain", None, None),
     ("Two Bridges (247 Cherry Street)", 40.71000, -73.98650, "glass_curtain", None, None),
     ("One Seaport", 40.70580, -74.00470, "glass_curtain", 204.0, None),
     ("Southbridge Towers", 40.70940, -74.00200, "brick", None, None),
     ("Alfred E. Smith Houses", 40.71100, -73.99820, "brick", None, None),
+    ("30 Hudson Yards", 40.75360, -74.00100, "glass_curtain", 387.0, None),
+    ("35 Hudson Yards", 40.75464, -74.00226, "limestone_glass", None, None),
+    ("50 Hudson Yards", 40.75453, -74.00011, "glass_curtain", None, None),
+    ("15 Hudson Yards", 40.75340, -74.00292, "glass_curtain", None, None),
+    ("Madison Square Park Tower", 40.73997, -73.98742, "glass_curtain", None, None),
     ("Empire State Building", 40.74844, -73.98566, "limestone", 381.0, 443.2),
     ("Clocktower Building (1 Main Street)", 40.70362, -73.99010, "brick_concrete", None, None),
     ("One John Street", 40.70470, -73.98760, "brick_glass", None, None),
@@ -215,6 +220,51 @@ def material_of(era, hc, bclass, near):
         return "glass_curtain" if hc in ("high", "super", "supertall") and b in "OH" else "brick_precast"
     if era == "contemporary":
         return "glass_curtain" if hc in ("high", "super", "supertall") else "glass_metal_panel" if b in "OHR" else "brick_metal_panel"
+    return "brick"
+
+
+# shared schema vocabularies (facades unit proposal, adopted by the lead)
+def slug(name):
+    import re
+    s_ = name.lower().replace("one world trade center", "one_wtc").replace("world trade center", "wtc")
+    s_ = re.sub(r"\(.*?\)", "", s_).replace(" street", "").replace(" building", "")
+    return re.sub(r"[^a-z0-9]+", "_", s_).strip("_")
+
+
+def era_shared(yb, h, levels):
+    """prewar | deco | postwar | modern | supertall | None"""
+    if h >= 300: return "supertall"
+    if not yb or yb < 1700: return None
+    if 1925 <= yb < 1940 and h >= 60: return "deco"
+    if yb < 1940: return "prewar"
+    if yb < 1980: return "postwar"
+    return "modern"
+
+
+def class_shared(era_d, era_s, hc, bclass, h, levels, dumbo, tiers):
+    """walkup | loft | prewar_office | setback | slab | curtain | resi_tower | supertall | None"""
+    b = (bclass or " ")[0]
+    if era_s == "supertall": return "supertall"
+    if era_s in ("prewar", "deco"):
+        if era_s == "deco" or (tiers and h > 100): return "setback"
+        if b in "EF" or dumbo or (b in "DRK" and h > 20 and h < 70 and era_d == "pre1900"): return "loft"
+        if b in "O" or h >= 60: return "prewar_office"
+        return "walkup" if h < 25 else "loft"
+    if era_s == "postwar":
+        if b in "O" and h >= 40: return "curtain"
+        return "slab" if h >= 25 else "walkup"
+    if era_s == "modern":
+        if b in "O" or (h >= 60 and b not in "DRCS"): return "curtain"
+        return "resi_tower" if h >= 50 else "loft" if dumbo else "slab"
+    return None
+
+
+def material_shared(mat):
+    """brick | stone | glass | metal | concrete"""
+    if mat.startswith("glass"): return "glass"
+    if mat in ("stainless_steel",): return "metal"
+    if mat.startswith(("terracotta", "granite", "limestone", "masonry")) or mat == "limestone": return "stone"
+    if mat in ("precast_concrete", "limestone_precast"): return "concrete"
     return "brick"
 
 
@@ -504,15 +554,19 @@ def main():
         mat = b.get("mat_override") or material_of(era, hc, b["cls"], b["near"])
         k = 2 if b["near"] else 1
         ext, holes = poly_out(b["P"].simplify(0.05 if b["near"] else 0.3), k)
-        rec = dict(id=str(b["bin"]), poly=ext, gy=b["y0"], h=round(b["h"], 2), top=b["y1"], yb=b["yb"] or None,
-                   era=era, hc=hc, mat=mat, vis=round(b["vis"], 5), visf=round(b["visf"], 3), d=round(b["d"]),
-                   az=round(b["az"], 2), side="mn" if b["side"] > 0 else ("nj" if b["boro"] == "nj" else "bk"), hsrc=b["hsrc"])
+        hc_ = hc; era2 = era_shared(b["yb"], b["h"], b["fl"] or None); lv = int(round(b["fl"])) if b["fl"] else None
+        rec = dict(id=str(b["bin"]), name=b.get("name"), landmark=slug(b["name"]) if b.get("name") else None, poly=ext,
+                   ground_y=b["y0"], height=round(b["h"], 2), top=b["y1"], yearbuilt=b["yb"] or None, levels=lv,
+                   era=era2, **{"class": class_shared(era, era2, hc_, b["cls"], b["h"], lv, b["near"] and b["side"] < 0, bool(b.get("tiers")))},
+                   material=material_shared(mat), mat_detail=mat, era_detail=era, hc=hc_,
+                   vis=round(b["vis"], 5), visf=round(b["visf"], 3), d=round(b["d"]), az=round(b["az"], 2),
+                   side="mn" if b["side"] > 0 else ("nj" if b["boro"] == "nj" else "bk"), hsrc=b["hsrc"])
         if holes: rec["holes"] = holes
-        if b.get("name"): rec["name"] = b["name"]
-        if b.get("tiers"): rec["tiers"] = b["tiers"]
-        if b.get("fact_tip"): rec["spire_top"] = round(b["y0"] + b["fact_tip"], 1)
+        if b.get("tiers"):
+            rec["parts"] = [dict(poly=t["poly"], min_h=round(t["y0"] - b["y0"], 2), h=round(t["y1"] - b["y0"], 2)) for t in b["tiers"]]
+        if b.get("fact_tip"): rec["spire"] = round(b["fact_tip"], 1)
         if b["near"]:
-            rec.update(near=True, addr=b["addr"], floors=b["fl"] or None, cls=b["cls"], hist=b["hist"], bbl=b["bbl"])
+            rec.update(near=True, addr=b["addr"], cls=b["cls"], hist=b["hist"], bbl=b["bbl"])
         elif b["cls"]:
             rec["cls"] = b["cls"]
         out_b.append(rec)
@@ -574,17 +628,20 @@ def main():
     print(f"shore mn {len(shores['mn'])} bk {len(shores['bk'])}  water {len(water)}  piers {len(piers)}  fdr {len(fdr_out)}")
 
     out = dict(
-        version=1,
-        _doc="Real DUMBO window view, world metres (tools/skyline/geo.json). poly = footprint ring [x,z] (CCW or CW, no repeat), "
-             "gy = ground y, h = roof height above ground (m), top = roof y, tiers = OSM building:part setbacks [y0,y1,poly], "
-             "yb = year built, era/hc/mat = generator hints, vis = max visible solid angle through the window (deg^2, horizon-buffer "
-             "occlusion from 5 eyes), visf = visible fraction of the building's in-window silhouette, d/az = distance (m) and azimuth "
-             "(deg, + right of -Z) from the window centre, side = mn|bk|nj, hsrc = height source. near=true (<400 m) adds addr/floors/"
-             "PLUTO class/historic district. Bridges are NOT here (bridges unit). "
-             "piers: NYC hydrography structures (fc 2800 pier, 2810 breakwater/jetty, 2820 piles/dolphins (unverified codes)); deck_y is a typical "
-             "value, elev_raw the undocumented source field. fdr: CSCL centerline polylines; lv = [from,to] LION level codes (13 grade, "
-             "9 below grade/underpass, 17 and 21 elevated viaduct). water: NYC hydrography polygons clipped to the view area; the river "
-             "surface y is geo.json river.y.",
+        version=2,
+        geo=GEO,
+        _doc="Real DUMBO window view, world metres; schema = facades-unit proposal adopted by the lead. Per building: id (NYC BIN or "
+             "osm<way>), name|null, landmark slug|null, poly = outer ring [x,z] (no repeated first point), holes optional, ground_y, height "
+             "(roof above ground m, excl. spire), top (= ground_y + height), spire (tip above ground m) optional, yearbuilt|null, levels|null "
+             "(PLUTO numfloors / OSM building:levels), era prewar|deco|postwar|modern|supertall|null, class walkup|loft|prewar_office|setback|"
+             "slab|curtain|resi_tower|supertall|null, material brick|stone|glass|metal|concrete, parts [{poly,min_h,h}] (OSM building:part "
+             "tiers, heights above ground), vis = max visible solid angle through the window (deg^2, horizon-buffer occlusion from 5 eyes). "
+             "Extras: visf (visible fraction), d/az (m, deg + right of -Z, from the window centre), side mn|bk|nj, hsrc (height source), "
+             "mat_detail/era_detail/hc (finer data-unit guesses), cls (PLUTO class); near=true (<400 m) adds addr/PLUTO class/historic district/bbl. "
+             "Bridges are NOT here (bridges unit). piers: NYC hydrography structures (fc 2800 pier, 2810 breakwater/jetty, 2820 piles/dolphins, "
+             "codes unverified); deck_y is a typical value, elev_raw the undocumented source field. fdr: CSCL centerline polylines; lv = [from,to] "
+             "LION level codes (13 grade, 9 below grade/underpass, 17 and 21 elevated viaduct). water: NYC hydrography polygons clipped to the "
+             "view area; the river surface y is geo.river.y.",
         generated_by="tools/skyline/fetch_footprints.py",
         sources=["NYC Open Data Building Footprints 5zhs-2jue", "NYC MapPLUTO 64uk-42ks", "NYC Planimetric Shoreline 59xk-wagz",
                  "NYC Planimetric Hydrography pjs3-c3z5", "NYC Planimetric Hydrography Structures 6hbv-tek4",

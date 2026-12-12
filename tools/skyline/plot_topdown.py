@@ -35,7 +35,7 @@ cm = plt.get_cmap("viridis")
 patches = []; cols = []
 for b in D["buildings"]:
     patches.append(MPoly(b["poly"], closed=True))
-    cols.append(min(1.0, math.log10(max(b["h"], 3)) / math.log10(450)))
+    cols.append(min(1.0, math.log10(max(b["height"], 3)) / math.log10(450)))
 pc = PatchCollection(patches, cmap=cm, lw=0.15, edgecolor="#000000", zorder=4)
 pc.set_array(cols); pc.set_clim(0, 1); ax.add_collection(pc)
 for b in D["buildings"]:
