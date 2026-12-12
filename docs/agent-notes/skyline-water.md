@@ -67,3 +67,9 @@
 - **Coloured lamps inside cloud read as a blue "ghost disc."** Multiple scattering in cloud washes out a lamp's hue. → `haloTint(lc, dist, y)` mixes the lamp colour toward the deck's GLOW colour (keeping its peak) as tau goes 1→6, and the in-cloud energy now falls as 1/spread³.
 - **The shoreline grey "seam" in tele** was my 25 m water-skin mist: a near-horizontal ray at the far shore runs entirely inside it. → Skin weight 0.25. Height layers thinner than the eye height above water read as a solid band at the waterline.
 - Visibility 12 km (critics want far ridge ≈50% contrast). Deck lumps fade with distance over 3 km, so the stretched far deck doesn't stripe.
+
+## Round 13 (holding point)
+- Critic 12 scored **5** overall (sky 5, fog 5, river 5, halos 5, rain 4), the best so far. Critic trend: 4, 4, 4, 4, 4, 4, 4, 4, 4.5, 4, 4, 5.
+- Far water is darker (haze ×0.6 on the river, deck Fresnel ×0.55 beyond 1 km), and high-source reflections landing on the near water (MB beacons) are dimmed ×0.35 under 90 m.
+- Recurring critic asks that are outside this unit: crisp, full-bright distant windows (facades), bloom size and consistency (engine/lead), a lower cloud deck (the lead's decision is 300 m), and the pale Manhattan bulkhead strip at the waterline (the lead's geometry).
+- Critic asks that are mine but hard in this renderer: "streak brightness ∝ background luminance" needs a scene-colour lookup the far scene doesn't have. A copy of the opaque pass as a texture for the rain material would enable it, at the cost of one extra copy per frame.
