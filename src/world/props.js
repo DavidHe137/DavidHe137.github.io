@@ -1,0 +1,558 @@
+// Props track runtime (SPEC §5, §10, §11). Owner: props track.
+//
+// Engine contract (§11):
+//   import { install } from "./world/props.js";
+//   const hooks = await install(root, ctx);   // root = loaded props.glb scene, ctx = { THREE, scene, renderer, camera, quality, ... }
+//   hooks.update(dt, t);  hooks.dispose();
+//   hooks.api -> the object below (dyn, stands, sockets, makeDust, ...)
+//
+// Stand-alone factory (loads the glb itself):
+//   const props = await createProps({ quality: "high" | "medium" | "low", url?, effects?: true });
+//   scene.add(props.object);              // root "props"; static props already in world placement
+//   props.dyn.knife / .spoon / .zucchini / .slice / .cheese / .tomato / .basil_leaf / .recipe_card
+//                                         // dyn_* nodes keyed without the prefix (at the origin, grip at the origin)
+//   props.stands.chef / .reader           // stand_* nodes; .userData.top = their socket_stand_top empty
+//   props.sockets[name]                   // every socket_* empty or plane by name
+//   props.update(t, camera)               // t = seconds from the deterministic clock
+//   props.setLighting({ keyDir, keyColor, ambient })  // world-space direction TOWARD the key light, THREE.Color, THREE.Color
+//   props.makeDust({ box, count, size, color, beam }) -> THREE.Points (add it yourself; animated by props.update)
+//   props.makeShaft({ from, to, radius0, radius1, color, intensity }) -> THREE.Mesh  (soft additive light shaft)
+//   props.spawnSlice() -> Object3D clone of dyn_slice (shares geometry/material)
+//   props.pluckBasil(i) -> { leaf: clone of dyn_basil_leaf at plant leaf i (world transform), hidden: the plant leaf }
+//   props.dispose()
+//
+// Grip convention for held props: origin = right-hand grip, long axis = local +Z with the working end
+// (spoon bowl, knife tip) toward +Z, the tool's top (spoon concave face, knife spine) toward +Y.
+// socket_hand_L marks the second hand. Food dyn props: origin at the centre of mass, +Y up.
+//
+// Material prefixes handled here: FOOD_* (wrapped-diffuse subsurface + back-light translucency from the
+// material extras `sss` [r,g,b] and `sss_strength`), LIQUID_stew (animated surface with bubbles),
+// GLASS_* (transmission/volume from extras), HELPER_* (hidden). Effects: pot steam (noise-advected lit
+// billboards), blue gas flames + flicker light, simmer bubbles, bobbing stew chunks, tea-mug and kettle
+// wisps, candle flame + flicker light. Everything animates only from the t passed in (deterministic).
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+const DEFAULT_URL = new URL("../../assets/models/props.glb", import.meta.url).href;
+const TIERS = { high: { steam: 56, flames: 22, bubbles: 9, dust: 1, lights: true }, medium: { steam: 34, flames: 16, bubbles: 6, dust: 0.6, lights: true }, low: { steam: 16, flames: 12, bubbles: 3, dust: 0.3, lights: false } };
+
+export async function install(root, ctx = {}) {
+	const api = setupProps(root, { quality: ctx.quality || "high", effects: ctx.viewer ? ctx.effects !== false : true });
+	return { api, update: (dt, t) => api.update(t, ctx.camera), dispose: () => api.dispose() };
+}
+export const applyMaterials = install;
+
+export async function createProps({ quality = "high", url = DEFAULT_URL, effects = true } = {}) {
+	const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+	const api = setupProps(gltf.scene, { quality, effects });
+	api.object.removeFromParent();
+	return api;
+}
+
+function setupProps(root, { quality = "high", effects = true } = {}) {
+	const tier = TIERS[quality] || TIERS.high;
+	const object = root.getObjectByName("props") || root;
+	const dyn = {}, stands = {}, sockets = {};
+	const updaters = [];
+	const shared = {
+		time: { value: 0 },
+		keyDir: { value: new THREE.Vector3(0.3, 1, 0.4).normalize() },
+		keyColor: { value: new THREE.Color("#ffd2a0").multiplyScalar(1.6) },
+		ambient: { value: new THREE.Color("#4a4f66").multiplyScalar(0.55) },
+	};
+	object.traverse((o) => {
+		if (o.name.startsWith("socket_")) sockets[o.name] ??= o;
+		if (o.isMesh) {
+			o.castShadow = true;
+			o.receiveShadow = true;
+			patchMaterial(o, shared);
+		}
+	});
+	for (const c of [...object.children]) {
+		if (c.name.startsWith("dyn_")) dyn[c.name.slice(4)] = c;
+		if (c.name.startsWith("stand_")) { stands[c.name.slice(6)] = c; c.userData.top = c.getObjectByName("socket_stand_top"); }
+	}
+	object.updateMatrixWorld(true);
+
+	const disposables = [];
+	if (effects) {
+		const pot = object.getObjectByName("prop_pot");
+		const stew = object.getObjectByName("prop_stew");
+		if (pot && stew) {
+			updaters.push(makeStew(stew, tier, shared, disposables));
+			updaters.push(makeSteam(stew, tier, shared, disposables, { count: tier.steam, rise: 0.36, radius: 0.075, size: [0.045, 0.19], opacity: 0.75 }));
+			updaters.push(makeFlames(pot, tier, shared, disposables));
+		}
+		const spout = object.getObjectByName("socket_kettle_spout");
+		if (spout) updaters.push(makeSteam(spout, tier, shared, disposables, { count: Math.round(tier.steam * 0.25), rise: 0.14, radius: 0.004, size: [0.012, 0.06], opacity: 0.18, life: 2.4, lean: new THREE.Vector3(0.5, 1, 0.2) }));
+		const mug = object.getObjectByName("socket_mug_steam");
+		if (mug) updaters.push(makeSteam(mug, tier, shared, disposables, { count: Math.round(tier.steam * 0.35), rise: 0.16, radius: 0.022, size: [0.02, 0.085], opacity: 0.3, life: 3.4, lean: new THREE.Vector3(0.05, 1, 0.02) }));
+		const wick = object.getObjectByName("socket_candle_flame");
+		if (wick) updaters.push(makeCandle(wick, tier, shared, disposables));
+	}
+	object.traverse((o) => { if (o.isMesh && o.material?.name?.startsWith("HELPER_")) o.visible = false; });
+
+	return {
+		object, dyn, stands, sockets, quality,
+		update(t, camera) {
+			shared.time.value = t;
+			for (const u of updaters) u(t, camera);
+		},
+		setLighting({ keyDir, keyColor, ambient } = {}) {
+			if (keyDir) shared.keyDir.value.copy(keyDir).normalize();
+			if (keyColor) shared.keyColor.value.copy(keyColor);
+			if (ambient) shared.ambient.value.copy(ambient);
+		},
+		makeDust: (opts) => { const p = makeDust(opts, tier, shared); disposables.push(p); return p; },
+		makeShaft: (opts) => { const m = makeShaft(opts, shared); disposables.push(m); return m; },
+		spawnSlice() { const s = dyn.slice.clone(); s.name = "slice_spawn"; return s; },
+		pluckBasil(i) {
+			const src = object.getObjectByName(`basil_pluck_${i}`);
+			if (!src || !dyn.basil_leaf) return null;
+			const leaf = dyn.basil_leaf.clone();
+			src.updateWorldMatrix(true, false);
+			src.matrixWorld.decompose(leaf.position, leaf.quaternion, leaf.scale);
+			src.visible = false;
+			return { leaf, hidden: src };
+		},
+		dispose() { for (const d of disposables) { d.geometry?.dispose(); d.material?.dispose(); d.removeFromParent?.(); } },
+	};
+}
+
+// ------------------------------------------------------------------------------------------ materials
+const SSS_PARS = `
+uniform vec3 sssColor;
+uniform float sssStrength;
+uniform float sssWrap;
+uniform float sssBack;
+`;
+const SSS_TERM = `
+	#ifdef FOOD_SSS
+	{
+		float nlS = dot( geometryNormal, directLight.direction );
+		float wrapD = saturate( ( nlS + sssWrap ) / ( 1.0 + sssWrap ) ) - saturate( nlS );
+		float backS = pow( saturate( dot( geometryViewDir, - directLight.direction ) ), 3.0 ) * sssBack;
+		reflectedLight.directDiffuse += directLight.color * sssColor * sssStrength * ( wrapD * 0.8 + backS ) * RECIPROCAL_PI;
+	}
+	#endif
+`;
+const ANCHOR = "reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );";
+
+function patchMaterial(mesh, shared) {
+	const m = mesh.material;
+	if (!m || m.userData.__patched) return;
+	m.userData.__patched = true;
+	const ex = m.userData || {};
+	const name = m.name || "";
+	if (name.startsWith("GLASS_")) {
+		m.transparent = false;
+		m.transmission = m.transmission || 1;
+		m.thickness = ex.thickness ?? 0.003;
+		if (ex.attenuation_color) m.attenuationColor = new THREE.Color().fromArray(ex.attenuation_color);
+		m.attenuationDistance = ex.attenuation_distance ?? Infinity;
+		m.roughness = Math.max(m.roughness, 0.03);
+		m.envMapIntensity = 1.2;
+		mesh.castShadow = false;
+		return;
+	}
+	if (name.startsWith("PAINT_") || name.startsWith("PAPER_jar_label")) mesh.castShadow = false;
+	if (name.startsWith("FOOD_") && ex.sss && THREE.ShaderChunk.lights_physical_pars_fragment.includes(ANCHOR)) {
+		if (!m.isMeshPhysicalMaterial && !m.isMeshStandardMaterial) return;
+		const col = new THREE.Color().fromArray(ex.sss);
+		const strength = ex.sss_strength ?? 0.5;
+		const translucent = ex.translucent ? 1.2 : 0.5;
+		m.defines = { ...(m.defines || {}), FOOD_SSS: "" };
+		m.onBeforeCompile = (sh) => {
+			sh.uniforms.sssColor = { value: col };
+			sh.uniforms.sssStrength = { value: strength };
+			sh.uniforms.sssWrap = { value: 0.6 };
+			sh.uniforms.sssBack = { value: translucent };
+			const chunk = THREE.ShaderChunk.lights_physical_pars_fragment.replace(ANCHOR, ANCHOR + SSS_TERM);
+			sh.fragmentShader = SSS_PARS + sh.fragmentShader.replace("#include <lights_physical_pars_fragment>", chunk);
+		};
+		m.customProgramCacheKey = () => "food_sss";
+	}
+}
+
+// ------------------------------------------------------------------------------------------ noise GLSL
+const NOISE = `
+vec3 hash33(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx) * 2.0 - 1.0; }
+float gnoise(vec3 p){
+	vec3 i = floor(p), f = fract(p); vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	return mix(mix(mix(dot(hash33(i), f), dot(hash33(i + vec3(1,0,0)), f - vec3(1,0,0)), u.x),
+	               mix(dot(hash33(i + vec3(0,1,0)), f - vec3(0,1,0)), dot(hash33(i + vec3(1,1,0)), f - vec3(1,1,0)), u.x), u.y),
+	           mix(mix(dot(hash33(i + vec3(0,0,1)), f - vec3(0,0,1)), dot(hash33(i + vec3(1,0,1)), f - vec3(1,0,1)), u.x),
+	               mix(dot(hash33(i + vec3(0,1,1)), f - vec3(0,1,1)), dot(hash33(i + vec3(1,1,1)), f - vec3(1,1,1)), u.x), u.y), u.z);
+}
+float fbm3(vec3 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * gnoise(p); p = p * 2.03 + vec3(1.7, -2.3, 0.9); a *= 0.5; } return s; }
+`;
+
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+
+// ------------------------------------------------------------------------------------------ stew
+function stewHeight(x, z, t, bub) {
+	let h = 0.0009 * Math.sin(x * 58 + t * 1.1) * Math.sin(z * 51 - t * 0.9) + 0.0006 * Math.sin((x + z) * 95 + t * 1.9) + 0.0004 * Math.sin((x - z) * 140 - t * 2.6);
+	for (const b of bub) {
+		const d = Math.hypot(x - b.x, z - b.z);
+		h += b.swell * 0.0018 * Math.exp(-(d * d) / 0.00006);
+		if (b.age > 0) h += 0.0006 * Math.exp(-b.age * 2.5) * Math.sin(d * 900 - b.age * 30) * Math.exp(-d * 40);
+	}
+	return h;
+}
+
+function makeStew(stew, tier, shared, disposables) {
+	const surf = stew.getObjectByName("stew_surface");
+	const R = stew.userData.radius || 0.105;
+	const NB = 6;
+	const bubU = { value: Array.from({ length: NB }, () => new THREE.Vector4(0, 0, -10, 0)) };
+	if (surf) {
+		const m = surf.material;
+		m.onBeforeCompile = (sh) => {
+			sh.uniforms.uTime = shared.time;
+			sh.uniforms.uBub = bubU;
+			sh.vertexShader = `uniform float uTime; uniform vec4 uBub[${NB}];
+float stewH(vec2 p){
+	float h = 0.0009 * sin(p.x * 58.0 + uTime * 1.1) * sin(p.y * 51.0 - uTime * 0.9) + 0.0006 * sin((p.x + p.y) * 95.0 + uTime * 1.9) + 0.0004 * sin((p.x - p.y) * 140.0 - uTime * 2.6);
+	for (int i = 0; i < ${NB}; i++) {
+		vec4 b = uBub[i]; float d = length(p - b.xy);
+		h += b.w * 0.0018 * exp(-(d * d) / 0.00006);
+		float age = uTime - b.z;
+		if (age > 0.0 && age < 3.0) h += 0.0006 * exp(-age * 2.5) * sin(d * 900.0 - age * 30.0) * exp(-d * 40.0);
+	}
+	return h * smoothstep(${R.toFixed(4)}, ${(R * 0.82).toFixed(4)}, length(p));
+}
+` + sh.vertexShader
+				.replace("#include <beginnormal_vertex>", `
+	vec2 sp = position.xz; float e = 0.0012;
+	float h0 = stewH(sp), hx = stewH(sp + vec2(e, 0.0)), hz = stewH(sp + vec2(0.0, e));
+	vec3 objectNormal = normalize(vec3(-(hx - h0) / e, 1.0, -(hz - h0) / e));
+	#ifdef USE_TANGENT
+		vec3 objectTangent = vec3( tangent.xyz );
+	#endif`)
+				.replace("#include <begin_vertex>", "vec3 transformed = vec3(position.x, position.y + h0, position.z);");
+		};
+		m.customProgramCacheKey = () => "stew_surface";
+	}
+	// bubbles: small glossy domes that swell and pop (ripple handled in the surface shader)
+	const bubbleMat = new THREE.MeshPhysicalMaterial({ color: "#7a1e08", roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.92 });
+	const bubbleGeo = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+	const bubbles = new THREE.InstancedMesh(bubbleGeo, bubbleMat, tier.bubbles);
+	bubbles.name = "stew_bubbles";
+	bubbles.frustumCulled = false;
+	stew.add(bubbles);
+	disposables.push(bubbles);
+	const chunks = stew.children.filter((c) => c.name.startsWith("chunk_"));
+	for (const c of chunks) c.userData.base = { p: c.position.clone(), q: c.quaternion.clone(), s: hash(c.id) * 10 };
+	const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
+	const eul = new THREE.Euler();
+	return (t) => {
+		const bub = [];
+		for (let i = 0; i < tier.bubbles; i++) {
+			const period = 2.2 + hash(i * 3.1) * 2.6;
+			const cyc = Math.floor((t + hash(i) * period) / period);
+			const ph = ((t + hash(i) * period) % period) / period;
+			const a = hash(cyc * 7.7 + i) * Math.PI * 2, r = Math.sqrt(hash(cyc * 3.3 + i * 1.7)) * R * 0.78;
+			const x = Math.cos(a) * r, z = Math.sin(a) * r;
+			const grow = ph < 0.55 ? Math.pow(ph / 0.55, 1.6) : ph < 0.62 ? 1 : 0;
+			const rad = (0.0035 + 0.004 * hash(cyc + i * 9.1)) * grow;
+			const popT = t - (ph - 0.62) * period;
+			const b = { x, z, swell: grow, age: ph >= 0.62 ? (ph - 0.62) * period : -1 };
+			bub.push(b);
+			if (i < NB) bubU.value[i].set(x, z, ph >= 0.62 ? popT : -10, grow);
+			const y = stewHeight(x, z, t, []) - rad * 0.25;
+			m4.compose(pv.set(x, y, z), q.identity(), sv.set(rad, rad * 0.85, rad));
+			bubbles.setMatrixAt(i, rad > 1e-4 ? m4 : m4.makeScale(0, 0, 0));
+		}
+		bubbles.instanceMatrix.needsUpdate = true;
+		for (const c of chunks) {
+			const b = c.userData.base;
+			const h = stewHeight(b.p.x, b.p.z, t, bub);
+			c.position.set(b.p.x + 0.0012 * Math.sin(t * 0.35 + b.s), b.p.y + h + 0.0006 * Math.sin(t * 1.3 + b.s * 2), b.p.z + 0.0012 * Math.cos(t * 0.3 + b.s));
+			eul.set(0.06 * Math.sin(t * 0.9 + b.s), 0.15 * Math.sin(t * 0.21 + b.s), 0.06 * Math.cos(t * 0.8 + b.s * 1.3));
+			c.quaternion.copy(b.q).multiply(q.setFromEuler(eul));
+		}
+	};
+}
+
+// ------------------------------------------------------------------------------------------ steam
+function makeSteam(anchor, tier, shared, disposables, o) {
+	const count = Math.max(4, o.count);
+	const life = o.life || 4.2;
+	const geo = new THREE.InstancedBufferGeometry();
+	geo.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+	geo.setIndex([0, 1, 2, 0, 2, 3]);
+	const seeds = new Float32Array(count);
+	for (let i = 0; i < count; i++) seeds[i] = (i + hash(i * 1.37) * 0.8) / count;
+	geo.setAttribute("seed", new THREE.InstancedBufferAttribute(seeds, 1));
+	geo.instanceCount = count;
+	const mat = new THREE.ShaderMaterial({
+		transparent: true, depthWrite: false, blending: THREE.NormalBlending, premultipliedAlpha: true,
+		uniforms: {
+			uTime: shared.time, keyDir: shared.keyDir, keyColor: shared.keyColor, ambient: shared.ambient,
+			uOrigin: { value: new THREE.Vector3() }, uLife: { value: life }, uRise: { value: o.rise }, uRad: { value: o.radius },
+			uSize: { value: new THREE.Vector2(...o.size) }, uOpacity: { value: o.opacity }, uLean: { value: (o.lean || new THREE.Vector3(0.15, 1, 0.05)).clone().normalize() },
+		},
+		vertexShader: `
+			attribute float seed; uniform float uTime, uLife, uRise, uRad, uOpacity; uniform vec2 uSize; uniform vec3 uOrigin, uLean;
+			varying vec2 vUv; varying float vA; varying float vSeed; varying vec3 vWorld;
+			float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
+			void main(){
+				float age = fract(uTime / uLife + seed);
+				float cyc = floor(uTime / uLife + seed);
+				float s2 = seed * 17.0 + cyc * 3.7;
+				float a = h1(s2) * 6.2832, r = sqrt(h1(s2 + 1.3)) * uRad;
+				vec3 base = uOrigin + vec3(cos(a) * r, 0.0, sin(a) * r);
+				float rise = uRise * (1.0 - pow(1.0 - age, 1.7));
+				vec3 p = base + uLean * rise;
+				p.x += (sin(uTime * 0.7 + s2 * 5.0 + rise * 14.0) * 0.6 + sin(uTime * 1.3 + s2 * 2.0 + rise * 31.0) * 0.3) * 0.035 * age;
+				p.z += (cos(uTime * 0.6 + s2 * 4.0 + rise * 12.0) * 0.6 + sin(uTime * 1.1 + s2 + rise * 27.0) * 0.3) * 0.035 * age;
+				float size = mix(uSize.x, uSize.y, pow(age, 0.8)) * (0.8 + 0.4 * h1(s2 + 2.0));
+				float rot = h1(s2 + 3.0) * 6.28 + uTime * (h1(s2 + 4.0) - 0.5) * 0.6;
+				vec2 c = position.xy; c = mat2(cos(rot), -sin(rot), sin(rot), cos(rot)) * c;
+				vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+				vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+				vec3 wp = p + (right * c.x + up * c.y) * size;
+				vWorld = wp;
+				vUv = position.xy;
+				vSeed = s2;
+				vA = smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(0.45, 1.0, age)) * uOpacity;
+				gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+			}`,
+		fragmentShader: NOISE + `
+			uniform float uTime; uniform vec3 keyDir, keyColor, ambient;
+			varying vec2 vUv; varying float vA; varying float vSeed; varying vec3 vWorld;
+			void main(){
+				float r = length(vUv);
+				if (r > 1.0) discard;
+				float n = fbm3(vec3(vUv * 1.4 + vSeed, uTime * 0.25 + vSeed * 0.37));
+				float n2 = fbm3(vec3(vUv * 3.1 - vSeed, uTime * 0.4));
+				float d = smoothstep(1.0, 0.1, r + n * 0.7) * smoothstep(-0.1, 0.5, n2 + 0.12);
+				d = pow(d, 1.8);
+				vec3 V = normalize(cameraPosition - vWorld);
+				float fwd = pow(max(dot(-V, keyDir), 0.0), 4.0);
+				vec3 col = ambient * 1.4 + keyColor * (0.45 + 1.8 * fwd) + vec3(0.05, 0.04, 0.03);
+				float a = d * vA;
+				gl_FragColor = vec4(col * a, a);
+			}`,
+	});
+	const mesh = new THREE.Mesh(geo, mat);
+	mesh.name = "fx_steam";
+	mesh.frustumCulled = false;
+	mesh.renderOrder = 10;
+	anchor.add(mesh); // the shader works in world space (uOrigin); the mesh transform is unused
+	disposables.push(mesh);
+	return () => { anchor.getWorldPosition(mat.uniforms.uOrigin.value); };
+}
+
+// ------------------------------------------------------------------------------------------ flames
+function makeFlames(pot, tier, shared, disposables) {
+	const sock = pot.getObjectByName("socket_flame");
+	const anchor = sock || pot;
+	const ringR = anchor.userData.ring_radius ?? 0.038;
+	const n = tier.flames;
+	const geo = new THREE.InstancedBufferGeometry();
+	geo.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+	geo.setIndex([0, 1, 2, 0, 2, 3]);
+	const ang = new Float32Array(n);
+	for (let i = 0; i < n; i++) ang[i] = (i / n) * Math.PI * 2;
+	geo.setAttribute("ang", new THREE.InstancedBufferAttribute(ang, 1));
+	geo.instanceCount = n;
+	const mat = new THREE.ShaderMaterial({
+		transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+		uniforms: { uTime: shared.time, uR: { value: ringR }, uLen: { value: 0.02 }, uW: { value: 0.0045 } },
+		vertexShader: `
+			attribute float ang; uniform float uTime, uR, uLen, uW; varying vec2 vUv; varying float vF;
+			float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
+			void main(){
+				vec3 out_ = vec3(cos(ang), 0.0, sin(ang));
+				vec3 base = out_ * uR;
+				float fl = 0.82 + 0.18 * sin(uTime * 23.0 + ang * 7.0) * sin(uTime * 13.7 + ang * 3.0) + 0.08 * sin(uTime * 41.0 + ang * 11.0);
+				vF = fl;
+				vec3 dir = normalize(out_ * 0.85 + vec3(0.0, 1.0, 0.0) * 0.55);
+				// flames flatten outward under the pot bottom
+				float L = uLen * fl;
+				vec3 wBase = (modelMatrix * vec4(base, 1.0)).xyz;
+				vec3 wDir = normalize(mat3(modelMatrix) * dir);
+				vec3 V = normalize(cameraPosition - wBase);
+				vec3 side = normalize(cross(wDir, V));
+				float y = position.y;
+				float bend = y * y * 0.35;
+				vec3 wp = wBase + wDir * y * L + vec3(0.0, -1.0, 0.0) * 0.0 + normalize(mat3(modelMatrix) * out_) * bend * L * 0.4 + side * position.x * uW;
+				vUv = vec2(position.x, y);
+				gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+			}`,
+		fragmentShader: `
+			varying vec2 vUv; varying float vF;
+			void main(){
+				float y = vUv.y;
+				float w = sin(3.1416 * pow(y, 0.55)) * (1.0 - y * 0.35);
+				float x = abs(vUv.x) / max(w, 0.02);
+				if (x > 1.0) discard;
+				float body = (1.0 - x * x) * smoothstep(1.0, 0.55, y);
+				float core = (1.0 - smoothstep(0.0, 0.55, x)) * smoothstep(0.75, 0.05, y) * smoothstep(0.0, 0.08, y);
+				vec3 c = vec3(0.10, 0.22, 1.0) * body * 1.3 + vec3(0.35, 0.75, 1.0) * core * 2.2;
+				c += vec3(0.5, 0.1, 0.6) * smoothstep(0.6, 1.0, y) * body * 0.4;
+				gl_FragColor = vec4(c * vF, 1.0);
+			}`,
+	});
+	const mesh = new THREE.Mesh(geo, mat);
+	mesh.name = "fx_flames";
+	mesh.frustumCulled = false;
+	mesh.renderOrder = 11;
+	if (!sock) mesh.position.set(0, -0.012, 0);
+	anchor.add(mesh);
+	disposables.push(mesh);
+	const light = new THREE.PointLight("#3b6bff", 0.05, 0.25, 2);
+	light.name = "fx_flame_light";
+	light.position.set(0, 0.004, 0);
+	anchor.add(light);
+	return (t) => { light.intensity = 0.045 + 0.012 * Math.sin(t * 17) * Math.sin(t * 7.3); };
+}
+
+// ------------------------------------------------------------------------------------------ candle
+function makeCandle(wick, tier, shared, disposables) {
+	const geo = new THREE.PlaneGeometry(1, 1, 1, 8).translate(0, 0.5, 0);
+	const mat = new THREE.ShaderMaterial({
+		transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+		uniforms: { uTime: shared.time, uH: { value: 0.026 }, uW: { value: 0.0085 } },
+		vertexShader: `
+			uniform float uTime, uH, uW; varying vec2 vUv;
+			void main(){
+				float fl = 1.0 + 0.08 * sin(uTime * 11.0) * sin(uTime * 7.3) + 0.05 * sin(uTime * 23.0);
+				float y = position.y;
+				vec3 base = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+				vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+				vec3 sway = vec3(sin(uTime * 1.7) * 0.7 + sin(uTime * 4.1) * 0.3, 0.0, cos(uTime * 1.3)) * 0.0012 * y * y;
+				vec3 wp = base + vec3(0.0, y * uH * fl, 0.0) + right * position.x * uW + sway;
+				vUv = vec2(position.x * 2.0, y);
+				gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+			}`,
+		fragmentShader: `
+			varying vec2 vUv;
+			void main(){
+				float y = vUv.y;
+				float w = pow(sin(3.1416 * pow(y, 0.65)), 0.9) * (1.0 - 0.25 * y);
+				float x = abs(vUv.x) / max(w, 0.01);
+				float body = smoothstep(1.0, 0.2, x) * smoothstep(1.0, 0.75, y);
+				float core = smoothstep(0.5, 0.0, x) * smoothstep(0.55, 0.15, y) * smoothstep(0.0, 0.12, y);
+				float blue = smoothstep(0.25, 0.0, y) * smoothstep(1.0, 0.3, x);
+				vec3 c = vec3(1.0, 0.55, 0.16) * body * 1.6 + vec3(1.0, 0.92, 0.7) * core * 2.2 + vec3(0.15, 0.25, 0.9) * blue * 0.6;
+				gl_FragColor = vec4(c, 1.0);
+			}`,
+	});
+	const flame = new THREE.Mesh(geo, mat);
+	flame.name = "fx_candle_flame";
+	flame.frustumCulled = false;
+	flame.renderOrder = 13;
+	wick.add(flame);
+	disposables.push(flame);
+	// soft glow halo
+	const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: "#ffb060", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.35 }));
+	halo.scale.set(0.06, 0.06, 1);
+	halo.position.y = 0.012;
+	halo.name = "fx_candle_glow";
+	wick.add(halo);
+	disposables.push(halo);
+	let light = null;
+	if (tier.lights) {
+		light = new THREE.PointLight("#ffa04a", 0.15, 1.2, 2);
+		light.name = "fx_candle_light";
+		light.position.set(0, 0.04, 0.01); // above the votive rim so the wax is not blown out
+		wick.add(light);
+	}
+	return (t) => {
+		const f = 1 + 0.12 * Math.sin(t * 11) * Math.sin(t * 7.3) + 0.06 * Math.sin(t * 23 + 1.3);
+		if (light) light.intensity = 0.15 * f;
+		halo.material.opacity = 0.14 * f;
+	};
+}
+
+let _glow = null;
+function glowTexture() {
+	if (_glow) return _glow;
+	const c = document.createElement("canvas");
+	c.width = c.height = 64;
+	const g = c.getContext("2d");
+	const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+	r.addColorStop(0, "rgba(255,255,255,1)");
+	r.addColorStop(0.25, "rgba(255,255,255,0.35)");
+	r.addColorStop(1, "rgba(255,255,255,0)");
+	g.fillStyle = r;
+	g.fillRect(0, 0, 64, 64);
+	_glow = new THREE.CanvasTexture(c);
+	return _glow;
+}
+
+// ------------------------------------------------------------------------------------------ dust & shafts
+function makeDust({ box = new THREE.Box3(new THREE.Vector3(-1.5, 0.95, -0.65), new THREE.Vector3(1.5, 2.6, 0.6)), count = 600, size = 0.0016, color = "#ffe6c4", beam = null } = {}, tier, shared) {
+	count = Math.round(count * tier.dust);
+	const geo = new THREE.BufferGeometry();
+	const pos = new Float32Array(count * 3), seed = new Float32Array(count);
+	const sz = box.getSize(new THREE.Vector3());
+	for (let i = 0; i < count; i++) {
+		pos[i * 3] = box.min.x + hash(i * 1.1) * sz.x;
+		pos[i * 3 + 1] = box.min.y + hash(i * 2.3 + 4) * sz.y;
+		pos[i * 3 + 2] = box.min.z + hash(i * 3.7 + 9) * sz.z;
+		seed[i] = hash(i * 7.9);
+	}
+	geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+	geo.setAttribute("seed", new THREE.BufferAttribute(seed, 1));
+	const mat = new THREE.ShaderMaterial({
+		transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+		uniforms: {
+			uTime: shared.time, uColor: { value: new THREE.Color(color) }, uSize: { value: size }, uScale: { value: 800 },
+			uBoxMin: { value: box.min.clone() }, uBoxSize: { value: sz },
+			uBeamO: { value: beam ? beam.origin.clone() : new THREE.Vector3() }, uBeamD: { value: beam ? beam.dir.clone().normalize() : new THREE.Vector3(0, -1, 0) }, uBeamR: { value: beam ? beam.radius : -1 },
+		},
+		vertexShader: `
+			attribute float seed; uniform float uTime, uSize, uScale, uBeamR; uniform vec3 uBoxMin, uBoxSize, uBeamO, uBeamD; varying float vB;
+			void main(){
+				vec3 p = position;
+				p += vec3(sin(uTime * 0.11 + seed * 40.0), sin(uTime * 0.07 + seed * 13.0) * 0.6 + uTime * 0.004, cos(uTime * 0.09 + seed * 27.0)) * 0.06;
+				p = uBoxMin + mod(p - uBoxMin, uBoxSize);
+				vec4 mv = viewMatrix * vec4(p, 1.0);
+				float tw = 0.55 + 0.45 * sin(uTime * (0.8 + seed * 2.0) + seed * 50.0);
+				float inBeam = 1.0;
+				if (uBeamR > 0.0) { vec3 d = p - uBeamO; float t = dot(d, uBeamD); float r = length(d - uBeamD * t); inBeam = 0.12 + smoothstep(uBeamR, uBeamR * 0.4, r) * step(0.0, t); }
+				vB = tw * inBeam;
+				gl_PointSize = max(1.0, uSize * uScale / -mv.z * (0.6 + seed));
+				gl_Position = projectionMatrix * mv;
+			}`,
+		fragmentShader: `
+			uniform vec3 uColor; varying float vB;
+			void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.0, r); gl_FragColor = vec4(uColor * a * vB * 0.5, 1.0); }`,
+	});
+	const pts = new THREE.Points(geo, mat);
+	pts.name = "fx_dust";
+	pts.frustumCulled = false;
+	pts.onBeforeRender = (r) => { mat.uniforms.uScale.value = r.getSize(new THREE.Vector2()).y * 0.9; };
+	return pts;
+}
+
+function makeShaft({ from, to, radius0 = 0.15, radius1 = 0.6, color = "#ffd8a8", intensity = 0.08 } = {}, shared) {
+	const dir = new THREE.Vector3().subVectors(to, from);
+	const len = dir.length();
+	const geo = new THREE.CylinderGeometry(radius0, radius1, len, 48, 16, true);
+	geo.translate(0, -len / 2, 0);
+	const mat = new THREE.ShaderMaterial({
+		transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+		uniforms: { uTime: shared.time, uColor: { value: new THREE.Color(color) }, uI: { value: intensity }, uLen: { value: len } },
+		vertexShader: `varying vec3 vN; varying vec3 vW; varying float vY; uniform float uLen;
+			void main(){ vY = -position.y / uLen; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+		fragmentShader: NOISE + `uniform float uTime, uI; uniform vec3 uColor; varying vec3 vN; varying vec3 vW; varying float vY;
+			void main(){
+				vec3 V = normalize(cameraPosition - vW);
+				float edge = pow(abs(dot(normalize(vN), V)), 1.5);
+				float n = 0.75 + 0.25 * fbm3(vW * 3.0 + vec3(0.0, uTime * 0.05, uTime * 0.03));
+				float a = edge * smoothstep(0.0, 0.15, vY) * (1.0 - smoothstep(0.55, 1.0, vY)) * n * uI;
+				gl_FragColor = vec4(uColor * a, 1.0);
+			}`,
+	});
+	const m = new THREE.Mesh(geo, mat);
+	m.name = "fx_shaft";
+	m.position.copy(from);
+	m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.normalize());
+	m.renderOrder = 12;
+	return m;
+}

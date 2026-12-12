@@ -1,0 +1,5 @@
+m1_*  first skyline: archetype Manhattan at blue hour, bridge, river reflections (milestone 1, superseded look)
+r2_*  near-field brick/interior windows, cleaner DOF bokeh, occlusion cull
+r3_*  floor-zone office lighting, depth haze, horizon band, lamp posts
+r4_*  streaked river, crown outline lights, lit skylights/doors; blind critic 4.5/10. Next: real DUMBO data + rainy night (SPEC §12/§13), via 6 sub-sessions
+i5_*  WIP integration: water/sky unit's rainy overcast deck, halos and rainfall merged; Brooklyn near field and city are still placeholders pending the data, near and facades units

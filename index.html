@@ -1,82 +1,48 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 	<head>
-		<title>David He</title>
 		<meta charset="UTF-8" />
-		<meta http-equiv="X-UA-Compatible" content="IE=edge" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<meta name="theme-color" content="#f5ecd9" />
+		<title>David He</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+		<meta name="description" content="David He — Computer Science, Georgia Tech. Based in New York City. Papers on robot learning and planning." />
+		<meta name="theme-color" content="#120d0a" />
+		<meta property="og:title" content="David He" />
+		<meta property="og:description" content="A small brigade of rats cooking dinner in a Brooklyn kitchen. Also: papers." />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 		<link href="/stylesheet.css" rel="stylesheet" type="text/css" />
-		<link
-			rel="apple-touch-icon"
-			sizes="180x180"
-			href="/favicon/apple-touch-icon.png"
-		/>
-		<link
-			rel="icon"
-			type="image/png"
-			sizes="32x32"
-			href="/favicon/favicon-32x32.png"
-		/>
-		<link
-			rel="icon"
-			type="image/png"
-			sizes="16x16"
-			href="/favicon/favicon-16x16.png"
-		/>
+		<link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png" />
+		<link rel="icon" type="image/png" sizes="32x32" href="/favicon/favicon-32x32.png" />
+		<link rel="icon" type="image/png" sizes="16x16" href="/favicon/favicon-16x16.png" />
 		<link rel="manifest" href="/favicon/site.webmanifest" />
+		<link rel="modulepreload" href="/src/main.js" />
 		<script type="importmap">
 			{
 				"imports": {
-					"three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
-					"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+					"three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+					"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
 				}
 			}
 		</script>
-		<script type="module" src="/kitchen.js"></script>
+		<script type="module" src="/src/main.js"></script>
 	</head>
 	<body>
-		<main>
-			<article class="card" id="about">
-				<h1>David He</h1>
-				<p>
-					Hi! I'm David. I studied Computer Science at Georgia Tech and I'm currently based in New York City 🐀.
-					I also enjoy cooking and playing the guitar.
-				</p>
-				<p><a href="https://github.com/DavidHe137">GitHub</a> &middot; <a href="https://x.com/davidhe137">X</a> &middot; davidhe137 [at] gmail [dot] com</p>
-			</article>
-			<article class="sr-only">
-				<a class="pub-title" href="https://arxiv.org/abs/2608.00337">Action Chunk Scheduling for Batched Robot Policy Serving</a>
-				<p>Rohan Bansal*, <strong>David He*</strong>, Nadun Ranawaka Arachchige, Zhenyang Chen, Soobum Kim, Kexin Rong, Danfei Xu</p>
-				<p><em class="pub-venue">CoRL 2026</em> &middot; <a class="pub-link" href="https://arxiv.org/abs/2608.00337">arXiv</a> &middot; <a class="pub-link" href="https://gatech-rl2.github.io/actionchunkscheduling/">project page</a></p>
-			</article>
-			<article class="sr-only">
-				<a class="pub-title" href="https://arxiv.org/abs/2601.00126">Compositional Diffusion with Guided Search for Long-Horizon Planning</a>
-				<p>Utkarsh A Mishra, <strong>David He</strong>, Yongxin Chen, Danfei Xu</p>
-				<p><em class="pub-venue">ICLR 2026 (Oral)</em> &middot; <a class="pub-link" href="https://arxiv.org/abs/2601.00126">arXiv</a> &middot; <a class="pub-link" href="https://cdgsearch.github.io">project page</a></p>
-			</article>
+		<div id="loader" role="status" aria-live="polite">
+			<div class="name">David He</div>
+			<div class="sub">dinner is almost ready</div>
+			<div class="bar"><i></i></div>
+		</div>
+		<!-- Accessible / SEO content, generated from content/*.json by src/ui/content.js -->
+		<main id="content" class="sr-only">
+			<h1>David He</h1>
+			<p>Computer Science, Georgia Tech. Based in New York City.</p>
 		</main>
-		<nav class="dock">
-			<button data-focus="about">about</button>
-			<button data-focus="papers">papers</button>
-			<a href="https://youtu.be/rtZYhRRuVhE?si=v3-UF--9qji5zKib" target="_blank" rel="noopener">good music</a>
-		</nav>
-		<footer>Last updated <span id="last-updated">...</span></footer>
-		<script>
-			fetch(
-				"https://api.github.com/repos/DavidHe137/DavidHe137.github.io/commits"
-			)
-				.then((response) => response.json())
-				.then((data) => {
-					const lastCommitDate = new Date(data[0].commit.author.date);
-					const options = { year: "numeric", month: "long", day: "numeric" };
-					document.getElementById("last-updated").textContent =
-						lastCommitDate.toLocaleDateString("en-US", options);
-				})
-				.catch((error) => {
-					console.error("Error fetching last commit date:", error);
-					document.getElementById("last-updated").textContent = "January 2024";
-				});
-		</script>
+		<noscript>
+			<div class="noscript">
+				<h1>David He</h1>
+				<p>This site is a live 3D kitchen and needs JavaScript. Papers: <a href="https://arxiv.org/abs/2608.00337">Action Chunk Scheduling</a> · <a href="https://arxiv.org/abs/2601.00126">Compositional Diffusion with Guided Search</a> · <a href="https://github.com/DavidHe137">GitHub</a></p>
+			</div>
+		</noscript>
 	</body>
 </html>
