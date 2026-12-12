@@ -107,7 +107,8 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 			float pan = pulse(uv.x / 2.4, 0.12, fwidth(uv.x / 2.4)) + pulse(W.y / 3.1, 0.1, fwidth(W.y / 3.1));
 			alb *= 1.0 - 0.25 * clamp(pan, 0.0, 1.0);
 		}
-		vec3 lit = BR_LAMP * 0.030 * lampU * face + BR_LOW * 0.006 * exp(-max(W.y - WATER_Y, 0.0) / 14.0);
+		vec3 lit = BR_LAMP * 0.030 * lampU * face + BR_LOW * 0.006 * exp(-max(W.y - WATER_Y, 0.0) / 14.0)
+		         + BR_LOW * 0.07 * brDeckLight(W, deckY, 4.5, 2.6);         // the lower level's fixtures light the truss from inside
 		// the tower top catches the city glow on its Manhattan face, the cornice a little light from the aviation lamps
 		if (ty == 71) lit += BR_CITY * 0.006 * max(-N.z, 0.0) + vec3(1.0, 0.1, 0.05) * 0.004 * smoothstep(info2.x - 8.0, info2.x, W.y);
 		lit += BR_CITY * 0.004 * (0.5 + 0.5 * max(-N.z, 0.0));            // the city's orange cloud glow on the paint

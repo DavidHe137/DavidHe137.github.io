@@ -28,6 +28,7 @@ P = dict(
     o_in=6.1, o_out=14.6,                                        # truss/cable planes: inner trusses 40 ft apart, outer 28 ft further out
     walk=(15.4, 18.9),                                           # walkway (south) / bikeway (north), lower level, outside the trusses
     cable_r=0.27, sag_main=44.0, sag_side=9.0,                   # 21 1/4 in cables; ~1/10 sag ratio
+    train_stage=(260.0, 40.0, -60.0, 150.0),                     # station of each track's first train head at t = 5 s
     pier_top=7.0, pier=(20.7, 40.8),            # 68 x 134 ft piers, 23 ft above high water
     col_w=1.5, col_d=(9.75, 3.0),                                # 5 ft columns tapering 32 ft -> 10 ft along the axis
     anch_h=41.1, anch_w=55.5, arch=14.0,                         # 237 x 182 x 135 ft anchorages, 46 x 46 ft arch
@@ -96,12 +97,12 @@ def build(rng, **kw):
                     beam(BR, ax.pt(sf, o0, hs[i]), ax.pt(sf1, o1, hs[i + 1]), w, w, Ist_)
                     beam(BR, ax.pt(sf, o1, hs[i]), ax.pt(sf1, o0, hs[i + 1]), w, w, Ist_)
             for h in hs:
-                box_local(BR, ax, st - dep(h) * 0.45, st + dep(h) * 0.45, o0, o1, h - 0.45, h + 0.45, Ist_)
+                box_local(BR, ax, st - dep(h) * 0.45, st + dep(h) * 0.45, o0, o1, h - 0.3, h + 0.3, Ist_)
         yd = ylow(st)
         for sgn in (-1, 1):
             o0, o1 = sorted((sgn * (oi + 1.15), sgn * (oo - 1.15)))
-            lattice(o0, o1, yp + 1.6, yd - 2.0, 4)                  # below the deck
-            lattice(o0, o1, yd + TD + 2.8, YS - 12.5, 7)            # above the upper roadway opening
+            lattice(o0, o1, yp + 1.6, yd - 2.0, 7, w=0.32)          # below the deck
+            lattice(o0, o1, yd + TD + 2.8, YS - 12.5, 12, w=0.3)    # above the upper roadway opening
             # deck-level portal of each leg: the upper roadway passes through the leg
             box_local(BR, ax, st - dep(yd) * 0.5, st + dep(yd) * 0.5, o0, o1, yd + TD + 0.9, yd + TD + 2.8, Ist_)
         # transverse struts between the legs: below deck X, deck strut
@@ -183,7 +184,7 @@ def build(rng, **kw):
     s_list = frange(sA0 - 2, sM0 + 2, P["panel"])
     Ich = I(nid(), T_MB_STEEL, WY, WY + 50)
     for o in (-oo, -oi, oi, oo):
-        truss_members(BR, ax, s_list, lambda s: yb(s) + 0.4, lambda s: yt(s) - 0.4, o, lambda s: G(Ich, ylow(s)), wv=0.42, wd=0.34, depth=0.65)
+        truss_members(BR, ax, s_list, lambda s: yb(s) + 0.4, lambda s: yt(s) - 0.4, o, lambda s: G(Ich, ylow(s)), wv=0.4, wd=0.26, depth=0.6, xbrace=True)
         for i in range(len(s_list) - 1):
             sa, sb = s_list[i], s_list[i + 1]
             beam(BR, ax.pt(sa, o, yb(sa)), ax.pt(sb, o, yb(sb)), 0.95, 0.9, G(Ich, ylow(sa)))      # bottom chord
@@ -313,8 +314,9 @@ def build(rng, **kw):
             # walkway / bikeway lamps on the fence posts
             lamp(ax.pt(s + 15.0, sgn * (w1 - 0.3), ylow(s + 15.0) + 3.4), lower, 12.0, 0.2)
             # lower-level fixtures under the upper deck (track and roadway lighting seen through the truss)
-            lamp(ax.pt(s + 7.0, sgn * (oi + 1.5), ylow(s + 7.0) + 5.0), lower, 9.0, 0.3)
-            lamp(ax.pt(s + 22.0, sgn * 2.5, ylow(s + 22.0) + 5.2), lower, 12.0, 0.3)
+            lamp(ax.pt(s + 7.0, sgn * (oi + 1.5), ylow(s + 7.0) + 5.0), lower, 14.0, 0.3)
+            lamp(ax.pt(s + 22.0, sgn * (oo - 1.0), ylow(s + 22.0) + 5.0), lower, 12.0, 0.3)
+            lamp(ax.pt(s + 22.0, sgn * 2.5, ylow(s + 22.0) + 5.2), lower, 16.0, 0.3)
     for (s0, s1) in ((P["end_b"] + 10, sA1 - 5), (sM1 + 5, P["end_m"] - 10)):
         for s in frange(s0, s1, 30.5):
             for sgn in (-1, 1):
@@ -345,9 +347,17 @@ def build(rng, **kw):
         north = o > 0
         car_len, cars = P.get("car_bd", (22.8, 8)) if north else P.get("car_nq", (18.4, 10)); cars = int(cars)
         n_tr = 3
+        # the first train of each track is staged so its head passes a chosen station at t = 5 s (the film's 0-10 s window);
+        # the others are spread around the loop (shader: head = mod(head0 + t * v, length + 900) - 300)
+        stage = P["train_stage"][k]
         for j in range(n_tr):
-            head0 = (j + rng.uniform(0.15, 0.85)) / n_tr * (length + 900.0)
-            add_train(tid * 10 + j, tid, head0, rng.uniform(7.0, 9.5), cars, car_len, rng)
+            v = rng.uniform(7.0, 9.5)
+            if j == 0:
+                d_at = (stage - (P["end_b"] + 4)) if to_m else ((P["end_m"] - 4) - stage)
+                head0 = (d_at + 300.0 - 5.0 * v) % (length + 900.0)
+            else:
+                head0 = (j + rng.uniform(0.15, 0.85)) / n_tr * (length + 900.0)
+            add_train(tid * 10 + j, tid, head0, v, cars, car_len, rng)
     return ax
 
 if __name__ == "__main__":
