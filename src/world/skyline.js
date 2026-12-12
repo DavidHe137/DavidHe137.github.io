@@ -44,6 +44,7 @@ import { FACADE, CITY_FS } from "./skyline_facade.js";
 import { NEAR_FS } from "./skyline_near.js";
 import { SKY_VS, SKY_FS, WATER_VS, WATER_FS } from "./skyline_water.js";
 import { createRainfall } from "./skyline_rainfall.js";
+import { weatherUniforms, applyWeather } from "./skyline_atmo.js";
 export { WATER_Y };
 const QUALITY = {
 	high: { refl: 0.5, streak: 14, clouds: 5 },
@@ -126,7 +127,7 @@ void main() {
 	vHalo = _lc * inten * b * 0.8 * pxd * pxd * haloAmount(td, wp.y);   // rain/mist halo (skyline_atmo.js)
 	if (uReflect > 0.5 && wp.y < WATER_Y) { vCol = vec3(0.0); vHalo = vec3(0.0); }
 	vPx = pxd;
-	vSz = max(pxd * 4.0, HALO_ANGLE * uPxScale * 9.0);
+	vSz = max(pxd * 4.0, HALO_ANGLE * uPxScale * 16.0);
 	gl_PointSize = vSz;
 	#include <logdepthbuf_vertex>
 }
@@ -322,7 +323,7 @@ export async function install(root, ctx) {
 	return { update: (dt, t) => sky.update(t), dispose: () => { sky.object.removeFromParent(); sky.dispose(); }, skyline: sky };
 }
 
-export async function createSkyline({ quality = "high", url = "/assets/models/skyline.glb", loader, exposure = 1, reflections = true, root = null } = {}) {
+export async function createSkyline({ quality = "high", url = "/assets/models/skyline.glb", loader, exposure = 1, reflections = true, root = null, weather = null, weatherUrl = "/content/scene/skyline_weather.json" } = {}) {
 	const q = QUALITY[quality] || QUALITY.high;
 	if (!root) {
 		loader = loader || new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -342,6 +343,14 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		uWet: { value: 1 },        // 0 dry .. 1 soaked (weather, content/scene/skyline_weather.json)
 		uRain: { value: 1 },       // rain intensity 0..2
 	};
+	// weather is data (SPEC §21): content/scene/skyline_weather.json, or opts.weather; defaults if missing
+	if (!weather) {
+		try { weather = (await (await fetch(weatherUrl)).json()).weather; }
+		catch (e) { console.warn("[skyline] weather json missing, using defaults", e?.message); weather = {}; }
+	}
+	Object.assign(uniforms, weatherUniforms(THREE, weather || {}));
+	if (weather && weather.wet !== undefined) uniforms.uWet.value = weather.wet;
+	if (weather && weather.rain !== undefined) uniforms.uRain.value = weather.rain;
 	const mk = (vs, fs, extra = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, fog: false, ...extra });
 	const matCity = mk(SURF_VS, CITY_FS);
 	const matNear = mk(SURF_VS, NEAR_FS);
@@ -450,7 +459,7 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 	const W = 16000;
 	const wg = new THREE.PlaneGeometry(W, W, 64, 64).rotateX(-Math.PI / 2);
 	wg.translate(0, WATER_Y, -W / 2 - 230);
-	const reflRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: true });
+	const reflRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 	const waterUniforms = { ...uniforms, tRefl: { value: reflRT.texture }, uReflMat: { value: new THREE.Matrix4() }, uHasRefl: { value: reflections ? 1 : 0 } };
 	const matWater = new THREE.ShaderMaterial({ uniforms: waterUniforms, vertexShader: WATER_VS, fragmentShader: WATER_FS(q), fog: false });
 	const water = new THREE.Mesh(wg, matWater);
@@ -531,6 +540,7 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		object,
 		update,
 		setExposure(x) { uniforms.uExposure.value = x; },
+		setWeather(w) { applyWeather(uniforms, w); if (w.wet !== undefined) uniforms.uWet.value = w.wet; if (w.rain !== undefined) uniforms.uRain.value = w.rain; },
 		uniforms,
 		_debug: { reflRT, reflCam, reflScene },
 		dispose() {

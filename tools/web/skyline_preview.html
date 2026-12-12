@@ -12,7 +12,7 @@
 // Skyline track preview (not the engine). Query params:
 //   cam=default|window|wide|out|tele|left|right|top   t=<seconds, freezes clock>   q=high|medium|low
 //   dof=<CoC diameter in px at infinity per 1000px of height; default: 0 (sharp), "auto" = thin lens f/2 at focus>
-//   fov=<deg>  tx,ty,tz=<look-at target>  px,py,pz=<camera position>  glb=<url of a skyline-layout glb, e.g. /assets/build/bridges.glb>  focus=<m>  exp=<exposure>  mask=0|1 (kitchen window wall)  bloom=<strength>  dx,dy,dz=<camera offset m>  info=0
+//   weather=<preset: rain-night|heavy-rain|drizzle-fog|dry-overcast|blue-hour>  fov=<deg>  tx,ty,tz=<look-at target>  px,py,pz=<camera position>  glb=<url of a skyline-layout glb, e.g. /assets/build/bridges.glb>  focus=<m>  exp=<exposure>  mask=0|1 (kitchen window wall)  bloom=<strength>  dx,dy,dz=<camera offset m>  info=0
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
@@ -76,7 +76,7 @@ if (useMask) {
 }
 
 const t0 = performance.now();
-const sky = await createSkyline({ quality: q.get("q") || "high", url: q.get("glb") || "/assets/models/skyline.glb" });
+const sky = await createSkyline({ quality: q.get("q") || "high", url: q.get("glb") || "/assets/models/skyline.glb", weather: q.get("weather") ? { preset: q.get("weather") } : null });
 scene.add(sky.object);
 window.__dbg = { sky, renderer, camera, scene, THREE };
 sky.uniforms.uDebug.value = Number(q.get("dbg") || 0);

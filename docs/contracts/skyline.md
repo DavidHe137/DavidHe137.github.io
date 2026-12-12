@@ -36,9 +36,13 @@ Version 1. Owner: the skyline lead (`claude/kitchen-skyline`). Changes are addit
   These are used only by rain.js and the preview mock. The skyline itself is placed in world coordinates and needs no sockets.
 - **From the engine:** the far scene (near 5 m, far 9000 m) and `ctx.backgroundTexture` for rain.js.
 
-## Planned (data over code, SPEC §21)
-- Weather and time-of-day parameters (rain intensity, cloud base, light mix) move to `content/scene/skyline_weather.json`
-  (lead-owned) and become uniforms. The tide stays in geo.json. `content/scene/skyline.json` is the data unit's building manifest. For now they are constants in `skyline_atmo.js` and `skyline_water.js`.
+## Weather is data (SPEC §21)
+- `content/scene/skyline_weather.json` (lead-owned) holds `{ weather: { preset, rain, cloudBase, cloudFull, cover, glow, skyLevel, visibility,
+  mist, halo, blueHour, wind, wet } }`. Presets: `rain-night` (the default), `heavy-rain`, `drizzle-fog`, `dry-overcast`, `blue-hour`.
+  The defaults and presets live in `src/world/skyline_atmo.js` (`WEATHER_DEFAULTS`, `WEATHER_PRESETS`).
+- `createSkyline({ weather })` or the JSON file sets the weather at load; `skyline.setWeather({ preset | fields })` hot-swaps it.
+  The uniforms are `uWRain, uWCover, uWSky, uWVis, uWMist, uWHalo, uWBlue, uWCloud, uWWind, uWGlow, uWet, uRain`.
+- The preview takes `?weather=<preset>`. The tide stays in geo.json. `content/scene/skyline.json` is the data unit's building manifest. For now they are constants in `skyline_atmo.js` and `skyline_water.js`.
 
 ## Degradation
 - If the skyline glb is missing, the engine shows its own stand-in.
