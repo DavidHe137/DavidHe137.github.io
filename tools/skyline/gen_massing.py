@@ -44,21 +44,23 @@ for b in D["buildings"]:
     if plain:
         ty = L.T_NROOF if near else L.T_ROOF
     else:
-        ty = L.T_NBRICK if near else MAT_T.get(b["mat"], L.T_MID)
+        ty = L.T_NBRICK if near else MAT_T.get(b["mat_detail"], L.T_MID)
     rty = L.T_NROOF if near else L.T_ROOF
     bid = L.nid(); s2 = (hash(b["id"]) % 1000) / 1000.0
-    parts = [(t["poly"], t["y0"], t["y1"]) for t in b.get("tiers", [])] or [(b["poly"], b["gy"], b["top"])]
-    if b.get("tiers"):
-        lo = min(t["y0"] for t in b["tiers"])
-        if lo > b["gy"] + 1: parts.append((b["poly"], b["gy"], lo))
+    gy, top = b["ground_y"], b["ground_y"] + b["height"]
+    parts = [(t["poly"], gy + t["min_h"], gy + t["h"]) for t in b.get("parts", [])] or [(b["poly"], gy, top)]
+    if b.get("parts"):
+        lo = min(t["min_h"] for t in b["parts"])
+        if lo > 1: parts.append((b["poly"], gy, gy + lo))
     for poly, y0, y1 in parts:
         if len(poly) < 3 or y1 - y0 < 0.3: continue
-        inf = (bid, float(ty), b["gy"], b["top"], b["top"], s2)
+        inf = (bid, float(ty), gy, top, top, s2)
         L.prism(layer, [tuple(p) for p in poly], y0, y1, inf, cap=False)
-        cap(layer, poly, y1, (bid, float(rty), b["gy"], b["top"], b["top"], s2))
-    if b.get("spire_top"):
+        cap(layer, poly, y1, (bid, float(rty), gy, top, top, s2))
+    if b.get("spire"):
+        st = gy + b["spire"]
         cx = sum(p[0] for p in b["poly"]) / len(b["poly"]); cz = sum(p[1] for p in b["poly"]) / len(b["poly"])
-        L.cylinder(layer, cx, cz, 1.6, b["top"], b["spire_top"], (bid, float(L.T_METAL), b["gy"], b["spire_top"], b["spire_top"], s2), n=8, r1=0.4)
+        L.cylinder(layer, cx, cz, 1.6, top, st, (bid, float(L.T_METAL), gy, st, st, s2), n=8, r1=0.4)
 
 # skyline_lib cannot export empty point layers: one invisible light and one parked traffic point
 L.light((0.0, -2000.0, 0.0), (0.0, 0.0, 0.0), 0.0, 0.01)

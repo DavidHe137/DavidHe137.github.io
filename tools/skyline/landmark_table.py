@@ -41,8 +41,8 @@ for nm, roof, top, src in CITED:
     if not b: continue
     xs = [p[0] for p in b["poly"]]; zs = [p[1] for p in b["poly"]]
     rows.append(dict(name=nm, bin=b["id"], bearing_deg=round((G["bearing_neg_z_deg"] + b["az"]) % 360, 1), azimuth_deg=b["az"], distance_m=b["d"],
-                     world_xz=[round(sum(xs) / len(xs)), round(sum(zs) / len(zs))], ground_y=b["gy"], data_roof_m=b["h"], roof_y=b["top"],
-                     spire_y=b.get("spire_top"), cited_roof_m=roof, cited_top_m=top, year=b["yb"], visible_deg2=b["vis"], source=src,
+                     world_xz=[round(sum(xs) / len(xs)), round(sum(zs) / len(zs))], ground_y=b["ground_y"], data_roof_m=b["height"], roof_y=b["top"],
+                     spire_y=round(b["ground_y"] + b["spire"], 1) if b.get("spire") else None, cited_roof_m=roof, cited_top_m=top, year=b["yearbuilt"], visible_deg2=b["vis"], source=src,
                      confidence="high" if (roof or top) else "medium"))
 rows.sort(key=lambda r: r["azimuth_deg"])
 F = json.load(open(FACTS))

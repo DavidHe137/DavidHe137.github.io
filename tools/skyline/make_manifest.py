@@ -42,19 +42,19 @@ places = []
 for b in D["buildings"]:
     near = bool(b.get("near")) and b["side"] == "bk"
     use = use_of(b.get("cls"))
-    if b["era"] in ("pre1900", "prewar") and use == "residential" and near:
+    if b["era_detail"] in ("pre1900", "prewar") and use == "residential" and near:
         use = "warehouse_conversion"   # DUMBO lofts: 1900s warehouses converted to apartments
-    fh = floor_h(b["era"], "warehouse" if use == "warehouse_conversion" else use)
-    floors = b.get("floors") or max(1, round(b["h"] / fh))
+    fh = floor_h(b["era_detail"], "warehouse" if use == "warehouse_conversion" else use)
+    floors = b.get("levels") or max(1, round(b["height"] / fh))
     p = dict(id=f"bldg_{b['id']}", ref=b["id"], gen="gen_dumbo:auto" if near else "gen_facade:auto",
              layer="near" if near else "city", transform="identity (world coordinates, see geo.json)",
-             params=dict(era=b["era"], height_class=b["hc"], material=b["mat"], use=use, floors=int(floors),
-                         floor_h=round(b["h"] / floors, 2) if floors else fh, lit_fraction=LIT.get(use if use != "warehouse_conversion" else "residential", 0.45),
+             params=dict(era=b["era"], building_class=b["class"], height_class=b["hc"], material=b["material"], material_detail=b["mat_detail"], use=use, floors=int(floors),
+                         floor_h=round(b["height"] / floors, 2) if floors else fh, lit_fraction=LIT.get(use if use != "warehouse_conversion" else "residential", 0.45),
                          seed=seed(b["id"])),
              vis=b["vis"])
-    if b.get("name"): p["name"] = b["name"]; p["params"]["landmark"] = True
-    if b.get("tiers"): p["params"]["tiers"] = len(b["tiers"])
-    if b.get("spire_top"): p["params"]["spire_top"] = b["spire_top"]
+    if b.get("name"): p["name"] = b["name"]; p["params"]["landmark"] = b["landmark"]
+    if b.get("parts"): p["params"]["parts"] = len(b["parts"])
+    if b.get("spire"): p["params"]["spire"] = b["spire"]
     if near:
         p["params"].update(addr=b.get("addr"), historic_district=b.get("hist"), pluto_class=b.get("cls"))
     places.append(p)
