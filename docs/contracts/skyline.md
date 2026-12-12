@@ -27,6 +27,18 @@ Version 1. Owner: the skyline lead (`claude/kitchen-skyline`). Changes are addit
 - The attribute layout is in `docs/skyline/BRIEF.md` (geometry contract). The file is regenerated with
   `blender -b -P tools/blender/skyline_build.py -- --final`. Never edit the glb by hand.
 
+### Unit generators (composed by `tools/blender/skyline_build.py`; each is optional)
+- `gen_facade.build(rng, footprints=None, ground=True, max_buildings=0, view_cull=True)` (facades unit) reads footprints.json
+  (long or compact schema; `near:true` is skipped) and geo.json. It writes `skyline_lib.city` types 30–49 plus aviation and crown/spire
+  glow lights. `ground=True` adds Manhattan ground from shoreline.mn plus the bulkhead. In `_INFO2.z`: type 37 > 1.0 means hero-lit;
+  for 40/41 it is the light colour band; for 42 the LED level; for 49 the metal (< 0.2 gilt, < 0.7 verdigris, otherwise steel).
+- `skyline_facade.js` exports `FACADE`, `CITY_FS` and `FACADE_PARAMS` (lit-fraction scales and gains, injected as #defines; set them before
+  `createSkyline`). It uses the shared `uWet`.
+- `gen_waterfront.build(rng)` (lead): FDR viaduct, lamps and traffic, esplanade railing and lamps, piers.
+- `gen_bridge_manhattan.build(rng)` and `gen_bridge_brooklyn.build(rng)` (bridges unit): types 70–89, line kinds 3–4, plus the extra
+  layers `trains` and `train_tracks`. Shading is `skyline_bridge.js` (`BRIDGE_FS`, `BRIDGE_LINE_GLSL`, `createTrains`).
+- `gen_dumbo_blocks.build(rng)` (near unit): DUMBO blocks, streets, park and lamps into `skyline_lib.near`.
+
 ## Consumes
 - **`tools/skyline/geo.json`** (data unit) is the single source for the anchor lat/lon, `bearing_neg_z_deg`, `projection` (to and from
   world), `vertical.y_offset` (world_y = NAVD88 + offset), `street_y`, `moment` (local date and time, tide station), `river.y`,

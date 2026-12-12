@@ -6,3 +6,5 @@ i5_*  WIP integration: water/sky unit's rainy overcast deck, halos and rainfall 
 i6_wide  water round 3 merged: subtler rain, beacons x0.3, halos depth-pulled; near field/city still placeholders
 c1_wide  first COMPOSED real-data build (waterfront + bridges units + water/sky); facades blocked on schema, near field pending
 c2_*  first COMPOSED REAL VIEW from 25 Washington St: facades from NYC footprints + waterfront + both bridges (with trains) + rainy atmosphere; near field (DUMBO) and rain-on-glass not yet composed
+c4_window  composed view + water r8 (clean reflection columns, no sky striping); near field still pending
+c5_window  water r9: deck 300/440 m so One WTC reads (left), in-cloud glow spread, underglow map; near field still pending
