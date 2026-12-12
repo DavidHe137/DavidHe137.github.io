@@ -22,11 +22,12 @@ P = dict(
     o_cab=(5.0, 12.9), deck_hw=12.95,             # 85 ft deck; inner cables ~33 ft apart
     saddle=83.2, sag=33.0, sag_side=7.5,
     prom_h=5.5, prom_hw=2.6,                      # promenade 18 ft above the roadways
-    truss_d=5.2, hanger=3.05, stay_n=22, stay_step=5.0,
+    truss_d=5.2, hanger=3.05, stay_n=25, stay_step=4.6, necklace_n=166,
     anch_base=(39.3, 36.3), anch_top=(35.7, 31.7),
 )
 
 def build(rng, **kw):
+    P.update(facts_params("bb"))     # dimensions come from the facts file; the dict above is only the fallback
     P.update(kw)
     SL.R = rng
     ax = Axis(project(*P["tower_b"]), project(*P["tower_m"]))
@@ -61,7 +62,9 @@ def build(rng, **kw):
         outer = [(-w1 / 2, yr - 0.6), (w1 / 2, yr - 0.6), (w2 / 2, ycorn), (-w2 / 2, ycorn)]
         holes = [pointed_arch(-a1, -a0, yr - 0.6, yr + P["arch_crown"], spring_frac=P["arch_spring"] / P["arch_crown"], n=12),
                  pointed_arch(a0, a1, yr - 0.6, yr + P["arch_crown"], spring_frac=P["arch_spring"] / P["arch_crown"], n=12)]
-        axis_outline(BR, ax, outer, holes, st, (d1 + d2) / 2, Ist)
+        # _INFO2.z: 0.2 = river faces (floodlit), 0.6 = outer sides, 0.95 = arch reveals (dark)
+        cls = lambda n, v, w1=w1: 0.2 if abs(n.z) > 0.7 else (0.95 if abs(v.x) < w1 / 2 - 1.0 and v.y > yr else 0.6)
+        axis_outline(BR, ax, outer, holes, st, (d1 + d2) / 2, Ist, seed_fn=cls)
         # arch surrounds: a raised frame around each opening on both faces
         for sgn in (-1, 1):
             o0, o1 = sorted((sgn * a0, sgn * a1))
@@ -78,11 +81,9 @@ def build(rng, **kw):
         box_local(BR, ax, st - d2 / 2 - 0.9, st + d2 / 2 + 0.9, -w2 / 2 - 0.9, w2 / 2 + 0.9, ycorn, ycorn + 1.4, Ist)
         box_local(BR, ax, st - d2 / 2 - 0.3, st + d2 / 2 + 0.3, -w2 / 2 - 0.3, w2 / 2 + 0.3, ycorn + 1.4, ycorn + 2.4, Ist)
         box_local(BR, ax, st - d2 / 2 + 0.4, st + d2 / 2 - 0.4, -w2 / 2 + 0.4, w2 / 2 - 0.4, ycorn + 2.4, WY + P["top"], Ist)
-        for o in (-P["o_cab"][1], -P["o_cab"][0], P["o_cab"][0], P["o_cab"][1]):
-            box_local(BR, ax, st - 3.0, st + 3.0, o - 1.3, o + 1.3, WY + P["top"], WY + P["top"] + 1.6, I(bid, T_BB_STEEL, WY, WY + P["top"] + 1.6))
         # aviation lights on the tower top corners
         for o in (-w2 / 2 + 0.6, w2 / 2 - 0.6):
-            lamp(ax.pt(st, o, WY + P["top"] + 0.5), SL.AVI_RED, 45.0, 0.5, mode=1, period=2.0)
+            lamp(ax.pt(st, o, WY + P["top"] + 0.5), SL.AVI_RED, 16.0, 0.28, mode=1, period=2.0)
         # the 2024 LED tower/arch floodlights (56 fixtures): visible fittings at roadway level and on the cornice
         for face in (-1, 1):
             sf = st + face * (d1 / 2 + 1.0)
@@ -106,28 +107,35 @@ def build(rng, **kw):
             if abs(s) < 8 or abs(s - L) < 8: continue
             yc = ycab(s); yd = deck_top(s, o)
             if yc - yd > 0.6:
-                rope([ax.pt(s, o, yc), ax.pt(s, o, yd)], 0.05, LK_BB_ROPE, lambda p, s=s: math.exp(-max(p[1] - yprom(s) - 3.0, 0.0) / 8.0))
+                rope([ax.pt(s, o, yc), ax.pt(s, o, yd)], 0.04, LK_BB_ROPE, lambda p, s=s: math.exp(-max(p[1] - yprom(s) - 3.0, 0.0) / 8.0))
         # diagonal stays from the tower tops
         for st in (0.0, L):
             for sgn in (-1, 1):
                 for k in range(P["stay_n"]):
                     se = st + sgn * (9.0 + k * P["stay_step"])
                     if not (S0 < se < S1): continue
-                    rope([ax.pt(st + sgn * 4.0, o, ysad - 2.5 - 0.12 * k), ax.pt(se, o, deck_top(se, o))], 0.07, LK_BB_ROPE, lambda p, se=se: math.exp(-max(p[1] - yprom(se) - 3.0, 0.0) / 10.0))
+                    rope([ax.pt(st + sgn * 4.0, o, ysad - 2.5 - 0.12 * k), ax.pt(se, o, deck_top(se, o))], 0.055, LK_BB_ROPE, lambda p, se=se: math.exp(-max(p[1] - yprom(se) - 3.0, 0.0) / 10.0))
     # necklace: 166 LED lamps on the two outer cables, ~13 m apart (strung along the cable crest)
-    n_side = 83
+    n_side = int(P["necklace_n"]) // 2
     for o in (-P["o_cab"][1], P["o_cab"][1]):
         for k in range(n_side):
             s = S0 + 6 + (S1 - S0 - 12) * k / (n_side - 1)
-            lamp(ax.pt(s, o * 1.01, ycab(s) + 0.45), kelvin(3000), 11.0, 0.3)
+            lamp(ax.pt(s, o, ycab(s) + 0.32), kelvin(3000), 6.5 * rng.uniform(0.8, 1.15), 0.22)
 
     # ------------------------------------------------ trusses, floor, roadways, promenade
     s_list = frange(S0, S1, 6.1)
     Ist = I(nid(), T_BB_STEEL, WY, WY + 50)
     for o in (-P["o_cab"][1], P["o_cab"][1]):      # outer trusses below the roadway
-        plane_strip(BR, ax, s_list, lambda s: yroad(s) - P["truss_d"], lambda s: yroad(s) - 0.4, o, I(Ist[0], T_BB_TRUSS, WY, P["truss_d"] - 0.4, 6.1), thick=0.5)
+        truss_members(BR, ax, s_list, lambda s: yroad(s) - P["truss_d"], lambda s: yroad(s) - 0.4, o, lambda s: G(Ist, yroad(s)), wv=0.3, wd=0.25, depth=0.45, xbrace=True)
     for o in (-P["o_cab"][0], P["o_cab"][0]):      # inner trusses rise to the promenade
-        plane_strip(BR, ax, s_list, lambda s: yroad(s) - P["truss_d"] + 1.0, lambda s: yprom(s) - 0.4, o, I(Ist[0], T_BB_TRUSS, WY, P["truss_d"] + P["prom_h"] - 1.4, 6.1), thick=0.5)
+        truss_members(BR, ax, s_list, lambda s: yroad(s) - P["truss_d"] + 1.0, lambda s: yprom(s) - 0.4, o, lambda s: G(Ist, yroad(s)), wv=0.3, wd=0.25, depth=0.45, xbrace=True)
+    for o in (-P["o_cab"][1], -P["o_cab"][0], P["o_cab"][0], P["o_cab"][1]):    # chords
+        top = (lambda s: yroad(s) - 0.4) if abs(o) > 8 else (lambda s: yprom(s) - 0.4)
+        bot = (lambda s: yroad(s) - P["truss_d"]) if abs(o) > 8 else (lambda s: yroad(s) - P["truss_d"] + 1.0)
+        for i in range(len(s_list) - 1):
+            sa, sb = s_list[i], s_list[i + 1]
+            beam(BR, ax.pt(sa, o, top(sa)), ax.pt(sb, o, top(sb)), 0.55, 0.5, G(Ist, yroad(sa)))
+            beam(BR, ax.pt(sa, o, bot(sa)), ax.pt(sb, o, bot(sb)), 0.55, 0.5, G(Ist, yroad(sa)))
     Idk = I(nid(), T_BB_DECK, WY, WY + 50)
     Ipr = I(nid(), T_BB_PROM, WY, WY + 50)
     Iud = I(nid(), T_MB_UNDER, WY, WY + 50)

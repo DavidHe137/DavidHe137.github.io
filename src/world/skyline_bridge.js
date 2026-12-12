@@ -21,9 +21,9 @@ export const BRIDGE_GLSL = /* glsl */ `
 const vec3 BR_LAMP = vec3(1.0, 0.60, 0.33);      // 3000 K LED cobra heads / BB tower floods
 const vec3 BR_LOW = vec3(1.0, 0.45, 0.17);       // 2200 K lower-level and walkway fixtures, DUMBO street light
 const vec3 BR_CITY = vec3(0.55, 0.36, 0.22);     // the orange-grey cloud base lit by the city
-const vec3 MB_PAINT = vec3(0.20, 0.30, 0.38);    // pale blue-grey (OSM #8eb4d2, weathered, darkened by rain)
+const vec3 MB_PAINT = vec3(0.30, 0.42, 0.52);    // pale blue-grey (OSM #8eb4d2, weathered, darkened by rain)
 const vec3 BB_PAINT = vec3(0.36, 0.29, 0.19);    // "Brooklyn Bridge Tan", wet
-const vec3 BB_GRANITE = vec3(0.50, 0.42, 0.36);  // light grey-pink granite (cleaned 2020-23), wet
+const vec3 BB_GRANITE = vec3(0.56, 0.49, 0.41);  // light grey-pink granite (cleaned 2020-23), wet
 const vec3 MB_GRANITE = vec3(0.34, 0.31, 0.28);
 
 // ambient irradiance on a rainy night: overcast cloud base lit orange from below by the city, street glow from beneath
@@ -107,11 +107,13 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 			float pan = pulse(uv.x / 2.4, 0.12, fwidth(uv.x / 2.4)) + pulse(W.y / 3.1, 0.1, fwidth(W.y / 3.1));
 			alb *= 1.0 - 0.25 * clamp(pan, 0.0, 1.0);
 		}
-		vec3 lit = BR_LAMP * 0.030 * lampU * face + BR_LOW * 0.006 * exp(-max(W.y - WATER_Y, 0.0) / 14.0);
+		vec3 lit = BR_LAMP * 0.030 * lampU * face + BR_LOW * 0.006 * exp(-max(W.y - WATER_Y, 0.0) / 14.0)
+		         + BR_LOW * 0.07 * brDeckLight(W, deckY, 4.5, 2.6);         // the lower level's fixtures light the truss from inside
 		// the tower top catches the city glow on its Manhattan face, the cornice a little light from the aviation lamps
 		if (ty == 71) lit += BR_CITY * 0.006 * max(-N.z, 0.0) + vec3(1.0, 0.1, 0.05) * 0.004 * smoothstep(info2.x - 8.0, info2.x, W.y);
+		lit += BR_CITY * 0.004 * (0.5 + 0.5 * max(-N.z, 0.0));            // the city's orange cloud glow on the paint
 		col = alb * (amb + lit);
-		col += brWetSpec(N, V, W, 0.55 - 0.3 * str, lampU) * (0.5 + 0.5 * str);
+		col += brWetSpec(N, V, W, 0.35 - 0.25 * str, lampU) * (0.6 + 0.5 * str);
 		if (ty == 73) {   // cables: a specular line along the crown from the necklace and the lamps below
 			float crown = smoothstep(0.4, 1.0, N.y);
 			col += vec3(0.9, 0.92, 1.0) * 0.010 * crown + BR_LAMP * 0.03 * lampU * smoothstep(0.2, -0.8, N.y);
@@ -123,6 +125,10 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 		col = alb * (amb + BR_LAMP * 0.05 * lampU);
 		col += brWetSpec(N, V, W, mix(0.5, 0.05, puddle), lampU * 3.0) * mix(0.5, 1.2, puddle);
 		if (N.y < 0.2) col = MB_PAINT * 0.25 * (amb + BR_LAMP * 0.02 * lampU);   // slab edges
+		if (N.y < -0.5) {   // soffit of the upper roadway: lit from the lower level's fixtures just below it
+			float pool = 0.6 + 0.4 * smoothstep(0.3, 0.7, vnoise(W.xz * 0.06 + 1.7));
+			col = vec3(0.05, 0.048, 0.045) * (amb + BR_LOW * 0.22 * pool * step(WATER_Y + 25.0, W.y));
+		}
 	} else if (ty == 77) {               // undersides, track beds, girder webs in shadow
 		float under = smoothstep(0.2, -0.6, N.y);
 		float lamp = brDeckLight(W, deckY, 5.0, 2.2);
@@ -154,14 +160,19 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 			            + 0.25 * exp(-max(W.y - WATER_Y, 0.0) / 8.0) + 0.07;
 			float face = 0.55 + 0.45 * abs(dot(N.xz, normalize(V.xz)));
 			float pools = 0.7 + 0.3 * pow(abs(sin(uv.x * 0.42 + 0.6)), 1.5);
-			lit = BR_LAMP * 0.30 * flood * face * pools;
+			lit = mix(BR_LAMP, vec3(1.0, 0.78, 0.55), 0.4) * 0.95 * flood * face * pools;
+			if (seed > 0.9) lit *= 0.22;           // arch reveals: the fixtures wash the faces, not the insides
+			else if (seed > 0.5) lit *= 0.7;       // outer side faces
 			lit *= mix(1.0, 0.55, smoothstep(0.6, 0.95, N.y));     // tops of ledges get less of the uplight
 		} else {
 			lit = BR_LOW * 0.035 * exp(-max(W.y - (info.z + 2.0), 0.0) / 10.0) * (0.5 + 0.5 * max(-N.y, 0.0) + 0.4 * (1.0 - abs(N.y)))
 			    + BR_LAMP * 0.015 * brDeckLight(W, ref, 6.0, 5.0);
 		}
 		col = alb * (amb + lit);
-		col += brWetSpec(N, V, W, 0.6, 0.2) * 0.6 * wet;
+		col += brWetSpec(N, V, W, 0.45, 0.6) * 0.9 * wet;
+		// tidal wet band and algae from low to high water (+0.3 m), darker and glossier
+		float band = 1.0 - smoothstep(WATER_Y + 1.2, WATER_Y + 1.6, W.y);
+		col = mix(col, col * vec3(0.32, 0.36, 0.30) + brWetSpec(N, V, W, 0.15, 0.3), band);
 	} else if (ty == 81) {               // Brooklyn Bridge steel (tan)
 		float lampU = brDeckLight(W, deckY, 6.0, 5.0);
 		vec3 alb = BB_PAINT * (0.8 + 0.3 * vnoise(uv * 0.3 + bid));
@@ -212,7 +223,7 @@ void main() {
 export const BRIDGE_LINE_GLSL = /* glsl */ `
 vec3 bridgeLineColor(int kind, float lit) {
 	vec3 paint = kind == 3 ? vec3(0.20, 0.30, 0.38) : vec3(0.36, 0.29, 0.19);
-	return paint * (vec3(0.010, 0.008, 0.007) + vec3(1.0, 0.60, 0.33) * 0.05 * lit) + vec3(1.0, 0.6, 0.33) * 0.010 * lit * lit;
+	return paint * (vec3(0.010, 0.008, 0.007) + vec3(1.0, 0.60, 0.33) * 0.03 * lit) + vec3(1.0, 0.6, 0.33) * 0.004 * lit * lit;
 }
 `;
 
