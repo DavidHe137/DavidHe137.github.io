@@ -322,3 +322,65 @@ Screen-size-driven selection. The animation solver budget is per tier. Rat count
 - **The dance break:** when the needle drops, every rat **safely drops what it's doing**, with object permanence. Knives and tools are set down, the chef turns the burner to low, and nothing is left floating. Then they dance on the beat grid: individual grooves, unison moves on downbeats or high-energy sections, call-and-response, a solo spotlight or two, and the napper wakes up and joins in. When the needle lifts, they shake it off and **resume exactly where they left off** in the recipe.
 - **Dance sources:** licensed motion only, never ripped game assets (no Fortnite or other game emotes). Use CMU Graphics Lab mocap (free to use), the Bandai Namco Research motion dataset (CC BY-NC 4.0, credited), AIST++ (CC BY 4.0, credited), plus our own stylised rat dances authored in Blender. Retarget human mocap to the rat rig, then time-warp each move so its accents land on beats and downbeats.
 - **Ownership:** a dedicated **dance** track (`claude/kitchen-dance`) owns `tools/blender/dance_*.py`, `tools/blender/music_*.py`, `assets/models/rat_dances.glb`, `assets/models/record_player.glb`, `src/characters/dance.js`, `src/world/music.js` and `content/music/`. The director exposes `enterDance(beatClock)` and `exitDance()` and owns the safe drop and resume of tasks.
+
+## 20. Appeal pass: the rat redesign (cuteness first)
+
+**User feedback on rat v0:** the face proportions are off, and the rats read as uncanny rather than cute. The design gets far more effort.
+
+**References.** `.refs/rat_ref_*.png/webp` are stills of a well-known animated rat. A Remy fan model on Sketchfab exists, but we **do not download, trace, or use it**; it is a fan copy of a copyrighted character. All references are **appeal studies only**.
+
+**Hard rule: our rats are original characters.** Never copy that character's exact face, colouring (the slate blue-grey with a pink nose as a set), costume, or any one silhouette. A blind critic flags "looks like [famous rat]" as a **fail**, not a pass.
+
+### The appeal principles we extract (generic stylised-rodent design language)
+
+**Head**
+- Head ≈ 40–45% of standing height, counting from the top of the head to the chin and including the ears. The body is a soft pear or bean shape that is widest at the hips, the belly is round, and there is almost no neck.
+- Cranium dominant: a big rounded forehead and back of the head. The muzzle is **short and soft**, about 0.35–0.45 × head length, tapering to a **large round nose ball** (about 0.18–0.22 × head width) that sits on the face rather than on a long snout. Avoid a realistic long rat snout. That is the biggest cause of the uncanny look.
+
+**Eyes**
+- **Large, set forward and close together** with binocular framing: the gap between the eyes is about 0.3–0.5 × eye width.
+- Big white sclera visible around a large iris. The iris is warm amber, hazel or brown and varies per rat, and has a big pupil plus 1–2 catchlights.
+- A soft, fur-covered upper lid carries the emotion. Eye spheres are about 0.30–0.35 × head width each, with real corneal bulge and refraction.
+- Avoid: tiny black beady eyes, eyes on the sides of the head, a flat painted look, visible eye-socket geometry, and lid-less stares.
+
+**Brows, mouth, cheeks and whiskers**
+- Brows are expressive fur masses above the eyes and are the primary emotion driver. Add brow_up, brow_down, brow_sad, brow_angry shape keys.
+- Mouth: a wide, soft smile line under the nose with puffy cheeks/whisker pads. The teeth are 2 small incisors, shown sparingly. The open-mouth smile shows a pink interior and tongue. No skull-like jaw.
+- Whiskers are fine, few (about 6–8 per side) and slightly curved, and catch the light.
+
+**Ears**
+- Big, round, thin, translucent pink-skinned interior, using subsurface scattering with backlight glow.
+- Set high and wide (attached behind the eyes, top-side of the head). Each ear is about 0.35–0.45 × head height.
+
+**Hands and feet**
+- Pink, slender, human-like expressive fingers (4 plus a thumb nub) for acting and gesture. They sit large on short arms.
+- Feet are pink, long and plantigrade, with visible toes.
+
+**Tail**
+- Long, pink, slightly segmented and smooth. Thick at the base and very thin at the tip.
+
+**Fur**
+- Soft and clumpy, with a lighter belly/muzzle gradient and a few stray guard hairs.
+- The silhouette is softened by fur but the shape stays readable.
+- Fur is slightly longer on the cheeks, chest and back of the head, and short on the face so the eyes read clearly.
+
+**Shapes**
+- Every form is built from soft spheres and ellipsoids with S-curve contours.
+- No sharp creases on the face, no realistic skull landmarks, no visible bone.
+
+### Our own palette and variety
+The roster in §18 has 26 rats, all original. Vary them across:
+- **Coats:** warm brown agouti, cream/fawn, grey-brown, charcoal, hooded (white body with a dark head), ginger, silver-grey, spotted/patched
+- **Accents:** a nose that ranges from pink to dusty rose, and iris colours
+- **Shape:** per-rat head size, belly and ear size
+- **Age:** a chubby elder with spectacles, a lanky teen, tiny young ones
+
+Accessories come from the props and the role (aprons, a bandana, a paper hat, a pencil behind the ear). **No white toque on a slate-blue rat.**
+
+### Process (character track)
+1. **Design first, then 3D.** Work out proportions with 2D-style orthographic turnarounds, made as Blender grease pencil or SDF blockouts at 3–4 head-to-body ratio variants. Score them with blind critics on "cute / appealing / Pixar-grade stylised" *and* "not a clone of any famous character".
+2. **Face rig and expressions** come before fur:
+   - neutral, smile, big smile, surprised, worried, determined, sniff, blink, squint
+   - lip-sync visemes A/E/O/M are optional
+3. A **cuteness gate** before LOD work: 3 independent critic agents score **≥ 8/10 on appeal**, using an expression sheet plus a full-body turnaround under neutral studio light *and* in the kitchen lighting.
+4. Keep the §9 rig/bone names stable so animation and dance aren't broken. If proportions change bone lengths, publish the new measurements (shoulder height, arm reach, eye height) to animation and props via the orchestrator.
