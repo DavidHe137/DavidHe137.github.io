@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Kitchen preview</title>
+<style>html,body{margin:0;height:100%;background:#0c0d10;overflow:hidden}canvas{display:block}#info{position:fixed;left:8px;top:8px;color:#ccc;font:12px monospace;white-space:pre;text-shadow:0 0 3px #000}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="info"></div>
+<script type="module">
+// Environment-track lookdev page: kitchen.glb + baked lightmaps + interior probe + the real-time key lights,
+// exactly as described in assets/textures/lightmaps/README.md. The engine track owns the real runtime; this page
+// is the reference implementation of the lightmap contract.
+//   ?model=/assets/models/kitchen.glb  ?cam=default|wide|counter|window|gallery|range|sink|fridge|cabinets|floor
+//   ?lm=0 (disable lightmaps)  ?rt=0 (disable real-time lights)  ?exposure=1  ?probe=0  ?sky=0 (hide sky backdrop)
+//   ?only=<mesh name substring>  ?skyline=/assets/models/skyline.glb  ?props=/assets/models/props.glb
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const q = new URLSearchParams(location.search);
+const on = (k, d = true) => (q.has(k) ? q.get(k) !== "0" : d);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = Number(q.get("exposure") || 1);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#0b1424");
+const info = [];
+
+const CAMS = {
+	default: [[0.05, 1.06, 0.62], [0.05, 0.99, -0.35], 30],
+	wide: [[0.2, 1.55, 3.3], [0.0, 1.35, -0.6], 50],
+	counter: [[-0.25, 1.02, 0.25], [-0.4, 0.93, -0.35], 35],
+	window: [[-0.9, 1.25, 0.9], [-0.9, 1.5, -0.8], 50],
+	gallery: [[1.2, 1.9, 1.6], [1.2, 2.05, -0.66], 45],
+	range: [[1.12, 1.35, 0.55], [1.12, 0.9, -0.3], 45],
+	sink: [[-1.55, 1.3, 0.5], [-1.58, 0.95, -0.4], 45],
+	fridge: [[1.9, 1.3, 1.9], [2.5, 1.1, 0.0], 50],
+	cabinets: [[-0.3, 0.55, 1.1], [-0.3, 0.5, 0.0], 50],
+	floor: [[0.5, 0.35, 1.8], [0.5, 0.0, 0.0], 50],
+};
+const [cp, ct, fov] = CAMS[q.get("cam") || "default"] || CAMS.default;
+const camera = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, 0.02, 3000);
+camera.position.set(...cp);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(...ct);
+controls.update();
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const gltf = await loader.loadAsync(q.get("model") || "/assets/models/kitchen.glb");
+const kitchen = gltf.scene;
+scene.add(kitchen);
+
+// ---- lightmaps (UV1) -----------------------------------------------------------------------------
+const LM = "/assets/textures/lightmaps/";
+let manifest = null;
+try { const r = await fetch(LM + "lightmaps.json"); if (r.ok) manifest = await r.json(); } catch {}
+if (manifest && on("lm")) {
+	const exr = new EXRLoader().setDataType(THREE.HalfFloatType);
+	const maps = {};
+	await Promise.all(Object.entries(manifest.lightmaps).map(async ([node, m]) => {
+		const t = await exr.loadAsync(LM + m.file);
+		t.channel = 1; // UV1
+		t.flipY = false;
+		t.colorSpace = THREE.LinearSRGBColorSpace;
+		t.minFilter = THREE.LinearFilter;
+		t.generateMipmaps = false;
+		maps[node] = [t, m];
+	}));
+	kitchen.traverse((o) => {
+		if (!o.isMesh) return;
+		let n = o; while (n && !maps[n.name]) n = n.parent;
+		if (!n) return;
+		const [t, m] = maps[n.name];
+		o.material = o.material.clone();
+		o.material.lightMap = t;
+		o.material.lightMapIntensity = manifest.lightMapIntensity;
+		// baked AO already lives in the lightmap; keep the material's micro AO only for the env (specular)
+		o.material.aoMapIntensity = 0.5;
+		o.material.needsUpdate = true;
+	});
+	info.push(`lightmaps: ${Object.keys(maps).join(", ")}`);
+}
+
+// ---- interior probe (specular IBL + diffuse for dynamic objects) ------------------------------------
+if (on("probe") && manifest?.probe) {
+	const pm = new THREE.PMREMGenerator(renderer);
+	const hdr = await new HDRLoader().loadAsync(LM + "../../hdri/" + manifest.probe.file);
+	hdr.mapping = THREE.EquirectangularReflectionMapping;
+	scene.environment = pm.fromEquirectangular(hdr).texture;
+	scene.environmentIntensity = manifest.probe.intensity;
+	info.push("probe: " + manifest.probe.file);
+}
+
+// ---- real-time lights (direct part NOT in the lightmap) -----------------------------------------------
+let lights = null;
+try { const r = await fetch(LM + "lights.json"); if (r.ok) lights = await r.json(); } catch {}
+if (lights && on("rt")) {
+	for (const L of lights.realtime) {
+		let l;
+		const c = new THREE.Color().setRGB(...L.color, THREE.LinearSRGBColorSpace);
+		if (L.type === "spot") {
+			l = new THREE.SpotLight(c, L.intensity, L.distance || 0, L.angle, L.penumbra, 2);
+			l.target.position.set(...L.target);
+			scene.add(l.target);
+		} else if (L.type === "point") l = new THREE.PointLight(c, L.intensity, L.distance || 0, 2);
+		l.position.set(...L.position);
+		if (L.castShadow) {
+			l.castShadow = true;
+			l.shadow.mapSize.set(2048, 2048);
+			l.shadow.bias = -0.0002;
+			l.shadow.normalBias = 0.004;
+			l.shadow.radius = 4;
+			l.shadow.camera.near = 0.05;
+		}
+		scene.add(l);
+	}
+	info.push(`realtime lights: ${lights.realtime.length}`);
+}
+if (!manifest) {
+	// no bake yet: crude stand-in lighting so the blockout can be judged
+	scene.add(new THREE.HemisphereLight("#8fa7d8", "#4a3424", 0.6));
+	for (const x of [-0.85, 0.15]) { const s = new THREE.SpotLight("#ffc98a", 8, 0, 1.2, 0.7, 2); s.position.set(x, 1.95, -0.3); s.target.position.set(x, 0, -0.3); s.castShadow = true; s.shadow.mapSize.set(2048, 2048); scene.add(s, s.target); }
+	const w = new THREE.DirectionalLight("#9ab4ff", 1.2); w.position.set(-1, 2.5, -3); scene.add(w);
+}
+
+kitchen.traverse((o) => {
+	if (!o.isMesh) return;
+	o.castShadow = !/glass|emissive/.test(o.parent?.name + o.name);
+	o.receiveShadow = true;
+	if (q.get("only") && !(o.name + (o.parent?.name || "")).includes(q.get("only"))) o.visible = false;
+	if (o.material.name?.startsWith("GLASS_window")) {
+		// stand-in for the engine's glass: thin, slightly reflective, mostly see-through
+		o.material = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.08, envMapIntensity: 1.5, depthWrite: false });
+	}
+});
+
+// optional neighbours (read-only, other tracks)
+for (const k of ["skyline", "props"]) {
+	if (!q.get(k)) continue;
+	try { const g = await loader.loadAsync(q.get(k)); scene.add(g.scene); info.push(k + " loaded"); } catch (e) { info.push(k + " failed"); }
+}
+if (!q.get("skyline") && on("sky")) {
+	// blue-hour backdrop card far outside the window (the skyline track replaces this)
+	const c = document.createElement("canvas"); c.width = 4; c.height = 256;
+	const g = c.getContext("2d"); const gr = g.createLinearGradient(0, 0, 0, 256);
+	gr.addColorStop(0, "#0d1f45"); gr.addColorStop(0.55, "#2f4f8f"); gr.addColorStop(0.75, "#6f78a8"); gr.addColorStop(0.86, "#c08f84"); gr.addColorStop(1, "#1a1c26");
+	g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+	const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+	const card = new THREE.Mesh(new THREE.PlaneGeometry(600, 300), new THREE.MeshBasicMaterial({ map: tex, toneMapped: true }));
+	card.material.color.setScalar(manifest?.skyCardIntensity ?? 1.0);
+	card.position.set(-60, 40, -250);
+	scene.add(card);
+}
+
+let tris = 0;
+kitchen.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+document.getElementById("info").textContent = q.has("hud") ? `${info.join("\n")}\ntris ${tris}` : "";
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+let frames = 0;
+renderer.setAnimationLoop(() => {
+	controls.update();
+	renderer.render(scene, camera);
+	if (++frames === 3) { window.__stats = { tris, calls: renderer.info.render.calls, info }; window.__ready = true; }
+});
+</script>
+</body>
+</html>
