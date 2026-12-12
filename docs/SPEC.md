@@ -256,3 +256,62 @@ The user wants **at least 20 rats**. The feeling to aim for is reference 7 (the 
 Screen-size-driven selection. The animation solver budget is per tier. Rat counts by tier: **high 24, medium 16, low 10**, with the most visible rats kept first.
 
 **Behaviour (animation).** The goal-driven director scales to N rats. Jobs are goals at stations, and rats cooperate: hand-offs between the brigade, the pantry and the porters, the rope team's coordinated hauling, and the taster and chef exchange. They glance at each other, react to stumbles, and the napper wakes up if poked.
+
+## 18. The dish: tomato and egg over noodles, with object permanence (user direction, binding; supersedes the §4 and §17 jobs)
+
+### Rule 0: object permanence
+**Nothing appears from nowhere and nothing vanishes.** Every ingredient, tool and scrap has a continuous existence and a visible path.
+- Ingredients come **from storage** (the fridge, the fruit bowl, the pantry jars or the shelf) and are carried in.
+- Food changes state **visibly and progressively**. A whole tomato is scored with an X, blanched, shocked in ice, peeled and cut into wedges. Each state has its own mesh or blend shape, and the transitions happen at the moment of the action.
+- Waste goes somewhere: shells and peels land in a **compost bowl**, which fills up. Water goes down the sink. Steam rises and dissipates.
+- Liquid levels change: beaten egg in its bowl, water in the pot, oil in the wok.
+- **The loop closes in-world.** Prep, cook, plate, **eat together** (the brigade gathers around the bowls, which is cozy), wash and dry the dishes, empty the compost into the bin, restock from the fridge and pantry, and start again. One cycle runs about 10–12 minutes. There is no reset, cut or teleport.
+- **Determinism:** the recipe runs as a state machine over the cycle, with checkpoint snapshots, so `?t=` jumps straight to any moment.
+
+### The recipe (as the reader rat's recipe card reads)
+1. Fill the copper pot with water at the sink tap (two rats tip the faucet lever) and bring it to a boil on the back-right burner.
+2. **Eggs:** fetch the egg carton from the fridge. Two rats pull the door open together, with the fridge light spilling out. Crack 4 eggs into a bowl (shells to compost). Beat with chopsticks and a pinch of salt.
+3. **Tomatoes:** from the fruit bowl. Score an X on the bottom with a paring knife. Lower them into the boiling pot on a spider strainer for 30 s, then into an ice bath. Peel (skins to compost), core, and cut into wedges on the board.
+4. **Green onions:** rinse at the sink, slice on the small board, and keep the whites and greens in separate little dishes.
+5. **Noodles:** carry the dried bundle from the pantry jar and drop it in the same boiling pot (the blanching water gets reused). Stir with long chopsticks. Two rats tip the heavy pot into a colander in the sink, with a big steam burst. Portion into bowls.
+6. **Wok** on the front-left burner: oil. Scramble the eggs until just set and slide them onto a plate. Sizzle the scallion whites, add the tomato wedges and cook down until saucy, with a pinch of sugar from the jar the rope team lowered from the shelf plus salt. Return the eggs and fold them in. The taster tastes and the chef adjusts.
+7. **Plate:** ladle over the noodles and garnish with the greens.
+8. **Eat:** the brigade gathers around the bowls, and the napper wakes up for this. Then the dishes go to the sink to be washed and dried, the sweeper sweeps scraps into the compost bowl, the compost is emptied into the bin, and the porters restock eggs and tomatoes from the fridge and fruit bowl.
+
+### Roster (26)
+| id | Role |
+|---|---|
+| `reader` | head chef. On the matchbox with the recipe card, directing and pointing at each step. |
+| `chef` | the wok |
+| `taster` | the chef's assistant with the tasting spoon and bowl |
+| `seasoner` | salt cellar and sugar pinches |
+| `cracker_1..2` | crack the eggs |
+| `whisker` | beats the eggs with chopsticks |
+| `scorer` | scores the X on the tomatoes |
+| `blancher` | the spider strainer: tomatoes into the pot, then into the ice bath |
+| `peeler_1..2` | peel the tomatoes |
+| `chopper` | cuts the tomato wedges |
+| `scallion_wash` | rinses the green onions at the sink |
+| `scallion_cut` | slices the green onions |
+| `noodle_cook` | the noodles and the long chopsticks |
+| `porter_a`, `porter_b` | fetch from the fridge, pantry and fruit bowl; co-tip the pot into the colander |
+| `plater` | portions and garnishes |
+| `washer`, `dryer` | the sink |
+| `rope_1..2` | lower the sugar jar from the shelf and haul it back up |
+| `lookout` | at the rainy window |
+| `napper` | asleep in the dish towel; wakes for the meal |
+| `sweeper` | sweeps scraps to the compost bowl |
+
+**Superseded by this section:** the zucchini, cheese, basil-plucking and stew. The copper pot now boils water.
+
+**New hero props:**
+- the egg carton and eggs (whole, cracked and shell-halves states), the beaten-egg bowl, and chopsticks
+- tomatoes (whole, scored, blanched, peeling with a curling skin, peeled, and wedges)
+- the ice-bath bowl, a spider strainer and a paring knife
+- a green-onion bunch with white and green slices, and the little dishes
+- a dried noodle bundle and cooked noodles
+- a colander
+- a carbon-steel wok with scrambled egg and a saucy tomato-egg state
+- serving bowls, a ladle, the compost bowl and the sugar jar
+
+**Environment additions:** an openable fridge door (a hinged node with an interior light and shelves holding the egg carton) and a sink faucet lever the rats can actuate.
