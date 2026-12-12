@@ -19,3 +19,8 @@
 - **Low veil vs bright horizon:** hazeColor ×0.62 below ~2° elevation. Otherwise the far bank's blacks rise to the horizon glow and read as milk.
 - **Rain curtains for free:** a 2-octave vertical-streak vnoise in hazeColor (±10% × rain) gives distant rain texture to everything veiled, with no particles.
 - **Critic prompt that worked:** "blind visual critic for a film/VFX matte… judge ATMOSPHERE, SKY/CLOUDS, RIVER and RAIN only; ignore placeholders… score 1–10 per category… 6 flaws with specific fixes, under 400 words". Pass ONLY the JPEG paths. Scores so far: 4, 4, 4. The critics consistently ask for darker water with long soft columns, lit-only rain and a brighter underglow.
+
+## Round 5
+- **"Ghost columns" above fogged towers** (critic 4) were caused by hazeColor ≠ dome colour. The low-veil darkening and rain curtains were in hazeColor only, and the dome had ±12% fine detail. → One `deckColor(d)` (skyColor × deckLump × rainCurtain) used by both. The low-veil factor moved into skyColor itself. The dome's own extra detail is kept to ±6%. Rule: **whatever a fog blends toward must be exactly what the sky draws behind it.**
+- **Unset uniforms read 0.** The shared branch broke before the lead had wired weatherUniforms. → A sentinel `uWSet` with `W_*` macros that fall back to WEATHER_DEFAULTS when it is 0. Verified: an "unset" render is pixel-identical to the explicit defaults.
+- **Stair-stepped reflection columns:** 14 Gaussian taps over ±0.11 uv leave ~8 px gaps, so a point light repeats as a dotted column. → 3 sub-taps per quality tap (42 on high), with a golden-ratio sideways spread. Mipmapped reflRT + textureLod would be cheaper (asked the lead).
