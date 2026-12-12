@@ -91,7 +91,7 @@ const action = mixer.clipAction(clip);
 action.play();
 if (q.get("rig") === "1") {
 	const R = await import("/src/characters/rig.js");
-	rig = R.createRig(rat, { meta, quality: "high" });
+	rig = R.createRig(rat, { clips: anims.animations, meta, quality: "high", ground: () => ground.position.y });
 }
 const D = await import("/src/characters/director.js");
 const standins = D.makeStandIns();
@@ -195,9 +195,15 @@ let simT = 0;
 function stepRigTo(t) {
 	if (!rig) return;
 	const dt = 1 / 60;
-	while (simT + dt <= t + 1e-6) { simT += dt; mixer.setTime(simT % len); root.position.z = travel ? dist(simT) : 0; rig.update(dt, simT); }
+	while (simT + dt <= t + 1e-6) { simT += dt; root.position.z = travel ? dist(simT) : 0; rig.update(dt); }
 }
-if (rig) { const warm = cm.loop === false ? 0 : 2 * len; stepRigTo(warm); }
+if (rig) {
+	action.stop();
+	rig.play(clipName, { fade: 0, once: cm.loop === false });
+	if (q.get("look")) rig.lookAt(new THREE.Vector3(...q.get("look").split(",").map(Number)));
+	const warm = cm.loop === false ? 0 : 2 * len;
+	stepRigTo(warm);
+}
 const warmOff = rig && cm.loop !== false ? 2 * len : 0;
 for (let i = 0; i < n; i++) {
 	const t = t0 + ((t1 - t0) * i) / Math.max(n - 1, 1);
