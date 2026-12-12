@@ -97,6 +97,26 @@ def build_jars():
     g3, ri3 = jar("jar_flour", root, 0.05, 0.18, "wood", 3)
     g3.location = (-0.03, 0.105, 0)
     fill_flour(g3, ri3, 0.115)
+    labels = load_png("jar_labels.png")
+    if labels is not None:
+        for i, (g, R, z0, z1) in enumerate(((g1, 0.048, 0.06, 0.105), (g2, 0.042, 0.045, 0.085), (g3, 0.05, 0.07, 0.112))):
+            x0 = 20 + i * 335
+            reg = labels[512 - 340:512 - 120, x0:x0 + 310]
+            col = reg[..., :3] ** 2.2
+            u, v = T.grid(reg.shape[1], reg.shape[0])
+            col = col * (0.92 + 0.1 * T.fbm(u, v, 20, 14, 4, seed=760 + i))[..., None]
+            span = 0.75 * 0.045 / R
+            seg = 24
+            verts, uvs, faces = [], [], []
+            for j in range(seg + 1):
+                a = -math.pi / 2 - span / 2 + span * j / seg
+                for zz, vv in ((z0, 0.0), (z1, 1.0)):
+                    verts.append(((R + 0.0005) * math.cos(a), (R + 0.0005) * math.sin(a), zz))
+                    uvs.append((j / seg, vv))
+            for j in range(seg):
+                faces.append((2 * j, 2 * j + 2, 2 * j + 3, 2 * j + 1))
+            lab = L.mesh_obj(f"jar_label_{i}", verts, faces, uvs, g)
+            L.set_mat(lab, L.pbr(f"PAPER_jar_label_{i}", base=col, alpha=reg[..., 3], rough=0.8, alpha_clip=0.5))
     L.empty("socket_porters_start", (0.13, -0.10, 0), root)
     return root
 
@@ -122,8 +142,8 @@ def fill_pasta(g, ri, fill, rnd):
         v.co.z += v.co.x * 0.7
     L.set_mat(proto, mat)
     pieces = []
-    for k in range(180):
-        r = (ri - 0.008) * math.sqrt(rnd.random()) if k > 60 else (ri - 0.01)
+    for k in range(300):
+        r = (ri - 0.008) * math.sqrt(rnd.random()) if k > 200 else (ri - 0.0065 - rnd.random() * 0.004)
         a = rnd.random() * 2 * math.pi
         z = 0.012 + rnd.random() * (fill - 0.02)
         p = L.instance_copy(proto, f"penne_{k}", None, loc=(r * math.cos(a), r * math.sin(a), z),
@@ -134,7 +154,7 @@ def fill_pasta(g, ri, fill, rnd):
     pm = L.join(pieces, "jar_pasta_penne")
     pm.parent = g
     core, _ = L.lathe("jar_pasta_core", [(0.0, 0.007), (ri - 0.013, 0.007), (ri - 0.013, fill - 0.012), (0.0, fill - 0.006)], seg=24, parent=g)
-    L.set_mat(core, L.pbr("FOOD_penne_shadow", base=T.srgb("#5a4020"), rough=0.9))
+    L.set_mat(core, L.pbr("FOOD_penne_shadow", base=T.srgb("#8a6630"), rough=0.9))
 
 
 def fill_beans(g, ri, fill, rnd):
@@ -164,7 +184,7 @@ def fill_beans(g, ri, fill, rnd):
     bm = L.join(pieces, "jar_beans_beans")
     bm.parent = g
     core, _ = L.lathe("jar_beans_core", [(0.0, 0.007), (ri - 0.008, 0.007), (ri - 0.008, fill - 0.006), (0.0, fill - 0.004)], seg=24, parent=g)
-    L.set_mat(core, L.pbr("FOOD_bean_shadow", base=T.srgb("#3a2418"), rough=0.9))
+    L.set_mat(core, L.pbr("FOOD_bean_shadow", base=T.srgb("#6a4a38"), rough=0.9))
 
 
 def bean_tex(seed):
@@ -236,8 +256,8 @@ def leaf_mat():
     phase = u * 9 - np.abs(q) * 2.2
     lat = T.smoothstep(0.06, 0.0, np.abs(((phase + 0.5) % 1) - 0.5) * (0.4 + np.abs(q))) * (np.abs(q) < 0.9) * (u > 0.06)
     n = T.fbm(u, v, 8, 6, 4, seed=801)
-    colr = T.ramp(np.clip(0.5 + 0.35 * n, 0, 1), [(0, "#1e4a12"), (0.5, "#2e6618"), (1, "#3f7a22")])
-    colr = T.lerp(colr, T.srgb("#6a9a3a"), np.maximum(mid, lat * 0.6) * 0.7)
+    colr = T.ramp(np.clip(0.5 + 0.35 * n, 0, 1), [(0, "#174210"), (0.5, "#255e14"), (1, "#35741c")])
+    colr = T.lerp(colr, T.srgb("#5a8e30"), np.maximum(mid, lat * 0.6) * 0.6)
     edge = T.smoothstep(0.85, 1.0, np.abs(q))
     colr = T.lerp(colr, T.srgb("#2a5414"), edge * 0.3)
     hgt = -(mid * 0.00008 + lat * 0.00005) + n * 0.00001
@@ -266,9 +286,9 @@ def build_basil():
     u, v = T.grid(Wt, Ht)
     zz = np.interp(v * lens[-1], lens, [p[1] for p in prof])
     n = T.fbm(u, v, 16, 10, 5, seed=901)
-    eff = T.smoothstep(0.2, 0.6, T.fbm(u, v, 6, 5, 5, seed=902) + 0.3 * (zz > Hp - rim_h - 0.003))  # white mineral bloom
+    eff = T.smoothstep(0.35, 0.8, T.fbm(u, v, 6, 5, 5, seed=902) + 0.25 * (zz > Hp - rim_h - 0.003))  # white mineral bloom
     colr = T.ramp(np.clip(0.5 + 0.35 * n, 0, 1), [(0, "#8a3e1e"), (0.5, "#b0562e"), (1, "#c8704a")])
-    colr = T.lerp(colr, T.srgb("#d8cbb4"), eff * 0.55)
+    colr = T.lerp(colr, T.srgb("#cdb9a0"), eff * 0.3)
     wet = T.smoothstep(0.03, 0.0, zz) * (v < 0.5)
     colr = T.lerp(colr, colr * 0.6, wet)
     pores = T.worley(u, v, 2 * math.pi * Rt / 0.0012, lens[-1] / 0.0012, seed=903)[0]
@@ -292,13 +312,13 @@ def build_basil():
     rnd = random.Random(21)
     leaves, stems = [], []
     pluck = []
-    nst = 7
+    nst = 10
     for s in range(nst):
         a0 = s / nst * 2 * math.pi + rnd.uniform(-0.3, 0.3)
         r0 = 0.012 + 0.02 * rnd.random()
         base = Vector((r0 * math.cos(a0), r0 * math.sin(a0), sz + 0.002))
-        hgt = rnd.uniform(0.10, 0.16)
-        lean = Vector((math.cos(a0), math.sin(a0), 0)) * rnd.uniform(0.15, 0.35)
+        hgt = rnd.uniform(0.06, 0.11)
+        lean = Vector((math.cos(a0), math.sin(a0), 0)) * rnd.uniform(0.25, 0.55)
         path = []
         for k in range(16):
             t = k / 15
@@ -306,12 +326,12 @@ def build_basil():
             path.append(tuple(p))
         st, _ = L.sweep(f"stem{s}", path, lambda t: 0.0024 * (1 - 0.55 * t), seg=8)
         stems.append(st)
-        nodes = 4
+        nodes = 5
         rot0 = rnd.random() * math.pi
         for k in range(nodes):
-            t = 0.35 + 0.65 * k / (nodes - 1)
+            t = 0.22 + 0.78 * k / (nodes - 1)
             p = base + Vector((0, 0, hgt * t)) + lean * hgt * t * t
-            size = 1.0 - 0.45 * t + rnd.uniform(-0.08, 0.08)
+            size = 1.35 - 0.5 * t + rnd.uniform(-0.08, 0.08)
             for side in (0, 1):
                 ang = rot0 + k * math.pi / 2 + side * math.pi
                 lf = leaf_geo("leaf", None, length=0.046 * size, width=0.028 * size, cup=0.006 * size, curl=0.005 * size, seed=rnd.randint(0, 9999))
@@ -538,9 +558,9 @@ def build_card():
 def build_letterboard():
     root = L.empty("prop_letterboard", W(LETTERBOARD["x"], LETTERBOARD["y"], LETTERBOARD["z"]))
     fw, fh, fd = 0.30, 0.22, 0.018
-    lean = math.radians(9)
+    lean = math.radians(LETTERBOARD["lean"])
     g = L.empty("letterboard_tilt", (0, 0, 0), root)
-    g.rotation_euler = (lean, 0, 0)  # top leans back toward the wall (-world z = +Blender y)
+    g.rotation_euler = (-lean, 0, 0)  # top leans back against the backsplash (+Blender y = -world z)
     border = 0.016
     parts = []
     for (sx, sy, cx, cz) in ((fw, border, 0, fh - border / 2), (fw, border, 0, border / 2), (border, fh - 2 * border, -fw / 2 + border / 2, fh / 2), (border, fh - 2 * border, fw / 2 - border / 2, fh / 2)):

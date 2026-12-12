@@ -181,7 +181,7 @@ def box(name, sx, sy, sz, bevel=0.002, segs=3, parent=None, uv_scale=1.0, loc=(0
     return ob
 
 
-def box_uv(ob, scale=1.0, axis_long=None):
+def box_uv(ob, scale=1.0, long_axis=None):
     """Planar box projection in metric units. Each face picks its dominant axis.
     The +X/-X faces use (y,z), +Y/-Y use (x,z), +Z/-Z use (x,y)."""
     me = ob.data
@@ -193,13 +193,12 @@ def box_uv(ob, scale=1.0, axis_long=None):
         ax = max(range(3), key=lambda k: abs(n[k]))
         for li in poly.loop_indices:
             co = me.vertices[me.loops[li].vertex_index].co
-            if ax == 0:
-                uv = (co.y, co.z)
-            elif ax == 1:
-                uv = (co.x, co.z)
-            else:
-                uv = (co.x, co.y)
-            uvl.data[li].uv = (uv[0] / scale, uv[1] / scale)
+            axes = [k for k in range(3) if k != ax]
+            if long_axis is not None and long_axis in axes:
+                axes = [long_axis] + [k for k in axes if k != long_axis]
+            elif long_axis is not None:
+                axes = axes  # face perpendicular to the long axis (end grain)
+            uvl.data[li].uv = (co[axes[0]] / scale, co[axes[1]] / scale)
 
 
 def frames_along(path):
@@ -378,7 +377,7 @@ def pbr(name, base=(0.8, 0.8, 0.8), rough=0.5, metal=0.0, normal=None, ao=None, 
     rough/metal/ao arrays are packed into one ORM image (R=ao, G=rough, B=metal)."""
     def _c(x):
         return tuple(float(t) for t in x) if isinstance(x, np.ndarray) and x.ndim <= 1 else x
-    base, rough, metal, ao = _c(base), _c(rough), _c(metal), _c(ao)
+    base, rough, metal, ao, emissive = _c(base), _c(rough), _c(metal), _c(ao), _c(emissive)
     if isinstance(rough, tuple):
         rough = rough[0]
     m = bpy.data.materials.new(name)
@@ -474,9 +473,13 @@ def pbr(name, base=(0.8, 0.8, 0.8), rough=0.5, metal=0.0, normal=None, ao=None, 
     bs.inputs["Specular IOR Level"].default_value = spec
     if alpha is not None:
         if alpha_clip is not None:
-            m.blend_method = "CLIP" if hasattr(m, "blend_method") else None
-            m.alpha_threshold = alpha_clip if hasattr(m, "alpha_threshold") else None
-            m["gltf_alpha_mode"] = "MASK"
+            link_ = bs.inputs["Alpha"].links
+            if link_:
+                src = link_[0].from_socket
+                rnd = nt.nodes.new("ShaderNodeMath")
+                rnd.operation = "ROUND"
+                nt.links.new(src, rnd.inputs[0])
+                nt.links.new(rnd.outputs[0], bs.inputs["Alpha"])
         else:
             m.surface_render_method = "BLENDED"
     m.use_backface_culling = not double_sided

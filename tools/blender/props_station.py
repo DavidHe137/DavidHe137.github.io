@@ -31,7 +31,8 @@ def endgrain_top(w, h, seed=5):
     table = rng.uniform(0, 1, (64, 4))
     idx = ((col.astype(int) * 31 + row.astype(int) * 17) % 64)
     rnd = table[idx]
-    species = rnd[..., 0]
+    pattern = np.array([0, 0, 2, 0, 1, 0, 0, 2, 0, 1])
+    species = (pattern[(col.astype(int) + 3 * (row.astype(int) % 2)) % 10] + 0.5) / 3.0 * 0.999
     # ring centre per block, off-block
     ang = rnd[..., 1] * 2 * np.pi
     dist = 0.03 + 0.07 * rnd[..., 2]
@@ -41,12 +42,12 @@ def endgrain_top(w, h, seed=5):
     spacing = 0.0016 + 0.0014 * rnd[..., 3]
     ph = d / spacing
     ringv = 0.5 + 0.5 * np.sin(2 * np.pi * ph)
-    late = T.smoothstep(0.6, 0.95, ringv)
+    late = T.smoothstep(0.45, 0.95, ringv)
     # palette per species: maple, walnut, cherry
-    maple = (T.srgb("#d9b27a"), T.srgb("#b98a52"))
-    walnut = (T.srgb("#6a4228"), T.srgb("#3f2618"))
-    cherry = (T.srgb("#b0663a"), T.srgb("#87452a"))
-    sp = np.where(species < 0.5, 0, np.where(species < 0.8, 1, 2))
+    maple = (T.srgb("#d6b688"), T.srgb("#a9875a"))
+    walnut = (T.srgb("#6e4a32"), T.srgb("#3a2518"))
+    cherry = (T.srgb("#a26a46"), T.srgb("#6e4030"))
+    sp = np.floor(species * 3).astype(int)
     lo = np.select([sp == 0, sp == 1, sp == 2], [maple[0], walnut[0], cherry[0]]) if False else None
     base0 = np.zeros(u.shape + (3,), np.float32)
     base1 = np.zeros(u.shape + (3,), np.float32)
@@ -55,7 +56,7 @@ def endgrain_top(w, h, seed=5):
         base0 = np.where(m, a, base0)
         base1 = np.where(m, b, base1)
     tone = 0.85 + 0.3 * rnd[..., 1:2]
-    colr = T.lerp(base0, base1, late * 0.85) * tone
+    colr = T.lerp(base0, base1, late) * tone
     # rays: thin radial streaks
     theta = np.arctan2(lz - cz, lx - cx)
     rays = T.smoothstep(0.92, 1.0, 0.5 + 0.5 * np.sin(theta * 160 + 8 * T.fbm(u, v, 20, 20, 2, seed=seed + 2)))
@@ -73,17 +74,24 @@ def endgrain_top(w, h, seed=5):
     scr = np.zeros_like(u)
     r2 = random.Random(seed)
     cxk, czk = 0.13, 0.12
-    for i in range(700):
+    Hh, Ww = u.shape
+    for i in range(900):
         px = r2.gauss(cxk, 0.06)
         pz = r2.gauss(czk, 0.045)
         a = r2.gauss(math.radians(95), 0.35)
         ln = r2.uniform(0.006, 0.03)
         dx, dz = math.cos(a), math.sin(a)
-        qx, qz = X - px, Z - pz
+        i0, i1 = int((px - ln) / BW * Ww), int((px + ln) / BW * Ww) + 2
+        j0, j1 = int((pz - ln) / BD * Hh), int((pz + ln) / BD * Hh) + 2
+        i0, j0 = max(i0, 0), max(j0, 0)
+        i1, j1 = min(i1, Ww), min(j1, Hh)
+        if i1 <= i0 or j1 <= j0:
+            continue
+        qx, qz = X[j0:j1, i0:i1] - px, Z[j0:j1, i0:i1] - pz
         t = np.clip(qx * dx + qz * dz, -ln / 2, ln / 2)
         dd = np.sqrt((qx - t * dx) ** 2 + (qz - t * dz) ** 2)
         wdt = r2.uniform(0.00012, 0.00028)
-        scr = np.maximum(scr, T.smoothstep(wdt, 0.0, dd) * r2.uniform(0.4, 1.0))
+        scr[j0:j1, i0:i1] = np.maximum(scr[j0:j1, i0:i1], T.smoothstep(wdt, 0.0, dd) * r2.uniform(0.4, 1.0))
     wear = np.exp(-(((X - cxk) / 0.09) ** 2 + ((Z - czk) / 0.07) ** 2))
     colr = T.lerp(colr, colr * 1.12 + 0.02, scr * 0.5)
     # juice stain / wetness near the zucchini
@@ -104,8 +112,8 @@ def endgrain_side(w, h, seed=9):
     rng = np.random.default_rng(seed)
     tab = rng.uniform(0, 1, (16, 3))
     r = tab[col.astype(int) % 16]
-    sp = np.where(r[..., 0] < 0.5, 0, np.where(r[..., 0] < 0.8, 1, 2))
-    pal = [(T.srgb("#d2a970"), T.srgb("#ae8048")), (T.srgb("#664028"), T.srgb("#3d2516")), (T.srgb("#ad6438"), T.srgb("#84432a"))]
+    sp = np.where(r[..., 0] < 0.55, 0, np.where(r[..., 0] < 0.85, 1, 2))
+    pal = [(T.srgb("#d0b080"), T.srgb("#a8865a")), (T.srgb("#694632"), T.srgb("#3c2619")), (T.srgb("#9c6644"), T.srgb("#6e4232"))]
     c0 = np.zeros(u.shape + (3,), np.float32)
     c1 = np.zeros(u.shape + (3,), np.float32)
     for k, (a, b) in enumerate(pal):
@@ -299,45 +307,46 @@ def handle_wood_mat():
 
 
 # ======================================================================== ZUCCHINI + SLICE
-ZR = 0.0205
-ZLEN = 0.185
+ZR = 0.0225
+ZLEN = 0.195
 
 
-def zucchini_flesh_tex(w, h, R=ZR):
-    """Polar flesh texture: u = angle 0..1, v = radius 0..1 (for lathe-based discs we remap)."""
+def zucchini_flesh_tex(w, h, R=None):
+    """Polar flesh texture: u = angle 0..1, v = radius fraction 0..1 (centre..skin)."""
     u, v = T.grid(w, h)
-    r = v  # 0 centre .. 1 skin
+    r = v
     th = u * 2 * np.pi
     n = T.fbm(u, v, 12, 6, 4, seed=301)
-    # seed cavity: three-lobed core
+    radial = T.fbm(u, v, 90, 3, 3, seed=305)  # fibrous radial streaks
     lobes = 0.5 + 0.5 * np.cos(3 * th + 0.4)
-    core_r = 0.52 + 0.06 * lobes + 0.02 * n
-    core = T.smoothstep(core_r + 0.04, core_r - 0.04, r)
-    colr = T.ramp(r + 0.03 * n, [(0, "#cfd09a"), (0.45, "#dcdca8"), (0.62, "#e9e8c2"), (0.86, "#d8dc9c"), (0.93, "#9fb760"), (0.965, "#3e6a1e"), (1.0, "#1d3a0e")])
-    colr = T.lerp(colr, T.srgb("#c7c98a"), core * 0.45)
-    # seeds: 6 per locule pair arranged on 3 radial arms
+    core_r = 0.47 + 0.05 * lobes + 0.02 * n
+    core = T.smoothstep(core_r + 0.05, core_r - 0.05, r)
+    colr = T.ramp(r + 0.015 * n, [(0, "#cfcf98"), (0.45, "#d8d7a4"), (0.55, "#e4e4bc"), (0.86, "#e2e4b6"), (0.92, "#c6d894"), (0.955, "#78a646"), (0.975, "#2c5016"), (1.0, "#15300a")])
+    colr = T.lerp(colr, T.srgb("#cfd09a"), core * 0.35)
+    colr *= (1 + 0.025 * radial)[..., None]
+    # three placental lines from the centre
+    pl = T.smoothstep(0.06, 0.0, np.abs(np.sin(1.5 * (th - 0.4)))) * core
+    colr = T.lerp(colr, T.srgb("#f0eed0"), pl * 0.35)
     seeds = np.zeros_like(u)
+    rim = np.zeros_like(u)
+    px, py = r * np.cos(th), r * np.sin(th)
+    rng = np.random.default_rng(3)
     for arm in range(3):
-        base_a = arm * 2 * np.pi / 3 + 0.4
-        for side in (-1, 1):
-            for k in range(4):
-                a = base_a + side * (0.42 + 0.03 * k)
-                rr = 0.18 + 0.1 * k
-                sx, sy = rr * np.cos(a), rr * np.sin(a)
-                px, py = r * np.cos(th), r * np.sin(th)
-                # ellipse aligned radially
-                ang = a
-                dx, dy = px - sx, py - sy
-                along = dx * np.cos(ang) + dy * np.sin(ang)
-                across = -dx * np.sin(ang) + dy * np.cos(ang)
-                e = (along / 0.065) ** 2 + (across / 0.033) ** 2
-                seeds = np.maximum(seeds, T.smoothstep(1.0, 0.55, e))
-    colr = T.lerp(colr, T.srgb("#f2efcf"), seeds * 0.8)
-    # vascular dots ring
-    ring = T.smoothstep(0.02, 0.0, np.abs(r - 0.78)) * (0.5 + 0.5 * np.cos(th * 18))
-    colr = T.lerp(colr, T.srgb("#b8c47c"), ring * 0.4)
-    hgt = (seeds * 0.00008 + n * 0.00002 - core * 0.00004)
-    rough = 0.28 + 0.1 * core - 0.08 * seeds
+        base_a = arm * 2 * np.pi / 3 + 0.4 + np.pi / 3
+        for k in range(5):
+            a = base_a + (k - 2) * 0.32 + rng.uniform(-0.05, 0.05)
+            rr = 0.34 + 0.06 * np.cos((k - 2) * 0.9) + rng.uniform(-0.02, 0.02)
+            sx, sy = rr * np.cos(a), rr * np.sin(a)
+            dx, dy = px - sx, py - sy
+            along = dx * np.cos(a) + dy * np.sin(a)
+            across = -dx * np.sin(a) + dy * np.cos(a)
+            e = (along / 0.07) ** 2 + (across / 0.032) ** 2
+            seeds = np.maximum(seeds, T.smoothstep(1.0, 0.6, e))
+            rim = np.maximum(rim, T.smoothstep(1.6, 1.0, e) * (e > 0.9))
+    colr = T.lerp(colr, T.srgb("#c8c890"), rim * 0.2)
+    colr = T.lerp(colr, T.srgb("#efedcc"), seeds * 0.3)
+    hgt = seeds * 0.00004 + n * 0.000015 - core * 0.00002 + radial * 0.000006
+    rough = 0.3 + 0.08 * core - 0.12 * seeds
     return colr, hgt, rough, seeds
 
 
@@ -348,16 +357,16 @@ def zucchini_mats():
     Wt, Ht = L.res(512), L.res(1024)
     u, v = T.grid(Wt, Ht)
     C = 2 * math.pi * ZR
-    speck = T.worley(u, v, C / 0.0025, ZLEN / 0.006, seed=311)
-    dots = T.smoothstep(0.35, 0.1, speck[0]) * (speck[2] > 0.35)
+    speck = T.worley(u, v, C / 0.0016, ZLEN / 0.0042, seed=311)
+    dots = T.smoothstep(0.3, 0.1, speck[0]) * (speck[2] > 0.45) * np.clip(0.4 + 0.8 * T.fbm(u, v, 6, 10, 3, seed=315), 0, 1)
     stripes = T.smoothstep(0.2, 0.8, T.fbm(u, v, 9, 2, 4, seed=312) * 0.8 + 0.5)
     n = T.fbm(u, v, 20, 40, 4, seed=313)
-    colr = T.ramp(np.clip(0.45 + 0.3 * n + 0.25 * stripes, 0, 1), [(0, "#0f2408"), (0.5, "#1d3d10"), (1, "#36602a")])
-    colr = T.lerp(colr, T.srgb("#9cb878"), dots * 0.55)
+    colr = T.ramp(np.clip(0.45 + 0.25 * n + 0.12 * stripes, 0, 1), [(0, "#0d2006"), (0.5, "#18350c"), (1, "#2c5220")])
+    colr = T.lerp(colr, T.srgb("#6f9450"), dots * 0.45)
     ends = T.smoothstep(0.08, 0.0, v)  # stem end paler
     colr = T.lerp(colr, T.srgb("#5c7a36"), ends * 0.5)
     scr = T.smoothstep(0.75, 0.95, T.ridged(u, v, 6, 3, 3, seed=314))
-    colr = T.lerp(colr, T.srgb("#c7c08a"), scr * 0.25)
+    colr = T.lerp(colr, T.srgb("#3a5a26"), scr * 0.15)
     hgt = dots * 0.00002 + n * 0.00001 - scr * 0.00002
     skin = L.pbr("FOOD_zucchini_skin", base=colr, rough=np.clip(0.32 + 0.12 * n + 0.2 * scr - 0.1 * dots, 0.1, 1), normal=T.height_to_normal(hgt, C / Wt, ZLEN / Ht), coat=0.25, coat_rough=0.3,
                  extras=dict(sss=list(T.srgb("#5a8a2a")), sss_strength=0.5))
@@ -377,7 +386,7 @@ def build_zucchini():
     for i in range(n + 1):
         t = i / n  # 0 = cut end (blossom side), 1 = stem end
         z = t * ZLEN
-        r = ZR * (1.0 - 0.18 * t ** 1.6) * (1 + 0.04 * math.sin(math.pi * t))
+        r = ZR * (1.0 - 0.10 * t ** 2.2) * (1 + 0.025 * math.sin(math.pi * t))
         if t > 0.9:
             r *= math.sqrt(max(0.0, 1 - ((t - 0.9) / 0.1) ** 2)) * 0.7 + 0.3 * (1 - (t - 0.9) / 0.1)
         prof.append((r, z))
@@ -586,6 +595,7 @@ def build_cheese():
     r0 = 0.002
     prof = L.fillet([(r0, 0.0), (R, 0.0), (R, H), (r0, H)], [0, 0.004, 0.004, 0], 5)
     prof = L.resample(prof, 0.0025)
+    prof = prof + [(r0, H * (1 - k / 8)) for k in range(1, 9)]
     seg = 40
     verts, faces = [], []
     n = len(prof)
@@ -620,9 +630,9 @@ def build_cheese():
     # eyes: spheres subtracted
     rnd = random.Random(42)
     eyes = []
-    for k in range(16):
+    for k in range(26):
         for _ in range(100):
-            rad = rnd.uniform(0.004, 0.0105)
+            rad = rnd.uniform(0.0035, 0.0105)
             rr = rnd.uniform(0.02, R - 0.012)
             side = rnd.choice((-1, 1))
             a = side * (A / 2) + -side * rnd.uniform(-0.01, 0.06)
@@ -647,8 +657,21 @@ def build_cheese():
     bpy.data.objects.remove(cut)
     ob.data.shade_smooth()
     ob.data.set_sharp_from_angle(angle=math.radians(38))
+    for p in ob.data.polygons:
+        nn = p.normal
+        for a in (-A / 2, A / 2):
+            pn = Vector((-math.sin(a), math.cos(a), 0))
+            if abs(nn.dot(pn)) > 0.995:
+                p.use_smooth = False
     # UVs: paste uses (radial distance s, z); rind uses (arc, z) or (x, y) on top/bottom
     me = ob.data
+    while me.uv_layers:
+        me.uv_layers.remove(me.uv_layers[0])
+    me.materials.clear()
+    paste, rind = cheese_mats(R, H)
+    me.materials.append(paste)
+    me.materials.append(rind)
+    me.materials.append(L.pbr("FOOD_cheese_eye", base=T.srgb("#e8c470"), rough=0.22, spec=0.6, extras=dict(sss=list(T.srgb("#ffc040")), sss_strength=1.0)))
     uvl = me.uv_layers.new(name="UVMap")
     rind_faces = set()
     for p in me.polygons:
@@ -658,7 +681,8 @@ def build_cheese():
         is_side = rad > R - 0.006 and nn.dot(radial) > 0.5
         is_cap = abs(nn.z) > 0.85 and (c.z < 0.002 or c.z > H - 0.002)
         is_rind = is_side or is_cap
-        p.material_index = 1 if is_rind else 0
+        in_eye = any((c - q).length < qr * 1.02 and (c - q).length > qr * 0.6 for q, qr in eyes)
+        p.material_index = 1 if is_rind else (2 if in_eye else 0)
         for li in p.loop_indices:
             co = me.vertices[me.loops[li].vertex_index].co
             if is_rind:
@@ -668,9 +692,6 @@ def build_cheese():
                     uvl.data[li].uv = ((math.atan2(co.y, co.x) * R + 0.1) / 0.15, co.z / 0.15)
             else:
                 uvl.data[li].uv = (math.hypot(co.x, co.y) / (R + 0.003), co.z / H)
-    paste, rind = cheese_mats(R, H)
-    me.materials.append(paste)
-    me.materials.append(rind)
     # centre: origin at centre of mass, bottom flat
     ob.data.transform(Matrix.Translation((-R * 0.62, 0, -H / 2)))
     ob.data.transform(Matrix.Rotation(math.radians(90), 4, "Z"))
@@ -685,7 +706,7 @@ def cheese_mats(R, H):
     u, v = T.grid(Wt, Ht)
     s, z = u * (R + 0.003), v * H
     n = T.fbm(u, v, 10, 6, 5, seed=601)
-    colr = T.ramp(np.clip(0.55 + 0.25 * n, 0, 1), [(0, "#e2b552"), (1, "#f3d27a")])
+    colr = T.ramp(np.clip(0.55 + 0.25 * n, 0, 1), [(0, "#e6c478"), (1, "#f6dea0")])
     band = np.maximum(np.maximum(T.smoothstep(R - 0.0045, R - 0.0015, s), T.smoothstep(0.0035, 0.0012, z)), T.smoothstep(H - 0.0035, H - 0.0012, z))
     colr = T.lerp(colr, T.srgb("#d49a2a"), T.smoothstep(R - 0.009, R - 0.0045, s) * 0.4)
     colr = T.lerp(colr, T.srgb("#c8601c"), band)

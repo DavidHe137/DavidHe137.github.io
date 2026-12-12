@@ -15,17 +15,18 @@ import props_lib as L
 import props_tex as T
 from props_lib import W
 
-# ------------------------------------------------------------ layout (SPEC §3)
+# ------------------------------------------------------------ layout (SPEC §3 rev. 3d76637 + environment kitchen_build.py)
 COUNTER_Y = 0.92
-GRATE_Y = 0.945          # top of the burner grates (environment track may refine)
-POT_XZ = (0.93, -0.17)   # front-left burner
-CRATE = dict(x=0.685, z=-0.17, rot=0.0)
+GRATE_Y = 0.955          # top of the cast-iron grates (environment: yt + 0.035)
+WALL_TILE_Z = -0.652     # backsplash tile face
+POT_XZ = (1.23, -0.17)   # front-left burner
+CRATE = dict(x=0.985, z=-0.17, rot=0.0)
 BOARD = dict(x=-0.35, z=-0.30, rot=-6.0)
 JARS_XZ = (-0.98, -0.50)
-SILL = dict(y=1.00, z=-0.78)
+SILL = dict(y=1.00, z=-0.76)
 BASIL_X = -0.30
-MATCHBOX = dict(x=0.50, z=-0.46, rot=18.0)
-LETTERBOARD = dict(x=0.60, y=1.42, z=-0.60)
+MATCHBOX = dict(x=0.52, z=-0.42, rot=15.0)
+LETTERBOARD = dict(x=0.60, y=0.92, z=-0.612, lean=8.0)
 
 
 def wood_grain(u, v, mu, mv, seed=0, ring_m=0.0022, tone=("#c9a174", "#a27748"), warp=1.0, along="v"):
@@ -34,7 +35,7 @@ def wood_grain(u, v, mu, mv, seed=0, ring_m=0.0022, tone=("#c9a174", "#a27748"),
     H, Wd = u.shape
     n1 = T.fbm(u / mu, v / mv, 3, 3, 4, seed=seed)  # big warp
     w = T.fbm(u / mu, v / mv, 7, 40, 4, seed=seed + 5)
-    x = a / ring_m + warp * (6 * n1 + 1.2 * w)
+    x = a / ring_m + warp * (2.5 * n1 + 0.8 * w)
     s = 0.5 + 0.5 * np.sin(2 * np.pi * x)
     late = T.smoothstep(0.55, 0.95, s) ** 1.5
     fine = T.fbm(u / mu, v / mv, 300 if along == "v" else 12, 12 if along == "v" else 300, 3, seed=seed + 9)
@@ -115,7 +116,7 @@ def build_pot():
     col = np.where(inside[..., None], tin, col)
     # drips on the outside under the rim (two)
     drip = np.zeros_like(u)
-    for du, ln in ((0.13, 0.03), (0.61, 0.018), (0.86, 0.012)):
+    for du, ln in ():
         d = np.abs(((u - du + 0.5) % 1) - 0.5) * C
         top = Hh - 0.002
         wdt = 0.0025 * T.smoothstep(top - ln, top, zz) + 0.0008
@@ -157,7 +158,7 @@ def build_pot():
                 riv.rotation_euler = (0, side * math.pi / 2, 0)
                 riv.location = (side * (R + 0.0021), ry, zc)
                 L.set_mat(riv, brass)
-                riv2 = L.instance_copy(riv, "rivet_in", root, loc=(side * (ri + 0.0002), ry, zc), rot=(0, -side * math.pi / 2, 0))
+                riv2 = L.instance_copy(riv, "rivet_in", root, loc=(side * (ri + 0.0002), ry, zc), rot=(0, -side * math.pi / 2, 0), share=False)
                 L.set_mat(riv2, tin_mat())
     for o in list(root.children):
         if o.name.startswith(("pad", "rivet")):
@@ -167,6 +168,8 @@ def build_pot():
     build_stew(root, ri, 0.118)
     L.empty("socket_pot_stir", (0, 0, 0.12), root)
     L.empty("socket_pot_rim", (-(R + 0.003), 0, Hh + 0.005), root)
+    fl = L.empty("socket_flame", (0, 0, -0.011), root)
+    fl["ring_radius"] = 0.042
     return root
 
 
@@ -199,6 +202,7 @@ def tin_mat():
 def build_stew(pot_root, ri, z):
     """Stew surface (LIQUID_stew, animated in props.js) + floating vegetable chunks."""
     stew = L.empty("prop_stew", (0, 0, z), pot_root)
+    stew["radius"] = ri
     rings, seg = 36, 128
     verts, uvs, faces = [(0, 0, 0)], [(0.5, 0.5)], []
     for i in range(1, rings + 1):
@@ -234,7 +238,7 @@ def build_stew(pot_root, ri, z):
     pep = (fl[0] < 0.07) & (fl[2] < 0.06)
     col = np.where(pep[..., None], T.srgb("#140c08"), col)
     col = T.lerp(col, T.srgb("#4a1004"), T.smoothstep(0.85, 1.0, rr) * 0.6)
-    h = n2 * 0.0003 + n1 * 0.0006
+    h = n2 * 0.00012 + n1 * 0.0005
     nrm = T.height_to_normal(h, 2 * ri / Wt, 2 * ri / Wt, wrap_u=False)
     rough = np.clip(0.2 - 0.12 * oil + 0.1 * (flecks), 0.04, 1)
     m = L.pbr("LIQUID_stew", base=col, rough=rough, normal=nrm, spec=0.6,
@@ -249,10 +253,10 @@ def veg_mats():
         return _mcache["veg"]
     mk = lambda n, c, r, sss, **kw: L.pbr(n, base=T.srgb(c), rough=r, coat=0.6, coat_rough=0.2, extras=dict(sss=list(T.srgb(sss)), sss_strength=0.7), **kw)
     d = dict(
-        zskin=mk("FOOD_chunk_zucchini_skin", "#1f3d12", 0.3, "#3d6a1c"),
-        zflesh=mk("FOOD_chunk_zucchini_flesh", "#b9b56a", 0.25, "#d9d48a"),
-        egg_skin=mk("FOOD_chunk_eggplant_skin", "#1d0a1c", 0.18, "#3b1238"),
-        egg_flesh=mk("FOOD_chunk_eggplant_flesh", "#b08a4a", 0.3, "#c4a060"),
+        zskin=mk("FOOD_chunk_zucchini_skin", "#22400f", 0.25, "#3d6a1c"),
+        zflesh=mk("FOOD_chunk_zucchini_flesh", "#b08a48", 0.18, "#d0a060"),
+        egg_skin=mk("FOOD_chunk_eggplant_skin", "#1d0a1c", 0.15, "#3b1238"),
+        egg_flesh=mk("FOOD_chunk_eggplant_flesh", "#8a5a2a", 0.22, "#b07040"),
         red=mk("FOOD_chunk_pepper_red", "#a3150a", 0.15, "#e03010"),
         yellow=mk("FOOD_chunk_pepper_yellow", "#d89a10", 0.15, "#ffc030"),
         onion=mk("FOOD_chunk_onion", "#c8a070", 0.2, "#f0d0a0"),
@@ -273,22 +277,23 @@ def build_chunks(stew, ri):
             r = ri * 0.82 * math.sqrt(rnd.random())
             a = rnd.random() * 2 * math.pi
             p = (r * math.cos(a), r * math.sin(a))
-            if all(math.dist(p, q) > (rad + qr) * 0.9 for q, qr in placed):
+            if all(math.dist(p, q) > (rad + qr) * 0.7 for q, qr in placed):
                 placed.append((p, rad))
                 return p
         return p
 
     k = 0
     # zucchini half-moons
-    for i in range(7):
+    for i in range(13):
         p = spot(0.012)
-        ob, _ = L.lathe(f"chunk_{k}", [(0.0, -0.0028), (0.016, -0.0028), (0.0175, -0.0018), (0.0178, 0.0018), (0.016, 0.0028), (0.0, 0.0028)], seg=24, parent=stew)
+        zr = rnd.uniform(0.011, 0.0145)
+        ob, _ = L.lathe(f"chunk_{k}", [(0.0, -0.0026), (zr - 0.0015, -0.0026), (zr - 0.0002, -0.0017), (zr, 0.0017), (zr - 0.0015, 0.0026), (0.0, 0.0026)], seg=24, parent=stew)
         L.mat_by_faces(ob, [M["zflesh"], M["zskin"]], lambda i_, c, n: 1 if (abs(n.z) < 0.6) else 0)
-        ob.rotation_euler = (rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35), rnd.random() * 6.28)
-        ob.location = (p[0], p[1], 0.0003)
+        ob.rotation_euler = (rnd.uniform(-0.7, 0.7), rnd.uniform(-0.7, 0.7), rnd.random() * 6.28)
+        ob.location = (p[0], p[1], -0.0012)
         k += 1
     # eggplant cubes
-    for i in range(6):
+    for i in range(11):
         p = spot(0.01)
         s = rnd.uniform(0.012, 0.016)
         ob = L.box(f"chunk_{k}", s, s * 0.95, s * 0.8, bevel=0.0018, segs=2, parent=stew)
@@ -297,7 +302,7 @@ def build_chunks(stew, ri):
         ob.location = (p[0], p[1], 0.0)
         k += 1
     # pepper strips (curved)
-    for i in range(7):
+    for i in range(10):
         p = spot(0.012)
         ln = rnd.uniform(0.022, 0.032)
         path = [(ln * (t - 0.5), 0.004 * math.sin(t * 3.14), 0) for t in np.linspace(0, 1, 10)]
@@ -307,7 +312,7 @@ def build_chunks(stew, ri):
         ob.location = (p[0], p[1], 0.0006)
         k += 1
     # tomato pieces & onion petals
-    for i in range(5):
+    for i in range(12):
         p = spot(0.01)
         ob, _ = L.lathe(f"chunk_{k}", [(0.0, -0.002), (0.009, -0.001), (0.0105, 0.0015), (0.0, 0.003)], seg=16, parent=stew)
         ob.scale = (1.2, 0.8, 1)
@@ -453,7 +458,9 @@ def build_crate():
         p.parent = root
         p.rotation_euler = (rnd.uniform(-0.004, 0.004), rnd.uniform(-0.004, 0.004), rnd.uniform(-0.006, 0.006))
         L.bake_transform(p)
-        # per-part random UV offset so grain differs (UVs are metric)
+        # grain along each part's long axis; per-part random UV offset so grain differs
+        dims = [max(v.co[k] for v in p.data.vertices) - min(v.co[k] for v in p.data.vertices) for k in range(3)]
+        L.box_uv(p, 1.0, long_axis=max(range(3), key=lambda k: dims[k]))
         uvl = p.data.uv_layers[0]
         ou, ov = rnd.random(), rnd.random()
         for d in uvl.data:
@@ -481,6 +488,19 @@ def build_crate():
     nail = L.join(nails, "crate_nails")
     L.set_mat(nail, L.pbr("MET_nail", base=T.srgb("#3a3430"), rough=0.6, metal=0.8))
     # stencil band on the visible end panel is in the wood material via UV-free mask (vertex colour later)
+    # faded stencil on the end panel facing the room (Blender -y)
+    import props_misc as PM
+    st = PM.load_png("crate_stencil.png")
+    if st is not None:
+        dw, dh = 0.10, 0.05
+        dec = L.mesh_obj("crate_stencil", [(-dw / 2, -sz / 2 - 0.0004, 0.035), (dw / 2, -sz / 2 - 0.0004, 0.035), (dw / 2, -sz / 2 - 0.0004, 0.035 + dh), (-dw / 2, -sz / 2 - 0.0004, 0.035 + dh)],
+                         [(0, 1, 2, 3)], [(0, 0), (1, 0), (1, 1), (0, 1)], root)
+        a = PM.resize_nn(st, 256, 512)
+        u, v = T.grid(512, 256)
+        wear = T.smoothstep(0.15, 0.6, T.fbm(u, v, 12, 6, 5, seed=131) + 0.35) * T.smoothstep(0.0, 0.3, T.worley(u, v, 90, 45, seed=132)[0])
+        alpha = a[..., 3] * wear * 0.85
+        col = a[..., :3] ** 2.2
+        L.set_mat(dec, L.pbr("PAINT_crate_stencil", base=col, alpha=alpha, rough=0.8))
     L.empty("socket_stand_top", (0.0, 0.0, hy), root)
     return root
 
@@ -491,15 +511,17 @@ def crate_mat():
 
     def stain(u, v, col, rgh, hgt):
         dirt = T.fbm(u, v, 10, 10, 5, seed=121)
-        col = col * (0.8 + 0.25 * dirt)[..., None]
-        col = T.lerp(col, T.srgb("#6a5034"), T.smoothstep(0.4, 0.9, dirt) * 0.4)
+        col = col * (0.85 + 0.2 * dirt)[..., None]
+        grey = T.smoothstep(0.1, 0.8, T.fbm(u, v, 4, 14, 4, seed=123))
+        col = T.lerp(col, T.srgb("#9a8c78"), grey * 0.35)
+        col = T.lerp(col, T.srgb("#5e4630"), T.smoothstep(0.45, 0.95, dirt) * 0.35)
         # saw marks: faint bands across grain
         saw = 0.5 + 0.5 * np.sin(v * size / 0.0035 * 2 * np.pi + 3 * T.fbm(u, v, 4, 4, 3, seed=122))
         hgt = hgt + saw * 0.000012
         rgh = rgh + 0.15
         return col, rgh, hgt
 
-    return wood_mat("WOOD_crate_pine", w, h, size, size, ("#cfae7c", "#a8804e"), 111, stain=stain, ring=0.003, rough=(0.6, 0.85), along="u")
+    return wood_mat("WOOD_crate_pine", w, h, size, size, ("#d2b384", "#b48d5c"), 111, stain=stain, ring=0.0024, rough=(0.6, 0.85), along="u")
 
 
 # ======================================================================== registry
