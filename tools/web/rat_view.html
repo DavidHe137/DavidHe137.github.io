@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Rat preview</title>
+<style>html,body{margin:0;height:100%;background:#1b1714;overflow:hidden}canvas{display:block}#info{position:fixed;left:8px;top:8px;color:#ccc;font:12px monospace;white-space:pre}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="info"></div>
+<script type="module">
+// Character-track preview. Query: variant=chef  cam=front|side|tq|back|face|faceside|hand|top  pose=t|crouch|reach|twist|raise|fist|mouth|act
+//   quality=high|low  fur=0|1  morph=name:value,...  model=<glb>  bg=#hex  light=studio|kitchen  t=<sec>
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createRat, POSES, applyPose } from "/src/characters/rat.js";
+
+const q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = Number(q.get("exposure") || 1.0);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(q.get("bg") || "#2b2420");
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.45;
+
+// warm key, cool rim from behind, soft fill
+const key = new THREE.DirectionalLight("#ffd9b0", 2.6);
+key.position.set(0.35, 0.5, 0.45);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = key.shadow.camera.bottom = -0.25;
+key.shadow.camera.right = key.shadow.camera.top = 0.25;
+key.shadow.camera.near = 0.05; key.shadow.camera.far = 2;
+key.shadow.bias = -0.0003; key.shadow.normalBias = 0.002;
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight("#a8c8ff", 3.2);
+rim.position.set(-0.4, 0.35, -0.5);
+scene.add(rim);
+const fill = new THREE.HemisphereLight("#ffe8d0", "#4a3020", 0.35);
+scene.add(fill);
+
+const ground = new THREE.Mesh(new THREE.CircleGeometry(0.6, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#7a5434", roughness: 0.55 }));
+ground.receiveShadow = true;
+if (q.get("grid") !== "0") scene.add(ground);
+
+const rat = await createRat(q.get("variant") || "chef", { quality: q.get("quality") || "high", fur: q.get("fur") !== "0", url: q.get("model") || undefined });
+scene.add(rat.object);
+const pose = q.get("pose") || "t";
+applyPose(rat, pose);
+if (q.get("morph")) for (const kv of q.get("morph").split(",")) { const [k, v] = kv.split(":"); rat.morphs.set(k, Number(v)); }
+rat.object.updateMatrixWorld(true);
+
+const box = new THREE.Box3().setFromObject(rat.object);
+const size = box.getSize(new THREE.Vector3());
+const center = box.getCenter(new THREE.Vector3());
+const head = rat.skeleton.getBoneByName("head");
+const hp = new THREE.Vector3(); head.getWorldPosition(hp);
+const cams = {
+	front: { dir: [0, 0.12, 1], dist: 0.62, look: [center.x, 0.085, 0] },
+	side: { dir: [1, 0.08, 0], dist: 0.62, look: [0, 0.085, 0.05] },
+	tq: { dir: [0.75, 0.25, 1], dist: 0.6, look: [center.x, 0.085, 0.02] },
+	back: { dir: [-0.5, 0.25, -1], dist: 0.6, look: [0, 0.085, -0.03] },
+	face: { dir: [0.35, 0.12, 1], dist: 0.2, look: [hp.x, hp.y + 0.014, hp.z + 0.022] },
+	faceside: { dir: [1, 0.1, 0.25], dist: 0.2, look: [hp.x, hp.y + 0.014, hp.z + 0.02] },
+	hand: { dir: [0.2, 0.7, 1], dist: 0.16, look: [0.06, 0.095, 0] },
+	top: { dir: [0.01, 1, 0.2], dist: 0.7, look: [0, 0.05, -0.05] },
+};
+const c = cams[q.get("cam") || "tq"];
+const camera = new THREE.PerspectiveCamera(Number(q.get("fov") || 30), innerWidth / innerHeight, 0.005, 20);
+const look = new THREE.Vector3(...c.look);
+camera.position.copy(look).addScaledVector(new THREE.Vector3(...c.dir).normalize(), c.dist * Number(q.get("zoom") || 1));
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(look);
+controls.update();
+key.target.position.copy(center);
+
+document.getElementById("info").textContent = `${q.get("variant") || "chef"}  pose ${pose}  tris ${rat.stats.tris}  shells ${rat.stats.shells}  h ${size.y.toFixed(3)}m`;
+if (q.get("info") === "0") document.getElementById("info").style.display = "none";
+const timer = new THREE.Timer();
+const frozen = q.has("t") ? Number(q.get("t")) : null;
+let frames = 0;
+renderer.setAnimationLoop(() => {
+	timer.update();
+	rat.update?.(frozen ?? timer.getElapsed(), camera);
+	controls.update();
+	renderer.render(scene, camera);
+	if (++frames === 3) { window.__stats = { tris: rat.stats.tris, calls: renderer.info.render.calls }; window.__ready = true; }
+});
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+</script>
+</body>
+</html>
