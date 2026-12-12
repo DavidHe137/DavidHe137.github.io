@@ -161,6 +161,12 @@ export function buildPlan(opts) {
 			assigned[r.id] = c.name;
 			r.lastGroove = c.name;
 			addMove(r, b0, b1, c, { label: o.label });
+			// young / wild rats can't help a flourish on the phrase's last downbeat
+			const fl = V.accent.filter((a) => fits(r, a) && (a.personality || []).some((t) => r.pers.tags.includes(t)));
+			if (fl.length && r.pers.tags.includes("wild") && !bands.includes("low") && b1 - b0 >= 8 && r.rnd() < 0.7) {
+				const a = fl[Math.floor(r.rnd() * fl.length)];
+				addMove(r, b1 - 4, b1 - 4 + a.beats, a, { label: "flourish " + a.name.replace(/^dance_/, "") });
+			}
 		}
 		return assigned;
 	}
@@ -233,6 +239,28 @@ export function buildPlan(opts) {
 	function unisonHit(b, label, clip = V.hit[0]) {
 		for (const r of joinedRats()) { addMove(r, b, b + clip.beats, clip, { label: "UNISON " + clip.name.replace(/^dance_/, ""), fade: 1 }); r.events.push({ b, type: "hit" }); }
 		mark(b, b + clip.beats, "unison", label);
+	}
+
+	// canon: the same unison phrase rolls through the groups one bar apart
+	function canon(b0, len, label) {
+		const clip = V.unison.find((c) => !c.turn && c.beats >= 8) || V.unison[0];
+		const gs = [groups.sink, groups.middle, groups.range].map((g) => (g || []).map((id) => R[id]).filter(Boolean));
+		const seen = new Set(gs.flat());
+		gs[1].push(...list.filter((r) => !seen.has(r)));
+		gs.forEach((g, i) => { for (const r of g) if (!r.wake || r.wake + 8 <= b0) addMove(r, b0 + i * 4, b0 + len, clip, { label: `CANON ${clip.name.replace(/^dance_unison_/, "")} (${["sink", "middle", "range"][i]})` }); });
+		mark(b0, b0 + len, "canon", label);
+	}
+	// domino: a stadium wave of jump hits running across the counter, half a beat per rat
+	function domino(b0, label, dir = 1) {
+		const clip = V.accent.find((c) => c.role === "hit") || V.hit[0];
+		const rs = joinedRats().filter((r) => !r.wake || r.wake + 8 <= b0).sort((a, b) => dir * (a.spot[0] - b.spot[0]));
+		rs.forEach((r, i) => { const b = b0 + Math.round(i * 0.5 * 2) / 2; addMove(r, b, b + clip.beats, clip, { label: "DOMINO hit", fade: 0.5 }); r.events.push({ b, type: "domino" }); });
+		mark(b0, b0 + rs.length * 0.5 + clip.beats, "domino", label);
+	}
+	function unisonSway(b0, len, label) {
+		const clip = V.grooves.find((c) => /sleepy|sway/.test(c.name) && c.beats >= 8) || V.grooves[0];
+		for (const r of joinedRats()) addMove(r, b0, b0 + len, clip, { label: "UNISON slow sway" });
+		mark(b0, b0 + len, "unison", label);
 	}
 
 	// ---- per-section templates ----
@@ -346,7 +374,7 @@ export function buildPlan(opts) {
 		if (si > 0 && s.tpl !== "break" && s.tpl !== "outro") unisonHit(s.b0, `section hit: ${s.name}`);
 		if (s.tpl === "verse") {
 			if (!callDone && len >= 48 && partnerDone > 0) { callResponse(s.b0 + 4, s.b0 + 4 + Math.min(32, (len - 12) & ~7)); callDone++; const e = s.b0 + 4 + Math.min(32, (len - 12) & ~7); if (s.b1 - e >= 8) ripple(e, record, "ripple closes the call-and-response"); }
-			else if (len >= 40) { partnerPhrase(s.b0 + 16, s.b0 + 32); const hb = bestDownbeat(s.b0 + 36, s.b1 - 4); unisonHit(hb, "unison hit on the hottest downbeat"); }
+			else if (len >= 40) { partnerPhrase(s.b0 + 16, s.b0 + 32); if (len >= 72) domino(s.b0 + 44, "domino wave of jump hits, left to right"); const hb = bestDownbeat(s.b0 + 60, s.b1 - 4); unisonHit(hb, "unison hit on the hottest downbeat"); }
 		} else if (s.tpl === "chorus") {
 			// 8 bars of unison, a solo, partners, a ripple
 			const u = V.unison[0];
@@ -360,6 +388,8 @@ export function buildPlan(opts) {
 				mark(s.b0 + 44, s.b0 + 52, "unison", "unison after the solo");
 				if (len >= 100) partnerPhrase(s.b0 + 60, s.b0 + 76);
 				if (len >= 120) ripple(s.b0 + 84, [-1.2, 1, -0.2], "ripple back from the sink");
+				if (len >= 140) canon(s.b0 + 96, 32, "canon: the box step rolls sink → middle → range");
+				if (len >= 150) domino(s.b0 + 130, "domino wave back, right to left", -1);
 				const hb = bestDownbeat(s.b1 - 24, s.b1 - 4);
 				unisonHit(hb, "unison hit");
 			}
@@ -370,6 +400,7 @@ export function buildPlan(opts) {
 				const c = V.solo.find((c) => (c.personality || []).some((t) => r.pers.tags.includes(t))) || V.solo[V.solo.length - 1];
 				solo(r, sb, 16, c, "surprise solo from the old head chef");
 			}
+			if (len >= 72) unisonSway(s.b0 + 40, 24, "half-time: everyone sways together");
 			if (len >= 72) ripple(s.b1 - 16, [0.5, 1, -0.4], "slow ripple out of the break");
 		} else if (s.tpl === "build") {
 			// short build: wild rats bounce, everyone faces front; the last bar is a hit

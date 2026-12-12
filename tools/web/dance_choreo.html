@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dance choreography debug</title>
+<!--
+  Choreography debug view (dance track, choreo unit).
+    ?song=<s>      freeze the song time (deterministic shots); omit to play
+    ?speed=<x>     playback speed when playing (default 1)
+    ?view=all|top|persp|timeline   (default all)
+    ?x0=&x1=       top-down x extent (default -1.42..1.56)
+    ?seed=<n>      choreography seed
+  Sets window.__ready once the frame has rendered.
+-->
+<style>
+	:root { --bg: #17130f; --panel: #211b15; --ink: #f3e9da; --dim: #a8987f; --line: #3a3027; }
+	html, body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.3 ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
+	#hdr { height: 46px; display: flex; align-items: center; gap: 22px; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+	#hdr b { font-size: 16px; letter-spacing: .02em; }
+	#hdr .k { color: var(--dim); }
+	#hdr .ev { color: #ffb45c; font-weight: 600; }
+	#top { display: block; }
+	#mid { display: flex; height: 330px; border-top: 1px solid var(--line); }
+	#persp { width: 980px; height: 330px; display: block; }
+	#list { flex: 1; padding: 6px 12px; overflow: hidden; columns: 2; column-gap: 14px; font-size: 11.5px; border-left: 1px solid var(--line); }
+	#list div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; break-inside: avoid; padding: 1px 0; }
+	#list i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+	#list .lab { color: var(--dim); }
+	#tl { display: block; border-top: 1px solid var(--line); }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" } }</script>
+</head>
+<body>
+<div id="hdr"><b>Dance break · choreography plan</b><span id="clock"></span><span id="ev" class="ev"></span></div>
+<canvas id="top"></canvas>
+<div id="mid"><canvas id="persp"></canvas><div id="list"></div></div>
+<canvas id="tl"></canvas>
+<script type="module">
+import * as THREE from "three";
+import { createDance, DEFAULT_SURFACES, DEFAULT_OBSTACLES, LANDMARKS } from "../../src/characters/dance.js";
+import { standinPose } from "../../src/characters/dance_standin.js";
+import { rngFor } from "../../src/characters/dance_plan.js";
+
+const Q = new URLSearchParams(location.search);
+const view = Q.get("view") || "all";
+const W = 1600;
+const beatMap = await (await fetch("../../content/music/worlds_end_rhapsody.beats.json")).json();
+const dance = createDance({ beatMap, seed: Number(Q.get("seed") || 7) });
+const { plan, meta } = dance;
+const prep = plan.prep;
+const ids = dance.ids;
+
+// per-rat colours (fur palette, seeded)
+const FUR = ["#8c96a3", "#8a5a3b", "#4a4a4f", "#c9a46a", "#e6dccb", "#7a6650", "#a3a8ad", "#6d4c35", "#b48a5a", "#5c6470"];
+const COL = {}, ACC = {};
+ids.forEach((id, i) => { const r = rngFor(3, id); COL[id] = FUR[Math.floor(r() * FUR.length)]; ACC[id] = `hsl(${Math.floor(r() * 360)}, 70%, 62%)`; });
+
+// ---------------------------------------------------------------- top-down canvas
+const top = document.getElementById("top");
+const TH = view === "top" ? 900 : 470;
+top.width = W; top.height = TH;
+const tctx = top.getContext("2d");
+const X0 = Number(Q.get("x0") ?? -1.42), X1 = Number(Q.get("x1") ?? 1.56);
+const Z0 = -0.99, Z1 = 0.05;
+const SC = Math.min((W - 250) / (X1 - X0), (TH - 20) / (Z1 - Z0));
+const OX = 16, OY = 10;
+const SHELF_DZ = -0.31; // the shelf (y 1.72) overlaps the counter top-down: draw it shifted back
+const P = (x, z, y = 0.92) => { if (y > 1.5) z += SHELF_DZ; return [OX + (x - X0) * SC, OY + (z - Z0) * SC]; };
+
+function drawTop(t) {
+	const c = tctx;
+	c.fillStyle = "#17130f"; c.fillRect(0, 0, W, TH);
+	const box = (x, z, y, fill, stroke) => { const [a, b] = P(x[0], z[0], y), [d, e] = P(x[1], z[1], y); c.fillStyle = fill; c.fillRect(a, b, d - a, e - b); if (stroke) { c.strokeStyle = stroke; c.strokeRect(a, b, d - a, e - b); } };
+	// back wall / window
+	box([X0, X1], [-0.99, -0.64], 1, "#241d17");
+	{ const [a, b] = P(-1.9, -0.87), [d] = P(0.15, -0.87); c.strokeStyle = "#5f86a8"; c.lineWidth = 3; c.beginPath(); c.moveTo(a, b); c.lineTo(d, b); c.stroke(); c.lineWidth = 1; c.fillStyle = "#7aa6c9"; c.font = "11px sans-serif"; c.fillText("rainy window glass", a + 6, b - 5); }
+	for (const s of DEFAULT_SURFACES) {
+		const fill = s.id === "counter_main" || s.id === "counter_right" ? "#7a5634" : s.id === "sill" ? "#4e3422" : s.id === "shelf" ? "#5a3c26" : s.id === "range_ledge" ? "#3c3c40" : "#9a6a3c";
+		box(s.x, s.z, s.top, fill, s.kind === "perch" ? "#c79a5f" : null);
+		for (const h of s.holes || []) box(h.x, h.z, s.top, "#2b3036", "#56606a");
+	}
+	box([1.05, 1.8], [-0.64, 0.0], 0.92, "#2a2a2e", "#55555c");
+	c.fillStyle = "#cdbca2"; c.font = "11px sans-serif";
+	const lab = (txt, x, z, y) => { const [a, b] = P(x, z, y); c.fillText(txt, a, b); };
+	lab("SINK", -1.62, -0.3); lab("RANGE", 1.36, -0.03); lab("SILL y 1.00", -1.85, -0.66, 1); lab("SHELF y 1.72 (drawn shifted back)", 0.19, -0.405, 1.72);
+	// obstacles
+	for (const o of DEFAULT_OBSTACLES) {
+		const y = o.band === "shelf" ? 1.72 : 0.92;
+		if (o.kind === "circle") { const [a, b] = P(o.c[0], o.c[1], y); c.fillStyle = "rgba(190,190,185,.35)"; c.beginPath(); c.arc(a, b, o.r * SC, 0, 7); c.fill(); }
+		else box(o.x, o.z, y, o.perchOnly ? "rgba(214,170,110,.55)" : "rgba(190,190,185,.32)", "rgba(230,230,225,.35)");
+	}
+	// record player
+	{ const [a, b] = P(LANDMARKS.record[0], LANDMARKS.record[2]); c.fillStyle = "#111"; c.beginPath(); c.arc(a, b, 0.07 * SC, 0, 7); c.fill(); c.strokeStyle = "#d8b25c"; c.stroke(); c.fillStyle = "#d8b25c"; c.fillText("♪ record", a - 22, b + 0.1 * SC); }
+	// conga loop
+	const cg = plan.conga;
+	const beat = dance.beatAt(t);
+	if (cg) {
+		const active = beat >= cg.gather0 - 4 && beat <= cg.stop + 24;
+		c.setLineDash([6, 5]); c.strokeStyle = active ? "rgba(255,90,70,.85)" : "rgba(255,90,70,.28)"; c.lineWidth = active ? 2 : 1;
+		c.beginPath(); cg.route.pts.forEach((p, i) => { const [a, b] = P(p[0], p[1]); i ? c.lineTo(a, b) : c.moveTo(a, b); }); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
+		const [a, b] = P(cg.route.pts[1][0], cg.route.pts[1][1]); c.fillStyle = "rgba(255,120,100,.8)"; c.fillText("conga loop →", a - 70, b + 16);
+	}
+	// rats
+	const poses = {};
+	for (const id of ids) poses[id] = dance.pose(id, { t });
+	for (const id of ids) {
+		const p = poses[id], r = plan.rats[id];
+		// future trail (next 6 beats)
+		c.strokeStyle = "rgba(255,255,255,.35)"; c.setLineDash([2, 3]); c.beginPath();
+		for (let k = 0; k <= 24; k++) { const tb = prep.beats[Math.min(prep.n - 1, Math.floor(beat + k / 4))] ?? t; const q = dance.pose(id, { t: Math.max(t, tb) }).root; const [a, b] = P(q.x, q.z, q.y); k ? c.lineTo(a, b) : c.moveTo(a, b); }
+		c.stroke(); c.setLineDash([]);
+		// look line
+		if (p.look) { const [a, b] = P(p.root.x, p.root.z, p.root.y), [d, e] = P(p.look[0], p.look[2], p.root.y); c.strokeStyle = "rgba(255,230,150,.25)"; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); }
+	}
+	for (const id of ids) {
+		const p = poses[id];
+		const [a, b] = P(p.root.x, p.root.z, p.root.y);
+		const rad = Math.max(5, p.info.space * SC);
+		c.globalAlpha = 0.35 + 0.65 * p.joined;
+		c.fillStyle = COL[id]; c.strokeStyle = kindColor(p.info); c.lineWidth = 2.5;
+		c.beginPath(); c.arc(a, b, rad, 0, 7); c.fill(); c.stroke(); c.lineWidth = 1;
+		// heading
+		const hx = Math.sin(p.root.yaw), hz = Math.cos(p.root.yaw);
+		c.fillStyle = "#fff"; c.beginPath(); c.moveTo(a + hx * rad * 1.35, b + hz * rad * 1.35); c.lineTo(a - hz * rad * 0.45, b + hx * rad * 0.45); c.lineTo(a + hz * rad * 0.45, b - hx * rad * 0.45); c.fill();
+		// feet dots
+		c.fillStyle = p.feet.L ? "#6f6" : "#333"; c.fillRect(a - hz * 4 - 2, b + hx * 4 - 2, 4, 4);
+		c.fillStyle = p.feet.R ? "#6f6" : "#333"; c.fillRect(a + hz * 4 - 2, b - hx * 4 - 2, 4, 4);
+		c.globalAlpha = 1;
+		c.font = "bold 11px sans-serif"; c.fillStyle = "#fff"; c.fillText(id, a + rad + 3, b - 2);
+		c.font = "10px sans-serif"; c.fillStyle = kindColor(p.info); c.fillText(p.joined < 0.02 ? "(asleep)" : p.info.label, a + rad + 3, b + 10);
+	}
+	// legend
+	const lx = W - 222; let ly = 22;
+	c.font = "bold 12px sans-serif"; c.fillStyle = "#f3e9da"; c.fillText("ring colour = move kind", lx, ly); ly += 16;
+	for (const [k, v] of Object.entries(KIND)) { c.fillStyle = v; c.beginPath(); c.arc(lx + 6, ly - 4, 5, 0, 7); c.fill(); c.fillStyle = "#cdbca2"; c.font = "11px sans-serif"; c.fillText(k, lx + 16, ly); ly += 15; }
+	ly += 6; c.fillStyle = "#cdbca2"; c.fillText("circle radius = move's space", lx, ly); ly += 14; c.fillText("dotted = next 6 beats of travel", lx, ly); ly += 14; c.fillText("green squares = planted feet", lx, ly); ly += 14; c.fillText("faint lines = look targets", lx, ly);
+	return poses;
+}
+const KIND = { groove: "#9aa3ad", unison: "#ff9f43", solo: "#ffd84d", "watch / cheer": "#c7e08a", partner: "#ff7eb6", "call / response": "#4fd1c5", "ripple / canon / domino": "#6cc3ff", "conga / kick line": "#ff5a46", travel: "#8f8cff", wake: "#7be37b" };
+function kindColor(info) {
+	const l = info.label || "";
+	if (/CONGA|KICK|line/i.test(l)) return KIND["conga / kick line"];
+	if (/ripple|CANON|DOMINO/.test(l)) return KIND["ripple / canon / domino"];
+	if (/CALL|RESPONSE/.test(l)) return KIND["call / response"];
+	if (/watch|cheer/.test(l)) return KIND["watch / cheer"];
+	if (info.kind === "unison" || /UNISON|BOW/.test(l)) return KIND.unison;
+	if (info.kind === "solo") return KIND.solo;
+	if (/partner/.test(info.kind) || /PARTNER/.test(l)) return KIND.partner;
+	if (info.kind === "travel") return KIND.travel;
+	if (info.kind === "wake") return KIND.wake;
+	return KIND.groove;
+}
+
+// ---------------------------------------------------------------- perspective (three.js stand-ins)
+const pc = document.getElementById("persp");
+let renderer, scene, camera, ratObjs = {};
+if (view === "all" || view === "persp") {
+	const PH = view === "persp" ? 900 : 330, PW = view === "persp" ? W : 980;
+	pc.width = PW; pc.height = PH; pc.style.width = PW + "px"; pc.style.height = PH + "px";
+	if (view === "persp") { document.getElementById("mid").style.height = PH + "px"; document.getElementById("list").style.display = "none"; }
+	renderer = new THREE.WebGLRenderer({ canvas: pc, antialias: true });
+	renderer.setSize(PW, PH, false);
+	renderer.outputColorSpace = THREE.SRGBColorSpace;
+	renderer.toneMapping = THREE.ACESFilmicToneMapping;
+	renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+	scene = new THREE.Scene();
+	scene.background = new THREE.Color("#1d1814");
+	camera = new THREE.PerspectiveCamera(Number(Q.get("fov") || (view === "persp" ? 48 : 36)), PW / PH, 0.05, 20);
+	const cp = (Q.get("cam") || (view === "persp" ? "0.0,2.05,1.0" : "0.0,2.2,1.35")).split(",").map(Number), ct = (Q.get("look") || "0.0,0.92,-0.3").split(",").map(Number);
+	camera.position.set(...cp); camera.lookAt(...ct);
+	scene.add(new THREE.HemisphereLight("#ffe7c7", "#2a2018", 1.1));
+	const key = new THREE.DirectionalLight("#ffd9a8", 2.2); key.position.set(0.6, 2.4, 1.2); key.castShadow = true;
+	key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 1.2, bottom: -1.2, near: 0.5, far: 5 }); key.shadow.bias = -0.0004;
+	scene.add(key);
+	const wood = new THREE.MeshStandardMaterial({ color: "#8a5f38", roughness: 0.6 });
+	const dark = new THREE.MeshStandardMaterial({ color: "#2c2c30", roughness: 0.5, metalness: 0.4 });
+	const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = m.castShadow = true; scene.add(m); return m; };
+	for (const s of DEFAULT_SURFACES) {
+		const h = s.id.startsWith("counter") ? 0.04 : s.id === "shelf" ? 0.03 : s.id === "sill" ? 0.035 : s.id.startsWith("stand") ? s.top - 0.92 : 0.02;
+		add(new THREE.BoxGeometry(s.x[1] - s.x[0], h, s.z[1] - s.z[0]), s.id.startsWith("stand") ? new THREE.MeshStandardMaterial({ color: s.id === "stand_chef" ? "#a37a4a" : "#b33a2c", roughness: 0.7 }) : wood, (s.x[0] + s.x[1]) / 2, s.top - h / 2, (s.z[0] + s.z[1]) / 2);
+	}
+	add(new THREE.BoxGeometry(0.75, 0.04, 0.64), dark, 1.425, 0.9, -0.32);
+	add(new THREE.BoxGeometry(0.56, 0.01, 0.42), new THREE.MeshStandardMaterial({ color: "#1a1d21", roughness: 0.2, metalness: 0.8 }), -1.58, 0.918, -0.31);
+	add(new THREE.BoxGeometry(4.2, 1.4, 0.05), new THREE.MeshStandardMaterial({ color: "#3a2b22", roughness: 0.9 }), 0, 1.6, -0.9);
+	const glass = add(new THREE.PlaneGeometry(2.05, 1.0), new THREE.MeshStandardMaterial({ color: "#1b2c44", emissive: "#203a5c", emissiveIntensity: 0.6 }), -0.875, 1.5, -0.87);
+	glass.receiveShadow = false;
+	const propMat = new THREE.MeshStandardMaterial({ color: "#b9b2a6", roughness: 0.7, transparent: true, opacity: 0.55 });
+	for (const o of DEFAULT_OBSTACLES) {
+		if (o.perchOnly) continue;
+		const y = o.band === "shelf" ? 1.72 : o.band === "sill" ? 1.0 : 0.92;
+		const ht = Math.min(0.09, (o.top ?? y + 0.06) - y);
+		if (o.kind === "circle") add(new THREE.CylinderGeometry(o.r, o.r * 0.8, 0.05, 24), propMat, o.c[0], y + 0.025, o.c[1]);
+		else add(new THREE.BoxGeometry(o.x[1] - o.x[0], ht, o.z[1] - o.z[0]), propMat, (o.x[0] + o.x[1]) / 2, y + ht / 2, (o.z[0] + o.z[1]) / 2);
+	}
+	add(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 32), new THREE.MeshStandardMaterial({ color: "#5a2d1e" }), LANDMARKS.record[0], 1.025, LANDMARKS.record[2]);
+	// stand-in rats
+	for (const id of ids) {
+		const r = plan.rats[id], g = new THREE.Group();
+		const fur = new THREE.MeshStandardMaterial({ color: COL[id], roughness: 0.85 });
+		const pink = new THREE.MeshStandardMaterial({ color: "#e9a3a0", roughness: 0.6 });
+		const big = r.pers.size === "hefty" ? 1.18 : r.pers.size === "small" ? 0.86 : 1;
+		const hips = new THREE.Group(); g.add(hips);
+		const body = new THREE.Mesh(new THREE.SphereGeometry(0.034, 18, 14), fur); body.scale.set(big, 1.45, big * 0.95); body.position.y = 0.06; hips.add(body);
+		const head = new THREE.Group(); head.position.y = 0.122; hips.add(head);
+		const skull = new THREE.Mesh(new THREE.SphereGeometry(0.03, 18, 14), fur); skull.scale.set(1, 0.95, 1.1); head.add(skull);
+		const snout = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.045, 14), fur); snout.rotation.x = Math.PI / 2; snout.position.set(0, -0.006, 0.042); head.add(snout);
+		const nose = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 10, 8), pink); nose.position.set(0, -0.006, 0.064); head.add(nose);
+		for (const s of [-1, 1]) { const ear = new THREE.Mesh(new THREE.CircleGeometry(0.016, 18), pink); ear.position.set(s * 0.022, 0.026, -0.004); ear.rotation.y = s * 0.5; head.add(ear); const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0062, 10, 8), new THREE.MeshStandardMaterial({ color: "#111", roughness: 0.1 })); eye.position.set(s * 0.014, 0.006, 0.026); head.add(eye); }
+		const arms = [];
+		for (const s of [-1, 1]) { const sh = new THREE.Group(); sh.position.set(s * 0.03 * big, 0.088, 0.008); hips.add(sh); const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.04, 4, 8), pink); arm.position.y = -0.024; sh.add(arm); arms.push(sh); }
+		const legs = [];
+		for (const s of [-1, 1]) { const lg = new THREE.Group(); lg.position.set(s * 0.016, 0.03, 0); g.add(lg); const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.018, 4, 8), fur); leg.position.y = -0.014; lg.add(leg); const foot = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.006, 0.034), pink); foot.position.set(0, -0.027, 0.01); lg.add(foot); legs.push(lg); }
+		const tailCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.03, -0.03), new THREE.Vector3(0, 0.01, -0.08), new THREE.Vector3(0.02, 0.004, -0.13), new THREE.Vector3(0.05, 0.003, -0.17)]);
+		const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 16, 0.0035, 6), pink); g.add(tail);
+		g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+		scene.add(g);
+		ratObjs[id] = { g, hips, head, arms, legs, tail };
+	}
+}
+function drawPersp(poses) {
+	if (!renderer) return;
+	for (const id of ids) {
+		const p = poses[id], o = ratObjs[id], r = plan.rats[id];
+		const S = standinPose(meta, p.layers, p.style);
+		const j = p.joined;
+		o.g.position.set(p.root.x, p.root.y + Math.max(0, S.bounce) * j, p.root.z);
+		o.g.rotation.set(0, p.root.yaw, 0);
+		if (j < 0.05 && r.pers.sleepy) { o.g.rotation.set(0, p.root.yaw, Math.PI / 2 * 0.9); o.g.position.y += 0.03; }
+		o.hips.rotation.set(S.lean * j, S.twist * j, S.sway * j);
+		o.hips.position.y = -S.crouch * 0.02 * j;
+		o.head.rotation.set(S.head.nod * j, 0, S.head.tilt * j);
+		o.arms.forEach((a, k) => { const A = k ? S.armR : S.armL, s = k ? 1 : -1; a.rotation.set(-A.fwd * j * 0.8 - A.lift * j * 0.35, 0, s * (A.spread * 0.6 + A.lift * 0.9) * j + s * 0.15); });
+		o.legs.forEach((l, k) => { l.rotation.x = -(k ? S.kickR : S.kickL) * j * 0.9; });
+		o.tail.rotation.y = S.tail * 0.35 * j;
+	}
+	renderer.render(scene, camera);
+}
+
+// ---------------------------------------------------------------- list panel
+const listEl = document.getElementById("list");
+function drawList(poses) {
+	listEl.innerHTML = ids.map((id) => { const p = poses[id]; return `<div><i style="background:${COL[id]};outline:2px solid ${kindColor(p.info)}"></i><b>${id}</b> <span class="lab">${p.joined < 0.02 ? "asleep" : p.info.label}${p.look ? " 👀" : ""}</span></div>`; }).join("");
+}
+
+// ---------------------------------------------------------------- timeline strip
+const tl = document.getElementById("tl");
+const TLH = view === "timeline" ? 900 : 165;
+tl.width = W; tl.height = TLH;
+const lctx = tl.getContext("2d");
+const T1 = prep.beats[prep.n - 1] + 1;
+const tx = (t) => 110 + (t / T1) * (W - 130);
+const tb = (b) => tx(prep.beats[Math.max(0, Math.min(prep.n - 1, Math.round(b)))]);
+const SEC_COL = { intro: "#3d4a5c", verse: "#3f5a46", chorus: "#7a4b2a", break: "#3a3f62", build: "#6c5a2a", peak: "#7c2f2f", outro: "#4a3f52" };
+const LANES = [["conga", "gather"], ["unison"], ["solo"], ["partner"], ["call", "response"], ["ripple", "canon", "domino"], ["wake", "drop", "build"]];
+const LANE_NAMES = ["conga line", "unison hits", "solo spotlight", "partners", "call / response", "ripple · canon · domino", "drop · wake · build"];
+const LANE_COL = { conga: "#ff5a46", gather: "#a8443a", unison: "#ff9f43", solo: "#ffd84d", partner: "#ff7eb6", call: "#4fd1c5", response: "#9b7bff", ripple: "#6cc3ff", canon: "#e0a3ff", domino: "#ffe08a", wake: "#7be37b", drop: "#d8b25c", build: "#b89a55" };
+let tlBase = null;
+function drawTimelineBase() {
+	const c = lctx;
+	c.fillStyle = "#17130f"; c.fillRect(0, 0, W, TLH);
+	const rowsTop = 16 + LANES.length * 11 + 6, rowH = Math.max(2.4, (TLH - rowsTop - 6) / ids.length);
+	for (const s of dance.sections) { const a = tb(s.b0), b = tb(s.b1 - 1); c.fillStyle = SEC_COL[s.name] || "#444"; c.fillRect(a, 0, b - a, 14); c.fillStyle = "#f3e9da"; c.font = "bold 10px sans-serif"; c.fillText(s.name.toUpperCase(), a + 4, 11); }
+	c.font = "10px sans-serif";
+	LANES.forEach((types, i) => {
+		const y = 16 + i * 11;
+		c.fillStyle = "#a8987f"; c.fillText(LANE_NAMES[i], 4, y + 8);
+		for (const e of dance.timeline) if (types.includes(e.type)) { const a = tb(e.b0), b = Math.max(a + 2, tb(e.b1)); c.fillStyle = LANE_COL[e.type]; c.fillRect(a, y, b - a, 9); }
+	});
+	// per-rat move rows
+	ids.forEach((id, i) => {
+		const y = rowsTop + i * rowH;
+		if (rowH >= 5) { c.fillStyle = "#a8987f"; c.font = `${Math.min(10, rowH)}px sans-serif`; c.fillText(id, 4, y + rowH - 1); }
+		const r = plan.rats[id];
+		for (const m of r.moves) { const a = tb(m.b0), b = tb(m.b1); c.fillStyle = kindColor({ label: m.label, kind: m.kind }); c.globalAlpha = 0.85; c.fillRect(a, y, Math.max(1, b - a - 0.5), rowH - 0.6); }
+		c.globalAlpha = 1;
+		if (r.pers.sleepy && r.wake) { c.fillStyle = "#222"; c.fillRect(tx(0), y, tb(r.wake) - tx(0), rowH - 0.6); }
+	});
+	if (rowH < 5) { c.fillStyle = "#a8987f"; c.fillText(`${ids.length} rats ↓`, 4, rowsTop + 10); c.fillText("(move per beat)", 4, rowsTop + 22); }
+	tlBase = c.getImageData(0, 0, W, TLH);
+}
+function drawTimeline(t) {
+	const c = lctx;
+	c.putImageData(tlBase, 0, 0);
+	const x = tx(t);
+	c.strokeStyle = "#fff"; c.lineWidth = 2; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, TLH); c.stroke(); c.lineWidth = 1;
+	c.fillStyle = "#fff"; c.font = "bold 11px sans-serif"; c.fillText(`${t.toFixed(1)} s`, Math.min(W - 50, x + 4), TLH - 4);
+	// minute ticks
+	c.fillStyle = "#a8987f"; c.font = "9px sans-serif";
+	for (let m = 0; m <= T1; m += 30) c.fillText(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`, tx(m) - 8, TLH - 4);
+}
+
+// ---------------------------------------------------------------- frame
+function frame(t) {
+	const b = dance.beatAt(t), sec = plan.prep.sections.find((s) => b >= s.b0 && b < s.b1) || dance.sections[0];
+	const bar = Math.floor((b - prep.dbPhase) / 4), beatInBar = Math.floor(((b - prep.dbPhase) % 4 + 4) % 4) + 1;
+	document.getElementById("clock").innerHTML = `<span class="k">song</span> ${t.toFixed(2)} s &nbsp; <span class="k">bar</span> ${bar}.${beatInBar} &nbsp; <span class="k">section</span> ${sec.name}`;
+	const ev = dance.timeline.filter((e) => b >= e.b0 - 0.01 && b < e.b1).map((e) => e.label);
+	document.getElementById("ev").textContent = ev.join("  ·  ");
+	if (view === "all" || view === "top") top.style.display = "block"; else top.style.display = "none";
+	const poses = view === "persp" || view === "timeline" ? Object.fromEntries(ids.map((id) => [id, dance.pose(id, { t })])) : drawTop(t);
+	if (view === "all" || view === "persp") drawPersp(poses); else document.getElementById("mid").style.display = "none";
+	if (view === "all") drawList(poses);
+	if (view === "all" || view === "timeline") drawTimeline(t); else tl.style.display = "none";
+}
+drawTimelineBase();
+const frozen = Q.has("song") ? Number(Q.get("song")) : null;
+if (frozen !== null) {
+	frame(frozen);
+	requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = true; }));
+} else {
+	const speed = Number(Q.get("speed") || 1);
+	let t = Number(Q.get("t0") || 0), last = null;
+	const loop = (ms) => { if (last !== null) t = (t + ((ms - last) / 1000) * speed) % dance.duration; last = ms; frame(t); requestAnimationFrame(loop); };
+	requestAnimationFrame(loop);
+	window.__ready = true;
+	tl.addEventListener("click", (e) => { t = Math.max(0, ((e.offsetX - 110) / (W - 130)) * T1); });
+}
+</script>
+</body>
+</html>
