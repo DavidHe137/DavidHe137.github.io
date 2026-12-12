@@ -81,8 +81,6 @@ def build(rng, **kw):
         box_local(BR, ax, st - d2 / 2 - 0.9, st + d2 / 2 + 0.9, -w2 / 2 - 0.9, w2 / 2 + 0.9, ycorn, ycorn + 1.4, Ist)
         box_local(BR, ax, st - d2 / 2 - 0.3, st + d2 / 2 + 0.3, -w2 / 2 - 0.3, w2 / 2 + 0.3, ycorn + 1.4, ycorn + 2.4, Ist)
         box_local(BR, ax, st - d2 / 2 + 0.4, st + d2 / 2 - 0.4, -w2 / 2 + 0.4, w2 / 2 - 0.4, ycorn + 2.4, WY + P["top"], Ist)
-        for o in (-P["o_cab"][1], -P["o_cab"][0], P["o_cab"][0], P["o_cab"][1]):
-            box_local(BR, ax, st - 3.0, st + 3.0, o - 1.3, o + 1.3, WY + P["top"], WY + P["top"] + 1.6, I(bid, T_BB_STEEL, WY, WY + P["top"] + 1.6))
         # aviation lights on the tower top corners
         for o in (-w2 / 2 + 0.6, w2 / 2 - 0.6):
             lamp(ax.pt(st, o, WY + P["top"] + 0.5), SL.AVI_RED, 16.0, 0.28, mode=1, period=2.0)
@@ -109,14 +107,14 @@ def build(rng, **kw):
             if abs(s) < 8 or abs(s - L) < 8: continue
             yc = ycab(s); yd = deck_top(s, o)
             if yc - yd > 0.6:
-                rope([ax.pt(s, o, yc), ax.pt(s, o, yd)], 0.05, LK_BB_ROPE, lambda p, s=s: math.exp(-max(p[1] - yprom(s) - 3.0, 0.0) / 8.0))
+                rope([ax.pt(s, o, yc), ax.pt(s, o, yd)], 0.04, LK_BB_ROPE, lambda p, s=s: math.exp(-max(p[1] - yprom(s) - 3.0, 0.0) / 8.0))
         # diagonal stays from the tower tops
         for st in (0.0, L):
             for sgn in (-1, 1):
                 for k in range(P["stay_n"]):
                     se = st + sgn * (9.0 + k * P["stay_step"])
                     if not (S0 < se < S1): continue
-                    rope([ax.pt(st + sgn * 4.0, o, ysad - 2.5 - 0.12 * k), ax.pt(se, o, deck_top(se, o))], 0.07, LK_BB_ROPE, lambda p, se=se: math.exp(-max(p[1] - yprom(se) - 3.0, 0.0) / 10.0))
+                    rope([ax.pt(st + sgn * 4.0, o, ysad - 2.5 - 0.12 * k), ax.pt(se, o, deck_top(se, o))], 0.055, LK_BB_ROPE, lambda p, se=se: math.exp(-max(p[1] - yprom(se) - 3.0, 0.0) / 10.0))
     # necklace: 166 LED lamps on the two outer cables, ~13 m apart (strung along the cable crest)
     n_side = int(P["necklace_n"]) // 2
     for o in (-P["o_cab"][1], P["o_cab"][1]):

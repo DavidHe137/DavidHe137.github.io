@@ -174,11 +174,11 @@ def build(rng, **kw):
                 if yc - ydk > 0.8:
                     for dz in (-0.18, 0.18):    # suspender pairs read as one rope at distance
                         rope([ax.pt(s + dz, o, yc), ax.pt(s + dz, o, ydk)], 0.07, LK_MB_ROPE, lambda p, s=s: litp(p, s))
-    # necklace: LED lamps along the two outer cables (the river-facing side of each cable pair)
-    for o in (-oo, oo):
+    # necklace: LED lamps along all four cables (NYC DOT 2010-13 rehabilitation)
+    for o in (-oo, -oi, oi, oo):
         for (s0, s1) in ((s_cab_b + 4, -3.0), (3.0, L - 3.0), (L + 3.0, s_cab_m - 4)):
-            for s in frange(s0, s1, P["panel"] * 2):
-                lamp(ax.pt(s, o, ycab(s) + P["cable_r"] * 2 + 0.1), kelvin(4500), 6.0 * rng.uniform(0.8, 1.2), 0.16)
+            for s in frange(s0, s1, P["panel"] * 1.5):
+                lamp(ax.pt(s, o, ycab(s) + P["cable_r"] * 2 + 0.06), kelvin(rng.uniform(4300, 4800)), 3.6 * rng.uniform(0.8, 1.2), 0.11)
 
     # ------------------------------------------------ stiffening trusses, floor, decks (anchorage to anchorage)
     s_list = frange(sA0 - 2, sM0 + 2, P["panel"])
