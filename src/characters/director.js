@@ -35,12 +35,15 @@ const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 export const DEFAULT_LAYOUT = {
 	counterY: COUNTER,
-	// yaw: radians about +Y, 0 = facing +Z (toward the default camera)
-	chopper: { pos: [-0.30, COUNTER, -0.40], yaw: 0.6 },
-	chef: { pos: [0.93 - 0.116, COUNTER + 0.028, -0.17], yaw: Math.PI / 2 }, // pot centre 0.116 m ahead
-	herb: { pos: [-0.66, 1.0, -0.70], yaw: 0.15 },
-	reader: { pos: [0.56, COUNTER + 0.015, -0.47], yaw: -0.55 },
-	path: { ax: -1.0, bx: -0.52, zOut: -0.555, zBack: -0.465 }, // porters' closed loop along the back
+	// yaw: radians about +Y, 0 = facing +Z (toward the default camera). Positions match
+	// props.glb (board, crate, matchbox, basil sockets); stands passed in override them.
+	chopper: { pos: [-0.422, COUNTER, -0.478], yaw: -0.1 }, // behind the board, on the zucchini's cut line
+	chef: { pos: [0.775, COUNTER + 0.125, -0.17], yaw: Math.PI / 2 }, // on the crate, pot centre 0.145 m ahead
+	herb: { pos: [-0.21, 1.0, -0.83], yaw: 0.0 }, // socket_basil_herb on the sill, basil to its right
+	reader: { pos: [0.5, COUNTER + 0.034, -0.46], yaw: 0.314 }, // stand_reader top
+	// porters' closed loop: from the jars, forward round the eggplant, along the front of the
+	// board (delivery), U-turn by the front edge, back along the front, up to the jars
+	path: { points: [[-0.80, -0.40], [-0.80, -0.20], [-0.72, -0.105], [-0.55, -0.10], [-0.43, -0.10], [-0.39, -0.065], [-0.43, -0.035], [-0.62, -0.035], [-0.86, -0.045], [-0.90, -0.16], [-0.88, -0.36]], deliverX: -0.47 },
 	gap: 0.078, // porter spacing along the path
 };
 
@@ -65,12 +68,12 @@ export function makeStandIns() {
 	}
 	{
 		const g = new THREE.Group();
-		const h = new THREE.Mesh(new THREE.CapsuleGeometry(0.0038, 0.15, 4, 10), wood);
-		h.position.y = 0.005;
+		const h = new THREE.Mesh(new THREE.CapsuleGeometry(0.0036, 0.13, 4, 10), wood);
+		h.position.y = 0.02;
 		const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.014, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), wood);
 		bowl.scale.set(1, 0.4, 1.4);
 		bowl.rotation.x = Math.PI;
-		bowl.position.set(0, 0.085, 0.0);
+		bowl.position.set(0, 0.11, 0.0);
 		g.add(h, bowl);
 		out.spoon = g;
 	}
@@ -106,6 +109,33 @@ export function makeStandIns() {
 	out.matchbox = new THREE.Mesh(new THREE.BoxGeometry(0.053, 0.015, 0.036), new THREE.MeshStandardMaterial({ color: "#c0392b", roughness: 0.7 }));
 	for (const o of Object.values(out)) o.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
 	return out;
+}
+
+// dyn_* nodes from props.glb use: origin = grip, +Z toward the tip/bowl, +Y = spine/up.
+// The clips' tool frame uses +Y toward the tip and +Z = spine. adoptProp() wraps a dyn node
+// in a holder group whose local frame is the clip convention.
+const _basis = (x, y, z) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), new THREE.Vector3(...z)));
+export const PROP_AXES = {
+	knife: _basis([-1, 0, 0], [0, 0, 1], [0, 1, 0]),
+	spoon: _basis([-1, 0, 0], [0, 0, 1], [0, 1, 0]),
+	slice: _basis([0, 1, 0], [1, 0, 0], [0, 0, -1]), // disc axis +Y -> +X
+};
+export function adoptProp(name, node) {
+	if (!node) return null;
+	const h = new THREE.Group();
+	h.name = "holder_" + name;
+	node.position.set(0, 0, 0);
+	node.quaternion.copy(PROP_AXES[name] || new THREE.Quaternion());
+	node.scale.set(1, 1, 1);
+	node.updateMatrixWorld(true);
+	if (name === "zucchini") {
+		// centre the zucchini on its bounding box (the director slides it along local X)
+		const b = new THREE.Box3().setFromObject(node);
+		node.position.sub(b.getCenter(new THREE.Vector3()));
+	}
+	h.add(node);
+	h.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+	return h;
 }
 
 // sample a per-frame tool track ([px,py,pz,qx,qy,qz,qw] per frame, relative to the prop bone)
@@ -162,32 +192,29 @@ function clipsAt(segs, t) {
 // ---------------------------------------------------------------------------------
 // porters' closed path along the back of the counter
 // ---------------------------------------------------------------------------------
-function makePath({ ax, bx, zOut, zBack }) {
-	const r = (zOut - zBack) / 2 * -1; // radius of the U-turns (zBack > zOut)
-	const rad = Math.abs(zBack - zOut) / 2;
-	const pts = [];
-	const N = 400;
-	const push = (x, z) => pts.push(new THREE.Vector3(x, 0, z));
-	for (let i = 0; i <= 60; i++) push(ax + ((bx - ax) * i) / 60, zOut);
-	for (let i = 1; i <= 30; i++) { const a = -Math.PI / 2 + (Math.PI * i) / 30; push(bx + rad * Math.cos(a), (zOut + zBack) / 2 + rad * Math.sin(a)); }
-	for (let i = 1; i <= 60; i++) push(bx + ((ax - bx) * i) / 60, zBack);
-	for (let i = 1; i < 30; i++) { const a = Math.PI / 2 + (Math.PI * i) / 30; push(ax + rad * Math.cos(a), (zOut + zBack) / 2 + rad * Math.sin(a)); }
+function makePath({ points }) {
+	const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, "centripetal");
+	const pts = curve.getSpacedPoints(800);
 	const cum = [0];
 	for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
-	const closing = pts[0].distanceTo(pts[pts.length - 1]);
-	const length = cum[cum.length - 1] + closing;
-	pts.push(pts[0].clone());
-	cum.push(length);
+	const length = cum[cum.length - 1];
 	function at(s) {
 		s = ((s % length) + length) % length;
 		let lo = 0, hi = cum.length - 1;
 		while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
 		const a = (s - cum[lo]) / (cum[hi] - cum[lo] || 1);
 		const p = pts[lo].clone().lerp(pts[hi], a);
-		const d = pts[hi].clone().sub(pts[lo]).normalize();
+		// heading from a short look-ahead keeps the turn smooth
+		const q = pts[Math.min(hi + 6, pts.length - 1)], r = pts[Math.max(lo - 6, 0)];
+		const d = q.clone().sub(r).normalize();
 		return { p, yaw: Math.atan2(d.x, d.z) };
 	}
-	return { at, length, segA: bx - ax, arc: Math.PI * rad };
+	// first arc length at which the path's x passes `x` (scanning forward from s0)
+	function sAtX(x, s0 = 0) {
+		for (let s = s0; s < s0 + length; s += 0.002) if (at(s).p.x >= x) return s;
+		return s0;
+	}
+	return { at, length, sAtX };
 }
 
 // ---------------------------------------------------------------------------------
@@ -268,7 +295,7 @@ export async function createDirector(opts) {
 	const meta = readAnimMeta(anims);
 	const standins = makeStandIns();
 	const P = {};
-	for (const k of ["knife", "spoon", "zucchini", "slice", "basil_leaf", "cheese", "recipe_card"]) P[k] = props[k] || standins[k];
+	for (const k of ["knife", "spoon", "zucchini", "slice", "basil_leaf", "cheese", "recipe_card"]) P[k] = props[k] ? adoptProp(k, props[k]) : standins[k];
 	const counter = layout.counterY;
 
 	// stations from stand sockets when provided
@@ -277,7 +304,9 @@ export async function createDirector(opts) {
 		if (!s || !layout[id]) continue;
 		s.updateWorldMatrix(true, false);
 		const p = s.getWorldPosition(new THREE.Vector3());
-		layout[id].pos = [p.x, p.y, p.z];
+		const off = { chef: [0.01, 0, 0] }[id] || [0, 0, 0]; // chef stands at the pot side of the crate
+		layout[id].pos = [p.x + off[0], p.y + off[1], p.z + off[2]];
+		if (id === "reader") layout[id].yaw = new THREE.Euler().setFromQuaternion(s.getWorldQuaternion(new THREE.Quaternion()), "YXZ").y;
 	}
 
 	// support surfaces for feet / tail / falling things
@@ -291,9 +320,9 @@ export async function createDirector(opts) {
 	chopRoot.rotation.y = ch.yaw;
 	chopRoot.updateMatrixWorld(true);
 	const BT = meta.chop?.board ?? 0.018;
-	const boardC = new THREE.Vector3(0.02, 0, 0.12).applyMatrix4(chopRoot.matrixWorld);
+	const boardC = new THREE.Vector3(0.07, 0, (meta.chop?.cutFwd ?? 0.17) - 0.01).applyMatrix4(chopRoot.matrixWorld);
 	if (!opts.surfaces) {
-		surfaces.push({ x: [ch.pos[0] - 0.2, ch.pos[0] + 0.2], z: [ch.pos[2] - 0.2, ch.pos[2] + 0.2], top: counter, local: chopRoot, box: { x: [-0.11, 0.15], z: [0.035, 0.205] }, topLocal: counter + BT });
+		surfaces.push({ x: [ch.pos[0] - 0.3, ch.pos[0] + 0.3], z: [ch.pos[2] - 0.3, ch.pos[2] + 0.3], top: counter, local: chopRoot, box: { x: [-0.10, 0.24], z: [0.05, 0.31] }, topLocal: counter + BT });
 		const c = layout.chef.pos, r = layout.reader.pos;
 		surfaces.push({ x: [c[0] - 0.05, c[0] + 0.05], z: [c[2] - 0.04, c[2] + 0.04], top: c[1] });
 		surfaces.push({ x: [r[0] - 0.03, r[0] + 0.03], z: [r[2] - 0.022, r[2] + 0.022], top: r[1] });
@@ -317,11 +346,16 @@ export async function createDirector(opts) {
 		standins.board.position.set(boardC.x, counter + BT / 2, boardC.z);
 		standins.board.rotation.y = ch.yaw;
 		const pot = standins.pot;
-		pot.position.set(0.93, layout.chef.pos[1], -0.17);
-		standins.crate.position.set(layout.chef.pos[0], layout.chef.pos[1] - 0.014, layout.chef.pos[2]);
-		standins.matchbox.position.set(layout.reader.pos[0], layout.reader.pos[1] - 0.0075, layout.reader.pos[2]);
+		pot.position.set(0.93, layout.chef.pos[1] - 0.1, -0.17);
+		pot.scale.set(1.48, 2.0, 1.48);
+		const ch_ = layout.chef.pos[1] - counter;
+		standins.crate.scale.set(1.2, ch_ / 0.028, 1.6);
+		standins.crate.position.set(layout.chef.pos[0] - 0.02, counter + ch_ / 2, layout.chef.pos[2]);
+		standins.matchbox.scale.set(1, (layout.reader.pos[1] - counter) / 0.015, 1);
+		standins.matchbox.position.set(layout.reader.pos[0], (layout.reader.pos[1] + counter) / 2, layout.reader.pos[2]);
 		standins.matchbox.rotation.y = layout.reader.yaw;
-		scene.add(standins.board, pot, standins.crate, standins.matchbox);
+		if (opts.standinStatics === "chef") scene.add(pot, standins.crate);
+		else scene.add(standins.board, pot, standins.crate, standins.matchbox);
 	}
 
 	// ---------- rigs ----------
@@ -385,11 +419,13 @@ export async function createDirector(opts) {
 	};
 	const stumbleLen = Lc("carry_stumble"), stumbleTotal = stumbleDist(stumbleLen);
 	const gap = layout.gap;
-	const s0 = gap + 0.02; // start: both rats on the outgoing lane at the jars
+	const s0 = gap + 0.01; // start: both rats at the jars, the rear one at the path origin
+	const arrive1S_pre = (from) => path.sAtX(layout.path.deliverX, from);
 	const pick1 = 4.2, go1 = 5.2;
-	const stumbleAt = go1 + 4 * cycC; // stumble starts on a left-foot contact
+	const stumbleAt = go1 + Math.max(1, Math.round(((arrive1S_pre(s0) - s0) * 0.35) / vC / cycC)) * cycC; // on a left-foot contact
 	const sStum = s0 + (stumbleAt - go1) * vC;
-	const arrive1S = s0 + path.segA - gap - 0.03; // stop short of the U-turn, beside the board
+	const arrive1S = path.sAtX(layout.path.deliverX, s0); // front porter stops in front of the board
+	if (sStum + stumbleTotal > arrive1S - 0.05) console.warn("director: stumble runs past the delivery point");
 	const arrive1 = stumbleAt + stumbleLen + (arrive1S - sStum - stumbleTotal) / vC;
 	const down1 = arrive1, pick2 = 19.0, go2 = 20.0;
 	const arrive2S = s0 + path.length; // all the way round, back to the jars

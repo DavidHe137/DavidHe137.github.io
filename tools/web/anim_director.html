@@ -84,7 +84,16 @@ for (const [id, c] of Object.entries(ratJs ? {} : tints)) {
 	scene.add(r);
 	rats[id] = r;
 }
-const director = await createDirector({ scene, rats, anims, standinStatics: true, quality: "high", noSecondary: q.get("raw") === "1", disable: (q.get("off") || "").split(",") });
+let dynProps = {};
+if (q.get("propsglb")) {
+	const pg = await loader.loadAsync(q.get("propsglb"));
+	pg.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+	for (const k of ["knife", "spoon", "zucchini", "slice", "basil_leaf", "cheese", "recipe_card"]) { const o = pg.scene.getObjectByName("dyn_" + k); if (o) { o.removeFromParent(); dynProps[k] = o; } }
+	for (const n of ["dyn_tomato"]) pg.scene.getObjectByName(n)?.removeFromParent();
+	if (q.get("hidechef") !== "0") { pg.scene.getObjectByName("stand_chef")?.removeFromParent(); pg.scene.getObjectByName("prop_pot")?.removeFromParent(); }
+	scene.add(pg.scene);
+}
+const director = await createDirector({ scene, rats, anims, props: dynProps, standinStatics: !q.get("propsglb") || "chef", quality: "high", noSecondary: q.get("raw") === "1", disable: (q.get("off") || "").split(",") });
 const cams = {
 	default: [[0.05, 1.06, 0.62], [0.05, 0.99, -0.35], 30],
 	wide: [[0.0, 1.35, 1.35], [-0.15, 0.95, -0.4], 40],

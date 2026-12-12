@@ -96,32 +96,78 @@ const action = mixer.clipAction(clip);
 action.play();
 if (q.get("rig") === "1") {
 	const R = await import("/src/characters/rig.js");
-	rig = R.createRig(rat, { clips: allClips, meta, quality: "high", ground: () => ground.position.y });
+	rig = R.createRig(rat, { clips: allClips, meta, quality: "high", disable: (q.get("off") || "").split(","), ground: () => (cm.pot || clipName === "read_point" ? 0 : ground.position.y) });
 }
 const D = await import("/src/characters/director.js");
 const standins = D.makeStandIns();
+let propsG = null;
+if (q.get("propsglb")) propsG = await loader.loadAsync(q.get("propsglb"));
+const pnode = (n) => { const o = propsG?.scene.getObjectByName(n); return o ? o.clone(true) : null; };
+const dyn = (n) => { const o = n === "spoon" && q.get("realspoon") !== "1" ? null : pnode("dyn_" + n); return o ? D.adoptProp(n, o) : standins[n]; };
 let toolObj = null;
 if (cm.tool && q.get("props") !== "0") {
-	toolObj = standins[cm.tool.name] || standins.knife;
+	toolObj = dyn(cm.tool.name);
 	toolObj.matrixAutoUpdate = false;
 	scene.add(toolObj);
 }
-if (clipName === "chop" && q.get("props") !== "0") {
-	const bt = cm.board || 0.018;
-	standins.board.position.set(0.0, bt / 2, 0.12);
-	standins.zucchini.position.set(0.095, bt + 0.018, 0.125);
-	scene.add(standins.board, standins.zucchini);
+// static scenery per clip, in clip root space (glTF axes: +Z = forward)
+function placeStatic(name, x, y, z, fallback) {
+	const o = pnode(name) || fallback;
+	if (!o) return null;
+	o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.updateMatrixWorld(true);
+	const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
+	o.position.set(x - c.x, y - b.min.y, z - c.z);
+	o.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+	scene.add(o);
+	return o;
 }
-if (cm.pot && q.get("props") !== "0") {
-	standins.pot.position.set(cm.pot.center[0], 0, -cm.pot.center[1]);
-	scene.add(standins.pot);
+let cheeseObj = null, cardObj = null, leafObj = null;
+const cardOff = new THREE.Matrix4().compose(new THREE.Vector3(0.0, 0.0, 0.0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)), new THREE.Vector3(1, 1, 1));
+if (q.get("props") !== "0") {
+	if (clipName === "chop") {
+		const bt = cm.board || 0.042, cf = cm.cutFwd || 0.17;
+		placeStatic("prop_board", 0.04, 0, cf - 0.04, standins.board);
+		const z = dyn("zucchini");
+		const zb = new THREE.Box3().setFromObject(z);
+		z.position.set(-0.0042 - zb.min.x, bt + (zb.max.y - zb.min.y) / 2, cf);
+		scene.add(z);
+		ground.position.y = 0;
+	}
+	if (cm.pot) {
+		const pc = cm.pot;
+		const crateTop = 0, potBase = -0.1;
+		placeStatic("stand_chef", 0.0, -0.1, 0.0, standins.crate)?.scale.set(1, 1, 1);
+		// pot built to the station geometry the clip was authored for (rim height/radius from meta)
+		const R0 = pc.radius || 0.111, H0 = (pc.rim ?? 0.07) - potBase;
+		const pot = new THREE.Group();
+		const cu = new THREE.MeshStandardMaterial({ color: "#b8693d", roughness: 0.3, metalness: 1, side: THREE.DoubleSide, transparent: true, opacity: 0.45, depthWrite: false });
+		const wall = new THREE.Mesh(new THREE.CylinderGeometry(R0, R0 * 0.97, H0, 48, 1, true), cu); wall.position.y = potBase + H0 / 2;
+		const rimT = new THREE.Mesh(new THREE.TorusGeometry(R0, 0.003, 8, 64).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#c47a4a", metalness: 1, roughness: 0.3 })); rimT.position.y = pc.rim ?? 0.07;
+		const stew = new THREE.Mesh(new THREE.CircleGeometry(R0 * 0.98, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#9a3e18", roughness: 0.2 })); stew.position.y = pc.stew ?? 0.018;
+		pot.add(wall, rimT, stew); pot.position.z = -pc.center[1]; scene.add(pot);
+		ground.position.y = potBase;
+		if (!["stir"].includes(clipName)) {
+			// spoon left leaning in the pot: bowl on the bottom-far side, handle resting on the near rim
+			const sp = dyn("spoon"); scene.add(sp);
+			const grip = new THREE.Vector3(-0.035, (pc.rim ?? 0.07) + 0.045, -pc.center[1] - (pc.radius || 0.111) + 0.012);
+			const bowl = new THREE.Vector3(0.01, (pc.stew ?? 0.018) - 0.01, -pc.center[1] + 0.03);
+			sp.position.copy(grip);
+			sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bowl.clone().sub(grip).normalize());
+		}
+	}
+	if (clipName === "read_point") { cardObj = standins.recipe_card; cardObj.matrixAutoUpdate = false; scene.add(cardObj); }
+	if (clipName === "pluck_toss") { leafObj = pnode("dyn_basil_leaf") || standins.basil_leaf; leafObj.matrixAutoUpdate = false; scene.add(leafObj); }
+	if (clipName === "read_point") { placeStatic("stand_reader", 0, -0.034, 0.0, standins.matchbox); ground.position.y = -0.034; }
+	if (clipName === "pluck_toss") placeStatic("prop_basil", -0.11, 0, 0.06, null);
+	if (/carry/.test(clipName)) { cheeseObj = dyn("cheese"); scene.add(cheeseObj); }
 }
 const bone = (name) => rat.getObjectByName(name.replace(/\./g, "")) || rat.getObjectByName(name);
 const speed = cm.rootSpeed || (cm.rootSpeedCurve ? 1 : 0);
 const travel = q.get("travel") === "1" && speed > 0;
 // root distance travelled at time t (integrates a per-frame speed curve when present)
 function dist(t) {
-	if (!cm.rootSpeedCurve) return (cm.rootSpeed || 0) * t;
+	if (!cm.rootSpeedCurve || cm.rootSpeed) return (cm.rootSpeed || 0) * t;
+	if (t > len) return dist(len) + dist(t - len);
 	const c = cm.rootSpeedCurve, f = t * 30;
 	let d = 0;
 	for (let i = 0; i < Math.floor(f); i++) d += (c[i] + c[Math.min(i + 1, c.length - 1)]) / 2 / 30;
@@ -131,6 +177,20 @@ function dist(t) {
 const root = bone("root") || rat;
 
 function placeTool(t) {
+	if (cheeseObj) {
+		const a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());
+		const h = bone("head").getWorldPosition(new THREE.Vector3());
+		cheeseObj.position.set((a.x + b.x) / 2, Math.max((a.y + b.y) / 2 + 0.015, h.y + 0.05), h.z - 0.006);
+		cheeseObj.rotation.set(0, 0, 0);
+	}
+	if (cardObj) { cardObj.matrix.multiplyMatrices(bone("propL").matrixWorld, cardOff); cardObj.matrixWorldNeedsUpdate = true; }
+	if (leafObj) {
+		const ev = (cm.events || []);
+		const g = ev.find((e) => e.name === "grab")?.t ?? 0, r = ev.find((e) => e.name === "release")?.t ?? 0;
+		leafObj.visible = t >= g && t < r;
+		leafObj.matrix.multiplyMatrices(bone("propR").matrixWorld, new THREE.Matrix4().makeTranslation(0, 0.004, 0.004));
+		leafObj.matrixWorldNeedsUpdate = true;
+	}
 	if (!toolObj) return;
 	const pb = bone("prop" + cm.tool.side);
 	rat.updateMatrixWorld(true);
@@ -191,10 +251,10 @@ function slideMetric() {
 const metrics = { clip: clipName, len: +len.toFixed(3), speed, slide: slideMetric() };
 
 const cam = new THREE.PerspectiveCamera(24, cw / ch, 0.01, 10);
-const dirs = { side: [1, 0.12, 0], front: [0, 0.12, 1], back: [0, 0.2, -1], tq: [0.75, 0.28, 0.9], top: [0.001, 1, 0.02], other: [-1, 0.12, 0] };
+const dirs = { btq: [0.8, 0.45, -0.7], left: [-1, 0.25, 0.25], side: [1, 0.12, 0], front: [0, 0.12, 1], back: [0, 0.2, -1], tq: [0.75, 0.28, 0.9], top: [0.001, 1, 0.02], other: [-1, 0.12, 0] };
 const zoom = Number(q.get("zoom") || 1);
 const lab = document.getElementById("lab");
-let html = `<div style="position:absolute;left:8px;top:6px">${clipName}  ${len.toFixed(2)}s  ${meta[clipName]?.loop === false ? "one-shot" : "loop"}  slide ${JSON.stringify(metrics.slide)}</div>`;
+let html = `<div style="position:absolute;left:8px;top:6px">${clipName}  ${len.toFixed(2)}s  ${meta[clipName]?.loop === false ? "one-shot" : "loop"}</div>`;
 // simulate rig from 0 so springs are warmed up deterministically
 let simT = 0;
 function stepRigTo(t) {
@@ -208,6 +268,7 @@ if (rig) {
 	if (q.get("look")) rig.lookAt(new THREE.Vector3(...q.get("look").split(",").map(Number)));
 	const warm = cm.loop === false ? 0 : 2 * len;
 	stepRigTo(warm);
+	if (cm.loop === false) { rig.update(1 / 60); simT = 1 / 60; }
 }
 const warmOff = rig && cm.loop !== false ? 2 * len : 0;
 for (let i = 0; i < n; i++) {
@@ -217,7 +278,7 @@ for (let i = 0; i < n; i++) {
 	if (rig) placeTool(t);
 	for (const tr of trails) tr.dot.position.copy(tr.b.getWorldPosition(tmp));
 	views.forEach((v, r) => {
-		const c = new THREE.Vector3(0, 0.085 + ground.position.y, root.position.z);
+		const c = new THREE.Vector3(0, 0.085, root.position.z);
 		const d = new THREE.Vector3(...(dirs[v] || dirs.side)).normalize();
 		cam.position.copy(c).addScaledVector(d, 0.62 / zoom);
 		cam.lookAt(c);
