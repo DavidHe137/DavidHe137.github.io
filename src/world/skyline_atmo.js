@@ -35,7 +35,7 @@
 //   wind        uWWind   m/s (x, z) at street level: rain slant, cloud drift (x4 aloft)
 export const WEATHER_DEFAULTS = {
 	rain: 1.0, cloudBase: 200, cloudFull: 330, cover: 1.0, glow: [1.0, 0.60, 0.48], skyLevel: 1.0,
-	visibility: 13000, mist: 3000, halo: 1.0, blueHour: 0.0, wind: [1.6, 0.5],
+	visibility: 13000, mist: 3000, halo: 1.4, blueHour: 0.0, wind: [1.6, 0.5],
 };
 export const WEATHER_PRESETS = {
 	"rain-night": {},
@@ -101,9 +101,9 @@ vec3 nightSky(vec3 d) {
 	float ca = cityAz(d);
 	float e = max(el, 0.0);
 	// underside of the deck: brightest low over the city (we see the deck above Manhattan, lit by it), darker overhead
-	vec3 hor = GLOW * 0.13 * ca;
+	vec3 hor = GLOW * 0.16 * ca;
 	vec3 mid = GLOW * 0.034 * (0.75 + 0.25 * ca) + vec3(0.004, 0.004, 0.005);
-	vec3 zen = GLOW * 0.006 + vec3(0.003, 0.003, 0.0042);
+	vec3 zen = GLOW * 0.003 + vec3(0.0022, 0.0021, 0.0026);
 	vec3 c = mix(hor, mid, smoothstep(0.0, 0.25, e));
 	c = mix(c, zen, smoothstep(0.12, 0.9, e));
 	// luminous mist band right on the horizon, where the line of sight runs through the most lit wet air
@@ -178,9 +178,10 @@ float deckLump(vec3 d, out float n, out vec2 w) {
 }
 // distant rain curtains: faint vertical streak texture drifting down (scaled by the rain); shared by dome and haze
 float rainCurtain(vec3 d) {
+	// broad, slow luminance sheets only (a fine per-azimuth texture aliased into vertical pixel stripes)
 	float az = atan(d.x, -d.z);
-	float c = vnoise(vec2(az * 260.0, d.y * 8.0 + uTime * 1.6)) * vnoise(vec2(az * 45.0 + 3.0, d.y * 2.0 + uTime * 0.4));
-	return 1.0 + 0.045 * min(W_RAIN, 2.0) * (c - 0.25);
+	float c = vnoise(vec2(az * 9.0 + uTime * 0.05, d.y * 1.5 + uTime * 0.25));
+	return 1.0 + 0.05 * min(W_RAIN, 2.0) * (c - 0.5);
 }
 // the deck as seen along d (smooth sky * lumps * rain curtains): EXACTLY what the dome draws minus its fine detail, so
 // anything fogged into it (tower tops) disappears without a seam

@@ -8,14 +8,14 @@
 //      lights (optional: the skyline "lights" THREE.Points; the brightest lamps within ~220 m light the drops),
 //      quality "high"|"medium"|"low", anchor (optional THREE.Vector3, default the kitchen window (-0.8, 1.5, -1)).
 //
-// What it draws: one instanced quad per streak (motion-blurred drop, 1/30 s shutter) in a world-fixed wedge outside the
+// What it draws: one instanced quad per streak (motion-blurred drop, ~1/20 s shutter, varied) in a world-fixed wedge outside the
 // window, 5-200 m out, log-distributed in distance so every depth octave gets the same share. Brightness is forward-
 // scattered light: the lit backdrop behind each drop (rainBackdrop(), the city band) plus up to 24 nearby lamps with a
 // Henyey-Greenstein lobe. Against the dark sky the streaks vanish; in front of lamps, lit windows and the river glow they
 // read. Additive, no depth write, depth-tested against the far scene. renderOrder 104 (after the lights).
 import { COMMON } from "./skyline_common.js";
 
-const COUNT = { high: 26000, medium: 16000, low: 8000 };
+const COUNT = { high: 44000, medium: 26000, low: 12000 };
 const NL = 24;
 
 const RAIN_VS = /* glsl */ `
@@ -47,7 +47,7 @@ void main() {
 	vec3 p = vec3(base.x, yTop - fall, base.z) + wind * (fall / speed);
 	// motion blur over the shutter: the streak runs from p to p - v * shutter
 	vec3 vel = vec3(wind.x, -speed, wind.z);
-	float shutter = 1.0 / 30.0;
+	float shutter = (1.0 / 20.0) * (0.6 + 0.8 * fract(aSeed.z * 53.7 + aSeed.y * 7.1));   // length varies +-40%
 	vec3 p0 = p, p1 = p - vel * shutter;
 	// ---- screen-space ribbon
 	vec4 c0 = projectionMatrix * viewMatrix * vec4(p0, 1.0);
@@ -91,7 +91,7 @@ void main() {
 	float hz = hazeAmount(dist, p.y);
 	// per-drop variety (drop size, how squarely it catches the light) and near drops fade: they're bokeh-soft at 5-15 m
 	float var = 0.25 + 0.75 * fract(aSeed.w * 37.1 + aSeed.x * 11.3);
-	float amp = 0.11 * var * sqrt(cover) * (1.0 - hz) * smoothstep(5.0, 12.0, dist) * (1.0 - smoothstep(110.0, 200.0, r)) * mix(1.0, 0.45, smoothstep(30.0, 150.0, dist));
+	float amp = 0.05 * var * sqrt(cover) * (1.0 - hz) * smoothstep(5.0, 12.0, dist) * (1.0 - smoothstep(110.0, 200.0, r)) * mix(1.0, 0.45, smoothstep(30.0, 150.0, dist));
 	// shorter-than-blur streaks: energy spread over lenPx
 	amp *= min(len / lenPx + 0.25, 1.0);
 	// weather: light rain shows a fraction of the drops; heavier rain shows all of them, brighter
@@ -110,8 +110,10 @@ varying float vW;
 #include <logdepthbuf_pars_fragment>
 void main() {
 	#include <logdepthbuf_fragment>
-	float a = clamp(vW * 0.5 + 0.5 - abs(vQ.x), 0.0, 1.0);   // analytic AA across
-	a *= smoothstep(0.0, 0.15, vQ.y) * smoothstep(1.0, 0.85, vQ.y);
+	// soft gaussian profile across (normalized to the same energy as a hard w-px line), long soft ends along
+	float x = vQ.x / max(vW * 0.6, 0.5);
+	float a = exp(-x * x) * 0.94 * vW / max(vW * 0.6, 0.5) / 1.7725 * 1.0;
+	a *= smoothstep(0.0, 0.35, vQ.y) * smoothstep(1.0, 0.65, vQ.y);
 	if (a < 0.003) discard;
 	gl_FragColor = vec4(finish(vCol * a), 1.0);
 	#include <tonemapping_fragment>
@@ -171,7 +173,7 @@ export function createRainfall(ctx) {
 			uLampC: { value: lampC },
 			uRainOn: { value: 1 },
 			uBackK: { value: 12 },
-			uLampK: { value: 16 },
+			uLampK: { value: 10 },
 		},
 		vertexShader: RAIN_VS,
 		fragmentShader: RAIN_FS,
