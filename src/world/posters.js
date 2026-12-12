@@ -67,10 +67,12 @@ export function drawPoster(paper, img, aspect, { px = 1400, magnet = false } = {
 	// figure, "cover" fit into the top block with a hairline
 	const figH = H * 0.47;
 	if (img) {
-		const ir = img.width / img.height, br = (W - 2 * m) / figH;
-		let sw = img.width, sh = img.height, sx = 0, sy = 0;
-		if (ir > br) { sw = img.height * br; sx = (img.width - sw) / 2; } else { sh = img.width / br; sy = (img.height - sh) / 2; }
-		ctx.drawImage(img, sx, sy, sw, sh, m, m, W - 2 * m, figH);
+		// "contain" fit: figures must never be cropped; letterbox on white plate
+		ctx.fillStyle = "#fbf8f1"; ctx.fillRect(m, m, W - 2 * m, figH);
+		const pad = 16 * u, bw = W - 2 * m - 2 * pad, bh = figH - 2 * pad;
+		const sc = Math.min(bw / img.width, bh / img.height);
+		const dw = img.width * sc, dh = img.height * sc;
+		ctx.drawImage(img, m + pad + (bw - dw) / 2, m + pad + (bh - dh) / 2, dw, dh);
 		// ink sits into the paper: multiply a little warmth over the figure
 		ctx.globalCompositeOperation = "multiply";
 		ctx.fillStyle = "rgba(246,236,214,0.35)"; ctx.fillRect(m, m, W - 2 * m, figH);
@@ -79,30 +81,35 @@ export function drawPoster(paper, img, aspect, { px = 1400, magnet = false } = {
 		ctx.fillStyle = "#2c3e50"; ctx.fillRect(m, m, W - 2 * m, figH);
 	}
 	ctx.strokeStyle = "rgba(40,30,20,0.6)"; ctx.lineWidth = 1.5 * u; ctx.strokeRect(m, m, W - 2 * m, figH);
-	let y = m + figH + 56 * u;
 	const maxW = W - 2 * m;
+	const footerTop = H - m - 70 * u;
+	const venue = (paper.venue || "").toUpperCase();
+	// fit: shrink title/authors together until the block clears the footer
+	let fit = 1, lines, al, ts, as;
+	for (let iter = 0; iter < 14; iter++) {
+		ts = 54 * u * fit; as = 30 * u * fit;
+		ctx.font = `700 ${ts}px 'Playfair Display', Georgia, serif`;
+		lines = wrap(ctx, paper.title, maxW);
+		al = layoutAuthors(ctx, paper.authors || [], paper.me, maxW, as);
+		const end = m + figH + 56 * u + 80 * u + lines.length * ts * 1.14 + 18 * u + al.length * as * 1.3;
+		if (end < footerTop && lines.length <= 4) break;
+		fit *= 0.93;
+	}
+	let y = m + figH + 56 * u;
 	// venue (small caps, wine red)
 	ctx.fillStyle = "#8c2a2a";
 	ctx.font = `600 ${26 * u}px 'Inter', 'Helvetica Neue', sans-serif`;
 	ctx.textBaseline = "alphabetic";
-	const venue = (paper.venue || "").toUpperCase();
 	ctx.save(); if ("letterSpacing" in ctx) ctx.letterSpacing = `${4 * u}px`;
 	ctx.fillText(venue, m, y);
 	ctx.restore();
 	y += 22 * u;
 	ctx.fillStyle = "#8c2a2a"; ctx.fillRect(m, y, 70 * u, 3 * u);
 	y += 58 * u;
-	// title
-	let ts = 54 * u;
 	ctx.fillStyle = "#1f1712";
-	let lines;
-	for (;;) { ctx.font = `700 ${ts}px 'Playfair Display', Georgia, serif`; lines = wrap(ctx, paper.title, maxW); if (lines.length <= 3 || ts < 34 * u) break; ts *= 0.92; }
+	ctx.font = `700 ${ts}px 'Playfair Display', Georgia, serif`;
 	for (const l of lines) { ctx.fillText(l, m, y); y += ts * 1.14; }
 	y += 18 * u;
-	// authors
-	const as = 30 * u;
-	const al = layoutAuthors(ctx, paper.authors || [], paper.me, maxW, as);
-	ctx.fillStyle = "#3a2c22";
 	for (const line of al) {
 		for (const r of line) { ctx.font = `${r.bold ? "700" : "400"} ${as}px 'EB Garamond', Georgia, serif`; ctx.fillStyle = r.bold ? "#1f1712" : "#4a3a2e"; ctx.fillText(r.text, m + r.x, y); }
 		y += as * 1.3;
@@ -126,16 +133,16 @@ export function drawPoster(paper, img, aspect, { px = 1400, magnet = false } = {
 }
 
 function frameGeometry(w, h, depth, bar) {
-	// four mitred-looking bars made from rounded boxes
-	const g = [];
-	const mk = (bw, bh, x, y) => { const b = new RoundedBoxGeometry(bw, bh, depth, 3, Math.min(0.004, bar / 3)); b.translate(x, y, depth / 2); g.push(b); };
-	mk(w, bar, 0, h / 2 - bar / 2);
-	mk(w, bar, 0, -h / 2 + bar / 2);
-	mk(bar, h - 2 * bar, -w / 2 + bar / 2, 0);
-	mk(bar, h - 2 * bar, w / 2 - bar / 2, 0);
+	// one-piece moulding: rectangle with a rectangular hole, extruded with a rounded bevel
+	const bv = Math.min(0.0035, bar * 0.25);
+	const W = w / 2 - bv, H = h / 2 - bv, iw = w / 2 - bar + bv, ih = h / 2 - bar + bv;
+	const shape = new THREE.Shape([new THREE.Vector2(-W, -H), new THREE.Vector2(W, -H), new THREE.Vector2(W, H), new THREE.Vector2(-W, H)]);
+	shape.holes.push(new THREE.Path([new THREE.Vector2(-iw, -ih), new THREE.Vector2(-iw, ih), new THREE.Vector2(iw, ih), new THREE.Vector2(iw, -ih)]));
+	const g = new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * bv, bevelEnabled: true, bevelThickness: bv, bevelSize: bv, bevelSegments: 4, curveSegments: 1 });
+	g.translate(0, 0, bv);
+	// planar UVs so wood/lacquer maps would run along the bars
 	return g;
 }
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const FRAME_STYLES = [
 	{ color: "#141110", rough: 0.45, metal: 0.0, clearcoat: 0.6 }, // black lacquer
@@ -148,7 +155,7 @@ function framedPoster(paper, tex, w, h, style) {
 	const g = new THREE.Group();
 	const bar = 0.018, depth = 0.022, matW = 0.028;
 	const fm = new THREE.MeshPhysicalMaterial({ color: style.color, roughness: style.rough, metalness: style.metal, clearcoat: style.clearcoat, clearcoatRoughness: 0.2 });
-	const frame = new THREE.Mesh(mergeGeometries(frameGeometry(w, h, depth, bar)), fm);
+	const frame = new THREE.Mesh(frameGeometry(w, h, depth, bar), fm);
 	frame.castShadow = frame.receiveShadow = true;
 	g.add(frame);
 	// backing / mat board
@@ -166,7 +173,7 @@ function framedPoster(paper, tex, w, h, style) {
 	bevel.position.z = 0.0062;
 	g.add(bevel);
 	// glass: thin, reflective, almost invisible
-	const glass = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * bar, h - 2 * bar), new THREE.MeshPhysicalMaterial({ name: "GLASS_poster", color: "#ffffff", roughness: 0.03, metalness: 0, transparent: true, opacity: 0.06, envMapIntensity: 1.6, clearcoat: 1, depthWrite: false }));
+	const glass = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * bar, h - 2 * bar), new THREE.MeshPhysicalMaterial({ name: "GLASS_poster", color: "#000000", roughness: 0.04, metalness: 0, specularIntensity: 1, envMapIntensity: 1.2, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
 	glass.position.z = depth - 0.003;
 	glass.renderOrder = 10;
 	g.add(glass);
