@@ -276,129 +276,87 @@
  ],
  "landmark_table": [
   {
-   "name": "One World Trade Center",
-   "bin": "1088469",
-   "bearing_deg": 297.0,
-   "azimuth_deg": -21.0,
-   "distance_m": 2251,
+   "name": "Olympia Dumbo",
+   "bin": "3426503",
+   "bearing_deg": 211.9,
+   "azimuth_deg": -106.07,
+   "distance_m": 216,
    "world_xz": [
-    -807,
-    -2102
+    -212,
+    57
+   ],
+   "ground_y": -11.37,
+   "data_roof_m": 113.69,
+   "roof_y": 102.32,
+   "spire_y": null,
+   "cited_roof_m": null,
+   "cited_top_m": null,
+   "year": 2023,
+   "visible_deg2": 0.0,
+   "source": "2023 tower (33 Front St), behind the vantage, not visible",
+   "confidence": "medium"
+  },
+  {
+   "name": "Clocktower Building (1 Main Street)",
+   "bin": "3346104",
+   "bearing_deg": 247.1,
+   "azimuth_deg": -70.9,
+   "distance_m": 72,
+   "world_xz": [
+    -58,
+    -21
+   ],
+   "ground_y": -12.9,
+   "data_roof_m": 80.77,
+   "roof_y": 67.87,
+   "spire_y": null,
+   "cited_roof_m": null,
+   "cited_top_m": null,
+   "year": 1914,
+   "visible_deg2": 958.66419,
+   "source": "1914-15 Gair warehouse, 16 storeys with clock tower, converted 1998; NYC data",
+   "confidence": "medium"
+  },
+  {
+   "name": "Empire Stores",
+   "bin": "3000019",
+   "bearing_deg": 264.4,
+   "azimuth_deg": -53.57,
+   "distance_m": 193,
+   "world_xz": [
+    -172,
+    -125
+   ],
+   "ground_y": -13.2,
+   "data_roof_m": 18.64,
+   "roof_y": 5.44,
+   "spire_y": null,
+   "cited_roof_m": null,
+   "cited_top_m": null,
+   "year": 1900,
+   "visible_deg2": 0.0,
+   "source": "1869-1885 warehouses, converted 2017; NYC data; hidden behind 96 Plymouth St from the vantage",
+   "confidence": "medium"
+  },
+  {
+   "name": "One Seaport",
+   "bin": "1090257",
+   "bearing_deg": 278.3,
+   "azimuth_deg": -39.69,
+   "distance_m": 1309,
+   "world_xz": [
+    -837,
+    -1008
    ],
    "ground_y": -14.12,
-   "data_roof_m": 429.27,
-   "roof_y": 415.15,
-   "spire_y": 527.2,
-   "cited_roof_m": 417.0,
-   "cited_top_m": 541.3,
-   "year": 2009,
-   "visible_deg2": 11.28359,
-   "source": "CTBUH Skyscraper Center: roof 417 m, architectural top (spire) 541.3 m (1,776 ft); Wikipedia 'One World Trade Center'",
-   "confidence": "high"
-  },
-  {
-   "name": "3 World Trade Center",
-   "bin": "1088797",
-   "bearing_deg": 293.0,
-   "azimuth_deg": -25.02,
-   "distance_m": 2040,
-   "world_xz": [
-    -861,
-    -1843
-   ],
-   "ground_y": -9.24,
-   "data_roof_m": 324.31,
-   "roof_y": 315.07,
+   "data_roof_m": 196.9,
+   "roof_y": 182.78,
    "spire_y": null,
-   "cited_roof_m": 329.0,
+   "cited_roof_m": 204.0,
    "cited_top_m": null,
-   "year": 2009,
-   "visible_deg2": 1.6206,
-   "source": "CTBUH: 3 WTC 329 m (1,079 ft) roof",
-   "confidence": "high"
-  },
-  {
-   "name": "4 World Trade Center",
-   "bin": "1088795",
-   "bearing_deg": 290.8,
-   "azimuth_deg": -27.23,
-   "distance_m": 2038,
-   "world_xz": [
-    -929,
-    -1826
-   ],
-   "ground_y": -11.07,
-   "data_roof_m": 298.23,
-   "roof_y": 287.16,
-   "spire_y": null,
-   "cited_roof_m": 297.7,
-   "cited_top_m": null,
-   "year": 2009,
-   "visible_deg2": 4.56249,
-   "source": "CTBUH: 4 WTC 297.7 m (977 ft)",
-   "confidence": "high"
-  },
-  {
-   "name": "Woolworth Building",
-   "bin": "1087167",
-   "bearing_deg": 301.0,
-   "azimuth_deg": -16.96,
-   "distance_m": 1862,
-   "world_xz": [
-    -547,
-    -1791
-   ],
-   "ground_y": -5.58,
-   "data_roof_m": 237.74,
-   "roof_y": 232.16,
-   "spire_y": null,
-   "cited_roof_m": 241.4,
-   "cited_top_m": 241.4,
-   "year": 1913,
-   "visible_deg2": 1.86444,
-   "source": "Wikipedia 'Woolworth Building': 792 ft (241 m) to the top of the crown; 1913, terracotta-clad neo-Gothic",
-   "confidence": "high"
-  },
-  {
-   "name": "8 Spruce Street",
-   "bin": "1087485",
-   "bearing_deg": 300.0,
-   "azimuth_deg": -18.01,
-   "distance_m": 1578,
-   "world_xz": [
-    -497,
-    -1505
-   ],
-   "ground_y": -7.41,
-   "data_roof_m": 262.39,
-   "roof_y": 254.98,
-   "spire_y": null,
-   "cited_roof_m": 265.0,
-   "cited_top_m": null,
-   "year": 2007,
-   "visible_deg2": 17.33996,
-   "source": "CTBUH: 265 m (870 ft); stainless-steel rippled facade, 2011",
-   "confidence": "high"
-  },
-  {
-   "name": "Municipal Building",
-   "bin": "1001394",
-   "bearing_deg": 310.3,
-   "azimuth_deg": -7.69,
-   "distance_m": 1573,
-   "world_xz": [
-    -211,
-    -1558
-   ],
-   "ground_y": -5.58,
-   "data_roof_m": 168.37,
-   "roof_y": 162.79,
-   "spire_y": null,
-   "cited_roof_m": 177.0,
-   "cited_top_m": 177.0,
-   "year": 1914,
-   "visible_deg2": 8.88596,
-   "source": "Wikipedia 'David N. Dinkins Municipal Building': 580 ft (177 m) including the 'Civic Fame' statue; 1914",
+   "year": 2019,
+   "visible_deg2": 10.22227,
+   "source": "CTBUH: One Seaport (161 Maiden Lane) about 204 m (670 ft), 2022",
    "confidence": "high"
   },
   {
@@ -444,24 +402,24 @@
    "confidence": "high"
   },
   {
-   "name": "30 Park Place",
-   "bin": "1089428",
-   "bearing_deg": 301.1,
-   "azimuth_deg": -16.95,
-   "distance_m": 1944,
+   "name": "28 Liberty Street",
+   "bin": "1001021",
+   "bearing_deg": 285.2,
+   "azimuth_deg": -32.76,
+   "distance_m": 1712,
    "world_xz": [
-    -569,
-    -1866
+    -927,
+    -1440
    ],
-   "ground_y": -8.02,
-   "data_roof_m": 280.11,
-   "roof_y": 272.09,
+   "ground_y": -7.72,
+   "data_roof_m": 250.03,
+   "roof_y": 242.31,
    "spire_y": null,
-   "cited_roof_m": 285.0,
+   "cited_roof_m": 248.0,
    "cited_top_m": null,
-   "year": 2016,
-   "visible_deg2": 0.36498,
-   "source": "CTBUH: 30 Park Place 285 m (937 ft), 2016, limestone-clad",
+   "year": 1964,
+   "visible_deg2": 6.18705,
+   "source": "Wikipedia '28 Liberty Street': 813 ft (248 m), 1961, aluminium and glass",
    "confidence": "high"
   },
   {
@@ -486,6 +444,27 @@
    "confidence": "high"
   },
   {
+   "name": "4 World Trade Center",
+   "bin": "1088795",
+   "bearing_deg": 290.8,
+   "azimuth_deg": -27.23,
+   "distance_m": 2038,
+   "world_xz": [
+    -929,
+    -1826
+   ],
+   "ground_y": -11.07,
+   "data_roof_m": 298.23,
+   "roof_y": 287.16,
+   "spire_y": null,
+   "cited_roof_m": 297.7,
+   "cited_top_m": null,
+   "year": 2009,
+   "visible_deg2": 4.56249,
+   "source": "CTBUH: 4 WTC 297.7 m (977 ft)",
+   "confidence": "high"
+  },
+  {
    "name": "130 William Street",
    "bin": "1090562",
    "bearing_deg": 292.5,
@@ -507,45 +486,66 @@
    "confidence": "high"
   },
   {
-   "name": "28 Liberty Street",
-   "bin": "1001021",
-   "bearing_deg": 285.2,
-   "azimuth_deg": -32.76,
-   "distance_m": 1712,
+   "name": "3 World Trade Center",
+   "bin": "1088797",
+   "bearing_deg": 293.0,
+   "azimuth_deg": -25.02,
+   "distance_m": 2040,
    "world_xz": [
-    -927,
-    -1440
+    -861,
+    -1843
    ],
-   "ground_y": -7.72,
-   "data_roof_m": 250.03,
-   "roof_y": 242.31,
+   "ground_y": -9.24,
+   "data_roof_m": 324.31,
+   "roof_y": 315.07,
    "spire_y": null,
-   "cited_roof_m": 248.0,
+   "cited_roof_m": 329.0,
    "cited_top_m": null,
-   "year": 1964,
-   "visible_deg2": 6.18705,
-   "source": "Wikipedia '28 Liberty Street': 813 ft (248 m), 1961, aluminium and glass",
+   "year": 2009,
+   "visible_deg2": 1.6206,
+   "source": "CTBUH: 3 WTC 329 m (1,079 ft) roof",
    "confidence": "high"
   },
   {
-   "name": "One Seaport",
-   "bin": "1090257",
-   "bearing_deg": 278.3,
-   "azimuth_deg": -39.69,
-   "distance_m": 1309,
+   "name": "One World Trade Center",
+   "bin": "1088469",
+   "bearing_deg": 297.0,
+   "azimuth_deg": -21.0,
+   "distance_m": 2251,
    "world_xz": [
-    -837,
-    -1008
+    -807,
+    -2102
    ],
    "ground_y": -14.12,
-   "data_roof_m": 196.9,
-   "roof_y": 182.78,
+   "data_roof_m": 429.27,
+   "roof_y": 415.15,
+   "spire_y": 527.2,
+   "cited_roof_m": 417.0,
+   "cited_top_m": 541.3,
+   "year": 2009,
+   "visible_deg2": 11.28359,
+   "source": "CTBUH Skyscraper Center: roof 417 m, architectural top (spire) 541.3 m (1,776 ft); Wikipedia 'One World Trade Center'",
+   "confidence": "high"
+  },
+  {
+   "name": "8 Spruce Street",
+   "bin": "1087485",
+   "bearing_deg": 300.0,
+   "azimuth_deg": -18.01,
+   "distance_m": 1578,
+   "world_xz": [
+    -497,
+    -1505
+   ],
+   "ground_y": -7.41,
+   "data_roof_m": 262.39,
+   "roof_y": 254.98,
    "spire_y": null,
-   "cited_roof_m": 204.0,
+   "cited_roof_m": 265.0,
    "cited_top_m": null,
-   "year": 2019,
-   "visible_deg2": 10.22227,
-   "source": "CTBUH: One Seaport (161 Maiden Lane) ~204 m (670 ft), 2022",
+   "year": 2007,
+   "visible_deg2": 17.33996,
+   "source": "CTBUH: 265 m (870 ft); rippled stainless-steel facade, 2011",
    "confidence": "high"
   },
   {
@@ -566,7 +566,196 @@
    "cited_top_m": null,
    "year": 1971,
    "visible_deg2": 7.06953,
-   "source": "NYC data only (1971 Mitchell-Lama brick slabs, ~21 storeys)",
+   "source": "NYC data only (1971 Mitchell-Lama brick slabs)",
+   "confidence": "medium"
+  },
+  {
+   "name": "Woolworth Building",
+   "bin": "1087167",
+   "bearing_deg": 301.0,
+   "azimuth_deg": -16.96,
+   "distance_m": 1862,
+   "world_xz": [
+    -547,
+    -1791
+   ],
+   "ground_y": -5.58,
+   "data_roof_m": 237.74,
+   "roof_y": 232.16,
+   "spire_y": null,
+   "cited_roof_m": 241.4,
+   "cited_top_m": 241.4,
+   "year": 1913,
+   "visible_deg2": 1.86444,
+   "source": "Wikipedia 'Woolworth Building': 792 ft (241 m) to the top of the crown; 1913, terracotta-clad neo-Gothic",
+   "confidence": "high"
+  },
+  {
+   "name": "30 Park Place",
+   "bin": "1089428",
+   "bearing_deg": 301.1,
+   "azimuth_deg": -16.95,
+   "distance_m": 1944,
+   "world_xz": [
+    -569,
+    -1866
+   ],
+   "ground_y": -8.02,
+   "data_roof_m": 280.11,
+   "roof_y": 272.09,
+   "spire_y": null,
+   "cited_roof_m": 285.0,
+   "cited_top_m": null,
+   "year": 2016,
+   "visible_deg2": 0.36498,
+   "source": "CTBUH: 30 Park Place 285 m (937 ft), 2016, limestone-clad",
+   "confidence": "high"
+  },
+  {
+   "name": "Municipal Building",
+   "bin": "1001394",
+   "bearing_deg": 310.3,
+   "azimuth_deg": -7.69,
+   "distance_m": 1573,
+   "world_xz": [
+    -211,
+    -1558
+   ],
+   "ground_y": -5.58,
+   "data_roof_m": 168.37,
+   "roof_y": 162.79,
+   "spire_y": null,
+   "cited_roof_m": 177.0,
+   "cited_top_m": 177.0,
+   "year": 1914,
+   "visible_deg2": 8.88596,
+   "source": "Wikipedia 'David N. Dinkins Municipal Building': 580 ft (177 m) including the 'Civic Fame' statue; 1914",
+   "confidence": "high"
+  },
+  {
+   "name": "One Manhattan Square",
+   "bin": "1089771",
+   "bearing_deg": 346.9,
+   "azimuth_deg": 28.88,
+   "distance_m": 755,
+   "world_xz": [
+    364,
+    -662
+   ],
+   "ground_y": -12.59,
+   "data_roof_m": 243.84,
+   "roof_y": 231.25,
+   "spire_y": null,
+   "cited_roof_m": null,
+   "cited_top_m": null,
+   "year": 2015,
+   "visible_deg2": 51.21848,
+   "source": "Extell, 252 South St, completed 2019; about 250 m (823 ft) per Wikipedia (data roof 243.8 m); glass curtain wall",
+   "confidence": "medium"
+  },
+  {
+   "name": "15 Hudson Yards",
+   "bin": "1089411",
+   "bearing_deg": 348.4,
+   "azimuth_deg": 30.42,
+   "distance_m": 5615,
+   "world_xz": [
+    2838,
+    -4856
+   ],
+   "ground_y": -6.5,
+   "data_roof_m": 275.54,
+   "roof_y": 269.04,
+   "spire_y": null,
+   "cited_roof_m": null,
+   "cited_top_m": null,
+   "year": 2016,
+   "visible_deg2": 0.90194,
+   "source": "CTBUH ~279 m (914 ft) with the crown; data roof used",
+   "confidence": "medium"
+  },
+  {
+   "name": "35 Hudson Yards",
+   "bin": "1091590",
+   "bearing_deg": 349.1,
+   "azimuth_deg": 31.14,
+   "distance_m": 5748,
+   "world_xz": [
+    2971,
+    -4921
+   ],
+   "ground_y": -7.11,
+   "data_roof_m": 316.69,
+   "roof_y": 309.58,
+   "spire_y": null,
+   "cited_roof_m": null,
+   "cited_top_m": null,
+   "year": 2018,
+   "visible_deg2": 0.17966,
+   "source": "CTBUH ~308 m (1,009 ft); data roof used",
+   "confidence": "medium"
+  },
+  {
+   "name": "30 Hudson Yards",
+   "bin": "1088961",
+   "bearing_deg": 350.0,
+   "azimuth_deg": 32.04,
+   "distance_m": 5605,
+   "world_xz": [
+    2973,
+    -4764
+   ],
+   "ground_y": -12.85,
+   "data_roof_m": 385.57,
+   "roof_y": 372.72,
+   "spire_y": null,
+   "cited_roof_m": 387.0,
+   "cited_top_m": null,
+   "year": 2018,
+   "visible_deg2": 2.55287,
+   "source": "CTBUH: 30 Hudson Yards 387 m (1,268 ft) with the Edge deck; 5.6 km away, behind the Manhattan Bridge",
+   "confidence": "high"
+  },
+  {
+   "name": "50 Hudson Yards",
+   "bin": "1090274",
+   "bearing_deg": 350.9,
+   "azimuth_deg": 32.91,
+   "distance_m": 5704,
+   "world_xz": [
+    3098,
+    -4790
+   ],
+   "ground_y": -3.45,
+   "data_roof_m": 308.15,
+   "roof_y": 304.7,
+   "spire_y": null,
+   "cited_roof_m": null,
+   "cited_top_m": null,
+   "year": 2021,
+   "visible_deg2": 0.15917,
+   "source": "CTBUH ~308 m (1,011 ft); data roof used",
+   "confidence": "medium"
+  },
+  {
+   "name": "Madison Square Park Tower",
+   "bin": "1089831",
+   "bearing_deg": 2.5,
+   "azimuth_deg": 44.51,
+   "distance_m": 4018,
+   "world_xz": [
+    2813,
+    -2871
+   ],
+   "ground_y": -4.97,
+   "data_roof_m": 237.13,
+   "roof_y": 232.16,
+   "spire_y": null,
+   "cited_roof_m": null,
+   "cited_top_m": null,
+   "year": 2015,
+   "visible_deg2": 0.55398,
+   "source": "45 E 22nd St, ~237 m (777 ft); data roof used",
    "confidence": "medium"
   },
   {
@@ -587,72 +776,9 @@
    "cited_top_m": 443.2,
    "year": 1931,
    "visible_deg2": 0.69306,
-   "source": "Wikipedia: roof 381 m, antenna tip 443.2 m; at azimuth +45.7 it is at/just beyond the right jamb",
+   "source": "Wikipedia: roof 381 m, antenna tip 443.2 m; at azimuth +45.7 it sits at or just past the right jamb",
    "confidence": "high"
-  },
-  {
-   "name": "Clocktower Building (1 Main Street)",
-   "bin": "3346104",
-   "bearing_deg": 247.1,
-   "azimuth_deg": -70.9,
-   "distance_m": 72,
-   "world_xz": [
-    -58,
-    -21
-   ],
-   "ground_y": -12.9,
-   "data_roof_m": 80.77,
-   "roof_y": 67.87,
-   "spire_y": null,
-   "cited_roof_m": null,
-   "cited_top_m": null,
-   "year": 1914,
-   "visible_deg2": 958.66419,
-   "source": "1914-15 Gair warehouse, 16 storeys with clock tower, converted 1998; NYC data",
-   "confidence": "medium"
-  },
-  {
-   "name": "Empire Stores",
-   "bin": "3000019",
-   "bearing_deg": 264.4,
-   "azimuth_deg": -53.57,
-   "distance_m": 193,
-   "world_xz": [
-    -172,
-    -125
-   ],
-   "ground_y": -13.2,
-   "data_roof_m": 18.64,
-   "roof_y": 5.44,
-   "spire_y": null,
-   "cited_roof_m": null,
-   "cited_top_m": null,
-   "year": 1900,
-   "visible_deg2": 0.0,
-   "source": "1869-1885 warehouses, converted 2017; NYC data; hidden behind 96 Plymouth St from the vantage",
-   "confidence": "medium"
-  },
-  {
-   "name": "Olympia Dumbo",
-   "bin": "3426503",
-   "bearing_deg": 211.9,
-   "azimuth_deg": -106.07,
-   "distance_m": 216,
-   "world_xz": [
-    -212,
-    57
-   ],
-   "ground_y": -11.37,
-   "data_roof_m": 113.69,
-   "roof_y": 102.32,
-   "spire_y": null,
-   "cited_roof_m": null,
-   "cited_top_m": null,
-   "year": 2023,
-   "visible_deg2": 0.0,
-   "source": "2023 tower (33 Front St), behind the vantage, not visible",
-   "confidence": "medium"
   }
  ],
- "landmark_table_note": "Bearing / azimuth / distance from the window centre (world -0.875, -0.87); world_xz = footprint vertex mean; data_roof_m = NYC height_roof (ft->m); roof_y/spire_y in world y. visible_deg2 = visible solid angle through the window (0 = hidden by the near field). Not in the view: One Vanderbilt and the Chrysler Building (beyond the right jamb, behind the Manhattan Bridge), the Watchtower/Brooklyn Heights (behind the vantage). 56 Leonard St, One Manhattan Square and the Jersey City towers matched footprints whose data heights disagree with the cited heights by >25%, so they were left unnamed (One Manhattan Square IS in view at about azimuth +40, rising beside the Manhattan Bridge Manhattan tower)."
+ "landmark_table_note": "Sorted left to right. Bearing / azimuth (+ = right of -Z) / distance from the window centre (world -0.875, -0.87); world_xz = footprint vertex mean; data_roof_m = NYC height_roof (ft->m); roof_y / spire_y in world y; visible_deg2 = visible solid angle through the window (0 = hidden by the near field). Not in view: One Vanderbilt and the Chrysler Building (past the right jamb), the Watchtower / Brooklyn Heights (behind the vantage). 56 Leonard St and the Jersey City towers matched footprints whose data heights disagree with the cited heights by >25%, so they are left unnamed."
 }
