@@ -152,7 +152,8 @@ void main() {
 		refl *= smoothstep(0.04, 0.3, rl);                 // only the lights survive: dark water between the columns stays dark
 		// a little of the sharp image survives on the slicks; ripple bands break the column gently
 		refl = mix(refl, texture(tRefl, uv + vec2(jx * 0.5, 0.0)).rgb, slick * 0.12);
-		refl *= 0.85 + 0.3 * smoothstep(0.3, 0.7, vnoise(vec2(wp.x * 0.02, wp.y * 0.12 + tt * 0.5)));
+		// broken columns: patches (not full-width bands) where wind chop scatters the column away
+		refl *= 0.7 + 0.5 * smoothstep(0.3, 0.7, vnoise(vec2(wp.x * 0.09 + tt * 0.1, wp.y * 0.16 + tt * 0.5)));
 	} else {
 		refl = skyColor(normalize(vec3(R.x, abs(R.y), R.z)));
 	}

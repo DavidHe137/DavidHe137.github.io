@@ -30,3 +30,7 @@
 - **A weather JSON that lists every field overrides the preset and the code defaults.** Tuning WEATHER_DEFAULTS then does nothing. → Keep the shipped JSON to `{ "preset": ..., <only intentional overrides> }`. Test locally with a preset-only JSON (don't commit someone else's file).
 - **Depth cues for rain:** near drops (<40 m) are defocused because focus is on the city. Width = 0.0035 · pxScale / dist with the energy conserved, so they're soft and faint. Far drops are dimmed to 45% by 150 m, and there are no drops under 5 m. Lamp reach is 28 m and lamp gain 16.
 - **Critics conflict on the sky**: some want a brighter, warmer band above the skyline, others (facades round) want a darker frame with a black point. A compromise that works: deck saturated orange-magenta (glow 1.0/0.60/0.48), horizon ×0.13, a low veil ×0.62 that is 25% desaturated, and visibility 13 km.
+
+## Round 7
+- **Rain read as "sprite strokes"** in six critic rounds in a row (score 3). What finally changed the read: **more, fainter, softer streaks.** 44k instances (up from 26k) at less than half the amplitude. A Gaussian cross-profile, energy-normalized, replacing the hard AA edge. Long soft ends (35% taper on each side). A 1/20 s shutter with ±40% per-drop length, and lamp gain down to 10. Rule: **perceived rain is a texture, not individual lines.**
+- **River banding:** a full-width brightness modulation keyed on world z (`wp.y` in xz) reads as scanlines. → Key it on (x, z) with x-frequency ≥ z-frequency so the breaks are patches.
