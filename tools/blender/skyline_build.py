@@ -277,7 +277,7 @@ def tower_glass(cx, cz, rot, w, d, h, style):
         # mechanical screen
         prism(city, xf(rect(w * 0.7, d * 0.7), cx, cz, rot), g + h, g + h + 6, info(bid, T_ROOF, g, g + h + 6))
     for (px, pz) in P[:: max(1, len(P) // 4)]:
-        if h > 140: aviation(px, g + h + 0.5, pz)
+        if h > 200 and R.random() < 0.5: aviation(px, g + h + 0.5, pz)
     return bid
 
 def tower_pencil(cx, cz, rot, w, d, h):
@@ -295,7 +295,7 @@ def tower_office(cx, cz, rot, w, d, h, ty=T_OFFICE):
     prism(city, xf(rect(w, d), cx, cz, rot), g, g + h, info(bid, ty, g, g + h))
     if R.random() < 0.7:
         prism(city, xf(rect(w * R.uniform(0.3, 0.6), d * R.uniform(0.3, 0.6)), cx + R.uniform(-3, 3), cz + R.uniform(-3, 3), rot), g + h, g + h + R.uniform(4, 9), info(bid, T_ROOF, g, g + h + 9))
-    if h > 150:
+    if h > 190:
         aviation(cx, g + h + 9.5, cz)
     return bid
 
@@ -325,7 +325,7 @@ ROT_MT = math.radians(-8)   # midtown grid rotation
 # Downtown cluster (heading ~ -25..+2 deg, 1050-1650 m)
 add_hero(tower_spire, -175, -1310, ROT_DT, 60, 418, 128)
 add_hero(tower_deco, -330, -1185, ROT_DT, 46, 40, 292, "steps", 0.12, 0)
-add_hero(tower_deco, -15, -1215, ROT_DT, 40, 40, 252, "pyramid", 0.05, 0)
+add_hero(tower_deco, -15, -1215, ROT_DT, 40, 40, 252, "pyramid", 0.47, 0)
 add_hero(tower_deco, -470, -1395, ROT_DT, 44, 36, 268, "lantern", 0.3, 0)
 add_hero(tower_glass, -95, -1155, ROT_DT, 42, 30, 232, "chamfer")
 add_hero(tower_glass, -410, -1290, ROT_DT, 48, 34, 262, "slant")
@@ -342,18 +342,18 @@ add_hero(tower_office, -150, -1560, ROT_DT, 54, 40, 236, T_DECO)
 add_hero(tower_office, 230, -1290, ROT_DT, 42, 42, 160)
 add_hero(tower_office, -700, -1380, ROT_DT, 50, 50, 175)
 # Midtown cluster (heading ~ +2..+30 deg, 2100-2600 m)
-add_hero(tower_deco, 470, -2380, ROT_MT, 60, 46, 381, "steps", 0.0, 62)
-add_hero(tower_deco, 700, -2260, ROT_MT, 48, 44, 318, "arches", 0.75, 0)
+add_hero(tower_deco, 470, -2380, ROT_MT, 60, 46, 381, "steps", 0.66, 62)
+add_hero(tower_deco, 700, -2260, ROT_MT, 48, 44, 318, "arches", 0.92, 0)
 add_hero(tower_pencil, 980, -2460, ROT_MT, 24, 30, 436)
-add_hero(tower_pencil, 1130, -2390, ROT_MT, 22, 34, 410)
+add_hero(tower_pencil, 1130, -2390, ROT_MT, 30, 30, 352)
 add_hero(tower_pencil, 820, -2560, ROT_MT, 20, 26, 472)
-add_hero(tower_pencil, 260, -2500, ROT_MT, 26, 28, 372)
+add_hero(tower_glass, 260, -2500, ROT_MT, 34, 30, 300, "round")
 add_hero(tower_glass, 600, -2180, ROT_MT, 50, 40, 265, "box")
 add_hero(tower_glass, 360, -2240, ROT_MT, 44, 44, 240, "chamfer")
 add_hero(tower_glass, 1300, -2280, ROT_MT, 60, 34, 285, "slant")
 add_hero(tower_glass, 900, -2150, ROT_MT, 40, 40, 230, "round")
 add_hero(tower_deco, 1460, -2420, ROT_MT, 42, 40, 300, "lantern", 0.55, 0)
-add_hero(tower_deco, 160, -2300, ROT_MT, 40, 36, 262, "pyramid", 0.35, 0)
+add_hero(tower_deco, 160, -2300, ROT_MT, 40, 36, 262, "lantern", 0.25, 0)
 add_hero(tower_office, 540, -2100, ROT_MT, 58, 44, 210)
 add_hero(tower_office, 1050, -2250, ROT_MT, 56, 40, 236)
 add_hero(tower_office, 1180, -2120, ROT_MT, 50, 50, 196)
@@ -378,7 +378,11 @@ def height_field(x, z):
     if R.random() < 0.06: h *= R.uniform(1.6, 2.6)
     return h
 
+MIDS = []
 def mid_building(cx, cz, rot, w, d, h):
+    MIDS.append((cx, cz, rot, w, d, h))
+
+def emit_mid(cx, cz, rot, w, d, h):
     bid = nid(); g = MN_GROUND_Y
     ty = T_MID
     r = R.random()
@@ -397,7 +401,7 @@ def mid_building(cx, cz, rot, w, d, h):
         water_tower(city, cx + ox, g + h, cz + oz, R.uniform(0.9, 1.25), T_ROOF, T_ROOF, g)
     elif rr < 0.8:
         prism(city, xf(rect(w * R.uniform(0.2, 0.4), d * R.uniform(0.2, 0.4)), cx + R.uniform(-w / 5, w / 5), cz + R.uniform(-d / 5, d / 5), rot), g + h, g + h + R.uniform(2.5, 5), info(bid, T_ROOF, g, g + h + 5))
-    if h > 120: aviation(cx, g + h + 0.5, cz)
+    if h > 170: aviation(cx, g + h + 0.5, cz)
 
 def lay_grid(x0, x1, z0, z1, rot, bw, bd, street):
     c, s_ = math.cos(rot), math.sin(rot)
@@ -431,6 +435,35 @@ def lay_grid(x0, x1, z0, z1, rot, bw, bd, street):
 lay_grid(-1500, 300, -2000, -930, ROT_DT, 70, 52, 16)
 lay_grid(300, 2600, -2900, -940, ROT_MT, 80, 60, 18)
 lay_grid(-400, 300, -2900, -2000, ROT_MT, 80, 60, 18)
+
+# occlusion cull: from a conservative eye (slightly above any kitchen camera) the skyline is a 1D horizon
+# per azimuth; a mid-rise is kept only if it pokes above the horizon of everything nearer.
+EYE = (-0.8, 4.0, 0.0)
+BIN = math.radians(0.08)
+horizon = {}
+def ang_span(cx, cz, w, d):
+    r = math.hypot(w, d) / 2 * 0.75
+    dist = math.hypot(cx - EYE[0], cz - EYE[2])
+    a = math.atan2(cx - EYE[0], -(cz - EYE[2]))
+    half = math.atan2(r, dist)
+    return a - half, a + half, dist
+cands = [(math.hypot(c[0], c[1]), c, False) for c in MIDS] + [(math.hypot(hx, hz), (hx, hz, 0, 40, 40, 200), True) for hx, hz in HERO]
+cands.sort(key=lambda t: t[0])
+kept = 0
+for dist, c, hero in cands:
+    cx, cz, rot, w, d, h = c
+    a0, a1, dd = ang_span(cx, cz, w, d)
+    e = math.atan2(MN_GROUND_Y + h + 6 - EYE[1], dd)
+    b0, b1 = int(math.floor(a0 / BIN)), int(math.floor(a1 / BIN))
+    vis = hero or any(horizon.get(k, -9) < e + math.radians(0.15) for k in range(b0, b1 + 1))
+    if not vis: continue
+    if not hero:
+        emit_mid(*c); kept += 1
+    # only the solid core of the building occludes
+    ecore = math.atan2(MN_GROUND_Y + h - EYE[1], dd)
+    for k in range(b0 + 1, b1):
+        if horizon.get(k, -9) < ecore: horizon[k] = ecore
+print("SKYLINE mid-rises kept", kept, "of", len(MIDS))
 
 # Manhattan ground + FDR-style elevated drive along the bulkhead
 g = MN_GROUND_Y
@@ -733,7 +766,7 @@ def nb_building(x0, x1, z0, z1, roof_y, ground=BK_STREET_Y, win=True, parapet=Tr
                 bx = x0 + 0.8 + k * 1.6
                 prism(near, [(bx - 0.12, z0 + 0.7), (bx + 0.12, z0 + 0.7), (bx + 0.12, z0 + 0.0), (bx - 0.12, z0)], roof_y - 1.5, roof_y - 1.1, info(bid, T_NMETAL, ground, roof_y, roof_y))
     # roof clutter
-    n = int(detail * (x1 - x0) * (z0 - z1) / 120) + 1
+    n = int(detail * (x1 - x0) * (z0 - z1) / 45) + 2
     for k in range(n):
         cx = R.uniform(x0 + 2, x1 - 2); cz = R.uniform(z1 + 2, z0 - 2)
         r = R.random()
@@ -751,6 +784,10 @@ def nb_building(x0, x1, z0, z1, roof_y, ground=BK_STREET_Y, win=True, parapet=Tr
             w, d = R.uniform(1.2, 2.2), R.uniform(1.2, 2.2)
             prism(near, [(cx - w / 2, cz - d / 2), (cx + w / 2, cz - d / 2), (cx + w / 2, cz + d / 2), (cx - w / 2, cz + d / 2)], roof_y, roof_y + 0.6, info(bid, T_NMETAL, ground, roof_y + 0.6, roof_y),
                   top=[(cx - w / 2 + 0.2, cz - d / 2 + 0.2), (cx + w / 2 - 0.2, cz - d / 2 + 0.2), (cx + w / 2 - 0.2, cz + d / 2 - 0.2), (cx - w / 2 + 0.2, cz + d / 2 - 0.2)])
+        elif r < 0.8:   # satellite dish on a short post, tilted toward the southern sky
+            cylinder(near, cx, cz, 0.04, roof_y, roof_y + 0.9, info(bid, T_NMETAL, ground, roof_y + 1, roof_y), n=6)
+            prism(near, xf(circle(0.38, 12), cx, cz, 0), roof_y + 0.75, roof_y + 1.35, info(bid, T_NSTONE, ground, roof_y + 1.4, roof_y),
+                  top=xf(circle(0.4, 12), cx, cz + 0.18, 0), cap=True)
         elif r < 0.85:  # TV antenna / satellite mast
             lines.strip([(cx, roof_y, cz), (cx, roof_y + R.uniform(2.5, 4.5), cz)], (0.05, 0.0, 0.0))
     return bid
@@ -815,6 +852,7 @@ while x < 60:
     stories = R.choice([4, 4, 5, 5, 6, 3])
     roof = BK_STREET_Y + stories * 3.3 + R.uniform(0, 1.0)
     if -64 < x < -40: roof = BK_STREET_Y + 8 * 3.3 + 1.2   # a taller loft on the left
+    elif -40 <= x < 14: roof = min(roof, BK_STREET_Y + 4 * 3.3 + 0.4)   # keep the bridge + river view open
     row1.append((x, x + w, roof))
     nb_building(x, x + w, -18.0, -18.0 - R.uniform(16, 20), roof, detail=1.0)
     if roof - BK_STREET_Y > 12 and R.random() < 0.5:
