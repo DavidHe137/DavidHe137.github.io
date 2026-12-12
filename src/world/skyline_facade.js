@@ -165,6 +165,8 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 	float floors = max(1.0, floor((refH - p.lobbyH) / p.floorH));
 	float zx = floor((uv.x + h11(bid * 9.3) * 40.) / p.zoneLen);
 	float lobby = step(v, p.lobbyH);
+	float mechM = mod(id.y + floor(h11(bid * 6.1) * p.mechN), p.mechN);
+	float isMech = (p.office > 0.5 && floors > 22.0 && mechM < 1.5 && id.y > 3.) ? 1.0 - smoothstep(0.35, 1.1, fw.y) * 0.7 : 0.0;
 	// ---- window coverage (box filtered; rain on the glass softens the edges)
 	float soft = 0.04 * wet;
 	float wmx = pulse(c.x, p.winW, fw.x + soft), wmy = pulse(c.y - p.sill + 0.5 - p.winH * 0.5, p.winH, fw.y + soft);
@@ -185,7 +187,9 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 		float ceilingGlow = mix(0.75, 1.45, smoothstep(0.35, 1.0, fy));
 		float troffer = 1.0 + 0.6 * pulse(c.x * 2.0, 0.35, fw.x * 2.0 + soft) * smoothstep(0.75, 0.95, fy) * (1.0 - lodX);
 		float near = z * wl * ceilingGlow * troffer;
-		float zoneMean = z * 0.95 * 1.05;
+		// offices along a lit floor are not uniform: partitions, empty rooms, desk lamps, blinds (3-8 m scale)
+		float rooms = vnoise(vec2(uv.x / 4.5 + id.y * 7.31, bid)) ;
+		float zoneMean = z * mix(0.25, 1.35, rooms * rooms) * (step(0.12, fract(rooms * 9.7)) * 0.85 + 0.15);
 		float lev = mix(near, zoneMean, lodX) * 1.05;
 		// floors under a pixel: average four floor taps across the footprint
 		if (lodY > 0.0) {
@@ -260,6 +264,17 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 	sheet = mix(sheet, 0.3, smoothstep(0.5, 1.5, fwidth(uv.x * 1.1)));
 	Fe *= mix(1.0, 0.55 + 2.0 * sheet, wet);
 	vec3 refl = sky * Fe * (0.8 + 0.4 * panel * (1.0 - filtP)) * (0.9 + 0.25 * riv);
+	// neighbouring lit windows and street lights mirrored in the glass: sparse warm/cool smears, stretched by the water film
+	{
+		vec2 rc = vec2(uv.x / 9.0 + R.x * 30.0, v / 14.0 + R.y * 20.0);
+		vec2 ri = floor(rc), rf = fract(rc);
+		float rh = h31(vec3(ri, bid * 0.37));
+		float spot = step(0.9, rh) * exp(-pow((rf.x - 0.5) / 0.22, 2.0)) * exp(-pow((rf.y - 0.5) / 0.3, 2.0));
+		vec3 rcol = fract(rh * 17.0) < 0.6 ? kelvin(2900.) : kelvin(4200.);
+		float rfw = max(fwidth(rc.x), fwidth(rc.y));
+		spot = mix(spot, 0.1 * 0.13, smoothstep(0.3, 1.0, rfw));
+		refl += rcol * spot * Fe * 2.0 * (g > 0.5 ? 1.0 : 0.0);
+	}
 
 	// ---- masonry: wet darkening and streaky sheen
 	float streak = vnoise(vec2(uv.x * 1.3 + bid * 3.1, uv.y * 0.045)) * vnoise(vec2(uv.x * 3.7, uv.y * 0.12 + bid));
@@ -284,6 +299,9 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 		if (lodY > 0.0) col = mix(col, emit * (1.0 - F) * 1.1 + refl * 1.05, lodY * 0.5);
 		vec3 mc = alb * amb * 0.6 + refl * 0.45;
 		col = mix(col, mc, sat(mull * 0.8 + slab * 0.5));
+		// mechanical floors: matte louvre bands instead of vision glass
+		float lou = 0.7 + 0.3 * pulse(v / 0.4, 0.5, fwidth(v / 0.4));
+		col = mix(col, vec3(0.018, 0.018, 0.02) * lou + amb * 0.08 + refl * 0.25, isMech);
 		if (g < 0.95) col = mix(col, alb * amb + sheen + emit, 0.0);
 	} else {
 		vec3 wall = alb * (amb + kelvin(2900.) * 0.05 * exp(-v / 35.0)) * grime + sheen;   // street light glows up the lower floors
@@ -447,7 +465,7 @@ void main() {
 		vec3 lc = crownLight(s2);
 		float above = max(vW.y - crownY, 0.0);
 		float tierH = max(topY - crownY, 6.0);
-		float flood = 0.35 + 1.4 * exp(-above / max(tierH * 0.45, 4.0));
+		float flood = 0.12 + 2.2 * exp(-above / max(tierH * 0.3, 3.0));
 		float pier = pulse(vUv.x / 2.2, 0.42, fwidth(vUv.x / 2.2));
 		float slit = pulse(fuv.y / 3.6, 0.55, fwidth(fuv.y / 3.6)) * (1.0 - pier);
 		float cornerGlow = 0.7 + 0.3 * pow(abs(dot(N.xz, normalize(V.xz))), 0.5);

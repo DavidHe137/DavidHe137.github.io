@@ -128,7 +128,7 @@ def wall_40(ctx, b, seed):
     H = 260.0; top = g + H
     yb = g + 0.14 * H
     ctx.tier(b["poly"], g, yb, g, bid, F_DECO, top, g + 0.8 * H, seed)
-    p, y = deco.setback_stack(ctx, b["poly"], g, yb, g + 0.36 * H, 0.32, 3, bid, F_DECO, top, g + 0.8 * H, seed)
+    p, y = deco.setback_stack(ctx, b["poly"], g, yb, g + 0.36 * H, 0.45, 3, bid, F_DECO, top, g + 0.8 * H, seed)
     cx, cz, ang, W, D = obb(p)
     s = min(W, D) * 0.96
     sh = rect_poly(cx, cz, ang, s, s)
@@ -143,7 +143,7 @@ def pine_70(ctx, b, seed):
     H = 262.0; top = g + H
     yb = g + 0.12 * H
     ctx.tier(b["poly"], g, yb, g, bid, F_DECO, top, g + 0.86 * H, seed)
-    p, y = deco.setback_stack(ctx, b["poly"], g, yb, g + 0.5 * H, 0.3, 4, bid, F_DECO, top, g + 0.86 * H, seed)
+    p, y = deco.setback_stack(ctx, b["poly"], g, yb, g + 0.5 * H, 0.45, 4, bid, F_DECO, top, g + 0.86 * H, seed)
     ctx.tier(p, y, g + 0.78 * H, g, bid, F_DECO, top, g + 0.86 * H, seed)
     p2 = inset(p, 2.5)
     ctx.tier(p2, g + 0.78 * H, g + 0.86 * H, g, bid, F_DECO, top, g + 0.86 * H, seed)
