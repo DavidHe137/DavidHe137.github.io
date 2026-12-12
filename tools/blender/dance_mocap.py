@@ -42,24 +42,24 @@ CLIPS = [
          meta=dict(energy="mid", kind="groove", personality=["bold", "wild", "polite"])),
     dict(name="dance_house_jack", src="aist/motions/gHO_sBM_cAll_d19_mHO2_ch01.pkl", beats=8,
          meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
-    dict(name="dance_lock_point", src="aist/motions/gLO_sBM_cAll_d14_mLO4_ch01.pkl", beats=8,
+    dict(name="dance_lock_point", snap=0.8, src="aist/motions/gLO_sBM_cAll_d14_mLO4_ch02.pkl", beats=8,
          meta=dict(energy="high", kind="accent", personality=["bold", "wild"])),
-    dict(name="dance_pop_hit", src="aist/motions/gPO_sBM_cAll_d11_mPO4_ch01.pkl", beats=8,
+    dict(name="dance_pop_hit", snap=0.8, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8,
          meta=dict(energy="mid", kind="accent", personality=["bold", "polite"])),
-    dict(name="dance_waack_arms", src="aist/motions/gWA_sBM_cAll_d26_mWA4_ch01.pkl", beats=8,
+    dict(name="dance_waack_arms", snap=0.8, src="aist/motions/gWA_sBM_cAll_d27_mWA4_ch01.pkl", beats=8,
          meta=dict(energy="high", kind="solo", personality=["wild", "bold"])),
     dict(name="dance_toprock", src="aist/motions/gBR_sBM_cAll_d05_mBR4_ch01.pkl", beats=8,
          meta=dict(energy="high", kind="solo", personality=["wild", "bold"])),
-    dict(name="dance_jazz_step", src="aist/motions/gJS_sBM_cAll_d02_mJS4_ch01.pkl", beats=8,
+    dict(name="dance_jazz_reach", src="aist/motions/gJB_sBM_cAll_d09_mJB4_ch01.pkl", beats=8,
          meta=dict(energy="mid", kind="unison", personality=["polite", "shy", "bold"])),
-    dict(name="dance_krump_stomp", src="aist/motions/gKR_sBM_cAll_d29_mKR4_ch01.pkl", beats=8,
+    dict(name="dance_bounce_step", src="aist/motions/gMH_sBM_cAll_d24_mMH4_ch02.pkl", beats=8,
+         meta=dict(energy="mid", kind="travel", personality=["polite", "bold", "wild"])),
+    dict(name="dance_krump_stomp", snap=0.8, opt=dict(spine=1.0, head_max=0.45), src="aist/motions/gKR_sBM_cAll_d30_mKR4_ch01.pkl", beats=8,
          meta=dict(energy="high", kind="accent", personality=["wild", "bold"])),
     dict(name="dance_charleston", src="cmu/93_08.amc", beats=4, bpm=(100, 140),
          meta=dict(energy="high", kind="unison", personality=["wild", "polite", "bold"])),
-    dict(name="dance_salsa_basic", src="cmu/60_01.amc", beats=8, bpm=(85, 135), window=(3.8, 36.0),
+    dict(name="dance_salsa_basic", src="cmu/60_01.amc", beats=8, bpm=(165, 200), window=(3.5, 10.5),
          meta=dict(energy="mid", kind="groove", personality=["polite", "shy", "sleepy"])),
-    dict(name="dance_twist", src="cmu/141_12.amc", beats=4, bpm=(90, 140),
-         meta=dict(energy="mid", kind="unison", personality=["polite", "wild", "sleepy"])),
     dict(name="dance_freestyle_sway", src="bandai/dataset-1_dance-long_normal_001.bvh", beats=8,
          bpm=(95, 135), window=(20.0, 150.0),
          meta=dict(energy="low", kind="groove", personality=["shy", "sleepy", "polite"])),
@@ -99,7 +99,7 @@ def analyse(cfg, rest, src_root):
         raise RuntimeError(f"{cfg['name']}: not enough beats ({len(beats)})")
     score, k0 = min(cands)
     print(f"{cfg['name']}: bpm {bpm:.1f} (fit {sc:.2f}), {len(beats)} beats, k0={k0} at {beats[k0]:.2f}s, loop {score:.3f}")
-    clip = L.build_clip(c, beats, k0, n)
+    clip = L.build_clip(c, beats, k0, n, snap=cfg.get("snap", 0.35))
     ip = L.make_in_place(clip)
     acc, _ = L.accents(clip, nbeats=n)
     opt = dict(src_leg=L.leg_length(c), accents=acc)
@@ -225,13 +225,15 @@ def main():
     arm.name = "mocap"
     arm["dance_meta"] = json.dumps(metas, separators=(",", ":"))
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=os.path.abspath(a.out), export_format="GLB", use_selection=False,
+    raw = os.path.abspath(a.meta_out).replace("mocap_meta.json", "mocap_raw.glb")
+    bpy.ops.export_scene.gltf(filepath=raw, export_format="GLB", use_selection=False,
                               export_animations=True, export_animation_mode="NLA_TRACKS",
-                              export_extras=True, export_force_sampling=True, export_frame_step=1,
+                              export_extras=True, export_force_sampling=False, export_frame_step=1,
                               export_optimize_animation_size=True, export_def_bones=False,
                               export_anim_single_armature=True, export_reset_pose_bones=True,
                               export_skins=True, export_morph=False, export_apply=False)
-    print("wrote", a.out, list(metas))
+    nch = L.prune_glb(raw, os.path.abspath(a.out))  # drop channels that never leave rest
+    print("wrote", a.out, nch, "channels", list(metas))
 
 
 if __name__ == "__main__":

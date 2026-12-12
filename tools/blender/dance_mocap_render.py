@@ -48,7 +48,7 @@ def setup(scene):
     cams = {}
     for name, loc in (("front", (0.17, -0.44, 0.15)), ("side", (0.50, 0.03, 0.13))):
         cd = bpy.data.cameras.new(name)
-        cd.lens = 70
+        cd.lens = 82
         co = bpy.data.objects.new(name, cd)
         scene.collection.objects.link(co)
         co.location = loc

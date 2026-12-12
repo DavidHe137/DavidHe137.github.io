@@ -290,14 +290,22 @@ class Track:
         return q, P, T
 
 
-def warp_times(src_beats, k0, nbeats, fps=FPS, pre=0.0):
+def snap_phase(f, snap, hold=0.12, power=1.7):
+    """pose-to-pose accent: hold the beat pose briefly, then accelerate into the next beat"""
+    if snap <= 0:
+        return f
+    g = np.where(f < hold, 0.0, ((f - hold) / (1 - hold)) ** power)
+    return f * (1 - snap) + g * snap
+
+
+def warp_times(src_beats, k0, nbeats, fps=FPS, pre=0.0, snap=0.0):
     """target frame times -> source times. src_beats: refined beat times; k0: index of the
     clip's first beat. Piecewise linear between beats so every accent lands on a beat."""
     nf = int(round(nbeats * BEAT * fps))
     tt = np.arange(-int(round(pre * BEAT * fps)), nf + 1) / fps
     kb = tt / BEAT + k0
     kb_i = np.clip(np.floor(kb).astype(int), 0, len(src_beats) - 2)
-    f = kb - kb_i
+    f = snap_phase(kb - kb_i, snap)
     return tt, src_beats[kb_i] + (src_beats[kb_i + 1] - src_beats[kb_i]) * f
 
 
@@ -316,21 +324,21 @@ def loop_score(trk, src_beats, k0, nbeats):
     return float((ang[0] * w).sum() / w.sum() + 0.5 * pd)
 
 
-def build_clip(c, src_beats, k0, nbeats, xfade_beats=1.0):
+def build_clip(c, src_beats, k0, nbeats, xfade_beats=1.0, snap=0.0):
     """time-warp the segment [k0, k0+nbeats) to 123 BPM at 30 fps and make it loop.
 
     Returns dict(q[F,J,4] D quats, P[F,J,3], T[F,J,3]) with F = nbeats*BEAT*FPS frames
     (frame F would equal frame 0)."""
     trk = Track(c)
     nf = int(round(nbeats * BEAT * FPS))
-    tt, ts = warp_times(src_beats, k0, nbeats)
+    tt, ts = warp_times(src_beats, k0, nbeats, snap=snap)
     ts = ts[:nf]
     q, P, T = trk.sample(ts)
     # loop cross-fade: the last xfade beats blend toward the motion that *precedes* the start,
     # shifted by one loop, so frame nf == frame 0 exactly.
     nx = int(round(xfade_beats * BEAT * FPS))
     if nx > 0:
-        _, ts_pre = warp_times(src_beats, k0 - xfade_beats, xfade_beats) if k0 - xfade_beats >= 0 else (None, None)
+        _, ts_pre = warp_times(src_beats, k0 - xfade_beats, xfade_beats, snap=snap) if k0 - xfade_beats >= 0 else (None, None)
         if ts_pre is not None:
             qp, Pp, Tp = trk.sample(ts_pre[:nx])
             # root positions: express the pre-roll relative to its own end so it joins the start
@@ -393,9 +401,10 @@ def contacts(clip, fps=FPS, h_tol=0.035, v_tol=0.6):
         b = clip["P"][:, ci("toe." + s)]
         h = np.minimum(a[:, 2] - np.percentile(a[:, 2], 5), b[:, 2] - np.percentile(b[:, 2], 5))
         n = len(a)
-        aw = np.concatenate([a[-3:], a, a[:3]])
-        v = np.linalg.norm(np.gradient(aw[:, :2], axis=0)[3:-3], axis=-1) * fps
-        v = gauss_smooth(v, 1.0, wrap=True)
+        def spd(x):
+            xw = np.concatenate([x[-3:], x, x[:3]])
+            return gauss_smooth(np.linalg.norm(np.gradient(xw[:, :2], axis=0)[3:-3], axis=-1) * fps, 1.0, wrap=True)
+        v = np.minimum(spd(a), spd(b))  # ball pivots (twist, charleston swivel) still count
         plant = (h < h_tol) & (v < v_tol)
         plant = _morph(plant, 2)
         out[s] = plant
@@ -496,8 +505,9 @@ def shift_periodic(x, frames):
 
 def solve_rat(clip, rest, opt):
     """clip: dict(q,P,T,nf) in source units, in place & looping. Returns dict(D, hips, contacts...)"""
-    o = dict(bounce=1.5, sway=1.0, spine=1.0, head_damp=0.6, head_lag=2.0, arm=1.0,
-             tail_amp=1.0, tail_lift=1.0, ear_amp=1.0, hip_tilt=0.85, accents=[], leg_lift=1.4)
+    o = dict(bounce=1.5, sway=1.0, spine=1.25, head_damp=0.6, head_lag=2.0, head_max=0.6, arm=1.0,
+             tail_amp=1.0, tail_lift=1.0, ear_amp=2.5, hip_tilt=0.85, accents=[], leg_lift=1.4,
+             beat_bounce=0.0045, elbow_min=0.45, wrist_break=0.22, hand_lag=1.5, nbeats=8)
     o.update(opt or {})
     nf = clip["nf"]
     q, P, T = clip["q"][:nf], clip["P"][:nf], clip["T"][:nf]
@@ -520,6 +530,8 @@ def solve_rat(clip, rest, opt):
     # neck + head: damped, lagging (overlap), split 40/60
     hl = np.swapaxes(Ds[:, J["chest"]], -1, -2) @ Ds[:, J["head"]]
     v = rot_log(hl) * o["head_damp"]
+    nv = np.linalg.norm(v, axis=-1, keepdims=True)
+    v = v / np.maximum(nv, 1e-9) * (o["head_max"] * np.tanh(nv / o["head_max"]))
     v = shift_periodic(v, o["head_lag"])
     v = spring_periodic(v, k=0.45, damp=0.55)
     Dt["neck"] = Dt["chest"] @ rot_exp(v * 0.4)
@@ -542,6 +554,18 @@ def solve_rat(clip, rest, opt):
     hips = np.tile(rest.head["hips"], (nf, 1)).astype(float)
     hips[:, 2] += s * (hz - h0) * o["bounce"]
     hips[:, :2] += s * P[:, 0, :2] * o["sway"]
+    # beat-locked pelvis bounce (down on every beat, deeper on even beats; half-time feel)
+    tb = np.arange(nf) / FPS / BEAT
+    ph = tb - np.floor(tb)
+    amp = np.where(np.floor(tb) % 2 == 0, 1.0, 0.7)
+    dip = np.where(ph < 0.55, (np.cos(np.pi * ph / 0.55) * 0.5 + 0.5) ** 1.5, 0) * amp
+    pre = np.where(ph > 0.8, (np.sin(np.pi * (ph - 0.8) / 0.2)) * 0.15, 0) * amp  # anticipation rise
+    dip = gauss_smooth(dip - pre, 0.8, wrap=True)
+    hips[:, 2] -= o["beat_bounce"] * dip
+    sq = rot_exp(np.outer(dip * 0.10, [1, 0, 0]))  # chest bows forward on the down
+    for n in list(Dt):
+        if n not in ("hips", "spine_01"):
+            Dt[n] = sq @ Dt[n]  # rotates the whole upper body about spine_02
 
     # --- legs ----------------------------------------------------------------------
     con = contacts(dict(P=P, T=T), FPS)
@@ -633,6 +657,8 @@ def solve_rat(clip, rest, opt):
         Dt[to] = Dt[ft] @ rot_scale(toel, 0.5 * (1 - w)[:, None] * 0 + 0.5)
         # keep the toe flat while planted
         Dt[to] = q2m(qslerp(m2q(Dt[to]), m2q(Dt[ft]), w))
+    # --- arm appeal: never fully straight elbows, broken wrists that lag (overlap) -------
+    _soften_arms(Dt, o, nf)
     # --- arm collisions with head / muzzle / belly ------------------------------------
     _fix_arms(Dt, hips, rest)
     # --- tail & ears ------------------------------------------------------------------
@@ -641,9 +667,37 @@ def solve_rat(clip, rest, opt):
     return dict(D=Dt, hips=hips, contacts=con, scale=s)
 
 
-HEAD_SPHERES = [((0.0, -0.004, 0.142), 0.029), ((0.0, -0.040, 0.130), 0.019), ((0.0, -0.062, 0.128), 0.011)]
-BODY_SPHERES = [((0.0, -0.004, 0.072), 0.030), ((0.0, -0.002, 0.094), 0.024)]
+def _soften_arms(Dt, o, nf):
+    fwd = np.array([0, -1.0, 0])
+    for sd in "LR":
+        ua, fa, ha = f"upper_arm.{sd}", f"forearm.{sd}", f"hand.{sd}"
+        sg = 1 if sd == "L" else -1
+        u = Dt[ua] @ np.array([sg, 0, 0.0])  # rest arm points along ±X
+        f = Dt[fa] @ np.array([sg, 0, 0.0])
+        ang = np.arccos(np.clip(np.sum(u * f, -1), -1, 1))
+        ax = np.cross(u, f)
+        n = np.linalg.norm(ax, axis=-1, keepdims=True)
+        chest_fwd = Dt["chest"] @ fwd
+        dflt = np.cross(u, chest_fwd)
+        dflt /= np.maximum(np.linalg.norm(dflt, axis=-1, keepdims=True), 1e-9)
+        ax = np.where(n > 0.08, ax / np.maximum(n, 1e-9), dflt)
+        need = np.maximum(o["elbow_min"] - ang, 0)
+        need = gauss_smooth(need, 1.0, wrap=True)
+        R = rot_exp(ax * need[:, None])
+        # rotate forearm (and hand) about the elbow: totals are left-multiplied in world
+        hand_loc = np.swapaxes(Dt[fa], -1, -2) @ Dt[ha]
+        Dt[fa] = R @ Dt[fa]
+        # wrist: break toward the bend side, lagging the forearm (overlap)
+        v = rot_log(hand_loc)
+        v = spring_periodic(shift_periodic(v, o["hand_lag"]), k=0.4, damp=0.5)
+        brk = rot_exp(np.tile(np.array([0, sg * o["wrist_break"], 0]), (nf, 1)))  # palm-down droop
+        Dt[ha] = Dt[fa] @ brk @ rot_exp(v)
+
+
+HEAD_SPHERES = [((0.0, -0.005, 0.134), 0.029), ((0.0, -0.038, 0.132), 0.022), ((0.0, -0.062, 0.129), 0.014)]
+BODY_SPHERES = [((0.0, 0.004, 0.045), 0.030), ((0.0, 0.0, 0.070), 0.026), ((0.0, 0.0, 0.088), 0.020)]
 ARM_R = 0.006
+HEAD_MARGIN = 0.006
 
 
 def _arm_points(Dt, H, rest, sd, f):
@@ -680,11 +734,11 @@ def _fix_arms(Dt, hips, rest):
                 wr = el + Dfa @ (rest.head[f"hand.{sd}"] - rest.head[fa])
                 tip = wr + (R_extra @ R_fore @ Dt[f"hand.{sd}"][f]) @ (rest.tail[f"finger_3_02.{sd}"] - rest.head[f"hand.{sd}"])
                 pts = [el, 0.5 * (el + wr), wr, 0.5 * (wr + tip), tip]
-                ph = _pen(pts, HEAD_SPHERES, Dt["head"][f], H["head"][f], hc)
+                ph = _pen(pts, HEAD_SPHERES, Dt["head"][f], H["head"][f], hc) + HEAD_MARGIN
                 pb = _pen(pts, BODY_SPHERES, Dt["chest"][f], H["chest"][f], cc)
                 return max(ph, pb * 0.7)
             p0 = pen(np.eye(3))
-            if p0 <= 0:
+            if p0 <= HEAD_MARGIN * 0 and p0 <= 0:
                 continue
             # greedy search over small rotations of the whole arm about the shoulder
             best = (p0, np.zeros(3))
@@ -733,12 +787,12 @@ def _tail(Dt, hips, rest, o, nf):
     for a in o.get("accents", []):
         f = int(round(a * BEAT * FPS)) % nf
         acc_pulse[f] += 1.0
-    lift_drive = spring_periodic((-vz / 0.05)[:, None] * 0.3 + acc_pulse[:, None] * 2.5, k=0.3, damp=0.3)[:, 0]
-    base_pitch = [22, 10, 8, 6, 3, 0, 0, -2, -3, -4, -4, -4, -3, -2]  # degrees, local, + lifts
+    lift_drive = spring_periodic((-vz / 0.05)[:, None] * 0.25 + acc_pulse[:, None] * 1.6, k=0.25, damp=0.35)[:, 0]
+    base_pitch = [14, 8, 6, 5, 3, 1, 0, -1, -2, -3, -3, -3, -2, -1]  # degrees, local, + lifts
     prev = Dt["hips"]
     for i, n in enumerate(names):
         t = i / 13.0
-        delay = 1.3 * i
+        delay = 1.9 * i
         yaw = shift_periodic(drive, delay) * math.radians(3.5 + 5.0 * t) * o["tail_amp"]
         pitch = math.radians(base_pitch[i] * o["tail_lift"]) + shift_periodic(lift_drive, 0.9 * i) * math.radians(2.0 + 3.0 * t) * o["tail_amp"]
         # local rotation in the bone's own rest frame axes (x = side, z = rest up-ish)
@@ -777,3 +831,96 @@ def _ears(Dt, rest, o, nf):
         e2 = e1 @ rot_exp(e2x * 0.5)
         Dt[f"ear_01.{sd}"] = e1
         Dt[f"ear_02.{sd}"] = e2
+
+
+# ----------------------------------------------------------------------------------
+# glb post-process: drop animation channels that never move away from the rest pose
+# ----------------------------------------------------------------------------------
+def prune_glb(src, dst, tol=1e-5):
+    import struct
+    data = open(src, "rb").read()
+    magic, ver, total = struct.unpack_from("<III", data, 0)
+    off = 12
+    js, bin_ = None, b""
+    while off < total:
+        ln, typ = struct.unpack_from("<II", data, off)
+        chunk = data[off + 8:off + 8 + ln]
+        if typ == 0x4E4F534A:
+            js = json.loads(chunk.decode())
+        else:
+            bin_ = chunk
+        off += 8 + ln
+    acc, bvs = js["accessors"], js["bufferViews"]
+    CT = {5126: ("f", 4), 5123: ("H", 2), 5125: ("I", 4), 5121: ("B", 1)}
+    NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+
+    def read(ai):
+        a = acc[ai]
+        bv = bvs[a["bufferView"]]
+        fmt, sz = CT[a["componentType"]]
+        n = a["count"] * NC[a["type"]]
+        o = bv.get("byteOffset", 0) + a.get("byteOffset", 0)
+        return np.frombuffer(bin_, dtype={"f": np.float32, "H": np.uint16, "I": np.uint32, "B": np.uint8}[fmt],
+                             count=n, offset=o).reshape(a["count"], NC[a["type"]])
+    nodes = js["nodes"]
+    for an in js.get("animations", []):
+        keep = []
+        for ch in an["channels"]:
+            s = an["samplers"][ch["sampler"]]
+            v = read(s["output"])
+            node = nodes[ch["target"]["node"]]
+            path = ch["target"]["path"]
+            restv = {"rotation": node.get("rotation", [0, 0, 0, 1]), "translation": node.get("translation", [0, 0, 0]),
+                     "scale": node.get("scale", [1, 1, 1])}[path]
+            if path == "rotation":
+                d = 1 - np.abs(v @ np.array(restv))
+                moving = d.max() > tol
+            else:
+                moving = np.abs(v - np.array(restv)).max() > tol
+            if moving or (path == "translation" and node.get("name") == "hips"):
+                keep.append(ch)
+        used = sorted(set(c["sampler"] for c in keep))
+        remap = {o: i for i, o in enumerate(used)}
+        an["samplers"] = [an["samplers"][i] for i in used]
+        for c in keep:
+            c["sampler"] = remap[c["sampler"]]
+        an["channels"] = keep
+    # rebuild accessors/bufferViews/bin with only referenced accessors
+    ref = set()
+    for an in js.get("animations", []):
+        for s in an["samplers"]:
+            ref.add(s["input"])
+            ref.add(s["output"])
+    for sk in js.get("skins", []):
+        if "inverseBindMatrices" in sk:
+            ref.add(sk["inverseBindMatrices"])
+    order = sorted(ref)
+    amap = {o: i for i, o in enumerate(order)}
+    new_acc, new_bv, out = [], [], bytearray()
+    for ai in order:
+        a = dict(acc[ai])
+        raw = read(ai).tobytes()
+        while len(out) % 4:
+            out.append(0)
+        new_bv.append({"buffer": 0, "byteOffset": len(out), "byteLength": len(raw)})
+        out += raw
+        a["bufferView"] = len(new_bv) - 1
+        a.pop("byteOffset", None)
+        new_acc.append(a)
+    for an in js.get("animations", []):
+        for s in an["samplers"]:
+            s["input"], s["output"] = amap[s["input"]], amap[s["output"]]
+    for sk in js.get("skins", []):
+        if "inverseBindMatrices" in sk:
+            sk["inverseBindMatrices"] = amap[sk["inverseBindMatrices"]]
+    js["accessors"], js["bufferViews"] = new_acc, new_bv
+    js["buffers"] = [{"byteLength": len(out)}]
+    jb = json.dumps(js, separators=(",", ":")).encode()
+    while len(jb) % 4:
+        jb += b" "
+    while len(out) % 4:
+        out.append(0)
+    blob = struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(jb) + 8 + len(out))
+    blob += struct.pack("<II", len(jb), 0x4E4F534A) + jb + struct.pack("<II", len(out), 0x004E4942) + bytes(out)
+    open(dst, "wb").write(blob)
+    return sum(len(a["channels"]) for a in js.get("animations", []))
