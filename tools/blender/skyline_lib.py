@@ -147,7 +147,7 @@ def light(p, col, inten, size, mode=0, phase=None, period=2.0, flags=0.0):
     lights.add(p, _LC=col, _LP=(inten, size, float(mode)), _LQ=(R.random() if phase is None else phase, period, flags))
 
 def aviation(x, y, z, strobe=False):
-    light((x, y, z), AVI_RED, 60.0, 0.9, mode=1, phase=R.random(), period=R.uniform(1.6, 2.4))
+    light((x, y, z), AVI_RED, 18.0, 0.9, mode=1, phase=R.random(), period=R.uniform(1.6, 2.4))
     if strobe: light((x, y + 2, z), (1.0, 0.95, 0.9), 120.0, 0.5, mode=2, phase=R.random(), period=R.uniform(1.4, 1.8))
 
 def info(bid, ty, g, top, crown=None, s2=None):

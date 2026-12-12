@@ -105,6 +105,11 @@ void main() {
 	float td;
 	vec3 rp = skyRemap(wp.xyz, td);
 	vec4 cp = projectionMatrix * viewMatrix * vec4(rp, 1.0);
+	// keep the sprite's screen position but pull its depth toward the camera, so the light's own roof doesn't clip the halo
+	float tdz;
+	vec3 rpz = skyRemap(wp.xyz - normalize(wp.xyz - cameraPosition) * min(60.0, td * 0.08), tdz);
+	vec4 cz = projectionMatrix * viewMatrix * vec4(rpz, 1.0);
+	cp.z = cz.z / cz.w * cp.w;
 	gl_Position = cp;
 	float px = _lp.y / td * uPxScale;
 	float pxd = max(px, 1.6);
@@ -118,7 +123,7 @@ void main() {
 	else if (mode == 4) b = 0.4 + 0.6 * smoothstep(0.0, 0.3, abs(s - 0.5) * 2.0);                // slow flashing amber (barge)
 	float hz = hazeAmount(td, wp.y);
 	vCol = _lc * inten * b * (1.0 - hz);
-	vHalo = _lc * inten * b * 0.5 * pxd * pxd * haloAmount(td, wp.y);   // rain/mist halo (skyline_atmo.js)
+	vHalo = _lc * inten * b * 0.8 * pxd * pxd * haloAmount(td, wp.y);   // rain/mist halo (skyline_atmo.js)
 	if (uReflect > 0.5 && wp.y < WATER_Y) { vCol = vec3(0.0); vHalo = vec3(0.0); }
 	vPx = pxd;
 	vSz = max(pxd * 4.0, HALO_ANGLE * uPxScale * 9.0);
