@@ -230,7 +230,7 @@ def clip_idle_breathe():
     base_body(c)
     kh, kc, ks, kn, kar = [], [], [], [], []
     t = 0
-    for inh, exh, pause, d in ((11, 22, 8, 1.0), (10, 26, 13, 0.8), (13, 20, 18, 1.25)):
+    for inh, exh, pause, d in ((11, 22, 8, 1.0), (10, 26, 13, 0.8), (13, 20, 18, 1.9)):
         kh += [(t, (0.001, 0.001, CROUCH), EASE), (t + inh, (0.001, 0.0018 * d, CROUCH + 0.0012 * d), EASE), (t + inh + exh, (0.001, 0.0, CROUCH - 0.0003), EASE)]
         kc += [(t, (-2, 0.5, 0), EASE), (t + inh, (-2 - 8 * d, 0.5, 0), EASE), (t + inh + exh, (-1.2, 0.5, 0), EASE)]
         ks += [(t, (0, 0, 0), EASE), (t + inh, (0, -9 * d, 0), EASE), (t + inh + exh, (0, 0, 0), EASE)]
@@ -276,26 +276,26 @@ def clip_walk():
         [
             (0, {"hips.loc": (0.0010, 0, d - 0.0012), "hips": (12, 0, -10)}),
             (2.5, {"hips.loc": (0.0030, 0, d - 0.0062)}, EASE),
-            (5, {"hips.loc": (0.0052, 0, d + 0.0004), "hips": (12, -6, 0)}),
+            (5, {"hips.loc": (0.0064, 0, d + 0.0004), "hips": (12, -7, 0)}),
             (7.5, {"hips.loc": (0.0034, 0, d + 0.0026)}, EASE),
             (10, {"hips.loc": (-0.0010, 0, d - 0.0012), "hips": (12, 0, 10)}),
             (12.5, {"hips.loc": (-0.0030, 0, d - 0.0062)}, EASE),
-            (15, {"hips.loc": (-0.0052, 0, d + 0.0004), "hips": (12, 6, 0)}),
+            (15, {"hips.loc": (-0.0064, 0, d + 0.0004), "hips": (12, 7, 0)}),
             (17.5, {"hips.loc": (-0.0034, 0, d + 0.0026)}, EASE),
         ]
     )
     c.poses(
         [
-            (0, {"spine_01": (1, 2, 5), "spine_02": (1, 2, 5), "chest": (1, 3, 7), "neck": (-5, 0, -4), "head": (-10, -2, -3)}),
+            (0, {"spine_01": (1, 2, 5), "spine_02": (1, 2, 5), "chest": (-5, 3, 7), "neck": (-2, 0, -4), "head": (-8, -2, -3)}),
             (3, {"spine_01": (4, 0, 3), "chest": (4, 1, 5), "neck": (-2, 0, -3), "head": (-6, 0, -2)}),
-            (5, {"spine_01": (1, -2, 0), "spine_02": (1, -2, 0), "chest": (0, -3, 0), "neck": (-6, 0, 0), "head": (-11, 2, 0)}),
-            (10, {"spine_01": (1, -2, -5), "spine_02": (1, -2, -5), "chest": (1, -3, -7), "neck": (-5, 0, 4), "head": (-10, 2, 3)}),
+            (5, {"spine_01": (1, -2, 0), "spine_02": (1, -2, 0), "chest": (-6, -3, 0), "neck": (-3, 0, 0), "head": (-9, 2, 0)}),
+            (10, {"spine_01": (1, -2, -5), "spine_02": (1, -2, -5), "chest": (-5, -3, -7), "neck": (-2, 0, 4), "head": (-8, 2, 3)}),
             (13, {"spine_01": (4, 0, -3), "chest": (4, -1, -5), "neck": (-2, 0, 3), "head": (-6, 0, 2)}),
-            (15, {"spine_01": (1, 2, 0), "spine_02": (1, 2, 0), "chest": (0, 3, 0), "neck": (-6, 0, 0), "head": (-11, -2, 0)}),
+            (15, {"spine_01": (1, 2, 0), "spine_02": (1, 2, 0), "chest": (-6, 3, 0), "neck": (-3, 0, 0), "head": (-9, -2, 0)}),
         ]
     )
     c.lags.update({"head": 1.5, "neck": 1.0, "chest": 0.5})
-    fwd, back = (0.010, -0.018, 0.010), (0.008, 0.014, 0.004)
+    fwd, back = (0.013, -0.020, 0.012), (0.011, 0.016, 0.005)
     c.poses(
         [
             (0, {"arm.L": add(ARM_HANG, back), "arm.R": MX(add(ARM_HANG, fwd)), "hand.L": (-20, 78, 0), "hand.R": ME((30, 65, 0))}),
@@ -343,21 +343,22 @@ def clip_chop():
             (7, {"tool": (0.0, -G, Z, 0, 0, 0)}, EASE),
             (10, {"tool": (0.0, -G + 0.001, Z - 0.0006, 1.5, 0, 0)}, EASE),
             (15, {"tool": (-0.016, -G + 0.012, Z + 0.018, -30, -14, -10)}),
-            (20, {"tool": (-0.040, -G + 0.030, Z + 0.032, -66, -48, -18)}),
-            (24, {"tool": (-0.048, -G + 0.038, Z + 0.038, -84, -62, -20)}, EASE),
-            (28, {"tool": (-0.050, -G + 0.042, Z + 0.040, -92, -66, -21)}, EASE),
+            (20, {"tool": (-0.048, -G + 0.034, Z + 0.030, -64, -56, -22)}),
+            (24, {"tool": (-0.058, -G + 0.042, Z + 0.034, -80, -70, -26)}, EASE),
+            (28, {"tool": (-0.061, -G + 0.046, Z + 0.036, -88, -74, -27)}, EASE),
             (31, {"tool": (-0.020, -G + 0.010, Z + 0.024, -38, -26, -8)}, FAST),
         ]
     )
     c.poses(
         [
             (0, {"hips.loc": (0.0008, 0.004, -0.0095), "hips": (16, 0, 2), "spine_01": (7, 0, 1), "spine_02": (6, 0, 1), "chest": (5, 0, 1), "neck": (-16, 0, 0), "head": (-20, 0, 0)}, HIT),
-            (3, {"hips.loc": (0.0008, 0.0045, -0.0128), "spine_01": (9, 0, 1), "spine_02": (8, 0, 1), "chest": (8, 0, 1), "neck": (-10, 0, 0), "head": (-11, 1, 0)}),
+            (2, {"hips.loc": (0.0008, 0.0045, -0.0135), "spine_01": (10, 0, 1), "spine_02": (9, 0, 1), "chest": (9, 0, 1), "neck": (-9, 0, 0), "head": (-9, 1, 0)}),
+            (5, {"hips.loc": (0.0008, 0.0042, -0.0112), "chest": (6, 0, 1), "head": (-15, 0, 0)}),
             (7, {"hips.loc": (0.0008, 0.004, -0.0104), "hips": (15, 0, 2), "spine_01": (7, 0, 1), "spine_02": (6, 0, 1), "chest": (5, 0, 1), "neck": (-17, 0, -2), "head": (-22, -3, -6)}, EASE),
             (10, {"hips.loc": (0.0008, 0.0042, -0.0112), "chest": (6, 0, 1)}, EASE),
             (15, {"hips.loc": (-0.0008, 0.0025, -0.0065), "hips": (8, -2, -4), "spine_01": (2, -1, -3), "spine_02": (1, -1, -3), "chest": (-1, -2, -5), "neck": (-8, 0, 3), "head": (-15, 0, 4)}),
-            (24, {"hips.loc": (-0.0030, -0.003, 0.0010), "hips": (-4, -4, -10), "spine_01": (-8, -3, -6), "spine_02": (-8, -3, -6), "chest": (-10, -4, -8), "neck": (-2, 2, 8), "head": (-17, 4, 10)}, EASE),
-            (28, {"hips.loc": (-0.0034, -0.004, 0.0022), "hips": (-6, -4, -11), "spine_01": (-10, -3, -7), "spine_02": (-10, -3, -7), "chest": (-13, -4, -9), "neck": (-1, 2, 9), "head": (-19, 4, 11)}, EASE),
+            (24, {"hips.loc": (-0.0030, -0.003, 0.0010), "hips": (-4, -4, -10), "spine_01": (-8, -3, -6), "spine_02": (-8, -3, -6), "chest": (-10, -4, -8), "neck": (6, 2, 10), "head": (6, 4, 14)}, EASE),
+            (28, {"hips.loc": (-0.0034, -0.004, 0.0022), "hips": (-6, -4, -11), "spine_01": (-10, -3, -7), "spine_02": (-10, -3, -7), "chest": (-13, -4, -9), "neck": (8, 2, 11), "head": (8, 4, 15)}, EASE),
             (31, {"hips.loc": (-0.0004, 0.0025, -0.0075), "hips": (9, 0, -2), "spine_01": (4, 0, -1), "spine_02": (3, 0, -1), "chest": (3, 0, -2), "neck": (-10, 0, 2), "head": (-15, 0, 2)}, FAST),
         ]
     )
@@ -408,7 +409,7 @@ CARRY_V = CARRY_STRIDE / CARRY_N
 CARRY_HALF = CARRY_V * 14 / 2
 CARRY_ARM = (-0.0335, 0.001, 0.034)  # wrists up beside the head (chest space)
 CARRY_HAND = (0, -90, 180)  # fingers up, palm facing the load
-CD = CROUCH - 0.0065
+CD = CROUCH - 0.0085
 
 
 def carry_base(c):
@@ -603,8 +604,8 @@ def clip_stir():
             keys.append((f, (center[0] + x, center[1] + y, center[2] + z), "auto"))
         return keys
 
-    hand = Curve(ring((-0.006, -0.074, 0.090), 0.032, 0.022, 0.006, phase=-30), N)
-    bowl = Curve(ring((0.0, -POT_FWD, STEW - 0.008), 0.042, 0.032, 0.0, phase=-75), N)
+    hand = Curve(ring((-0.008, -0.074, 0.088), 0.026, 0.018, 0.006, phase=20), N)
+    bowl = Curve(ring((0.0, -POT_FWD, STEW - 0.008), 0.052, 0.040, 0.0, phase=-75), N)
 
     def tool(fr):
         H, B = Vector(hand(fr)), Vector(bowl(fr))
@@ -615,7 +616,7 @@ def clip_stir():
     # pelvis leads (no lag); a lopsided loop with the push (far side, a=90) lower and slower
     hl = []
     for f, a in zip(frames, ang):
-        x, y = ell(a + 20, 0.0034, 0.0030)
+        x, y = ell(a + 20, 0.0046, 0.0040)
         push = max(0.0, math.sin(math.radians(a + 20)))
         hl.append((f, (x, y, CROUCH - 0.003 - 0.0016 * push), "auto"))
     c.key("hips.loc", hl)
@@ -626,7 +627,7 @@ def clip_stir():
         sp.append((f, (5 + 2 * s, -1.5 * co, -3 * co), "auto"))
         ch.append((f, (5 + 3 * s, -2.5 * co, -8 * co), "auto"))
         nk.append((f, (-4 - 2 * s, 0, 3 * co), "auto"))
-        hd.append((f, (-6 - 2 * s, 3 * co, 6 * co), "auto"))
+        hd.append((f, (-6 - 1 * s, 1.5 * co, -2 * co), "auto"))
     c.key("hips", hr)
     c.key("spine_01", sp)
     c.key("spine_02", sp)
@@ -664,7 +665,7 @@ def clip_stir():
     return c
 
 
-RIM_L = (0.024, -(POT_FWD - POT_R) - 0.004, RIM + 0.003)  # left hand resting on the near rim
+RIM_L = (0.024, -(POT_FWD - POT_R) - 0.003, RIM + 0.008)  # left hand resting on the near rim
 
 
 def W_of(side, p):
@@ -689,7 +690,7 @@ def clip_sniff():
         [
             (0, base, EASE),
             (7, {"hips.loc": (0, 0.004, CROUCH - 0.004), "hips": (8, 0, 0), "spine_01": (3, 0, 0), "chest": (4, 0, 0), "neck": (-2, 0, 0), "head": (0, 0, 3)}, EASE),
-            (15, {"hips.loc": (0.0015, -0.004, CROUCH + 0.004), "hips": (18, 3, 4), "spine_01": (6, 1, 2), "spine_02": (5, 1, 2), "chest": (4, 2, 3), "neck": (-2, 0, 0), "head": (2, 6, 4)}),
+            (15, {"hips.loc": (0.0015, -0.004, CROUCH + 0.004), "hips": (18, 3, 6), "spine_01": (6, 1, 3), "spine_02": (5, 1, 3), "chest": (4, 2, 5), "neck": (-2, 0, 4), "head": (2, 8, 8)}),
             (18, {"neck": (-1, 0, 0), "head": (4, 6, 4)}, EASE),
             (19.5, {"neck": (1, 0, 0), "head": (7, 6, 4)}, FAST),
             (21, {"neck": (-1, 0, 0), "head": (4, 6, 4)}),
@@ -724,6 +725,7 @@ def clip_sniff():
             (33, {"face.sniff": 0.5, "face.blink_L": 0.1, "face.blink_R": 0.1}),
             (38, {"face.sniff": 0.6, "face.blink_L": 0.85, "face.blink_R": 0.8, "face.smile": 0.4}),
             (46, {"face.sniff": 0.0, "face.blink_L": 0.8, "face.blink_R": 0.75, "face.smile": 0.95, "face.brow_up": 0.6}),
+            (49, {"face.smile": 1.0, "face.brow_up": 0.7}),
             (55, {"face.blink_L": 0.0, "face.blink_R": 0.0, "face.smile": 0.6, "face.brow_up": 0.2}),
         ]
     )
@@ -750,9 +752,10 @@ def clip_taste():
             (10, {"arm.R": W((-0.022, -0.030, RIM + 0.020)), "hand.R": ME((10, 40, -70)), "curl.R": (5, 70, 80, 85)}, EASE),
             (13, {"arm.R": W((dipx - 0.004, -(POT_FWD - POT_R) - 0.010, RIM + 0.030)), "hand.R": ME((40, 50, -60))}),
             (16, {"arm.R": W((dipx, dipy + 0.004, STEW + 0.036)), "hand.R": ME((60, 55, -60))}, EASE),
-            (19, {"arm.R": W((dipx, dipy, STEW + 0.012)), "hand.R": ME((75, 55, -60))}, FAST),
-            (21, {"arm.R": W((dipx - 0.002, dipy + 0.004, STEW + 0.036)), "hand.R": ME((40, 50, -60))}, FAST),
-            (23, {"arm.R": W((dipx - 0.006, -(POT_FWD - POT_R) - 0.008, RIM + 0.030))}, FAST),
+            (18, {"arm.R": W((dipx, dipy, STEW + 0.005)), "hand.R": ME((75, 55, -60))}, FAST),
+            (20, {"arm.R": W((dipx, dipy - 0.001, STEW + 0.004))}, EASE),
+            (22, {"arm.R": W((dipx - 0.002, dipy + 0.004, STEW + 0.036)), "hand.R": ME((40, 50, -60))}, FAST),
+            (24, {"arm.R": W((dipx - 0.006, -(POT_FWD - POT_R) - 0.008, RIM + 0.030))}, FAST),
             (24, {"arm.R": W((-0.034, -0.022, 0.100)), "hand.R": ME((-10, 30, -40))}),
             (26, {"arm.R": W((-0.040, -0.018, 0.094)), "hand.R": ME((-10, 70, -40))}, FAST),
             (28, {"arm.R": W((-0.036, -0.022, 0.104)), "hand.R": ME((-10, 0, -40))}, FAST),
@@ -776,13 +779,15 @@ def clip_taste():
             (23, {"hips.loc": (0.001, 0.005, CROUCH - 0.0005), "hips": (6, 2, 2), "spine_01": (0, 1, 0), "spine_02": (-1, 0, 0), "chest": (-5, 2, 5), "neck": (0, 0, 5), "head": (6, 6, 12)}, FAST),
             (33, {"hips.loc": (0.0, 0.003, CROUCH - 0.002), "hips": (8, 0, 0), "spine_01": (2, 0, 0), "chest": (0, 0, -4), "neck": (-4, 0, -2), "head": (-2, 2, -6)}, EASE),
             (42, {"hips.loc": (0.0, 0.002, CROUCH - 0.002), "chest": (1, 0, -5), "neck": (-2, 0, -3), "head": (4, -5, -8)}, EASE),
-            (52, {"chest": (0, 0, -3), "head": (8, -3, -4)}, EASE),
-            (60, {"hips.loc": (0.0, 0.006, CROUCH - 0.0005), "hips": (2, 0, 0), "spine_01": (-2, 0, 0), "spine_02": (-3, 0, 0), "chest": (-6, 0, 0), "neck": (2, 0, 0), "head": (-6, 2, 4)}, FAST),
+            (47, {"hips.loc": (0.0, 0.002, CROUCH + 0.002), "head": (6, -2, -4)}, EASE),
+            (52, {"hips.loc": (0.0, 0.002, CROUCH + 0.0005), "chest": (0, 0, -3), "head": (10, -4, -5)}, EASE),
+            (56, {"hips.loc": (0.0, 0.002, CROUCH + 0.002), "head": (7, -2, -3)}, EASE),
+            (60, {"hips.loc": (0.0, 0.008, CROUCH + 0.001), "hips": (0, 0, 0), "spine_01": (-4, 0, 0), "spine_02": (-5, 0, 0), "chest": (-9, 0, 0), "neck": (2, 0, 0), "head": (-14, 3, 6)}, FAST),
             (66, {"head": (-4, 0, 2)}, EASE),
             (70, {"head": (6, 3, 2), "neck": (-2, 0, 0)}, FAST),
             (74, {"head": (-4, 1, 1), "neck": (2, 0, 0)}, EASE),
             (78, {"head": (4, 2, 0), "neck": (-1, 0, 0)}, EASE),
-            (90, base, EASE),
+            (84, base, EASE),
         ]
     )
     c.lags.update({"head": 1.5, "chest": 1})
@@ -802,7 +807,8 @@ def clip_taste():
             (42, {"face.mouth_open": 0.35}),
             (46, {"face.blink_L": 0.9, "face.blink_R": 0.9, "face.smile": 0.4, "face.mouth_open": 0.1}),
             (57, {"face.blink_L": 0.95, "face.blink_R": 0.95, "face.smile": 0.6}),
-            (60, {"face.blink_L": 0.0, "face.blink_R": 0.0, "face.brow_up": 1.0, "face.smile": 0.8}, FAST),
+            (60, {"face.blink_L": 0.0, "face.blink_R": 0.0, "face.brow_up": 1.0, "face.smile": 0.9, "face.mouth_open": 0.4}, FAST),
+            (66, {"face.mouth_open": 0.1}),
             (74, {"face.smile": 1.0, "face.brow_up": 0.6}),
             (92, {"face.smile": 0.3, "face.brow_up": 0.1}),
         ]
@@ -871,7 +877,7 @@ def clip_pluck_toss():
     c.poses(
         [
             (0, base, EASE),
-            (9, {"hips.loc": (0.0005, 0.003, CROUCH - 0.008), "hips": (14, 0, 0), "spine_01": (5, 0, 0), "spine_02": (3, 0, 0), "chest": (3, 0, 0), "neck": (-8, 0, 0), "head": (-16, 2, -4)}, EASE),
+            (9, {"hips.loc": (0.0005, 0.005, CROUCH - 0.008), "hips": (10, 0, 0), "spine_01": (4, 0, 0), "spine_02": (2, 0, 0), "chest": (1, 0, 0), "neck": (-8, 0, 0), "head": (-18, 2, -4)}, EASE),
             (16, {"hips.loc": (-0.002, -0.002, CROUCH + 0.010), "hips": (-3, -3, -4), "spine_01": (-6, -3, -4), "spine_02": (-6, -3, -3), "chest": (-8, -4, -4), "neck": (-10, 0, -2), "head": (-20, -2, -6)}),
             (20, {"hips.loc": (-0.002, -0.002, CROUCH + 0.011), "chest": (-9, -4, -5)}, EASE),
             (26, {"hips.loc": (-0.001, 0.003, CROUCH + 0.004), "hips": (0, -2, -3), "spine_01": (-3, -2, -2), "chest": (-4, -3, -3), "head": (-16, -1, -4)}, EASE),
@@ -940,14 +946,16 @@ def clip_read_point():
             (28, {"head": (16, 1, -1), "neck": (4, 0, 0)}, EASE),
             (34, {"spine_02": (11, 0, -2), "chest": (6, 0, -3), "neck": (-4, 0, -6), "head": (-4, -2, -12)}, EASE),
             (39, {"spine_02": (13, 0, 2), "chest": (8, 1, 6), "neck": (-2, 0, -4)}, EASE),
-            (44, {"hips": (-24, 0, -6), "spine_01": (19, 0, -4), "spine_02": (12, 0, -8), "chest": (2, -2, -14), "neck": (-8, 0, -10), "head": (-8, -4, -16)}, FAST),
+            (44, {"hips": (-24, 0, -9), "spine_01": (19, 0, -7), "spine_02": (12, 0, -10), "chest": (2, -2, -15), "neck": (-8, 0, -8), "head": (-8, -4, -12)}, FAST),
             (47, {"chest": (4, -2, -12), "head": (-6, -3, -15)}, EASE),
             (54, {"chest": (1, -2, -16), "head": (-10, -4, -20)}, FAST),
             (58, {"chest": (3, -2, -13), "head": (-7, -3, -16)}, EASE),
             (63, {"chest": (1, -2, -16), "head": (-10, -4, -21)}, FAST),
             (72, {"spine_01": (16, 0, 0), "spine_02": (12, 0, -2), "chest": (5, -1, -10), "head": (-4, -3, -12)}, EASE),
             (84, {"hips": (-26, 0, 0), "spine_02": (13, 0, 0), "chest": (9, 0, 0), "neck": (4, 0, 0), "head": (17, 0, 2)}, EASE),
-            (100, {"head": (19, 1, -1)}, EASE),
+            (96, {"head": (21, 1, -1)}, EASE),
+            (100, {"head": (16, 1, -1)}, EASE),
+            (104, {"head": (20, 1, -1)}, EASE),
             (108, {"head": (12, -8, 4), "neck": (2, 0, 0)}, EASE),
             (116, {"head": (10, -9, 5)}, EASE),
             (122, {"head": (14, 0, 0), "neck": (2, 0, 0)}, EASE),
@@ -955,8 +963,8 @@ def clip_read_point():
         ]
     )
     c.lags.update({"head": 1.5, "neck": 1, "chest": 0.8})
-    card = (-0.018, -0.034, 0.004)
-    c.poses([(0, {"arm.L": card, "hand.L": (-60, 0, -80), "curl.L": (45, 70, 75, 80)}, EASE), (40, {"arm.L": card}, EASE), (46, {"arm.L": add(card, (0.003, 0.004, -0.006))}, FAST), (60, {"arm.L": add(card, (0.002, 0.003, -0.005))}, EASE), (80, {"arm.L": card}, EASE)])
+    card = (-0.034, -0.046, -0.008)
+    c.poses([(0, {"arm.L": card, "hand.L": (-60, 0, -80), "curl.L": (45, 70, 75, 80)}, EASE), (40, {"arm.L": card}, EASE), (46, {"arm.L": add(card, (0.003, 0.004, -0.006))}, FAST), (60, {"arm.L": add(card, (0.002, 0.003, -0.005))}, EASE), (80, {"arm.L": card, "hand.L": (-60, 0, -80)}, EASE), (96, {"hand.L": (-66, 8, -76)}, EASE), (112, {"hand.L": (-60, 0, -80), "curl.L": (45, 70, 75, 80)}, EASE), (116, {"curl.L": (55, 65, 75, 80)}, FAST), (120, {"curl.L": (45, 70, 75, 80)}, EASE)])
     rest_r = MX((-0.032, -0.012, -0.022))
     c.poses(
         [

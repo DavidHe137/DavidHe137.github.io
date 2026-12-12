@@ -39,7 +39,7 @@ export const DEFAULT_LAYOUT = {
 	// props.glb (board, crate, matchbox, basil sockets); stands passed in override them.
 	chopper: { pos: [-0.422, COUNTER, -0.478], yaw: -0.1 }, // behind the board, on the zucchini's cut line
 	chef: { pos: [0.775, COUNTER + 0.125, -0.17], yaw: Math.PI / 2 }, // on the crate, pot centre 0.145 m ahead
-	herb: { pos: [-0.21, 1.0, -0.83], yaw: 0.0 }, // socket_basil_herb on the sill, basil to its right
+	herb: { pos: [-0.165, 1.0, -0.765], yaw: -0.45 }, // on the sill beside the basil (to its right), clear of the pot
 	reader: { pos: [0.5, COUNTER + 0.034, -0.46], yaw: 0.314 }, // stand_reader top
 	// porters' closed loop: from the jars, forward round the eggplant, along the front of the
 	// board (delivery), U-turn by the front edge, back along the front, up to the jars
@@ -93,7 +93,8 @@ export function makeStandIns() {
 		const geo = new THREE.ShapeGeometry(sh, 6).rotateX(-Math.PI / 2);
 		out.basil_leaf = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: "#3f8f2f", roughness: 0.5, side: THREE.DoubleSide }));
 	}
-	out.recipe_card = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.0006, 0.034), new THREE.MeshStandardMaterial({ color: "#f4ecd8", roughness: 0.8 }));
+	// same convention as props.glb dyn_recipe_card: card in the XY plane facing +Z, bottom edge at y=0
+	out.recipe_card = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.056).translate(0, 0.028, 0), new THREE.MeshStandardMaterial({ color: "#f4ecd8", roughness: 0.8, side: THREE.DoubleSide }));
 	{
 		const g = new THREE.Group();
 		const copper = new THREE.MeshStandardMaterial({ color: "#b8693d", roughness: 0.3, metalness: 1, side: THREE.DoubleSide });
@@ -532,6 +533,7 @@ export async function createDirector(opts) {
 		obj.matrix.decompose(obj.position, obj.quaternion, obj.scale);
 	}
 	for (const k of ["knife", "spoon", "zucchini", "cheese", "recipe_card"]) { P[k].matrixAutoUpdate = true; if (!P[k].parent) scene.add(P[k]); }
+	if (props.recipe_card) { P.recipe_card = props.recipe_card; P.recipe_card.removeFromParent(); scene.add(P.recipe_card); } // world-placed each frame
 
 	// knife / spoon frozen ("set down") poses = the clip pose at the hand-off clip time
 	const frozen = {};
@@ -587,7 +589,7 @@ export async function createDirector(opts) {
 		poseRaw("herb", tr);
 		rigs.herb.bone("prop.R").getWorldPosition(p1);
 		const v = p1.clone().sub(p0).multiplyScalar(30);
-		v.multiplyScalar(1.15);
+		v.multiplyScalar(1.8).add(new THREE.Vector3(0, 0.35, 0).add(new THREE.Vector3(0, 0, 0.45).applyQuaternion(rats.herb.quaternion)));
 		leafFlights.push({ t: tr, sim: simulateLeaf(p1, v, ground, R) });
 		const lf = P.basil_leaf.clone();
 		lf.visible = false;
@@ -598,6 +600,7 @@ export async function createDirector(opts) {
 	// cheese: rests at the jars at t=0; carried between the porters' hands; set down at the board
 	const cheese = P.cheese;
 	const cheeseH = new THREE.Box3().setFromObject(cheese).getSize(new THREE.Vector3()).y || 0.034;
+	const cheeseSpring = { x: new THREE.Vector3(), v: new THREE.Vector3(), init: false };
 	function cheeseRest(sMid) {
 		const { p, yaw } = path.at(sMid);
 		return { p: new THREE.Vector3(p.x, counter + cheeseH / 2, p.z), yaw };
@@ -642,27 +645,36 @@ export async function createDirector(opts) {
 		for (const id of ids) rats[id].updateMatrixWorld(true);
 
 		if (rigs.porter_a && rigs.porter_b) {
-			// where the clip hands are
-			const hs = [];
-			for (const id of ["porter_a", "porter_b"]) for (const s of ["L", "R"]) hs.push(rigs[id].bone(`prop.${s}`).getWorldPosition(new THREE.Vector3()));
-			const handMid = hs.reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar(0.25);
-			const a = rats.porter_a.position, b = rats.porter_b.position;
-			const along = a.clone().sub(b).setY(0).normalize();
+			// the wedge rides on both heads; it lags the heads (spring) and tilts with their
+			// height difference; both rats' hands are IK'd onto its lower side edges
+			const top = (id) => rigs[id].bone("head").localToWorld(new THREE.Vector3(0, 0, 0)).add(new THREE.Vector3(0, 0.042 * rats[id].scale.y, 0));
+			const ta = top("porter_a"), tb = top("porter_b");
+			const along = ta.clone().sub(tb).setY(0).normalize();
 			const yawC = Math.atan2(along.x, along.z);
-			const restS = tt < PT.pick2 ? (tt < PT.go1 ? sFront(tt) : sFront(PT.arrive1)) - gap / 2 : sFront(tt >= PT.arrive2 ? tt : PT.arrive1) - gap / 2;
-			const rest = cheeseRest(tt < PT.pick1 || tt >= PT.arrive2 ? s0 - gap / 2 : (tt < PT.pick2 ? sFront(Math.min(tt, PT.arrive1)) - gap / 2 : restS));
-			const carried = handMid.clone();
-			carried.y += cheeseH * 0.45;
+			const carried = ta.clone().add(tb).multiplyScalar(0.5);
+			carried.y += cheeseH / 2;
+			const tilt = Math.atan2(ta.y - tb.y, Math.max(ta.clone().setY(0).distanceTo(tb.clone().setY(0)), 0.02));
+			const rest = cheeseRest(tt < PT.pick1 || tt >= PT.arrive2 ? s0 - gap / 2 : tt < PT.pick2 ? Math.min(sFront(tt), arrive1S) - gap / 2 : sFront(tt) - gap / 2);
 			const w = cheeseOnHands;
-			// drop: once released below the hands it falls the last few cm onto the counter
-			cheese.position.copy(rest.p).lerp(carried, w);
-			const qc = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, w > 0 ? yawC : rest.yaw, 0));
+			const target = rest.p.clone().lerp(carried, w);
+			const sp = cheeseSpring;
+			if (!sp.init || !secondary) { sp.x.copy(target); sp.v.set(0, 0, 0); sp.init = true; }
+			else {
+				const k = (2 * Math.PI * 4.5) ** 2, c = 2 * 0.55 * Math.sqrt(k), h = Math.min(dt, 1 / 30);
+				const acc = target.clone().sub(sp.x).multiplyScalar(k).addScaledVector(sp.v, -c);
+				sp.v.addScaledVector(acc, h);
+				sp.x.addScaledVector(sp.v, h);
+			}
+			const lagged = sp.x.clone().lerp(target, 1 - w); // springy only while carried
+			cheese.position.copy(lagged);
+			const wob = THREE.MathUtils.clamp(sp.v.y * 2.5, -0.15, 0.15) * w;
+			const qc = new THREE.Quaternion().setFromEuler(new THREE.Euler(-tilt * w + wob, w > 0 ? yawC : rest.yaw, 0, "YXZ"));
 			cheese.quaternion.copy(qc);
 			const handW = carrying ? Math.min(1, w * 1.5 + (w > 0 ? 0.4 : 0)) : 0;
-			for (const [id, sgn] of [["porter_a", -1], ["porter_b", 1]]) {
+			for (const [id, end] of [["porter_a", 1], ["porter_b", -1]]) {
 				for (const s of ["L", "R"]) {
-					const side = (s === "L" ? 1 : -1) * (id === "porter_a" ? 1 : -1);
-					const g = new THREE.Vector3(0.012 * sgn, -cheeseH * 0.42, 0.016 * side).applyQuaternion(qc.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2))).add(cheese.position);
+					const side = s === "L" ? 1 : -1; // both face along +Z of the cheese (toward porter_a)
+					const g = new THREE.Vector3(0.036 * side, -cheeseH * 0.38, 0.03 * end).applyQuaternion(qc).add(cheese.position);
 					rigs[id].setHandTarget(s, handW > 0.01 ? g : null, handW);
 				}
 			}
@@ -742,9 +754,18 @@ export async function createDirector(opts) {
 
 		// recipe card
 		if (rigs.reader) {
-			const pb = rigs.reader.bone("prop.L");
-			P.recipe_card.matrix.multiplyMatrices(pb.matrixWorld, propCorr.reader.L).multiply(cardOff);
-			P.recipe_card.matrix.decompose(P.recipe_card.position, P.recipe_card.quaternion, P.recipe_card.scale);
+			// held by its bottom corner in the left hand, face turned toward the reader's eyes
+			const hand = rigs.reader.bone("prop.L").getWorldPosition(new THREE.Vector3());
+			const eyes = rigs.reader.bone("head").localToWorld(new THREE.Vector3(0, 0, 0));
+			const n = eyes.clone().sub(hand).normalize();
+			const upv = new THREE.Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize();
+			const xv = upv.clone().cross(n).normalize();
+			const qcard = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xv, upv, n));
+			const c = P.recipe_card;
+			const b = new THREE.Box3().setFromObject(c.children?.[0] || c);
+			c.quaternion.copy(qcard);
+			c.scale.setScalar(rats.reader.scale.y * 0.75);
+			c.position.copy(hand).add(new THREE.Vector3(0.04, -0.004, 0).multiplyScalar(c.scale.x).applyQuaternion(qcard));
 		}
 	}
 

@@ -180,7 +180,7 @@ function placeTool(t) {
 	if (cheeseObj) {
 		const a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());
 		const h = bone("head").getWorldPosition(new THREE.Vector3());
-		cheeseObj.position.set((a.x + b.x) / 2, Math.max((a.y + b.y) / 2 + 0.015, h.y + 0.05), h.z - 0.006);
+		cheeseObj.position.set(h.x, h.y + 0.042 * rat.scale.y + 0.031, h.z - 0.006);
 		cheeseObj.rotation.set(0, 0, 0);
 	}
 	if (cardObj) { cardObj.matrix.multiplyMatrices(bone("propL").matrixWorld, cardOff); cardObj.matrixWorldNeedsUpdate = true; }
