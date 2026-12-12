@@ -71,7 +71,7 @@ def classify(b, rng):
     yr = guess_year(b, h)
     era = b.get("era")
     r = rng.random()
-    if era == "supertall" or (h > 240 and yr >= 2000): return "supertall"
+    if era == "supertall" or (h > 240 and yr >= 2000): return "supertall" if r < 0.5 else "resi_tower"
     if yr < 1900:
         if a > 650 and h < 50: return "loft"
         return "walkup" if h < 32 else "prewar_office"
