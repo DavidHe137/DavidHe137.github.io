@@ -34,8 +34,8 @@
 //   blueHour    uWBlue   0 night .. 1 the clear blue-hour sky (the earlier look), mixed
 //   wind        uWWind   m/s (x, z) at street level: rain slant, cloud drift (x4 aloft)
 export const WEATHER_DEFAULTS = {
-	rain: 1.0, cloudBase: 230, cloudFull: 360, cover: 1.0, glow: [1.0, 0.66, 0.50], skyLevel: 1.0,
-	visibility: 9750, mist: 3000, halo: 1.0, blueHour: 0.0, wind: [1.6, 0.5],
+	rain: 1.0, cloudBase: 200, cloudFull: 330, cover: 1.0, glow: [1.0, 0.60, 0.48], skyLevel: 1.0,
+	visibility: 13000, mist: 3000, halo: 1.0, blueHour: 0.0, wind: [1.6, 0.5],
 };
 export const WEATHER_PRESETS = {
 	"rain-night": {},
@@ -101,7 +101,7 @@ vec3 nightSky(vec3 d) {
 	float ca = cityAz(d);
 	float e = max(el, 0.0);
 	// underside of the deck: brightest low over the city (we see the deck above Manhattan, lit by it), darker overhead
-	vec3 hor = GLOW * 0.17 * ca;
+	vec3 hor = GLOW * 0.13 * ca;
 	vec3 mid = GLOW * 0.034 * (0.75 + 0.25 * ca) + vec3(0.004, 0.004, 0.005);
 	vec3 zen = GLOW * 0.006 + vec3(0.003, 0.003, 0.0042);
 	vec3 c = mix(hor, mid, smoothstep(0.0, 0.25, e));
@@ -114,7 +114,10 @@ vec3 nightSky(vec3 d) {
 	c += GLOW * 0.07 * core * (0.85 + 0.3 * vnoise(vec2(az * 3.0 + uTime * 0.01, 2.0)));
 	if (el < 0.0) c = mix(c, hor * 0.6, smoothstep(0.0, -0.08, el));
 	// the low veil in front of the city is thinner than the glow it sees: keep the far bank's blacks a dim warm grey
-	c *= mix(0.72, 1.0, smoothstep(0.015, 0.10, e));
+	// ...and it is greyer: the warm, magenta-orange colour belongs to the deck, the low veil is a neutral wet grey
+	float lowv = 1.0 - smoothstep(0.015, 0.10, e);
+	c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * vec3(1.0, 0.90, 0.80), 0.25 * lowv);
+	c *= mix(1.0, 0.62, lowv);
 	return c;
 }
 
@@ -176,8 +179,8 @@ float deckLump(vec3 d, out float n, out vec2 w) {
 // distant rain curtains: faint vertical streak texture drifting down (scaled by the rain); shared by dome and haze
 float rainCurtain(vec3 d) {
 	float az = atan(d.x, -d.z);
-	float c = vnoise(vec2(az * 900.0, d.y * 14.0 + uTime * 2.2)) * vnoise(vec2(az * 140.0 + 3.0, d.y * 3.0 + uTime * 0.6));
-	return 1.0 + 0.10 * min(W_RAIN, 2.0) * (c - 0.25);
+	float c = vnoise(vec2(az * 260.0, d.y * 8.0 + uTime * 1.6)) * vnoise(vec2(az * 45.0 + 3.0, d.y * 2.0 + uTime * 0.4));
+	return 1.0 + 0.045 * min(W_RAIN, 2.0) * (c - 0.25);
 }
 // the deck as seen along d (smooth sky * lumps * rain curtains): EXACTLY what the dome draws minus its fine detail, so
 // anything fogged into it (tower tops) disappears without a seam
