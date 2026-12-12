@@ -178,9 +178,10 @@ float deckLump(vec3 d, out float n, out vec2 w) {
 }
 // distant rain curtains: faint vertical streak texture drifting down (scaled by the rain); shared by dome and haze
 float rainCurtain(vec3 d) {
+	// broad, slow luminance sheets only (a fine per-azimuth texture aliased into vertical pixel stripes)
 	float az = atan(d.x, -d.z);
-	float c = vnoise(vec2(az * 260.0, d.y * 8.0 + uTime * 1.6)) * vnoise(vec2(az * 45.0 + 3.0, d.y * 2.0 + uTime * 0.4));
-	return 1.0 + 0.045 * min(W_RAIN, 2.0) * (c - 0.25);
+	float c = vnoise(vec2(az * 9.0 + uTime * 0.05, d.y * 1.5 + uTime * 0.25));
+	return 1.0 + 0.05 * min(W_RAIN, 2.0) * (c - 0.5);
 }
 // the deck as seen along d (smooth sky * lumps * rain curtains): EXACTLY what the dome draws minus its fine detail, so
 // anything fogged into it (tower tops) disappears without a seam
