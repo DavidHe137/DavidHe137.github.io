@@ -117,7 +117,7 @@ void main() {
 	vCol = _lc * inten * b * (1.0 - hz);
 	if (uReflect > 0.5 && wp.y < WATER_Y) vCol = vec3(0.0);
 	vPx = pxd;
-	gl_PointSize = pxd * 4.0;
+	gl_PointSize = pxd * 8.0;
 	#include <logdepthbuf_vertex>
 }
 `;
@@ -129,9 +129,9 @@ varying float vPx;
 #include <logdepthbuf_pars_fragment>
 void main() {
 	#include <logdepthbuf_fragment>
-	float r = length(gl_PointCoord - 0.5) * 4.0 * vPx;     // distance from centre in px
+	float r = length(gl_PointCoord - 0.5) * 8.0 * vPx;     // distance from centre in px
 	float core = exp(-pow(r / (0.55 * vPx), 2.0));
-	float halo = 0.045 * exp(-r / (0.9 * vPx));
+	float halo = 0.05 * exp(-r / (0.9 * vPx)) + 0.012 * exp(-r / (3.0 * vPx));   // rain: a wide soft halo
 	float a = core + halo;
 	if (a < 0.002) discard;
 	gl_FragColor = vec4(finish(vCol * a), 1.0);
