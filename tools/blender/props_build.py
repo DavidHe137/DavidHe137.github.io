@@ -3,6 +3,7 @@
 Writes one GLB per prop into --out; then run `node tools/blender/props_pack.mjs` to merge
 into assets/models/props.glb (root node "props", WebP textures, meshopt)."""
 import sys
+sys.dont_write_bytecode = True
 import os
 import time
 import importlib
