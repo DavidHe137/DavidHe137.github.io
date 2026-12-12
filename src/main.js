@@ -50,6 +50,12 @@ const skyScene = new THREE.Scene();
 const skyCam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 5, 9000);
 
 const rig = new CameraRig(camera, renderer.domElement, { frozen });
+// ad-hoc camera for framing work: ?campos=x,y,z&camtarget=x,y,z&fov=30&fstop=2
+if (params.has("campos")) {
+	const vec = (k) => new THREE.Vector3(...params.get(k).split(",").map(Number));
+	BOOKMARKS.custom = { pos: vec("campos"), target: vec("camtarget"), fov: Number(params.get("fov") || 30), fStop: Number(params.get("fstop") || 2) };
+	params.set("cam", "custom");
+}
 const startCam = BOOKMARKS[params.get("cam")] ? params.get("cam") : "default";
 rig.home = startCam;
 rig.set(BOOKMARKS[startCam]);

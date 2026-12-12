@@ -4,14 +4,14 @@ import * as THREE from "three";
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 // pos, target, vertical fov, focus distance (m), f-stop
 export const BOOKMARKS = {
-	default: { pos: v(0.02, 1.1, 1.35), target: v(0.02, 1.03, -0.4), fov: 32, fStop: 2.0 },
+	default: { pos: v(0.08, 1.08, 1.05), target: v(0.02, 1.06, -0.4), fov: 34, fStop: 2.0 },
 	wide: { pos: v(0.35, 1.42, 2.55), target: v(0.1, 1.22, -0.5), fov: 38, fStop: 4.0 },
 	chef: { pos: v(0.55, 1.1, 0.3), target: v(0.82, 1.08, -0.14), fov: 28, fStop: 2.0 },
 	chopper: { pos: v(-0.2, 1.04, 0.22), target: v(-0.35, 0.985, -0.3), fov: 28, fStop: 1.8 },
 	porters: { pos: v(-0.42, 1.05, 0.27), target: v(-0.65, 0.985, -0.48), fov: 30, fStop: 2.0 },
 	herb: { pos: v(-0.55, 1.13, -0.02), target: v(-0.82, 1.07, -0.58), fov: 30, fStop: 1.8 },
 	reader: { pos: v(0.42, 1.0, 0.08), target: v(0.6, 0.97, -0.45), fov: 28, fStop: 1.8 },
-	posters: { pos: v(1.22, 1.42, 1.05), target: v(1.22, 1.5, -0.66), fov: 40, fStop: 5.6 },
+	posters: { pos: v(1.15, 2.02, 1.25), target: v(1.15, 2.22, -0.66), fov: 36, fStop: 5.6 },
 	window: { pos: v(-0.75, 1.25, 0.55), target: v(-0.95, 1.75, -3.0), fov: 36, fStop: 2.8, focus: 600 },
 };
 
