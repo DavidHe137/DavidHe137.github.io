@@ -1079,7 +1079,9 @@ def load_rig(path):
         bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path))
     else:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        bpy.ops.import_scene.gltf(filepath=os.path.abspath(path))
+        # keep the glTF joint frames as-is (no bone re-orientation heuristics) so the exported
+        # skeleton matches rat.glb node-for-node; rig.js retargets anyway if it doesn't.
+        bpy.ops.import_scene.gltf(filepath=os.path.abspath(path), bone_heuristic="TEMPERANCE")
     arms = [o for o in bpy.data.objects if o.type == "ARMATURE"]
     assert arms, "no armature in " + path
     return arms[0]

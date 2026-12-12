@@ -75,12 +75,17 @@ const [model, anims] = await Promise.all([
 	loader.loadAsync(q.get("model") || "/assets/models/rat_proxy.glb"),
 	loader.loadAsync(q.get("anims") || "/assets/models/rat_anims.glb"),
 ]);
-const rat = model.scene;
+let rat = model.scene;
+if (q.get("ratjs")) { const { createRat } = await import(q.get("ratjs")); rat = (await createRat(q.get("variant") || "chef", { quality: "high", url: q.get("model") })).object; }
 scene.add(rat);
 rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
 let meta = {};
 anims.scene.traverse((o) => { if (o.userData?.anim_meta) meta = JSON.parse(o.userData.anim_meta); });
-const clip = THREE.AnimationClip.findByName(anims.animations, clipName);
+const RIG = await import("/src/characters/rig.js");
+const allClips = RIG.retargetClips(anims.animations, anims.scene, rat);
+const propCorr = RIG.propCorrection(anims.scene, rat, cm0().tool?.side || "R");
+function cm0() { let m = {}; anims.scene.traverse((o) => { if (o.userData?.anim_meta) m = JSON.parse(o.userData.anim_meta); }); return m[clipName] || {}; }
+const clip = THREE.AnimationClip.findByName(allClips, clipName);
 const cm = meta[clipName] || {};
 const len = clip.duration;
 const t0 = Number(q.get("t0") || 0), t1 = Number(q.get("t1") || (cm.loop === false ? len : len - len / n));
@@ -91,7 +96,7 @@ const action = mixer.clipAction(clip);
 action.play();
 if (q.get("rig") === "1") {
 	const R = await import("/src/characters/rig.js");
-	rig = R.createRig(rat, { clips: anims.animations, meta, quality: "high", ground: () => ground.position.y });
+	rig = R.createRig(rat, { clips: allClips, meta, quality: "high", ground: () => ground.position.y });
 }
 const D = await import("/src/characters/director.js");
 const standins = D.makeStandIns();
@@ -129,7 +134,7 @@ function placeTool(t) {
 	if (!toolObj) return;
 	const pb = bone("prop" + cm.tool.side);
 	rat.updateMatrixWorld(true);
-	toolObj.matrix.multiplyMatrices(pb.matrixWorld, D.sampleTool(cm.tool, t, 30, cm.loop !== false));
+	toolObj.matrix.multiplyMatrices(pb.matrixWorld, propCorr).multiply(D.sampleTool(cm.tool, t, 30, cm.loop !== false));
 	toolObj.matrixWorldNeedsUpdate = true;
 }
 function poseAt(t) {

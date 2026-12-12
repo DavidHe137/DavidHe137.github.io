@@ -27,7 +27,7 @@
 // pre-scanned from the timeline, and slice / leaf physics are pre-integrated, so `?t=`
 // screenshots are exact.
 import * as THREE from "three";
-import { createRig, readAnimMeta, retargetClips, rng, boneKey } from "./rig.js";
+import { createRig, readAnimMeta, retargetClips, rng, boneKey, propCorrection } from "./rig.js";
 
 const T = 48; // master loop (s)
 const COUNTER = 0.92;
@@ -327,8 +327,11 @@ export async function createDirector(opts) {
 	// ---------- rigs ----------
 	const ids = ["chef", "chopper", "porter_a", "porter_b", "herb", "reader"].filter((k) => rats[k]);
 	const rigs = {};
+	const propCorr = {};
 	for (const id of ids) {
 		const root = rats[id];
+		root.updateMatrixWorld(true);
+		propCorr[id] = { L: propCorrection(anims.scene, root, "L"), R: propCorrection(anims.scene, root, "R") };
 		const clips = retargetClips(anims.animations, anims.scene, root);
 		const fixed = layout[id];
 		rigs[id] = createRig(root, { clips, meta, quality, disable: opts.disable, seed: ids.indexOf(id) + seed * 10, ground, breathRate: id === "reader" ? 0.8 : id === "herb" ? 1.25 : 1 });
@@ -489,7 +492,7 @@ export async function createDirector(opts) {
 		const m = meta[clip];
 		const pb = rigs[id].bone(`prop.${m.tool.side}`);
 		pb.updateWorldMatrix(true, false);
-		obj.matrix.multiplyMatrices(pb.matrixWorld, sampleTool(m.tool, time, 30, m.loop !== false, toolMat));
+		obj.matrix.multiplyMatrices(pb.matrixWorld, propCorr[id][m.tool.side]).multiply(sampleTool(m.tool, time, 30, m.loop !== false, toolMat));
 		obj.matrix.decompose(obj.position, obj.quaternion, obj.scale);
 	}
 	for (const k of ["knife", "spoon", "zucchini", "cheese", "recipe_card"]) { P[k].matrixAutoUpdate = true; if (!P[k].parent) scene.add(P[k]); }
@@ -690,7 +693,7 @@ export async function createDirector(opts) {
 			lf.visible = true;
 			if (tt < fl.t) {
 				const pb = rigs.herb.bone("prop.R");
-				lf.matrix.multiplyMatrices(pb.matrixWorld, leafInHand);
+				lf.matrix.multiplyMatrices(pb.matrixWorld, propCorr.herb.R).multiply(leafInHand);
 				lf.matrix.decompose(lf.position, lf.quaternion, lf.scale);
 			} else {
 				const k = Math.min(fl.sim.length - 1, Math.round((tt - fl.t) * 60));
@@ -704,7 +707,7 @@ export async function createDirector(opts) {
 		// recipe card
 		if (rigs.reader) {
 			const pb = rigs.reader.bone("prop.L");
-			P.recipe_card.matrix.multiplyMatrices(pb.matrixWorld, cardOff);
+			P.recipe_card.matrix.multiplyMatrices(pb.matrixWorld, propCorr.reader.L).multiply(cardOff);
 			P.recipe_card.matrix.decompose(P.recipe_card.position, P.recipe_card.quaternion, P.recipe_card.scale);
 		}
 	}

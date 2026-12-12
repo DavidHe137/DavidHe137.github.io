@@ -128,6 +128,28 @@ export function retargetClips(clips, srcScene, dstRoot, { force = false } = {}) 
 	return out;
 }
 
+// Tool frames in anim_meta are relative to the prop bone of the skeleton the clips were baked
+// on. If the model's prop bone rests differently (roll/offset), compose with this correction:
+//   toolWorld = modelPropBone.matrixWorld * propCorrection(...) * toolRel
+export function propCorrection(animScene, modelRoot, side) {
+	const armSpace = (root, name) => {
+		const b = root.getObjectByName(boneKey(name));
+		const hips = root.getObjectByName("hips");
+		if (!b || !hips) return null;
+		const arm = hips.parent.parent;
+		arm.updateMatrixWorld(true);
+		return new THREE.Matrix4().copy(arm.matrixWorld).invert().multiply(b.matrixWorld);
+	};
+	const a = armSpace(animScene, `prop.${side}`), m = armSpace(modelRoot, `prop.${side}`);
+	if (!a || !m) return new THREE.Matrix4();
+	// remove scale (variant scale lives on the model's object, not the skeleton)
+	const pa = V(), qa = Q(), sa = V(), pm = V(), qm = Q(), sm = V();
+	a.decompose(pa, qa, sa); m.decompose(pm, qm, sm);
+	const A = new THREE.Matrix4().compose(pa, qa, new THREE.Vector3(1, 1, 1));
+	const M = new THREE.Matrix4().compose(pm, qm, new THREE.Vector3(1, 1, 1));
+	return M.invert().multiply(A);
+}
+
 // ---------------------------------------------------------------------------------
 // small dynamics helpers
 // ---------------------------------------------------------------------------------

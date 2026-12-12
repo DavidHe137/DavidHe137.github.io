@@ -146,6 +146,11 @@ class Rest:
         return n in self.bones
 
 
+# canonical tool frame at zero rotation: local +Y = character forward (armature −Y),
+# local +Z = up, local +X = character right. (Equals the proxy's prop-bone rest frame.)
+TOOL_F0 = Quaternion((0, 0, 1), math.pi)
+
+
 def E(x=0.0, y=0.0, z=0.0):
     """Euler degrees (armature axes) -> Quaternion."""
     return Euler((math.radians(x), math.radians(y), math.radians(z)), "XYZ").to_quaternion()
@@ -548,7 +553,11 @@ def solve_frame(clip, rest, fr):
             gpos = tp + tq @ off
             prop_off = rest.head(f"prop.{s}") - rest.head(f"hand.{s}")
             gw = g(f"gripw.{s}", fr, 1.0)
-            gwrist = gpos - gq @ prop_off  # prop bone has identity D: its D_total is the hand's
+            # the tool frame is absolute (identity = +Y forward... i.e. F0); whatever the prop
+            # bone's rest orientation on this skeleton, pick the hand delta that lines it up
+            gD = gq @ TOOL_F0 @ rest.bones[f"prop.{s}"]["q"].inverted()
+            gwrist = gpos - gD @ prop_off  # prop bone has identity D: its D_total is the hand's
+            gq = gD
             if gw >= 0.999 or clip.ch.get(f"arm.{s}") is None:
                 wrist, Dhand = gwrist, gq
             else:
@@ -609,7 +618,7 @@ def bake(clip, arm_obj, step=1):
             Rr = rest.bones[pn]["q"]
             mq = Dc[pn] @ Rr
             tp, tq = p.tool
-            rq = mq.inverted() @ (tq @ Rr)
+            rq = mq.inverted() @ (tq @ TOOL_F0)
             rp = mq.inverted() @ (tp - P[pn])
             tool_rel.append([round(x, 5) for x in (*rp, rq.x, rq.y, rq.z, rq.w)])
         for n in rest.order:

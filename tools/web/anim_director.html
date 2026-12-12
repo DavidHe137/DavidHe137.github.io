@@ -67,7 +67,17 @@ const [ratG, anims] = await Promise.all([loader.loadAsync(q.get("model") || "/as
 const tints = { chef: "#7d8796", chopper: "#8a5a3a", porter_a: "#3d3d42", porter_b: "#c9a774", herb: "#b9bcc2", reader: "#4a3426" };
 const scales = { chef: 1, chopper: 1.04, porter_a: 1.0, porter_b: 0.96, herb: 0.86, reader: 1.0 };
 const rats = {};
-for (const [id, c] of Object.entries(tints)) {
+const ratJs = q.get("ratjs"); // e.g. /assets/build/ext/src/characters/rat.js (character track's rat.js)
+if (ratJs) {
+	const { createRat } = await import(ratJs);
+	for (const id of Object.keys(tints)) {
+		const r = await createRat(id, { quality: "high", url: q.get("model") });
+		r.object.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+		scene.add(r.object);
+		rats[id] = r.object;
+	}
+}
+for (const [id, c] of Object.entries(ratJs ? {} : tints)) {
 	const r = SkeletonUtils.clone(ratG.scene);
 	r.scale.setScalar(scales[id]);
 	r.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (o.material.name?.startsWith("FUR_proxy") && !o.material.name.includes("belly")) { o.material = o.material.clone(); o.material.color.set(c); } } });
