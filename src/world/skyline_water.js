@@ -31,29 +31,15 @@ void main() {
 	vec3 col = skyColor(d);
 	float el = d.y;
 	if (el > 0.0) {
-		// low, lumpy stratus deck lit from below. Ray hits the (lumpy) base; its texture is the city light it sees,
-		// modulated by thickness: thick lumps hang lower and glow more, thin breaks are darker.
-		float cy = WATER_Y + abs(cameraPosition.y - WATER_Y);
-		float h = max(CLOUD_B0 + 40.0 - cy, 30.0);
-		float dist = h / max(el, 0.012);
-		vec2 p = cameraPosition.xz + d.xz * dist;
-		vec2 wind = vec2(4.2, 1.6) * uTime;                          // ~4.5 m/s drift (toward +x: right)
-		vec2 cp = (p - wind) / 900.0;
-		vec2 w = vec2(fbm(cp * 0.7 + 3.1), fbm(cp * 0.7 - 7.3));
-		float n = fbm(cp + w * 1.3);
-		float fine = fbm((p - wind * 1.3) / 160.0 + w);
-		float mid = fbm((p - wind * 1.15) / 330.0 + w * 0.8 + 4.7);
-		float lump = smoothstep(0.30, 0.70, n * 0.6 + mid * 0.4);
-		float bright = mix(0.55, 1.28, lump) * mix(0.86, 1.14, fine);
-		// darker breaks: thin, higher patches that catch less of the city light
-		float brk = smoothstep(0.40, 0.25, n) * smoothstep(0.08, 0.3, el);
-		bright *= 1.0 - 0.45 * brk;
-		// scud: darker ragged fragments hanging below the deck, silhouetted against the lit base
-		float scud = smoothstep(0.62, 0.78, fbm((p - wind * 1.8) / 260.0 + 11.0)) * (1.0 - smoothstep(0.05, 0.4, el));
-		bright *= 1.0 - 0.25 * scud;
-		// texture contrast dies with distance through the rain (and the deck merges into the horizon glow)
+		// low, lumpy stratus deck lit from below (deckLump, shared with hazeColor so fogged tower tops match it)
+		float n; vec2 w;
+		float bright = deckLump(d, n, w);
+		float dist; vec2 p = deckHit(d, dist);
 		float fade = exp(-dist / 4500.0);
-		col *= mix(1.0, bright, fade);
+		float fine = fbm((p - deckWind() * 1.3) / 160.0 + w);
+		// scud: darker ragged fragments hanging below the deck, silhouetted against the lit base
+		float scud = smoothstep(0.62, 0.78, fbm((p - deckWind() * 1.8) / 260.0 + 11.0)) * (1.0 - smoothstep(0.05, 0.4, el));
+		col *= bright * mix(1.0, mix(0.88, 1.12, fine) * (1.0 - 0.22 * scud), fade);
 		// slow luminance waves of the falling rain curtains between us and the deck
 		col *= 1.0 + 0.05 * (vnoise(vec2(d.x / max(el, 0.05) * 3.0 + uTime * 0.25, el * 4.0)) - 0.5);
 	}
@@ -164,7 +150,8 @@ void main() {
 			wsum += 1.0;
 		}
 		refl = acc / wsum;
-		refl *= smoothstep(0.0, 0.08, max(refl.r, max(refl.g, refl.b))) * 0.6 + 0.4;   // dark water between the columns stays dark
+		float rl = max(refl.r, max(refl.g, refl.b));
+		refl *= smoothstep(0.01, 0.12, rl);                 // only the lights survive: dark water between the columns stays dark
 		// a little of the sharp image survives on the slicks
 		refl = mix(refl, texture(tRefl, uv + vec2(jx * 0.5, 0.0)).rgb, slick * 0.35);
 		refl *= 0.85 + 0.35 * spark * spark;
@@ -173,11 +160,11 @@ void main() {
 	}
 	// overcast deck reflected diffusely + the reflection columns
 	vec3 deck = skyColor(normalize(vec3(R.x, max(abs(R.y), 0.08), R.z)));
-	vec3 deep = vec3(0.006, 0.0045, 0.0035);
-	vec3 col = deep + deck * fres * 0.10 + refl * fres * REFL_GAIN;
+	vec3 deep = vec3(0.0025, 0.002, 0.0016);
+	vec3 col = deep + deck * fres * 0.05 + refl * fres * REFL_GAIN;
 	// rain-pocked surface scatters a little of the city glow even off-specular (foam-free, just micro facets)
-	col += GLOW * 0.0025 * (0.6 + 0.8 * spark) * (1.0 - slick * 0.5);
-	float hz = hazeAmount(P);
+	col += GLOW * 0.0008 * (0.6 + 0.8 * spark) * (1.0 - slick * 0.5);
+	float hz = hazeAmount(P) * 0.8;
 	col = col * (1.0 - hz) + hazeColor(V) * hz;
 	gl_FragColor = vec4(finish(col), 1.0);
 	if (uDebug > 4.5) { vec4 c = uReflMat * vec4(P, 1.0); vec2 uv = c.xy / c.w; gl_FragColor = vec4(texture(tRefl, uv).rgb * 3.0, 1.0); if (uDebug > 5.5) gl_FragColor = vec4(fract(uv * 4.0), 0.0, 1.0); }

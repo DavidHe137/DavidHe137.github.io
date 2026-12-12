@@ -39,7 +39,7 @@ void main() {
 	float az = (aSeed.y - 0.5) * 2.0 * 1.25;                // +-72 deg about -Z
 	float H = 16.0 + r * 0.55;                              // vertical extent grows with distance (the view cone)
 	float speed = 5.2 + 2.6 * aSeed.z;                      // m/s, light-rain drops
-	vec3 wind = vec3(1.6, 0.0, 0.5);                        // m/s, slight slant to the right
+	vec3 wind = vec3(1.6 + (fract(aSeed.w * 71.3) - 0.5) * 1.4, 0.0, 0.5);   // m/s, slant to the right, +-5 deg gusting
 	float ph = fract(aSeed.w * 13.37 - uTime * speed / H);  // 1 -> 0 as it falls
 	float yTop = uAnchor.y + 0.25 * r + 0.5 * H;
 	vec3 base = uAnchor + vec3(sin(az) * r, 0.0, -cos(az) * r);
