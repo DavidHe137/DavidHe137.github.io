@@ -54,11 +54,20 @@
     "height_above_street_m": 14.35,
     "navd88_m": 17.09
   },
+  "moment": {
+    "_doc": "The single time input for the skyline geo data. Change local, then run python3 tools/skyline/tide.py to re-derive river.* (NOAA prediction). Weather/time-of-day look lives in content/scene/skyline_weather.json (lead).",
+    "local": "2026-11-18 19:40",
+    "tz": "EST (UTC-5)",
+    "weekday": "Wednesday",
+    "tide_station": "8518750",
+    "tide_station_name": "The Battery, NY",
+    "tide_offset_m": 0.0
+  },
   "river": {
     "y": -16.14,
     "navd88_m": -0.5,
-    "moment": "Wed 2026-11-18 19:40 EST, falling tide (high 14:25 +0.43 m, low 21:14 -0.62 m NAVD88)",
-    "source": "NOAA CO-OPS 8518750 The Battery, astronomical predictions, datum NAVD, 6-min interval (api.tidesandcurrents.noaa.gov datagetter, retrieved 2026-12-12). East River at the bridges lags the Battery by roughly 0.5-1.5 h with a similar range; the -0.50 m Battery value is used unchanged (+-0.15 m).",
+    "moment": "2026-11-18 19:40 EST (UTC-5) (falling; derived by tools/skyline/tide.py from geo.moment)",
+    "source": "NOAA CO-OPS 8518750 The Battery, astronomical predictions, datum NAVD, 6-min interval (api.tidesandcurrents.noaa.gov datagetter, retrieved 2026-12-12). East River at the bridges lags the Battery by roughly 0.5-1.5 h with a similar range; the -0.50 m Battery value is used unchanged (+-0.15 m). Re-derive with tools/skyline/tide.py.",
     "datums_navd88_m": {
       "MHHW": 0.695,
       "MHW": 0.597,
@@ -70,7 +79,30 @@
     "y_mean_sea_level": -15.7,
     "y_mhw": -15.04,
     "y_mlw": -16.42,
-    "wet_band_note": "Bulkheads and piles carry a dark wet/algae band from about MLW to MHW + 0.3 m (world y -16.4 .. -14.7). At 19:40 the water is 0.36 m above MLW, so about 1.1 m of wet band shows above the water line."
+    "wet_band_note": "Bulkheads and piles carry a dark wet/algae band from about MLW to MHW + 0.3 m (world y -16.4 .. -14.7). At 19:40 the water is 0.36 m above MLW, so about 1.1 m of wet band shows above the water line.",
+    "trend": "falling",
+    "hilo_navd88_m": [
+      {
+        "t": "2026-11-18 02:23",
+        "v": 0.348,
+        "type": "H"
+      },
+      {
+        "t": "2026-11-18 08:44",
+        "v": -0.415,
+        "type": "L"
+      },
+      {
+        "t": "2026-11-18 14:25",
+        "v": 0.433,
+        "type": "H"
+      },
+      {
+        "t": "2026-11-18 21:14",
+        "v": -0.622,
+        "type": "L"
+      }
+    ]
   },
   "brooklyn_ground_y": -12.9,
   "brooklyn_ground_note": "DUMBO ground elevations 7..25 ft NAVD88 (median 14 ft = 4.27 m -> y -11.4); per-building ground y is in assets/data/skyline/footprints.json. The waterfront park edge sits at about 2.5-3.0 m NAVD88 (y -13.1..-12.6).",

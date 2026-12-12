@@ -25,7 +25,7 @@ attribute vec4 aSeed;            // 4 uniform randoms per drop
 uniform vec3 uAnchor;
 uniform vec4 uLampP[NL];         // xyz world position, w = intensity scale
 uniform vec3 uLampC[NL];
-uniform float uRainOn;            // local multiplier (setIntensity); the weather's uWRain drives count and brightness
+uniform float uRainOn;            // local multiplier (setIntensity); the weather's W_RAIN drives count and brightness
 uniform float uBackK;
 uniform float uLampK;
 varying vec3 vCol;
@@ -38,8 +38,8 @@ void main() {
 	float r = 5.0 * pow(40.0, aSeed.x);                     // 5..200 m, log-uniform
 	float az = (aSeed.y - 0.5) * 2.0 * 1.25;                // +-72 deg about -Z
 	float H = 16.0 + r * 0.55;                              // vertical extent grows with distance (the view cone)
-	float speed = 5.2 + 2.6 * aSeed.z + 1.2 * clamp(uWRain - 1.0, 0.0, 2.0);   // m/s; bigger drops in heavier rain
-	vec3 wind = vec3(uWWind.x + (fract(aSeed.w * 71.3) - 0.5) * 1.4, 0.0, uWWind.y);   // m/s, slant, +-5 deg gusting
+	float speed = 5.2 + 2.6 * aSeed.z + 1.2 * clamp(W_RAIN - 1.0, 0.0, 2.0);   // m/s; bigger drops in heavier rain
+	vec3 wind = vec3(W_WIND.x + (fract(aSeed.w * 71.3) - 0.5) * 1.4, 0.0, W_WIND.y);   // m/s, slant, +-5 deg gusting
 	float ph = fract(aSeed.w * 13.37 - uTime * speed / H);  // 1 -> 0 as it falls
 	float yTop = uAnchor.y + 0.25 * r + 0.5 * H;
 	vec3 base = uAnchor + vec3(sin(az) * r, 0.0, -cos(az) * r);
@@ -57,8 +57,10 @@ void main() {
 	vec2 dir = s1 - s0; float len = length(dir); dir = len > 1e-4 ? dir / len : vec2(0.0, -1.0);
 	vec2 nrm = vec2(-dir.y, dir.x);
 	float wTrue = 0.0011 * uPxScale / dist;                 // a ~1 mm drop, in px
-	float w = max(wTrue, 0.85);
-	float cover = min(wTrue / w, 1.0);
+	// near drops are out of focus (the lens focuses on the city): a soft, wide, faint streak; energy is conserved below
+	float defocus = 0.0035 * uPxScale / dist * smoothstep(40.0, 8.0, dist);
+	float w = max(max(wTrue, 0.85), defocus);
+	float cover = min(max(wTrue, 0.85 * min(wTrue * 3.0, 1.0)) / w, 1.0);
 	// a streak shorter than ~2 px becomes a dot whose energy is spread: keep total energy ~ length * width
 	float lenPx = max(len, 1.5);
 	vec2 q = position.xy;                                   // x in [-1, 1] across, y in [0, 1] along
@@ -82,19 +84,19 @@ void main() {
 		float hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosT, 1.5) * 0.0796;
 		// street lamps throw their light down and out: drops above the lamp head see little of it
 		float down = 0.12 + 0.88 * smoothstep(-0.3, 0.4, -dl.y * inversesqrt(d2));
-		L += uLampC[i] * lp.w * uLampK * hg * down / d2 * smoothstep(40.0, 12.0, sqrt(d2));
+		L += uLampC[i] * lp.w * uLampK * hg * down / d2 * smoothstep(28.0, 8.0, sqrt(d2));
 	}
 	// a drop covers a tiny solid angle: radiance of the streak relative to its backdrop. Faint at distance (sub-pixel
 	// coverage, haze) and fading in the last metres so near drops don't pop at the camera.
 	float hz = hazeAmount(dist, p.y);
 	// per-drop variety (drop size, how squarely it catches the light) and near drops fade: they're bokeh-soft at 5-15 m
 	float var = 0.25 + 0.75 * fract(aSeed.w * 37.1 + aSeed.x * 11.3);
-	float amp = 0.11 * var * sqrt(cover) * (1.0 - hz) * smoothstep(5.0, 16.0, dist) * (1.0 - smoothstep(150.0, 200.0, r));
+	float amp = 0.11 * var * sqrt(cover) * (1.0 - hz) * smoothstep(5.0, 12.0, dist) * (1.0 - smoothstep(110.0, 200.0, r)) * mix(1.0, 0.45, smoothstep(30.0, 150.0, dist));
 	// shorter-than-blur streaks: energy spread over lenPx
 	amp *= min(len / lenPx + 0.25, 1.0);
 	// weather: light rain shows a fraction of the drops; heavier rain shows all of them, brighter
-	float shown = step(fract(aSeed.w * 91.7 + aSeed.y * 3.1), uWRain);
-	vCol = L * amp * uRainOn * shown * sqrt(max(uWRain, 1.0));
+	float shown = step(fract(aSeed.w * 91.7 + aSeed.y * 3.1), W_RAIN);
+	vCol = L * amp * uRainOn * shown * sqrt(max(W_RAIN, 1.0));
 	if (uReflect > 0.5) vCol = vec3(0.0);
 	#include <logdepthbuf_vertex>
 }
@@ -168,8 +170,8 @@ export function createRainfall(ctx) {
 			uLampP: { value: lampP },
 			uLampC: { value: lampC },
 			uRainOn: { value: 1 },
-			uBackK: { value: 8 },
-			uLampK: { value: 30 },
+			uBackK: { value: 12 },
+			uLampK: { value: 16 },
 		},
 		vertexShader: RAIN_VS,
 		fragmentShader: RAIN_FS,
