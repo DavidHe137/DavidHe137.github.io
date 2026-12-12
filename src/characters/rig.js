@@ -1,0 +1,629 @@
+// Runtime rig layer for the rat brigade (animation track, SPEC §9).
+//
+//   import { createRig, retargetClips, readAnimMeta } from "./rig.js";
+//   const meta = readAnimMeta(animsGltf);                       // userData.anim_meta of rat_anims.glb
+//   const clips = retargetClips(animsGltf.animations, animsGltf.scene, ratRoot); // no-op if rests match
+//   const rig = createRig(ratRoot, { clips, meta, quality, seed, ground: (x, z) => 0.92 });
+//   rig.play("stir", { fade: 0.35 });        // crossfade to a looping clip
+//   rig.play("carry_stumble", { fade: 0.15, once: true, then: "carry_walk" });
+//   rig.setLayer("idle_breathe", 0.6);      // additive layer weight (made additive vs. its first frame)
+//   rig.lookAt(worldVec3 | null);           // head/eyes with lag, saccades, blink on big shifts
+//   rig.setHandTarget("L", worldVec3 | null, weight);  // arm IK on top of the clip (shared loads)
+//   rig.update(dt);                         // after moving the rat root; advances mixer + secondary
+//   rig.reset();                            // clear springs/locks (call before a deterministic re-sim)
+//   rig.clipTime() / rig.current            // main clip time and name (director reads events off this)
+//
+// What happens in update(), in order, all on top of the sampled clip pose:
+//   1. mixer (crossfades + additive layers)             5. look-at: chest/neck/head share, lagged
+//   2. breathing (irregular inhale/exhale) + belly       6. eyes: lead the head, micro-saccades
+//      jiggle from hips acceleration                     7. blinks / face shape keys from clip curves
+//   3. foot IK: clip contact → plant on the real         8. tail: verlet chain pulled toward the clip
+//      surface height, lock XZ in the world while            pose, gravity, drag, collides with ground
+//      planted, two-bone IK thigh/shin                    9. ear + whisker springs driven by head accel
+//   4. hand IK targets (optional)
+import * as THREE from "three";
+
+const V = () => new THREE.Vector3();
+const Q = () => new THREE.Quaternion();
+const _v1 = V(), _v2 = V(), _v3 = V(), _v4 = V(), _q1 = Q(), _q2 = Q(), _q3 = Q(), _m1 = new THREE.Matrix4();
+const UP = new THREE.Vector3(0, 1, 0);
+
+export const boneKey = (n) => n.replace(/[\[\]\.:\/]/g, "").replace(/\s/g, "_");
+
+export function readAnimMeta(gltf) {
+	let meta = {};
+	gltf.scene.traverse((o) => { if (o.userData?.anim_meta) meta = typeof o.userData.anim_meta === "string" ? JSON.parse(o.userData.anim_meta) : o.userData.anim_meta; });
+	return meta;
+}
+
+// deterministic PRNG
+export function rng(seed = 1) {
+	let s = seed >>> 0 || 1;
+	return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1e9) / 1e9; };
+}
+
+// rotate a bone by a world-space rotation q (pivot at the bone origin)
+const _rwP = new THREE.Quaternion(), _rwL = new THREE.Quaternion();
+function rotateWorld(bone, q) {
+	bone.parent.getWorldQuaternion(_rwP);
+	_rwL.copy(_rwP).invert().multiply(q).multiply(_rwP); // parent-local version of q
+	bone.quaternion.premultiply(_rwL);
+	bone.updateMatrixWorld(true);
+}
+
+// ---------------------------------------------------------------------------------
+// Retargeting: clips authored on the proxy skeleton -> any T-pose skeleton with the same
+// bone names. Rotations transfer as armature-space deltas over rest (roll independent),
+// hips translation scales by hip height.
+// ---------------------------------------------------------------------------------
+export function retargetClips(clips, srcScene, dstRoot, { force = false } = {}) {
+	const find = (root, n) => root.getObjectByName(n);
+	const names = new Set();
+	for (const c of clips) for (const t of c.tracks) names.add(t.name.split(".")[0]);
+	// armature-space rest transforms for both skeletons
+	const srcArm = find(srcScene, "hips")?.parent?.parent || srcScene;
+	const dstHips = find(dstRoot, "hips");
+	if (!dstHips) return clips;
+	const dstArm = dstHips.parent.parent; // hips <- root <- armature node
+	const restOf = (arm) => {
+		arm.updateMatrixWorld(true);
+		const inv = _m1.copy(arm.matrixWorld).invert().clone();
+		const map = {};
+		arm.traverse((o) => { if (o !== arm) { const m = inv.clone().multiply(o.matrixWorld); const p = V(), q = Q(), s = V(); m.decompose(p, q, s); map[o.name] = { p, q, o }; } });
+		return map;
+	};
+	const S = restOf(srcArm), D = restOf(dstArm);
+	let same = !force;
+	for (const n of names) { if (!S[n] || !D[n] || S[n].q.angleTo(D[n].q) > 1e-3 || S[n].p.distanceTo(D[n].p) > 1e-4) { same = false; break; } }
+	if (same) return clips;
+	const hipScale = D.hips && S.hips ? D.hips.p.y / S.hips.p.y : 1;
+	// order bones parent-first
+	const order = [];
+	srcArm.traverse((o) => { if (o !== srcArm && names.has(o.name) && D[o.name]) order.push(o.name); });
+	const mixer = new THREE.AnimationMixer(srcArm);
+	const out = [];
+	const saved = {};
+	srcArm.traverse((o) => (saved[o.name] = [o.position.clone(), o.quaternion.clone()]));
+	for (const clip of clips) {
+		const times = clip.tracks[0].times;
+		const tracks = {};
+		for (const n of order) tracks[n] = { q: [], p: [] };
+		const act = mixer.clipAction(clip).play();
+		const inv = Q();
+		for (const t of times) {
+			mixer.setTime(t);
+			srcArm.updateMatrixWorld(true);
+			const armInv = _m1.copy(srcArm.matrixWorld).invert();
+			const dstWorld = {}; // armature-space rotation of each dst bone (animated)
+			for (const n of order) {
+				const so = S[n].o;
+				const m = armInv.clone().multiply(so.matrixWorld);
+				const p = V(), q = Q(), s = V();
+				m.decompose(p, q, s);
+				const delta = q.clone().multiply(inv.copy(S[n].q).invert()); // D_total
+				const wq = delta.multiply(D[n].q);
+				dstWorld[n] = wq;
+				const parent = D[n].o.parent;
+				const pq = dstWorld[parent.name] || D[parent.name]?.q || Q();
+				const local = pq.clone().invert().multiply(wq);
+				tracks[n].q.push(local.x, local.y, local.z, local.w);
+				if (n === "hips") {
+					const dp = p.sub(S[n].p).multiplyScalar(hipScale).add(D[n].p);
+					const pp = D[parent.name]?.p || V();
+					const lp = dp.sub(pp).applyQuaternion(pq.clone().invert());
+					tracks[n].p.push(lp.x, lp.y, lp.z);
+				}
+			}
+		}
+		act.stop();
+		mixer.uncacheAction(clip);
+		const tr = [];
+		for (const n of order) {
+			tr.push(new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, times, tracks[n].q));
+			if (tracks[n].p.length) tr.push(new THREE.VectorKeyframeTrack(`${n}.position`, times, tracks[n].p));
+		}
+		out.push(new THREE.AnimationClip(clip.name, clip.duration, tr));
+	}
+	srcArm.traverse((o) => { if (saved[o.name]) { o.position.copy(saved[o.name][0]); o.quaternion.copy(saved[o.name][1]); } });
+	return out;
+}
+
+// Tool frames in anim_meta are relative to the prop bone of the skeleton the clips were baked
+// on. If the model's prop bone rests differently (roll/offset), compose with this correction:
+//   toolWorld = modelPropBone.matrixWorld * propCorrection(...) * toolRel
+export function propCorrection(animScene, modelRoot, side) {
+	const armSpace = (root, name) => {
+		const b = root.getObjectByName(boneKey(name));
+		const hips = root.getObjectByName("hips");
+		if (!b || !hips) return null;
+		const arm = hips.parent.parent;
+		arm.updateMatrixWorld(true);
+		return new THREE.Matrix4().copy(arm.matrixWorld).invert().multiply(b.matrixWorld);
+	};
+	const a = armSpace(animScene, `prop.${side}`), m = armSpace(modelRoot, `prop.${side}`);
+	if (!a || !m) return new THREE.Matrix4();
+	// remove scale (variant scale lives on the model's object, not the skeleton)
+	const pa = V(), qa = Q(), sa = V(), pm = V(), qm = Q(), sm = V();
+	a.decompose(pa, qa, sa); m.decompose(pm, qm, sm);
+	const A = new THREE.Matrix4().compose(pa, qa, new THREE.Vector3(1, 1, 1));
+	const M = new THREE.Matrix4().compose(pm, qm, new THREE.Vector3(1, 1, 1));
+	return M.invert().multiply(A);
+}
+
+// ---------------------------------------------------------------------------------
+// small dynamics helpers
+// ---------------------------------------------------------------------------------
+class Spring3 {
+	// critically-ish damped vector spring toward a target
+	constructor(freq = 4, damp = 0.8) { this.x = V(); this.v = V(); this.k = (2 * Math.PI * freq) ** 2; this.c = 2 * damp * Math.sqrt(this.k); this.init = false; }
+	step(target, dt) {
+		if (!this.init) { this.x.copy(target); this.init = true; return this.x; }
+		_v4.copy(target).sub(this.x).multiplyScalar(this.k).addScaledVector(this.v, -this.c);
+		this.v.addScaledVector(_v4, dt);
+		this.x.addScaledVector(this.v, dt);
+		return this.x;
+	}
+	reset() { this.init = false; this.v.set(0, 0, 0); }
+}
+
+class Osc {
+	// damped angular oscillator driven by an external acceleration
+	constructor(freq, damp) { this.k = (2 * Math.PI * freq) ** 2; this.c = 2 * damp * Math.sqrt(this.k); this.x = V(); this.v = V(); }
+	step(force, dt) {
+		_v4.copy(this.x).multiplyScalar(-this.k).addScaledVector(this.v, -this.c).add(force);
+		this.v.addScaledVector(_v4, dt);
+		this.x.addScaledVector(this.v, dt);
+		return this.x;
+	}
+	reset() { this.x.set(0, 0, 0); this.v.set(0, 0, 0); }
+}
+
+// two-bone IK in world space: rotates upper & lower so `end` reaches target, bending
+// in the plane the clip already had (keeps the animator's knee/elbow direction).
+function twoBoneIK(upper, lower, end, target, poleHint = null) {
+	const a = upper.getWorldPosition(V()), b = lower.getWorldPosition(V()), c = end.getWorldPosition(V());
+	const l1 = a.distanceTo(b), l2 = b.distanceTo(c);
+	const t = target.clone();
+	const at = t.clone().sub(a);
+	let d = at.length();
+	const dmax = (l1 + l2) * 0.999, dmin = Math.abs(l1 - l2) + 1e-5;
+	if (d > dmax) { at.setLength(dmax); d = dmax; }
+	if (d < dmin) { at.setLength(dmin); d = dmin; }
+	// bend plane normal from current pose (or pole)
+	const ab = b.clone().sub(a), ac = c.clone().sub(a);
+	let n = ab.clone().cross(ac);
+	if (poleHint) n = at.clone().cross(poleHint.clone().sub(a)).negate();
+	if (n.lengthSq() < 1e-12) n.set(1, 0, 0);
+	n.normalize();
+	const cosA = THREE.MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+	const u = at.clone().normalize();
+	const knee = a.clone().addScaledVector(u.clone().applyAxisAngle(n, Math.acos(cosA)), l1);
+	// rotate upper so a->b points to a->knee
+	_q1.setFromUnitVectors(ab.normalize(), knee.clone().sub(a).normalize());
+	rotateWorld(upper, _q1);
+	const b2 = lower.getWorldPosition(V()), c2 = end.getWorldPosition(V());
+	_q1.setFromUnitVectors(c2.sub(b2).normalize(), a.clone().add(at).sub(b2).normalize());
+	rotateWorld(lower, _q1);
+}
+
+// irregular breath: inhale quick, exhale slow, pause; cycle lengths vary
+class Breath {
+	constructor(r, rate = 1) { this.r = r; this.rate = rate; this.t = 0; this.next(); this.t = r() * this.len; }
+	next() { const r = this.r; this.inh = (0.9 + r() * 0.5) / this.rate; this.exh = (1.3 + r() * 0.9) / this.rate; this.pause = (0.2 + r() * 0.8) / this.rate; this.depth = 0.7 + r() * 0.5; this.len = this.inh + this.exh + this.pause; }
+	step(dt) {
+		this.t += dt;
+		if (this.t > this.len) { this.t -= this.len; this.next(); }
+		const t = this.t;
+		const sm = (x) => x * x * (3 - 2 * x);
+		if (t < this.inh) return this.depth * sm(t / this.inh);
+		if (t < this.inh + this.exh) return this.depth * (1 - sm((t - this.inh) / this.exh));
+		return 0;
+	}
+}
+
+// ---------------------------------------------------------------------------------
+export function createRig(root, opts = {}) {
+	const { clips = [], meta = {}, quality = "high", seed = 1, ground = () => 0 } = opts;
+	const off = new Set(opts.disable || []); // debug: "breath","feet","hands","look","eyes","face","ears","tail"
+	const R = rng(seed * 7919 + 13);
+	const B = {};
+	root.traverse((o) => { if (o.isBone || o.type === "Bone" || o.name) B[o.name] = B[o.name] || o; });
+	const bone = (n) => B[boneKey(n)] || B[n];
+	const morphMeshes = [];
+	root.traverse((o) => { if (o.isMesh && o.morphTargetDictionary) morphMeshes.push(o); });
+	const hasMorph = (k) => morphMeshes.some((m) => k in m.morphTargetDictionary);
+	const setMorph = (k, v) => { for (const m of morphMeshes) { const i = m.morphTargetDictionary[k]; if (i !== undefined) m.morphTargetInfluences[i] = v; } };
+
+	const mixer = new THREE.AnimationMixer(root);
+	const clipByName = Object.fromEntries(clips.map((c) => [c.name, c]));
+	const actions = {};
+	const additive = {};
+	const getAction = (name) => {
+		if (!actions[name]) actions[name] = mixer.clipAction(clipByName[name]);
+		return actions[name];
+	};
+	let current = null, currentAction = null, queued = null;
+
+	function play(name, { fade = 0.3, once = false, then = null, timeScale = 1, at = 0, sync = false } = {}) {
+		if (!clipByName[name]) { console.warn("rig: no clip", name); return; }
+		const a = getAction(name);
+		a.enabled = true;
+		a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+		a.clampWhenFinished = once;
+		a.timeScale = timeScale;
+		if (a !== currentAction) {
+			a.reset();
+			a.time = at;
+			a.setEffectiveWeight(1);
+			a.play();
+			if (currentAction && fade > 0) currentAction.crossFadeTo(a, fade, false);
+			else if (currentAction) currentAction.stop();
+		}
+		current = name;
+		currentAction = a;
+		queued = once ? then : null;
+		return a;
+	}
+
+	function setLayer(name, w) {
+		if (!clipByName[name]) return;
+		if (!additive[name]) {
+			const c = THREE.AnimationUtils.makeClipAdditive(clipByName[name].clone(), 0);
+			c.name = name + "+add";
+			const a = mixer.clipAction(c);
+			a.blendMode = THREE.AdditiveAnimationBlendMode;
+			a.play();
+			additive[name] = a;
+		}
+		additive[name].setEffectiveWeight(w);
+	}
+
+	// ---------- secondary state ----------
+	const S = {};
+	const tailBones = [];
+	for (let i = 1; i <= 20; i++) { const b = bone(`tail_${String(i).padStart(2, "0")}`); if (b) tailBones.push(b); }
+	const tail = { p: [], pp: [], len: [], on: tailBones.length > 2 && quality !== "low" };
+	const breath = new Breath(R, opts.breathRate || 1);
+	// rest orientation of the head relative to the character root (for "where is the head facing")
+	root.updateMatrixWorld(true);
+	const headRestInv = (() => { const h = bone("head"); if (!h) return Q(); return root.getWorldQuaternion(Q()).invert().multiply(h.getWorldQuaternion(Q())).invert(); })();
+	const look = { goal: V(), target: null, cur: new Spring3(1.6, 0.85), eye: new Spring3(7, 0.9), sacc: V(), saccT: 0, weight: 0, lastDir: V() };
+	const blink = { t: 1 + R() * 3, phase: -1, dbl: false };
+	const ears = { L: new Osc(3.2, 0.32), R: new Osc(3.0, 0.3), wL: new Osc(9, 0.25), wR: new Osc(9.5, 0.25) };
+	const belly = new Osc(5.5, 0.22);
+	const headPrev = { p: V(), v: V(), q: Q(), init: false };
+	const hipPrev = { p: V(), v: V(), init: false };
+	const feet = { L: { lock: null, w: 0 }, R: { lock: null, w: 0 } };
+	const handTargets = { L: null, R: null };
+	let plantEnabled = true;
+	let simTime = 0;
+
+	function reset() {
+		tail.p.length = 0;
+		look.cur.reset(); look.eye.reset();
+		for (const o of Object.values(ears)) o.reset();
+		belly.reset();
+		headPrev.init = hipPrev.init = false;
+		feet.L.lock = feet.R.lock = null;
+		feet.L.w = feet.R.w = 0;
+	}
+
+	function faceValue(name, key) {
+		const m = meta[name]?.face?.[key];
+		if (!m) return null;
+		const a = actions[name];
+		const f = (a.time * 30) % (m.length - 1 || 1);
+		const i = Math.floor(f), k = f - i;
+		return m[i] + ((m[Math.min(i + 1, m.length - 1)] ?? m[i]) - m[i]) * k;
+	}
+
+	const FACE_KEYS = ["smile", "mouth_open", "brow_up", "brow_down", "brow_angry", "sniff", "cheek_puff", "blink_L", "blink_R"];
+	function noBlinkNow() {
+		for (const [n, a] of Object.entries(actions)) {
+			if (a.getEffectiveWeight() < 0.5) continue;
+			const w = meta[n]?.noBlink;
+			if (w && w.some(([s, e]) => a.time >= s && a.time <= e)) return true;
+		}
+		return false;
+	}
+
+	// ---------- update ----------
+	// Deterministic drive: the director sets every active clip's time and weight directly
+	// (no mixer state), so any time t can be reproduced exactly.
+	let driven = false;
+	// three's PropertyMixer only writes values that changed since its last write, so the
+	// secondary layer would accumulate on held poses. Keep the clean clip pose and restore
+	// it before the mixer runs each frame.
+	const poseBones = [];
+	root.traverse((o) => { if (o.isBone) poseBones.push(o); });
+	const clean = poseBones.map((b) => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
+	function restoreClean() { poseBones.forEach((b, i) => { b.position.copy(clean[i][0]); b.quaternion.copy(clean[i][1]); b.scale.copy(clean[i][2]); }); }
+	function saveClean() { poseBones.forEach((b, i) => { clean[i][0].copy(b.position); clean[i][1].copy(b.quaternion); clean[i][2].copy(b.scale); }); }
+	function setClips(list) {
+		driven = true;
+		restoreClean();
+		for (const a of Object.values(actions)) { a.enabled = false; a.setEffectiveWeight(0); }
+		let best = null;
+		for (const { name, time, weight } of list) {
+			if (!clipByName[name] || weight <= 0) continue;
+			const a = getAction(name);
+			a.enabled = true;
+			a.setLoop(THREE.LoopRepeat, Infinity);
+			if (!a.isRunning()) a.play();
+			a.paused = true;
+			const d = clipByName[name].duration;
+			a.time = meta[name]?.loop === false ? Math.min(Math.max(time, 0), d - 1e-4) : ((time % d) + d) % d;
+			a.setEffectiveWeight(weight);
+			if (!best || weight > best.w) best = { name, a, w: weight };
+		}
+		if (best) { current = best.name; currentAction = best.a; }
+	}
+
+	function update(dt) {
+		simTime += dt;
+		if (!driven) restoreClean();
+		mixer.update(driven ? 0 : dt);
+		saveClean();
+		if (currentAction && queued && !currentAction.isRunning()) play(queued, { fade: 0.2 });
+		root.updateMatrixWorld(true);
+		const sdt = Math.min(dt, 1 / 30);
+
+		// 2. breathing + belly
+		const br = breath.step(dt);
+		const chest = bone("chest"), sp1 = bone("spine_01"), sp2 = bone("spine_02"), hips = bone("hips");
+		root.getWorldQuaternion(_q1);
+		const right = V().set(1, 0, 0).applyQuaternion(_q1);
+		if (chest && !off.has("breath")) {
+			rotateWorld(chest, _q2.setFromAxisAngle(right, -0.035 * br));
+			for (const s of ["L", "R"]) { const sh = bone(`shoulder.${s}`); if (sh) sh.position.y += 0; }
+		}
+		if (hips && sp1 && sp2 && !off.has("belly")) {
+			const hp = hips.getWorldPosition(V());
+			if (!hipPrev.init) { hipPrev.p.copy(hp); hipPrev.init = true; }
+			const v = hp.clone().sub(hipPrev.p).divideScalar(Math.max(dt, 1e-4));
+			const acc = v.clone().sub(hipPrev.v).divideScalar(Math.max(dt, 1e-4));
+			hipPrev.v.copy(v); hipPrev.p.copy(hp);
+			acc.clampLength(0, 25);
+			const jig = belly.step(_v1.set(0, -acc.y * 0.006, 0), sdt);
+			const sq = THREE.MathUtils.clamp(jig.y, -0.06, 0.06);
+			const bulge = 1 + 0.025 * br * 0.6 - sq * 0.5;
+			sp1.scale.set(bulge, 1 + sq, bulge);
+			sp2.scale.set(1 / bulge, 1 / (1 + sq), 1 / bulge);
+			sp1.updateMatrixWorld(true);
+		}
+
+		// 3. foot IK + planting
+		const seated = meta[current]?.noPlant;
+		if (plantEnabled && !seated && !off.has("feet")) {
+			const rootY = root.getWorldPosition(_v3).y;
+			for (const s of ["L", "R"]) {
+				const thigh = bone(`thigh.${s}`), shin = bone(`shin.${s}`), foot = bone(`foot.${s}`), toe = bone(`toe.${s}`);
+				if (!thigh || !toe) continue;
+				const fp = foot.getWorldPosition(V()), tp = toe.getWorldPosition(V());
+				const scaleY = root.getWorldScale(_v4).y;
+				const hToe = (tp.y - rootY) / scaleY, hFoot = (fp.y - rootY) / scaleY;
+				const contact = hToe < 0.0035 && hFoot < 0.019;
+				const F = feet[s];
+				const gy = ground(tp.x, tp.z);
+				const lift = gy - rootY; // surface vs. the plane the clip assumes
+				const target = fp.clone();
+				target.y += lift;
+				if (contact) {
+					if (!F.lock) F.lock = { x: fp.x, z: fp.z, ox: 0, oz: 0 };
+					F.w = Math.min(1, F.w + dt * 12);
+				} else {
+					F.w = Math.max(0, F.w - dt * 8);
+					if (F.w === 0) F.lock = null;
+				}
+				if (F.lock) {
+					// world lock, eased out as the clip lifts the foot
+					target.x += (F.lock.x - fp.x) * F.w;
+					target.z += (F.lock.z - fp.z) * F.w;
+				}
+				if (target.distanceToSquared(fp) > 1e-10) {
+					const fq = foot.getWorldQuaternion(Q()); // keep the animated foot orientation
+					twoBoneIK(thigh, shin, foot, target);
+					foot.parent.getWorldQuaternion(_q2);
+					foot.quaternion.copy(_q2.invert().multiply(fq));
+					foot.updateMatrixWorld(true);
+				}
+			}
+		}
+
+		// 4. hand IK targets
+		for (const s of ["L", "R"]) {
+			const h = handTargets[s];
+			if (!h || h.w <= 0) continue;
+			const ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`), pr = bone(`prop.${s}`) || hd;
+			const cur = pr.getWorldPosition(V());
+			const wrist = hd.getWorldPosition(V());
+			const goal = h.p.clone().sub(cur).multiplyScalar(h.w).add(wrist);
+			twoBoneIK(ua, fa, hd, goal);
+		}
+
+		// 5./6. look-at: rotate chest/neck/head so the *animated* head direction turns toward
+		// the (lagged) target direction; eyes lead with a faster spring and micro-saccades.
+		const head = bone("head"), neck = bone("neck");
+		if (head && neck && !off.has("look")) {
+			const rq = root.getWorldQuaternion(Q()), rqi = rq.clone().invert();
+			const hp = head.getWorldPosition(V());
+			const headFwd = () => V().set(0, 0, 1).applyQuaternion(rqi.clone().multiply(head.getWorldQuaternion(Q())).multiply(headRestInv));
+			look.weight += ((look.target ? 1 : 0) - look.weight) * Math.min(1, dt * 2.5);
+			const upw = V().set(0, 1, 0).applyQuaternion(rq), rgt = V().set(1, 0, 0).applyQuaternion(rq);
+			if (look.weight > 0.001 && look.target) look.goal.copy(look.target);
+			if (look.weight > 0.001) {
+				const want = look.goal.clone().sub(hp).applyQuaternion(rqi).normalize();
+				const sm = look.cur.step(want, sdt).clone().normalize();
+				const f = headFwd();
+				let yaw = Math.atan2(sm.x, sm.z) - Math.atan2(f.x, f.z);
+				yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+				let pitch = Math.asin(THREE.MathUtils.clamp(sm.y, -1, 1)) - Math.asin(THREE.MathUtils.clamp(f.y, -1, 1));
+				yaw = THREE.MathUtils.clamp(yaw, -1.2, 1.2) * look.weight;
+				pitch = THREE.MathUtils.clamp(pitch, -0.6, 0.5) * look.weight;
+				for (const [b, ys, ps] of [[chest, 0.18, 0.1], [neck, 0.32, 0.35], [head, 0.5, 0.55]]) {
+					if (!b) continue;
+					_q1.setFromAxisAngle(upw, yaw * ys);
+					_q2.setFromAxisAngle(rgt, -pitch * ps);
+					rotateWorld(b, _q1.multiply(_q2));
+				}
+			}
+			look.saccT -= dt;
+			if (look.saccT <= 0) { look.saccT = 0.25 + R() * 1.4; look.sacc.set((R() - 0.5) * 0.09, (R() - 0.5) * 0.05, 0); }
+			const f = headFwd();
+			let ey = look.sacc.x, ep = look.sacc.y;
+			if (look.weight > 0.01) {
+				const want = look.goal.clone().sub(hp).applyQuaternion(rqi).normalize();
+				const e = look.eye.step(want, sdt).clone().normalize();
+				let dy = Math.atan2(e.x, e.z) - Math.atan2(f.x, f.z);
+				dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+				const dp = Math.asin(THREE.MathUtils.clamp(e.y, -1, 1)) - Math.asin(THREE.MathUtils.clamp(f.y, -1, 1));
+				ey += THREE.MathUtils.clamp(dy, -0.55, 0.55) * look.weight;
+				ep += THREE.MathUtils.clamp(dp, -0.35, 0.35) * look.weight;
+			}
+			const hq = rqi.clone().multiply(head.getWorldQuaternion(Q())).multiply(headRestInv);
+			const hup = V().set(0, 1, 0).applyQuaternion(hq).applyQuaternion(rq), hr = V().set(1, 0, 0).applyQuaternion(hq).applyQuaternion(rq);
+			for (const s of ["L", "R"]) {
+				const e = bone(`eye.${s}`);
+				if (!e) continue;
+				_q1.setFromAxisAngle(hup, ey);
+				_q2.setFromAxisAngle(hr, -ep);
+				rotateWorld(e, _q1.multiply(_q2));
+			}
+			if (look.target) {
+				const d = look.target.clone().sub(hp).normalize();
+				if (look.lastDir.lengthSq() > 0 && d.angleTo(look.lastDir) > 0.45 && blink.phase < 0) { blink.phase = 0; blink.dbl = false; }
+				look.lastDir.copy(d);
+			}
+		}
+
+		// 7. blinks + face curves
+		blink.t -= dt;
+		if (blink.t <= 0 && blink.phase < 0 && !noBlinkNow()) { blink.phase = 0; blink.dbl = R() < 0.25; blink.t = 1.8 + R() * 4.5; }
+		let bl = 0;
+		if (blink.phase >= 0) {
+			blink.phase += dt;
+			const p = blink.phase, close = 0.06, hold = 0.03, open = 0.11;
+			bl = p < close ? (p / close) ** 2 : p < close + hold ? 1 : p < close + hold + open ? 1 - ((p - close - hold) / open) ** 0.7 : 0;
+			if (p > close + hold + open) { blink.phase = blink.dbl ? -0.08 : -1; if (blink.dbl) { blink.dbl = false; blink.phase = 0 - 0.08; } }
+		}
+		const face = {};
+		for (const k of FACE_KEYS) face[k] = 0;
+		for (const [n, a] of Object.entries(actions)) {
+			const w = a.getEffectiveWeight();
+			if (w < 1e-3 || !meta[n]?.face) continue;
+			for (const k of FACE_KEYS) { const v = faceValue(n, k); if (v != null) face[k] += v * w; }
+		}
+		face.blink_L = Math.min(1, Math.max(face.blink_L, bl));
+		face.blink_R = Math.min(1, Math.max(face.blink_R, bl * 0.97));
+		for (const k of FACE_KEYS) setMorph(k, face[k]);
+		if (!hasMorph("blink_L") && !off.has("face")) {
+			for (const s of ["L", "R"]) {
+				const lid = bone(`lid_upper.${s}`);
+				if (!lid) continue;
+				rotateWorld(lid, _q1.setFromAxisAngle(V().set(1, 0, 0).applyQuaternion(root.getWorldQuaternion(Q())), 1.35 * face[`blink_${s}`]));
+			}
+		}
+		S.face = face;
+
+		// 9. ear + whisker springs from head acceleration (head-local)
+		if (head && !off.has("ears")) {
+			const hp = head.getWorldPosition(V());
+			if (!headPrev.init) { headPrev.p.copy(hp); headPrev.init = true; }
+			const v = hp.clone().sub(headPrev.p).divideScalar(Math.max(dt, 1e-4));
+			const acc = v.clone().sub(headPrev.v).divideScalar(Math.max(dt, 1e-4)).clampLength(0, 30);
+			headPrev.v.copy(v); headPrev.p.copy(hp);
+			const rq = root.getWorldQuaternion(Q());
+			const la = acc.applyQuaternion(rq.clone().invert()); // character frame: x right(left), y up, z fwd
+			const right = V().set(1, 0, 0).applyQuaternion(rq), fw = V().set(0, 0, 1).applyQuaternion(rq);
+			for (const s of ["L", "R"]) {
+				const sg = s === "L" ? 1 : -1;
+				const e1 = bone(`ear_01.${s}`), e2 = bone(`ear_02.${s}`);
+				const o = ears[s].step(_v1.set(-la.z * 0.9 + la.y * 0.3, la.x * 0.6 * sg, 0), sdt);
+				if (e1) {
+					rotateWorld(e1, _q1.setFromAxisAngle(right, THREE.MathUtils.clamp(o.x, -0.5, 0.5)).multiply(_q2.setFromAxisAngle(fw, THREE.MathUtils.clamp(o.y, -0.4, 0.4) * sg)));
+				}
+				if (e2) rotateWorld(e2, _q1.setFromAxisAngle(right, THREE.MathUtils.clamp(o.x * 0.8, -0.5, 0.5)));
+				const w = bone(`whiskers.${s}`);
+				const wo = ears["w" + s].step(_v1.set(-la.y * 0.5 - la.z * 0.3, la.x * 0.3 * sg, 0), sdt);
+				if (w) rotateWorld(w, _q1.setFromAxisAngle(right, THREE.MathUtils.clamp(wo.x, -0.3, 0.3)));
+			}
+		}
+
+		// 8. tail verlet
+		if (tail.on && !off.has("tail")) updateTail(sdt);
+	}
+
+	function updateTail(dt) {
+		const n = tailBones.length;
+		const anim = [];
+		for (let i = 0; i < n; i++) anim.push(tailBones[i].getWorldPosition(V()));
+		// tip = last bone head + its direction * segment length
+		const lastLen = anim[n - 1].distanceTo(anim[n - 2]);
+		const tipDir = V().set(0, 1, 0).applyQuaternion(tailBones[n - 1].getWorldQuaternion(Q()));
+		anim.push(anim[n - 1].clone().addScaledVector(tipDir, lastLen));
+		const m = anim.length;
+		if (tail.p.length !== m) {
+			tail.p = anim.map((a) => a.clone());
+			tail.pp = anim.map((a) => a.clone());
+			tail.len = anim.slice(1).map((a, i) => a.distanceTo(anim[i]));
+		}
+		const g = -9.8 * dt * dt;
+		const scale = root.getWorldScale(_v4).y;
+		for (let i = 1; i < m; i++) {
+			const p = tail.p[i], pp = tail.pp[i];
+			const vel = _v1.copy(p).sub(pp).multiplyScalar(0.94); // air drag
+			pp.copy(p);
+			p.add(vel);
+			p.y += g;
+			// pull toward the animated pose: the clip steers the base, physics owns the rest
+			const k = i <= 2 ? 0.45 : 0.06 * Math.pow(1 - i / m, 1.5) + 0.004;
+			p.lerp(anim[i], k);
+		}
+		tail.p[0].copy(anim[0]);
+		tail.pp[0].copy(anim[0]);
+		const r = 0.0035 * scale;
+		for (let it = 0; it < 4; it++) {
+			for (let i = 1; i < m; i++) {
+				const a = tail.p[i - 1], b = tail.p[i];
+				const d = _v1.copy(b).sub(a);
+				const L = d.length() || 1e-6;
+				const corr = (L - tail.len[i - 1]) / L;
+				if (i === 1) b.addScaledVector(d, -corr);
+				else { a.addScaledVector(d, corr * 0.5); b.addScaledVector(d, -corr * 0.5); }
+			}
+			// ground collision with friction (the tail drags on the counter)
+			for (let i = 1; i < m; i++) {
+				const p = tail.p[i];
+				const gy = ground(p.x, p.z) + r * (1 - i / m * 0.6);
+				if (p.y < gy) {
+					p.y = gy;
+					const pp = tail.pp[i];
+					pp.x += (p.x - pp.x) * 0.35;
+					pp.z += (p.z - pp.z) * 0.35;
+				}
+			}
+		}
+		// write bones: align each bone's direction with its particle segment, base to tip
+		for (let i = 0; i < n; i++) {
+			const b = tailBones[i];
+			const h = b.getWorldPosition(V());
+			const c = i + 1 < n ? tailBones[i + 1].getWorldPosition(V()) : h.clone().add(V().set(0, 1, 0).applyQuaternion(b.getWorldQuaternion(Q())).multiplyScalar(tail.len[i]));
+			const cur = c.sub(h).normalize();
+			const want = tail.p[i + 1].clone().sub(h).normalize();
+			if (cur.dot(want) < 0.99999) rotateWorld(b, _q1.setFromUnitVectors(cur, want));
+		}
+	}
+
+	return {
+		mixer, play, setLayer, setClips, update, reset,
+		get current() { return current; },
+		clipTime: () => currentAction?.time ?? 0,
+		action: (n) => actions[n],
+		lookAt(p) { look.target = p ? (look.target || V()).copy(p) : null; },
+		setHandTarget(side, p, w = 1) { handTargets[side] = p ? { p: p.clone(), w } : null; },
+		setPlanting(on) { plantEnabled = on; },
+		bone,
+		state: S,
+		meta,
+	};
+}

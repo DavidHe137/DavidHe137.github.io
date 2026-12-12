@@ -102,6 +102,7 @@ ctx.sockets = kitchen.sockets;
 if (kitchen.standin) standins.push("kitchen");
 const lights = setupLights(scene, quality, kitchen.gltfLights, { pendantPositions: kitchen.pendants, manifest: kitchen.lightsManifest });
 post.spots = lights.spots;
+if (lights.baked) post.params.exposure = 2.0; // environment bake is graded at AgX +1 stop (lightmaps README)
 post.points = lights.points;
 
 // skyline (skyline track: createSkyline() from src/world/skyline.js + assets/models/skyline.glb), far scene
@@ -154,6 +155,11 @@ if (!propsRoot) {
 }
 ctx.props = propsRoot;
 
+// createRat with graceful degradation (fur needs a matching rat.glb; fall back to no fur)
+async function makeRat(ratMod, id) {
+	try { return await ratMod.createRat(id, { quality: quality.name, fur: true }); }
+	catch (e) { console.warn(`[engine] createRat(${id}) with fur failed, retrying without`, e.message); return await ratMod.createRat(id, { quality: quality.name, fur: false }); }
+}
 // Characters: rat.glb + rat_anims.glb through src/characters/{rat,fur,rig,director}.js
 const [animGltf, ratMod, furMod, rigMod, dirMod] = await Promise.all([
 	tryGLTF("/assets/models/rat_anims.glb"),
@@ -164,16 +170,31 @@ const clips = animGltf?.animations || [];
 if (ratMod?.createRat) {
 	// Character track API: createRat(variant, { quality, fur }) -> { object, skeleton, root, morphs, sockets, mixer, update(t, camera) }
 	try {
-		if (dirMod?.createDirector) {
-			// Animation track director owns placement/choreography.
-			const director = await dirMod.createDirector({ ...ctx, createRat: ratMod.createRat, rat: ratMod, fur: furMod, rig: rigMod, clips, props: propsRoot, propsApi: ctx.propsApi, stations: STATIONS });
-			if (director.object) scene.add(director.object);
-			updaters.push(director);
+		if (dirMod?.createDirector && animGltf) {
+			// Animation track director owns placement/choreography of createRat() clones.
+			const group = new THREE.Group();
+			group.name = "rats";
+			scene.add(group);
+			const rats = {}, ratObjs = [];
+			for (const id of Object.keys(STATIONS)) {
+				const rat = await makeRat(ratMod, id);
+				group.add(rat.object);
+				rats[id] = rat.object;
+				ratObjs.push(rat);
+			}
+			const pa = ctx.propsApi;
+			const director = await dirMod.createDirector({ scene, rats, anims: animGltf, props: pa?.dyn || {}, stands: pa?.stands || {}, quality: quality.name, seed: 7, ratApi: ratObjs });
+			ctx.director = director;
+			director.setTime(time.t);
+			updaters.push({ update: (dt, t) => {
+				if (!frozen) director.update(dt);
+				for (const r of ratObjs) r.update(t, camera);
+			} });
 		} else {
 			const group = new THREE.Group();
 			group.name = "rats";
 			for (const [id, st] of Object.entries(STATIONS)) {
-				const rat = await ratMod.createRat(id, { quality: quality.name, fur: true });
+				const rat = await makeRat(ratMod, id);
 				rat.object.position.set(...st.pos);
 				rat.object.rotation.y = st.rotY;
 				if (ratMod.applyPose) ratMod.applyPose(rat, "stand");

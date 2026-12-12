@@ -110,7 +110,7 @@ export function setupLights(scene, quality, gltfLights = [], { pendantPositions 
 		l.shadow.radius = quality.shadowRadius;
 		l.shadow.bias = -0.00015;
 		l.shadow.normalBias = 0.006;
-		l.shadow.camera.near = 0.3;
+		l.shadow.camera.near = 0.2;
 		l.shadow.camera.far = 3.5;
 		l.shadow.focus = 1;
 		l.userData.hazeScale = 1;
@@ -120,9 +120,12 @@ export function setupLights(scene, quality, gltfLights = [], { pendantPositions 
 		const bulb = new THREE.PointLight(WARM, 0.25, 2.5, 2);
 		bulb.position.copy(l.position).add(new THREE.Vector3(0, 0.03, 0));
 		bulb.userData.hazeScale = 2.5;
-		group.add(bulb);
 		points.push(bulb);
 	});
+
+	const baked = !!manifest?.realtime;
+	// bulb halos are virtual (haze only): never added to the scene, so they add no light
+	if (baked) return { group, lights, spots, points, pendants, baked };
 
 	// --- under-shelf strips over the gallery-wall counter
 	let strips = byName(/strip/i);
@@ -234,6 +237,7 @@ export async function applyLightmapManifest(root) {
 		o.material.lightMapIntensity = m.intensity ?? manifest.lightMapIntensity ?? 1;
 		o.material.aoMapIntensity = 0.5;
 		if (m.encoding === "sqrt") decodeSqrtLightmap(o.material);
+		else noIBLDiffuse(o.material); // the bake already holds the bounce; probe stays for specular
 		o.material.needsUpdate = true;
 	});
 	return manifest;
@@ -259,4 +263,13 @@ export function lightsFromManifest(m) {
 		out.push(l);
 	}
 	return out;
+}
+
+function noIBLDiffuse(m) {
+	const prev = m.onBeforeCompile;
+	m.onBeforeCompile = (sh, r) => {
+		prev?.call(m, sh, r);
+		sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>", THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", ""));
+	};
+	m.customProgramCacheKey = () => "lm-noibl";
 }
