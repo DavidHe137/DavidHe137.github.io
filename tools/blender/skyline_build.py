@@ -32,10 +32,52 @@ OUT = os.path.join(ROOT, arg("--out", "assets/build/skyline.glb"))
 FINAL = "--final" in argv
 R = random.Random(int(arg("--seed", "7")))
 skyline_lib.R = R   # lib helpers (light, aviation, info) share the build RNG
+LEGACY = "--legacy" in argv   # the old procedural blue-hour archetype city (pre-§13); default is the real-data composition
 
-WATER_Y = -20.0
-BK_STREET_Y = -17.0      # Brooklyn street level just outside the apartment
-MN_GROUND_Y = -18.5      # Manhattan ground
+def finish_export(boats=None):
+    extra_tris, extra_lines = [], []
+    C = sys.modules.get("gen_bridge_common")   # bridges unit: subway trains + their tracks are extra layers
+    if C is not None:
+        extra_tris.append((C.trains, "SKY_trains")); extra_lines.append((C.train_tracks, "SKY_train_tracks"))
+    skyline_lib.export_all(OUT, boats=boats or {}, extra_tris=extra_tris, extra_lines=extra_lines)
+    L = skyline_lib
+    print(f"SKYLINE city tris~{sum(len(f) - 2 for f in L.city.F)} near~{sum(len(f) - 2 for f in L.near.F)} bridge~{sum(len(f) - 2 for f in L.bridge.F)} "
+          f"lines {len(L.lines.E)} lights {len(L.lights.P)} cars {len(L.traffic.P)}")
+    if FINAL:
+        dst = os.path.join(ROOT, "assets/models/skyline.glb")
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        cli = os.path.join(ROOT, "tools/node_modules/.bin/gltf-transform")
+        subprocess.check_call([cli, "meshopt", OUT, dst, "--level", "medium"])
+        print("wrote", dst, os.path.getsize(dst))
+
+if not LEGACY:
+    # ---- the real view from 25 Washington St (SPEC §13): every unit's generator composes into the shared layers.
+    # Each unit is optional (degrade gracefully, §21): a missing generator is skipped with a warning.
+    def unit(modname, **kw):
+        try:
+            mod = __import__(modname)
+        except ImportError as e:
+            print(f"SKYLINE warning: {modname} not available ({e}); skipped")
+            return None
+        print(f"SKYLINE composing {modname}")
+        try:
+            return mod.build(random.Random(sum(map(ord, modname))), **kw)
+        except Exception:
+            import traceback; traceback.print_exc()
+            print(f"SKYLINE warning: {modname}.build failed; skipped")
+            return None
+    unit("gen_facade", ground=True)            # Manhattan + far Brooklyn masses from footprints.json
+    for m in ("gen_waterfront", "gen_bridge_manhattan", "gen_bridge_brooklyn", "gen_dumbo_blocks", "gen_rooftop_clutter"):
+        unit(m)
+    if not skyline_lib.city.F and not skyline_lib.near.F and not skyline_lib.bridge.F:
+        print("SKYLINE error: no unit produced geometry; not exporting (use --legacy for the old city)")
+        sys.exit(1)
+    finish_export()
+    sys.exit(0)
+
+WATER_Y = -16.14
+BK_STREET_Y = -12.9      # street level (tools/skyline/geo.json)
+MN_GROUND_Y = -12.85     # Manhattan ground (geo.json)
 
 def shore_m(x):   # Manhattan bulkhead line (z) as a function of x
     return -905.0 + 0.10 * x - 0.00004 * x * x

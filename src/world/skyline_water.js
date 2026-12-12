@@ -28,26 +28,18 @@ void main() {
 	#include <logdepthbuf_fragment>
 	vec3 d = normalize(vDir);
 	if (uReflect > 0.5) d.y = abs(d.y);
-	vec3 col = skyColor(d);
 	float el = d.y;
+	vec3 col = el > 0.0 ? deckColor(d) : skyColor(d);
 	if (el > 0.0) {
-		// soft stratocumulus deck ~1.8 km up, lit from below by the city and the last of the dusk
-		vec2 p = d.xz / max(el, 0.03) * 1.8 + vec2(uTime * 0.0009, uTime * 0.0004);
-		vec2 w = vec2(fbm(p * 0.55 + 3.1), fbm(p * 0.55 - 7.3));
-		float n = fbm(p * 0.9 + w * 1.6);
-		float band = smoothstep(0.03, 0.12, el) * (1.0 - smoothstep(0.5, 0.95, el));
-		float dens = smoothstep(0.56, 0.80, n) * band;
-		float az = atan(d.x, -d.z);
-		float da = az - SUN_AZ; da = atan(sin(da), cos(da));
-		vec3 under = vec3(0.20, 0.10, 0.06) * (0.45 + exp(-da * da / 0.5)) * exp(-el / 0.22) + vec3(0.035, 0.03, 0.045);
-		float thick = smoothstep(0.55, 0.9, n);
-		vec3 cloud = mix(under * 1.15, skyColor(d) * 0.55, thick * 0.7);   // thin edges glow with city light, thick cores go dark
-		col = mix(col, cloud, dens * 0.85);
-		// a couple of early stars
-		vec3 st1 = normalize(vec3(-0.35, 0.42, -0.83)), st2 = normalize(vec3(0.42, 0.55, -0.72));
-		float tw = 0.8 + 0.2 * vnoise(vec2(uTime * 3.0, 1.0));
-		col += vec3(1.0, 0.95, 0.85) * 0.5 * smoothstep(0.99998, 1.0, dot(d, st1)) * tw * (1.0 - dens);
-		col += vec3(0.85, 0.9, 1.0) * 0.3 * smoothstep(0.99999, 1.0, dot(d, st2)) * (1.0 - dens);
+		// low, lumpy stratus deck lit from below (deckLump, shared with hazeColor so fogged tower tops match it)
+		float n; vec2 w;
+		float bright = deckLump(d, n, w);              // already in deckColor; recomputed here for its n, w
+		float dist; vec2 p = deckHit(d, dist);
+		float fade = exp(-dist / 4500.0) * W_COVER;
+		float fine = fbm((p - deckWind() * 1.3) / 160.0 + w);
+		// scud: darker ragged fragments hanging below the deck, silhouetted against the lit base
+		float scud = smoothstep(0.62, 0.78, fbm((p - deckWind() * 1.8) / 260.0 + 11.0)) * (1.0 - smoothstep(0.05, 0.4, el));
+		col *= mix(1.0, mix(0.94, 1.06, fine) * (1.0 - 0.15 * scud), fade);
 	}
 	gl_FragColor = vec4(finish(col), 1.0);
 	#include <tonemapping_fragment>
@@ -76,10 +68,29 @@ ${COMMON}
 uniform sampler2D tRefl;
 uniform mat4 uReflMat;
 uniform float uHasRefl;
+#define REFL_GAIN 1.6
 varying vec3 vRP;
 #include <common>
 #include <logdepthbuf_pars_fragment>
-float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+// rain impacts: one drop per cell at a random time each period; returns the radial slope of the expanding ring (xz)
+vec2 rings(vec2 p, float t, float cell) {
+	vec2 g = floor(p / cell);
+	vec2 acc = vec2(0.0);
+	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+		vec2 c = g + vec2(i, j);
+		float r1 = h21(c), r2 = h21(c + 17.3), r3 = h21(c + 41.7);
+		vec2 ctr = (c + vec2(r1, r2)) * cell;
+		float age = fract(t * 0.9 + r3);                 // 0..1 over ~1.1 s
+		vec2 dv = p - ctr;
+		float r = length(dv);
+		float R = age * cell * 1.1;
+		float x = (r - R) / (cell * 0.12);
+		float a = (1.0 - age) * (1.0 - age);
+		float s = -x * exp(-x * x) * a;                  // derivative of a gaussian ring
+		acc += s * dv / max(r, 1e-3);
+	}
+	return acc;
+}
 void main() {
 	#include <logdepthbuf_fragment>
 	vec3 V = normalize(vRP - cameraPosition);
@@ -87,49 +98,83 @@ void main() {
 	float t = (WATER_Y - cameraPosition.y) / V.y;
 	vec3 P = cameraPosition + V * t;               // exact point on the river
 	float dist = t;
-	// wind ripples: crests run roughly along x; their slopes break reflections into shimmering dashes
 	vec2 wp = P.xz;
 	float tt = uTime;
-	float n1 = vnoise(vec2(wp.x * 0.06, wp.y * 0.25 + tt * 0.9));
-	float n2 = vnoise(vec2(wp.x * 0.11 - tt * 0.2, wp.y * 1.3 - tt * 1.4));
-	float n3 = vnoise(vec2(wp.x * 0.02 + tt * 0.05, wp.y * 0.12 + tt * 0.25));
-	float slope = (n1 - 0.5) * 0.9 + (n2 - 0.5) * 0.6;
-	vec3 N = normalize(vec3(slope * 0.05, 1.0, (n3 - 0.5) * 0.08 + (n2 - 0.5) * 0.04));
+	// size of a pixel on the water: across (x) and along the view (stretched by grazing)
+	float cosI = max(-V.y, 1e-3);
+	float pxm = dist / uPxScale;
+	// current lines: long bands along the flow (x), slicks are smoother (less roughness, darker / sharper)
+	float cur = vnoise(vec2(wp.x * 0.0022 + tt * 0.012, wp.y * 0.034));
+	cur += 0.5 * vnoise(vec2(wp.x * 0.006 - tt * 0.02, wp.y * 0.09 + 3.0));
+	float slick = smoothstep(0.85, 1.05, cur) * (1.0 - smoothstep(1.15, 1.3, cur));
+	float rough = mix(1.0, 0.7, slick) * mix(0.35, 1.0, clamp(W_RAIN, 0.0, 1.0));
+	// chop (wind waves, crests along x) + rain rings; rings fade out once they are sub-pixel
+	float n1 = vnoise(vec2(wp.x * 0.05, wp.y * 0.22 + tt * 0.8));
+	float n2 = vnoise(vec2(wp.x * 0.13 - tt * 0.2, wp.y * 0.9 - tt * 1.3));
+	// footprint filtering: a pixel spans pxm across and pxm / cosI along the view; noise finer than that aliases into
+	// scanlines, so fade each octave out (its slope variance is what the reflection blur already represents)
+	float pz = pxm / cosI;
+	float f1 = 1.0 - smoothstep(0.25, 0.8, pz * 0.22), f2 = 1.0 - smoothstep(0.25, 0.8, pz * 0.9);
+	vec2 slope = vec2((n1 - 0.5) * 0.25 * f1 + (n2 - 0.5) * 0.2 * f2, (n2 - 0.5) * 0.3 * f2);
+	float ringVis = 1.0 - smoothstep(0.04, 0.12, pxm);
+	ringVis *= min(W_RAIN, 2.0);
+	if (ringVis > 0.0) slope += rings(wp, tt, 0.5) * 0.35 * ringVis + rings(wp + 7.0, tt * 1.13 + 0.4, 0.31) * 0.25 * ringVis;
+	slope *= rough;
+	vec3 N = normalize(vec3(slope.x * 0.6, 1.0, slope.y * 0.6));
 	vec3 R = reflect(V, N);
-	float cosI = max(dot(-V, vec3(0, 1, 0)), 0.0);
-	float fres = 0.02 + 0.98 * pow(1.0 - cosI, 5.0);
+	// rough water at grazing incidence: reflectance of the overcast deck is high, but less than a mirror's
+	float cosR = max(dot(-V, N), 0.0);
+	float fres = 0.02 + 0.98 * pow(1.0 - cosR, 5.0);
+	fres = min(fres, 0.55);
 	vec3 refl;
 	if (uHasRefl > 0.5) {
 		vec4 c = uReflMat * vec4(P, 1.0);
 		vec2 uv = c.xy / c.w;
-		// streak: lights smear vertically, more with distance (grazing); horizontal jitter from ripples
-		// Glossy river: each light smears into a long vertical column (normals tilt in the view plane at grazing
-		// incidence). Wave bands at increasing distance shift the column sideways and modulate it, breaking it
-		// into the shimmering dashes of blue-hour river photos. Deterministic taps: stable without TAA.
-		float streakLen = clamp(0.035 + 26.0 / dist, 0.035, 0.2);
-		float band = wp.y * 0.32 + tt * 0.55;
-		float jx = (vnoise(vec2(wp.x * 0.012, band)) - 0.5) * 0.010 + (vnoise(vec2(wp.x * 0.05, band * 2.3)) - 0.5) * 0.004;
-		float dash = 0.45 + 1.1 * smoothstep(0.25, 0.75, vnoise(vec2(wp.x * 0.025, wp.y * 0.8 + tt * 0.9)));
+		// Rain-roughened river: each light smears into a long, soft vertical column (normal tilts in the view plane
+		// spread the reflected elevation; tilts across it barely move the reflected azimuth at grazing incidence).
+		// The kernel is long and wide, jittered per pixel so that the taps never show as repeated dots.
+		float sigY = mix(0.04, 0.11, rough) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist));
+		float sigX = mix(0.0015, 0.004, rough);
+		float band = wp.y * 0.18 + tt * 0.5;
+		// sideways wobble of the column from the chop, coherent along the column (no per-pixel noise: no TAA here)
+		float jx = (vnoise(vec2(wp.x * 0.006, wp.y * 0.03 + tt * 0.2)) - 0.5) * 0.004;
+		// deterministic, evenly spaced taps with a Gaussian weight: long, soft, continuous vertical columns
 		vec3 acc = vec3(0.0); float wsum = 0.0;
-		for (int i = 0; i < ${q.streak}; i++) {
-			float k = (float(i) + 0.5) / float(${q.streak}) * 2.0 - 1.0;
-			float wk = exp(-k * k * 2.5);
-			acc += texture2D(tRefl, uv + vec2(jx, k * streakLen)).rgb * wk;
+		// mipmapped reflRT: each tap reads a pre-blurred level whose footprint matches the tap spacing, so the taps
+		// overlap into one long continuous column (no stepping). Mostly vertical spread: lod covers the spacing.
+		vec2 rs = vec2(textureSize(tRefl, 0));
+		float stepPx = 2.0 * sigY / float(${q.streak}) * rs.y;
+		// two interleaved tap sets half a step apart, each tap reading a mip whose footprint ~ the half-step: continuous
+		// columns with no comb teeth; lod capped so the low mips' blocky texels never show
+		float lod = clamp(log2(max(stepPx * 0.5, 1.0)), 0.0, 3.0);
+		for (int i = 0; i < ${q.streak} * 2; i++) {
+			float k = (float(i) + 0.5) / float(${q.streak} * 2) * 2.0 - 1.0;
+			float wk = exp(-k * k * 2.2);
+			acc += textureLod(tRefl, uv + vec2(jx, k * sigY), lod).rgb * wk;
 			wsum += wk;
 		}
-		refl = acc / wsum * dash;
-		refl = max(refl, texture2D(tRefl, uv + vec2(jx, 0.0)).rgb * 0.3);
+		refl = acc / wsum;
+		float rl = max(refl.r, max(refl.g, refl.b));
+		refl *= smoothstep(0.04, 0.3, rl);                 // only the lights survive: dark water between the columns stays dark
+		// a little of the sharp image survives on the slicks; ripple bands break the column gently
+		refl = mix(refl, texture(tRefl, uv + vec2(jx * 0.5, 0.0)).rgb, slick * 0.12);
+		// broken columns: patches (not full-width bands) where wind chop scatters the column away
+		refl *= 0.82 + 0.3 * smoothstep(0.3, 0.7, vnoise(vec2(wp.x * 0.05 + tt * 0.1, wp.y * 0.06 + tt * 0.3)));
 	} else {
 		refl = skyColor(normalize(vec3(R.x, abs(R.y), R.z)));
 	}
-	vec3 deep = vec3(0.002, 0.004, 0.008);
-	vec3 col = deep * (0.5 + skyColor(vec3(0, 1, 0)) * 8.0) + refl * fres * 0.6;
-	// sparkle on the ripples catching the sky
-	col += skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * 0.12 * smoothstep(0.8, 0.95, n2) * fres;
-	float hz = hazeAmount(dist, WATER_Y) * 0.8;
+	// overcast deck reflected diffusely + the reflection columns
+	vec3 deck = skyColor(normalize(vec3(R.x, max(abs(R.y), 0.08), R.z)));
+	vec3 deep = vec3(0.0030, 0.0026, 0.0024);
+	// faint sheen of the lit deck on the near, steeper-viewed water (rough water scatters it over all angles)
+	vec3 sheen = skyColor(normalize(vec3(V.x, 0.35, V.z))) * 0.035;
+	vec3 col = deep + sheen + deck * fres * 0.05 + refl * fres * REFL_GAIN;
+	// rain-pocked surface scatters a little of the city glow even off-specular (foam-free, just micro facets)
+	col += GLOW * 0.0008 * (1.0 - slick * 0.5);
+	float hz = hazeAmount(P) * 0.8;
 	col = col * (1.0 - hz) + hazeColor(V) * hz;
 	gl_FragColor = vec4(finish(col), 1.0);
-	if (uDebug > 4.5) { vec4 c = uReflMat * vec4(P, 1.0); vec2 uv = c.xy / c.w; gl_FragColor = vec4(texture2D(tRefl, uv).rgb * 3.0, 1.0); if (uDebug > 5.5) gl_FragColor = vec4(fract(uv * 4.0), 0.0, 1.0); }
+	if (uDebug > 4.5) { vec4 c = uReflMat * vec4(P, 1.0); vec2 uv = c.xy / c.w; gl_FragColor = vec4(texture(tRefl, uv).rgb * 3.0, 1.0); if (uDebug > 5.5) gl_FragColor = vec4(fract(uv * 4.0), 0.0, 1.0); }
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }
