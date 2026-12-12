@@ -838,5 +838,414 @@
   "unit": "-",
   "source": "inference from the headway records",
   "confidence": "low"
+ },
+ {
+  "item": "Model parameter mb.tower_b",
+  "fact": "generator parameter mb.tower_b = [40.705115, -73.989441] (OSM centroid); derived from the record 'Manhattan Bridge Brooklyn tower position'",
+  "value": "[40.705115, -73.989441]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://www.openstreetmap.org/way/317352033 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-12 via api.openstreetmap.org/api/0.6/map",
+  "confidence": "as source",
+  "param": "mb.tower_b",
+  "num": [
+   40.705115,
+   -73.989441
+  ]
+ },
+ {
+  "item": "Model parameter mb.tower_m",
+  "fact": "generator parameter mb.tower_m = [40.708811, -73.991494] (OSM centroid); derived from the record 'Manhattan Bridge Manhattan tower position'",
+  "value": "[40.708811, -73.991494]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://www.openstreetmap.org/way/1255353996 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-12 via api.openstreetmap.org/api/0.6/map",
+  "confidence": "as source",
+  "param": "mb.tower_m",
+  "num": [
+   40.708811,
+   -73.991494
+  ]
+ },
+ {
+  "item": "Model parameter mb.tower_top",
+  "fact": "generator parameter mb.tower_top = 101.5 (cornice/cap top: 330 ft to the cable tops plus the cap); derived from the record 'Manhattan Bridge tower height'",
+  "value": "101.5",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge",
+  "confidence": "as source",
+  "param": "mb.tower_top",
+  "num": 101.5
+ },
+ {
+  "item": "Model parameter mb.saddle",
+  "fact": "generator parameter mb.saddle = 99.4 (cable crown over the saddle, ~1 m under the 330 ft cable top); derived from the record 'Manhattan Bridge tower height'",
+  "value": "99.4",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge",
+  "confidence": "as source",
+  "param": "mb.saddle",
+  "num": 99.4
+ },
+ {
+  "item": "Model parameter mb.finial",
+  "fact": "generator parameter mb.finial = 106.7 (350 ft to the finials); derived from the record 'Manhattan Bridge tower height (finials)'",
+  "value": "106.7",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge",
+  "confidence": "as source",
+  "param": "mb.finial",
+  "num": 106.7
+ },
+ {
+  "item": "Model parameter mb.pier",
+  "fact": "generator parameter mb.pier = [20.7, 40.8] (68 x 134 ft); derived from the record 'Manhattan Bridge tower pier'",
+  "value": "[20.7, 40.8]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge",
+  "confidence": "as source",
+  "param": "mb.pier",
+  "num": [
+   20.7,
+   40.8
+  ]
+ },
+ {
+  "item": "Model parameter mb.pier_top",
+  "fact": "generator parameter mb.pier_top = 7.0 (23 ft above high water); derived from the record 'Manhattan Bridge tower pier'",
+  "value": "7.0",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge",
+  "confidence": "as source",
+  "param": "mb.pier_top",
+  "num": 7.0
+ },
+ {
+  "item": "Model parameter mb.col_w",
+  "fact": "generator parameter mb.col_w = 1.52 (5 ft columns); derived from the record 'Manhattan Bridge tower form'",
+  "value": "1.52",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge ; https://www.asce.org/about-civil-engineering/history-and-heritage/historic-landmarks/manhattan-bridge",
+  "confidence": "as source",
+  "param": "mb.col_w",
+  "num": 1.52
+ },
+ {
+  "item": "Model parameter mb.col_d",
+  "fact": "generator parameter mb.col_d = [9.75, 3.05] (32 ft at the pedestal to 10 ft at the top); derived from the record 'Manhattan Bridge tower form'",
+  "value": "[9.75, 3.05]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge ; https://www.asce.org/about-civil-engineering/history-and-heritage/historic-landmarks/manhattan-bridge",
+  "confidence": "as source",
+  "param": "mb.col_d",
+  "num": [
+   9.75,
+   3.05
+  ]
+ },
+ {
+  "item": "Model parameter mb.o_in",
+  "fact": "generator parameter mb.o_in = 6.1 (inner trusses/cables 40 ft apart); derived from the record 'Manhattan Bridge cable lateral spacing'",
+  "value": "6.1",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge",
+  "confidence": "as source",
+  "param": "mb.o_in",
+  "num": 6.1
+ },
+ {
+  "item": "Model parameter mb.o_out",
+  "fact": "generator parameter mb.o_out = 14.6 (outer truss 28 ft further out); derived from the record 'Manhattan Bridge cable lateral spacing'",
+  "value": "14.6",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge",
+  "confidence": "as source",
+  "param": "mb.o_out",
+  "num": 14.6
+ },
+ {
+  "item": "Model parameter mb.truss_depth",
+  "fact": "generator parameter mb.truss_depth = 7.3 (24 ft); derived from the record 'Manhattan Bridge stiffening trusses'",
+  "value": "7.3",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://www.asce.org/about-civil-engineering/history-and-heritage/historic-landmarks/manhattan-bridge ; https://en.wikipedia.org/wiki/Manhattan_Bridge ; HAER NY-127 data pages: https://tile.loc.gov/storage-services/master/pnp/habshaer/ny/ny0900/ny0980/data/ny0980data.pdf",
+  "confidence": "as source",
+  "param": "mb.truss_depth",
+  "num": 7.3
+ },
+ {
+  "item": "Model parameter mb.deck_mid",
+  "fact": "generator parameter mb.deck_mid = 42.3 (lower floor at mid-span: 135 ft clearance + floor depth); derived from the record 'Manhattan Bridge clearance'",
+  "value": "42.3",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge ; https://nycsubway.org/wiki/Manhattan_Bridge",
+  "confidence": "as source",
+  "param": "mb.deck_mid",
+  "num": 42.3
+ },
+ {
+  "item": "Model parameter mb.cable_r",
+  "fact": "generator parameter mb.cable_r = 0.27 (21.25 in); derived from the record 'Manhattan Bridge cable diameter'",
+  "value": "0.27",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://www.asce.org/about-civil-engineering/history-and-heritage/historic-landmarks/manhattan-bridge ; HAER NY-127 data pages: https://tile.loc.gov/storage-services/master/pnp/habshaer/ny/ny0900/ny0980/data/ny0980data.pdf ; https://en.wikipedia.org/wiki/Manhattan_Bridge",
+  "confidence": "as source",
+  "param": "mb.cable_r",
+  "num": 0.27
+ },
+ {
+  "item": "Model parameter mb.anch_h",
+  "fact": "generator parameter mb.anch_h = 41.1 (135 ft); derived from the record 'Manhattan Bridge anchorages'",
+  "value": "41.1",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge",
+  "confidence": "as source",
+  "param": "mb.anch_h",
+  "num": 41.1
+ },
+ {
+  "item": "Model parameter mb.anch_w",
+  "fact": "generator parameter mb.anch_w = 55.5 (182 ft); derived from the record 'Manhattan Bridge anchorages'",
+  "value": "55.5",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge",
+  "confidence": "as source",
+  "param": "mb.anch_w",
+  "num": 55.5
+ },
+ {
+  "item": "Model parameter mb.arch",
+  "fact": "generator parameter mb.arch = 14.0 (46 ft); derived from the record 'Manhattan Bridge anchorage arches'",
+  "value": "14.0",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge ; https://www.nyc.gov/site/ddc/about/ddc-stories/2019/stories-May2019-DUMBO.page",
+  "confidence": "as source",
+  "param": "mb.arch",
+  "num": 14.0
+ },
+ {
+  "item": "Model parameter mb.walk",
+  "fact": "generator parameter mb.walk = [15.4, 18.9] (10-12 ft wide outside the outer truss); derived from the record 'Manhattan Bridge walkway and bikeway'",
+  "value": "[15.4, 18.9]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Manhattan_Bridge ; https://www.nyc.gov/html/dot/html/infrastructure/manhattan-bridge.shtml",
+  "confidence": "as source",
+  "param": "mb.walk",
+  "num": [
+   15.4,
+   18.9
+  ]
+ },
+ {
+  "item": "Model parameter mb.car_bd",
+  "fact": "generator parameter mb.car_bd = [22.8, 8] (75 ft x 8 on B/D); derived from the record 'Manhattan Bridge R68/R68A/R46 car length'",
+  "value": "[22.8, 8]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/R68_(New_York_City_Subway_car)",
+  "confidence": "as source",
+  "param": "mb.car_bd",
+  "num": [
+   22.8,
+   8
+  ]
+ },
+ {
+  "item": "Model parameter mb.car_nq",
+  "fact": "generator parameter mb.car_nq = [18.4, 10] (60 ft x 10 on N/Q); derived from the record 'Manhattan Bridge R160/R211 car length'",
+  "value": "[18.4, 10]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/R160_(New_York_City_Subway_car)",
+  "confidence": "as source",
+  "param": "mb.car_nq",
+  "num": [
+   18.4,
+   10
+  ]
+ },
+ {
+  "item": "Model parameter bb.tower_b",
+  "fact": "generator parameter bb.tower_b = [40.704102, -73.994359] (OSM centroid); derived from the record 'Brooklyn Bridge Brooklyn tower position'",
+  "value": "[40.704102, -73.994359]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://www.openstreetmap.org/way/317352708 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-12 via api.openstreetmap.org/api/0.6/map",
+  "confidence": "as source",
+  "param": "bb.tower_b",
+  "num": [
+   40.704102,
+   -73.994359
+  ]
+ },
+ {
+  "item": "Model parameter bb.tower_m",
+  "fact": "generator parameter bb.tower_m = [40.707267, -73.998339] (OSM centroid); derived from the record 'Brooklyn Bridge Manhattan tower position'",
+  "value": "[40.707267, -73.998339]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://www.openstreetmap.org/way/1255363983 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-12 via api.openstreetmap.org/api/0.6/map",
+  "confidence": "as source",
+  "param": "bb.tower_m",
+  "num": [
+   40.707267,
+   -73.998339
+  ]
+ },
+ {
+  "item": "Model parameter bb.top",
+  "fact": "generator parameter bb.top = 84.3 (276.6 ft); derived from the record 'Brooklyn Bridge tower height'",
+  "value": "84.3",
+  "unit": "m (lat/lon for positions)",
+  "source": "HAER NY-18 data pages (vital statistics after R.M. Vogel, Smithsonian 1983): https://tile.loc.gov/storage-services/master/pnp/habshaer/ny/ny1200/ny1234/data/ny1234data.pdf ; https://en.wikipedia.org/wiki/Brooklyn_Bridge ; https://www.structuremag.org/article/the-brooklyn-bridge-masonry-1860-2019/ ; https://www.asce.org/publications-and-news/civil-engineering-source/civil-engineering-magazine/issues/magazine-issue/article/2022/07/new-yorks-brooklyn-bridge-is-an-engineering-marvel",
+  "confidence": "as source",
+  "param": "bb.top",
+  "num": 84.3
+ },
+ {
+  "item": "Model parameter bb.road_tower",
+  "fact": "generator parameter bb.road_tower = 36.35 (119.25 ft); derived from the record 'Brooklyn Bridge roadway at towers'",
+  "value": "36.35",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://nycsubway.org/wiki/Chapter_04:_Bridges_to_Brooklyn ; https://en.wikipedia.org/wiki/Brooklyn_Bridge ; https://www.structuremag.org/article/the-brooklyn-bridge-masonry-1860-2019/",
+  "confidence": "as source",
+  "param": "bb.road_tower",
+  "num": 36.35
+ },
+ {
+  "item": "Model parameter bb.arch_w",
+  "fact": "generator parameter bb.arch_w = 10.29 (33.75 ft); derived from the record 'Brooklyn Bridge tower arches'",
+  "value": "10.29",
+  "unit": "m (lat/lon for positions)",
+  "source": "HAER NY-18 data pages (vital statistics after R.M. Vogel, Smithsonian 1983): https://tile.loc.gov/storage-services/master/pnp/habshaer/ny/ny1200/ny1234/data/ny1234data.pdf ; https://en.wikipedia.org/wiki/Brooklyn_Bridge ; https://www.structuremag.org/article/the-brooklyn-bridge-masonry-1860-2019/ ; https://nycsubway.org/wiki/Chapter_04:_Bridges_to_Brooklyn",
+  "confidence": "as source",
+  "param": "bb.arch_w",
+  "num": 10.29
+ },
+ {
+  "item": "Model parameter bb.arch_crown",
+  "fact": "generator parameter bb.arch_crown = 35.66 (117 ft above the roadway); derived from the record 'Brooklyn Bridge tower arches'",
+  "value": "35.66",
+  "unit": "m (lat/lon for positions)",
+  "source": "HAER NY-18 data pages (vital statistics after R.M. Vogel, Smithsonian 1983): https://tile.loc.gov/storage-services/master/pnp/habshaer/ny/ny1200/ny1234/data/ny1234data.pdf ; https://en.wikipedia.org/wiki/Brooklyn_Bridge ; https://www.structuremag.org/article/the-brooklyn-bridge-masonry-1860-2019/ ; https://nycsubway.org/wiki/Chapter_04:_Bridges_to_Brooklyn",
+  "confidence": "as source",
+  "param": "bb.arch_crown",
+  "num": 35.66
+ },
+ {
+  "item": "Model parameter bb.arch_spring",
+  "fact": "generator parameter bb.arch_spring = 19.5 (~64 ft (inferred)); derived from the record 'Brooklyn Bridge arch springing height'",
+  "value": "19.5",
+  "unit": "m (lat/lon for positions)",
+  "source": "inference from https://www.structuremag.org/article/the-brooklyn-bridge-masonry-1860-2019/ and HAER NY-18 data pages (vital statistics after R.M. Vogel, Smithsonian 1983): https://tile.loc.gov/storage-services/master/pnp/habshaer/ny/ny1200/ny1234/data/ny1234data.pdf",
+  "confidence": "as source",
+  "param": "bb.arch_spring",
+  "num": 19.5
+ },
+ {
+  "item": "Model parameter bb.plan_hw",
+  "fact": "generator parameter bb.plan_hw = [43.0, 17.98] (141 x 59 ft at high water); derived from the record 'Brooklyn Bridge tower plan dimensions'",
+  "value": "[43.0, 17.98]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://nycsubway.org/wiki/Chapter_04:_Bridges_to_Brooklyn ; https://en.wikipedia.org/wiki/Brooklyn_Bridge ; https://www.structuremag.org/article/the-brooklyn-bridge-masonry-1860-2019/",
+  "confidence": "as source",
+  "param": "bb.plan_hw",
+  "num": [
+   43.0,
+   17.98
+  ]
+ },
+ {
+  "item": "Model parameter bb.plan_road",
+  "fact": "generator parameter bb.plan_road = [39.9, 14.6] (131 x 48 ft at the roadway); derived from the record 'Brooklyn Bridge tower plan dimensions'",
+  "value": "[39.9, 14.6]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://nycsubway.org/wiki/Chapter_04:_Bridges_to_Brooklyn ; https://en.wikipedia.org/wiki/Brooklyn_Bridge ; https://www.structuremag.org/article/the-brooklyn-bridge-masonry-1860-2019/",
+  "confidence": "as source",
+  "param": "bb.plan_road",
+  "num": [
+   39.9,
+   14.6
+  ]
+ },
+ {
+  "item": "Model parameter bb.plan_cornice",
+  "fact": "generator parameter bb.plan_cornice = [38.4, 13.1] (126 x 43 ft at the cornice); derived from the record 'Brooklyn Bridge tower plan dimensions'",
+  "value": "[38.4, 13.1]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://nycsubway.org/wiki/Chapter_04:_Bridges_to_Brooklyn ; https://en.wikipedia.org/wiki/Brooklyn_Bridge ; https://www.structuremag.org/article/the-brooklyn-bridge-masonry-1860-2019/",
+  "confidence": "as source",
+  "param": "bb.plan_cornice",
+  "num": [
+   38.4,
+   13.1
+  ]
+ },
+ {
+  "item": "Model parameter bb.deck_hw",
+  "fact": "generator parameter bb.deck_hw = 12.95 (85 ft / 2); derived from the record 'Brooklyn Bridge deck width'",
+  "value": "12.95",
+  "unit": "m (lat/lon for positions)",
+  "source": "HAER NY-18 data pages (vital statistics after R.M. Vogel, Smithsonian 1983): https://tile.loc.gov/storage-services/master/pnp/habshaer/ny/ny1200/ny1234/data/ny1234data.pdf ; https://en.wikipedia.org/wiki/Brooklyn_Bridge",
+  "confidence": "as source",
+  "param": "bb.deck_hw",
+  "num": 12.95
+ },
+ {
+  "item": "Model parameter bb.side",
+  "fact": "generator parameter bb.side = 283.5 (930 ft); derived from the record 'Brooklyn Bridge side spans'",
+  "value": "283.5",
+  "unit": "m (lat/lon for positions)",
+  "source": "HAER NY-18 data pages (vital statistics after R.M. Vogel, Smithsonian 1983): https://tile.loc.gov/storage-services/master/pnp/habshaer/ny/ny1200/ny1234/data/ny1234data.pdf ; https://en.wikipedia.org/wiki/Brooklyn_Bridge",
+  "confidence": "as source",
+  "param": "bb.side",
+  "num": 283.5
+ },
+ {
+  "item": "Model parameter bb.prom_h",
+  "fact": "generator parameter bb.prom_h = 5.5 (18 ft above the roadways); derived from the record 'Brooklyn Bridge promenade'",
+  "value": "5.5",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Brooklyn_Bridge ; https://nycsubway.org/wiki/Chapter_04:_Bridges_to_Brooklyn",
+  "confidence": "as source",
+  "param": "bb.prom_h",
+  "num": 5.5
+ },
+ {
+  "item": "Model parameter bb.truss_d",
+  "fact": "generator parameter bb.truss_d = 5.2 (17 ft); derived from the record 'Brooklyn Bridge stiffening trusses'",
+  "value": "5.2",
+  "unit": "m (lat/lon for positions)",
+  "source": "HAER NY-18 data pages (vital statistics after R.M. Vogel, Smithsonian 1983): https://tile.loc.gov/storage-services/master/pnp/habshaer/ny/ny1200/ny1234/data/ny1234data.pdf ; https://en.wikipedia.org/wiki/Brooklyn_Bridge",
+  "confidence": "as source",
+  "param": "bb.truss_d",
+  "num": 5.2
+ },
+ {
+  "item": "Model parameter bb.necklace_n",
+  "fact": "generator parameter bb.necklace_n = 166 (166 fixtures); derived from the record 'Brooklyn Bridge necklace lights'",
+  "value": "166",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://www.nyc.gov/html/dot/html/pr2024/brooklyn-bridge-glow-up.shtml ; https://en.wikipedia.org/wiki/Brooklyn_Bridge ; https://barrypopik.com/blog/necklace_lighting_necklace_lights_on_suspension_bridges",
+  "confidence": "as source",
+  "param": "bb.necklace_n",
+  "num": 166
+ },
+ {
+  "item": "Model parameter bb.stay_n",
+  "fact": "generator parameter bb.stay_n = 25 (400 stays / 16 fans); derived from the record 'Brooklyn Bridge diagonal stays'",
+  "value": "25",
+  "unit": "m (lat/lon for positions)",
+  "source": "HAER NY-18 data pages (vital statistics after R.M. Vogel, Smithsonian 1983): https://tile.loc.gov/storage-services/master/pnp/habshaer/ny/ny1200/ny1234/data/ny1234data.pdf ; https://en.wikipedia.org/wiki/Brooklyn_Bridge ; https://nycsubway.org/wiki/Chapter_04:_Bridges_to_Brooklyn",
+  "confidence": "as source",
+  "param": "bb.stay_n",
+  "num": 25
+ },
+ {
+  "item": "Model parameter bb.anch_base",
+  "fact": "generator parameter bb.anch_base = [39.3, 36.3] (129 x 119 ft); derived from the record 'Brooklyn Bridge anchorages'",
+  "value": "[39.3, 36.3]",
+  "unit": "m (lat/lon for positions)",
+  "source": "https://en.wikipedia.org/wiki/Brooklyn_Bridge ; HAER NY-18 data pages (vital statistics after R.M. Vogel, Smithsonian 1983): https://tile.loc.gov/storage-services/master/pnp/habshaer/ny/ny1200/ny1234/data/ny1234data.pdf",
+  "confidence": "as source",
+  "param": "bb.anch_base",
+  "num": [
+   39.3,
+   36.3
+  ]
  }
 ]

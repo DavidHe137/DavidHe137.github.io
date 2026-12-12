@@ -34,6 +34,7 @@ P = dict(
 )
 
 def build(rng, **kw):
+    P.update(facts_params("mb"))     # dimensions come from the facts file; the dict above is only the fallback
     P.update(kw)
     SL.R = rng
     A = project(*P["tower_b"]); B = project(*P["tower_m"])
@@ -131,10 +132,13 @@ def build(rng, **kw):
             prism(BR, xf(rect(4.2, 11.4), *ax.xz(st, oc), ax.rot), YT, YT + 0.6, Iorn, top=xf(rect(3.0, 9.4), *ax.xz(st, oc), ax.rot))
             for o in (sgn * oi, sgn * oo):
                 prism(BR, xf(circle(0.95, 12), *ax.xz(st, o), 0), YT + 0.6, YT + 0.9, Iorn)
-                prism(BR, xf(circle(0.85, 12), *ax.xz(st, o), 0), YT + 0.9, WY + P["finial"] - 0.6, Iorn, top=xf(circle(0.35, 12), *ax.xz(st, o), 0))
-                prism(BR, xf(circle(0.32, 8), *ax.xz(st, o), 0), WY + P["finial"] - 0.6, WY + P["finial"], Iorn, top=xf(circle(0.05, 8), *ax.xz(st, o), 0))
+                yf = WY + P["finial"]
+                prism(BR, xf(circle(0.9, 12), *ax.xz(st, o), 0), YT + 0.9, YT + 2.0, Iorn, top=xf(circle(0.55, 12), *ax.xz(st, o), 0))
+                prism(BR, xf(circle(0.38, 10), *ax.xz(st, o), 0), YT + 2.0, yf - 2.2, Iorn, cap=False)
+                ball(BR, *ax.pt(st, o, yf - 1.15), 1.05, Iorn)
+                prism(BR, xf(circle(0.12, 6), *ax.xz(st, o), 0), yf - 0.15, yf + 0.25, Iorn, top=xf(circle(0.03, 6), *ax.xz(st, o), 0))
                 # aviation obstruction lights on the finials
-                lamp(ax.pt(st, o, WY + P["finial"] + 0.3), SL.AVI_RED, 55.0, 0.55, mode=1, phase=0.13 * k, period=2.0)
+                lamp(ax.pt(st, o, WY + P["finial"] + 0.3), SL.AVI_RED, 18.0, 0.3, mode=1, phase=0.13 * k, period=2.0)
         # pilaster panels on the portal face (relief that catches roadway light)
         for o in (-oo, -oi, oi, oo):
             for face in (-1, 1):
@@ -173,13 +177,13 @@ def build(rng, **kw):
     for o in (-oo, oo):
         for (s0, s1) in ((s_cab_b + 4, -3.0), (3.0, L - 3.0), (L + 3.0, s_cab_m - 4)):
             for s in frange(s0, s1, P["panel"] * 2):
-                lamp(ax.pt(s, o * 1.012, ycab(s) + P["cable_r"] * 2 + 0.12), kelvin(4000), 7.0, 0.16)
+                lamp(ax.pt(s, o, ycab(s) + P["cable_r"] * 2 + 0.1), kelvin(4500), 6.0 * rng.uniform(0.8, 1.2), 0.16)
 
     # ------------------------------------------------ stiffening trusses, floor, decks (anchorage to anchorage)
     s_list = frange(sA0 - 2, sM0 + 2, P["panel"])
     Ich = I(nid(), T_MB_STEEL, WY, WY + 50)
     for o in (-oo, -oi, oi, oo):
-        plane_strip(BR, ax, s_list, lambda s: yb(s) + 0.45, lambda s: yt(s) - 0.45, o, I(Ich[0], T_MB_TRUSS, WY, TD - 0.9, P["panel"]), thick=0.7)
+        truss_members(BR, ax, s_list, lambda s: yb(s) + 0.4, lambda s: yt(s) - 0.4, o, lambda s: G(Ich, ylow(s)), wv=0.42, wd=0.34, depth=0.65)
         for i in range(len(s_list) - 1):
             sa, sb = s_list[i], s_list[i + 1]
             beam(BR, ax.pt(sa, o, yb(sa)), ax.pt(sb, o, yb(sb)), 0.95, 0.9, G(Ich, ylow(sa)))      # bottom chord
@@ -192,7 +196,18 @@ def build(rng, **kw):
     for i in range(len(s_list) - 1):
         sa, sb = s_list[i], s_list[i + 1]
         Iud, Idk, Ich = G(Iud0, ylow(sa)), G(Idk0, ylow(sa)), G(Ich0, ylow(sa))
-        box_local(BR, ax, sa, sa + 0.6, -w1 + 0.2, w1 - 0.2, -1.95, -1.1, Iud, ytop=(ylow(sa), ylow(sa)))
+        # floor beam (deep plate girder between the outer trusses, brackets out to the walkways)
+        box_local(BR, ax, sa - 0.2, sa + 0.2, -oo, oo, -2.3, -1.1, Ich, ytop=(ylow(sa), ylow(sa)))
+        for sgn in (-1, 1):
+            q0, q1 = sorted((sgn * oo, sgn * (w1 - 0.3)))
+            beam(BR, ax.pt(sa, sgn * oo, ylow(sa) - 2.2), ax.pt(sa, sgn * (w1 - 0.3), ylow(sa) - 0.9), 0.35, 0.35, Ich)
+        # stringers under the tracks and roadway, bottom lateral X bracing between the outer bottom chords
+        for o in (-11.7, -7.9, -3.4, 0.0, 3.4, 7.9, 11.7):
+            box_local(BR, ax, sa, sb, o - 0.18, o + 0.18, -1.75, -1.1, Iud, ytop=(ylow(sa), ylow(sb)), caps=False)
+        if i % 2 == 0 and i + 2 < len(s_list):
+            sc = s_list[i + 2]
+            beam(BR, ax.pt(sa, -oo, yb(sa) - 0.2), ax.pt(sc, oo, yb(sc) - 0.2), 0.3, 0.3, Ich)
+            beam(BR, ax.pt(sa, oo, yb(sa) - 0.2), ax.pt(sc, -oo, yb(sc) - 0.2), 0.3, 0.3, Ich)
         box_local(BR, ax, sa, sb, -w1, w1, -1.15, -0.75, Iud, ytop=(ylow(sa), ylow(sb)))
         # lower level: track beds (dark) either side, roadway (wet asphalt) between the inner trusses
         box_local(BR, ax, sa, sb, -oi + 0.5, oi - 0.5, -0.45, 0.0, Idk, ytop=(ylow(sa), ylow(sb)))
@@ -293,8 +308,8 @@ def build(rng, **kw):
         for sgn in (-1, 1):
             # upper roadway lamps on short posts at the outer truss, arm over the lanes
             base = ax.pt(s, sgn * (oo + 0.2), yup(s))
-            rope([base, ax.pt(s, sgn * (oo + 0.2), yup(s) + 7.5), ax.pt(s, sgn * (oo - 1.6), yup(s) + 7.8)], 0.16, LK_MB_ROPE, lambda p: 0.6)
-            lamp(ax.pt(s, sgn * (oo - 1.7), yup(s) + 7.6), roadway, 22.0, 0.22)
+            rope([base, ax.pt(s, sgn * (oo + 0.2), yup(s) + 5.2), ax.pt(s, sgn * (oo - 1.6), yup(s) + 5.5)], 0.14, LK_MB_ROPE, lambda p: 0.6)
+            lamp(ax.pt(s, sgn * (oo - 1.7), yup(s) + 5.35), roadway, 16.0, 0.2)
             # walkway / bikeway lamps on the fence posts
             lamp(ax.pt(s + 15.0, sgn * (w1 - 0.3), ylow(s + 15.0) + 3.4), lower, 12.0, 0.2)
             # lower-level fixtures under the upper deck (track and roadway lighting seen through the truss)
@@ -328,7 +343,7 @@ def build(rng, **kw):
         length = add_track(tid, pts)
         # 8-10 car trains (60 ft R160 on N/Q, 75 ft R68 on B/D); ~8 m/s on the bridge; staggered heads
         north = o > 0
-        car_len, cars = (22.9, 8) if north else (18.4, 10)
+        car_len, cars = P.get("car_bd", (22.8, 8)) if north else P.get("car_nq", (18.4, 10)); cars = int(cars)
         n_tr = 3
         for j in range(n_tr):
             head0 = (j + rng.uniform(0.15, 0.85)) / n_tr * (length + 900.0)
