@@ -7,15 +7,19 @@ Read `docs/SPEC.md` (§2, §9, §11, §16–§19) and `docs/AGENT_NOTES.md` firs
 
 | Unit | Branch | Owns (only write these) |
 |---|---|---|
-| lead | `claude/kitchen-dance` | `docs/agent-notes/dance.md`, `tools/blender/dance_assemble.py`, `assets/models/rat_dances.glb`, `content/music/*`, `docs/shots/dance/*.jpg` (top level) |
+| lead | `claude/kitchen-dance` | `docs/agent-notes/dance.md`, `tools/dance_assemble.mjs`, `assets/models/rat_dances.glb`, `content/music/*`, `docs/shots/dance/*.jpg` (top level) |
 | record | `claude/kitchen-dance-record` | `tools/blender/music_record_player.py`, `tools/blender/music_lib_*.py`, `assets/models/record_player.glb`, `assets/textures/record_player/`, `src/world/record_player.js`, `tools/web/dance_record*.html`, `docs/shots/dance/record/`, `docs/agent-notes/dance-record.md` |
 | music | `claude/kitchen-dance-music` | `src/world/music.js`, `tools/music_*.py` / `tools/music_*.mjs`, `content/music/worlds_end_rhapsody.beats.json` (beat map refinement only; lead merges), `tools/web/dance_music*.html`, `docs/shots/dance/music/`, `docs/agent-notes/dance-music.md` |
 | mocap | `claude/kitchen-dance-mocap` | `tools/blender/dance_mocap*.py`, `tools/dance_fetch_mocap.py`, `assets/models/dance_parts/mocap.glb`, `docs/shots/dance/mocap/`, `docs/agent-notes/dance-mocap.md` |
 | moves | `claude/kitchen-dance-moves` | `tools/blender/dance_moves*.py`, `assets/models/dance_parts/moves.glb`, `tools/web/dance_sheet*.html`, `docs/shots/dance/moves/`, `docs/agent-notes/dance-moves.md` |
-| choreo | `claude/kitchen-dance-choreo` | `src/characters/dance.js`, `src/characters/dance_*.js`, `tools/web/dance_choreo*.html`, `tools/dance_*.mjs`, `docs/shots/dance/choreo/`, `docs/agent-notes/dance-choreo.md` |
+| choreo | `claude/kitchen-dance-choreo` | `src/characters/dance.js`, `src/characters/dance_*.js`, `tools/web/dance_choreo*.html`, `tools/dance_test*.mjs`, `tools/dance_choreo*.mjs`, `docs/shots/dance/choreo/`, `docs/agent-notes/dance-choreo.md` |
 
 Each unit may append rows to `docs/CREDITS.md` (append only, never reorder).
 Never edit other tracks' or other units' files. No pull requests. Commit + push often.
+
+Sessions: record `session_016ktwdM1LiAEnvY9563tkrw`, music `session_016ktwdMyXMRSPigDnMHf2mK`,
+mocap `session_016ktwdLJHfTMTcq4g4m2ueu`, moves `session_016ktwdKvMYtwVfUeoTuk89H`,
+choreo `session_016ktwdMkUXwcqVMA8GuDxmh`; lead `session_016ktwdLrNTZup6wVhWE3H6B`.
 
 ## 1. The song and the beat clock
 
@@ -76,7 +80,7 @@ clock = {
 ```
 
 - Units ship parts: `assets/models/dance_parts/mocap.glb` and `.../moves.glb`, each with its own
-  `dance_meta`. The lead's `tools/blender/dance_assemble.py` merges them into `rat_dances.glb`.
+  `dance_meta`. The lead's `tools/dance_assemble.mjs` (gltf-transform; handles meshopt input) merges them into `rat_dances.glb`.
 - Clips are baked on the character track's `rat.glb` skeleton (fetch it read-only:
   `git show origin/claude/kitchen-engine:assets/models/rat.glb > assets/build/rat.glb`, or the
   character branch's newer one). The animation track's authoring library
@@ -105,3 +109,6 @@ safe drop), `exitDance()` blends back and resumes. `joined` lets late joiners (t
   while `raw.githubusercontent.com` and `mocap.cs.cmu.edu` answer 200.** → Fetch Bandai Namco BVH via
   raw.githubusercontent.com / the GitHub API; for AIST++ try the `aistdancedb.ongaaccel.jp`
   mirror or the GitHub API; CMU directly. → mocap unit.
+- **rat.glb is meshopt-compressed (EXT_meshopt_compression); Blender's glTF importer can't read it.**
+  → Decompress first: `node -e` with gltf-transform `NodeIO` + `MeshoptDecoder`, write without the extension,
+  then import into Blender. The assembler `tools/dance_assemble.mjs` reads either form. → mocap, moves.
