@@ -40,13 +40,17 @@ vec3 skyColor(vec3 d) {
 	float ca = cityAz(d);
 	float e = max(el, 0.0);
 	// underside of the deck: brightest low over the city (we see the deck above Manhattan, lit by it), darker overhead
-	vec3 hor = GLOW * 0.095 * ca;
+	vec3 hor = GLOW * 0.13 * ca;
 	vec3 mid = GLOW * 0.034 * (0.75 + 0.25 * ca) + vec3(0.004, 0.004, 0.005);
 	vec3 zen = GLOW * 0.006 + vec3(0.003, 0.003, 0.0042);
 	vec3 c = mix(hor, mid, smoothstep(0.0, 0.25, e));
 	c = mix(c, zen, smoothstep(0.12, 0.9, e));
 	// luminous mist band right on the horizon, where the line of sight runs through the most lit wet air
-	c += GLOW * 0.050 * ca * exp(-e / 0.035);
+	c += GLOW * 0.065 * ca * exp(-e / 0.035);
+	// extra glow of the deck right above the Lower Manhattan core (the densest light under it), slowly breathing
+	float az = atan(d.x, -d.z);
+	float core = exp(-pow((az + 0.15) / 0.38, 2.0)) * exp(-pow((e - 0.07) / 0.09, 2.0));
+	c += GLOW * 0.045 * core * (0.85 + 0.3 * vnoise(vec2(az * 3.0 + uTime * 0.01, 2.0)));
 	if (el < 0.0) c = mix(c, hor * 0.6, smoothstep(0.0, -0.08, el));
 	return c;
 }
@@ -85,6 +89,9 @@ vec3 hazeColor(vec3 d) {
 	if (d.y > 0.01) { float n; vec2 w; c *= mix(1.0, deckLump(dd, n, w), smoothstep(0.01, 0.06, d.y)); }
 	// looking down (the river, the far bank's foot): the veil there is darker, lit mostly from the side
 	c *= mix(1.0, 0.55, smoothstep(0.0, -0.06, d.y));
+	// the low veil in front of the city is thinner than the luminous horizon behind it: keep the far bank's blacks
+	// lifted to a dim warm grey, not to the brightness of the horizon glow (matches the deck again above ~6 deg)
+	c *= mix(0.62, 1.0, smoothstep(0.02, 0.11, d.y));
 	return c;
 }
 
@@ -100,7 +107,7 @@ float hazeTau(float dist, float y, float b0, float b1) {
 	float cy = WATER_Y + abs(cameraPosition.y - WATER_Y);   // the mirrored reflection camera sees the same air
 	float dy = y - cy;
 	// rain + general wet air (visibility a few km): the main contrast eater
-	float sAir = 1.0 / 2700.0;
+	float sAir = 1.0 / 2500.0;
 	// low mist over the river, thinning with height
 	const float H = 45.0;
 	float mist;
@@ -127,8 +134,10 @@ float hazeAmount(vec3 wp) {
 }
 float haloAmount(float dist, float y) {
 	// forward-scattering share of the optical depth, saturating: distant lights become soft blobs
+	// scattered once into the halo, then itself extinguished: a light deep inside the deck shows no orb at all, just
+	// a faint lift of the cloud around it
 	float tau = hazeTau(dist, y, CLOUD_B0, CLOUD_B1);
-	return clamp(0.10 + 0.9 * (1.0 - exp(-tau * 1.3)), 0.0, 0.92);
+	return clamp(0.10 + 0.9 * (1.0 - exp(-tau * 1.3)), 0.0, 0.92) * exp(-0.45 * max(tau - 1.0, 0.0));
 }
 float haloProfile(float rPx, float pxScale) {
 	float R = HALO_ANGLE * pxScale;            // e-folding radius in px

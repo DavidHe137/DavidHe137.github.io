@@ -87,7 +87,9 @@ void main() {
 	// a drop covers a tiny solid angle: radiance of the streak relative to its backdrop. Faint at distance (sub-pixel
 	// coverage, haze) and fading in the last metres so near drops don't pop at the camera.
 	float hz = hazeAmount(dist, p.y);
-	float amp = 0.16 * sqrt(cover) * (1.0 - hz) * smoothstep(4.0, 9.0, dist) * (1.0 - smoothstep(150.0, 200.0, r));
+	// per-drop variety (drop size, how squarely it catches the light) and near drops fade: they're bokeh-soft at 5-15 m
+	float var = 0.25 + 0.75 * fract(aSeed.w * 37.1 + aSeed.x * 11.3);
+	float amp = 0.16 * var * sqrt(cover) * (1.0 - hz) * smoothstep(5.0, 16.0, dist) * (1.0 - smoothstep(150.0, 200.0, r));
 	// shorter-than-blur streaks: energy spread over lenPx
 	amp *= min(len / lenPx + 0.25, 1.0);
 	vCol = L * amp * uRainOn;
@@ -165,7 +167,7 @@ export function createRainfall(ctx) {
 			uLampC: { value: lampC },
 			uRainOn: { value: 1 },
 			uBackK: { value: 8 },
-			uLampK: { value: 60 },
+			uLampK: { value: 30 },
 		},
 		vertexShader: RAIN_VS,
 		fragmentShader: RAIN_FS,
