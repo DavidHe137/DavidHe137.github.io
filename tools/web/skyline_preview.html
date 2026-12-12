@@ -12,7 +12,7 @@
 // Skyline track preview (not the engine). Query params:
 //   cam=default|window|wide|out|tele|left|right|top   t=<seconds, freezes clock>   q=high|medium|low
 //   dof=<CoC diameter in px at infinity per 1000px of height; default: 0 (sharp), "auto" = thin lens f/2 at focus>
-//   glb=<url of a skyline-layout glb, e.g. /assets/build/bridges.glb>  focus=<m>  exp=<exposure>  mask=0|1 (kitchen window wall)  bloom=<strength>  dx,dy,dz=<camera offset m>  info=0
+//   fov=<deg>  tx,ty,tz=<look-at target>  px,py,pz=<camera position>  glb=<url of a skyline-layout glb, e.g. /assets/build/bridges.glb>  focus=<m>  exp=<exposure>  mask=0|1 (kitchen window wall)  bloom=<strength>  dx,dy,dz=<camera offset m>  info=0
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
@@ -44,6 +44,9 @@ const CAMS = {
 	top: { p: [300, 700, 500], t: [-150, -20, -1100], fov: 50, focus: 2000, nomask: true },
 };
 const C = CAMS[q.get("cam") || "default"] || CAMS.default;
+if (q.get("fov")) C.fov = Number(q.get("fov"));
+if (q.has("tx")) C.t = [Number(q.get("tx")), Number(q.get("ty") || 0), Number(q.get("tz") || -100)];
+if (q.has("px")) C.p = [Number(q.get("px")), Number(q.get("py") || 1.5), Number(q.get("pz") || 0)];
 const camera = new THREE.PerspectiveCamera(C.fov, W / H, 0.02, Number(q.get("far") || 1000));
 camera.position.set(...C.p).add(new THREE.Vector3(Number(q.get("dx") || 0), Number(q.get("dy") || 0), Number(q.get("dz") || 0)));
 camera.lookAt(...C.t);
