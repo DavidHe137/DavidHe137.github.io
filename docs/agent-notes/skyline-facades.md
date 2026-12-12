@@ -40,3 +40,15 @@
   grade, rain, water and the window glass, which belong to other units.
 - **Perf:** the composed city is ~55k tris (facades ~29k). The facade shader does 4 floor taps only when a floor's footprint is under ~1 px.
 - **FACADE_PARAMS** (skyline_facade.js) holds the lit-fraction scales and gains as data, injected as #defines.
+
+## r6–r10
+- **"Confetti" was self-inflicted.** Hard dark gaps inside lit office floors (r4) and per-room on/off in condos read as a random
+  checkerboard. What helped: smooth variation along a lit floor, one fit-out (colour) per building, flats stacking in 3-floor
+  vertical runs, ~18 % nearly dark floors in residential towers, and blue/teal cells under 1 %.
+- **Lit office floors at full gain clip to white "UI bars".** officeGain 0.72 keeps the 4000 K colour.
+- **A bright point-light column inside the cloud deck becomes a moon-like disc** through the shared halo. One WTC spire lights went
+  55 → 6 per light and the parapet 45 → 11; the remaining disc is the halo spread (water unit).
+- **Data-tier towers (footprints `parts`) got no roof massing**, so critics saw flat boxes. Penthouse or lit crown plus aviation
+  lights on the highest part.
+- **Critic scores:** 3,3,3,3,4,4,3.5–4,4–4.5 overall; buildings 3–4. The top-ranked items every round belong to other units: grade,
+  rain overlay, water, window glass, bridge detail.

@@ -287,6 +287,8 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 	sheet = mix(sheet, 0.3, smoothstep(0.5, 1.5, fwidth(uv.x * 1.1)));
 	Fe *= mix(1.0, 0.55 + 2.0 * sheet, wet);
 	vec3 refl = sky * Fe * (0.8 + 0.4 * panel * (1.0 - filtP)) * (0.9 + 0.25 * riv);
+	// One WTC: the eight triangular facets catch the lit deck differently, which is what makes the taper read at night
+	if (s2 > 1.0) refl *= 0.6 + 1.6 * pow(abs(sin(atan(N.z, N.x) * 2.0)), 2.0);
 	// neighbouring lit windows and street lights mirrored in the glass: sparse warm/cool smears, stretched by the water film
 	{
 		vec2 rc = vec2(uv.x / 9.0 + R.x * 30.0, v / 14.0 + R.y * 20.0);
@@ -331,7 +333,12 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 		float pier = 1.0 - pulse(c.x, p.winW + 0.1, fw.x);
 		float spandrel = (1.0 - pulse(c.y - p.sill + 0.5 - p.winH * 0.5, p.winH + 0.15, fw.y)) * (1.0 - pier);
 		float relief = mix(1.0, mix(0.8, 1.25, pier) * mix(1.0, 0.85, spandrel), 1.0 - max(lodX, lodY));
-		vec3 wall = alb * (amb + kelvin(2900.) * 0.05 * exp(-v / 35.0)) * grime * relief + sheen;   // street light glows up the lower floors
+		vec3 wall = alb * (amb + kelvin(2900.) * 0.05 * exp(-v / 35.0)) * grime * relief + sheen;
+		// 8 Spruce: rippled stainless steel skin, bands of mirrored sky that wander across the facade
+		if (ty == 38 && abs(s2 - 0.93) < 0.005) {
+			float rip = 0.5 + 0.5 * sin(uv.x * 1.6 + sin(v * 0.045 + uv.x * 0.07) * 3.0);
+			wall = skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * mix(0.25, 0.9, rip) + alb * amb * 0.5;
+		}   // street light glows up the lower floors
 		vec3 win = refl * 0.45 + emit * (1.0 - F);   // punched windows: blinds, grime and deep reveals cut the sky reflection
 		col = wall * (1.0 - isWin * (1.0 - g * 0.5)) + win;
 		// rain on the glass: lit windows spill a soft glow onto the wet wall around them
