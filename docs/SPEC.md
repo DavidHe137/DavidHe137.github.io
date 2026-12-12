@@ -384,3 +384,8 @@ Accessories come from the props and the role (aprons, a bandana, a paper hat, a 
    - lip-sync visemes A/E/O/M are optional
 3. A **cuteness gate** before LOD work: 3 independent critic agents score **≥ 8/10 on appeal**, using an expression sheet plus a full-body turnaround under neutral studio light *and* in the kitchen lighting.
 4. Keep the §9 rig/bone names stable so animation and dance aren't broken. If proportions change bone lengths, publish the new measurements (shoulder height, arm reach, eye height) to animation and props via the orchestrator.
+
+### §19 amendments (approved after the dance lead's milestone 0)
+- The official audio is YouTube `0XJFSTYryv4`, on the artist's channel, 5:42 long. It is recorded in `content/music/worlds_end_rhapsody.beats.json`.
+- The dance track also owns `src/world/record_player.js`, which animates the turntable's states, and the intermediate files `assets/models/dance_parts/{mocap,moves}.glb`, which get merged into `rat_dances.glb`.
+- `music.js` may read wall-clock time, passed in as `now` by the engine, to stay in sync with the audio. All animation still reads only the beat clock. Setting `?song=<t>` gives deterministic shots of the dance.
