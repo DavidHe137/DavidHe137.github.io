@@ -138,24 +138,77 @@ def handmade(g=None):
                     "ground_y": g["street_y"] + 1.0, "height": h, "yearbuilt": yr})
     return out
 
+# names in the data unit's footprints.json -> landmark builder ids
+NAME_TO_LANDMARK = {
+    "one world trade center": "one_wtc", "3 world trade center": "three_wtc", "4 world trade center": "four_wtc",
+    "7 world trade center": "seven_wtc", "woolworth building": "woolworth", "40 wall street": "40_wall",
+    "70 pine street": "70_pine", "municipal building": "municipal", "manhattan municipal building": "municipal",
+    "8 spruce street": "8_spruce", "30 park place": "30_park", "28 liberty street": "1_chase", "20 exchange place": "20_exchange",
+    "1 wall street": "1_wall", "56 leonard street": "56_leonard", "125 greenwich street": "125_greenwich",
+    "one manhattan square": "one_manhattan_sq", "one liberty plaza": "liberty_plaza", "empire state building": "empire_state",
+}
+ERA_YEAR = {"pre1900": 1885, "prewar": 1915, "postwar": 1960, "late20c": 1985, "contemporary": 2010}
+MAT_CLASS_HINT = {"terracotta": "gothic", "stainless_steel": "resi_tower"}
+
+def normalize(b, g):
+    """Accept both the long schema (height, ground_y, ...) and the data unit's compact one
+    (h, gy, top, yb, era, hc, mat, tiers [y0, y1, poly], spire_top, name, near, side). Returns None to skip."""
+    if b.get("near"): return None                          # < 400 m: the near-field unit builds these
+    if "height" in b and "ground_y" in b and "h" not in b: return b
+    gy = float(b.get("gy", b.get("ground_y", g["street_y"])))
+    h = float(b.get("h", b.get("height", 0.0)) or 0.0)
+    if h < 3.0 or not b.get("poly") or len(b["poly"]) < 3: return None
+    yb = b.get("yb", b.get("yearbuilt"))
+    try: yb = int(yb) if yb else None
+    except (TypeError, ValueError): yb = None
+    era = b.get("era")
+    if not yb and era in ERA_YEAR: yb = ERA_YEAR[era]
+    name = b.get("name")
+    out = {"id": str(b.get("id", "")), "name": name, "landmark": b.get("landmark") or NAME_TO_LANDMARK.get((name or "").strip().lower()),
+           "poly": [tuple(p) for p in b["poly"]], "ground_y": gy, "height": h, "yearbuilt": yb, "material": b.get("mat"),
+           "era": {"pre1900": "prewar", "prewar": "prewar", "postwar": "postwar", "late20c": "modern", "contemporary": "modern"}.get(era),
+           "hc": b.get("hc"), "side": b.get("side")}
+    if b.get("spire_top"):
+        out["spire"] = max(0.0, float(b["spire_top"]) - (gy + h))
+    if b.get("class"): out["class"] = b["class"]
+    elif b.get("mat") in MAT_CLASS_HINT and not out["landmark"]: out["class"] = MAT_CLASS_HINT[b["mat"]]
+    tiers = b.get("tiers") or b.get("parts")
+    if tiers and not out["landmark"]:
+        parts = []
+        for t in tiers:
+            if isinstance(t, dict) and "y0" in t:
+                parts.append({"poly": [tuple(p) for p in t["poly"]], "min_h": float(t["y0"]) - gy, "h": float(t["y1"]) - gy})
+            elif isinstance(t, dict) and "h" in t:
+                parts.append(t)
+            elif isinstance(t, (list, tuple)) and len(t) == 3:
+                parts.append({"poly": [tuple(p) for p in t[2]], "min_h": float(t[0]) - gy, "h": float(t[1]) - gy})
+        parts = [p for p in parts if len(p["poly"]) >= 3 and p["h"] > p["min_h"] + 0.5]
+        if parts: out["parts"] = parts
+    return out
+
 def load(path=None):
+    """Returns (buildings, geo, extras). extras holds the data file's other layers (shoreline, ...) when present."""
     g = geo()
     cands = [path] if path else [os.path.join(ROOT, "assets", "data", "skyline", "footprints.json"), os.path.join(ROOT, "assets", "src", "facades_dev_nyc.json")]
     for p in cands:
         if p and os.path.exists(p):
-            d = json.load(open(p))
+            try:
+                d = json.load(open(p))
+            except Exception as e:
+                print("FACADE warning: cannot read", p, e); continue
             if isinstance(d, dict) and "buildings" in d:
-                print("FACADE footprints:", p, len(d["buildings"]))
-                bs = d["buildings"]
+                bs = [n for n in (normalize(b, g) for b in d["buildings"]) if n]
+                print("FACADE footprints:", p, len(d["buildings"]), "->", len(bs), "far-field buildings")
                 if not any(b.get("landmark") for b in bs): tag_landmarks(bs, projector(g))
-                return bs, g
+                extras = {k: v for k, v in d.items() if k != "buildings"}
+                extras["culled"] = any("vis" in b for b in d["buildings"])
+                return bs, g, extras
             if isinstance(d, list):
                 bs = from_nyc(p, g)
                 print("FACADE footprints (dev NYC extract):", p, len(bs))
-                return bs, g
-    print("FACADE footprints: hand-made sample")
-    return handmade(g), g
-
+                return bs, g, {}
+    print("FACADE warning: no footprints found, using the hand-made sample")
+    return handmade(g), g, {}
 def fetch(out=os.path.join(ROOT, "assets", "src", "facades_dev_nyc.json"), box=(40.722, -74.022, 40.699, -73.975)):
     """DEV ONLY: NYC Open Data building footprints (5zhs-2jue) inside a lat/lon box, heights > 15 ft."""
     q = urllib.parse.urlencode({"$limit": "50000", "$where": f"within_box(the_geom, {box[0]}, {box[1]}, {box[2]}, {box[3]}) AND height_roof > 15"})
@@ -165,5 +218,5 @@ def fetch(out=os.path.join(ROOT, "assets", "src", "facades_dev_nyc.json"), box=(
 
 if __name__ == "__main__":
     if "--fetch" in sys.argv: fetch()
-    bs, g = load()
+    bs, g, ex = load()
     print(len(bs), "buildings;", sum(1 for b in bs if b.get("landmark")), "landmarks:", [b["landmark"] for b in bs if b.get("landmark")])
