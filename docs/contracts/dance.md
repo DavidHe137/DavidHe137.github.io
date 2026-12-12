@@ -28,17 +28,15 @@ Changes go through the orchestrator. We add before we remove, and old names stay
 - No `rat_dances.glb` → `dance.js` uses a generic procedural groove.
 - No beat map → the record player still animates and there is no dance.
 
-## Music unit (v1, f8030e8)
+## Music (src/world/music.js), beat clock v1 (music unit @ 00f5fe3)
 
-- `src/world/music.js`, with no three.js and no DOM in the pure part:
-  - `loadBeatMap(url)` / `prepareMap(json)`.
-  - `clockAt(map, t, {playing=true, state})` returns the clock keys plus `beatInBar`, `barPhase`, `phrase`, `phrasePhase`, `sectionLabel`, `sectionPhase` and `duration`.
-  - Helpers: `timeToBeat`, `beatToTime`, `nextBeatTime(map, t, {downbeat})`, `songParam(search)`.
-- `createMusic({map, container, onState, song, offset, videoId, ...})` returns `{play, stop, toggle, clock(nowSeconds), setOffset, state, warm, dispose, lastError}`.
-  - Call `toggle()` inside the click handler.
-  - `?song=<s>` gives a frozen clock with no player; `?offset=` overrides the offset.
-- States: `off → loading → playing ⇄ paused/loading`. On failure it goes `blocked` (0.6 s), then `skipping`, and shows an aria-live toast. `clock.playing` is true only in `playing`.
-- **Director rule:** `enterDance` when `playing` turns true; `exitDance` when it turns false, except while `state === "loading"` (buffering).
-- **Beat-map additions:** `bpm_measured` (121.5; clips are warped to `beats[]`), `downbeat_phase` 0 (inferred), `section_names`, `sections[]`, `phrases`/`phrase_beats` (8-bar), `accents[{t,beat,kind,strength}]`, `energy_curve`.
-- **Engine:** don't set `referrerpolicy="no-referrer"` on the iframe, or YouTube returns error 153/150.
-- **Unverified:** the calibration offset is 0, and the downbeat phase is unconfirmed by ear. A human with speakers uses the tap mode in `tools/web/dance_music.html`.
+- `loadSong({ playlist="/content/music/playlist.json", id, fallback })` returns `Promise<map|null>` and never throws. It falls back to the default song with a warning.
+- `loadBeatMap(url)`, `prepareMap(json)`; `clockAt(map, t, {playing, state})` (pure); helpers `timeToBeat`, `beatToTime`, `nextBeatTime(map,t,{downbeat})`.
+- `musicParams(search)` returns `{song, offset, track}` from `?song=`, `?offset=` and `?track=` (`songParam` is an alias).
+- `createMusic({ map, container, onState, song, offset, videoId, ... })` returns `{ play, stop, toggle, clock(nowSeconds), setOffset, warm, dispose, state, offset, lastError, frozen }`. Call `toggle()` inside the click handler. A null map gives a stand-in whose play() goes to skipping.
+- Clock: `{ playing, t, beat, beatPhase, bar, downbeat(±40 ms), energy, section, sectionName ∈ intro|verse|build|peak|break|outro, state ∈ off|loading|playing|paused|blocked|skipping, map, beatInBar, barPhase, phrase, phrasePhase, sectionLabel, sectionPhase, duration }`.
+- States: off → loading → playing ⇄ paused | loading (buffering freezes the clock). Failures go blocked (0.6 s) → skipping, with an aria-live toast. **Director rule:** enterDance when `playing` turns true; exitDance when it turns false, unless `state==="loading"`.
+- `content/music/playlist.json` is `{version, default, songs:{id:{beats, choreo, title, artist}}}`. The video id lives only in `<song>.beats.json → audio_source.id`.
+- **Beat map v1** (additive): `beats[]` de-jittered (`beats_raw`), `downbeat_phase` 0 (raw 2; `downbeat_phase_confidence`), `bpm_measured` 121.5, `energy_curve[]`, `section_names[]`, `sections[]`, `phrases[]`/`phrase_beats[]`, `accents[{t,beat,kind,strength}]`, `refinement{}`.
+- **Unverified:** the offset is 0 (expect under about 50 ms plus output latency); the downbeat phase is either right or off by exactly 2 beats. Human calibration via `tools/web/dance_music.html`: tap Space on 16 beats.
+- **Engine:** no `referrerpolicy="no-referrer"` on the iframe (YouTube error 150/153). Headless Chromium gets error 150 on every video, so shots use `?song=`.
