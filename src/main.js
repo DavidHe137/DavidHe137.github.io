@@ -6,7 +6,7 @@ import { Time } from "./engine/time.js";
 import { detectQuality } from "./engine/quality.js";
 import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader } from "./engine/assets.js";
 import { Post } from "./engine/post.js";
-import { CameraRig, BOOKMARKS } from "./engine/camera.js";
+import { CameraRig, BOOKMARKS, filmPose } from "./engine/camera.js";
 import { setupEnvironment, setupLights, tickShadowNoise } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
 import { loadKitchen, prepare } from "./world/kitchen.js";
@@ -56,6 +56,8 @@ if (params.has("campos")) {
 	BOOKMARKS.custom = { pos: vec("campos"), target: vec("camtarget"), fov: Number(params.get("fov") || 30), fStop: Number(params.get("fstop") || 2) };
 	params.set("cam", "custom");
 }
+const film = params.get("cam") === "film";
+if (film) BOOKMARKS.film = filmPose(time.t);
 const startCam = BOOKMARKS[params.get("cam")] ? params.get("cam") : "default";
 rig.home = startCam;
 rig.set(BOOKMARKS[startCam]);
@@ -102,7 +104,7 @@ ctx.sockets = kitchen.sockets;
 if (kitchen.standin) standins.push("kitchen");
 const lights = setupLights(scene, quality, kitchen.gltfLights, { pendantPositions: kitchen.pendants, manifest: kitchen.lightsManifest });
 post.spots = lights.spots;
-if (lights.baked) post.params.exposure = 2.0; // environment bake is graded at AgX +1 stop (lightmaps README)
+if (lights.baked) post.params.exposure = 1.7; // environment bake is graded at AgX +1 stop (lightmaps README)
 post.points = lights.points;
 
 // skyline (skyline track: createSkyline() from src/world/skyline.js + assets/models/skyline.glb), far scene
@@ -186,8 +188,11 @@ if (ratMod?.createRat) {
 			const director = await dirMod.createDirector({ scene, rats, anims: animGltf, props: pa?.dyn || {}, stands: pa?.stands || {}, quality: quality.name, seed: 7, ratApi: ratObjs });
 			ctx.director = director;
 			director.setTime(time.t);
+			let lastT = time.t;
 			updaters.push({ update: (dt, t) => {
-				if (!frozen) director.update(dt);
+				if (time.frozen !== null) { if (t !== lastT) director.setTime(t); }
+				else director.update(dt);
+				lastT = t;
 				for (const r of ratObjs) r.update(t, camera);
 			} });
 		} else {
@@ -274,6 +279,7 @@ let ema = 16.7, frames = 0, lastScaleCheck = 0;
 const dynres = params.get("dynres") !== "0" && !frozen;
 
 function renderFrame(realDt) {
+	if (film) rig.set(filmPose(time.t));
 	rig.update(realDt);
 	skyCam.position.copy(camera.position);
 	skyCam.quaternion.copy(camera.quaternion);
@@ -306,6 +312,7 @@ function loop() {
 	updatePosters(posters.items, frozen ? 0 : time.realDt);
 	renderFrame(frozen ? 0 : time.realDt);
 	frames++;
+	window.__frames = frames;
 	// stats + dynamic resolution
 	ema = ema * 0.95 + time.realDt * 1000 * 0.05;
 	if (dynres && frames - lastScaleCheck > 45 && frames > 90) {
@@ -325,3 +332,10 @@ renderer.info.autoReset = false;
 const origRender = post.render.bind(post);
 post.render = () => { renderer.info.reset(); origRender(); };
 renderer.setAnimationLoop(loop);
+// Deterministic seek for tools/film.mjs: freeze at t, render `frames` frames (TAA settles), resolve.
+window.__seek = (t, frames = 6) => new Promise((resolve) => {
+	time.frozen = t; time.t = t;
+	const target = window.__frames + frames;
+	const check = () => (window.__frames >= target ? resolve(window.__frames) : requestAnimationFrame(check));
+	check();
+});
