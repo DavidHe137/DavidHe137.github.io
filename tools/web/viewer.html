@@ -12,7 +12,14 @@
 // Isolated asset viewer (SPEC §7). Query params:
 //   model=/assets/models/x.glb  node=<name to isolate>  anim=<action>  t=<seconds, freezes clock>
 //   cam=front|side|back|three-quarter|close|top  zoom=<mult>  bg=<hex>  env=room|<hdr url>  grid=0|1
-// Engine track: replace the stub material hook below with src/characters/fur.js etc. once they exist.
+//   anims=/assets/models/rat_anims.glb   extra glb whose clips are retargeted by name onto the model
+//   hooks=rat,fur,props,skyline,kitchen|none   engine material modules to apply (default: picked from the model file name)
+//   quality=high|medium|low   passed to hooks as ctx.quality
+//
+// Material hook contract (any of src/characters/{rat,fur,rig,director}.js, src/world/{kitchen,props,skyline}.js):
+//   export async function install(root, ctx)  ->  optional { update(dt, t), dispose() }
+//   ctx = { THREE, scene, renderer, camera, gltf, quality, viewer: true, t }
+// A module may instead export applyMaterials(root, ctx). Missing modules are skipped silently.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
@@ -62,7 +69,6 @@ root.traverse((o) => {
 		tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
 	}
 });
-window.__hooks?.forEach((h) => h(root, gltf, scene, renderer)); // engine material hooks can register here
 
 const box = new THREE.Box3().setFromObject(root);
 const size = box.getSize(new THREE.Vector3());
@@ -87,19 +93,50 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(look);
 controls.update();
 
+// ---- engine material hooks
+const quality = q.get("quality") || "high";
+const modelName = (q.get("model") || "").split("/").pop().replace(/\.glb$/, "");
+const defaults = { rat: ["rat", "fur", "rig"], rat_anims: ["rat", "fur", "rig"], props: ["props"], skyline: ["skyline"], kitchen: ["kitchen"] };
+const hookNames = q.get("hooks") === "none" ? [] : q.get("hooks") ? q.get("hooks").split(",") : defaults[modelName] || [];
+const hookPaths = { rat: "/src/characters/rat.js", fur: "/src/characters/fur.js", rig: "/src/characters/rig.js", director: "/src/characters/director.js", props: "/src/world/props.js", skyline: "/src/world/skyline.js", kitchen: "/src/world/kitchen.js" };
+const ctx = { THREE, scene, renderer, camera: null, gltf, quality, viewer: true, t: 0 };
+const updaters = [];
+const hookLog = [];
+async function runHooks() {
+	for (const name of hookNames) {
+		const url = hookPaths[name] || name;
+		let mod;
+		try { mod = await import(url); } catch (e) { hookLog.push(`${name}: -`); if (!/Failed to fetch|404|Importing a module script failed/i.test(e.message)) console.warn(name, e); continue; }
+		const fn = mod.install || mod.applyMaterials;
+		if (!fn) { hookLog.push(`${name}: no install()`); continue; }
+		try { const h = await fn(root, ctx); if (h?.update) updaters.push(h); hookLog.push(`${name}: ok`); }
+		catch (e) { hookLog.push(`${name}: error`); console.error(name, e); }
+	}
+}
+
 const mixer = new THREE.AnimationMixer(root);
-const clips = gltf.animations;
+let clips = gltf.animations;
+if (q.get("anims")) {
+	try { clips = clips.concat((await loader.loadAsync(q.get("anims"))).animations); } catch (e) { console.warn("anims", e); }
+}
 const clip = q.get("anim") ? THREE.AnimationClip.findByName(clips, q.get("anim")) : null;
 if (clip) mixer.clipAction(clip).play();
 const frozen = q.has("t") ? Number(q.get("t")) : null;
 if (frozen !== null) mixer.setTime(frozen);
+ctx.t = frozen ?? 0;
+ctx.camera = camera;
+ctx.mixer = mixer;
+ctx.clips = clips;
+await runHooks();
 
-document.getElementById("info").textContent = `${q.get("model")}  tris ${Math.round(tris)}  size ${size.toArray().map((v) => v.toFixed(3)).join(" x ")} m\nclips: ${clips.map((c) => c.name).join(", ") || "-"}`;
+document.getElementById("info").textContent = `${q.get("model")}  tris ${Math.round(tris)}  size ${size.toArray().map((v) => v.toFixed(3)).join(" x ")} m\nclips: ${clips.map((c) => c.name).join(", ") || "-"}\nhooks: ${hookLog.join("  ") || "-"}`;
 addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 const clock = new THREE.Timer();
 let frames = 0;
 renderer.setAnimationLoop(() => {
-	if (frozen === null) { clock.update(); mixer.update(clock.getDelta()); }
+	let dt = 0;
+	if (frozen === null) { clock.update(); dt = clock.getDelta(); mixer.update(dt); ctx.t += dt; }
+	for (const h of updaters) h.update(dt, ctx.t);
 	controls.update();
 	renderer.render(scene, camera);
 	if (++frames === 3) { window.__stats = { tris: Math.round(tris), calls: renderer.info.render.calls, size: size.toArray() }; window.__ready = true; }
