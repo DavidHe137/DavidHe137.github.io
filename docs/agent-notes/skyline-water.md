@@ -30,3 +30,20 @@
 - **A weather JSON that lists every field overrides the preset and the code defaults.** Tuning WEATHER_DEFAULTS then does nothing. → Keep the shipped JSON to `{ "preset": ..., <only intentional overrides> }`. Test locally with a preset-only JSON (don't commit someone else's file).
 - **Depth cues for rain:** near drops (<40 m) are defocused because focus is on the city. Width = 0.0035 · pxScale / dist with the energy conserved, so they're soft and faint. Far drops are dimmed to 45% by 150 m, and there are no drops under 5 m. Lamp reach is 28 m and lamp gain 16.
 - **Critics conflict on the sky**: some want a brighter, warmer band above the skyline, others (facades round) want a darker frame with a black point. A compromise that works: deck saturated orange-magenta (glow 1.0/0.60/0.48), horizon ×0.13, a low veil ×0.62 that is 25% desaturated, and visibility 13 km.
+
+## Round 7
+- **Rain read as "sprite strokes"** in six critic rounds in a row (score 3). What finally changed the read: **more, fainter, softer streaks.** 44k instances (up from 26k) at less than half the amplitude. A Gaussian cross-profile, energy-normalized, replacing the hard AA edge. Long soft ends (35% taper on each side). A 1/20 s shutter with ±40% per-drop length, and lamp gain down to 10. Rule: **perceived rain is a texture, not individual lines.**
+- **River banding:** a full-width brightness modulation keyed on world z (`wp.y` in xz) reads as scanlines. → Key it on (x, z) with x-frequency ≥ z-frequency so the breaks are patches.
+
+## Round 8 (composed real-data build)
+- **Iterate against the composed build**, not the legacy glb: `blender -b -P tools/blender/skyline_build.py -- --final` (about 6 s). The river was barely visible in the legacy view, so its artifacts only showed up in the composed one.
+- **Horizontal scanlines on near water:** the chop octave at 0.9 cycles/m along z aliases where a pixel spans more than 1 m along the view (pz = pxm / cosI at grazing). → Fade each noise octave by footprint: `1 − smoothstep(0.25, 0.8, pz · freq)`.
+- **Checker or zig-zag inside reflection columns:** this came from a per-tap sideways offset (the golden-ratio kx). With textureLod widening already, drop the sideways offsets entirely. Use two tap sets half a step apart, with lod = log2(half-step px) capped at 3, so low mips never show as blocks.
+- **Vertical pixel stripes in the sky:** the rain-curtain noise at az·260 is finer than a pixel at wide FOVs. → Use only broad, slow sheets (az·9, ±5%). Never put noise above about 1 cycle per 10 px in a direction-space function.
+- **Hard-coded preview flags:** pass `&weather=rain-night` so tests ignore whatever skyline_weather.json overrides.
+
+## Round 9
+- **Cloud deck lead decision: 300/440 m** (r6's 200/330 erased One WTC from about 200 m and made the skyline unrecognisable). Blind critics keep asking for a lower deck. The brief and recognisability win, so the critic brief now says only the tallest spires dissolve.
+- **Lights inside cloud:** don't extinguish the halo. Clouds scatter and hardly absorb, so keep about 90% of the energy (exp(−0.06·(tau−1))) and spread it: `haloSpread = clamp(1 + 0.5·(tau−1), 1, 4)` multiplies the halo radius and the sprite size, so peak brightness falls as 1/spread².
+- **Venetian-blind columns:** any modulation keyed on world z gets compressed by grazing incidence to a few px per cycle. → Column wobble now depends on (x, t) only, and z-keyed breaks are frequency-divided by the footprint `max(pz/4, 1)`.
+- **Uniform deck lighting:** `deckLightMap(q)` is a camera-relative map of what lights the deck from below (downtown core blob, a Midtown blob, a band along the bridges, a darker strip over the river), multiplied inside deckLump so haze and sky stay identical.

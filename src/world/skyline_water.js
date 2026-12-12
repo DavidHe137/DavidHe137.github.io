@@ -107,11 +107,15 @@ void main() {
 	float cur = vnoise(vec2(wp.x * 0.0022 + tt * 0.012, wp.y * 0.034));
 	cur += 0.5 * vnoise(vec2(wp.x * 0.006 - tt * 0.02, wp.y * 0.09 + 3.0));
 	float slick = smoothstep(0.85, 1.05, cur) * (1.0 - smoothstep(1.15, 1.3, cur));
-	float rough = mix(1.0, 0.45, slick) * mix(0.35, 1.0, clamp(W_RAIN, 0.0, 1.0));
+	float rough = mix(1.0, 0.7, slick) * mix(0.35, 1.0, clamp(W_RAIN, 0.0, 1.0));
 	// chop (wind waves, crests along x) + rain rings; rings fade out once they are sub-pixel
 	float n1 = vnoise(vec2(wp.x * 0.05, wp.y * 0.22 + tt * 0.8));
 	float n2 = vnoise(vec2(wp.x * 0.13 - tt * 0.2, wp.y * 0.9 - tt * 1.3));
-	vec2 slope = vec2((n1 - 0.5) * 0.25 + (n2 - 0.5) * 0.2, (n2 - 0.5) * 0.3);
+	// footprint filtering: a pixel spans pxm across and pxm / cosI along the view; noise finer than that aliases into
+	// scanlines, so fade each octave out (its slope variance is what the reflection blur already represents)
+	float pz = pxm / cosI;
+	float f1 = 1.0 - smoothstep(0.25, 0.8, pz * 0.22), f2 = 1.0 - smoothstep(0.25, 0.8, pz * 0.9);
+	vec2 slope = vec2((n1 - 0.5) * 0.25 * f1 + (n2 - 0.5) * 0.2 * f2, (n2 - 0.5) * 0.3 * f2);
 	float ringVis = 1.0 - smoothstep(0.04, 0.12, pxm);
 	ringVis *= min(W_RAIN, 2.0);
 	if (ringVis > 0.0) slope += rings(wp, tt, 0.5) * 0.35 * ringVis + rings(wp + 7.0, tt * 1.13 + 0.4, 0.31) * 0.25 * ringVis;
@@ -133,16 +137,20 @@ void main() {
 		float sigX = mix(0.0015, 0.004, rough);
 		float band = wp.y * 0.18 + tt * 0.5;
 		// sideways wobble of the column from the chop, coherent along the column (no per-pixel noise: no TAA here)
-		float jx = (vnoise(vec2(wp.x * 0.006, wp.y * 0.03 + tt * 0.2)) - 0.5) * 0.004;
+		// column wobble varies along x and in time only: any variation along the view direction (z) is compressed by the
+		// grazing angle into a few pixels per cycle and slices the columns into venetian blinds
+		float jx = (vnoise(vec2(wp.x * 0.006 + tt * 0.03, tt * 0.15)) - 0.5) * 0.004;
 		// deterministic, evenly spaced taps with a Gaussian weight: long, soft, continuous vertical columns
 		vec3 acc = vec3(0.0); float wsum = 0.0;
 		// mipmapped reflRT: each tap reads a pre-blurred level whose footprint matches the tap spacing, so the taps
 		// overlap into one long continuous column (no stepping). Mostly vertical spread: lod covers the spacing.
 		vec2 rs = vec2(textureSize(tRefl, 0));
 		float stepPx = 2.0 * sigY / float(${q.streak}) * rs.y;
-		float lod = clamp(log2(max(stepPx * 0.7, 1.0)), 0.0, 5.0);
-		for (int i = 0; i < ${q.streak}; i++) {
-			float k = (float(i) + 0.5) / float(${q.streak}) * 2.0 - 1.0;
+		// two interleaved tap sets half a step apart, each tap reading a mip whose footprint ~ the half-step: continuous
+		// columns with no comb teeth; lod capped so the low mips' blocky texels never show
+		float lod = clamp(log2(max(stepPx * 0.5, 1.0)), 0.0, 3.0);
+		for (int i = 0; i < ${q.streak} * 2; i++) {
+			float k = (float(i) + 0.5) / float(${q.streak} * 2) * 2.0 - 1.0;
 			float wk = exp(-k * k * 2.2);
 			acc += textureLod(tRefl, uv + vec2(jx, k * sigY), lod).rgb * wk;
 			wsum += wk;
@@ -152,7 +160,8 @@ void main() {
 		refl *= smoothstep(0.04, 0.3, rl);                 // only the lights survive: dark water between the columns stays dark
 		// a little of the sharp image survives on the slicks; ripple bands break the column gently
 		refl = mix(refl, texture(tRefl, uv + vec2(jx * 0.5, 0.0)).rgb, slick * 0.12);
-		refl *= 0.85 + 0.3 * smoothstep(0.3, 0.7, vnoise(vec2(wp.x * 0.02, wp.y * 0.12 + tt * 0.5)));
+		// broken columns: patches (not full-width bands) where wind chop scatters the column away
+		refl *= 0.82 + 0.3 * smoothstep(0.3, 0.7, vnoise(vec2(wp.x * 0.05 + tt * 0.1, wp.y * 0.06 / max(pz * 0.25, 1.0) + tt * 0.3)));
 	} else {
 		refl = skyColor(normalize(vec3(R.x, abs(R.y), R.z)));
 	}
@@ -160,7 +169,7 @@ void main() {
 	vec3 deck = skyColor(normalize(vec3(R.x, max(abs(R.y), 0.08), R.z)));
 	vec3 deep = vec3(0.0030, 0.0026, 0.0024);
 	// faint sheen of the lit deck on the near, steeper-viewed water (rough water scatters it over all angles)
-	vec3 sheen = skyColor(normalize(vec3(V.x, 0.35, V.z))) * 0.10;
+	vec3 sheen = skyColor(normalize(vec3(V.x, 0.35, V.z))) * 0.06;
 	vec3 col = deep + sheen + deck * fres * 0.05 + refl * fres * REFL_GAIN;
 	// rain-pocked surface scatters a little of the city glow even off-specular (foam-free, just micro facets)
 	col += GLOW * 0.0008 * (1.0 - slick * 0.5);
