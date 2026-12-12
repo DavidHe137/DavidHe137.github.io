@@ -329,7 +329,7 @@ Screen-size-driven selection. The animation solver budget is per tier. Rat count
 
 **References.** `.refs/rat_ref_*.png/webp` are stills of a well-known animated rat. A Remy fan model on Sketchfab exists, but we **do not download, trace, or use it**; it is a fan copy of a copyrighted character. All references are **appeal studies only**.
 
-**Hard rule: our rats are original characters.** Never copy that character's exact face, colouring (the slate blue-grey with a pink nose as a set), costume, or any one silhouette. A blind critic flags "looks like [famous rat]" as a **fail**, not a pass.
+**Hard rule: our rats are original characters.** Never copy that character's exact face, colouring (the slate blue-grey with a pink nose as a set), costume, or any one silhouette. The test is **identification, not style**. Sharing the stylised-cute design language is the goal. A fail is only when a critic would *name* the design as that specific famous rat, rather than merely "Pixar-like".
 
 ### The appeal principles we extract (generic stylised-rodent design language)
 
