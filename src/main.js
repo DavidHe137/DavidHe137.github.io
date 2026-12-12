@@ -14,6 +14,7 @@ import { buildPosters, updatePosters, posterPose, buildLetterboard } from "./wor
 import { renderContent } from "./ui/content.js";
 import { Overlay } from "./ui/overlay.js";
 import { Loader } from "./ui/loader.js";
+import { Ambience } from "./ui/audio.js";
 
 const params = new URLSearchParams(location.search);
 const time = new Time(params);
@@ -234,6 +235,7 @@ stats.standins = standins;
 
 // ------------------------------------------------------------------ interaction: posters
 const overlay = new Overlay(() => closePoster());
+if (!frozen) new Ambience();
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const hitMeshes = posters.items.flatMap((it) => it.obj.userData.hit);

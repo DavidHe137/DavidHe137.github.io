@@ -53,3 +53,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0907; col
 	#loader, .paper-card { transition-duration: 0.01s !important; animation: none !important; }
 	#loader .name, #loader .sub { opacity: 1; }
 }
+
+/* ------------------------------------------------------------------ ambience toggle (§12) */
+.ambience { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 15; display: flex; align-items: center; gap: 0.35rem; padding: 0.4rem 0.75rem 0.4rem 0.55rem; border: 1px solid rgba(245, 236, 217, 0.18); border-radius: 999px; font: 500 0.68rem var(--ui-font); letter-spacing: 0.14em; text-transform: uppercase; color: rgba(245, 236, 217, 0.62); background: rgba(18, 12, 9, 0.38); backdrop-filter: blur(8px); cursor: pointer; transition: color 0.3s, background 0.3s, border-color 0.3s; }
+.ambience svg { width: 16px; height: 16px; }
+.ambience .w { opacity: 0.25; transition: opacity 0.3s; }
+.ambience:hover, .ambience:focus-visible { color: var(--cream); border-color: rgba(245, 236, 217, 0.4); outline: none; }
+.ambience.on { color: #f0c890; border-color: rgba(240, 200, 144, 0.45); }
+.ambience.on .w { opacity: 1; }
+body.reading .ambience { opacity: 0.4; }
