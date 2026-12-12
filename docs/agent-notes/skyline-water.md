@@ -47,3 +47,9 @@
 - **Lights inside cloud:** don't extinguish the halo. Clouds scatter and hardly absorb, so keep about 90% of the energy (exp(−0.06·(tau−1))) and spread it: `haloSpread = clamp(1 + 0.5·(tau−1), 1, 4)` multiplies the halo radius and the sprite size, so peak brightness falls as 1/spread².
 - **Venetian-blind columns:** any modulation keyed on world z gets compressed by grazing incidence to a few px per cycle. → Column wobble now depends on (x, t) only, and z-keyed breaks are frequency-divided by the footprint `max(pz/4, 1)`.
 - **Uniform deck lighting:** `deckLightMap(q)` is a camera-relative map of what lights the deck from below (downtown core blob, a Midtown blob, a band along the bridges, a darker strip over the river), multiplied inside deckLump so haze and sky stay identical.
+
+## Round 10
+- Critic 9 scored 4.5, the first move off 4 (sky 5, river 5). The higher deck plus the light map helped.
+- **Scud band without xz:** to soften roofs just under the deck through `hazeAmount(dist, y)` (no position), integrate a second ramp from b0−70 to b0−10 m, cut off at b0, at 1/900 m⁻¹. It's analytic with the same cloudG antiderivative.
+- **Fog hangs low:** visibility 16 km with mist e-fold 1800 m (H = 45 m) plus a 25 m skin, so the far shore loses contrast at its base while the upper air stays clearer.
+- **Near columns fade**, ×0.35 at 120 m up to ×1 at 600 m: steeper view, rougher water. This stops building reflections running to the bottom of frame.
