@@ -831,7 +831,7 @@ def fire_escape(x0, x1, zf, y0, y1, floor_h=3.1):
     lines.strip([(x1 - 0.4, y0 + floor_h, zf + 1.05), (x1 - 0.4, y0 + floor_h - 2.5, zf + 1.05)], (0.03, 0.0, 0.0))
     lines.strip([(x1 - 0.8, y0 + floor_h, zf + 1.05), (x1 - 0.8, y0 + floor_h - 2.5, zf + 1.05)], (0.03, 0.0, 0.0))
 
-def string_lights(poles, sag=0.45, spacing=0.55, col=(1.0, 0.62, 0.3), inten=3.0):
+def string_lights(poles, sag=0.45, spacing=0.95, col=(1.0, 0.58, 0.26), inten=2.2):
     for i in range(len(poles) - 1):
         a, b = poles[i], poles[i + 1]
         n = max(2, int(math.dist(a, b) / spacing))
@@ -897,8 +897,8 @@ for (x0, x1) in [(-900 + 150 * k, -900 + 150 * (k + 1)) for k in range(12)]:
               [(x1, 0), (x0, 0), (x0, 2), (x1, 2)], (bidg, float(T_NSTONE), WATER_Y - 1), (LOW_Y, LOW_Y, 0.3))
 # street lamps on the bluff streets and the waterfront (cobra heads, sodium-warm)
 for xx in range(-300, 260, 31):
-    for (zz, gy) in ((-3.0, BK_STREET_Y), (-36.5, BK_STREET_Y), (-90.0, LOW_Y), (-150.0, LOW_Y)):
-        if R.random() < 0.75:
+    for (zz, gy) in ((-3.0, BK_STREET_Y), (-36.5, BK_STREET_Y), (-90.0, LOW_Y)):
+        if R.random() < 0.6:
             light((xx + R.uniform(-3, 3), gy + 8.2, zz), (1.0, 0.56, 0.24), 22.0, 0.45)
 
 # hero rooftop items in the window view
@@ -915,8 +915,7 @@ poles = [(-20.5, deck_y + 3.0, -46.5), (-3.5, deck_y + 3.0, -46.5), (-3.5, deck_
 for p in poles[:-1]:
     lines.strip([(p[0], deck_y, p[2]), p], (0.08, 0.0, 0.0))
 string_lights(poles, sag=0.6)
-string_lights([(-20.5, deck_y + 3.0, -46.5), (-3.5, deck_y + 3.0, -65.5)], sag=0.9)
-string_lights([(-3.5, deck_y + 3.0, -46.5), (-20.5, deck_y + 3.0, -65.5)], sag=0.9)
+string_lights([(-20.5, deck_y + 3.0, -56.0), (-3.5, deck_y + 3.0, -56.0)], sag=0.9)
 for k in range(3):   # planters / furniture blocks
     bx = R.uniform(-19, -6); bz = R.uniform(-64, -48)
     prism(near, [(bx - 0.6, bz - 0.4), (bx + 0.6, bz - 0.4), (bx + 0.6, bz + 0.4), (bx - 0.6, bz + 0.4)], deck_y, deck_y + 0.5, info(bidd, T_NMETAL, deck_y, deck_y + 0.5))
@@ -926,16 +925,18 @@ bulkhead(24.0, -55.0, roof_at(24.0, -55.0), lit=False)
 
 
 # Brooklyn waterfront promenade: lamps along the shore and on piers
-for xx in range(-700, 500, 26):
+for xx in range(-700, 500, 38):
     zz = shore_b(xx) + 6
-    light((xx, LOW_Y + 4.5, zz), (1.0, 0.78, 0.52), 18.0, 0.35)
+    light((xx, LOW_Y + 4.5, zz), (1.0, 0.72, 0.45), 18.0, 0.35)
+    lines.strip([(xx, LOW_Y, zz), (xx, LOW_Y + 4.4, zz)], (0.12, 0.0, 0.0))
 for px in (-520, -120, 200):
     z0 = shore_b(px)
     bidp = nid()
     prism(near, [(px - 30, z0), (px + 30, z0), (px + 30, z0 - 160), (px - 30, z0 - 160)], WATER_Y + 0.3, WATER_Y + 2.2, info(bidp, T_NSTONE, WATER_Y, WATER_Y + 2.2))
-    for k in range(9):
-        light((px - 28, WATER_Y + 6, z0 - 10 - k * 18), (1.0, 0.8, 0.55), 18.0, 0.35)
-        light((px + 28, WATER_Y + 6, z0 - 10 - k * 18), (1.0, 0.8, 0.55), 18.0, 0.35)
+    for k in range(5):
+        for xo in (px - 28, px + 28):
+            light((xo, WATER_Y + 6, z0 - 10 - k * 34), (1.0, 0.74, 0.48), 16.0 * R.uniform(0.7, 1.1), 0.35)
+            lines.strip([(xo, WATER_Y + 2.2, z0 - 10 - k * 34), (xo, WATER_Y + 5.9, z0 - 10 - k * 34)], (0.12, 0.0, 0.0))
 
 # ---------------------------------------------------------------- boats (local space, animated in JS)
 boats = {}

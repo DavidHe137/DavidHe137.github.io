@@ -80,7 +80,8 @@ vec3 skyColor(vec3 d) {
 	c = mix(c, zen, smoothstep(0.2, 1.35, e));
 	float da = az - SUN_AZ; da = atan(sin(da), cos(da));
 	float glow = exp(-da * da / (2. * 0.75 * 0.75));
-	c += vec3(0.24, 0.075, 0.016) * glow * exp(-e / 0.085);         // lingering orange band
+	c += vec3(0.36, 0.11, 0.022) * glow * exp(-e / 0.06);           // lingering orange band
+	c += vec3(0.03, 0.06, 0.07) * exp(-pow((e - 0.13) / 0.06, 2.0)) * glow; // cyan transition above it
 	c += vec3(0.040, 0.020, 0.018) * glow * exp(-e / 0.20);         // rose transition belt
 	float fwd = exp(-pow(az / 0.85, 2.));
 	c += vec3(0.075, 0.040, 0.018) * exp(-e / 0.025) * (0.35 + 0.65 * fwd); // city light dome
@@ -88,9 +89,9 @@ vec3 skyColor(vec3 d) {
 	return c;
 }
 // colour of the air between the camera and a distant point (looking along d)
-vec3 hazeColor(vec3 d) { return skyColor(normalize(vec3(d.x, 0.05, d.z))) * 0.62; }
+vec3 hazeColor(vec3 d) { return skyColor(normalize(vec3(d.x, 0.045, d.z))) * vec3(0.78, 0.72, 0.85); }
 float hazeAmount(float dist, float y) {
-	float dens = 1.0 / 7500.0 * (0.5 + 1.0 * exp(-(y - WATER_Y) / 80.0));
+	float dens = 1.0 / 5200.0 * (0.5 + 1.0 * exp(-(y - WATER_Y) / 80.0));
 	return 1.0 - exp(-dist * dens);
 }
 vec3 finish(vec3 c) { return c * uExposure; }
@@ -170,8 +171,9 @@ vec3 windows(vec2 uv, float bid, vec2 cell, vec2 win, float litFrac, float warmB
 	float cluster = vnoise(vec2(bid * 1.7, id.y * 0.17));
 	float p = litFrac * 2.4 * run * run * (0.45 + 1.1 * cluster);
 	// office floors: some floors mostly on (cleaners, late workers), still broken into sections
-	float busy = step(fr, litFrac * 0.9);
-	float pOff = busy * (0.35 + 0.6 * smoothstep(0.25, 0.6, run)) + 0.02;
+	float zone = h21(vec2(bid + floor(id.x / 14.0) * 7.1, id.y));      // tenants lease floor-zones
+	float busy = step(mix(fr, zone, 0.35), litFrac * 1.1);
+	float pOff = busy * (0.72 + 0.25 * run) + 0.015;
 	p = clamp(mix(p, pOff, officeness), 0.0, 0.97);
 	float cr = h31(vec3(bid, id));
 	float lit = step(cr, p) * (1.0 - isMech);
@@ -244,16 +246,16 @@ void main() {
 			cell = vec2(mix(1.6, 2.4, hb2), 3.1); win = vec2(0.5, 0.55); litLo = 0.06; litHi = 0.32; warm = 0.62; office = 0.0; bright = 0.9;
 			alb = mix(vec3(0.21, 0.11, 0.075), vec3(0.32, 0.29, 0.25), hb);
 		} else if (ty == 1) {   // office grid
-			cell = vec2(mix(1.4, 1.9, hb2), 3.9); win = vec2(0.82, 0.6); litLo = 0.12; litHi = 0.45; warm = 0.2; office = 0.55; bright = 0.9;
+			cell = vec2(mix(1.3, 2.6, hb2), mix(3.7, 4.3, hb)); win = vec2(mix(0.6, 0.9, hb2), 0.6); litLo = 0.10; litHi = 0.42; warm = 0.2; office = 0.85; bright = 0.9;
 			alb = mix(vec3(0.16, 0.16, 0.17), vec3(0.30, 0.29, 0.27), hb);
 		} else if (ty == 2) {   // glass curtain wall
-			cell = vec2(1.5, 4.0); win = vec2(0.95, 0.78); litLo = 0.10; litHi = 0.40; warm = 0.25; office = 0.5; bright = 0.8;
+			cell = vec2(mix(1.2, 3.0, hb2), 4.1); win = vec2(0.97, 0.8); litLo = 0.08; litHi = 0.36; warm = 0.25; office = 0.92; bright = 0.75;
 			alb = vec3(0.03, 0.04, 0.05);
 		} else if (ty == 3) {   // deco stone
 			cell = vec2(mix(1.7, 2.1, hb2), 3.5); win = vec2(0.5, 0.62); litLo = 0.15; litHi = 0.45; warm = 0.5; office = 0.35; bright = 0.9;
 			alb = mix(vec3(0.33, 0.30, 0.26), vec3(0.42, 0.37, 0.30), hb);
 		} else {                // pencil supertall
-			cell = vec2(2.8, 4.6); win = vec2(0.86, 0.84); litLo = 0.10; litHi = 0.28; warm = 0.7; office = 0.0; bright = 1.0;
+			cell = vec2(2.8, 4.6); win = vec2(0.86, 0.84); litLo = 0.16; litHi = 0.36; warm = 0.7; office = 0.0; bright = 1.0;
 			alb = vec3(0.05, 0.05, 0.06);
 		}
 		// lobbies and mechanical floors
@@ -263,10 +265,10 @@ void main() {
 			float band = step(fract(fl / 14.0 + hb), 1.0 / 14.0);
 			wc *= 1.0 - band;
 		}
-		if (hgt < 12.0) {
+		if (hgt < 12.0 && abs(g - (-18.5)) < 0.2) {
 			float shop = pulse(vUv.x / 7.0 + hb2 * 3.0, 0.7, fwidth(vUv.x / 7.0)) * smoothstep(5.5, 4.5, hgt) * step(0.8, hgt);
 			float sh = h21(vec2(bid, floor(vUv.x / 7.0 + hb2 * 3.0)));
-			wc += mix(vec3(1.0, 0.62, 0.32), vec3(0.9, 0.95, 1.0), step(0.75, sh)) * shop * (0.4 + 0.9 * sh);
+			wc += mix(vec3(1.0, 0.62, 0.32), vec3(0.9, 0.95, 1.0), step(0.75, sh)) * shop * (0.08 + 0.5 * sh * sh) * step(0.3, sh);
 			wc += vec3(1.0, 0.55, 0.25) * 0.06 * smoothstep(12.0, 0.0, hgt);   // street-light wash
 		}
 		// glass reflects the sky; masonry takes ambient light
@@ -277,7 +279,8 @@ void main() {
 		if (ty == 2) {
 			// curtain wall: mullions + spandrels faintly visible, sky reflection everywhere
 			float mull = 1.0 - pulse(vUv.x / 1.5, 0.06, fwidth(vUv.x / 1.5)) * 0.6;
-			col = alb * amb * 0.5 + refl * (0.7 + 0.3 * vnoise(vUv * vec2(0.02, 0.05) + bid)) * mull + wc;
+			float ceil_ = 0.55 + 0.9 * smoothstep(0.55, 0.95, fract(vUv.y / cell.y));
+			col = alb * amb * 0.5 + refl * (0.7 + 0.3 * vnoise(vUv * vec2(0.02, 0.05) + bid)) * mull + wc * ceil_;
 		} else if (ty == 4) {
 			col = alb * amb + refl * 0.75 * mix(0.6, 1.0, gm) + wc;
 		} else {
@@ -355,7 +358,7 @@ void main() {
 	float hgt = vW.y - g;
 	vec3 skyN = skyColor(normalize(vec3(N.x, max(N.y, 0.0) + 0.3, N.z)));
 	// irradiance: sky, sodium street light from below, the city glow from the west (-Z)
-	vec3 irr = skyN * 1.1
+	vec3 irr = skyN * 1.8 + vec3(0.006, 0.0045, 0.003)
 		+ vec3(1.0, 0.52, 0.22) * 0.10 * exp(-max(vW.y - (-17.0), 0.0) / 9.0) * (0.4 + 0.6 * max(-N.y, 0.0) + 0.3 * max(N.z, 0.0))
 		+ vec3(0.30, 0.20, 0.13) * 0.10 * max(-N.z, 0.0);
 	vec3 col;
@@ -449,7 +452,7 @@ void main() {
 		vec3 refl = skyColor(normalize(vec3(R.x, abs(R.y), R.z)));
 		float fres = 0.02 + 0.98 * pow(1.0 - abs(V.y), 5.0);
 		col = alb * irr;
-		col = mix(col, vec3(0.003) + refl * (0.12 + 0.4 * fres) * vec3(0.9, 0.95, 1.0), puddle);
+		col = mix(col, vec3(0.003) + refl * (0.08 + 0.25 * fres), puddle * 0.7);
 	} else if (ty == 22) {   // painted sheet metal / HVAC / hulls
 		float mould = pulse(vUv.y / 0.18, 0.5, fwidth(vUv.y / 0.18));
 		col = vec3(0.075, 0.07, 0.065) * irr * (0.75 + 0.35 * vnoise(vUv * vec2(1.0, 4.0) + bid)) * mix(0.7, 1.0, mould);
@@ -507,7 +510,7 @@ void main() {
 	gl_Position = cp;
 	float px = _lp.y / td * uPxScale;
 	float pxd = max(px, 1.6);
-	float inten = _lp.x * (px * px) / (pxd * pxd);
+	float inten = 1.6 * _lp.x * (px * px) / (pxd * pxd);
 	int mode = int(_lp.z + 0.5);
 	float s = fract(uTime / _lq.y + _lq.x);
 	float b = 1.0;
@@ -573,8 +576,8 @@ void main() {
 	float pxd = max(px, 1.3);
 	float sep = length(vLat);
 	float inten = (px * px) / (pxd * pxd);
-	vec3 head = vec3(1.0, 0.90, 0.74) * (40.0 * pow(max(facing, 0.0), 3.0) + 2.0);
-	vec3 tail = vec3(1.0, 0.04, 0.015) * (14.0 * smoothstep(0.0, -0.6, facing) + 1.0);
+	vec3 head = vec3(1.0, 0.90, 0.74) * (80.0 * pow(max(facing, 0.0), 3.0) + 4.0);
+	vec3 tail = vec3(1.0, 0.04, 0.015) * (30.0 * smoothstep(0.0, -0.6, facing) + 2.0);
 	vCol = (facing > 0.0 ? head : tail) * inten * (1.0 - hazeAmount(td, wp.y));
 	// a few cars brake
 	if (facing <= 0.0 && fract(_tp.y * 13.7 + floor(uTime * 0.2 + _tp.y * 5.0) * 0.37) < 0.15) vCol *= 2.2;
@@ -715,8 +718,8 @@ void main() {
 		// a couple of early stars
 		vec3 st1 = normalize(vec3(-0.35, 0.42, -0.83)), st2 = normalize(vec3(0.42, 0.55, -0.72));
 		float tw = 0.8 + 0.2 * vnoise(vec2(uTime * 3.0, 1.0));
-		col += vec3(1.0, 0.95, 0.85) * 2.5 * smoothstep(0.99998, 1.0, dot(d, st1)) * tw * (1.0 - dens);
-		col += vec3(0.85, 0.9, 1.0) * 1.2 * smoothstep(0.99999, 1.0, dot(d, st2)) * (1.0 - dens);
+		col += vec3(1.0, 0.95, 0.85) * 0.5 * smoothstep(0.99998, 1.0, dot(d, st1)) * tw * (1.0 - dens);
+		col += vec3(0.85, 0.9, 1.0) * 0.3 * smoothstep(0.99999, 1.0, dot(d, st2)) * (1.0 - dens);
 	}
 	gl_FragColor = vec4(finish(col), 1.0);
 	#include <tonemapping_fragment>
@@ -759,7 +762,7 @@ void main() {
 	// wind ripples: crests run roughly along x; their slopes break reflections into shimmering dashes
 	vec2 wp = P.xz;
 	float tt = uTime;
-	float n1 = vnoise(vec2(wp.x * 0.045, wp.y * 0.55 + tt * 0.9));
+	float n1 = vnoise(vec2(wp.x * 0.06, wp.y * 0.25 + tt * 0.9));
 	float n2 = vnoise(vec2(wp.x * 0.11 - tt * 0.2, wp.y * 1.3 - tt * 1.4));
 	float n3 = vnoise(vec2(wp.x * 0.02 + tt * 0.05, wp.y * 0.12 + tt * 0.25));
 	float slope = (n1 - 0.5) * 0.9 + (n2 - 0.5) * 0.6;
@@ -772,7 +775,7 @@ void main() {
 		vec4 c = uReflMat * vec4(P, 1.0);
 		vec2 uv = c.xy / c.w;
 		// streak: lights smear vertically, more with distance (grazing); horizontal jitter from ripples
-		float streakLen = clamp(0.022 + 16.0 / dist, 0.022, 0.15);
+		float streakLen = clamp(0.05 + 30.0 / dist, 0.05, 0.22);
 		float jx = (n2 - 0.5) * 0.006 + (n1 - 0.5) * 0.004;
 		float rnd = ign(gl_FragCoord.xy + fract(uTime * 7.0) * 61.0);
 		vec3 acc = vec3(0.0); float wsum = 0.0;
