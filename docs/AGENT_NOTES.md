@@ -1,5 +1,7 @@
 # Agent notes: roadblocks and workarounds
 
+> Scope (SPEC §22): record **important learnings** as well as roadblocks and workarounds: techniques that worked or failed, tuned values and the reasoning behind them, gotchas, useful critic prompts, and perf numbers. Interfaces go in `docs/contracts/<track>.md` (SPEC §21).
+
 Read this before you start. **When you or your sub-agents hit a roadblock and find a workaround, write it down.** Each session appends to its own file, `docs/agent-notes/<track>[-<unit>].md`, which avoids merge conflicts. The orchestrator periodically merges the best ones here. Use the format: **Problem → Workaround → Where it applies.** Leads must pass this rule into every sub-session brief.
 
 ## Orchestration

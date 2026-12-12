@@ -179,7 +179,7 @@ Each track works on its own branch, cut from `claude/awesome-galileo-81b9aw`, an
 ## 13. Data first: place, sources and generators (binding)
 
 ### The place and moment
-- **A 4th-floor apartment on Water Street, DUMBO, Brooklyn.** It's a converted 1900s warehouse with exposed brick, timber beams and big steel windows. The window looks **north-west across the East River**. The Manhattan Bridge dominates the right of the view, and Lower Manhattan's towers and the Brooklyn Bridge sit to the left. The eye height is about 14 m above street level.
+- **A 4th-floor apartment at 25 Washington St (NW corner, near Water St), DUMBO, Brooklyn.** The anchor was ray-tested by the skyline data unit; the window faces −Z at a bearing of 318°, and the river sits at y −16.14 at the 19:40 tide. It's a converted 1900s warehouse with exposed brick, timber beams and big steel windows. The window looks **north-west across the East River**. The Manhattan Bridge dominates the right of the view, and Lower Manhattan's towers and the Brooklyn Bridge sit to the left. The eye height is about 14 m above street level.
 - **Wednesday 18 November, 19:40, steady light rain.** The sky has long been dark, with low cloud lit orange and grey from below by the city. Some tower tops are lost in the cloud.
 - The skyline is built from **real data**: NYC Open Data building footprints with heights, or OpenStreetMap `building` plus `height`/`building:levels`, inside the window's view frustum, projected from the real camera geolocation. Building masses must match the data. Facades come from our generators, using material, era and height class. Skip any logos or signage trademarks. Keep landmark massing.
 
@@ -322,3 +322,96 @@ Screen-size-driven selection. The animation solver budget is per tier. Rat count
 - **The dance break:** when the needle drops, every rat **safely drops what it's doing**, with object permanence. Knives and tools are set down, the chef turns the burner to low, and nothing is left floating. Then they dance on the beat grid: individual grooves, unison moves on downbeats or high-energy sections, call-and-response, a solo spotlight or two, and the napper wakes up and joins in. When the needle lifts, they shake it off and **resume exactly where they left off** in the recipe.
 - **Dance sources:** licensed motion only, never ripped game assets (no Fortnite or other game emotes). Use CMU Graphics Lab mocap (free to use), the Bandai Namco Research motion dataset (CC BY-NC 4.0, credited), AIST++ (CC BY 4.0, credited), plus our own stylised rat dances authored in Blender. Retarget human mocap to the rat rig, then time-warp each move so its accents land on beats and downbeats.
 - **Ownership:** a dedicated **dance** track (`claude/kitchen-dance`) owns `tools/blender/dance_*.py`, `tools/blender/music_*.py`, `assets/models/rat_dances.glb`, `assets/models/record_player.glb`, `src/characters/dance.js`, `src/world/music.js` and `content/music/`. The director exposes `enterDance(beatClock)` and `exitDance()` and owns the safe drop and resume of tasks.
+
+## 20. Appeal pass: the rat redesign (cuteness first)
+
+**User feedback on rat v0:** the face proportions are off, and the rats read as uncanny rather than cute. The design gets far more effort.
+
+**References.** `.refs/rat_ref_*.png/webp` are stills of a well-known animated rat. A Remy fan model on Sketchfab exists, but we **do not download, trace, or use it**; it is a fan copy of a copyrighted character. All references are **appeal studies only**.
+
+**Hard rule: our rats are original characters.** Never copy that character's exact face, colouring (the slate blue-grey with a pink nose as a set), costume, or any one silhouette. The test is **identification, not style**. Sharing the stylised-cute design language is the goal. A fail is only when a critic would *name* the design as that specific famous rat, rather than merely "Pixar-like".
+
+### The appeal principles we extract (generic stylised-rodent design language)
+
+**Head**
+- Head ≈ 40–45% of standing height, counting from the top of the head to the chin and including the ears. The body is a soft pear or bean shape that is widest at the hips, the belly is round, and there is almost no neck.
+- Cranium dominant: a big rounded forehead and back of the head. The muzzle is **short and soft**, about 0.35–0.45 × head length, tapering to a **large round nose ball** (about 0.18–0.22 × head width) that sits on the face rather than on a long snout. Avoid a realistic long rat snout. That is the biggest cause of the uncanny look.
+
+**Eyes**
+- **Large, set forward and close together** with binocular framing: the gap between the eyes is about 0.3–0.5 × eye width.
+- Big white sclera visible around a large iris. The iris is warm amber, hazel or brown and varies per rat, and has a big pupil plus 1–2 catchlights.
+- A soft, fur-covered upper lid carries the emotion. Eye spheres are about 0.30–0.35 × head width each, with real corneal bulge and refraction.
+- Avoid: tiny black beady eyes, eyes on the sides of the head, a flat painted look, visible eye-socket geometry, and lid-less stares.
+
+**Brows, mouth, cheeks and whiskers**
+- Brows are expressive fur masses above the eyes and are the primary emotion driver. Add brow_up, brow_down, brow_sad, brow_angry shape keys.
+- Mouth: a wide, soft smile line under the nose with puffy cheeks/whisker pads. The teeth are 2 small incisors, shown sparingly. The open-mouth smile shows a pink interior and tongue. No skull-like jaw.
+- Whiskers are fine, few (about 6–8 per side) and slightly curved, and catch the light.
+
+**Ears**
+- Big, round, thin, translucent pink-skinned interior, using subsurface scattering with backlight glow.
+- Set high and wide (attached behind the eyes, top-side of the head). Each ear is about 0.35–0.45 × head height.
+
+**Hands and feet**
+- Pink, slender, human-like expressive fingers (4 plus a thumb nub) for acting and gesture. They sit large on short arms.
+- Feet are pink, long and plantigrade, with visible toes.
+
+**Tail**
+- Long, pink, slightly segmented and smooth. Thick at the base and very thin at the tip.
+
+**Fur**
+- Soft and clumpy, with a lighter belly/muzzle gradient and a few stray guard hairs.
+- The silhouette is softened by fur but the shape stays readable.
+- Fur is slightly longer on the cheeks, chest and back of the head, and short on the face so the eyes read clearly.
+
+**Shapes**
+- Every form is built from soft spheres and ellipsoids with S-curve contours.
+- No sharp creases on the face, no realistic skull landmarks, no visible bone.
+
+### Our own palette and variety
+The roster in §18 has 26 rats, all original. Vary them across:
+- **Coats:** warm brown agouti, cream/fawn, grey-brown, charcoal, hooded (white body with a dark head), ginger, silver-grey, spotted/patched
+- **Accents:** a nose that ranges from pink to dusty rose, and iris colours
+- **Shape:** per-rat head size, belly and ear size
+- **Age:** a chubby elder with spectacles, a lanky teen, tiny young ones
+
+Accessories come from the props and the role (aprons, a bandana, a paper hat, a pencil behind the ear). **No white toque on a slate-blue rat.**
+
+### Process (character track)
+1. **Design first, then 3D.** Work out proportions with 2D-style orthographic turnarounds, made as Blender grease pencil or SDF blockouts at 3–4 head-to-body ratio variants. Score them with blind critics on "cute / appealing / Pixar-grade stylised" *and* "not a clone of any famous character".
+2. **Face rig and expressions** come before fur:
+   - neutral, smile, big smile, surprised, worried, determined, sniff, blink, squint
+   - lip-sync visemes A/E/O/M are optional
+3. A **cuteness gate** before LOD work: 3 independent critic agents score **≥ 8/10 on appeal**, using an expression sheet plus a full-body turnaround under neutral studio light *and* in the kitchen lighting.
+4. Keep the §9 rig/bone names stable so animation and dance aren't broken. If proportions change bone lengths, publish the new measurements (shoulder height, arm reach, eye height) to animation and props via the orchestrator.
+
+### §19 amendments (approved after the dance lead's milestone 0)
+- The official audio is YouTube `0XJFSTYryv4`, on the artist's channel, 5:42 long. It is recorded in `content/music/worlds_end_rhapsody.beats.json`.
+- The dance track also owns `src/world/record_player.js`, which animates the turntable's states, and the intermediate files `assets/models/dance_parts/{mocap,moves}.glb`, which get merged into `rat_dances.glb`.
+- `music.js` may read wall-clock time, passed in as `now` by the engine, to stay in sync with the audio. All animation still reads only the beat clock. Setting `?song=<t>` gives deterministic shots of the dance.
+
+## 21. Design for change (applies to every track, binding)
+
+The user's direction changes as the project evolves: the dish, the rat count, the vantage point, the rat design and the dance break have all shifted. Treat this as the normal state, and build so that a change is cheap and stays local to one place.
+
+- **Data over code.** Anything the user might change goes in a config or data file (`content/**/*.json`, `content/scene/<track>.json`, `docs/facts/*.json`), not in constants buried in code. That covers counts, rosters, positions, colours, the recipe steps, timings, the camera, the song and the papers. A change should be a one-line data edit plus re-running a generator.
+- **Generators, not hand edits.** Every asset is rebuilt from a script (`tools/blender/*.py`, `tools/*.mjs`) with parameters at the top. Never hand-edit a generated `.glb`. Nothing should be impossible to regenerate.
+- **Resolve positions through the scene, never hard-code them.** Everything locates other tracks' objects through sockets, stands, named nodes and the module API (§11): `props.stands`, `socket_*`, `director.rats`, and so on. Hard-coded coordinates from another track's file are a bug, because they break silently the next time that layout moves.
+- **Stable, versioned contracts.** Rig bone names, socket names, clip names, the module API and the beat-clock shape change only through the orchestrator. Add before you remove. Keep old names as aliases for one milestone.
+- **Degrade gracefully.** Every module must run when its dependencies are missing or old. Use a stand-in plus a console warning, and never crash. The engine must render with any subset of tracks present.
+- **Small, swappable modules.** One module per object or system. Keep the size of a feature's change proportional to the feature: adding a paper, a rat or a recipe step should touch one data file.
+- **Write each contract down where it lives**: a short header in each module, plus `docs/contracts/<track>.md` listing what you expose (names, units, coordinates) and what you consume.
+
+## 22. Knowledge capture (applies to every track, binding)
+
+Future agents will pick up this work cold. Every session, sub-sessions included, writes down what it learned:
+- **`docs/agent-notes/<track>[-<unit>].md`**: roadblocks and workarounds (Problem → Workaround → Where it applies), *plus* important learnings:
+  - techniques that worked or failed, and why
+  - tuned parameter values with the reasoning behind them
+  - the gotchas of three.js, Blender and glTF
+  - the critic prompts that produced useful feedback
+  - performance numbers
+- **`docs/contracts/<track>.md`**: the interface you expose and consume (§21).
+- **Update these files as you go**, at least with every milestone commit, not at the end.
+- **Pass §21 and §22 into every sub-session brief.**
+- The orchestrator periodically merges the most broadly useful entries into `docs/AGENT_NOTES.md`.

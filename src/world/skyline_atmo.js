@@ -1,0 +1,116 @@
+// Sky radiance, haze colour and haze amount, shared by every skyline shader (owner: skyline water/sky unit).
+// GLSL functions only; injected into COMMON by skyline.js. Available there: uTime, WATER_Y, SUN_AZ, h11/h21/h31, vnoise,
+// and three's cameraPosition (vertex and fragment).
+//
+// The moment: Wed 18 Nov, 19:40, steady light rain. No sun, no stars, no blue hour. A low, lumpy cloud deck (base ~230-360 m
+// above the river) lit orange-grey from below by sodium and LED street light; the air between us and Manhattan is full of
+// rain and mist, so contrast falls off with distance and tower tops dissolve into the lit deck.
+//
+// API (all linear radiance, before exposure):
+//   vec3  skyColor(vec3 d)                 mean sky radiance looking along unit d (the smooth part of the cloud deck)
+//   vec3  hazeColor(vec3 d)                in-scattered colour of the rain/mist/cloud along d (what things fade to)
+//   float hazeAmount(float dist, float y)  0..1 veil for a point at true distance dist and world height y, integrated
+//                                          along the ray from the camera: rain extinction + low river mist + cloud deck
+//   float hazeAmount(vec3 wp)              same, for a world point, with the lumpy drifting cloud base (preferred)
+//   float haloAmount(float dist, float y)  0..1 share of a point light's energy that rain/mist scatter into a halo
+//   float haloProfile(float rPx, float pxScale)  halo shape: angular, normalized so a halo of amount a around a light
+//                                          of core energy E (px^2 * radiance) is E * a * haloProfile(r, uPxScale)
+//   HALO_ANGLE                              e-folding angular radius of the rain halo (radians)
+//   vec3  rainBackdrop(vec3 d)             approximate radiance of the scene behind a raindrop seen along d (city band
+//                                          + sky); used by skyline_rainfall.js for forward-scattered light on drops
+export const CLOUD_BASE = 230; // metres above WATER_Y where the deck starts to thicken
+export const CLOUD_FULL = 360; // fully inside the deck
+export const ATMO = /* glsl */ `
+#define CLOUD_B0 (WATER_Y + ${CLOUD_BASE.toFixed(1)})
+#define CLOUD_B1 (WATER_Y + ${CLOUD_FULL.toFixed(1)})
+#define HALO_ANGLE 0.0065
+const vec3 GLOW_SODIUM = vec3(1.0, 0.50, 0.20);
+const vec3 GLOW_LED = vec3(0.80, 0.78, 0.76);
+// colour of city light scattered by wet air and cloud: mostly sodium-orange, desaturated by LED white
+const vec3 GLOW = vec3(1.0, 0.70, 0.50);
+
+// azimuth weight: Manhattan fills the view (world -Z is NW); Brooklyn behind is lit but dimmer
+float cityAz(vec3 d) {
+	float az = atan(d.x, -d.z);
+	return 0.55 + 0.45 * exp(-az * az / (2.0 * 1.0 * 1.0)) + 0.12 * exp(-pow((az - 0.6) / 0.35, 2.0)); // + Midtown to the right
+}
+
+vec3 skyColor(vec3 d) {
+	float el = d.y;
+	float ca = cityAz(d);
+	float e = max(el, 0.0);
+	// underside of the deck: brightest low over the city (we see the deck above Manhattan, lit by it), darker overhead
+	vec3 hor = GLOW * 0.095 * ca;
+	vec3 mid = GLOW * 0.040 * (0.75 + 0.25 * ca) + vec3(0.006, 0.006, 0.007);
+	vec3 zen = GLOW * 0.012 + vec3(0.003, 0.003, 0.004);
+	vec3 c = mix(hor, mid, smoothstep(0.0, 0.22, e));
+	c = mix(c, zen, smoothstep(0.15, 1.0, e));
+	// luminous mist band right on the horizon, where the line of sight runs through the most lit wet air
+	c += GLOW * 0.050 * ca * exp(-e / 0.035);
+	if (el < 0.0) c = mix(c, hor * 0.6, smoothstep(0.0, -0.08, el));
+	return c;
+}
+
+vec3 hazeColor(vec3 d) {
+	vec3 dd = normalize(vec3(d.x, max(d.y, 0.0), d.z));
+	return skyColor(dd) * 0.98;
+}
+
+// antiderivative of the cloud density ramp clamp((h - b0) / (b1 - b0), 0, 1)
+float cloudG(float h, float b0, float b1) {
+	float w = b1 - b0;
+	if (h <= b0) return 0.0;
+	if (h <= b1) return (h - b0) * (h - b0) / (2.0 * w);
+	return 0.5 * w + (h - b1);
+}
+// optical depth along the ray camera -> (dist, y)
+float hazeTau(float dist, float y, float b0, float b1) {
+	float cy = WATER_Y + abs(cameraPosition.y - WATER_Y);   // the mirrored reflection camera sees the same air
+	float dy = y - cy;
+	// rain + general wet air (visibility a few km): the main contrast eater
+	float sAir = 1.0 / 2700.0;
+	// low mist over the river, thinning with height
+	const float H = 45.0;
+	float mist;
+	if (abs(dy) > 1.0) mist = H * (exp(-(cy - WATER_Y) / H) - exp(-(y - WATER_Y) / H)) / dy;
+	else mist = exp(-(y - WATER_Y) / H);
+	float sMist = 1.0 / 3000.0;
+	// cloud deck
+	float cl;
+	if (abs(dy) > 1.0) cl = (cloudG(y, b0, b1) - cloudG(cy, b0, b1)) / dy;
+	else cl = clamp((y - b0) / (b1 - b0), 0.0, 1.0);
+	float sCloud = 1.0 / 28.0;
+	// the nearest ~40 m is almost clear (drops are resolved as streaks there, see skyline_rainfall.js)
+	float d = max(dist - 40.0, 0.0);
+	return d * (sAir + sMist * mist) + dist * sCloud * max(cl, 0.0);
+}
+float hazeAmount(float dist, float y) { return 1.0 - exp(-hazeTau(dist, y, CLOUD_B0, CLOUD_B1)); }
+float cloudBaseLump(vec2 xz) {
+	vec2 p = xz / 520.0 + vec2(uTime * 0.0055, uTime * 0.0021);
+	return (vnoise(p) - 0.5) * 70.0 + (vnoise(p * 2.7 + 5.1) - 0.5) * 30.0;
+}
+float hazeAmount(vec3 wp) {
+	float off = cloudBaseLump(wp.xz);
+	return 1.0 - exp(-hazeTau(length(wp - cameraPosition), wp.y, CLOUD_B0 + off, CLOUD_B1 + off));
+}
+float haloAmount(float dist, float y) {
+	// forward-scattering share of the optical depth, saturating: distant lights become soft blobs
+	float tau = hazeTau(dist, y, CLOUD_B0, CLOUD_B1);
+	return clamp(0.10 + 0.9 * (1.0 - exp(-tau * 1.3)), 0.0, 0.92);
+}
+float haloProfile(float rPx, float pxScale) {
+	float R = HALO_ANGLE * pxScale;            // e-folding radius in px
+	float x = rPx / R;
+	// exponential halo, normalized over the plane: 1 / (2 pi R^2)
+	return exp(-x) / (6.2831853 * R * R);
+}
+vec3 rainBackdrop(vec3 d) {
+	float el = d.y;
+	float az = atan(d.x, -d.z);
+	// the lit city band across the river (roughly elevations -0.03..0.12 toward Manhattan) and the near street level
+	float band = smoothstep(-0.06, -0.01, el) * (1.0 - smoothstep(0.03, 0.16, el)) * smoothstep(1.45, 0.9, abs(az));
+	float street = (1.0 - smoothstep(-0.25, -0.04, el)) * 0.35;
+	// only the part brighter than the sky matters: a drop in front of plain sky shows nothing
+	return skyColor(normalize(vec3(d.x, max(el, 0.0), d.z))) * 0.12 + GLOW * (band * 0.30 + street * 0.04);
+}
+`;
