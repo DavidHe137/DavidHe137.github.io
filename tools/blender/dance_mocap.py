@@ -34,7 +34,13 @@ CMU_CREDIT = "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), NSF E
 AIST_CREDIT = "AIST++ (Li et al. 2021, Google/AIST), CC BY 4.0; AIST Dance Video DB (Tsuchida et al. 2019)"
 BANDAI_CREDIT = "Bandai Namco Research Motion Dataset (Kobayashi et al. 2023), CC BY-NC 4.0"
 
-# name, source file (relative to --src), beats, search window (s), bpm (value | (lo, hi)), meta, solve options
+# THE CLIP MANIFEST (data, SPEC §21): one entry per move. Keys:
+#   name, src (relative to --src), beats (loop length), window (s, search range in the source),
+#   bpm (value | (lo, hi); AIST++ defaults to the music id's tempo), k0 (force start beat),
+#   snap (0..1 pose-to-pose accent retime), opt (rat solve params, see lib.solve_rat defaults:
+#   bounce, sway, spine, head_damp, head_lag, head_max, ear_amp, tail_amp, tail_lift, leg_lift,
+#   beat_bounce, elbow_min, wrist_break, hand_lag, hip_tilt), meta (energy, kind, personality).
+# Retune = edit a line here, then rerun this script (it rebuilds every clip from the sources).
 CLIPS = [
     dict(name="dance_hiphop_bounce", src="aist/motions/gMH_sBM_cAll_d23_mMH4_ch01.pkl", beats=8,
          meta=dict(energy="mid", kind="groove", personality=["polite", "bold", "shy", "sleepy"])),
@@ -98,6 +104,9 @@ def analyse(cfg, rest, src_root):
     if not cands:
         raise RuntimeError(f"{cfg['name']}: not enough beats ({len(beats)})")
     score, k0 = min(cands)
+    if "k0" in cfg:  # manual override of the start beat (index into the detected beats)
+        k0 = cfg["k0"]
+        score = L.loop_score(trk, beats, k0, n)
     print(f"{cfg['name']}: bpm {bpm:.1f} (fit {sc:.2f}), {len(beats)} beats, k0={k0} at {beats[k0]:.2f}s, loop {score:.3f}")
     clip = L.build_clip(c, beats, k0, n, snap=cfg.get("snap", 0.35))
     ip = L.make_in_place(clip)
@@ -118,7 +127,12 @@ def analyse(cfg, rest, src_root):
     meta = dict(beats=n, loop=True, accents=acc, downbeat=[a for a in acc if a % 4 == 0],
                 travel=trav, turn=0.0, contacts=con, space=round(reach + 0.01, 3),
                 source=c.source, credit=credit_for(c.source, cfg["name"]),
-                src_bpm=round(bpm, 1), src_start_s=round(float(beats[k0]), 3))
+                src_bpm=round(bpm, 1), src_start_s=round(float(beats[k0]), 3),
+                licence=("CC BY-NC 4.0" if c.source.startswith("bandai:") else
+                         "CC BY 4.0" if c.source.startswith("aist:") else "CMU free use"),
+                hip_height=round(float(rest.head["hips"][2]), 4),
+                travel_rel=[round(t / float(rest.head["hips"][2]), 3) for t in trav],
+                space_rel=round((reach + 0.01) / float(rest.head["hips"][2]), 2))
     meta.update(cfg["meta"])
     meta["energy"] = cfg["meta"]["energy"]
     return r, meta
