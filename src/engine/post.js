@@ -282,6 +282,7 @@ void main(){
 const FINAL = HEADER + /* glsl */ `
 uniform sampler2D tColor, tBloom;
 uniform highp sampler3D tLut;
+uniform vec3 wb;
 uniform float exposure, bloomStrength, ca, vignette, grain, frame, sharpen, lutSize, lutMix;
 uniform vec2 texel, aspect;
 // AgX (Troy Sobotka), Filament matrices, with a mild "punchy" look
@@ -318,7 +319,7 @@ void main(){
 	float hp = luma(c) - luma(n) * 0.25;
 	float lumc = max(luma(c), 1e-4);
 	c *= clamp(1.0 + sharpen * hp / (lumc + 0.05), 0.85, 1.15);
-	c *= exposure;
+	c *= exposure * wb;
 	c = agx(c);
 	vec3 enc = srgbEncode(c);
 	// 3D LUT grade (display-referred)
@@ -387,7 +388,7 @@ export class Post {
 			dofc: mat(DOF_COMPOSITE, { tColor: T(), tBlur: T(), tDepth: T(), halfTexel0: { value: new THREE.Vector2() }, near: { value: 0.01 }, far: { value: 100 }, focus: { value: 1 }, cocScale: { value: 1 }, maxCoc: { value: 16 } }),
 			down: mat(BLOOM_DOWN, { tSrc: T(), texel: { value: new THREE.Vector2() }, karis: { value: 0 } }),
 			up: mat(BLOOM_UP, { tSrc: T(), tBase: T(), texel: { value: new THREE.Vector2() }, radius: { value: 1 }, baseWeight: { value: 1 } }),
-			final: mat(FINAL, { tColor: T(), tBloom: T(), tLut: { value: makeGradeLUT(32) }, lutSize: { value: 32 }, lutMix: { value: 1 }, exposure: { value: 1 }, bloomStrength: { value: 0.05 }, ca: { value: 0.003 }, vignette: { value: 0.4 }, grain: { value: 0.03 }, frame: { value: 0 }, sharpen: { value: 0.3 }, texel: { value: new THREE.Vector2() }, aspect: { value: new THREE.Vector2(1, 1) } }),
+			final: mat(FINAL, { wb: { value: new THREE.Vector3(1, 1, 1) }, tColor: T(), tBloom: T(), tLut: { value: makeGradeLUT(32) }, lutSize: { value: 32 }, lutMix: { value: 1 }, exposure: { value: 1 }, bloomStrength: { value: 0.05 }, ca: { value: 0.003 }, vignette: { value: 0.4 }, grain: { value: 0.03 }, frame: { value: 0 }, sharpen: { value: 0.3 }, texel: { value: new THREE.Vector2() }, aspect: { value: new THREE.Vector2(1, 1) } }),
 			copy: mat(COPY, { tSrc: T() }),
 		};
 		this.scale = quality.scale;
@@ -444,6 +445,16 @@ export class Post {
 		this.quad.material = material;
 		this.renderer.setRenderTarget(target);
 		this.quad.render(this.renderer);
+	}
+
+	applyData(data) {
+		if (!data) return;
+		for (const [k, val] of Object.entries(data.post || {})) {
+			if (k === "hazeColor") this.params.hazeColor.set(val);
+			else if (k === "whiteBalance") this.m.final.uniforms.wb.value.set(...val);
+			else if (k in this.params && typeof val === "number") this.params[k] = val;
+		}
+		if (data.grade) { this.m.final.uniforms.tLut.value.dispose(); this.m.final.uniforms.tLut.value = makeGradeLUT(32, data.grade); }
 	}
 
 	render() {

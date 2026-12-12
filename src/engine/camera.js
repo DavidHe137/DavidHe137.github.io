@@ -97,7 +97,7 @@ export class CameraRig {
 
 // §13 film: 10 s move. Opens on the rainy window and the bridge, racks focus from the city to the
 // glass, then cranes down to the counter as the brigade cooks.
-const FILM_KEYS = [
+export let FILM_KEYS = [
 	// t, pos, target, fov, focus, fStop
 	[0.0, [-0.35, 1.38, 0.35], [-0.9, 1.75, -3.0], 34, 600, 2.8],
 	[2.2, [-0.38, 1.36, 0.25], [-0.9, 1.72, -3.0], 33, 600, 2.8],
@@ -120,4 +120,30 @@ export function filmPose(t) {
 		focus: Math.exp(L(Math.log(a[4]), Math.log(b[4]))),
 		fStop: L(a[5], b[5]),
 	};
+}
+
+// Apply content/scene/engine.json (bookmarks + film keys). Keeps code defaults for anything missing.
+export function applyCameraData(data) {
+	for (const [k, b] of Object.entries(data?.bookmarks || {})) BOOKMARKS[k] = { pos: v(...b.pos), target: v(...b.target), fov: b.fov ?? 30, fStop: b.fStop ?? 2, ...(b.focus ? { focus: b.focus } : {}) };
+	if (data?.film?.keys?.length > 1) FILM_KEYS = data.film.keys;
+}
+// Re-aim bookmarks at live scene objects (rats move with the director's layout).
+export function resolveBookmarkTargets(data, scene) {
+	for (const [k, r] of Object.entries(data?.bookmarkTargets || {})) {
+		if (k.startsWith("_") || !BOOKMARKS[k]) continue;
+		const o = scene.getObjectByName(r.node);
+		if (!o) continue;
+		const p = new THREE.Vector3();
+		o.getWorldPosition(p).add(new THREE.Vector3(...(r.offset || [0, 0, 0])));
+		const b = BOOKMARKS[k];
+		if (r.cam) {
+			const q = new THREE.Quaternion();
+			o.getWorldQuaternion(q);
+			// keep the camera level: use only the object's heading
+			const yaw = new THREE.Euler().setFromQuaternion(q, "YXZ").y;
+			const c = new THREE.Vector3(...r.cam).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+			b.pos = p.clone().add(c);
+		} else b.pos = p.clone().add(b.pos.clone().sub(b.target));
+		b.target = p;
+	}
 }

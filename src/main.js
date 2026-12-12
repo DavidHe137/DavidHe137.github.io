@@ -6,7 +6,7 @@ import { Time } from "./engine/time.js";
 import { detectQuality } from "./engine/quality.js";
 import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader } from "./engine/assets.js";
 import { Post } from "./engine/post.js";
-import { CameraRig, BOOKMARKS, filmPose } from "./engine/camera.js";
+import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
 import { setupEnvironment, setupLights, tickShadowNoise } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
 import { loadKitchen, prepare } from "./world/kitchen.js";
@@ -24,7 +24,8 @@ const stats = (window.__stats = { phase: "boot" });
 window.__ready = false;
 
 // ------------------------------------------------------------------ content first (SEO / a11y)
-const [site, papers] = await Promise.all([json("/content/site.json"), json("/content/papers.json")]);
+const [site, papers, engineData] = await Promise.all([json("/content/site.json"), json("/content/papers.json"), json("/content/scene/engine.json").catch(() => ({}))]);
+applyCameraData(engineData);
 renderContent(document.getElementById("content"), site, papers);
 const loader = new Loader(site.name);
 
@@ -65,6 +66,7 @@ rig.set(BOOKMARKS[startCam]);
 rig.update(0);
 
 const post = new Post(renderer, scene, camera, quality);
+post.applyData(engineData);
 post.background = { scene: skyScene, camera: skyCam };
 const usePost = params.get("post") !== "0";
 
@@ -105,7 +107,7 @@ ctx.sockets = kitchen.sockets;
 if (kitchen.standin) standins.push("kitchen");
 const lights = setupLights(scene, quality, kitchen.gltfLights, { pendantPositions: kitchen.pendants, manifest: kitchen.lightsManifest });
 post.spots = lights.spots;
-if (lights.baked) post.params.exposure = 1.7; // environment bake is graded at AgX +1 stop (lightmaps README)
+post.params.exposure = lights.baked ? engineData.exposure?.baked ?? 1.7 : engineData.exposure?.standin ?? 1.0; // bake is graded at AgX +1 stop
 post.points = lights.points;
 
 // skyline (skyline track: createSkyline() from src/world/skyline.js + assets/models/skyline.glb), far scene
@@ -232,6 +234,9 @@ if (!charactersReal) {
 	updaters.push({ update: (dt, t) => rats.children.forEach((r, i) => { r.children[0].scale.y = 0.06 * (1 + 0.025 * Math.sin(t * 2.6 + i)); }) });
 }
 stats.standins = standins;
+// bookmarks that follow live objects (only when the user hasn't moved off the start pose yet)
+resolveBookmarkTargets(engineData, scene);
+if (!film && !params.has("campos") && startCam !== "default" && !rig.anim) rig.set(BOOKMARKS[startCam]);
 
 // ------------------------------------------------------------------ interaction: posters
 const overlay = new Overlay(() => closePoster());
