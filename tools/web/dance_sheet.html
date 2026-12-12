@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Dance sheet</title>
+<style>
+html,body{margin:0;background:#1d1915;overflow:hidden;color:#eadcc8;font:13px/1.25 ui-monospace,Menlo,monospace}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+.lab{position:absolute;white-space:nowrap;text-shadow:0 1px 2px #000}
+.met{position:absolute;display:flex;gap:5px}
+.met i{width:10px;height:10px;border-radius:50%;background:#4a4036;display:block;border:1px solid #6d5e4e}
+.met i.on{background:#ffcf7a;border-color:#ffe3ad;box-shadow:0 0 8px #ffb347}
+.met i.down.on{background:#ff8a5c;box-shadow:0 0 10px #ff6b3d}
+.met i.acc{outline:2px solid #9be38b;outline-offset:1px}
+#ui{position:fixed;left:8px;bottom:8px;pointer-events:auto;display:none;gap:6px;align-items:center}
+#ui select,#ui button,#ui input{font:inherit;background:#2c2620;color:#eadcc8;border:1px solid #5b4d40;border-radius:4px;padding:2px 6px}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="hud"></div>
+<div id="ui"><select id="sel"></select><button id="play">pause</button><label>bpm <input id="bpm" type="number" value="123" style="width:4em"></label><label><input id="tick" type="checkbox"> tick</label></div>
+<script type="module">
+// Dance-moves review tool (dance track, moves unit). Not shipped.
+//   ?clip=ear_bop            clip (with or without the dance_ prefix)
+//   ?beat=2.5                freeze at this beat (deterministic single view); omit to play live
+//   ?mode=film&n=12          filmstrip: n frames across the clip (b0..b1), one row per view
+//   b0= b1=                  filmstrip beat range (default whole clip; loops omit the end frame)
+//   views=front,side,tq      camera rows (front, side, back, tq, tqb, top, other)
+//   model=/assets/models/rat.glb   moves=/assets/models/dance_parts/moves.glb
+//   partner=1                also play meta.partner on a second rat at meta.partner_offset
+//   travel=1                 move the rat by meta.travel per loop (conga)
+//   trail=head,handL,handR,tail_14   arcs over the filmstrip range; trails=0 hides
+//   cell=200x260 zoom=1 ground=1
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const q = new URLSearchParams(location.search);
+const BPM = 123, SPB = 60 / BPM;
+let clipName = q.get("clip") || "ear_bop";
+if (!clipName.startsWith("dance_")) clipName = "dance_" + clipName;
+const film = q.get("mode") === "film";
+const n = Number(q.get("n") || 12);
+const views = (q.get("views") || (film ? "front,side" : "tq")).split(",");
+const [cw, ch] = (q.get("cell") || (film ? "200x260" : `${innerWidth}x${innerHeight}`)).split("x").map(Number);
+const W = film ? cw * n : cw, H = film ? ch * views.length + 30 : ch;
+const zoom = Number(q.get("zoom") || 1);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.1;
+renderer.setScissorTest(true);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.45;
+const key = new THREE.DirectionalLight("#ffe3c0", 2.8);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -0.35, right: 0.35, top: 0.35, bottom: -0.35, near: 0.05, far: 2 });
+key.shadow.bias = -0.0004; key.shadow.normalBias = 0.002;
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight("#9fc2ff", 1.6);
+scene.add(rim, rim.target);
+
+// butcher-block ground with a 1 cm grid so plants and slides read
+const gc = Object.assign(document.createElement("canvas"), { width: 1024, height: 1024 });
+{
+	const g = gc.getContext("2d");
+	g.fillStyle = "#8d6743"; g.fillRect(0, 0, 1024, 1024);
+	for (let i = 0; i < 1024; i += 2) { g.fillStyle = `rgba(60,30,10,${0.04 + 0.04 * Math.sin(i * 0.37) ** 2})`; g.fillRect(0, i, 1024, 1); }
+	for (let i = 0; i <= 100; i++) {
+		g.strokeStyle = i % 10 === 0 ? "rgba(30,15,5,0.5)" : "rgba(30,15,5,0.16)";
+		g.lineWidth = i % 10 === 0 ? 3 : 1.2;
+		const p = (i / 100) * 1024;
+		g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 1024); g.stroke();
+		g.beginPath(); g.moveTo(0, p); g.lineTo(1024, p); g.stroke();
+	}
+}
+const gt = new THREE.CanvasTexture(gc); gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = 8;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.72 }));
+ground.receiveShadow = true;
+if (q.get("ground") !== "0") scene.add(ground);
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const modelUrl = q.get("model") || "/assets/models/rat.glb";
+const [movesG] = await Promise.all([loader.loadAsync(q.get("moves") || "/assets/models/dance_parts/moves.glb")]);
+let meta = {};
+movesG.scene.traverse((o) => { if (o.userData?.dance_meta) meta = typeof o.userData.dance_meta === "string" ? JSON.parse(o.userData.dance_meta) : o.userData.dance_meta; });
+
+// blockout look for the uncoloured rat.glb: paint regions from skin weights
+// (pink hands/feet/tail/ears/nose, glossy eyes, lighter belly) so silhouettes and acting read
+function paintRat(root, furHex = "#7d8694", bellyHex = "#c9c3bb") {
+	root.traverse((o) => {
+		if (!o.isSkinnedMesh) return;
+		o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+		const g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, pos = g.attributes.position, nor = g.attributes.normal;
+		const names = o.skeleton.bones.map((b) => b.name);
+		const cat = names.map((nm) => /^(hand|finger|foot|toe|tail|nose)/.test(nm) ? "pink" : /^ear_02/.test(nm) ? "ear" : /^ear_01/.test(nm) ? "ear1" : /^eye/.test(nm) ? "eye" : /^(lid)/.test(nm) ? "fur" : "fur");
+		const fur = new THREE.Color(furHex), belly = new THREE.Color(bellyHex), pink = new THREE.Color("#e9a3a0"), ear = new THREE.Color("#e3a7a6"), eyeW = new THREE.Color("#f4f0ea"), iris = new THREE.Color("#3b2416"), pupil = new THREE.Color("#0b0705");
+		const col = new Float32Array(pos.count * 3), c = new THREE.Color(), tmp = new THREE.Color();
+		for (let i = 0; i < pos.count; i++) {
+			const w = { fur: 0, pink: 0, ear: 0, ear1: 0, eye: 0 };
+			for (let k = 0; k < 4; k++) w[cat[si.getComponent(i, k)]] += sw.getComponent(i, k);
+			const y = pos.getY(i), z = pos.getZ(i), nz = nor.getZ(i), ny = nor.getY(i);
+			// belly: front-facing, mid height
+			const bel = THREE.MathUtils.smoothstep(nz, 0.15, 0.75) * THREE.MathUtils.smoothstep(y, 0.03, 0.05) * (1 - THREE.MathUtils.smoothstep(y, 0.095, 0.11));
+			c.copy(fur).lerp(belly, bel * 0.85);
+			c.multiplyScalar(0.82 + 0.25 * THREE.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1)); // darker underneath, lighter on top
+			c.lerp(pink, Math.min(1, w.pink * 1.15));
+			c.lerp(ear, Math.min(1, w.ear * 0.9 + w.ear1 * 0.55 * THREE.MathUtils.smoothstep(nz, -0.2, 0.6)));
+			if (w.eye > 0.5) {
+				const f = nz; // eyes look forward: iris + pupil where the normal points ahead
+				tmp.copy(eyeW).lerp(iris, THREE.MathUtils.smoothstep(f, 0.80, 0.86)).lerp(pupil, THREE.MathUtils.smoothstep(f, 0.93, 0.95));
+				c.copy(tmp);
+			}
+			col.set([c.r, c.g, c.b], i * 3);
+		}
+		g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+		o.material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, sheen: 0.8, sheenRoughness: 0.45, sheenColor: new THREE.Color("#d8dde6"), clearcoat: 0.06 });
+	});
+}
+
+async function makeRat(furHex, bellyHex) {
+	const g = await loader.loadAsync(modelUrl);
+	paintRat(g.scene, furHex, bellyHex);
+	scene.add(g.scene);
+	return g.scene;
+}
+const rat = await makeRat(q.get("fur") || "#7c8594", "#cfc8be");
+const clip = THREE.AnimationClip.findByName(movesG.animations, clipName);
+if (!clip) throw new Error("no clip " + clipName + " in " + movesG.animations.map((a) => a.name));
+const cm = meta[clipName] || {};
+const beats = cm.beats || Math.round(clip.duration / SPB);
+const mixer = new THREE.AnimationMixer(rat);
+const act = mixer.clipAction(clip); act.play();
+if (cm.loop === false) { act.setLoop(THREE.LoopOnce); act.clampWhenFinished = true; }
+
+let rat2 = null, mixer2 = null;
+if (q.get("partner") === "1" && cm.partner) {
+	rat2 = await makeRat("#9a7a5c", "#e0cdb4");
+	const c2 = THREE.AnimationClip.findByName(movesG.animations, cm.partner);
+	mixer2 = new THREE.AnimationMixer(rat2);
+	const a2 = mixer2.clipAction(c2); a2.play();
+	const off = cm.partner_offset || { pos: [0.07, 0], yaw: 0 };
+	rat2.position.set(off.pos[0], 0, off.pos[1]);
+	rat2.rotation.y = off.yaw || 0;
+}
+const travel = q.get("travel") === "1" ? cm.travel || [0, 0] : [0, 0];
+const bone = (r, nm) => r.getObjectByName(nm.replace(/\./g, "")) || r.getObjectByName(nm);
+
+function poseAt(b) {
+	const t = Math.min(b * SPB, clip.duration - (cm.loop === false ? 0 : 1e-5));
+	mixer.setTime(Math.max(0, t));
+	const loops = b / beats;
+	rat.position.set(travel[0] * loops, 0, travel[1] * loops);
+	if (mixer2) mixer2.setTime(Math.max(0, t));
+	scene.updateMatrixWorld(true);
+}
+
+// trails (arcs)
+const b0 = Number(q.get("b0") || 0);
+const b1 = Number(q.get("b1") || (cm.loop === false ? beats : beats - beats / n));
+const trailNames = (q.get("trail") || (film ? "head,handL,handR,tail_14" : "")).split(",").filter(Boolean);
+const trailCols = ["#ff6b9a", "#7fd1ff", "#ffb347", "#b6ff8a", "#e2a0ff"];
+const trails = trailNames.map((nm, k) => {
+	const b = bone(rat, nm);
+	if (!b) return null;
+	const pts = [];
+	const end = cm.loop === false ? b1 : Math.max(b1, beats);
+	for (let i = 0; i <= 120; i++) { poseAt(b0 + ((end - b0) * i) / 120); pts.push(b.getWorldPosition(new THREE.Vector3())); }
+	const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: trailCols[k % 5], depthTest: false, transparent: true, opacity: 0.7 }));
+	line.renderOrder = 10;
+	const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0016, 10, 8), new THREE.MeshBasicMaterial({ color: trailCols[k % 5], depthTest: false }));
+	dot.renderOrder = 11;
+	scene.add(line, dot);
+	return { b, line, dot };
+}).filter(Boolean);
+if (q.get("trails") === "0") trails.forEach((t) => (t.line.visible = t.dot.visible = false));
+
+// contact markers under the feet (green when meta says the foot is planted)
+const contactAt = (s, b) => (cm.contacts?.[s] || []).some(([a, e]) => b >= a - 1e-3 && b <= e + 1e-3);
+const footMk = ["L", "R"].map((s) => {
+	const m = new THREE.Mesh(new THREE.RingGeometry(0.004, 0.0055, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#7dff7a", transparent: true, opacity: 0.9, depthTest: false }));
+	m.renderOrder = 12; scene.add(m); return { s, m, b: bone(rat, "toe" + s) };
+});
+function updateMarkers(b) {
+	for (const tr of trails) tr.dot.position.copy(tr.b.getWorldPosition(new THREE.Vector3()));
+	for (const f of footMk) { const p = f.b.getWorldPosition(new THREE.Vector3()); f.m.position.set(p.x, 0.0004, p.z); f.m.visible = contactAt(f.s, b % beats); }
+}
+
+const cam = new THREE.PerspectiveCamera(24, cw / ch, 0.01, 10);
+const dirs = { side: [1, 0.14, 0], other: [-1, 0.14, 0], front: [0, 0.14, 1], back: [0, 0.2, -1], tq: [0.75, 0.3, 0.95], tqb: [-0.8, 0.3, -0.7], top: [0.001, 1, 0.02] };
+function shoot(v, x, y, w, h) {
+	const c = new THREE.Vector3(rat.position.x + (rat2 ? rat2.position.x / 2 : 0), 0.088, rat.position.z + (rat2 ? rat2.position.z / 2 : 0));
+	const d = new THREE.Vector3(...(dirs[v] || dirs.front)).normalize();
+	cam.aspect = w / h; cam.updateProjectionMatrix();
+	cam.position.copy(c).addScaledVector(d, (rat2 ? 0.78 : 0.6) / zoom);
+	cam.lookAt(c);
+	key.target.position.copy(c); key.position.copy(c).add(new THREE.Vector3(0.22, 0.5, 0.38));
+	rim.target.position.copy(c); rim.position.copy(c).add(new THREE.Vector3(-0.35, 0.28, -0.4));
+	renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h);
+	renderer.setClearColor("#2a241e");
+	renderer.render(scene, cam);
+}
+
+const hud = document.getElementById("hud");
+const acc = new Set((cm.accents || []).map((a) => +a.toFixed(3)));
+const down = new Set((cm.downbeat || []).map((a) => +a.toFixed(3)));
+function metro(b, x, y) {
+	const bi = Math.floor(b + 1e-6), ph = b - bi, inBar = ((bi % 4) + 4) % 4;
+	const on = ph < 0.18;
+	let s = `<div class="met" style="left:${x}px;top:${y}px">`;
+	for (let k = 0; k < 4; k++) s += `<i class="${k === 0 ? "down " : ""}${k === inBar && on ? "on" : ""}${k === inBar && acc.has(bi) && ph < 0.02 ? " acc" : ""}"></i>`;
+	return s + "</div>";
+}
+const summary = `${clipName}  ${beats} beats  ${cm.loop === false ? "one-shot" : "loop"}  ${cm.kind || ""} · ${cm.energy || ""}  accents [${(cm.accents || []).join(",")}]`;
+
+if (film) {
+	let html = `<div class="lab" style="left:8px;top:7px">${summary}</div>`;
+	for (let i = 0; i < n; i++) {
+		const b = b0 + ((b1 - b0) * i) / Math.max(n - 1, 1);
+		poseAt(b); updateMarkers(b);
+		views.forEach((v, r) => shoot(v, i * cw, H - 30 - (r + 1) * ch, cw, ch));
+		const isAcc = [...acc].some((a) => Math.abs(a - b) < 0.02);
+		html += `<div class="lab" style="left:${i * cw + 6}px;top:34px;color:${isAcc ? "#9be38b" : "#ffd9a0"}">beat ${(b + 1).toFixed(2)}${isAcc ? " ●" : ""}</div>` + metro(b, i * cw + cw - 66, 37);
+	}
+	hud.innerHTML = html;
+	window.__ready = true;
+} else if (q.has("beat")) {
+	const b = Number(q.get("beat"));
+	poseAt(b); updateMarkers(b);
+	shoot(views[0], 0, 0, cw, ch);
+	hud.innerHTML = `<div class="lab" style="left:10px;top:8px">${summary}</div><div class="lab" style="left:10px;top:28px;font-size:22px">beat ${(b + 1).toFixed(2)}</div>` + metro(b, 12, 60);
+	window.__ready = true;
+} else {
+	// live player with an on-screen metronome (and optional click)
+	const ui = document.getElementById("ui"); ui.style.display = "flex";
+	const sel = document.getElementById("sel");
+	for (const a of movesG.animations) sel.add(new Option(a.name, a.name, false, a.name === clipName));
+	sel.onchange = () => { q.set("clip", sel.value); location.search = q.toString(); };
+	let playing = true, tb = 0, last = null, lastBeat = -1;
+	document.getElementById("play").onclick = (e) => { playing = !playing; e.target.textContent = playing ? "pause" : "play"; };
+	let ac = null;
+	const tick = (down) => {
+		if (!document.getElementById("tick").checked) return;
+		ac ??= new AudioContext();
+		const o = ac.createOscillator(), g = ac.createGain();
+		o.frequency.value = down ? 1500 : 1000; g.gain.setValueAtTime(0.3, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.05);
+		o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.06);
+	};
+	const timer = new THREE.Timer();
+	renderer.setAnimationLoop((ms) => {
+		timer.update(ms);
+		const dt = timer.getDelta();
+		const bpm = Number(document.getElementById("bpm").value) || BPM;
+		if (playing) tb += dt * bpm / 60;
+		const b = cm.loop === false ? Math.min(tb % (beats + 2), beats) : tb % beats;
+		const bi = Math.floor(tb);
+		if (bi !== lastBeat) { lastBeat = bi; tick(bi % 4 === 0); }
+		poseAt(b); updateMarkers(b);
+		shoot(views[0], 0, 0, cw, ch);
+		hud.innerHTML = `<div class="lab" style="left:10px;top:8px">${summary}</div><div class="lab" style="left:10px;top:28px;font-size:22px">beat ${(b + 1).toFixed(2)}</div>` + metro(b, 12, 60);
+	});
+	window.__ready = true;
+}
+</script>
+</body>
+</html>

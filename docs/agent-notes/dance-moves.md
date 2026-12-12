@@ -1,0 +1,5 @@
+# Dance moves unit: agent notes (Problem → Workaround → Where it applies)
+
+- **Importing rat.glb into Blender with `bone_heuristic="TEMPERANCE"` re-orients bones** (root, hips, head, spine_01, tail_01, thighs, ear_01, eyes, whiskers), so the exported clip glb has different rest node rotations than rat.glb and its absolute-rotation tracks do NOT bind 1:1 (rig.js has to retarget). → Import with `bone_heuristic="BLENDER"` (bone Y = glTF node Y): the re-exported skeleton then matches rat.glb node-for-node (max TRS diff 1e-6), and the D-space solver in anim_lib is roll-independent so authoring is unaffected. → any track baking clips on rat.glb.
+- **N-beat clips at 123 BPM are not a whole number of 30 fps frames** (1 beat = 14.634 frames). → Keys are baked at fractional Blender frames, 15 samples per beat (30.75 Hz). With `export_force_sampling=False` the glTF exporter keeps them exactly: an 8-beat clip has 121 keys ending at exactly 3.902439 s, and every beat / half-beat accent sits on a key. → dance_moves.py, any beat-locked clip.
+- **Blender's glTF importer reads EXT_meshopt_compression** (rat.glb is meshopt-compressed), no need to decompress first. → any track.
