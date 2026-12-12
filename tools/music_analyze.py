@@ -145,6 +145,9 @@ def refine(m, onset_by_phase=None, section_starts=None):
     m.setdefault("downbeat_phase_raw", m.get("downbeat_phase"))
     m["beats"] = [r3(x) for x in beats]
     m["downbeat_phase"] = phase
+    m["downbeat_phase_confidence"] = (
+        "audio: low-band onset by bar phase + section-boundary vote" if onset_by_phase is not None
+        else "inferred from section boundaries (no audio); not confirmed by ear")
     m["downbeats"] = [r3(beats[i]) for i in range(phase, nb, BEATS_PER_BAR)]
     m["bpm_measured"] = float(round(60.0 / period, 2))
     m["section_starts"] = [r3(s) for s in section_starts]

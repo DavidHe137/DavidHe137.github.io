@@ -75,25 +75,29 @@ small{color:var(--dim)}
     <button id="offm">−10 ms</button><button id="offp">+10 ms</button><button id="off0">map value</button>
   </div>
   <div class="row">
-    <button id="tap">Tap on the kick (T)</button><span id="tapv"><small>tap along for 8+ beats; it suggests an offset</small></span>
+    <button id="tap">Tap (Space / T)</button><span id="tapv"><small>while playing, tap Space on every beat (kick/snare) 16 times; you get a line to paste into the JSON</small></span>
   </div>
-  <p><small>Keys: Space play/stop · [ ] nudge offset · T tap. URL: <code>?song=103.05</code> freezes song time (no player) ·
+  <p><small>Keys: P play/stop · Space play, then tap while playing · [ ] nudge offset · T tap. URL: <code>?song=103.05</code> freezes song time (no player) · <code>?offset=0.03</code> overrides the calibration · <code>?track=&lt;id&gt;</code> picks a playlist song ·
   <code>?fake=play|error150|never</code> runs the state machine without YouTube · <code>?video=&lt;id&gt;</code> tries another upload · <code>?apitimeout=ms</code> sets the API timeout. Offset = beat-map time − getCurrentTime();
   raise it if the clicks come late, lower it if they come early.</small></p>
   <div id="log"></div>
 </div>
 </main>
 <script type="module">
-import { loadBeatMap, createMusic, songParam, clockAt, nextBeatTime } from "../../src/world/music.js";
+import { loadSong, createMusic, musicParams, clockAt, nextBeatTime } from "../../src/world/music.js";
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const log = (s) => { $("log").textContent = `${new Date().toISOString().slice(11, 23)} ${s}\n` + $("log").textContent; };
-const map = await loadBeatMap("../../content/music/worlds_end_rhapsody.beats.json");
+const P = musicParams(location.search);
+// song chosen by data (playlist.json); falls back to the beat map directly while the playlist doesn't exist
+const map = await loadSong({ playlist: "../../content/music/playlist.json", id: P.track,
+  fallback: "../../content/music/worlds_end_rhapsody.beats.json" });
 const mapOffset = map.audio_source?.calibration_offset_s ?? 0;
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const savedOff = store.get("dance_music_offset");
-let offset = savedOff != null && q.get("song") == null ? Number(savedOff) : mapOffset;
+// precedence: ?offset= > this browser's last calibration > the map
+let offset = P.offset ?? (savedOff != null && P.song == null ? Number(savedOff) : mapOffset);
 
 // ---------- timeline
 const colors = { intro: "#7fc4b8", verse: "#c9b28a", build: "#f0a35a", peak: "#ff6b4a", break: "#8fa3c9", outro: "#9a8b7c" };
@@ -134,7 +138,7 @@ let music, built = undefined;
 function build(kind) {
   music && music.dispose();
   built = kind;
-  const o = { map, offset, videoId: q.get("video") || undefined, host: q.get("ythost") || undefined, song: songParam(location.search), apiTimeoutMs: Number(q.get("apitimeout")) || 6000,
+  const o = { map, offset, videoId: q.get("video") || undefined, host: q.get("ythost") || undefined, song: P.song, apiTimeoutMs: Number(q.get("apitimeout")) || 6000,
     onState: (s) => log("state → " + s + (music?.lastError ? ` (${music.lastError})` : "")) };
   if (kind) o.YT = makeFakeYT(kind);
   music = createMusic(o);
@@ -147,7 +151,8 @@ $("sim").onclick = () => { build("play"); music.play(); };
 $("play").onclick = () => { if (built !== fake) build(fake); music.toggle(); };
 addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT") return;
-  if (e.code === "Space") { e.preventDefault(); $("play").click(); }
+  if (e.code === "Space") { e.preventDefault(); if (lastClock && lastClock.playing) tap(); else $("play").click(); }
+  else if (e.key === "p" || e.key === "P") $("play").click();
   else if (e.key === "[") nudge(-0.01); else if (e.key === "]") nudge(0.01);
   else if (e.key === "t" || e.key === "T") tap();
 });
@@ -163,18 +168,25 @@ $("off").oninput = (e) => setOffset(Number(e.target.value));
 $("offm").onclick = () => nudge(-0.01); $("offp").onclick = () => nudge(0.01); $("off0").onclick = () => setOffset(mapOffset);
 setOffset(offset);
 
-// ---------- tap calibration: mean(tap song time - nearest beat) -> suggested correction
-const taps = [];
+// ---------- tap-along calibration (human, by ear): tap Space on the beat for 16 beats.
+// Each tap's error vs the clock's nearest beat; a tap late by +x s means the clock runs ahead of
+// the audio you hear, so the offset should drop by x. Median is robust to a couple of fumbles.
+const TAPS = 16, taps = [];
 function tap() {
   const c = lastClock; if (!c || !c.playing) return;
-  const d = (c.beatPhase < 0.5 ? c.beatPhase : c.beatPhase - 1) * (60 / map.bpm_measured);
-  taps.push(d); if (taps.length > 32) taps.shift();
-  if (taps.length >= 8) {
-    const s = [...taps].sort((a, b) => a - b); const med = s[s.length >> 1];
-    // a tap late by +x s (relative to the clock's beat) means the clock is ahead of the audio: lower the offset by x
-    $("tapv").innerHTML = `median ${(med * 1000).toFixed(0)} ms over ${taps.length} taps → suggest offset <b>${(offset - med).toFixed(3)}</b> <button id="apply">apply</button>`;
-    $("apply").onclick = () => { setOffset(offset - med); taps.length = 0; };
-  } else $("tapv").textContent = `${taps.length} taps…`;
+  const period = 60 / (map.bpm_measured || map.bpm || 120);
+  taps.push((c.beatPhase < 0.5 ? c.beatPhase : c.beatPhase - 1) * period);
+  if (taps.length < TAPS) { $("tapv").textContent = `${taps.length}/${TAPS} taps…`; return; }
+  const s = taps.splice(0).sort((a, b) => a - b);
+  const med = (s[TAPS / 2 - 1] + s[TAPS / 2]) / 2;
+  const iqr = s[Math.floor(TAPS * 0.75)] - s[Math.floor(TAPS * 0.25)];
+  const next = Math.round((offset - med) * 1000) / 1000;
+  window.__calibration = { median_ms: med * 1000, iqr_ms: iqr * 1000, suggested: next };
+  $("tapv").innerHTML = `median ${(med * 1000).toFixed(0)} ms (spread ${(iqr * 1000).toFixed(0)} ms) → paste into the beat map's audio_source:<br>` +
+    `<code id="paste">"calibration_offset_s": ${next.toFixed(3)}</code> <button id="apply">apply here</button> <button id="copy">copy</button>` +
+    (iqr > 0.06 ? ` <small>(taps were loose; try again)</small>` : "");
+  $("apply").onclick = () => setOffset(next);
+  $("copy").onclick = () => { try { navigator.clipboard.writeText($("paste").textContent); } catch {} };
 }
 $("tap").onclick = tap;
 
