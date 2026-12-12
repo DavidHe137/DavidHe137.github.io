@@ -27,7 +27,7 @@ export const FACADE_PARAMS = {
 	officeLit: 1.0,      // scales office lit fractions (time of night: ~1.0 at 19:40, ~0.5 by 23:00)
 	homeLit: 1.0,        // scales residential lit fractions
 	emitGain: 2.6,       // all interior light (lit interiors are hundreds of times brighter than the night sky)
-	officeGain: 1.05,    // office ceilings relative to emitGain
+	officeGain: 0.72,    // office ceilings relative to emitGain
 	homeGain: 0.6,       // homes: lamps behind shades
 	glassGain: 1.6,      // curtain-wall reflectance multiplier (coated glass)
 	crownGain: 1.1,      // floodlit masonry crowns
@@ -327,7 +327,11 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 		col = mix(col, vec3(0.018, 0.018, 0.02) * lou + amb * 0.08 + refl * 0.25, isMech);
 		if (g < 0.95) col = mix(col, alb * amb + sheen + emit, 0.0);
 	} else {
-		vec3 wall = alb * (amb + kelvin(2900.) * 0.05 * exp(-v / 35.0)) * grime + sheen;   // street light glows up the lower floors
+		// piers catch the street glow, recessed spandrels sit in shadow: faint vertical structure even where it's dark
+		float pier = 1.0 - pulse(c.x, p.winW + 0.1, fw.x);
+		float spandrel = (1.0 - pulse(c.y - p.sill + 0.5 - p.winH * 0.5, p.winH + 0.15, fw.y)) * (1.0 - pier);
+		float relief = mix(1.0, mix(0.8, 1.25, pier) * mix(1.0, 0.85, spandrel), 1.0 - max(lodX, lodY));
+		vec3 wall = alb * (amb + kelvin(2900.) * 0.05 * exp(-v / 35.0)) * grime * relief + sheen;   // street light glows up the lower floors
 		vec3 win = refl * 0.45 + emit * (1.0 - F);   // punched windows: blinds, grime and deep reveals cut the sky reflection
 		col = wall * (1.0 - isWin * (1.0 - g * 0.5)) + win;
 		// rain on the glass: lit windows spill a soft glow onto the wet wall around them
