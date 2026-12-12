@@ -268,7 +268,8 @@ def analyze(path, base=None):
     dur = len(y) / sr
     onset = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop, aggregate=np.median)
     tempo, frames = librosa.beat.beat_track(onset_envelope=onset, sr=sr, hop_length=hop,
-                                            start_bpm=122, tightness=400, units="frames")
+                                            start_bpm=122, tightness=400, trim=False,
+                                            units="frames")
     beats = librosa.frames_to_time(frames, sr=sr, hop_length=hop)
     # per-beat energy: RMS around each beat
     rms = librosa.feature.rms(y=y, hop_length=hop)[0]
@@ -279,15 +280,22 @@ def analyze(path, base=None):
     S = np.abs(librosa.stft(y, hop_length=hop))
     freqs = librosa.fft_frequencies(sr=sr)
     low = librosa.onset.onset_strength(S=librosa.amplitude_to_db(S[freqs < 150]), sr=sr, hop_length=hop)
-    lowb = low[np.clip(frames, 0, len(low) - 1)]
+    w = max(1, int(0.05 * sr / hop))  # max within +-50 ms of each beat
+    lowb = np.array([low[max(0, f - w): f + w + 1].max() for f in np.clip(frames, 0, len(low) - 1)])
     by_phase = [float(lowb[p::4].mean()) for p in range(4)]
     # sections: agglomerative segmentation on beat-synchronous chroma + mfcc
     chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop)
     mfcc = librosa.feature.mfcc(y=y, sr=sr, hop_length=hop, n_mfcc=13)
     feat = np.vstack([librosa.util.sync(chroma, frames), librosa.util.sync(mfcc, frames)])
-    k = 9
-    bounds = librosa.segment.agglomerative(feat, k)
-    bt = [0.0] + [float(beats[min(b, len(beats) - 1)]) for b in bounds if b > 0] + [dur]
+    k = int(np.clip(round(dur / 32), 3, 10))
+    bounds = sorted(int(b) for b in librosa.segment.agglomerative(feat, k) if b > 0)
+    # drop boundaries closer than 4 bars to the previous one (or to the end)
+    kept = []
+    for b in bounds:
+        if (not kept and b >= 16) or (kept and b - kept[-1] >= 16):
+            if len(beats) - b >= 16:
+                kept.append(b)
+    bt = [0.0] + [float(beats[min(b, len(beats) - 1)]) for b in kept] + [dur]
     m = dict(base or {})
     m.update({
         "duration": r3(dur), "bpm": m.get("bpm", float(np.atleast_1d(tempo)[0])),

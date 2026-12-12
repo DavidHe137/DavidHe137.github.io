@@ -290,7 +290,7 @@ export function createMusic(opts = {}) {
       const timer = setTimeout(() => reject(new Error("player ready timeout")), apiTimeoutMs);
       player = new YT.Player(el || "music-yt", {
         width: 1, height: 1, videoId,
-        host: "https://www.youtube-nocookie.com",
+        host: opts.host || "https://www.youtube-nocookie.com",
         playerVars: { autoplay: 0, controls: 0, disablekb: 1, fs: 0, playsinline: 1, rel: 0,
           iv_load_policy: 3, modestbranding: 1, origin: hasDOM ? location.origin : undefined },
         events: {
