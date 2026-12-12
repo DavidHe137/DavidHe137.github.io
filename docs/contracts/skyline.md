@@ -35,8 +35,10 @@ Version 1. Owner: the skyline lead (`claude/kitchen-skyline`). Changes are addit
 - `skyline_facade.js` exports `FACADE`, `CITY_FS` and `FACADE_PARAMS` (lit-fraction scales and gains, injected as #defines; set them before
   `createSkyline`). It uses the shared `uWet`.
 - `gen_waterfront.build(rng)` (lead): FDR viaduct, lamps and traffic, esplanade railing and lamps, piers.
-- `gen_bridge_manhattan.build(rng)` and `gen_bridge_brooklyn.build(rng)` (bridges unit): types 70–89, line kinds 3–4, plus the extra
-  layers `trains` and `train_tracks`. Shading is `skyline_bridge.js` (`BRIDGE_FS`, `BRIDGE_LINE_GLSL`, `createTrains`).
+- `gen_bridge_manhattan.build(rng)` and `gen_bridge_brooklyn.build(rng)` (bridges unit): dimensions come from `docs/facts/skyline_bridges.json`
+  (records with param/num) and positions from lat/lon facts via geo.py. They emit types 70–89, line kinds 3–4, and the extra layers
+  `trains` (track-space triangles) and `train_tracks` (lines, _LW = track id, step, length). Shading is `skyline_bridge.js`
+  (`BRIDGE_FS`, `BRIDGE_LINE_GLSL`, `createTrains`). Without geo.json they fall back to the provisional frame with a warning.
 - `gen_dumbo_blocks.build(rng)` (near unit): DUMBO blocks, streets, park and lamps into `skyline_lib.near`.
 
 ## Consumes
