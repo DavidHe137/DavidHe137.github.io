@@ -136,16 +136,20 @@ void main() {
 		float jx = (vnoise(vec2(wp.x * 0.006, wp.y * 0.03 + tt * 0.2)) - 0.5) * 0.004;
 		// deterministic, evenly spaced taps with a Gaussian weight: long, soft, continuous vertical columns
 		vec3 acc = vec3(0.0); float wsum = 0.0;
-		for (int i = 0; i < ${q.streak} * 3; i++) {
-			float k = (float(i) + 0.5) / float(${q.streak} * 3) * 2.0 - 1.0;
+		// mipmapped reflRT: each tap reads a pre-blurred level whose footprint matches the tap spacing, so the taps
+		// overlap into one long continuous column (no stepping). Mostly vertical spread: lod covers the spacing.
+		vec2 rs = vec2(textureSize(tRefl, 0));
+		float stepPx = 2.0 * sigY / float(${q.streak}) * rs.y;
+		float lod = clamp(log2(max(stepPx * 0.7, 1.0)), 0.0, 5.0);
+		for (int i = 0; i < ${q.streak}; i++) {
+			float k = (float(i) + 0.5) / float(${q.streak}) * 2.0 - 1.0;
 			float wk = exp(-k * k * 2.2);
-			float kx = (fract(float(i) * 0.618034) - 0.5) * 2.0;   // golden-ratio spread across: soft, no repeated dots
-			acc += texture(tRefl, uv + vec2(jx + kx * sigX, k * sigY)).rgb * wk;
+			acc += textureLod(tRefl, uv + vec2(jx, k * sigY), lod).rgb * wk;
 			wsum += wk;
 		}
 		refl = acc / wsum;
 		float rl = max(refl.r, max(refl.g, refl.b));
-		refl *= smoothstep(0.03, 0.25, rl);                 // only the lights survive: dark water between the columns stays dark
+		refl *= smoothstep(0.04, 0.3, rl);                 // only the lights survive: dark water between the columns stays dark
 		// a little of the sharp image survives on the slicks; ripple bands break the column gently
 		refl = mix(refl, texture(tRefl, uv + vec2(jx * 0.5, 0.0)).rgb, slick * 0.12);
 		refl *= 0.85 + 0.3 * smoothstep(0.3, 0.7, vnoise(vec2(wp.x * 0.02, wp.y * 0.12 + tt * 0.5)));
@@ -154,8 +158,10 @@ void main() {
 	}
 	// overcast deck reflected diffusely + the reflection columns
 	vec3 deck = skyColor(normalize(vec3(R.x, max(abs(R.y), 0.08), R.z)));
-	vec3 deep = vec3(0.0055, 0.0045, 0.0035);
-	vec3 col = deep + deck * fres * 0.05 + refl * fres * REFL_GAIN;
+	vec3 deep = vec3(0.0030, 0.0026, 0.0024);
+	// faint sheen of the lit deck on the near, steeper-viewed water (rough water scatters it over all angles)
+	vec3 sheen = skyColor(normalize(vec3(V.x, 0.35, V.z))) * 0.10;
+	vec3 col = deep + sheen + deck * fres * 0.05 + refl * fres * REFL_GAIN;
 	// rain-pocked surface scatters a little of the city glow even off-specular (foam-free, just micro facets)
 	col += GLOW * 0.0008 * (1.0 - slick * 0.5);
 	float hz = hazeAmount(P) * 0.8;
