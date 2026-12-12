@@ -4,3 +4,4 @@ r3_*  floor-zone office lighting, depth haze, horizon band, lamp posts
 r4_*  streaked river, crown outline lights, lit skylights/doors; blind critic 4.5/10. Next: real DUMBO data + rainy night (SPEC §12/§13), via 6 sub-sessions
 i5_*  WIP integration: water/sky unit's rainy overcast deck, halos and rainfall merged; Brooklyn near field and city are still placeholders pending the data, near and facades units
 i6_wide  water round 3 merged: subtler rain, beacons x0.3, halos depth-pulled; near field/city still placeholders
+c1_wide  first COMPOSED real-data build (waterfront + bridges units + water/sky); facades blocked on schema, near field pending

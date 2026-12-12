@@ -35,7 +35,11 @@ skyline_lib.R = R   # lib helpers (light, aviation, info) share the build RNG
 LEGACY = "--legacy" in argv   # the old procedural blue-hour archetype city (pre-§13); default is the real-data composition
 
 def finish_export(boats=None):
-    skyline_lib.export_all(OUT, boats=boats or {})
+    extra_tris, extra_lines = [], []
+    C = sys.modules.get("gen_bridge_common")   # bridges unit: subway trains + their tracks are extra layers
+    if C is not None:
+        extra_tris.append((C.trains, "SKY_trains")); extra_lines.append((C.train_tracks, "SKY_train_tracks"))
+    skyline_lib.export_all(OUT, boats=boats or {}, extra_tris=extra_tris, extra_lines=extra_lines)
     L = skyline_lib
     print(f"SKYLINE city tris~{sum(len(f) - 2 for f in L.city.F)} near~{sum(len(f) - 2 for f in L.near.F)} bridge~{sum(len(f) - 2 for f in L.bridge.F)} "
           f"lines {len(L.lines.E)} lights {len(L.lights.P)} cars {len(L.traffic.P)}")

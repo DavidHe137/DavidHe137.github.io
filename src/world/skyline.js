@@ -45,6 +45,7 @@ import { NEAR_FS } from "./skyline_near.js";
 import { SKY_VS, SKY_FS, WATER_VS, WATER_FS } from "./skyline_water.js";
 import { createRainfall } from "./skyline_rainfall.js";
 import { weatherUniforms, applyWeather } from "./skyline_atmo.js";
+import { BRIDGE_FS, BRIDGE_LINE_GLSL, createTrains } from "./skyline_bridge.js";
 export { WATER_Y };
 const QUALITY = {
 	high: { refl: 0.5, streak: 14, clouds: 5 },
@@ -254,6 +255,7 @@ void main() {
 `;
 const LINES_FS = /* glsl */ `
 ${COMMON}
+${BRIDGE_LINE_GLSL}
 varying float vAlpha;
 varying float vSide;
 varying vec3 vW;
@@ -271,6 +273,7 @@ void main() {
 	int kind = int(vLW.x + 0.5);
 	vec3 col;
 	if (kind == 1) col = vec3(0.30, 0.24, 0.18) * 0.55 + vec3(1.0, 0.75, 0.5) * 0.25;     // main cable, lit by its necklace
+	else if (kind >= 3) col = bridgeLineColor(kind, vLW.y);
 	else if (kind == 2) col = vec3(1.0, 0.68, 0.40) * (0.04 + 0.5 * exp(-max(vW.y - 21.0, 0.0) / 14.0)); // suspenders, lamp-lit near the deck
 	else col = vec3(0.012, 0.012, 0.014);
 	vec3 V = normalize(vW - cameraPosition);
@@ -388,7 +391,14 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		return m;
 	};
 	take("city", matCity, 100);
-	take("bridge", matCity, 100);
+	// bridges: the bridges unit's shader handles types 70-89; the legacy bridge (types 7/9) stays on the city shader
+	{
+		const b = src.getObjectByName("bridge");
+		const inf = b?.geometry?.attributes?._info;
+		let real = false;
+		if (inf) for (let i = 0; i < inf.count; i += 97) if (inf.getY(i) >= 70) { real = true; break; }
+		take("bridge", real ? mk(SURF_VS, BRIDGE_FS) : matCity, 100);
+	}
 	take("near", matNear, 100, false);
 	const lightsObj = take("lights", matLights, 102);
 	take("traffic", matTraffic, 103);
@@ -416,6 +426,10 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		c.traverse((n) => { if (n.isMesh || n.isPoints) addRefl(n); });
 		boats.push({ g, ...path });
 	}
+	// subway trains on the Manhattan Bridge (bridges unit)
+	const trains = createTrains({ src, uniforms });
+	if (trains) { trains.renderOrder = 100; trains.frustumCulled = false; object.add(trains); addRefl(trains); }
+
 	// rain streaks in the far scene (skyline_rainfall.js)
 	const rain = createRainfall({ THREE, uniforms, lights: lightsObj, quality });
 	object.add(rain.object);
@@ -458,7 +472,7 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 	// water
 	const W = 16000;
 	const wg = new THREE.PlaneGeometry(W, W, 64, 64).rotateX(-Math.PI / 2);
-	wg.translate(0, WATER_Y, -W / 2 - 230);
+	wg.translate(0, WATER_Y, -W / 2 - 20);   // starts near the window; Brooklyn ground occludes the land part
 	const reflRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 	const waterUniforms = { ...uniforms, tRefl: { value: reflRT.texture }, uReflMat: { value: new THREE.Matrix4() }, uHasRefl: { value: reflections ? 1 : 0 } };
 	const matWater = new THREE.ShaderMaterial({ uniforms: waterUniforms, vertexShader: WATER_VS, fragmentShader: WATER_FS(q), fog: false });
