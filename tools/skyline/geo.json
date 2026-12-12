@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "_doc": "Single source of truth for the skyline geo frame (owned by the data unit). three.js world metres, +Y up, kitchen floor y = 0, outside is -Z. Use tools/skyline/geo.py (Python) or the formulas below; never hard-code these numbers elsewhere.",
+  "anchor": {
+    "lat": 40.70380605,
+    "lon": -73.98942794,
+    "world": [
+      0,
+      0,
+      0
+    ],
+    "note": "World origin (x=0, z=0). Chosen so the window-centre point (x=-0.875, z=-0.87) lands exactly on the north-west corner of the host building's footprint (NYC BIN 3329408 corner at 40.703806598, -73.989442517)."
+  },
+  "host_building": {
+    "address": "25 Washington Street, Brooklyn NY 11201 (DUMBO), on the Water St / Washington St / Plymouth St block, directly north of 133 Water Street",
+    "bin": "3329408",
+    "bbl": "3000280005",
+    "yearbuilt": 1902,
+    "floors": 8,
+    "roof_height_ft": 81.4,
+    "pluto_class": "D7 (elevator apartments, converted; altered 2010)",
+    "apartment": "4th floor, chamfered north-west corner bay (artistic licence: the real facades face 2.6 deg (N) and 272.6 deg (W); the window wall is turned to face 318 deg).",
+    "why_not_a_Water_St_frontage": "A ray test at eye height (NAVD88 17.4 m) from every Water St frontage between Main and Adams is blocked within 0-7 m by the buildings on the north side of Water St (the Clocktower, 26 Washington, 25 Washington). 25 Washington is the first building north of 133 Water St (1894 warehouse condo) and its north-west corner sees open sky from bearing 275 to 355 deg over Plymouth St and the 1-storey park building.",
+    "exclude_from_skyline": true
+  },
+  "bearing_neg_z_deg": 318.0,
+  "bearing_note": "Compass bearing (deg clockwise from true north) of world -Z. Chosen so the full window (about 278..358 deg from the window cam) holds the Brooklyn Bridge (Brooklyn tower 274.5, Manhattan tower 297.1) and Lower Manhattan on the left and the Manhattan Bridge main span (Manhattan tower 342.7, Brooklyn tower 0.1, 145 m away) on the right. The 'default' cam (about -25..+4 deg) sees 293..322: the Brooklyn Bridge Manhattan tower, One WTC, Woolworth, 8 Spruce and the Municipal Building.",
+  "projection": {
+    "type": "equirectangular about the anchor",
+    "m_per_deg_lat": 111048.0,
+    "m_per_deg_lon": 84513.0,
+    "east_north": "E = (lon - anchor.lon) * m_per_deg_lon;  N = (lat - anchor.lat) * m_per_deg_lat",
+    "to_world": "b = radians(bearing_neg_z_deg);  x = E*cos(b) - N*sin(b);  z = -(E*sin(b) + N*cos(b))",
+    "from_world": "E = x*cos(b) - z*sin(b);  N = -x*sin(b) - z*cos(b)",
+    "error": "< 0.5 m within 6 km vs a proper transverse Mercator (earth-curvature drop at 6 km is 2.8 m; apply curvature_drop below if you care)",
+    "curvature_drop": "dy = -d^2 / (2 * 6371000 * (1 - 0.13))  (d = horizontal distance from anchor, refraction k=0.13): 0.08 m at 1 km, 2.4 m at 6 km"
+  },
+  "vertical": {
+    "datum": "NAVD88 metres",
+    "y_offset": -15.64,
+    "formula": "world_y = navd88_m + y_offset   (y_offset = -(street_navd88_m + floor_above_street_m))",
+    "street_navd88_m": 2.74,
+    "street_source": "NYC building footprints ground_elevation 9 ft NAVD88 at BIN 3329408 (5zhs-2jue)",
+    "floor_above_street_m": 12.9,
+    "floor_note": "4th floor of a 1902 warehouse: 4.5 m ground storey + 2 x 4.2 m"
+  },
+  "street_y": -12.9,
+  "eye": {
+    "y_range": [
+      1.06,
+      1.6
+    ],
+    "y_typical": 1.45,
+    "height_above_street_m": 14.35,
+    "navd88_m": 17.09
+  },
+  "river": {
+    "y": -16.14,
+    "navd88_m": -0.5,
+    "moment": "Wed 2026-11-18 19:40 EST, falling tide (high 14:25 +0.43 m, low 21:14 -0.62 m NAVD88)",
+    "source": "NOAA CO-OPS 8518750 The Battery, astronomical predictions, datum NAVD, 6-min interval (api.tidesandcurrents.noaa.gov datagetter, retrieved 2026-12-12). East River at the bridges lags the Battery by roughly 0.5-1.5 h with a similar range; the -0.50 m Battery value is used unchanged (+-0.15 m).",
+    "datums_navd88_m": {
+      "MHHW": 0.695,
+      "MHW": 0.597,
+      "MSL": -0.063,
+      "MLW": -0.783,
+      "MLLW": -0.846
+    },
+    "datums_source": "NOAA CO-OPS 8518750 datums, epoch 1983-2001 (NAVD88 = 1.848 m above STND; MSL 1.785)",
+    "y_mean_sea_level": -15.7,
+    "y_mhw": -15.04,
+    "y_mlw": -16.42,
+    "wet_band_note": "Bulkheads and piles carry a dark wet/algae band from about MLW to MHW + 0.3 m (world y -16.4 .. -14.7). At 19:40 the water is 0.36 m above MLW, so about 1.1 m of wet band shows above the water line."
+  },
+  "brooklyn_ground_y": -12.9,
+  "brooklyn_ground_note": "DUMBO ground elevations 7..25 ft NAVD88 (median 14 ft = 4.27 m -> y -11.4); per-building ground y is in assets/data/skyline/footprints.json. The waterfront park edge sits at about 2.5-3.0 m NAVD88 (y -13.1..-12.6).",
+  "manhattan_ground_y": -12.85,
+  "manhattan_ground_navd88_m": 2.79,
+  "manhattan_ground_note": "South St / FDR at grade along the shore: 9 ft NAVD88 (p10 of NYC footprint ground_elevation between the Seaport and Two Bridges); rising to about 19 ft median a block inland. Per-building values are in footprints.json.",
+  "window": {
+    "glass_z": -0.87,
+    "opening_x": [
+      -1.9,
+      0.15
+    ],
+    "opening_y": [
+      1.0,
+      2.85
+    ],
+    "camera_box": {
+      "x": [
+        -0.8,
+        0.3
+      ],
+      "y": [
+        1.06,
+        1.6
+      ],
+      "z": [
+        0.3,
+        0.66
+      ]
+    }
+  },
+  "landmark_bearings_deg": {
+    "_note": "From the window centre; details and sources in docs/facts/skyline.json",
+    "brooklyn_bridge_brooklyn_tower": 274.5,
+    "brooklyn_bridge_manhattan_tower": 297.1,
+    "manhattan_bridge_manhattan_tower": 342.7,
+    "manhattan_bridge_brooklyn_tower": 0.1
+  },
+  "landmark_world_xz": {
+    "_note": "tower centres (OSM bridge:support=pylon ways), world metres",
+    "brooklyn_bridge_brooklyn_tower": [
+      -287.9,
+      -303.2
+    ],
+    "brooklyn_bridge_manhattan_tower": [
+      -302.3,
+      -789.8
+    ],
+    "manhattan_bridge_brooklyn_tower": [
+      96.1,
+      -108.3
+    ],
+    "manhattan_bridge_manhattan_tower": [
+      242.3,
+      -529.6
+    ]
+  }
+}

@@ -1,0 +1,482 @@
+[
+  {
+    "item": "Non-domestic window lighting, evening-to-dawn decay",
+    "fact": "Hourly camera survey of 10 non-domestic (office/commercial) buildings in London, weeknights: the share of lit windows fell steadily over the night from about 43% (early evening, ~20:00) to about 21% (~05:00). Weekend nights stayed near 20%. This is the only time-resolved lit-fraction measurement found; it is UK data, and the sample was biased toward taller buildings.",
+    "value": "0.43 -> 0.21",
+    "unit": "fraction of windows lit (20:00 -> 05:00)",
+    "source": "Di Cesare, DiLullo & Krasko, 'Investigation of Carbon Reduction from Overnight Lighting in Non-Domestic Building Stock', WPI Interactive Qualifying Project for UCL CaRB, 23 Apr 2008, https://digital.wpi.edu/downloads/wp988k55s",
+    "confidence": "medium"
+  },
+  {
+    "item": "Non-domestic window lighting, late weeknight",
+    "fact": "Street-level survey of 140 London non-domestic buildings, weeknights 22:00-02:00: on average 18.9% of windows were lit. The 2008 camera survey of a subset found 27.5% over the same hours.",
+    "value": "0.189 (street survey); 0.275 (camera subset)",
+    "unit": "fraction of windows lit",
+    "source": "Di Cesare et al. 2008, WPI/UCL CaRB report (citing the 2007 project team), https://digital.wpi.edu/downloads/wp988k55s",
+    "confidence": "medium"
+  },
+  {
+    "item": "Non-domestic window lighting, weekend evening",
+    "fact": "Weekend street survey of the same London area, 19:00-22:00: 16.58% of windows were lit. This was 87.7% of the weeknight level, far above the assumed 50%, so many lights are left on regardless of occupancy.",
+    "value": "0.1658",
+    "unit": "fraction of windows lit",
+    "source": "Di Cesare et al. 2008, WPI/UCL CaRB report, https://digital.wpi.edu/downloads/wp988k55s",
+    "confidence": "medium"
+  },
+  {
+    "item": "Lower Manhattan office lit fraction at 19:40 on a weekday (shader default)",
+    "fact": "ESTIMATE, not measured: about 30-45% of office windows lit on a Wednesday at 19:40. It combines the London 43% early-evening figure, cleaning shifts that run to about 00:30, high mid-week NYC occupancy, and 20-minute occupancy-sensor shutoff in LL88-upgraded spaces. Lighting is clustered by floor and tenant: whole floors are either lit or dark, with sparse lit offices on otherwise dark floors.",
+    "value": "0.30-0.45 (suggest 0.38)",
+    "unit": "fraction of office windows lit",
+    "source": "Derived estimate from WPI 2008 (https://digital.wpi.edu/downloads/wp988k55s), Durst/OWTC cleaner postings, NYC DOB LL88 and NYCECC sensor rules (see other records)",
+    "confidence": "low"
+  },
+  {
+    "item": "Residential tower lit fraction in the evening (shader default)",
+    "fact": "ESTIMATE: no measured lit fraction for residential towers at 19:00-20:00 was found. Citizen-science counts in Germany show private windows are the most common urban light source, including after midnight. For a November evening (sunset about 16:40 EST) with high occupancy, about 50-70% of apartment windows lit (light or partly curtained) is a reasonable default, falling to about 15-25% by 01:00.",
+    "value": "0.50-0.70 at 19:40",
+    "unit": "fraction of residential windows lit",
+    "source": "Estimate informed by Team Night Lights, 'Citizen science illuminates the nature of city lights', Nature Cities (2025), doi:10.1038/s44284-025-00239-5; GFZ press release https://www.gfz.de/en/press/news/details/ursachen-der-zunehmenden-lichtverschmutzung",
+    "confidence": "low"
+  },
+  {
+    "item": "Urban light source mix (Germany, Nachtlichter citizen science)",
+    "fact": "Of more than 230,000 ground-counted urban and suburban light sources, 48.2% were lit private (residential) windows and 7.4% were lit commercial windows. Urban areas had nearly twice as many lit signs and shop windows as streetlights. Extrapolated, about 78 million lights stay on after midnight in Germany, roughly one per person.",
+    "value": "0.482 private windows; 0.074 commercial windows",
+    "unit": "fraction of counted light sources",
+    "source": "Team Night Lights, Nature Cities 2025, doi:10.1038/s44284-025-00239-5; GFZ press release https://www.gfz.de/en/press/news/details/ursachen-der-zunehmenden-lichtverschmutzung",
+    "confidence": "medium"
+  },
+  {
+    "item": "Streetlight share of city light (Tucson dimming experiment)",
+    "fact": "City streetlights produced only about 13% (95% CI 10-16%) of Tucson's upward radiance seen by VIIRS after midnight (18% without dimming). Most night light comes from other sources: windows, signs and facades. Relevant for balancing window glow against street glow.",
+    "value": "0.13",
+    "unit": "fraction of total upward radiance",
+    "source": "Kyba et al., 'Direct measurement of the contribution of street lighting to satellite observations of nighttime light emissions from urban areas', Lighting Research & Technology 2021; preprint https://arxiv.org/abs/2005.12357",
+    "confidence": "high"
+  },
+  {
+    "item": "Office cleaning shift hours (One World Trade Center)",
+    "fact": "Durst Organization Local 32BJ night cleaners at One WTC work Monday-Friday 17:00-00:30 (relief shifts 17:15-00:45). Duties include turning off all lights when cleaning is finished. Floors therefore light up in sequence through the evening and go dark after the crew passes.",
+    "value": "17:00-00:30",
+    "unit": "local time (shift window)",
+    "source": "The Durst Organization job postings, 'Night Light Duty Cleaner - OWTC', https://job-boards.greenhouse.io/thedurstorganization/jobs/4299548009",
+    "confidence": "high"
+  },
+  {
+    "item": "Occupancy-sensor shutoff delay (NYC Energy Conservation Code 2020)",
+    "fact": "Occupant-sensor-controlled luminaires must turn off automatically within 20 minutes of all occupants leaving the space, or drop to 20% output in open-plan zones under ASHRAE 90.1. Where sensors are not used, time-switch controls are required. An ASHRAE 90.1-2022 addendum proposes cutting the delay to 15 minutes.",
+    "value": "20",
+    "unit": "minutes",
+    "source": "NYC DOB 'How to Guide - Lighting/Electrical' (2020 NYCECC), https://www.nyc.gov/assets/buildings/pdf/h2g4_le_2020_nycecc.pdf; Lutron ASHRAE 90.1 application summary, https://assets.lutron.com/a/documents/3686846_ashrae_2022_application_summary.pdf",
+    "confidence": "high"
+  },
+  {
+    "item": "NYC Local Law 88 of 2009 (lighting upgrades)",
+    "fact": "Owners of covered buildings (originally >50,000 sq ft, extended by LL132/LL134 of 2016 to >25,000 sq ft) had to bring non-residential lighting up to the current NYC Energy Conservation Code by 2025 and install tenant sub-meters. The code requires space-type controls such as occupancy sensors, daylight controls, bi-level and time-switch controls. R-2/R-3 dwelling units are exempt. For rendering, assume most Lower Manhattan office floors are LED with sensors by 2025.",
+    "value": "2025",
+    "unit": "compliance deadline (year)",
+    "source": "NYC DOB, 'LL88: Lighting System Upgrades & Sub-metering', https://www.nyc.gov/site/buildings/codes/ll88-lighting-system-upgrades-sub-meter-installation.page; LL88 FAQs https://www.nyc.gov/site/buildings/codes/ll88-faqs.page",
+    "confidence": "high"
+  },
+  {
+    "item": "NYC Local Law 31 of 2022 (bird-safe Lights Out, city-owned buildings)",
+    "fact": "City-owned buildings, and city-leased buildings where the city is the only tenant, must switch off non-essential outdoor lighting from 23:00 to 06:00 during migration (April 1-May 31 and August 15-November 1). The companion Local Law 30 of 2022 requires occupancy sensors limiting interior light in city-owned buildings. A November Wednesday at 19:40 falls outside both the hours and the season, so floodlights on city buildings such as the Municipal Building stay on.",
+    "value": "23:00-06:00; Apr 1-May 31 and Aug 15-Nov 1",
+    "unit": "time window / seasons",
+    "source": "NYC Council Int. 274-A (LL 31/2022), https://intro.nyc/0274-2018 and https://intro.nyc/local-laws/2022-31; Cornell Lab, 'New York City Passes Landmark Lights-Out Laws', https://www.allaboutbirds.org/news/?p=51801",
+    "confidence": "high"
+  },
+  {
+    "item": "NYC Audubon Lights Out New York (voluntary)",
+    "fact": "Since 2005, a voluntary NYC Audubon program endorsed by the city asks tall buildings to switch off exterior and decorative lights from midnight to 06:00 during migration and to shield interior lights. Nearly 100 buildings have taken part. It does not apply at 19:40.",
+    "value": "00:00-06:00",
+    "unit": "time window",
+    "source": "New York City Audubon (Wikipedia summary citing NYC Audubon), https://en.wikipedia.org/wiki/New_York_City_Audubon; Audubon Lights Out program, https://www.audubon.org/lights-out-program",
+    "confidence": "medium"
+  },
+  {
+    "item": "NYC office occupancy, mid-week",
+    "fact": "Kastle Systems badge-swipe barometer: the New York metro area hit its 2026 peak daily office occupancy of 87.3% on Tuesday 27 Oct 2026. Tuesday-Thursday are the peak days. The national weekly average was about 56.5%. Kastle's 'New York' is the whole CBSA and may understate Manhattan.",
+    "value": "0.873 (peak Tuesday, NY metro)",
+    "unit": "fraction of pre-pandemic occupancy",
+    "source": "Kastle Systems, 'Getting America Back to Work' barometer, https://www.kastle.com/safety-wellness/getting-america-back-to-work/",
+    "confidence": "medium"
+  },
+  {
+    "item": "LED penetration, US linear fixtures (troffers etc.)",
+    "fact": "DOE estimates LEDs were 20.1% of installed linear-fixture lighting (troffers, strips) in 2018, up from 9.4% in 2016. All indoor lighting was 29.8% LED. By the 2020 Lighting Market Characterization, LEDs were 48% of all installed lighting units (3.1 billion). NYC LL88 (2025 deadline) pushes Manhattan offices well above the national figure.",
+    "value": "0.201 (2018 linear); 0.48 (2020 all)",
+    "unit": "fraction of installed base",
+    "source": "US DOE, 'Adoption of Light-Emitting Diodes in Common Lighting Applications' (Aug 2020), https://www.energy.gov/eere/ssl/downloads/2020-led-adoption-report; DOE 2020 LMC, https://www.energy.gov/sites/default/files/2024-08/ssl-lmc2020_apr24.pdf",
+    "confidence": "high"
+  },
+  {
+    "item": "Office interior CCT, legacy fluorescent",
+    "fact": "Standard 32 W T8 office lamps come in 4100 K ('cool white') and 3500 K ('neutral white'), about 2,950 lm at CRI 85. Their tri-phosphor spectrum has strong mercury/terbium lines near 546 nm (green) and 611 nm (red), which gives older floors a slightly green cast in photos. Model them as about 4100 K with a small +green (+Duv) tint. The green-tint description is general lamp physics, not taken from this datasheet.",
+    "value": "3500 / 4100",
+    "unit": "K",
+    "source": "Philips F32T8 ADV841 / ADV835 lamp spec listings (CRI 85, 2950 lm), https://www.bulbs.com/80_--_89/T--8_Linear/T--8-Shape/results.aspx",
+    "confidence": "medium"
+  },
+  {
+    "item": "Office interior CCT, LED troffers",
+    "fact": "LED office retrofits are almost always 3500 K or 4000 K, with 4000 K the most common commercial/office spec, and CRI 80-90. They have a smoother spectrum than fluorescent (no green spike). Suggested shader default: 4000 K for modern towers (One WTC, 3/4/7 WTC) and a 3500-4100 K mix for older offices.",
+    "value": "3500-4000 (default 4000)",
+    "unit": "K",
+    "source": "Industry guidance: Feit Electric colour temperature guide, https://www.feit.com/inspire/how-to-choose-the-right-color-light-temperature-for-your-bulb-or-fixture/; LBNL lighting projects, https://lightingprojects.lbl.gov/color-temperature",
+    "confidence": "medium"
+  },
+  {
+    "item": "Residential interior CCT",
+    "fact": "Residential lighting is mostly 2700 K warm white: the incandescent equivalent, and the default for 'soft white' LED A-lamps. Some 3000 K kitchens, and 4000-5000 K 'daylight' LEDs in a minority of units. Add TV/monitor flicker in some windows: a 6500 K blue-white whose brightness changes every 0.5-3 s (TV flicker behaviour is an estimate, not from a source).",
+    "value": "2700 (mix 2700-3000, ~10-20% at 4000-5000)",
+    "unit": "K",
+    "source": "ENERGY STAR, 'Color and Mood' lighting guidance, https://www.energystar.gov/node/5794; US DOE Energy Saver, 'Lighting Principles and Terms', https://www.energy.gov/energysaver/lighting-principles-and-terms",
+    "confidence": "medium"
+  },
+  {
+    "item": "Hotel guest room CCT",
+    "fact": "ESTIMATE: hotel rooms usually use warm 2700-3000 K lamps behind sheer curtains, which read as amber, diffused windows. Lobbies and podium retail are often 3000-3500 K.",
+    "value": "2700-3000",
+    "unit": "K",
+    "source": "Estimate; no primary survey found. Consistent with residential/hospitality guidance in https://www.energystar.gov/node/5794",
+    "confidence": "low"
+  },
+  {
+    "item": "One World Trade Center: spire beacon and LED lighting",
+    "fact": "The 408 ft spire's beacon has 288 50-watt LED modules (288,000 lumens), said to be visible about 50 miles away on a clear night. Spire/mast lighting uses about 300 RGB LEDs. It is normally white and shows colours for events (e.g. blue/purple/red at its 2013 debut, French tricolour in 2015). In 2023 New York State announced about 6,500 energy-efficient LED fixtures for the building.",
+    "value": "288 x 50 W; 288,000 lm",
+    "unit": "beacon LED modules / lumens",
+    "source": "UPI, 'Beacon lit at One World Trade Center' (8 Nov 2013), https://www.upi.com/Top_News/US/2013/11/08/Beacon-lit-at-One-World-Trade-Center-in-lower-Manhattan/74101383959391/; Tribeca Citizen, https://tribecacitizen.com/2013/11/09/the-colored-lights-atop-1-world-trade-center/; NY Assembly (Gov. Hochul) release, https://assembly.ny.gov/mem/Charles-D-Fall/story/108153",
+    "confidence": "medium"
+  },
+  {
+    "item": "One World Trade Center: massing",
+    "fact": "Roof (stainless steel parapet) at 1,368 ft (417 m), the height of the original North Tower. The 408 ft spire brings it to 1,776 ft (541.3 m); the tip is 1,792 ft. The base is a 200 ft square. Its corners are chamfered back so the shaft is eight elongated isosceles triangles, and the roof square is rotated 45 degrees from the base square. There are 94 floors above ground, 28 of them mechanical. The podium is about 186 ft tall, clad in more than 4,000 angled low-iron laminated glass fins over stainless steel slats.",
+    "value": "1368 roof; 1776 architectural; 200 base side; 186 podium",
+    "unit": "ft",
+    "source": "CTBUH Skyscraper Center, https://www.skyscrapercenter.com/building/one-world-trade-center/98; Skyscraper Museum, https://skyscraper.org/supertall/?p=5199; ArchDaily, https://www.archdaily.com/795277; Wikipedia, https://en.wikipedia.org/wiki/One_World_Trade_Center",
+    "confidence": "high"
+  },
+  {
+    "item": "One World Trade Center: floor heights and mechanical floors",
+    "fact": "Office ceilings are 9 ft 6 in clear, with floor-to-ceiling glazing and column-free spans of up to 45 ft. Four mechanical levels sit above the lobby, office floors start at level 20, and more mechanical floors come above level 71, under the observatory on levels 100-102. Derived average: 1,368 ft / 94 floors ≈ 14.6 ft (4.4 m) per floor, including the tall lobby and mechanical floors.",
+    "value": "9.5 clear ceiling; ~14.6 avg floor-to-floor (derived)",
+    "unit": "ft",
+    "source": "WSP project page, https://www.wsp.com/en-gb/projects/one-world-trade-center; Wikipedia floor count, https://en.wikipedia.org/wiki/One_World_Trade_Center",
+    "confidence": "medium"
+  },
+  {
+    "item": "3 World Trade Center",
+    "fact": "Height 1,079 ft (328.9 m). Silverstein lists 80 stories; CTBUH counts 69 floors. Richard Rogers design with exposed diagonal K-bracing on the facade and a flat roof.",
+    "value": "1079",
+    "unit": "ft",
+    "source": "CTBUH Skyscraper Center, https://skyscrapercenter.com/building/3-world-trade-center/273; Silverstein WTC fact sheet, https://staging02.silversteinproperties.com/upload/Media/press-kit/WTC_FactSheet_10.18.23.pdf",
+    "confidence": "high"
+  },
+  {
+    "item": "4 World Trade Center",
+    "fact": "Height 977 ft (some sources give 978), 72 stories. Fumihiko Maki design: a parallelogram-plan tower with a minimal reflective glass curtain wall and a flat top. The facade description is from general knowledge, not a fetched source.",
+    "value": "977",
+    "unit": "ft",
+    "source": "Silverstein WTC fact sheet, https://staging02.silversteinproperties.com/upload/Media/press-kit/WTC_FactSheet_10.18.23.pdf; ASCE Civil Engineering 2021, https://asce.org/publications-and-news/civil-engineering-source/civil-engineering-magazine/issues/magazine-issue/article/2021/09/from-the-ashes-new-world-trade-center-towers",
+    "confidence": "high"
+  },
+  {
+    "item": "7 World Trade Center",
+    "fact": "Roof at 741 ft (226 m); architectural height 743 ft. Floor counts: 52 stories (Silverstein) vs 49 (CTBUH). Trapezoidal plan with a glass curtain wall over stainless steel spandrels; the base has a lit art screen.",
+    "value": "741 roof; 743 architectural",
+    "unit": "ft",
+    "source": "CTBUH Skyscraper Center, https://awards-api.skyscrapercenter.com/building/7-world-trade-center/1117; Wikipedia, https://en.wikipedia.org/wiki/7_World_Trade_Center",
+    "confidence": "high"
+  },
+  {
+    "item": "Woolworth Building (233 Broadway)",
+    "fact": "60 stories, 792 ft above street level: a 30-story base under a 30-story tower. Base site is 105 ft on Broadway x 197 ft 9 in on Park Place. The tower narrows twice to a top floor of 69 x 61 ft. Above the 53rd story is a 105 ft pyramid with an observation gallery above the 55th floor (730 ft). Above that, smaller octagonal pyramids and a spire add 62 ft, plus four corner tourelles. Windows are grouped in bays 2-3-2 (30th-45th stories) and 1-3-1 higher up.",
+    "value": "792",
+    "unit": "ft",
+    "source": "NYC Landmarks Preservation Commission, Woolworth Building designation report LP-1273 (12 Apr 1983), https://s-media.nyc.gov/agencies/lpc/lp/1273.pdf",
+    "confidence": "high"
+  },
+  {
+    "item": "Woolworth Building: crown lighting",
+    "fact": "When completed, the tower was floodlit from the 31st to the 60th story by nitrogen lamps in mirrored reflectors. The light grew stronger toward the top, where the pinnacle looked like 'an immense ball of fire... in its setting of rich gold' (warm white-gold). The LPC noted in 1983 that 'the lighting has since been changed.' Current practice (not verified): the crown is floodlit warm white from below each setback, so treat it as warm about 3000 K uplight on cream terra cotta.",
+    "value": "floors 31-60 (original)",
+    "unit": "floodlit stories",
+    "source": "LPC designation report LP-1273, https://s-media.nyc.gov/agencies/lpc/lp/1273.pdf; Skyscraper Museum, https://old.skyscraper.org/EXHIBITIONS/WOOLWORTH/case3_experience.php",
+    "confidence": "medium"
+  },
+  {
+    "item": "40 Wall Street (Manhattan Company / Trump Building)",
+    "fact": "Architectural height 927 ft (283 m); top floor/observation level 836 ft. Massing: a six-story limestone and granite base, setbacks at the 12th, 19th, 23rd, 26th, 28th, 29th, 33rd and 35th stories, and a tower from the 36th to the 62nd story. On top is a seven-story pyramidal roof pierced by dormer windows, originally lead-coated copper and now painted turquoise, capped by a two-story spire with a crystal ball and flagpole.",
+    "value": "927",
+    "unit": "ft",
+    "source": "NYC LPC designation report LP-1936 (12 Dec 1995), https://s-media.nyc.gov/agencies/lpc/lp/1936.pdf; Skyscraper Museum, https://skyscraper.org/tallest-towers/?p=121",
+    "confidence": "high"
+  },
+  {
+    "item": "40 Wall Street: crown lighting",
+    "fact": "Not verified: no source found for current crown lighting. Photos commonly show the turquoise pyramid lit from within its dormers and by uplights. Model as a softly uplit blue-green copper pyramid with warm-lit dormer windows.",
+    "value": "unknown",
+    "unit": "n/a",
+    "source": "No primary source found; roof colour from LPC LP-1936, https://s-media.nyc.gov/agencies/lpc/lp/1936.pdf",
+    "confidence": "low"
+  },
+  {
+    "item": "70 Pine Street (Cities Service Building)",
+    "fact": "952 ft (LPC also gives 950 ft including spire), 66 stories, on a trapezoidal lot (247 ft on Pine, 247 ft on Cedar, 116 ft on Pearl). Setbacks begin at the 10th floor (east) and 12th (west). A slab-like shaft runs from the 31st to the 55th floor. The top is a 66th-floor observation gallery (a 23 x 33 ft solarium) under a 27 ft tiered glass lantern and a 97 ft stainless steel spire that originally held a neon beacon. The LPC describes it as 'crowned by an illuminated lantern'. The spire was floodlit at the 1932 opening.",
+    "value": "952; lantern 27; spire 97",
+    "unit": "ft",
+    "source": "NYC LPC, Cities Service Building designation report LP-2441 (21 Jun 2011), https://s-media.nyc.gov/agencies/lpc/lp/2441.pdf",
+    "confidence": "high"
+  },
+  {
+    "item": "Manhattan Municipal Building (David N. Dinkins)",
+    "fact": "About 580 ft including the gilded copper Civic Fame statue by Adolph Weinman (statue 25 ft per Wikipedia, 20 ft per DCAS). The tower itself is about 560 ft, with a tiered 'wedding-cake' crown of colonnaded tempietto stages. In 2019, 71 old fixtures were replaced with 272 low-watt LEDs. They light the top 80 ft (36 fixtures at the 36th floor light 55 ft of tower, and strips light the top 25 ft and the statue). White most nights, with dynamic colours on special occasions.",
+    "value": "580 total; 80 ft lit",
+    "unit": "ft",
+    "source": "CTBUH Skyscraper Center, https://www.skyscrapercenter.com/building/id/2471; NYC DCAS, https://www.nyc.gov/site/dcas/business/dcasmanagedbuildings/david-n-dinkins-manhattan-municipal-building.page; CBS New York (Jul 2019), https://www.cbsnews.com/newyork/news/only-on-cbs2-nyc-municipal-building-shines-after-lighting-system-upgrade/",
+    "confidence": "high"
+  },
+  {
+    "item": "8 Spruce Street (New York by Gehry)",
+    "fact": "870 ft (265.2 m), 76 floors, residential. Gehry's rippled stainless steel facade has 10,911 rectangular panels (only 1,900 identical), 3,746 curved/flat contour units and 5,177 shaped spandrel units with glass. The ripples come and go across the facade; the south face is flat. The steel picks up specular streaks from city light and is very glossy when wet.",
+    "value": "870",
+    "unit": "ft",
+    "source": "CTBUH Skyscraper Center, https://skyscrapercenter.com/building/eight-spruce-street/699; Permasteelisa Group project page, https://www.permasteelisagroup.com/historic-project/eight-spruce-street/",
+    "confidence": "high"
+  },
+  {
+    "item": "56 Leonard Street",
+    "fact": "821 ft (250.2 m), 57 floors, residential, by Herzog & de Meuron. A 'Jenga' stack of cantilevered, glazed, house-like volumes with irregular floor plates and balconies. The top is pixelated, with no flat parapet.",
+    "value": "821",
+    "unit": "ft",
+    "source": "CTBUH Skyscraper Center, https://skyscrapercenter.com/building/56-leonard-street/844; Wikipedia, https://en.wikipedia.org/wiki/56_Leonard_Street",
+    "confidence": "high"
+  },
+  {
+    "item": "28 Liberty Street (One Chase Manhattan Plaza): massing",
+    "fact": "813 ft, 60 stories, completed 1961-64 (SOM, Gordon Bunshaft). Identical floors of 280 x 106 ft rise as a flat-topped rectangular slab with no setbacks. External 3 x 5 ft piers project from the north and south faces, with 40 ft spans. The tower covers only 27.3% of a 2.5-acre plaza, a forerunner of tower-in-plaza. Lobby is 30 ft tall.",
+    "value": "813; plan 280 x 106; lobby 30",
+    "unit": "ft",
+    "source": "NYC LPC, One Chase Manhattan Plaza designation report LP-2294 (2009), https://s-media.nyc.gov/agencies/lpc/lp/2294.pdf",
+    "confidence": "high"
+  },
+  {
+    "item": "28 Liberty Street: curtain wall and mechanical floors",
+    "fact": "The first glass curtain wall over 800 ft: about 8,800 plate glass windows of roughly 5 x 8 ft between extruded H-shaped aluminum mullions, with natural and black porcelain-enameled aluminum spandrels. Visible mechanical bands at floors 11, 31 and 51 (every 20 floors) behind louvers. A 4-story roof enclosure above the 60th floor hides the cooling fans.",
+    "value": "mech at 11, 31, 51; window 5 x 8 ft",
+    "unit": "floor numbers / ft",
+    "source": "NYC LPC designation report LP-2294, https://s-media.nyc.gov/agencies/lpc/lp/2294.pdf",
+    "confidence": "high"
+  },
+  {
+    "item": "20 Exchange Place (City Bank-Farmers Trust)",
+    "fact": "Commonly listed at 741 ft and 57 stories (Emporis/SkyscraperPage). The LPC gives 59 stories and says tower plans were cut back to 685 ft 7-1/8 in, so the 741 ft figure probably includes the crown. 1929-31 Art Deco: granite at the entrances, Alabama Rookwood veined gray limestone above, a series of setbacks (21st floor and others) to a slender tower originally planned with an illuminated globe at the top.",
+    "value": "741 (listed); 685.6 (LPC tower)",
+    "unit": "ft",
+    "source": "NYC LPC designation report LP-1941 (25 Jun 1996), https://s-media.nyc.gov/agencies/lpc/lp/1941.pdf; Wikipedia, https://en.wikipedia.org/wiki/20_Exchange_Place",
+    "confidence": "medium"
+  },
+  {
+    "item": "1 Wall Street (Irving Trust)",
+    "fact": "654 ft (199 m), 50 stories. Art Deco limestone tower with a rippled 'curtain' limestone facade and a stepped crown. CTBUH lists the converted residential building at 663 ft.",
+    "value": "654",
+    "unit": "ft",
+    "source": "Wikipedia, https://en.wikipedia.org/wiki/1_Wall_Street; CTBUH Skyscraper Center, https://www.skyscrapercenter.com/building/one-wall-street/33401",
+    "confidence": "medium"
+  },
+  {
+    "item": "125 Greenwich Street",
+    "fact": "912 ft (278 m), Rafael Viñoly, residential. A slender glass tower with rounded corners and exposed concrete shear-wall bands at intervals. CTBUH lists 72 floors; marketing says 88.",
+    "value": "912",
+    "unit": "ft",
+    "source": "CTBUH Skyscraper Center, https://skyscrapercenter.com/building/125-greenwich-street/14315; 6sqft (Mar 2019), https://www.6sqft.com/rafael-vinolys-88-story-tower-at-125-greenwich-street-officially-tops-out-at-912-feet/",
+    "confidence": "high"
+  },
+  {
+    "item": "The Brooklyn Tower (9 DeKalb Ave)",
+    "fact": "1,066 ft (325 m), 93 floors, in Downtown Brooklyn. The facade is blackened stainless steel with bronze and copper pilasters over interlocking hexagonal facets, with a white marble base that darkens as it rises. Its crown has 6 aviation-light rods, and no confirmed decorative crown lighting. From DUMBO it is about 1.5 km to the south-southeast, behind a viewer facing Lower Manhattan, so it is not in the frame for a westward skyline view (geometry estimate).",
+    "value": "1066",
+    "unit": "ft",
+    "source": "Dezeen (Aug 2023), https://www.dezeen.com/2023/08/08/facade-completion-brooklyn-tower/; Wikipedia, https://en.wikipedia.org/wiki/The_Brooklyn_Tower; NY YIMBY forum (aviation lights), https://forum.newyorkyimby.com/t/new-york-the-brooklyn-tower-9-dekalb-ave-1-073-ft-74-floors/338?page=72",
+    "confidence": "medium"
+  },
+  {
+    "item": "1916 Zoning Resolution: height districts and setbacks",
+    "fact": "In an 'n-times' height district, street walls could rise to n times the street width. Above that, each foot of setback from the street line allowed extra height: 2 ft per foot (1x district), 2.5 (1.25x), 3 (1.5x), 4 (2x) and 5 (2.5x). This produced inclined 'sky exposure' envelopes: in a 2.5x district a building may rise 5 ft for every 1 ft it steps back. Streets under 50 ft wide were treated as 50 ft wide.",
+    "value": "2.5x street width; 5:1 rise per setback",
+    "unit": "ratio (2.5-times district)",
+    "source": "NYC Board of Estimate, Building Zone Resolution adopted 25 Jul 1916, Article III, Sec. 8 (as hosted by NYC DCP), https://www.nyc.gov/assets/planning/download/pdf/about/city-planning-history/1916_zoning_resolution.pdf",
+    "confidence": "high"
+  },
+  {
+    "item": "1916 Zoning Resolution: tower rule",
+    "fact": "A tower of unlimited height was allowed over up to 25% of the lot area, so large lots could have larger towers. Combined with the setback envelopes, this produced the 'wedding-cake' base-plus-tower forms of 40 Wall, 70 Pine and 20 Exchange Place.",
+    "value": "0.25",
+    "unit": "fraction of lot area",
+    "source": "Wikipedia, '1916 Zoning Resolution', https://en.wikipedia.org/wiki/1916_Zoning_Resolution; Skyscraper Museum, https://old.skyscraper.org/EXHIBITIONS/SKY_HIGH/nw_07.php",
+    "confidence": "high"
+  },
+  {
+    "item": "1961 Zoning Resolution: towers, plazas and FAR",
+    "fact": "A 'tower' was the part of a building that pierces the sky exposure plane. In tower districts, towers set back from the street line could rise to any height within the FAR limit, but could cover no more than 40% of lots over 20,000 sq ft (up to 50% on lots of 10,500 sq ft or less). Plaza, plaza-connected open area and arcade bonuses could add up to 20% to the base FAR. Maximum commercial FAR was 15 (from general knowledge, not checked against the handbook). The result was the freestanding tower-in-plaza slab.",
+    "value": "0.40 max tower coverage; +20% plaza bonus; FAR 15 max",
+    "unit": "fraction / ratio",
+    "source": "NYC Department of City Planning, 'Zoning Handbook' (1961), https://www.nyc.gov/assets/planning/download/pdf/about/city-planning-history/zoning_handbook_1961.pdf",
+    "confidence": "high"
+  },
+  {
+    "item": "Floor-to-floor: prewar walk-up / tenement residential",
+    "fact": "Prewar apartment ceilings are typically about 8-9 ft clear (11 ft in brownstones and luxury flats). Adding about 1-1.5 ft of floor structure gives about 9.5-10.5 ft (2.9-3.2 m) floor-to-floor (derived).",
+    "value": "9.5-10.5 (2.9-3.2 m)",
+    "unit": "ft",
+    "source": "Derived from ceiling heights in R. Khederian, 'The prewar floorplan fantasy', https://robertkhederian.substack.com/p/prewar-apartment-floor-plan-history and Brownstoner, https://www.brownstoner.com/real-estate-market/prewar-apartments-definition-features-nyc-brooklyn-thick-walls",
+    "confidence": "medium"
+  },
+  {
+    "item": "Floor-to-floor: loft / industrial buildings",
+    "fact": "New York industrial lofts usually had ceilings of 11 ft or more, sometimes 14-16 ft. Listings show 10 ft 8 in to 13 ft. With the heavy timber or steel floor system, floor-to-floor is about 12-15 ft (3.6-4.5 m) (derived).",
+    "value": "12-15 (3.6-4.5 m)",
+    "unit": "ft",
+    "source": "Derived from Khederian, https://robertkhederian.substack.com/p/prewar-apartment-floor-plan-history; Brick Underground, https://www.brickunderground.com/blog/2014/09/buy_curious_buying_a_loft.md",
+    "confidence": "medium"
+  },
+  {
+    "item": "Floor-to-floor: prewar (1910s-30s) office towers, derived",
+    "fact": "Woolworth's observation gallery above floor 55 is at 730 ft, about 13.3 ft per floor including a tall base. 40 Wall's top floor at 836 ft over about 70 floors is about 12 ft. Typical prewar office floors are therefore about 12-13 ft (3.7-4.0 m), with 2-3 taller banking floors at the base.",
+    "value": "12-13 (3.7-4.0 m)",
+    "unit": "ft",
+    "source": "Derived from LPC LP-1273 (https://s-media.nyc.gov/agencies/lpc/lp/1273.pdf) and LPC LP-1936 / Skyscraper Museum heights (https://skyscraper.org/tallest-towers/?p=121)",
+    "confidence": "medium"
+  },
+  {
+    "item": "Floor-to-floor: postwar curtain-wall slab (1950s-60s), derived",
+    "fact": "28 Liberty: 813 ft / 60 floors is about 13.5 ft gross per floor, including a 30 ft lobby, three mechanical floors and a 4-story roof enclosure. Typical office floors are about 12.5-13 ft (3.8-4.0 m). Its windows are about 8 ft tall, leaving about 4.5-5 ft of spandrel per floor.",
+    "value": "12.5-13 typical (3.8-4.0 m)",
+    "unit": "ft",
+    "source": "Derived from NYC LPC LP-2294, https://s-media.nyc.gov/agencies/lpc/lp/2294.pdf",
+    "confidence": "medium"
+  },
+  {
+    "item": "Floor-to-floor: modern Class A office",
+    "fact": "One WTC has 9 ft 6 in clear ceilings with a raised plenum. Its gross average is about 14.6 ft/floor including mechanical floors. Typical modern Class A office floors run about 13.5-15 ft (4.1-4.6 m); the range is an estimate, not a survey.",
+    "value": "13.5-15 (4.1-4.6 m)",
+    "unit": "ft",
+    "source": "Derived from WSP One WTC page, https://www.wsp.com/en-gb/projects/one-world-trade-center and CTBUH height/floor counts, https://www.skyscrapercenter.com/building/one-world-trade-center/98",
+    "confidence": "medium"
+  },
+  {
+    "item": "Floor-to-floor: modern residential concrete tower",
+    "fact": "NYC residential towers with two-way concrete flat plates (about 8 in slab) typically get 8 ft ceilings at a 9 ft 8 in floor-to-floor. Steel-framed examples reach 9 ft 2-5/8 in. Luxury towers run about 10-11 ft (3.0-3.4 m).",
+    "value": "9.67 typical (2.95 m); 10-11 luxury",
+    "unit": "ft",
+    "source": "Penn State AE thesis technical report (NYC residential tower), https://www.engr.psu.edu/ae/Thesis/portfolios/2009/alp5013/document%20files/Tech2.pdf; AISC Modern Steel Construction (Sep 2001), https://www.aisc.org/globalassets/modern-steel/archives/2001/09/2001v09_team_effort.pdf",
+    "confidence": "medium"
+  },
+  {
+    "item": "Mechanical floor frequency",
+    "fact": "Rule of thumb: about one mechanical floor per 10 tenant floors (about 10% of floors), though this varies widely. In practice, mechanical floors often appear as double-height louvered bands every 15-30 floors, often combined with outrigger floors. Examples: 28 Liberty at floors 11/31/51 (20-floor spacing); One WTC with 28 of 94 floors mechanical. Render them as louvered or opaque-glass bands 1.5-2x a normal floor in height, with no interior light.",
+    "value": "every ~20 floors (range 10-30); ~10% of floors",
+    "unit": "floors",
+    "source": "Wikipedia, 'Mechanical floor', https://en.wikipedia.org/wiki/Mechanical_floor; NYC LPC LP-2294, https://s-media.nyc.gov/agencies/lpc/lp/2294.pdf",
+    "confidence": "medium"
+  },
+  {
+    "item": "Curtain wall mullion module",
+    "fact": "Vertical mullions are usually spaced no more than 1,525 mm (5 ft) on center. Unitized panels are typically 5-6 ft wide, and mullions are about 1.75 in or more wide, projecting 4 in or more beyond the glass. 28 Liberty's windows are about 5 ft wide.",
+    "value": "1.5 (5 ft)",
+    "unit": "m",
+    "source": "WBDG, UFGS 08 44 00 Glazed Curtain Wall spec, https://legacy.wbdg.org/FFC/DOD/UFGS/UFGS%2008%2044%2000.pdf; NGA/BNP course, https://continuingeducation.bnpmedia.com/courses/national-glass-association/design-considerations-for-commercial-fenestration-systems/2",
+    "confidence": "high"
+  },
+  {
+    "item": "Spandrel height",
+    "fact": "Example: one 5 ft curtain wall module uses a 2.3 ft spandrel below about 6.7 ft of vision glass. Typical office spandrels are about 2-3.5 ft for ribbon glazing (estimate). Postwar slabs such as 28 Liberty have about 4.5-5 ft of spandrel (an 8 ft window in a ~13 ft floor). Prewar masonry has about 4-6 ft of solid wall between window heads and sills.",
+    "value": "2.3 (example); 2-3.5 typical modern",
+    "unit": "ft",
+    "source": "Penn State AE thesis (Loyola/Notre Dame Library curtain wall takeoff), https://www.engr.psu.edu/ae/thesis/portfolios/2008/smd301/FINAL%20CONSTRUCTION.pdf; 28 Liberty from LPC LP-2294",
+    "confidence": "low"
+  },
+  {
+    "item": "Window-to-wall ratio by building type/era",
+    "fact": "Post-1990 US offices (CBECS-based) average WWR is about 48% for large offices, 22% for medium and 14% for small. Floor-to-ceiling-glass towers (One WTC, 56 Leonard, 125 Greenwich) are about 60-80% WWR. For prewar masonry offices and walk-ups, assume about 20-35% (estimate only; no era study found).",
+    "value": "0.48 large office (post-1990); 0.20-0.35 prewar (est.)",
+    "unit": "fraction of facade area",
+    "source": "PNNL-26949, https://www.pnnl.gov/main/publications/external/technical_reports/PNNL-26949.pdf; prewar value is an estimate",
+    "confidence": "medium"
+  },
+  {
+    "item": "Facade materials: prewar skyscrapers (examples)",
+    "fact": "Woolworth: cream terra cotta with buff, blue and gold highlights, and Gothic tracery spandrels in gold on blue, over a 4-story Bedford limestone and Rockport granite base. 40 Wall: limestone and granite base, buff brick tower with terra cotta spandrels, turquoise-painted copper roof. 70 Pine: four shades of white-gray face brick, darkening slightly near the top, over gray Indiana limestone and rose/black granite. 20 Exchange: veined gray limestone over granite.",
+    "value": "terra cotta / limestone / buff & white brick",
+    "unit": "material",
+    "source": "NYC LPC reports LP-1273 (https://s-media.nyc.gov/agencies/lpc/lp/1273.pdf), LP-1936 (https://s-media.nyc.gov/agencies/lpc/lp/1936.pdf), LP-2441 (https://s-media.nyc.gov/agencies/lpc/lp/2441.pdf), LP-1941 (https://s-media.nyc.gov/agencies/lpc/lp/1941.pdf)",
+    "confidence": "high"
+  },
+  {
+    "item": "Facade materials: postwar and contemporary",
+    "fact": "1950s-60s: aluminum and glass curtain walls with porcelain-enameled spandrels (28 Liberty: natural and black aluminum). 2000s-2020s: low-iron glass to avoid green tint (One WTC), high-performance reflective/low-e glass (3/4/7 WTC), stainless steel (8 Spruce), blackened steel/bronze/copper (Brooklyn Tower).",
+    "value": "aluminum + glass; low-iron/reflective glass; stainless",
+    "unit": "material",
+    "source": "NYC LPC LP-2294, https://s-media.nyc.gov/agencies/lpc/lp/2294.pdf; Architectural Record on One WTC, https://www.architecturalrecord.com/articles/7991-one-world-trade-center; Permasteelisa 8 Spruce, https://www.permasteelisagroup.com/historic-project/eight-spruce-street/",
+    "confidence": "high"
+  },
+  {
+    "item": "Rooftop water tanks: count",
+    "fact": "NYC DOHMH counted about 6,162 drinking-water tanks on 5,113 buildings in 2019 (6,352 tanks on 5,073 buildings in 2018). Journalistic estimates of all rooftop tanks are 10,000-15,000. Tanks are needed on buildings taller than about 6 stories, the height city water pressure reaches.",
+    "value": "6162 (registered, 2019); 10000-15000 (est. all)",
+    "unit": "tanks",
+    "source": "NYC DOHMH annual report on building drinking water tanks (CY2019), NYC Government Publications Portal, https://a860-gpp.nyc.gov/downloads/pr76f560g; Untapped Cities, https://www.untappedcities.com/new-york-city-water-tanks-a-small-but-prolific-icon/",
+    "confidence": "medium"
+  },
+  {
+    "item": "Rooftop water tanks: dimensions and build",
+    "fact": "A typical domestic wooden tank is 10-12 ft in diameter and height and holds about 10,000 gallons. Sprinkler-reserve tanks reach 50,000 gallons (24 ft diameter x 20 ft high). They are made of 3 in thick Western red or yellow cedar staves held by steel hoops, sit on steel stilts above the roof bulkhead, and are replaced about every 35 years. Most are made by Rosenwach and Isseks Bros. (Isseks 2,471 and American Pipe & Tank 1,115 tanks mapped). Conical roof with a finial.",
+    "value": "10-12 dia x 10-12 high; 10,000 gal",
+    "unit": "ft / US gal",
+    "source": "JLC, 'Watering Manhattan' (Rosenwach), https://www.jlconline.com/how-to/watering-manhattan_o/; Vital City, https://www.vitalcitynyc.org/nyc-wooden-water-tanks-architecture-history/; Vital City map, https://vitalcity-nyc.github.io/nyc-water-towers/",
+    "confidence": "high"
+  },
+  {
+    "item": "Rooftop cooling towers",
+    "fact": "As of 31 Dec 2023, 6,062 cooling towers (5,046 systems) were registered with DOB on 4,036 buildings citywide, a count that has been steady at about 6,100-6,200 since 2017. These sit on roofs and setbacks of large office buildings; render as boxy louvered enclosures, often with plume vapor in cold, humid air.",
+    "value": "6062 towers / 4036 buildings",
+    "unit": "count (citywide, 2023)",
+    "source": "NYC DOHMH annual cooling tower report to Council (2023), NYC Government Publications Portal; DOB, https://www.nyc.gov/site/buildings/industry/cooling-tower-information-registration.page",
+    "confidence": "medium"
+  },
+  {
+    "item": "Rain: wet facade albedo drop",
+    "fact": "A 1:10 scale urban-canyon experiment (brick slips, render, aluminum and curtain wall facades) measured a consistent 22-36% drop in canyon albedo caused by rainfall. Brick and aluminum canyons had higher albedo than curtain wall. For a shader, multiply diffuse albedo of masonry by about 0.65-0.8 when wet.",
+    "value": "0.22-0.36",
+    "unit": "fractional albedo reduction",
+    "source": "Kotopouleas et al., 'Experimental investigation of the impact of urban canyon geometry and materials on canyon albedo', Solar Energy (2021), Univ. of Kent, https://kar.kent.ac.uk/91396",
+    "confidence": "high"
+  },
+  {
+    "item": "Rain: darkening mechanism (rough porous materials)",
+    "fact": "Wet rough surfaces darken because the water film traps diffusely scattered light by total internal reflection, and water in pores reduces the refractive-index contrast, so scattering is more forward. Sand albedo drops from about 0.18 to 0.09 when wet, about halving it. Porous brick, limestone and terra cotta behave similarly; glazed terra cotta and polished granite darken less but gain a specular coat.",
+    "value": "0.182 -> 0.091 (sand)",
+    "unit": "albedo dry -> wet",
+    "source": "Lekner & Dorf, 'Why some things are darker when wet', Applied Optics 27(7):1278 (1988), https://opg.optica.org/abstract.cfm?URI=ao-27-7-1278; Twomey, Bohren & Mergenthaler, Applied Optics 25(3):431 (1986), https://opg.optica.org/abstract.cfm?URI=ao-25-3-431",
+    "confidence": "high"
+  },
+  {
+    "item": "Rain: wet glass and streaks on windows",
+    "fact": "A water film on glass adds a second Fresnel interface (about 2% normal reflectance for water vs about 4% for glass) and makes reflections much stronger at grazing angles, giving smeared, streaky specular highlights. Drops and rivulets refract and blur interior light, so lit windows read as soft blobs with vertical streaks. Use small screen-space blur on window emission, about 1-3 px at skyline distance (estimate).",
+    "value": "0.02 water / 0.04 glass",
+    "unit": "normal-incidence reflectance",
+    "source": "Fresnel reflectance from standard optics, e.g. Hecht, 'Optics' (5th ed., Pearson 2017), ch. 4; blur magnitude is an estimate",
+    "confidence": "medium"
+  },
+  {
+    "item": "Rain night: low cloud ceiling and tower tops in cloud",
+    "fact": "NYC-region fog/low-ceiling studies define a low ceiling as a cloud base below 500 m. Precipitation fog, the most common NYC fog type and mainly a cold-season one, forms as cloud bases lower during steady light rain or drizzle. In November drizzle, cloud base is often about 150-500 m (estimate), so One WTC's 417 m roof and 541 m spire, and the tops of 3 WTC (329 m) and 70 Pine (290 m), are often partly hidden. The lit cloud base glows orange-pink to grey from city light.",
+    "value": "150-500 (est.); <500 m defines low ceiling",
+    "unit": "m (cloud base)",
+    "source": "Tardif & Rasmussen, 'Event-based climatology and typology of fog in the New York City region', J. Appl. Meteor. Climatol. 46 (2007), https://impacts.ucar.edu/en/publications/event-based-climatology-and-typology-of-fog-in-the-new-york-city-/; Tardif AMS conference paper, https://ams.confex.com/ams/pdfpapers/101782.pdf",
+    "confidence": "low"
+  }
+]

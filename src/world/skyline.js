@@ -339,6 +339,8 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		uPxScale: { value: 1000 },
 		uViewport: { value: new THREE.Vector2(1600, 1000) },
 		uDebug: { value: 0 },
+		uWet: { value: 1 },        // 0 dry .. 1 soaked (weather, content/scene/skyline_weather.json)
+		uRain: { value: 1 },       // rain intensity 0..2
 	};
 	const mk = (vs, fs, extra = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, fog: false, ...extra });
 	const matCity = mk(SURF_VS, CITY_FS);
@@ -382,7 +384,7 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 	const lightsObj = take("lights", matLights, 102);
 	take("traffic", matTraffic, 103);
 	const linesSrc = src.getObjectByName("lines");
-	if (linesSrc) {
+	if (linesSrc && linesSrc.geometry?.attributes?._lw) {
 		const m = new THREE.Mesh(ribbonGeometry(linesSrc.geometry), matLines);
 		m.position.copy(linesSrc.position); m.quaternion.copy(linesSrc.quaternion); m.scale.copy(linesSrc.scale);
 		m.name = "lines"; m.renderOrder = 101.5; m.frustumCulled = false;

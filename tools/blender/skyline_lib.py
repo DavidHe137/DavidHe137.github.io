@@ -8,6 +8,12 @@ import bpy, math, random, os
 # building / surface type ids, shared with the shaders in src/world/skyline*.js
 T_MID, T_OFFICE, T_GLASS, T_DECO, T_PENCIL, T_CROWN, T_ROOF, T_METAL, T_GROUND, T_MASONRY = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
 T_NBRICK, T_NROOF, T_NMETAL, T_NWOOD, T_NIRON, T_NSTONE, T_NWIN, T_NGROUND = 20, 21, 22, 23, 24, 25, 26, 27
+# facades unit (30-49): 30 walkup, 31 loft, 32 prewar office, 33 deco shaft, 34 gothic terra cotta, 35 postwar slab, 36 curtain wall,
+#   37 glass supertall, 38 modern residential, 39 postwar brick housing, 40 floodlit masonry crown (_INFO2.y = lit-tier base, .z = light
+#   colour), 41 lit glass lantern, 42 spire/mast (.z = LED level), 43 roof, 44 rooftop mechanical, 45 water tank, 46 cornice/parapet,
+#   47 postmodern stone, 48 ground, 49 copper/metal crown (.z < 0.2 gilt, < 0.7 verdigris, else steel)
+# near-field unit: 50-69; bridges unit: 70-89 (see their generators)
+# NOTE: Blender's glTF exporter flips TEXCOORD_0.v (v' = 1 - v); shaders should take facade height from world y - _INFO.z.
 R = random.Random(7)          # generators should make their own random.Random(seed) for stability
 
 # ---------------------------------------------------------------- geometry containers
@@ -176,6 +182,8 @@ def mk_material(name):
     return m
 
 def tris_object(T, mat, parent):
+    if not T.F:
+        return None
     me = bpy.data.meshes.new(T.name)
     me.from_pydata([bl_co(p) for p in T.P], [], T.F)
     me.update()
@@ -196,6 +204,8 @@ def tris_object(T, mat, parent):
     return ob
 
 def pts_object(Pp, mat, parent):
+    if not Pp.P:
+        return None   # an empty point layer would crash attribute creation; just omit it
     me = bpy.data.meshes.new(Pp.name)
     me.from_pydata([bl_co(p) for p in Pp.P], [], [])
     for k, vals in Pp.A.items():
@@ -210,6 +220,8 @@ def pts_object(Pp, mat, parent):
     return ob
 
 def lines_object(Ln, mat, parent):
+    if not Ln.E:
+        return None
     me = bpy.data.meshes.new(Ln.name)
     me.from_pydata([bl_co(p) for p in Ln.P], Ln.E, [])
     a = me.attributes.new("_LW", "FLOAT_VECTOR", "POINT")
@@ -237,7 +249,7 @@ def export_all(out, extra_tris=(), extra_pts=(), extra_lines=(), boats=None):
     for Ln, mat in extra_lines: lines_object(Ln, mat, root)
     for name, (L, P) in (boats or {}).items():
         ob = tris_object(L, "SKY_near", root)
-        pts_object(P, "SKY_lights", ob)
+        if ob: pts_object(P, "SKY_lights", ob)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_attributes=True, use_mesh_edges=True, use_mesh_vertices=True,
                               export_yup=True, export_apply=False, export_materials="EXPORT", export_normals=True, export_tangents=False)
