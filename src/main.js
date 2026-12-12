@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { Time } from "./engine/time.js";
 import { detectQuality } from "./engine/quality.js";
-import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress } from "./engine/assets.js";
+import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader } from "./engine/assets.js";
 import { Post } from "./engine/post.js";
 import { CameraRig, BOOKMARKS } from "./engine/camera.js";
 import { setupEnvironment, setupLights, tickShadowNoise } from "./engine/lighting.js";
@@ -89,24 +89,30 @@ const standins = [];
 // ------------------------------------------------------------------ 1) environment (priority)
 stats.phase = "environment";
 loader.progress(0.08);
-const env = await setupEnvironment(renderer, scene);
 const kitchen = await loadKitchen(quality);
+const env = await setupEnvironment(renderer, scene, kitchen.manifest);
 scene.add(kitchen.root);
 ctx.sockets = kitchen.sockets;
 if (kitchen.standin) standins.push("kitchen");
-const lights = setupLights(scene, quality, kitchen.gltfLights);
+const lights = setupLights(scene, quality, kitchen.gltfLights, { pendantPositions: kitchen.pendants, manifest: kitchen.lightsManifest });
 post.spots = lights.spots;
 post.points = lights.points;
 
-// skyline (skyline track: assets/models/skyline.glb + src/world/skyline.js)
-const [skyGltf, skyMod] = await Promise.all([tryGLTF("/assets/models/skyline.glb"), tryImport("/src/world/skyline.js")]);
-if (skyGltf) {
-	skyScene.add(skyGltf.scene);
-	await runHook(skyMod, skyGltf.scene, "skyline", { gltf: skyGltf, scene: skyScene });
-} else {
+// skyline (skyline track: createSkyline() from src/world/skyline.js + assets/models/skyline.glb), far scene
+const skyMod = await tryImport("/src/world/skyline.js");
+let skylineOk = false;
+if (skyMod?.createSkyline && (await head("/assets/models/skyline.glb"))) {
+	try {
+		const sky = await skyMod.createSkyline({ quality: quality.name, loader: gltfLoader() });
+		skyScene.add(sky.object);
+		ctx.skyline = sky;
+		updaters.push({ update: (dt, t) => sky.update(t) });
+		skylineOk = true;
+	} catch (e) { console.error("[engine] skyline failed, using stand-in", e); }
+}
+if (!skylineOk) {
 	skyScene.add(buildSkylineStandin());
 	standins.push("skyline");
-	if (skyMod) await runHook(skyMod, null, "skyline", { scene: skyScene });
 }
 
 // letterboard + posters (data-driven)
@@ -123,14 +129,19 @@ if (!frozen && params.get("nointro") !== "1" && !params.has("cam")) rig.intro(BO
 
 // ------------------------------------------------------------------ 2) props + characters (stream in)
 stats.phase = "characters";
-const [propsGltf, propsMod] = await Promise.all([tryGLTF("/assets/models/props.glb"), tryImport("/src/world/props.js")]);
-let propsRoot;
-if (propsGltf) {
-	propsRoot = propsGltf.scene;
-	prepare(propsRoot, quality);
-	scene.add(propsRoot);
-	await runHook(propsMod, propsRoot, "props", { gltf: propsGltf });
-} else {
+const propsMod = await tryImport("/src/world/props.js");
+let propsRoot = null;
+if (propsMod?.createProps && (await head("/assets/models/props.glb"))) {
+	try {
+		const props = await propsMod.createProps({ quality: quality.name, renderer });
+		propsRoot = props.object;
+		prepare(propsRoot, quality);
+		scene.add(propsRoot);
+		ctx.propsApi = props;
+		updaters.push({ update: (dt, t) => props.update(t, camera) });
+	} catch (e) { console.error("[engine] props failed, using stand-in", e); propsRoot = null; }
+}
+if (!propsRoot) {
 	propsRoot = buildPropsStandin();
 	scene.add(propsRoot);
 	standins.push("props");
@@ -149,7 +160,7 @@ if (ratMod?.createRat) {
 	try {
 		if (dirMod?.createDirector) {
 			// Animation track director owns placement/choreography.
-			const director = await dirMod.createDirector({ ...ctx, createRat: ratMod.createRat, rat: ratMod, fur: furMod, rig: rigMod, clips, props: propsRoot, stations: STATIONS });
+			const director = await dirMod.createDirector({ ...ctx, createRat: ratMod.createRat, rat: ratMod, fur: furMod, rig: rigMod, clips, props: propsRoot, propsApi: ctx.propsApi, stations: STATIONS });
 			if (director.object) scene.add(director.object);
 			updaters.push(director);
 		} else {

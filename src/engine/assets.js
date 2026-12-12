@@ -12,10 +12,10 @@ const progress = { loaded: 0, total: 0, listeners: new Set() };
 manager.onProgress = (_url, loaded, total) => { progress.loaded = loaded; progress.total = total; progress.listeners.forEach((f) => f(loaded / Math.max(total, 1))); };
 export const onProgress = (f) => progress.listeners.add(f);
 
-let gltfLoader, ktx2;
+let gltfLoader_, ktx2;
 export function initLoaders(renderer) {
 	ktx2 = new KTX2Loader(manager).setTranscoderPath("https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/basis/").detectSupport(renderer);
-	gltfLoader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
+	gltfLoader_ = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
 }
 
 const exists = new Map();
@@ -26,9 +26,10 @@ export async function head(url) {
 	return p;
 }
 
+export const gltfLoader = () => gltfLoader_;
 export async function tryGLTF(url) {
 	if (!(await head(url))) return null;
-	try { return await gltfLoader.loadAsync(url); }
+	try { return await gltfLoader_.loadAsync(url); }
 	catch (e) { console.warn(`[assets] ${url} failed, using stand-in`, e); return null; }
 }
 

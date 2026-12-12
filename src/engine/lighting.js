@@ -13,7 +13,9 @@
 //   * Interior probe: /assets/hdri/kitchen_probe.hdr (equirect, captured at ~(0, 1.1, -0.2)).
 import * as THREE from "three";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
-import { tryHDR, tryTexture } from "./assets.js";
+import { tryHDR, tryTexture, head } from "./assets.js";
+import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 
 // Temporal shadow-filter noise: three's PCF rotates a Vogel disk by IGN(gl_FragCoord), which is static.
 // We smuggle a per-frame index through the fractional part of shadowRadius so TAA integrates the
@@ -34,15 +36,16 @@ export const WARM = new THREE.Color().setRGB(1.0, 0.72, 0.45); // ~2700K
 export const WARM_SOFT = new THREE.Color().setRGB(1.0, 0.8, 0.58);
 export const BLUE_HOUR = new THREE.Color().setRGB(0.42, 0.55, 0.9);
 
-export async function setupEnvironment(renderer, scene) {
+export async function setupEnvironment(renderer, scene, manifest = null) {
 	const pmrem = new THREE.PMREMGenerator(renderer);
-	const hdr = await tryHDR("/assets/hdri/kitchen_probe.hdr");
+	const probe = manifest?.probe?.file ? `/assets/hdri/${manifest.probe.file}` : "/assets/hdri/kitchen_probe.hdr";
+	const hdr = await tryHDR(probe);
 	let env;
 	if (hdr) env = pmrem.fromEquirectangular(hdr).texture;
 	else env = pmrem.fromScene(proceduralProbeScene(), 0.02, 0.05, 30).texture;
 	pmrem.dispose();
 	scene.environment = env;
-	scene.environmentIntensity = 0.55;
+	scene.environmentIntensity = hdr ? manifest?.probe?.intensity ?? 1 : 0.55;
 	return env;
 }
 
@@ -76,22 +79,27 @@ function proceduralProbeScene() {
 }
 
 // Real-time rig. Returns { lights, spots, points, update(t) }.
-export function setupLights(scene, quality, gltfLights = []) {
+export function setupLights(scene, quality, gltfLights = [], { pendantPositions = null, manifest = null } = {}) {
 	RectAreaLightUniformsLib.init();
 	const group = new THREE.Group();
 	group.name = "engine_lights";
 	scene.add(group);
 	const spots = [], points = [], lights = [];
+	const fromManifest = lightsFromManifest(manifest);
+	for (const l of fromManifest) { group.add(l); if (l.target) group.add(l.target); }
+	gltfLights = [...gltfLights, ...fromManifest];
 	const byName = (re) => gltfLights.filter((l) => re.test(l.name));
+	// manifest lights without our naming: classify spots with shadows as pendants
+	if (fromManifest.length && !byName(/pendant/i).length) fromManifest.forEach((l, i) => { if (l.isSpotLight && l.castShadow) l.name = `light_pendant_${i}`; });
 
 	// --- pendants: the warm key light for the characters
 	let pendants = byName(/pendant/i);
-	const pendantXs = [-0.72, 0.1, 0.92];
-	if (!pendants.length) pendants = pendantXs.map((x, i) => {
+	const pendantPos = pendantPositions?.length ? pendantPositions : [-0.72, 0.1, 0.92].map((x) => new THREE.Vector3(x, 1.82, -0.3));
+	if (!pendants.length) pendants = pendantPos.map((p, i) => {
 		const l = new THREE.SpotLight(WARM, 9.0, 4, THREE.MathUtils.degToRad(58), 0.85, 2);
 		l.name = `light_pendant_${i}`;
-		l.position.set(x, 1.82, -0.3);
-		l.target.position.set(x + (i === 1 ? -0.05 : 0), 0.9, -0.3);
+		l.position.copy(p);
+		l.target.position.set(p.x, 0.9, p.z);
 		group.add(l, l.target);
 		return l;
 	});
@@ -192,4 +200,63 @@ function decodeSqrtLightmap(m) {
 		);
 	};
 	m.customProgramCacheKey = () => "lm_sqrt";
+}
+
+// Environment-track manifest: /assets/textures/lightmaps/lightmaps.json
+//   { lightMapIntensity, lightmaps: { <node name>: { file, ... } }, probe: { file, intensity } }
+const LM = "/assets/textures/lightmaps/";
+export async function applyLightmapManifest(root) {
+	if (!(await head(LM + "lightmaps.json"))) return null;
+	let manifest;
+	try { manifest = await (await fetch(LM + "lightmaps.json")).json(); } catch { return null; }
+	const maps = {};
+	await Promise.all(Object.entries(manifest.lightmaps || {}).map(async ([node, m]) => {
+		const url = LM + m.file;
+		let t = null;
+		try {
+			if (/\.exr$/.test(url)) t = await new EXRLoader().setDataType(THREE.HalfFloatType).loadAsync(url);
+			else if (/\.hdr$/.test(url)) t = await new HDRLoader().setDataType(THREE.HalfFloatType).loadAsync(url);
+			else t = await tryTexture(url, { srgb: m.encoding === "srgb" });
+		} catch (e) { console.warn("[lightmaps]", url, e); }
+		if (!t) return;
+		t.channel = 1; t.flipY = false;
+		if (!/\.(png|webp|jpg)$/.test(url)) t.colorSpace = THREE.LinearSRGBColorSpace;
+		t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+		maps[node] = [t, m];
+	}));
+	root.traverse((o) => {
+		if (!o.isMesh) return;
+		let n = o; while (n && !maps[n.name]) n = n.parent;
+		if (!n) return;
+		const [t, m] = maps[n.name];
+		o.material = o.material.clone();
+		o.material.lightMap = t;
+		o.material.lightMapIntensity = m.intensity ?? manifest.lightMapIntensity ?? 1;
+		o.material.aoMapIntensity = 0.5;
+		if (m.encoding === "sqrt") decodeSqrtLightmap(o.material);
+		o.material.needsUpdate = true;
+	});
+	return manifest;
+}
+// /assets/textures/lightmaps/lights.json: { realtime: [{ type, name?, color:[r,g,b], intensity, position, target?, angle?, penumbra?, distance?, castShadow? }] }
+export async function loadLightsManifest() {
+	if (!(await head(LM + "lights.json"))) return null;
+	try { return await (await fetch(LM + "lights.json")).json(); } catch { return null; }
+}
+export function lightsFromManifest(m) {
+	const out = [];
+	for (const [i, L] of (m?.realtime || []).entries()) {
+		const c = new THREE.Color().setRGB(...L.color, THREE.LinearSRGBColorSpace);
+		let l;
+		if (L.type === "spot") { l = new THREE.SpotLight(c, L.intensity, L.distance || 0, L.angle ?? 1, L.penumbra ?? 0.6, 2); l.target.position.set(...(L.target || [L.position[0], 0, L.position[2]])); }
+		else if (L.type === "point") l = new THREE.PointLight(c, L.intensity, L.distance || 0, 2);
+		else if (L.type === "rect") { l = new THREE.RectAreaLight(c, L.intensity, L.width || 1, L.height || 0.05); if (L.target) l.lookAt(...L.target); }
+		else continue;
+		l.name = L.name || `light_${L.type}_${i}`;
+		l.position.set(...L.position);
+		if (L.type === "rect" && L.target) l.lookAt(...L.target);
+		l.castShadow = !!L.castShadow && l.type !== "RectAreaLight";
+		out.push(l);
+	}
+	return out;
 }
