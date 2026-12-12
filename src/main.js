@@ -1,0 +1,260 @@
+// Brooklyn kitchen diorama — runtime entry (SPEC §7).
+// Query params: ?quality=high|medium|low  ?t=<sec> (freeze)  ?cam=<bookmark>  ?debug=1
+//               ?post=0 (raw render)  ?dynres=0  ?nointro=1
+import * as THREE from "three";
+import { Time } from "./engine/time.js";
+import { detectQuality } from "./engine/quality.js";
+import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress } from "./engine/assets.js";
+import { Post } from "./engine/post.js";
+import { CameraRig, BOOKMARKS } from "./engine/camera.js";
+import { setupEnvironment, setupLights } from "./engine/lighting.js";
+import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
+import { loadKitchen, prepare } from "./world/kitchen.js";
+import { buildPosters, updatePosters, posterPose, buildLetterboard } from "./world/posters.js";
+import { renderContent } from "./ui/content.js";
+import { Overlay } from "./ui/overlay.js";
+import { Loader } from "./ui/loader.js";
+
+const params = new URLSearchParams(location.search);
+const time = new Time(params);
+const frozen = time.frozen !== null;
+const debug = params.get("debug") === "1";
+const stats = (window.__stats = { phase: "boot" });
+window.__ready = false;
+
+// ------------------------------------------------------------------ content first (SEO / a11y)
+const [site, papers] = await Promise.all([json("/content/site.json"), json("/content/papers.json")]);
+renderContent(document.getElementById("content"), site, papers);
+const loader = new Loader(site.name);
+
+// ------------------------------------------------------------------ renderer
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false, preserveDrawingBuffer: false });
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.domElement.className = "stage";
+renderer.domElement.setAttribute("aria-hidden", "true");
+document.body.prepend(renderer.domElement);
+const quality = detectQuality(renderer, params);
+stats.quality = quality.name;
+stats.gpu = quality.gpu;
+initLoaders(renderer);
+onProgress((p) => loader.progress(0.15 + p * 0.75));
+
+const scene = new THREE.Scene();
+scene.background = null;
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.02, 40);
+// far city: rendered first with its own depth range, then the interior on top
+const skyScene = new THREE.Scene();
+const skyCam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 5, 9000);
+
+const rig = new CameraRig(camera, renderer.domElement, { frozen });
+const startCam = BOOKMARKS[params.get("cam")] ? params.get("cam") : "default";
+rig.home = startCam;
+rig.set(BOOKMARKS[startCam]);
+rig.update(0);
+
+const post = new Post(renderer, scene, camera, quality);
+post.background = { scene: skyScene, camera: skyCam };
+const usePost = params.get("post") !== "0";
+
+function resize() {
+	const dpr = Math.min(devicePixelRatio || 1, quality.maxDpr);
+	renderer.setPixelRatio(dpr);
+	renderer.setSize(innerWidth, innerHeight, false);
+	camera.aspect = innerWidth / innerHeight;
+	camera.updateProjectionMatrix();
+	post.setSize(innerWidth, innerHeight, dpr);
+}
+addEventListener("resize", resize);
+resize();
+
+// ------------------------------------------------------------------ hook context for other tracks
+const updaters = [];
+const ctx = { THREE, scene, skyScene, renderer, camera, quality: quality.name, tier: quality, t: time.t, time, viewer: false, post, sockets: {}, gltf: null };
+window.__engine = ctx; // debugging aid
+async function runHook(mod, root, label, extra = {}) {
+	if (!mod) return false;
+	const fn = mod.install || mod.applyMaterials;
+	if (!fn) return false;
+	try {
+		const h = await fn(root, { ...ctx, ...extra });
+		if (h?.update) updaters.push(h);
+		return true;
+	} catch (e) { console.error(`[engine] ${label} hook failed`, e); return false; }
+}
+const standins = [];
+
+// ------------------------------------------------------------------ 1) environment (priority)
+stats.phase = "environment";
+loader.progress(0.08);
+const env = await setupEnvironment(renderer, scene);
+const kitchen = await loadKitchen(quality);
+scene.add(kitchen.root);
+ctx.sockets = kitchen.sockets;
+if (kitchen.standin) standins.push("kitchen");
+const lights = setupLights(scene, quality, kitchen.gltfLights);
+post.spots = lights.spots;
+post.points = lights.points;
+
+// skyline (skyline track: assets/models/skyline.glb + src/world/skyline.js)
+const [skyGltf, skyMod] = await Promise.all([tryGLTF("/assets/models/skyline.glb"), tryImport("/src/world/skyline.js")]);
+if (skyGltf) {
+	skyScene.add(skyGltf.scene);
+	await runHook(skyMod, skyGltf.scene, "skyline", { gltf: skyGltf, scene: skyScene });
+} else {
+	skyScene.add(buildSkylineStandin());
+	standins.push("skyline");
+	if (skyMod) await runHook(skyMod, null, "skyline", { scene: skyScene });
+}
+
+// letterboard + posters (data-driven)
+const letterboard = buildLetterboard(site.name, kitchen.sockets.socket_letterboard);
+scene.add(letterboard);
+const posters = await buildPosters(papers, kitchen.sockets);
+scene.add(posters.group);
+
+// first meaningful frame: render a couple of frames behind the veil, then lift it
+loader.progress(0.6);
+for (let i = 0; i < 2; i++) renderFrame(0);
+loader.done();
+if (!frozen && params.get("nointro") !== "1" && !params.has("cam")) rig.intro(BOOKMARKS[startCam], 4.2);
+
+// ------------------------------------------------------------------ 2) props + characters (stream in)
+stats.phase = "characters";
+const [propsGltf, propsMod] = await Promise.all([tryGLTF("/assets/models/props.glb"), tryImport("/src/world/props.js")]);
+let propsRoot;
+if (propsGltf) {
+	propsRoot = propsGltf.scene;
+	prepare(propsRoot, quality);
+	scene.add(propsRoot);
+	await runHook(propsMod, propsRoot, "props", { gltf: propsGltf });
+} else {
+	propsRoot = buildPropsStandin();
+	scene.add(propsRoot);
+	standins.push("props");
+}
+ctx.props = propsRoot;
+
+// Characters: rat.glb + rat_anims.glb through src/characters/{rat,fur,rig,director}.js
+const [ratGltf, animGltf, ratMod, furMod, rigMod, dirMod] = await Promise.all([
+	tryGLTF("/assets/models/rat.glb"), tryGLTF("/assets/models/rat_anims.glb"),
+	tryImport("/src/characters/rat.js"), tryImport("/src/characters/fur.js"), tryImport("/src/characters/rig.js"), tryImport("/src/characters/director.js"),
+]);
+let charactersReal = false;
+if (ratGltf && ratMod) {
+	const extra = { gltf: ratGltf, clips: animGltf?.animations || ratGltf.animations, animGltf, props: propsRoot, modules: { rat: ratMod, fur: furMod, rig: rigMod, director: dirMod } };
+	charactersReal = await runHook(ratMod, ratGltf.scene, "rat", extra);
+	if (charactersReal && furMod && furMod !== ratMod) await runHook(furMod, ratGltf.scene, "fur", extra);
+	if (charactersReal && dirMod) await runHook(dirMod, ratGltf.scene, "director", extra);
+}
+if (!charactersReal) {
+	standins.push("characters");
+	const rats = new THREE.Group();
+	rats.name = "rats_standin";
+	for (const [id, st] of Object.entries(STATIONS)) {
+		const r = buildRatStandin(id);
+		r.position.set(...st.pos);
+		r.rotation.y = st.rotY;
+		rats.add(r);
+	}
+	scene.add(rats);
+	updaters.push({ update: (dt, t) => rats.children.forEach((r, i) => { r.children[0].scale.y = 0.06 * (1 + 0.025 * Math.sin(t * 2.6 + i)); }) });
+}
+stats.standins = standins;
+
+// ------------------------------------------------------------------ interaction: posters
+const overlay = new Overlay(() => closePoster());
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const hitMeshes = posters.items.flatMap((it) => it.obj.userData.hit);
+let hovered = null, openItem = null, pointerDirty = false;
+renderer.domElement.addEventListener("pointermove", (e) => { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); pointerDirty = true; });
+renderer.domElement.addEventListener("click", (e) => {
+	ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+	const it = pick();
+	if (it && it !== openItem) openPoster(it);
+	else if (!it && openItem) overlay.close();
+});
+function pick() {
+	raycaster.setFromCamera(ndc, camera);
+	const hit = raycaster.intersectObjects(hitMeshes, false)[0];
+	return hit?.object.userData.poster || null;
+}
+function openPoster(it) {
+	openItem = it;
+	const side = innerWidth > 820 ? 1 : 0;
+	rig.parallaxScale = 0.25;
+	rig.goTo(posterPose(it, 30, innerWidth / innerHeight, side), 1.5, { arc: 0.03 });
+	overlay.show(it.paper);
+	document.body.classList.add("reading");
+}
+function closePoster() {
+	openItem = null;
+	rig.parallaxScale = 1;
+	rig.goTo(BOOKMARKS[rig.home], 1.4, { arc: 0.02 });
+	document.body.classList.remove("reading");
+}
+// keyboard access: posters reachable from the hidden content links (Enter on a paper heading opens it)
+document.querySelectorAll("#content article[id^=paper-]").forEach((a) => {
+	a.addEventListener("focusin", () => {
+		const it = posters.items.find((p) => `paper-${p.paper.id}` === a.id);
+		if (it && it !== openItem) openPoster(it);
+	});
+});
+
+// ------------------------------------------------------------------ loop
+let dbgEl = null;
+if (debug) { dbgEl = document.createElement("pre"); dbgEl.className = "debug"; document.body.appendChild(dbgEl); }
+let ema = 16.7, frames = 0, lastScaleCheck = 0;
+const dynres = params.get("dynres") !== "0" && !frozen;
+
+function renderFrame(realDt) {
+	rig.update(realDt);
+	skyCam.position.copy(camera.position);
+	skyCam.quaternion.copy(camera.quaternion);
+	skyCam.fov = camera.fov; skyCam.aspect = camera.aspect;
+	skyCam.updateProjectionMatrix();
+	post.params.focus = rig.focus;
+	post.params.fStop = rig.fStop;
+	if (usePost) post.render();
+	else { renderer.setRenderTarget(null); renderer.autoClear = false; renderer.clear(); renderer.render(skyScene, skyCam); renderer.clearDepth(); renderer.render(scene, camera); renderer.autoClear = true; }
+}
+
+function loop() {
+	time.tick();
+	ctx.t = time.t;
+	for (const u of updaters) { try { u.update(time.dt, time.t); } catch (e) { console.error(e); updaters.splice(updaters.indexOf(u), 1); } }
+	if (pointerDirty && !frozen) {
+		pointerDirty = false;
+		const it = pick();
+		if (it !== hovered) {
+			if (hovered) hovered.hoverTarget = 0;
+			hovered = it;
+			if (hovered) hovered.hoverTarget = 1;
+			renderer.domElement.style.cursor = hovered ? "pointer" : "";
+		}
+	}
+	updatePosters(posters.items, frozen ? 0 : time.realDt);
+	renderFrame(frozen ? 0 : time.realDt);
+	frames++;
+	// stats + dynamic resolution
+	ema = ema * 0.95 + time.realDt * 1000 * 0.05;
+	if (dynres && frames - lastScaleCheck > 45 && frames > 90) {
+		lastScaleCheck = frames;
+		if (ema > 19) post.setScale(post.scale - 0.1);
+		else if (ema < 14.5 && post.scale < 1) post.setScale(post.scale + 0.05);
+	}
+	if (frames % 30 === 0 || frames < 5) {
+		const info = renderer.info;
+		Object.assign(stats, { fps: Math.round(1000 / ema), frameMs: +ema.toFixed(1), scale: post.scale, calls: info.render.calls, tris: info.render.triangles, textures: info.memory.textures, geometries: info.memory.geometries, sceneTris: countScene(scene).tris + countScene(skyScene).tris, internal: [post.width, post.height] });
+		if (dbgEl) dbgEl.textContent = JSON.stringify(stats, null, 1);
+	}
+	const readyAfter = frozen ? 24 : 2;
+	if (!window.__ready && frames >= readyAfter) { stats.phase = "ready"; window.__ready = true; }
+}
+renderer.info.autoReset = false;
+const origRender = post.render.bind(post);
+post.render = () => { renderer.info.reset(); origRender(); };
+renderer.setAnimationLoop(loop);

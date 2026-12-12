@@ -1,0 +1,180 @@
+// Lighting integration: IBL probe (environment track's HDR or a procedural stand-in), real-time key
+// lights matched to the bake, lightmaps on UV1, and shadow setup.
+//
+// Contract with the environment track (proposed):
+//   * kitchen.glb static meshes carry TEXCOORD_1. Each lightmapped material (or mesh) has
+//     extras.lightmap = "<file>" (relative to /assets/textures/lightmaps/) and optional
+//     extras.lightmapIntensity (default 1) and extras.lightmapEncoding = "hdr" | "sqrt" | "srgb" | "linear".
+//     "sqrt" = 8-bit WebP/PNG storing sqrt(E/2) (decode rgb^2*2), "hdr" = .hdr/.exr linear.
+//   * Lightmaps hold INDIRECT light (+ baked AO). Direct light from the lamps is real-time, so characters
+//     and props cast matching shadows onto lightmapped surfaces.
+//   * Lights: KHR_lights_punctual in kitchen.glb, named light_pendant_*, light_down_*, light_strip_*,
+//     light_window. If absent the engine uses its own rig below (same positions as SPEC §3).
+//   * Interior probe: /assets/hdri/kitchen_probe.hdr (equirect, captured at ~(0, 1.1, -0.2)).
+import * as THREE from "three";
+import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
+import { tryHDR, tryTexture } from "./assets.js";
+
+export const WARM = new THREE.Color().setRGB(1.0, 0.72, 0.45); // ~2700K
+export const WARM_SOFT = new THREE.Color().setRGB(1.0, 0.8, 0.58);
+export const BLUE_HOUR = new THREE.Color().setRGB(0.42, 0.55, 0.9);
+
+export async function setupEnvironment(renderer, scene) {
+	const pmrem = new THREE.PMREMGenerator(renderer);
+	const hdr = await tryHDR("/assets/hdri/kitchen_probe.hdr");
+	let env;
+	if (hdr) env = pmrem.fromEquirectangular(hdr).texture;
+	else env = pmrem.fromScene(proceduralProbeScene(), 0.02, 0.05, 30).texture;
+	pmrem.dispose();
+	scene.environment = env;
+	scene.environmentIntensity = 0.55;
+	return env;
+}
+
+// A cheap room for the stand-in IBL: warm plaster walls, dark wood, a blue-hour window, warm lamps.
+function proceduralProbeScene() {
+	const s = new THREE.Scene();
+	const box = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 3.5), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.11, 0.075, 0.05), side: THREE.BackSide }));
+	box.position.set(0, 1.5, 0.9);
+	s.add(box);
+	const wall = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.32, 0.25, 0.19) }));
+	wall.position.set(1.2, 1.6, -0.84);
+	s.add(wall);
+	const win = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.85), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.18, 0.26, 0.52) }));
+	win.position.set(-0.83, 1.92, -0.84);
+	s.add(win);
+	const cityGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.4), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 0.6, 0.35) }));
+	cityGlow.position.set(-0.83, 1.15, -0.83);
+	s.add(cityGlow);
+	const floor = new THREE.Mesh(new THREE.PlaneGeometry(5, 3.5), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.16, 0.1, 0.06) }));
+	floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.01, 0.9);
+	s.add(floor);
+	for (const x of [-0.75, 0.05, 0.85]) {
+		const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 9, 5) }));
+		lamp.position.set(x, 1.85, -0.3);
+		s.add(lamp);
+	}
+	const counter = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.64), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 0.3, 0.16) }));
+	counter.rotation.x = -Math.PI / 2; counter.position.set(0, 0.92, -0.32);
+	s.add(counter);
+	return s;
+}
+
+// Real-time rig. Returns { lights, spots, points, update(t) }.
+export function setupLights(scene, quality, gltfLights = []) {
+	RectAreaLightUniformsLib.init();
+	const group = new THREE.Group();
+	group.name = "engine_lights";
+	scene.add(group);
+	const spots = [], points = [], lights = [];
+	const byName = (re) => gltfLights.filter((l) => re.test(l.name));
+
+	// --- pendants: the warm key light for the characters
+	let pendants = byName(/pendant/i);
+	const pendantXs = [-0.72, 0.1, 0.92];
+	if (!pendants.length) pendants = pendantXs.map((x, i) => {
+		const l = new THREE.SpotLight(WARM, 9.0, 4, THREE.MathUtils.degToRad(58), 0.85, 2);
+		l.name = `light_pendant_${i}`;
+		l.position.set(x, 1.82, -0.3);
+		l.target.position.set(x + (i === 1 ? -0.05 : 0), 0.9, -0.3);
+		group.add(l, l.target);
+		return l;
+	});
+	pendants.forEach((l, i) => {
+		if (!l.isSpotLight) return;
+		l.castShadow = i < (quality.name === "low" ? 1 : 3);
+		l.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+		l.shadow.radius = quality.shadowRadius;
+		l.shadow.bias = -0.00015;
+		l.shadow.normalBias = 0.006;
+		l.shadow.camera.near = 0.3;
+		l.shadow.camera.far = 3.5;
+		l.shadow.focus = 1;
+		l.userData.hazeScale = 1;
+		spots.push(l);
+		lights.push(l);
+		// a small point inside the shade for the bulb glow halo + upward spill on the ceiling
+		const bulb = new THREE.PointLight(WARM, 0.25, 2.5, 2);
+		bulb.position.copy(l.position).add(new THREE.Vector3(0, 0.03, 0));
+		bulb.userData.hazeScale = 2.5;
+		group.add(bulb);
+		points.push(bulb);
+	});
+
+	// --- under-shelf strips over the gallery-wall counter
+	let strips = byName(/strip/i);
+	if (!strips.length) {
+		const r = new THREE.RectAreaLight(WARM_SOFT, 6, 1.4, 0.03);
+		r.name = "light_strip_0";
+		r.position.set(1.22, 1.52, -0.52);
+		r.lookAt(1.22, 0.9, -0.52);
+		group.add(r);
+		strips = [r];
+	}
+	lights.push(...strips);
+
+	// --- blue-hour window fill (soft, cool, from the window wall)
+	let win = byName(/window/i)[0];
+	if (!win) {
+		win = new THREE.RectAreaLight(BLUE_HOUR, 2.2, 2.35, 1.85);
+		win.name = "light_window";
+		win.position.set(-0.83, 1.92, -0.62);
+		win.lookAt(-0.83, 1.6, 1.0);
+		group.add(win);
+	}
+	lights.push(win);
+
+	// --- recessed downlights (soft fill, no shadows)
+	let downs = byName(/down/i);
+	if (!downs.length) downs = [-1.4, 1.6].map((x, i) => {
+		const l = new THREE.SpotLight(WARM_SOFT, 3, 4, THREE.MathUtils.degToRad(40), 1, 2);
+		l.name = `light_down_${i}`;
+		l.position.set(x, 2.95, 0.15);
+		l.target.position.set(x, 0, -0.3);
+		group.add(l, l.target);
+		return l;
+	});
+	lights.push(...downs);
+
+	return { group, lights, spots, points, pendants };
+}
+
+// Apply environment-track lightmaps on UV1 (see contract above).
+const lmCache = new Map();
+export async function applyLightmaps(root) {
+	const jobs = [];
+	root.traverse((o) => {
+		if (!o.isMesh) return;
+		const mats = Array.isArray(o.material) ? o.material : [o.material];
+		for (const m of mats) {
+			const ex = { ...(o.userData || {}), ...(m.userData || {}) };
+			if (!ex.lightmap || !o.geometry.attributes.uv1) continue;
+			const url = ex.lightmap.startsWith("/") ? ex.lightmap : `/assets/textures/lightmaps/${ex.lightmap}`;
+			const enc = ex.lightmapEncoding || (/\.(hdr|exr)$/.test(url) ? "hdr" : "sqrt");
+			if (!lmCache.has(url)) lmCache.set(url, tryTexture(url, { srgb: enc === "srgb", flipY: false, channel: 1 }));
+			jobs.push(lmCache.get(url).then((t) => {
+				if (!t) return;
+				t.channel = 1;
+				m.lightMap = t;
+				m.lightMapIntensity = ex.lightmapIntensity ?? 1;
+				if (enc === "sqrt") decodeSqrtLightmap(m);
+				m.needsUpdate = true;
+			}));
+		}
+	});
+	await Promise.all(jobs);
+	return jobs.length;
+}
+
+// rgb^2 * 2 decode for 8-bit sqrt-encoded lightmaps (Afterlight trick: HDR-ish range in WebP).
+function decodeSqrtLightmap(m) {
+	const prev = m.onBeforeCompile;
+	m.onBeforeCompile = (sh, r) => {
+		prev?.call(m, sh, r);
+		sh.fragmentShader = sh.fragmentShader.replace(
+			"#include <lights_fragment_maps>",
+			THREE.ShaderChunk.lights_fragment_maps.replace("lightMapTexel.rgb * lightMapIntensity", "lightMapTexel.rgb * lightMapTexel.rgb * 2.0 * lightMapIntensity"),
+		);
+	};
+	m.customProgramCacheKey = () => "lm_sqrt";
+}

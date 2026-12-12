@@ -22,7 +22,7 @@
 // A module may instead export applyMaterials(root, ctx). Missing modules are skipped silently.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -40,7 +40,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(q.get("bg") || "#2a231e");
 const pmrem = new THREE.PMREMGenerator(renderer);
 if (q.get("env") && q.get("env") !== "room") {
-	const hdr = await new RGBELoader().loadAsync(q.get("env"));
+	const hdr = await new HDRLoader().loadAsync(q.get("env"));
 	scene.environment = pmrem.fromEquirectangular(hdr).texture;
 } else scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.6;
