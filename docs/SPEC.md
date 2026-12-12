@@ -138,7 +138,7 @@ root
 
 ## 10. Tracks and file ownership
 
-Each track works on its own branch, cut from `claude/awesome-galileo-81b9aw`, and only writes the paths it owns. Shared files (`docs/SPEC.md`, `index.html`, `content/*`) belong to the orchestrator. Propose changes to them in your report or a message. **Each track may append rows to `docs/CREDITS.md`.**
+Each track works on its own branch, cut from `claude/awesome-galileo-81b9aw`, and only writes the paths it owns. Shared files (`docs/SPEC.md`, `content/*`) belong to the orchestrator; `index.html` belongs to the engine track. Propose changes to them in your report or a message. **Each track may append rows to `docs/CREDITS.md`.**
 
 | Track | Branch | Owns |
 |---|---|---|
@@ -147,7 +147,7 @@ Each track works on its own branch, cut from `claude/awesome-galileo-81b9aw`, an
 | environment | `claude/kitchen-environment` | `tools/blender/kitchen_*.py`, `tools/blender/bake_*.py`, `tools/fetch_assets.py`, `assets/models/kitchen.glb`, `assets/textures/kitchen/`, `assets/textures/lightmaps/`, `assets/hdri/` |
 | skyline | `claude/kitchen-skyline` | `tools/blender/skyline_*.py`, `assets/models/skyline.glb`, `assets/textures/skyline/`, `src/world/skyline.js` (city shaders: window flicker, water, traffic, aircraft lights) |
 | props | `claude/kitchen-props` | `tools/blender/props_*.py`, `assets/models/props.glb`, `assets/textures/props/`, `src/world/props.js` (steam, flame, liquid shaders) |
-| engine | `claude/kitchen-engine` | `src/main.js`, `src/engine/*`, `src/world/kitchen.js`, `src/world/posters.js`, `src/ui/*`, `tools/web/*`, `tools/optimize.mjs`, `stylesheet.css`; deletes `kitchen.js` at the end |
+| engine | `claude/kitchen-engine` | `index.html`, `src/main.js`, `src/engine/*`, `src/world/kitchen.js`, `src/world/posters.js`, `src/ui/*`, `tools/web/*`, `tools/optimize.mjs`, `stylesheet.css`; deletes `kitchen.js` at the end |
 
 - **Placement:** static props export **already in world placement** (§3). Dynamic props export at the origin with the grip at the origin, as nodes named `dyn_<name>` (for example `dyn_knife`, `dyn_spoon`, `dyn_cheese`, `dyn_zucchini`, `dyn_slice`, `dyn_basil_leaf`, `dyn_recipe_card`). Rat stands are named `stand_<rat id>` (for example the crate and the matchbox), and each carries a `socket_stand_top` empty.
 - **Integrating other tracks' work:** fetch other branches whenever you like (`git fetch origin claude/kitchen-<track>`) and check out their committed assets read-only. Never edit files owned by another track. Message the orchestrator instead.
