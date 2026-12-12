@@ -165,3 +165,13 @@ Each track works on its own branch, cut from `claude/awesome-galileo-81b9aw`, an
   `root` is the loaded glb scene. Hooks swap materials by name prefix (`FUR_`, `EYE_`, `SKIN_`, `GLASS_`, `LIQUID_`) and return per-frame updaters. `applyMaterials(root, ctx)` is accepted as an alias. Track-specific factories (such as `createRat` and `createDirector`) can exist alongside it.
 - **The viewer is `tools/web/viewer.html`.** Pass `anims=/assets/models/rat_anims.glb` to merge clips, `hooks=rat,fur,rig,props,skyline,kitchen|none` (picked automatically from the model name), and `quality=`.
 - **Optimise assets with `node tools/optimize.mjs [name | in.glb out.glb]`**, after running `cd tools && npm i` once. Flags: `--tex`, `--hero`, `--hero-match`, `--quality`, `--no-webp`, `--no-quantize`, `--simplify`. Empties, sockets, `dyn_*` and `stand_*` nodes, skins, morphs, animations and `UV1` all survive optimisation. The root node must be named after the file.
+
+## 12. Rain and coziness (user direction, binding)
+
+**It's raining.** The space must feel super cozy: warm, safe and dry inside, with a wet, glittering city outside.
+
+- **The window glass is the hero surface.** Raindrops beading on it, slow rivulets running down in organic paths, with the drops refracting the city bokeh, plus a faint condensation fog near the bottom edge and corners. Owner: **skyline** track, in a new `src/world/rain.js` (GLSL, deterministic `t`). It is applied to the environment's window glazing mesh, whose material is named `GLASS_window`.
+- **Interior reflection in the glass.** At night a window faintly mirrors the warm interior (the pendants and the counter). Owners: the environment track provides a planar or probe-based reflection setup, and the engine composites it.
+- **Outside.** Wet streets and rooftops with specular streaks, a rain-roughened river surface, lower cloud and mist hiding the tops of the tallest towers, halos around lights, and rain streaks visible against lit areas in the near field. Owner: **skyline**.
+- **Inside.** Warm pool lighting gets priority. Lighting design (environment) leans warmer and lower, with candlelight or a small table lamp allowed. Cozy, specific, lived-in dressing (props): a dish towel, a tea mug with steam, a candle, a damp umbrella and a rain jacket on a hook at the frame edge, and the soup steam catching the pendant light.
+- **Audio is optional:** rain and simmer ambience, off by default behind a small toggle. Owner: engine.
