@@ -389,3 +389,29 @@ Accessories come from the props and the role (aprons, a bandana, a paper hat, a 
 - The official audio is YouTube `0XJFSTYryv4`, on the artist's channel, 5:42 long. It is recorded in `content/music/worlds_end_rhapsody.beats.json`.
 - The dance track also owns `src/world/record_player.js`, which animates the turntable's states, and the intermediate files `assets/models/dance_parts/{mocap,moves}.glb`, which get merged into `rat_dances.glb`.
 - `music.js` may read wall-clock time, passed in as `now` by the engine, to stay in sync with the audio. All animation still reads only the beat clock. Setting `?song=<t>` gives deterministic shots of the dance.
+
+## 21. Design for change (applies to every track, binding)
+
+The user's direction changes as the project evolves: the dish, the rat count, the vantage point, the rat design and the dance break have all shifted. Treat this as the normal state, and build so that a change is cheap and stays local to one place.
+
+- **Data over code.** Anything the user might change goes in a config or data file (`content/**/*.json`, `content/scene/<track>.json`, `docs/facts/*.json`), not in constants buried in code. That covers counts, rosters, positions, colours, the recipe steps, timings, the camera, the song and the papers. A change should be a one-line data edit plus re-running a generator.
+- **Generators, not hand edits.** Every asset is rebuilt from a script (`tools/blender/*.py`, `tools/*.mjs`) with parameters at the top. Never hand-edit a generated `.glb`. Nothing should be impossible to regenerate.
+- **Resolve positions through the scene, never hard-code them.** Everything locates other tracks' objects through sockets, stands, named nodes and the module API (§11): `props.stands`, `socket_*`, `director.rats`, and so on. Hard-coded coordinates from another track's file are a bug, because they break silently the next time that layout moves.
+- **Stable, versioned contracts.** Rig bone names, socket names, clip names, the module API and the beat-clock shape change only through the orchestrator. Add before you remove. Keep old names as aliases for one milestone.
+- **Degrade gracefully.** Every module must run when its dependencies are missing or old. Use a stand-in plus a console warning, and never crash. The engine must render with any subset of tracks present.
+- **Small, swappable modules.** One module per object or system. Keep the size of a feature's change proportional to the feature: adding a paper, a rat or a recipe step should touch one data file.
+- **Write each contract down where it lives**: a short header in each module, plus `docs/contracts/<track>.md` listing what you expose (names, units, coordinates) and what you consume.
+
+## 22. Knowledge capture (applies to every track, binding)
+
+Future agents will pick up this work cold. Every session, sub-sessions included, writes down what it learned:
+- **`docs/agent-notes/<track>[-<unit>].md`**: roadblocks and workarounds (Problem → Workaround → Where it applies), *plus* important learnings:
+  - techniques that worked or failed, and why
+  - tuned parameter values with the reasoning behind them
+  - the gotchas of three.js, Blender and glTF
+  - the critic prompts that produced useful feedback
+  - performance numbers
+- **`docs/contracts/<track>.md`**: the interface you expose and consume (§21).
+- **Update these files as you go**, at least with every milestone commit, not at the end.
+- **Pass §21 and §22 into every sub-session brief.**
+- The orchestrator periodically merges the most broadly useful entries into `docs/AGENT_NOTES.md`.
