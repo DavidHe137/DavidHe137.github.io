@@ -152,3 +152,16 @@ Each track works on its own branch, cut from `claude/awesome-galileo-81b9aw`, an
 - **Placement:** static props export **already in world placement** (§3). Dynamic props export at the origin with the grip at the origin, as nodes named `dyn_<name>` (for example `dyn_knife`, `dyn_spoon`, `dyn_cheese`, `dyn_zucchini`, `dyn_slice`, `dyn_basil_leaf`, `dyn_recipe_card`). Rat stands are named `stand_<rat id>` (for example the crate and the matchbox), and each carries a `socket_stand_top` empty.
 - **Integrating other tracks' work:** fetch other branches whenever you like (`git fetch origin claude/kitchen-<track>`) and check out their committed assets read-only. Never edit files owned by another track. Message the orchestrator instead.
 - **Review shots:** commit a few JPEGs (about 1600 px wide, quality 85) to `docs/shots/<track>/` at each milestone. Blind critics review these.
+
+## 11. Runtime module contract (binding, from the engine track)
+
+- **Renderer:** `WebGLRenderer` (WebGL2) with the engine's own post chain. **No WebGPU, TSL or NodeMaterial.** Custom materials are GLSL, using MeshStandard or MeshPhysical with `onBeforeCompile`, or `ShaderMaterial`.
+- **Time is deterministic.** Animate only from the `t` passed to `update(dt, t)`. Never read `performance.now()`, `Date` or a `Clock`. Use seeded randomness.
+- **Every track module** (`src/characters/rat.js`, `fur.js`, `rig.js`, `director.js`, `src/world/props.js`, `skyline.js`, `kitchen.js`) exports:
+  ```js
+  export async function install(root, ctx) // -> optional { update(dt, t), dispose() }
+  // ctx = { THREE, scene, renderer, camera, gltf, quality: 'high'|'medium'|'low', t, mixer, clips, viewer: bool }
+  ```
+  `root` is the loaded glb scene. Hooks swap materials by name prefix (`FUR_`, `EYE_`, `SKIN_`, `GLASS_`, `LIQUID_`) and return per-frame updaters. `applyMaterials(root, ctx)` is accepted as an alias. Track-specific factories (such as `createRat` and `createDirector`) can exist alongside it.
+- **The viewer is `tools/web/viewer.html`.** Pass `anims=/assets/models/rat_anims.glb` to merge clips, `hooks=rat,fur,rig,props,skyline,kitchen|none` (picked automatically from the model name), and `quality=`.
+- **Optimise assets with `node tools/optimize.mjs [name | in.glb out.glb]`**, after running `cd tools && npm i` once. Flags: `--tex`, `--hero`, `--hero-match`, `--quality`, `--no-webp`, `--no-quantize`, `--simplify`. Empties, sockets, `dyn_*` and `stand_*` nodes, skins, morphs, animations and `UV1` all survive optimisation. The root node must be named after the file.
