@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Skyline massing check</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block}#info{position:fixed;left:8px;top:8px;color:#cde;font:12px monospace;white-space:pre;pointer-events:none;text-shadow:0 0 2px #000}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="info"></div>
+<script type="module">
+// Data-unit verification view: plain grey extruded footprints from assets/data/skyline/footprints.json, in the shared world frame.
+// Params: cam=window|wide|default|tele|out|left|right|top|near  mask=0|1  labels=0|1  dx,dy,dz  fov=  vis=0|1 (colour by visibility)
+import * as THREE from "three";
+const q = new URLSearchParams(location.search);
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#c9d2dc");
+scene.fog = new THREE.Fog("#c9d2dc", 600, 9000);
+const CAMS = {
+	default: { p: [0.05, 1.06, 0.62], t: [0.05, 0.99, -0.35], fov: 30 },
+	window: { p: [-0.75, 1.42, 0.35], t: [-0.7, 1.52, -3], fov: 38 },
+	wide: { p: [-0.8, 1.5, 1.6], t: [-0.8, 1.7, -4], fov: 58 },
+	out: { p: [-0.8, 1.6, -1.0], t: [-0.6, 1.5, -100], fov: 60, nomask: true },
+	tele: { p: [-0.8, 1.6, -1.0], t: [-160, 60, -1300], fov: 16, nomask: true },
+	left: { p: [-0.8, 1.6, -1.0], t: [-70, 1.5, -100], fov: 52, nomask: true },
+	right: { p: [-0.8, 1.6, -1.0], t: [60, 1.5, -100], fov: 52, nomask: true },
+	near: { p: [-0.8, 1.6, -1.0], t: [0, -12, -60], fov: 70, nomask: true },
+	top: { p: [-300, 2600, 400], t: [-600, -15, -1500], fov: 55, nomask: true },
+};
+const C = CAMS[q.get("cam") || "window"];
+const camera = new THREE.PerspectiveCamera(Number(q.get("fov") || C.fov), W / H, 0.05, 20000);
+camera.position.set(...C.p).add(new THREE.Vector3(Number(q.get("dx") || 0), Number(q.get("dy") || 0), Number(q.get("dz") || 0)));
+camera.lookAt(...C.t);
+
+const [D, G] = await Promise.all([fetch("/assets/data/skyline/footprints.json").then((r) => r.json()), fetch("/tools/skyline/geo.json").then((r) => r.json())]);
+scene.add(new THREE.HemisphereLight("#ffffff", "#556070", 1.6));
+const sun = new THREE.DirectionalLight("#ffffff", 1.6); sun.position.set(-0.4, 1, 0.55); scene.add(sun);
+
+const shapeOf = (ring, holes) => {
+	const s = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
+	for (const h of holes || []) s.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))));
+	return s;
+};
+const extrude = (ring, holes, y0, y1) => {
+	const g = new THREE.ExtrudeGeometry(shapeOf(ring, holes), { depth: Math.max(0.5, y1 - y0), bevelEnabled: false });
+	g.rotateX(-Math.PI / 2); g.translate(0, y0, 0); return g;
+};
+// water + land
+const riverY = G.river.y;
+const water = new THREE.MeshLambertMaterial({ color: "#7d93a8" });
+for (const w of D.water) { const g = new THREE.ShapeGeometry(shapeOf(w.poly, w.holes)); g.rotateX(-Math.PI / 2); g.translate(0, riverY, 0); scene.add(new THREE.Mesh(g, water)); }
+const land = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), new THREE.MeshLambertMaterial({ color: "#9aa08f" }));
+land.rotation.x = -Math.PI / 2; land.position.y = riverY - 0.6; scene.add(land);   // land under everything; water polygons sit above it
+const landTop = new THREE.MeshLambertMaterial({ color: "#a7a596" });
+const pierM = new THREE.MeshLambertMaterial({ color: "#8c7a63" });
+for (const p of D.piers) scene.add(new THREE.Mesh(extrude(p.poly, null, riverY, p.deck_y ?? riverY + 2.5), pierM));
+const fdrM = new THREE.LineBasicMaterial({ color: "#c0392b" });
+for (const f of D.fdr) { const y = G.manhattan_ground_y + (Number(f.lv[0]) > 13 ? 7 : Number(f.lv[0]) < 13 ? -4 : 0.5); scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(f.line.map(([x, z]) => new THREE.Vector3(x, y, z))), fdrM)); }
+for (const side of ["mn", "bk"]) for (const ln of D.shoreline[side]) scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ln.map(([x, z]) => new THREE.Vector3(x, riverY + 0.05, z))), new THREE.LineBasicMaterial({ color: side === "mn" ? "#2b6cb0" : "#b7791f" })));
+// buildings: one merged geometry per colour class
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+const groups = {};
+const useVis = q.get("vis") === "1";
+for (const b of D.buildings) {
+	let key = b.near ? "near" : b.name ? "lm" : "far";
+	if (useVis) key = b.vis > 0.5 ? "v3" : b.vis > 0.02 ? "v2" : "v1";
+	const parts = [];
+	if (b.tiers && b.tiers.length) { for (const t of b.tiers) parts.push(extrude(t.poly, null, t.y0, t.y1)); const lo = Math.min(...b.tiers.map((t) => t.y0)); if (lo > b.gy + 1) parts.push(extrude(b.poly, b.holes, b.gy, lo)); }
+	else parts.push(extrude(b.poly, b.holes, b.gy, b.top));
+	if (b.spire_top) { const cx = b.poly.reduce((a, p) => a + p[0], 0) / b.poly.length, cz = b.poly.reduce((a, p) => a + p[1], 0) / b.poly.length; const s = new THREE.CylinderGeometry(0.6, 1.4, b.spire_top - b.top, 8); s.translate(cx, (b.spire_top + b.top) / 2, cz); parts.push(s.toNonIndexed ? s : s); }
+	for (const g of parts) (groups[key] ||= []).push(g.index ? g.toNonIndexed() : g);
+}
+const COL = { near: "#b9a89a", lm: "#d9d9d9", far: "#bdbdbd", v1: "#6a6a6a", v2: "#b0b0b0", v3: "#f0f0f0" };
+for (const [k, gs] of Object.entries(groups)) {
+	for (const g of gs) { for (const n of Object.keys(g.attributes)) if (n !== "position" && n !== "normal") g.deleteAttribute(n); }
+	scene.add(new THREE.Mesh(mergeGeometries(gs), new THREE.MeshLambertMaterial({ color: COL[k] })));
+}
+// bridge pointers (towers only; bridges belong to the bridges unit)
+const towerM = new THREE.MeshLambertMaterial({ color: "#d84343" });
+const TOWER_H = { brooklyn_bridge_brooklyn_tower: 84.3, brooklyn_bridge_manhattan_tower: 84.3, manhattan_bridge_brooklyn_tower: 102, manhattan_bridge_manhattan_tower: 102 };
+for (const [k, [x, z]] of Object.entries(G.landmark_world_xz)) {
+	if (k.startsWith("_")) continue;
+	const h = TOWER_H[k]; const g = new THREE.BoxGeometry(k.startsWith("brooklyn") ? 14 : 8, h, k.startsWith("brooklyn") ? 40 : 30);
+	g.translate(x, riverY + h / 2, z); const m = new THREE.Mesh(g, towerM);
+	m.rotation.y = 0; scene.add(m);
+}
+// kitchen window wall mock (same opening as the skyline preview)
+if (q.get("mask") !== "0" && !C.nomask) {
+	const wallM = new THREE.MeshBasicMaterial({ color: "#2a2420" });
+	const box = (x0, x1, y0, y1, z0, z1, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), m); b.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); scene.add(b); };
+	const zf = -0.66, zb = -0.92, [ox0, ox1] = G.window.opening_x, [oy0, oy1] = G.window.opening_y;
+	box(-4, ox0, 0, 3.2, zb, zf, wallM); box(ox1, 4, 0, 3.2, zb, zf, wallM); box(ox0, ox1, 0, oy0, zb, zf, wallM); box(ox0, ox1, oy1, 3.2, zb, zf, wallM);
+	const nb = 4, bw = (ox1 - ox0) / nb;
+	for (let k = 1; k < nb; k++) box(ox0 + k * bw - 0.025, ox0 + k * bw + 0.025, oy0, oy1, -0.86, -0.8, wallM);
+	box(ox0, ox1, 2.08, 2.12, -0.86, -0.8, wallM);
+}
+renderer.render(scene, camera);
+// labels
+if (q.get("labels") !== "0") {
+	const cv = document.createElement("canvas"); cv.width = W; cv.height = H; cv.style.cssText = "position:fixed;left:0;top:0;pointer-events:none"; document.body.appendChild(cv);
+	const cx = cv.getContext("2d"); cx.font = "12px sans-serif"; cx.fillStyle = "#102030"; cx.strokeStyle = "#fff"; cx.lineWidth = 3;
+	const lab = (txt, x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return; const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H; cx.strokeText(txt, sx + 3, sy - 3); cx.fillText(txt, sx + 3, sy - 3); cx.fillRect(sx - 1, sy - 1, 3, 3); };
+	for (const b of D.buildings) if (b.name) { const x = b.poly.reduce((a, p) => a + p[0], 0) / b.poly.length, z = b.poly.reduce((a, p) => a + p[1], 0) / b.poly.length; lab(b.name, x, b.spire_top || b.top, z); }
+	for (const [k, [x, z]] of Object.entries(G.landmark_world_xz)) if (!k.startsWith("_")) lab(k.replace(/_/g, " "), x, riverY + TOWER_H[k], z);
+}
+document.getElementById("info").textContent = q.get("info") === "0" ? "" : `massing ${q.get("cam") || "window"}  ${D.buildings.length} bldgs  -Z bearing ${G.bearing_neg_z_deg}`;
+window.__ready = true;
+</script>
+</body>
+</html>
