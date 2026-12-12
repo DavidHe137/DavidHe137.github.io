@@ -25,7 +25,7 @@ attribute vec4 aSeed;            // 4 uniform randoms per drop
 uniform vec3 uAnchor;
 uniform vec4 uLampP[NL];         // xyz world position, w = intensity scale
 uniform vec3 uLampC[NL];
-uniform float uRainOn;            // local multiplier (setIntensity); the weather's uWRain drives count and brightness
+uniform float uRainOn;            // local multiplier (setIntensity); the weather's W_RAIN drives count and brightness
 uniform float uBackK;
 uniform float uLampK;
 varying vec3 vCol;
@@ -38,8 +38,8 @@ void main() {
 	float r = 5.0 * pow(40.0, aSeed.x);                     // 5..200 m, log-uniform
 	float az = (aSeed.y - 0.5) * 2.0 * 1.25;                // +-72 deg about -Z
 	float H = 16.0 + r * 0.55;                              // vertical extent grows with distance (the view cone)
-	float speed = 5.2 + 2.6 * aSeed.z + 1.2 * clamp(uWRain - 1.0, 0.0, 2.0);   // m/s; bigger drops in heavier rain
-	vec3 wind = vec3(uWWind.x + (fract(aSeed.w * 71.3) - 0.5) * 1.4, 0.0, uWWind.y);   // m/s, slant, +-5 deg gusting
+	float speed = 5.2 + 2.6 * aSeed.z + 1.2 * clamp(W_RAIN - 1.0, 0.0, 2.0);   // m/s; bigger drops in heavier rain
+	vec3 wind = vec3(W_WIND.x + (fract(aSeed.w * 71.3) - 0.5) * 1.4, 0.0, W_WIND.y);   // m/s, slant, +-5 deg gusting
 	float ph = fract(aSeed.w * 13.37 - uTime * speed / H);  // 1 -> 0 as it falls
 	float yTop = uAnchor.y + 0.25 * r + 0.5 * H;
 	vec3 base = uAnchor + vec3(sin(az) * r, 0.0, -cos(az) * r);
@@ -93,8 +93,8 @@ void main() {
 	// shorter-than-blur streaks: energy spread over lenPx
 	amp *= min(len / lenPx + 0.25, 1.0);
 	// weather: light rain shows a fraction of the drops; heavier rain shows all of them, brighter
-	float shown = step(fract(aSeed.w * 91.7 + aSeed.y * 3.1), uWRain);
-	vCol = L * amp * uRainOn * shown * sqrt(max(uWRain, 1.0));
+	float shown = step(fract(aSeed.w * 91.7 + aSeed.y * 3.1), W_RAIN);
+	vCol = L * amp * uRainOn * shown * sqrt(max(W_RAIN, 1.0));
 	if (uReflect > 0.5) vCol = vec3(0.0);
 	#include <logdepthbuf_vertex>
 }
@@ -168,7 +168,7 @@ export function createRainfall(ctx) {
 			uLampP: { value: lampP },
 			uLampC: { value: lampC },
 			uRainOn: { value: 1 },
-			uBackK: { value: 8 },
+			uBackK: { value: 12 },
 			uLampK: { value: 30 },
 		},
 		vertexShader: RAIN_VS,
