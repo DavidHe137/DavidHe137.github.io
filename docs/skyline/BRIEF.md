@@ -32,8 +32,9 @@ orange-grey from below by the city, tower tops lost in it, wet streets, halos an
 - `tools/skyline/geo.json` is **owned by the data unit** and is the single source of truth for: the apartment's lat/lon,
   the compass bearing of world −Z, the world y of the street, the river surface and the Manhattan ground, and the local
   projection (equirectangular about the anchor is fine at this scale). **Everyone reads it; nobody hard-codes these.**
-  **Decided anchor:** Empire Stores (53–83 Water St), 4th-floor window, about lat 40.70340, lon −73.99165, −Z bearing about 315° (NW),
-  eye about 11–12 m above Water St. The data unit refines the exact values in geo.json.
+  **CANONICAL anchor:** `tools/skyline/geo.json` on `claude/kitchen-skyline-data` @ 4b36514 (with geo.py `to_world`, `from_world`
+  and `navd_to_y`). The window sits at the NW corner of 25 Washington St, DUMBO (40.70380605, −73.98942794); −Z bearing 318°; the eye is
+  14.35 m above the street. Street y = −12.9, river y = −16.14 (the 19:40 tide), Manhattan ground about −12.85, and world_y = NAVD88 − 15.64.
 
 ## Geometry contract (`tools/blender/skyline_lib.py`, owned by the lead)
 - Generators are `tools/blender/gen_*.py` modules. Each exposes `build(rng, **params)` that writes into the shared layers

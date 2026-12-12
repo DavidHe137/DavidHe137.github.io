@@ -1,6 +1,6 @@
 // Shared GLSL for every skyline shader (owner: skyline lead): uniforms, hashes, noise, the view-ray depth remap.
 import { ATMO } from "./skyline_atmo.js";
-export const WATER_Y = -20.0;
+export const WATER_Y = -16.14;   // river surface at 19:40, 18 Nov (tools/skyline/geo.json)
 export const COMMON = /* glsl */ `
 uniform float uTime;
 uniform float uExposure;

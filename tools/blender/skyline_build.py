@@ -33,9 +33,9 @@ FINAL = "--final" in argv
 R = random.Random(int(arg("--seed", "7")))
 skyline_lib.R = R   # lib helpers (light, aviation, info) share the build RNG
 
-WATER_Y = -20.0
-BK_STREET_Y = -17.0      # Brooklyn street level just outside the apartment
-MN_GROUND_Y = -18.5      # Manhattan ground
+WATER_Y = -16.14
+BK_STREET_Y = -12.9      # street level (tools/skyline/geo.json)
+MN_GROUND_Y = -12.85     # Manhattan ground (geo.json)
 
 def shore_m(x):   # Manhattan bulkhead line (z) as a function of x
     return -905.0 + 0.10 * x - 0.00004 * x * x
