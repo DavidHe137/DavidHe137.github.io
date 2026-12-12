@@ -41,3 +41,9 @@
 - **Checker or zig-zag inside reflection columns:** this came from a per-tap sideways offset (the golden-ratio kx). With textureLod widening already, drop the sideways offsets entirely. Use two tap sets half a step apart, with lod = log2(half-step px) capped at 3, so low mips never show as blocks.
 - **Vertical pixel stripes in the sky:** the rain-curtain noise at az·260 is finer than a pixel at wide FOVs. → Use only broad, slow sheets (az·9, ±5%). Never put noise above about 1 cycle per 10 px in a direction-space function.
 - **Hard-coded preview flags:** pass `&weather=rain-night` so tests ignore whatever skyline_weather.json overrides.
+
+## Round 9
+- **Cloud deck lead decision: 300/440 m** (r6's 200/330 erased One WTC from about 200 m and made the skyline unrecognisable). Blind critics keep asking for a lower deck. The brief and recognisability win, so the critic brief now says only the tallest spires dissolve.
+- **Lights inside cloud:** don't extinguish the halo. Clouds scatter and hardly absorb, so keep about 90% of the energy (exp(−0.06·(tau−1))) and spread it: `haloSpread = clamp(1 + 0.5·(tau−1), 1, 4)` multiplies the halo radius and the sprite size, so peak brightness falls as 1/spread².
+- **Venetian-blind columns:** any modulation keyed on world z gets compressed by grazing incidence to a few px per cycle. → Column wobble now depends on (x, t) only, and z-keyed breaks are frequency-divided by the footprint `max(pz/4, 1)`.
+- **Uniform deck lighting:** `deckLightMap(q)` is a camera-relative map of what lights the deck from below (downtown core blob, a Midtown blob, a band along the bridges, a darker strip over the river), multiplied inside deckLump so haze and sky stay identical.
