@@ -30,6 +30,11 @@ def crown(ctx, p, y, top, g, bid, seed, style, col):
     L = ctx.L
     cx, cz, ang, W, D = obb(p)
     H = top - y
+    import skyline_lib as SL
+    from gen_facade_util import glow_lights
+    lc = [(1.0, 0.66, 0.32), (1.0, 0.75, 0.48), (1.0, 0.86, 0.70), (0.85, 0.9, 1.0), (0.45, 0.85, 1.0)][min(4, int(col * 5))]
+    # floodlight fixtures on the crown's ledges (their halos are what reads through the rain)
+    glow_lights(None, p[:: max(1, len(p) // 4)], y + 0.6, lc, 9.0, 0.7)
     if style == "steps":
         n = rng.choice([3, 4, 5])
         q = p; yy = y

@@ -74,8 +74,8 @@ BP bparams(int ty, float bid) {
 		p.lit = mix(0.3, 0.45, d); p.office = 1.0; p.glass = 1.0; p.R0 = mix(0.18, 0.40, b);
 		p.alb = vec3(0.02, 0.025, 0.03);
 	} else if (ty == 38) {       // modern residential tower
-		p.floorH = mix(3.0, 3.4, a); p.bayW = mix(1.5, 3.0, b); p.winW = mix(0.6, 0.92, c); p.winH = mix(0.7, 0.86, a); p.sill = 0.1; p.lobbyH = mix(5., 8., c);
-		p.lit = mix(0.45, 0.68, d); p.glass = 0.85; p.R0 = mix(0.07, 0.16, b);
+		p.floorH = mix(3.0, 3.4, a); p.bayW = mix(1.5, 2.2, b); p.winW = c < 0.65 ? 0.95 : mix(0.6, 0.85, c); p.winH = mix(0.78, 0.88, a); p.sill = 0.08; p.lobbyH = mix(5., 8., c);
+		p.lit = mix(0.28, 0.45, d); p.glass = c < 0.65 ? 0.9 : 0.45; p.R0 = mix(0.07, 0.16, b);
 		p.alb = c < 0.5 ? vec3(0.05, 0.05, 0.055) : vec3(0.36, 0.36, 0.35);
 	} else if (ty == 39) {       // postwar brick housing
 		p.floorH = mix(2.7, 2.85, a); p.bayW = mix(2.4, 3.0, b); p.winW = 0.4; p.winH = 0.5; p.sill = 0.3; p.lobbyH = 3.2;
@@ -146,7 +146,7 @@ float homeWindow(BP p, float bid, vec2 id, float aptW, out vec3 col) {
 	col = homeColour(h31(vec3(room, id.y, bid * 0.7)), uTime, ar);
 	// lamps behind curtains, a bright overhead, a dim hallway light: a wide spread of brightness per room
 	float lvl = fract(rr * 31.7);
-	lvl = mix(0.1, 1.25, lvl * lvl);
+	lvl = mix(0.08, 1.3, lvl * lvl * lvl);
 	return on * lvl * (1.0 - p.dark * 0.9);
 }
 
@@ -222,7 +222,7 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 			lev = mix(lev, p.lit * 0.85 * (1.0 - p.dark * 0.9) * acc * 0.25, lodY);
 		}
 		float cover = mix(wm, mix(wmy * p.winW, p.winW * p.winH, lodY) * (1.0 - lobby), max(lodX, lodY));
-		emit = hc * lev * cover * 1.15;
+		emit = hc * lev * cover * 0.6;   // homes: mostly lamps behind shades, dimmer than office ceilings
 		occ = lev;
 	}
 	// slow on/off changes for a few windows (somebody comes home, a meeting ends)
@@ -286,7 +286,7 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 		col = mix(col, mc, sat(mull * 0.8 + slab * 0.5));
 		if (g < 0.95) col = mix(col, alb * amb + sheen + emit, 0.0);
 	} else {
-		vec3 wall = alb * amb * grime + sheen;
+		vec3 wall = alb * (amb + kelvin(2900.) * 0.05 * exp(-v / 35.0)) * grime + sheen;   // street light glows up the lower floors
 		vec3 win = refl + emit * (1.0 - F);
 		col = wall * (1.0 - isWin * (1.0 - g * 0.5)) + win;
 		// rain on the glass: lit windows spill a soft glow onto the wet wall around them

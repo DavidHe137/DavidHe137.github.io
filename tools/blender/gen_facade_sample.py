@@ -76,7 +76,7 @@ LANDMARKS = [
     ("1_wall", "1 Wall Street", 40.70710, -74.01190, 199),
     ("56_leonard", "56 Leonard Street", 40.71800, -74.00620, 250),
     ("125_greenwich", "125 Greenwich Street", 40.70870, -74.01270, 273),
-    ("one_manhattan_sq", "One Manhattan Square", 40.71050, -73.98930, 247),
+    ("one_manhattan_sq", "One Manhattan Square", 40.71043, -73.99147, 247),
     ("liberty_plaza", "One Liberty Plaza", 40.70950, -74.01100, 226),
 ]
 
@@ -89,6 +89,7 @@ def tag_landmarks(bs, P):
             d = math.hypot(cx - x, cz - z)
             if d < 170 and abs(b["height"] - h) < 0.3 * h and d + abs(b["height"] - h) < bd:
                 best, bd = b, d + abs(b["height"] - h)
+        if any(b.get("landmark") == lid for b in bs): continue
         if best is not None and not best.get("landmark"):
             best["landmark"] = lid; best["name"] = name
 
@@ -199,7 +200,7 @@ def load(path=None):
             if isinstance(d, dict) and "buildings" in d:
                 bs = [n for n in (normalize(b, g) for b in d["buildings"]) if n]
                 print("FACADE footprints:", p, len(d["buildings"]), "->", len(bs), "far-field buildings")
-                if not any(b.get("landmark") for b in bs): tag_landmarks(bs, projector(g))
+                tag_landmarks(bs, projector(g))       # fills in landmarks the data left unnamed
                 extras = {k: v for k, v in d.items() if k != "buildings"}
                 extras["culled"] = any("vis" in b for b in d["buildings"])
                 return bs, g, extras

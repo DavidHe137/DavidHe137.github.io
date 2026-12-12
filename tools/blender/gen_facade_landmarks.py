@@ -45,6 +45,10 @@ def spire(ctx, cx, cz, y0, h, g, bid, r=1.5, lit=0.5, lights=2):
     n = 10
     ring = [(cx + r * math.cos(2 * math.pi * i / n), cz + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
     block(ctx.L, ring, y0, y0 + h, g, bid, F_SPIRE, y0 + h, y0, lit, F_SPIRE, top=scale_about(ring, 0.18))
+    if lit > 0.3:      # LED-lit spire: a column of white lights so it glows through the cloud deck
+        n = max(2, int(h / 9.0))
+        for k in range(n):
+            SL.light((cx, y0 + h * (k + 0.5) / n, cz), (0.85, 0.9, 1.0), 55.0 * lit, r * 1.6, mode=0)
     for k in range(lights):
         ctx.aviation(cx, y0 + h * (k + 1) / lights + 0.5, cz, strobe=(k == lights - 1 and h > 60))
 
@@ -82,6 +86,11 @@ def one_wtc(ctx, b, seed):
     block(L, ring, roof + 9.0, roof + 16.0, g, bid, F_SPIRE, roof + 16, roof + 9, 0.9, F_SPIRE, top=scale_about(ring, 0.6))
     spire(ctx, cx, cz, roof + 16.0, 108.0, g, bid, r=2.6, lit=0.95, lights=4)
     for (x, z) in topsq: ctx.aviation(x, roof + 9.5, z)
+    ring_pts = []
+    for k in range(4):
+        a0, a1 = topsq[k], topsq[(k + 1) % 4]
+        for t in (0.17, 0.5, 0.83): ring_pts.append((a0[0] + (a1[0] - a0[0]) * t, a0[1] + (a1[1] - a0[1]) * t))
+    glow_lights(None, ring_pts, roof + 7.0, (0.85, 0.9, 1.0), 45.0, 2.5)
 
 def woolworth(ctx, b, seed):
     """U-shaped 30-storey base on the full lot; a 26 m square gothic tower on the Broadway front; two crown tiers
