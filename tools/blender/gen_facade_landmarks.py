@@ -208,7 +208,20 @@ def generic(kind, **kw):
         else: modern.build(ctx, b, kind, seed)
     return f
 
+def empire_state(ctx, b, seed):
+    """Five-storey base on the full lot, a setback tower, stepped crown with LED-floodlit tiers, mooring mast."""
+    g = b["ground_y"]; bid = ctx.bid()
+    H = b["height"]; top = g + H
+    yb = g + 25.0
+    ctx.tier(b["poly"], g, yb, g, bid, F_DECO, top, g + 0.85 * H, seed)
+    p, y = deco.setback_stack(ctx, b["poly"], g, yb, g + 0.2 * H, 0.35, 2, bid, F_DECO, top, g + 0.85 * H, seed)
+    ctx.tier(p, y, g + 0.85 * H, g, bid, F_DECO, top, g + 0.85 * H, seed)
+    deco.crown(ctx, inset(p, 2.0), g + 0.85 * H, top, g, bid, seed, "steps", 0.62)
+    cx, cz = centroid(p)
+    spire(ctx, cx, cz, top, max(20.0, b.get("spire", 60.0)), g, bid, r=2.5, lit=0.8, lights=3)
+
 BUILDERS = {
+    "empire_state": empire_state,
     "one_wtc": one_wtc, "woolworth": woolworth, "40_wall": wall_40, "70_pine": pine_70, "municipal": municipal,
     "8_spruce": spruce_8, "56_leonard": jenga_56,
     "20_exchange": generic("deco", style="steps"), "1_wall": generic("deco", style="flat"),
