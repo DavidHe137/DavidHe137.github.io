@@ -1,3 +1,7 @@
 .DS_Store
 .vscode
 .refs/
+node_modules/
+assets/src/
+assets/build/
+.shots/

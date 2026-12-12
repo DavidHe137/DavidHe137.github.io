@@ -1,0 +1,116 @@
+# Brooklyn Kitchen Diorama: Production Spec
+
+This is the contract every track builds against. If you need to change something here, say so in your hand-off report instead of silently diverging. The orchestrator owns this file.
+
+## 1. The pitch
+
+It's late evening in a lived-in Brooklyn apartment kitchen. Floor-to-ceiling steel-framed windows look across the East River at the Manhattan skyline, lit and glittering in blue hour. On the warm butcher-block counter a small brigade of rats is cooking dinner together, absorbed, competent, a little chaotic, and cooperating. The camera sits low, near rat eye level, like a feature-film still: shallow depth of field, warm interior against the cool city, and every surface reads as a real material.
+
+The quality bar is a feature-animation still you can move around in, rendered live in the browser. Benchmarks: Pixar's *Ratatouille*, for rat appeal, fur and the vibe of rats cooking together (characters must be **original designs**, never copies of film characters), and the Afterlight WebGL demo, for live-render material density: real PBR texture sets, dense geometry, scattered debris and life, strong light shafts, and heavy but tasteful post-processing.
+
+References are in `.refs/`, kept local and gitignored because they are copyrighted stills:
+- `1–8`: rat appearance and the cooking-together vibe. Study proportions, the soft clumped fur, the big glossy eyes with a catchlight, pink hands, feet, nose and ears, the long pink tail, and acting with clear silhouettes.
+- `9–10`: kitchens with a city window at blue hour, walnut and butcher block, warm pendants and downlights.
+- `11`: homey clutter, such as a fridge full of magnets, framed prints and a runner rug. The kitchen must feel lived in, not like a showroom.
+
+
+### Reference notes (for sessions without `.refs/`)
+- **Rat 1 (hero, full body, pointing):** blue-grey fur that is dense and soft, with visible clumping and a slightly lighter, finer belly. The head is about 40% of body height. A long, tapered muzzle ends in a large salmon-pink bulb nose. Huge white sclera with brown irises, the upper lid cuts across the eye, and there is a strong catchlight. Big round ears, thin and pink inside, rim-lit. Two front teeth showing in a wide smile. Pink hands with long slender fingers and soft knuckles. Long pink feet that plant flat, heel down. Thin whiskers splay out about 1.5× the head width. The tail is pink, tapers to a point, and is slightly translucent.
+- **Rat 2 (lying on a red gingham picnic cloth, by a cheese wedge and grapes):** warm late light, soft contact shadows and fur shading against the cloth. The materials sell scale: crumbs, glossy grapes, waxy cheese rind and a crusty baguette.
+- **Rat 3 (chubby brown rat holding cheese):** pear-shaped, with a large belly. Fur is chestnut, darker on top. Small ears relative to the head. Fingers wrap around the object and sink into it. The tail rests along the ground.
+- **Rat 4 (two rats, one dark grey with a long snout, one tan):** strong caricature contrast between the two, one long and droopy, the other round and peppy.
+- **Rat 5 (flipping an omelette on a hot plate):** two-handed grip on a spatula, leaning back to counterweight. The hot plate glows orange. A warm wood countertop with real grain. Sharp, believable props (a coin key, eggshells, a striped plate).
+- **Rat 6 (perched on a giant copper pot rim with parsley):** the scale contrast is the joke. Copper with a hammered, polished-but-used look. Cream tiled wall with thin grout.
+- **Rat 7 (wide shot of a restaurant kitchen full of rats):** dozens of rats each doing a clear job. Brass rails, copper pans, checkered tile floor, a warm amber atmosphere and haze.
+- **Rat 8 (rats carrying cheese wedges along a shelf):** teamwork carries, lifted overhead or hugged. Copper pans hang behind. Warm key light from the side with cool fill.
+- **Kitchen 9:** blue-hour city through tall black-framed windows. Interior downlights. Walnut cabinets, white marble top, a pro range with brass knobs, an orange enamel kettle, reclaimed-oak floor.
+- **Kitchen 10:** a double-height night window over a glittering skyline, dark butcher-block counters, warm under-cabinet light, plants spilling from the cabinet tops, a gooseneck faucet.
+- **Kitchen 11:** homey and lived in. A fridge covered in magnets, photos and postcards. Framed graphic prints, black pendant lamps, open shelves with blue bowls, a striped runner rug, light oak.
+
+## 2. Hard rules
+
+1. **Live 3D in the browser.** No pre-rendered video. Pre-computed lighting such as lightmaps, AO and probes is encouraged.
+2. **Units are metres. +Y is up and the camera looks toward −Z.** Everything is real-world scale.
+3. **Nothing floats and nothing intersects.** Feet plant on surfaces, held props sit in the hand, contact shadows exist, and cuts happen where the blade meets food.
+4. **No primitive-soup.** No visible faceting, no default-looking cylinders, no flat procedural noise textures. Every hero surface has bevels, wear, a roughness variation map and a normal map.
+5. **Motion has weight.** Anticipation, follow-through, overlap, arcs and eased timing, with secondary motion on the tail, ears, whiskers and belly. Never a raw sine-wave bob on a whole body part.
+6. **Content is data.** Papers, name and bio come from `content/*.json`. Adding a paper means adding one JSON entry plus an image, and nothing else.
+7. **Every asset is reproducible from a script** in `tools/blender/` or `tools/` from downloaded sources. No hand-edited binary blobs without a script that made them.
+8. **Licences.** Use only CC0 or CC-BY sources (Poly Haven, ambientCG and the like). Record every external asset in `docs/CREDITS.md`.
+
+## 3. World layout (metres)
+
+The origin is on the floor directly below the front edge of the counter, at its centre.
+
+| Element | Placement |
+|---|---|
+| Floor | y = 0, wide-plank oak |
+| Back wall | plane at z = −0.66, ceiling at y = 3.0 |
+| Main counter | butcher-block top, top surface **y = 0.92**, x ∈ [−2.0, 2.0], z ∈ [−0.64, 0.0], 4 cm thick with a rounded front edge; walnut lower cabinets below |
+| City window | in the back wall, x ∈ [−2.0, 0.35], sill y = 1.00, head y = 2.85. Black steel mullions in roughly 0.55 m bays with a horizontal transom near y = 2.1. Deep sill. Plants on the sill. |
+| Gallery wall | x ∈ [0.45, 2.0] on the back wall above the counter. Warm white plaster or painted brick, open walnut shelves, **framed paper posters** (§6) |
+| Range | 4-burner gas range with brass knobs, built into the counter run at x ∈ [0.75, 1.5]. Cooktop surface y = 0.92. Burner centres at (0.93, −0.47), (1.32, −0.47), (0.93, −0.17), (1.32, −0.17). Orange enamel kettle on a back burner. Hood above. |
+| Fridge | stainless, at x ∈ [2.05, 2.95] (camera-right edge, partly in frame), covered in magnets and photos |
+| Lighting fixtures | 2–3 black enamel pendants over the counter at y ≈ 1.9. Warm under-shelf strips. Recessed ceiling downlights. |
+| Skyline | beyond the window. Manhattan across the East River from Brooklyn, about 400–2000 m away, built as geometry or impostor cards rather than a flat photo. Includes a suspension bridge, water reflections and lit windows. |
+
+**Hero zone (where the rats live):** counter top x ∈ [−1.1, 1.5], z ∈ [−0.6, −0.05].
+
+**Default camera:** position (0.05, 1.06, 0.62), target (0.05, 0.99, −0.35), vertical FOV 30°, focus around 0.85 m, f/2-ish shallow depth of field. The window and skyline fill the upper left as bokeh, and the gallery wall with posters sits upper right. The engine owns the final framing and may tune it.
+
+## 4. Characters: the brigade
+
+They are bipedal rats in a feature-animation style, **standing height 0.15–0.19 m**, with a tail as long as the body. They share one base mesh and rig, varied per character by proportion sliders, fur colour and accessories.
+
+Style rules: a big head with a long tapered muzzle and a pink bulb nose. Large expressive eyes, with sclera visible when they look sideways, a glossy cornea and a catchlight. Thin, near-translucent pink ears that glow when backlit. Pink four-fingered hands and long pink feet. A soft round belly. Fur that reads as soft clumps, darker on the back, lighter on the belly, and short on the hands, nose and ears. Whiskers.
+
+| id | Look | Station and action |
+|---|---|---|
+| `chef` | slim, blue-grey, tiny linen neckerchief | stands on an upturned wooden crate at the front-left burner, stirring a copper pot with a wooden spoon held in both hands; leans over to sniff the steam |
+| `chopper` | stocky, warm brown, red bandana | at the cutting board x ≈ −0.35, chopping a zucchini with a chef's knife held two-handed; slices fall and accumulate |
+| `porter_a`, `porter_b` | one charcoal and lean, one sandy and chubby | carry a cheese wedge (or a tomato) together along the back of the counter from the pantry jars to the board, with a stumble-and-recover beat |
+| `herb` | light grey, young, small | on the window sill by the potted basil, plucking leaves and tossing them down to the counter |
+| `reader` | older, dark brown, round wire glasses | sits on a matchbox near the gallery wall reading a recipe card and pointing, as if directing the others |
+
+Rig requirements: a spine chain of 4 or more bones, neck, head, jaw, ears (2 bones each), tail (12 or more bones), arms with hands and 4 two-bone fingers, legs with digitigrade-ish feet and toes, whisker roots, eyelids and eyes. Shape keys for blink, smile, mouth open, brow up/down/angry and sniff. Glb exports carry named actions.
+
+## 5. Asset contracts
+
+- **Pipeline:** `tools/blender/*.py`, run as `blender -b -P script.py -- --out ...`, writes to `assets/build/` (raw, gitignored). Then `node tools/optimize.mjs` (gltf-transform: dedup, weld, meshopt, WebP textures, resize) writes to `assets/models/*.glb` (committed).
+- **Downloaded sources** go in `assets/src/` (gitignored). `python3 tools/fetch_assets.py` re-downloads them from a manifest.
+- **Budgets (desktop high tier):** total download at most 60 MB, with the first meaningful frame by about 15 MB. Triangles up to about 4M. Draw calls up to about 600. Textures up to 2K, or 4K only for hero surfaces.
+- **Node naming:** a glb's root node is named after the file. Interactive or attach points are empties named `socket_<name>` (for example `socket_hand_R`, `socket_crate_top`, `socket_board_center`, `socket_poster_<n>`).
+- **Materials:** glTF PBR metallic-roughness with standard extensions (`KHR_materials_transmission`, `_clearcoat`, `_sheen`, `_emissive_strength`, `_ior`, `_volume`). Anything custom, like fur, is applied in the engine by material name prefix: `FUR_*`, `EYE_*`, `SKIN_*`, `GLASS_*`, `LIQUID_*`.
+- **Lightmaps:** static environment meshes carry a second UV set (`UV1`). Baked lightmaps go in `assets/textures/lightmaps/`.
+
+**Files:**
+
+| File | Owner track |
+|---|---|
+| `assets/models/kitchen.glb` | environment |
+| `assets/models/skyline.glb` | skyline |
+| `assets/models/props.glb` (one glb with named nodes per prop) | props |
+| `assets/models/rat.glb` (base mesh, rig, shape keys, materials; no animation) | character |
+| `assets/models/rat_anims.glb` (actions only, same skeleton) | animation |
+
+## 6. Posters (the only interactive feature)
+
+- Generated at runtime from `content/papers.json`. Each paper becomes a framed print on the gallery wall: image, title, authors with "me" in bold, venue, and links.
+- Layout is automatic. The environment exports up to 6 `socket_poster_<n>` empties, sized around 0.28–0.45 m and arranged salon-style. The engine fills sockets in order, and extra papers overflow onto the fridge as magnet-held prints.
+- On hover the frame lifts slightly and the cursor changes. On click the camera dollies to the poster, an HTML overlay shows the title and real link buttons, and Esc or clicking outside returns.
+- The name and bio appear in-world, on a felt letterboard on the gallery-wall shelf that reads "DAVID HE", and also in a visually hidden HTML block for SEO and accessibility.
+
+## 7. Engine (browser runtime)
+
+- No build step. ES modules plus an import map; three.js r187 from jsDelivr. The site is static on GitHub Pages.
+- Layout: `index.html`, `src/main.js`, `src/engine/*` (renderer, post, assets, quality, time), `src/world/*` (kitchen, skyline, posters, props), `src/characters/*` (rat, fur, rig helpers, director), `src/ui/*`.
+- **Fur:** shell fur. The skinned body is duplicated into N shells inside one geometry, with a shell-index attribute. The vertex shader extrudes along the skinned normal, scaled by a length map with gravity and comb. The fragment shader alpha-tests a strand mask with root AO and a tip lighten. Use 24–40 shells on the high tier and 8–12 on low, plus a base skin layer underneath.
+- **Post:** TAA or SMAA, GTAO, bloom, depth of field, filmic or AgX tone map, colour grade (LUT), grain and vignette. Tiers are `high`, `medium` and `low`, chosen automatically with `?quality=` as an override.
+- **Determinism hooks for screenshots:** `?t=<seconds>` freezes the clock at that time, `?cam=<bookmark>` sets the camera (`default`, `wide`, `chef`, `chopper`, `porters`, `herb`, `reader`, `posters`, `window`), and `?debug=1` adds stats. Set `window.__ready = true` once all assets are loaded and two frames have rendered.
+- `tools/web/viewer.html?model=/assets/models/x.glb&anim=<name>&t=1.2&cam=front|side|back|three-quarter|close` is the isolated asset viewer. Asset tracks use it to check their work in the real renderer.
+
+## 8. Verification
+
+- `node tools/shoot.mjs <url-path> <out.png> [--w 1600 --h 1000 --wait 4000]` serves the repo and takes a deterministic screenshot. It uses SwiftShader, which is slow but faithful.
+- Every track produces screenshots in `.shots/<track>/` and judges them against `.refs/` and this spec before handing off.
+- Blind critics see only screenshots, references and §1–§4. They never see the builder's reasoning.

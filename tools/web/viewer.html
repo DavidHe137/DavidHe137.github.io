@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Asset viewer</title>
+<style>html,body{margin:0;height:100%;background:#1b1714;overflow:hidden}canvas{display:block}#info{position:fixed;left:8px;top:8px;color:#ccc;font:12px monospace;white-space:pre}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="info"></div>
+<script type="module">
+// Isolated asset viewer (SPEC §7). Query params:
+//   model=/assets/models/x.glb  node=<name to isolate>  anim=<action>  t=<seconds, freezes clock>
+//   cam=front|side|back|three-quarter|close|top  zoom=<mult>  bg=<hex>  env=room|<hdr url>  grid=0|1
+// Engine track: replace the stub material hook below with src/characters/fur.js etc. once they exist.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(q.get("bg") || "#2a231e");
+const pmrem = new THREE.PMREMGenerator(renderer);
+if (q.get("env") && q.get("env") !== "room") {
+	const hdr = await new RGBELoader().loadAsync(q.get("env"));
+	scene.environment = pmrem.fromEquirectangular(hdr).texture;
+} else scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.6;
+
+const key = new THREE.DirectionalLight("#ffe2c0", 2.2);
+key.position.set(1.5, 2.5, 2);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.bias = -0.0002;
+key.shadow.normalBias = 0.01;
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight("#9fc3ff", 1.5);
+rim.position.set(-2, 1.5, -2.5);
+scene.add(rim);
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const gltf = await loader.loadAsync(q.get("model"));
+let root = gltf.scene;
+if (q.get("node")) root = root.getObjectByName(q.get("node")) || root;
+if (root !== gltf.scene) { root.removeFromParent(); root.position.set(0, 0, 0); }
+scene.add(root);
+let tris = 0;
+root.traverse((o) => {
+	if (o.isMesh) {
+		o.castShadow = o.receiveShadow = true;
+		tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+	}
+});
+window.__hooks?.forEach((h) => h(root, gltf, scene, renderer)); // engine material hooks can register here
+
+const box = new THREE.Box3().setFromObject(root);
+const size = box.getSize(new THREE.Vector3());
+const center = box.getCenter(new THREE.Vector3());
+const ground = new THREE.Mesh(new THREE.CircleGeometry(Math.max(size.x, size.z) * 3, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#6b4a2e", roughness: 0.6 }));
+ground.position.y = box.min.y;
+ground.receiveShadow = true;
+if (q.get("grid") !== "0") scene.add(ground);
+key.target.position.copy(center);
+const d = Math.max(size.x, size.y, size.z) * 1.9 * Number(q.get("zoom") || 1);
+key.shadow.camera.left = key.shadow.camera.bottom = -d;
+key.shadow.camera.right = key.shadow.camera.top = d;
+key.position.copy(center).add(new THREE.Vector3(d, d * 1.4, d * 1.2));
+
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, d / 200, d * 100);
+const dirs = { front: [0, 0.15, 1], side: [1, 0.15, 0], back: [0, 0.15, -1], "three-quarter": [0.8, 0.35, 1], top: [0, 1, 0.01], close: [0.25, 0.1, 1] };
+const dir = new THREE.Vector3(...(dirs[q.get("cam")] || dirs["three-quarter"])).normalize();
+const dist = q.get("cam") === "close" ? d * 0.45 : d;
+const look = q.get("cam") === "close" ? new THREE.Vector3(center.x, box.max.y - size.y * 0.2, center.z) : center;
+camera.position.copy(look).addScaledVector(dir, dist);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(look);
+controls.update();
+
+const mixer = new THREE.AnimationMixer(root);
+const clips = gltf.animations;
+const clip = q.get("anim") ? THREE.AnimationClip.findByName(clips, q.get("anim")) : null;
+if (clip) mixer.clipAction(clip).play();
+const frozen = q.has("t") ? Number(q.get("t")) : null;
+if (frozen !== null) mixer.setTime(frozen);
+
+document.getElementById("info").textContent = `${q.get("model")}  tris ${Math.round(tris)}  size ${size.toArray().map((v) => v.toFixed(3)).join(" x ")} m\nclips: ${clips.map((c) => c.name).join(", ") || "-"}`;
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+const clock = new THREE.Timer();
+let frames = 0;
+renderer.setAnimationLoop(() => {
+	if (frozen === null) { clock.update(); mixer.update(clock.getDelta()); }
+	controls.update();
+	renderer.render(scene, camera);
+	if (++frames === 3) { window.__stats = { tris: Math.round(tris), calls: renderer.info.render.calls, size: size.toArray() }; window.__ready = true; }
+});
+</script>
+</body>
+</html>

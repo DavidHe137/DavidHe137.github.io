@@ -1,0 +1,10 @@
+{
+	"name": "David He",
+	"tagline": "Computer Science, Georgia Tech. Based in New York City.",
+	"bio": "Hi! I'm David. I studied Computer Science at Georgia Tech and I'm currently based in New York City. I also enjoy cooking and playing the guitar.",
+	"email": "davidhe137 [at] gmail [dot] com",
+	"links": [
+		{ "label": "GitHub", "url": "https://github.com/DavidHe137" },
+		{ "label": "X", "url": "https://x.com/davidhe137" }
+	]
+}

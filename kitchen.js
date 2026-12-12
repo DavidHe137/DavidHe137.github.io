@@ -11,8 +11,8 @@ import { VignetteShader } from "three/addons/shaders/VignetteShader.js";
 
 const load = (src) => new Promise((resolve) => Object.assign(new Image(), { src, onload: (e) => resolve(e.target) }));
 const [acsImage, cdgsImage] = await Promise.all([
-	load("/assets/acs.png"),
-	load("/assets/cdgs.png"),
+	load("/assets/papers/acs.png"),
+	load("/assets/papers/cdgs.png"),
 	document.fonts.load("100px Yellowtail"),
 	document.fonts.load("30px 'EB Garamond'"),
 	document.fonts.load("bold 30px 'Playfair Display'"),

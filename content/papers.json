@@ -1,0 +1,28 @@
+[
+	{
+		"id": "acs",
+		"title": "Action Chunk Scheduling for Batched Robot Policy Serving",
+		"authors": ["Rohan Bansal*", "David He*", "Nadun Ranawaka Arachchige", "Zhenyang Chen", "Soobum Kim", "Kexin Rong", "Danfei Xu"],
+		"me": "David He*",
+		"venue": "CoRL 2026",
+		"year": 2026,
+		"image": "/assets/papers/acs.png",
+		"links": [
+			{ "label": "arXiv", "url": "https://arxiv.org/abs/2608.00337" },
+			{ "label": "project page", "url": "https://gatech-rl2.github.io/actionchunkscheduling/" }
+		]
+	},
+	{
+		"id": "cdgs",
+		"title": "Compositional Diffusion with Guided Search for Long-Horizon Planning",
+		"authors": ["Utkarsh A Mishra", "David He", "Yongxin Chen", "Danfei Xu"],
+		"me": "David He",
+		"venue": "ICLR 2026 (Oral)",
+		"year": 2026,
+		"image": "/assets/papers/cdgs.png",
+		"links": [
+			{ "label": "arXiv", "url": "https://arxiv.org/abs/2601.00126" },
+			{ "label": "project page", "url": "https://cdgsearch.github.io" }
+		]
+	}
+]
