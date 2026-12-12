@@ -114,3 +114,41 @@ Rig requirements: a spine chain of 4 or more bones, neck, head, jaw, ears (2 bon
 - `node tools/shoot.mjs <url-path> <out.png> [--w 1600 --h 1000 --wait 4000]` serves the repo and takes a deterministic screenshot. It uses SwiftShader, which is slow but faithful.
 - Every track produces screenshots in `.shots/<track>/` and judges them against `.refs/` and this spec before handing off.
 - Blind critics see only screenshots, references and §1–§4. They never see the builder's reasoning.
+
+## 9. Rig contract (shared by character and animation, so both can start at once)
+
+Bone names follow Blender `.L`/`.R` conventions. The rest pose is a T-pose standing on y = 0 and facing +Z, with standing height about 0.17 m for the `chef` proportions.
+
+```
+root
+└ hips
+  ├ spine_01 ─ spine_02 ─ chest ─ neck ─ head
+  │   head ├ jaw   ├ nose   ├ eye.L/.R   ├ lid_upper.L/.R   ├ lid_lower.L/.R
+  │        ├ ear_01.L/.R ─ ear_02.L/.R   ├ whiskers.L/.R    ├ brow.L/.R
+  │   chest ├ shoulder.L ─ upper_arm.L ─ forearm.L ─ hand.L ─ { finger_1..4_01.L ─ finger_1..4_02.L, prop.L }
+  │         └ (mirror .R)
+  ├ thigh.L ─ shin.L ─ foot.L ─ toe.L        (mirror .R)
+  └ tail_01 ─ tail_02 ─ … ─ tail_14
+```
+
+- `prop.L` and `prop.R` are grip bones in the palm. Held props parent to them, with the grip point at the prop's origin.
+- Shape keys are named `blink_L`, `blink_R`, `smile`, `mouth_open`, `brow_up`, `brow_down`, `brow_angry`, `sniff` and `cheek_puff`.
+- Variants (`chef`, `chopper`, `porter_a`, `porter_b`, `herb`, `reader`) share the skeleton. Proportions come from rest-pose bone scales or per-variant meshes, so the same clips drive all of them.
+- The clips in `rat_anims.glb` are named `idle`, `idle_breathe`, `walk`, `carry_walk`, `carry_stumble`, `stir`, `chop`, `sniff`, `pluck_toss`, `read_point`, `taste` and `look_around`. All loop seamlessly, except `carry_stumble`, which returns to the `carry_walk` pose. Clips carry no root motion. The director moves `root`.
+
+## 10. Tracks and file ownership
+
+Each track works on its own branch, cut from `claude/awesome-galileo-81b9aw`, and only writes the paths it owns. Shared files (`docs/SPEC.md`, `index.html`, `content/*`) belong to the orchestrator. Propose changes to them in your report or a message. **Each track may append rows to `docs/CREDITS.md`.**
+
+| Track | Branch | Owns |
+|---|---|---|
+| character | `claude/kitchen-character` | `tools/blender/rat_*.py`, `assets/models/rat.glb`, `assets/textures/rat/`, `src/characters/rat.js` (variants and material setup), `src/characters/fur.js` (shell-fur shader) |
+| animation | `claude/kitchen-animation` | `tools/blender/anim_*.py`, `assets/models/rat_anims.glb`, `src/characters/rig.js` (foot IK, look-at, tail, ear and whisker dynamics, breathing, blinks), `src/characters/director.js` (choreography, prop attach and detach, slice spawning) |
+| environment | `claude/kitchen-environment` | `tools/blender/kitchen_*.py`, `tools/blender/bake_*.py`, `tools/fetch_assets.py`, `assets/models/kitchen.glb`, `assets/textures/kitchen/`, `assets/textures/lightmaps/`, `assets/hdri/` |
+| skyline | `claude/kitchen-skyline` | `tools/blender/skyline_*.py`, `assets/models/skyline.glb`, `assets/textures/skyline/`, `src/world/skyline.js` (city shaders: window flicker, water, traffic, aircraft lights) |
+| props | `claude/kitchen-props` | `tools/blender/props_*.py`, `assets/models/props.glb`, `assets/textures/props/`, `src/world/props.js` (steam, flame, liquid shaders) |
+| engine | `claude/kitchen-engine` | `src/main.js`, `src/engine/*`, `src/world/kitchen.js`, `src/world/posters.js`, `src/ui/*`, `tools/web/*`, `tools/optimize.mjs`, `stylesheet.css`; deletes `kitchen.js` at the end |
+
+- **Placement:** static props export **already in world placement** (§3). Dynamic props export at the origin with the grip at the origin, as nodes named `dyn_<name>` (for example `dyn_knife`, `dyn_spoon`, `dyn_cheese`, `dyn_zucchini`, `dyn_slice`, `dyn_basil_leaf`, `dyn_recipe_card`). Rat stands are named `stand_<rat id>` (for example the crate and the matchbox), and each carries a `socket_stand_top` empty.
+- **Integrating other tracks' work:** fetch other branches whenever you like (`git fetch origin claude/kitchen-<track>`) and check out their committed assets read-only. Never edit files owned by another track. Message the orchestrator instead.
+- **Review shots:** commit a few JPEGs (about 1600 px wide, quality 85) to `docs/shots/<track>/` at each milestone. Blind critics review these.
