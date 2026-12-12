@@ -196,7 +196,7 @@ Stylisation (the bigger head and eyes on the rats) is a deliberate departure, re
 ### Generators and the scene manifest
 - **Geometry is always ours.** Every model comes from **reusable, parameterised generators** in `tools/blender/gen_*.py` (cabinet run, drawer, shaker door, shelf, steel window bay, jar, bottle, book, building facade, water tower, rooftop clutter and so on). One-off sculpting is reserved for hero organic shapes: rats, food and the hero cloth.
 - **Surfaces** can use scanned CC0 PBR texture sets (Poly Haven, ambientCG), credited. Downloaded *meshes* are allowed only as a temporary stand-in, never in the final scene.
-- **`content/scene.json`** is the placement manifest: every placed object with its generator or prop id, transform and parameters, so the scene traces back to data and can be rearranged by editing JSON. Tracks own their own sections: `scene.kitchen`, `scene.props` and `scene.skyline`.
+- **`content/scene/<track>.json`** (`kitchen.json`, `props.json`, `skyline.json`; one file per track to avoid merge conflicts) is the placement manifest: every placed object with its generator or prop id, transform and parameters, so the scene traces back to data and can be rearranged by editing JSON. Each track owns its own file.
 
 ### Video deliverable
 - `node tools/film.mjs` renders a deterministic 10 s camera move at 24 fps, frame by frame through `?t=` and `?cam=film`, then encodes it to `docs/film/kitchen.mp4` with ffmpeg. The move starts on the rain-streaked window and the bridge, racks focus, and dollies down to the counter as the brigade cooks. Owner: engine.
