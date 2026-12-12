@@ -95,7 +95,7 @@ BP bparams(int ty, float bid) {
 		p.alb = vec3(0.02, 0.025, 0.03);
 	} else if (ty == 38) {       // modern residential tower
 		p.floorH = mix(3.0, 3.4, a); p.bayW = mix(1.5, 2.2, b); p.winW = c < 0.65 ? 0.95 : mix(0.6, 0.85, c); p.winH = mix(0.78, 0.88, a); p.sill = 0.08; p.lobbyH = mix(5., 8., c);
-		p.lit = mix(0.28, 0.45, d); p.glass = c < 0.65 ? 0.9 : 0.45; p.R0 = mix(0.07, 0.16, b);
+		p.lit = mix(0.22, 0.38, d); p.glass = c < 0.65 ? 0.9 : 0.45; p.R0 = mix(0.07, 0.16, b);
 		p.alb = c < 0.5 ? vec3(0.05, 0.05, 0.055) : vec3(0.36, 0.36, 0.35);
 	} else if (ty == 39) {       // postwar brick housing
 		p.floorH = mix(2.7, 2.85, a); p.bayW = mix(2.4, 3.0, b); p.winW = 0.4; p.winH = 0.5; p.sill = 0.3; p.lobbyH = 3.2;
@@ -118,17 +118,16 @@ BP bparams(int ty, float bid) {
 }
 vec3 officeColour(float kind, float r) {
 	// tenant fit-outs vary: mostly the building's own type, some others
-	if (r > 0.82) kind = floor(fract(r * 13.1) * 4.0);
+	if (r > 0.93) kind = floor(fract(r * 13.1) * 4.0);   // a building mostly keeps one fit-out
 	vec3 c = kind < 0.5 ? kelvin(4000.) : kind < 1.5 ? kelvin(3500.) : kind < 2.5 ? kelvin(4100.) * vec3(0.9, 1.04, 0.94) : kelvin(3000.);
-	if (fract(r * 71.3) < 0.025) c = vec3(0.3, 0.95, 0.85);        // the odd teal LED
+	if (fract(r * 71.3) < 0.008) c = vec3(0.4, 0.9, 0.85);         // the odd teal LED
 	return c;
 }
 vec3 homeColour(float r, float t, float id) {
 	if (r < 0.72) return mix(kelvin(2600.), kelvin(3000.), fract(r * 9.1));
 	if (r < 0.88) return kelvin(3300.) * vec3(1.0, 0.9, 0.8);    // shade-filtered lamp
-	if (r < 0.975) return kelvin(3800.);
-	if (r < 0.995) return vec3(0.45, 0.6, 1.0) * (0.45 + 0.55 * vnoise(vec2(t * 2.7, id * 17.)));  // TV
-	return vec3(0.35, 0.9, 0.85);                                  // teal LED strip
+	if (r < 0.993) return kelvin(3800.);
+	return vec3(0.55, 0.68, 1.0) * (0.45 + 0.55 * vnoise(vec2(t * 2.7, id * 17.)));  // TV
 }
 
 // ---------------------------------------------------------------- lighting state
@@ -159,11 +158,13 @@ float homeWindow(BP p, float bid, vec2 id, float aptW, out vec3 col) {
 	float pair = floor(x / 2.0);
 	float room = h11(pair * 1.37 + bid * 0.31) < (p.glass > 0.5 ? 0.7 : 0.25) ? pair * 2.0 : x;
 	float apt = floor(x / aptW);
-	float floorOcc = 0.35 + 1.3 * h21(vec2(bid * 1.3, id.y));   // some floors busy, some quiet
-	float ar = h31(vec3(bid, apt, id.y));
+	float fo = h21(vec2(bid * 1.3, id.y));
+	float floorOcc = fo < 0.18 ? 0.15 : 0.5 + 0.9 * fo;          // some floors nearly dark, some busy
+	// the same household lives in the same column: lit flats stack in short vertical runs
+	float ar = mix(h31(vec3(bid, apt, floor(id.y / 3.0) + 0.5)), h31(vec3(bid, apt, id.y)), 0.35);
 	float aptOn = step(ar, p.lit * floorOcc * 1.15);
 	float rr = h31(vec3(room, id.y, bid + 3.1));
-	float on = aptOn > 0.5 ? step(rr, 0.78) : step(rr, 0.04);
+	float on = aptOn > 0.5 ? step(rr, 0.9) : step(rr, 0.03);
 	col = homeColour(h31(vec3(room, id.y, bid * 0.7)), uTime, ar);
 	// lamps behind curtains, a bright overhead, a dim hallway light: a wide spread of brightness per room
 	float lvl = fract(rr * 31.7);
@@ -211,7 +212,7 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 		float near = z * wl * ceilingGlow * troffer;
 		// offices along a lit floor are not uniform: partitions, empty rooms, desk lamps, blinds (3-8 m scale)
 		float rooms = vnoise(vec2(uv.x / 4.5 + id.y * 7.31, bid)) ;
-		float zoneMean = z * mix(0.25, 1.35, rooms * rooms) * (step(0.12, fract(rooms * 9.7)) * 0.85 + 0.15);
+		float zoneMean = z * mix(0.6, 1.25, rooms);   // long lit runs with gentle variation (hard gaps read as a checkerboard)
 		float lev = mix(near, zoneMean, lodX) * FP_OFFICE_GAIN;
 		// floors under a pixel: average four floor taps across the footprint
 		if (lodY > 0.0) {
@@ -229,7 +230,7 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 		occ = lev;
 	} else {
 		vec3 hc;
-		float aptW = p.glass > 0.5 ? floor(mix(2.0, 4.99, h11(bid * 8.8))) : floor(mix(2.0, 3.99, h11(bid * 8.8)));
+		float aptW = p.glass > 0.5 ? floor(mix(3.0, 6.99, h11(bid * 8.8))) : floor(mix(2.0, 3.99, h11(bid * 8.8)));
 		float near = homeWindow(p, bid, id, aptW, hc);
 		float fy = sat((f.y - p.sill) / max(p.winH, 0.1));
 		// curtains and lamps: brighter low pools, a curtain edge
@@ -502,7 +503,8 @@ void main() {
 		float mull = pulse(vUv.x / 1.6, 0.1, fwidth(vUv.x / 1.6));
 		float tr = pulse(fuv.y / 2.8, 0.08, fwidth(fuv.y / 2.8));
 		float k = clamp((vW.y - crownY) / max(topY - crownY, 1.0), 0.0, 1.0);
-		col = lc * mix(1.6, 0.8, k) * (1.0 - 0.75 * max(mull, tr));
+		float fin = 0.55 + 0.45 * pow(abs(sin(vUv.x * 1.9635)), 0.6);           // vertical fins catching the LED wash
+		col = mix(lc, kelvin(3500.), 0.4) * mix(0.9, 0.35, k) * fin * (1.0 - 0.75 * max(mull, tr));
 		if (N.y > 0.7) col *= 0.2;
 	} else if (ty == 42) {      // metal spire / mast; s2 = LED floodlight level
 		vec3 R = reflect(V, N);
@@ -545,7 +547,7 @@ void main() {
 		vec3 metal = s2 < 0.2 ? vec3(0.75, 0.55, 0.25) : (s2 < 0.7 ? vec3(0.22, 0.38, 0.30) : vec3(0.35, 0.36, 0.38));
 		float above = max(vW.y - crownY, 0.0);
 		float H = max(topY - crownY, 4.0);
-		float flood = 0.15 + 1.1 * exp(-above / (H * 0.5));
+		float flood = s2 >= 0.2 && s2 < 0.7 ? 0.05 + 0.35 * exp(-above / (H * 0.25)) : 0.15 + 1.1 * exp(-above / (H * 0.5));   // copper roofs stay dark above the lit crown
 		float seam = pulse(vUv.x / 1.2, 0.15, fwidth(vUv.x / 1.2));
 		float dormer = pulse(vUv.x / 5.0, 0.18, fwidth(vUv.x / 5.0)) * pulse(fuv.y / 9.0, 0.2, fwidth(fuv.y / 9.0));
 		vec3 R = reflect(V, N);
