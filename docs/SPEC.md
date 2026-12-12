@@ -72,7 +72,7 @@ Style rules: a big head with a long tapered muzzle and a pink bulb nose. Large e
 | `herb` | light grey, young, small | on the window sill by the potted basil, plucking leaves and tossing them down to the counter |
 | `reader` | older, dark brown, round wire glasses | sits on a matchbox near the gallery wall reading a recipe card and pointing, as if directing the others |
 
-Rig requirements: a spine chain of 4 or more bones, neck, head, jaw, ears (2 bones each), tail (12 or more bones), arms with hands and 4 two-bone fingers, legs with digitigrade-ish feet and toes, whisker roots, eyelids and eyes. Shape keys for blink, smile, mouth open, brow up/down/angry and sniff. Glb exports carry named actions.
+Rig requirements: a spine chain of 4 or more bones, neck, head, jaw, ears (2 bones each), tail (12 or more bones), arms with hands and 4 two-bone fingers, legs with **plantigrade** feet (rats walk on the whole sole, heel down) and toes, whisker roots, eyelids and eyes. Shape keys for blink, smile, mouth open, brow up/down/angry and sniff. Glb exports carry named actions.
 
 ## 5. Asset contracts
 
@@ -175,3 +175,28 @@ Each track works on its own branch, cut from `claude/awesome-galileo-81b9aw`, an
 - **Outside.** Wet streets and rooftops with specular streaks, a rain-roughened river surface, lower cloud and mist hiding the tops of the tallest towers, halos around lights, and rain streaks visible against lit areas in the near field. Owner: **skyline**.
 - **Inside.** Warm pool lighting gets priority. Lighting design (environment) leans warmer and lower, with candlelight or a small table lamp allowed. Cozy, specific, lived-in dressing (props): a dish towel, a tea mug with steam, a candle, a damp umbrella and a rain jacket on a hook at the frame edge, and the soup steam catching the pendant light.
 - **Audio is optional:** rain and simmer ambience, off by default behind a small toggle. Owner: engine.
+
+## 13. Data first: place, sources and generators (binding)
+
+### The place and moment
+- **A 4th-floor apartment on Water Street, DUMBO, Brooklyn.** It's a converted 1900s warehouse with exposed brick, timber beams and big steel windows. The window looks **north-west across the East River**. The Manhattan Bridge dominates the right of the view, and Lower Manhattan's towers and the Brooklyn Bridge sit to the left. The eye height is about 14 m above street level.
+- **Wednesday 18 November, 19:40, steady light rain.** The sky has long been dark, with low cloud lit orange and grey from below by the city. Some tower tops are lost in the cloud.
+- The skyline is built from **real data**: NYC Open Data building footprints with heights, or OpenStreetMap `building` plus `height`/`building:levels`, inside the window's view frustum, projected from the real camera geolocation. Building masses must match the data. Facades come from our generators, using material, era and height class. Skip any logos or signage trademarks. Keep landmark massing.
+
+### Sourced fact files: `docs/facts/<track>.json`, written BEFORE modelling
+Each fact is a record like `{ "item": "", "fact": "", "value": "", "unit": "", "source": "<URL or citation>", "confidence": "high|medium|low" }`. Examples:
+- kitchen and appliance standards: counter 36 in (0.914 m), cabinet modules, range and hood dimensions, pendant heights
+- produce and object sizes: zucchini diameter, cheese wedge size, copper stockpot capacity and dimensions
+- *Rattus norvegicus* anatomy: skeleton proportions, plantigrade gait, tail-to-body ratio, whisker length, fur structure (guard hairs and underfur), ear translucency
+- NYC rain-night photometry: sodium versus LED streetlight colour, how wet asphalt reads
+- for the skyline: which buildings are visible, with heights, and the bridge's tower height and cable geometry
+
+Stylisation (the bigger head and eyes on the rats) is a deliberate departure, recorded in the fact file as such. Critics check work against the facts.
+
+### Generators and the scene manifest
+- **Geometry is always ours.** Every model comes from **reusable, parameterised generators** in `tools/blender/gen_*.py` (cabinet run, drawer, shaker door, shelf, steel window bay, jar, bottle, book, building facade, water tower, rooftop clutter and so on). One-off sculpting is reserved for hero organic shapes: rats, food and the hero cloth.
+- **Surfaces** can use scanned CC0 PBR texture sets (Poly Haven, ambientCG), credited. Downloaded *meshes* are allowed only as a temporary stand-in, never in the final scene.
+- **`content/scene.json`** is the placement manifest: every placed object with its generator or prop id, transform and parameters, so the scene traces back to data and can be rearranged by editing JSON. Tracks own their own sections: `scene.kitchen`, `scene.props` and `scene.skyline`.
+
+### Video deliverable
+- `node tools/film.mjs` renders a deterministic 10 s camera move at 24 fps, frame by frame through `?t=` and `?cam=film`, then encodes it to `docs/film/kitchen.mp4` with ffmpeg. The move starts on the rain-streaked window and the bridge, racks focus, and dollies down to the counter as the brigade cooks. Owner: engine.
