@@ -47,16 +47,16 @@ The origin is on the floor directly below the front edge of the counter, at its 
 | Floor | y = 0, wide-plank oak |
 | Back wall | plane at z = −0.66, ceiling at y = 3.0 |
 | Main counter | butcher-block top, top surface **y = 0.92**, x ∈ [−2.0, 2.0], z ∈ [−0.64, 0.0], 4 cm thick with a rounded front edge; walnut lower cabinets below |
-| City window | in the back wall, x ∈ [−2.0, 0.35], sill y = 1.00, head y = 2.85. Black steel mullions in roughly 0.55 m bays with a horizontal transom near y = 2.1. Deep sill. Plants on the sill. |
-| Gallery wall | x ∈ [0.45, 2.0] on the back wall above the counter. Warm white plaster or painted brick, open walnut shelves, **framed paper posters** (§6) |
-| Range | 4-burner gas range with brass knobs, built into the counter run at x ∈ [0.75, 1.5]. Cooktop surface y = 0.92. Burner centres at (0.93, −0.47), (1.32, −0.47), (0.93, −0.17), (1.32, −0.17). Orange enamel kettle on a back burner. Hood above. |
+| City window | in the back wall, x ∈ [−1.9, 0.15], sill y = 1.00, head y = 2.85. Black steel mullions in roughly 0.55 m bays with a horizontal transom near y = 2.1. Deep sill. Plants on the sill. |
+| Gallery wall | x ∈ [0.25, 1.0] on the back wall above the counter (a brick pier between the window and the range). Posters are salon-clustered at y ∈ [1.08, 1.85]. A narrow walnut ledge at y ≈ 1.04 holds small dressing. The letterboard leans against the backsplash on the counter at x ≈ 0.6. Warm white plaster or painted brick, open walnut shelves, **framed paper posters** (§6) |
+| Range | 4-burner gas range with brass knobs, built into the counter run at x ∈ [1.05, 1.8]. Cooktop surface y = 0.92. Burner centres at (1.23, −0.47), (1.62, −0.47), (1.23, −0.17), (1.62, −0.17). A slim, high hood (underside y ≥ 1.75) so it never fights the posters. Orange enamel kettle on a back burner. Hood above. |
 | Fridge | stainless, at x ∈ [2.05, 2.95] (camera-right edge, partly in frame), covered in magnets and photos |
 | Lighting fixtures | 2–3 black enamel pendants over the counter at y ≈ 1.9. Warm under-shelf strips. Recessed ceiling downlights. |
 | Skyline | beyond the window. Manhattan across the East River from Brooklyn, about 400–2000 m away, built as geometry or impostor cards rather than a flat photo. Includes a suspension bridge, water reflections and lit windows. |
 
 **Hero zone (where the rats live):** counter top x ∈ [−1.1, 1.5], z ∈ [−0.6, −0.05].
 
-**Default camera:** position (0.05, 1.06, 0.62), target (0.05, 0.99, −0.35), vertical FOV 30°, focus around 0.85 m, f/2-ish shallow depth of field. The window and skyline fill the upper left as bokeh, and the gallery wall with posters sits upper right. The engine owns the final framing and may tune it.
+**Default camera:** position (0.3, 1.06, 0.66), target (0.3, 1.0, −0.35), vertical FOV 30°, focus around 0.85 m, f/2-ish shallow depth of field. The window and skyline fill the upper left as bokeh, and the gallery wall with posters sits upper right. The engine owns the final framing and may tune it.
 
 ## 4. Characters: the brigade
 
@@ -200,3 +200,10 @@ Stylisation (the bigger head and eyes on the rats) is a deliberate departure, re
 
 ### Video deliverable
 - `node tools/film.mjs` renders a deterministic 10 s camera move at 24 fps, frame by frame through `?t=` and `?cam=film`, then encodes it to `docs/film/kitchen.mp4` with ffmpeg. The move starts on the rain-streaked window and the bridge, racks focus, and dollies down to the counter as the brigade cooks. Owner: engine.
+
+## 14. Layout revision, 22:59 (binding; supersedes §3 where they differ)
+- The window, gallery wall and range moved (see the §3 table) to fix the poster/range overlap the engine reported. The default framing now spans the right half of the window, the gallery pier with posters, and the chef's pot at the front-left burner (1.23, −0.17) at the right of frame. The engine owns the final framing.
+- **Sockets:** `socket_poster_0..5` (0-based). Local +Z points out of the wall, and the empty's x/y scale (or `extras.w`/`extras.h`) is the poster's outer size in metres. Also `socket_fridge_overflow_0..3` and `socket_letterboard` (bottom-centre of the board, +Z facing out). The engine accepts either 0- or 1-based numbering.
+- **Lightmaps** (from the engine contract): TEXCOORD_1, with mesh or material `extras.lightmap` naming the file in `assets/textures/lightmaps/`, plus optional `lightmapIntensity` and `lightmapEncoding: "hdr"|"sqrt"|"srgb"` ("sqrt" means 8-bit WebP storing sqrt(E/2)). **Bake indirect lighting plus AO only.** Direct light comes from real-time lights, so the rats and props cast matching shadows.
+- **Lights** are exported as KHR_lights_punctual: `light_pendant_*`, `light_down_*`, `light_strip_*` and `light_window`. The interior probe is `/assets/hdri/kitchen_probe.hdr`.
+- **The skyline renders in a separate far scene** (near 5 m, far 9000 m, depth cleared before the interior). `skyline.js` adds objects to `ctx.scene` (the far scene), in HDR colour with no tone mapping, since the engine applies AgX.
