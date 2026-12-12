@@ -1,0 +1,88 @@
+// Node test for the choreography engine: determinism, support, separation, obstacle clearance,
+// musical sanity. Samples the whole song at 30 Hz.   node tools/dance_test.mjs [--verbose]
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createDance, DEFAULT_SURFACES, DEFAULT_OBSTACLES } from "../src/characters/dance.js";
+import { createSpace } from "../src/characters/dance_space.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const beatMap = JSON.parse(fs.readFileSync(path.join(here, "../content/music/worlds_end_rhapsody.beats.json"), "utf8"));
+const verbose = process.argv.includes("--verbose");
+const t0 = Date.now();
+const dance = createDance({ beatMap, seed: 7 });
+const dance2 = createDance({ beatMap: JSON.parse(JSON.stringify(beatMap)), seed: 7 });
+console.log(`plan built in ${Date.now() - t0} ms for ${dance.ids.length} rats; ${dance.timeline.length} plan events; sections: ${dance.sections.map((s) => s.name).join(" ")}`);
+const space = createSpace(DEFAULT_SURFACES, DEFAULT_OBSTACLES);
+
+let fails = 0;
+const cats = new Map();
+const fail = (msg) => {
+	fails++;
+	if (verbose && fails <= 40) console.log("FAIL", msg);
+	const key = msg.replace(/@[0-9.]+/, "@").replace(/-?\d+\.\d+/g, "#");
+	const c = cats.get(key) || { n: 0, first: msg };
+	c.n++; cats.set(key, c);
+};
+const T = beatMap.duration, HZ = 30;
+const worst = { sep: 1e9, edge: 1e9, prop: 1e9 };
+const homeOf = {};
+for (const id of dance.ids) homeOf[id] = dance.plan.rats[id];
+let samples = 0;
+const moveCount = {};
+for (let i = 0; i <= T * HZ; i++) {
+	const t = i / HZ;
+	const P = {};
+	for (const id of dance.ids) {
+		const p = dance.pose(id, { t });
+		const q = dance.pose(id, { t });
+		const q2 = dance2.pose(id, { t });
+		if (JSON.stringify(p) !== JSON.stringify(q) || JSON.stringify(p) !== JSON.stringify(q2)) fail(`nondeterministic pose ${id} @${t}`);
+		P[id] = p;
+		samples++;
+		moveCount[p.info.clip] = (moveCount[p.info.clip] || 0) + 1;
+		const r = homeOf[id];
+		const ws = p.layers.reduce((a, l) => a + l.weight, 0);
+		if (p.layers.length && Math.abs(ws - 1) > 1e-6) fail(`weights ${id} @${t} sum ${ws}`);
+		for (const l of p.layers) if (!(l.time >= 0) || !dance.meta[l.clip]) fail(`bad layer ${id} ${l.clip} ${l.time}`);
+		const { x, z, y } = p.root;
+		const s = space.surfaceAt(x, z, y);
+		if (!s || Math.abs(s.top - y) > 0.002) { fail(`${id} off support @${t.toFixed(2)} (${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)})`); continue; }
+		const sp = p.info.space;
+		const edge = space.edgeDist(s, x, z), prop = space.propDist(s, x, z);
+		// floor rats keep their move's space from edges and props; perchers only stay on their perch
+		if (s.kind === "floor") {
+			if (edge < sp - 0.004) fail(`${id} too near the edge (${edge.toFixed(3)} < ${sp}) @${t.toFixed(2)} ${p.info.label}`);
+			if (prop < Math.min(sp, 0.045) - 0.004) fail(`${id} into a prop (${prop.toFixed(3)}) @${t.toFixed(2)} ${p.info.label} (${x.toFixed(3)},${z.toFixed(3)})`);
+			worst.edge = Math.min(worst.edge, edge - sp);
+			worst.prop = Math.min(worst.prop, prop);
+		} else if (edge < 0) fail(`${id} off its perch @${t}`);
+	}
+	const ids = dance.ids;
+	for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {
+		const A = P[ids[a]], B = P[ids[b]];
+		if (Math.abs(A.root.y - B.root.y) > 0.1) continue;
+		const d = Math.hypot(A.root.x - B.root.x, A.root.z - B.root.z);
+		const need = A.info.space + B.info.space;
+		worst.sep = Math.min(worst.sep, d - need);
+		if (d < need - 0.006) fail(`overlap ${ids[a]}~${ids[b]} d=${d.toFixed(3)} need ${need.toFixed(3)} @${t.toFixed(2)} [${A.info.label} | ${B.info.label}]`);
+	}
+}
+// musical checks: accents of unison moves land on real beats
+const prep = dance.plan.prep;
+let accentErr = 0;
+for (const e of dance.timeline.filter((e) => e.type === "unison")) {
+	const tb = prep.beats[Math.round(e.b0)];
+	const p = dance.pose("chef", { t: tb - dance.plan.rats.chef.loose });
+	if (p.info.kind === "unison" && Math.abs(p.layers.find((l) => l.weight > 0.5)?.time % (60 / 123)) > 1e-3) accentErr++;
+}
+if (accentErr) fail(`${accentErr} unison accents off-beat`);
+// timeline coverage
+const types = new Set(dance.timeline.map((e) => e.type));
+for (const need of ["unison", "solo", "partner", "ripple", "call", "response", "conga", "wake"]) if (!types.has(need)) fail(`plan lacks ${need}`);
+console.log(`samples ${samples}; worst margins: separation ${worst.sep.toFixed(3)} m, edge ${worst.edge.toFixed(3)} m, prop ${worst.prop.toFixed(3)} m`);
+if (dance.plan.conga) console.log(`conga: ${dance.plan.conga.slots.length} rats, route ${dance.plan.conga.route.length.toFixed(2)} m, beats ${dance.plan.conga.start}→${dance.plan.conga.stop.toFixed(1)}`);
+if (verbose) { console.log(moveCount); for (const e of dance.timeline) console.log(e.b0.toFixed(1).padStart(6), e.type.padEnd(9), e.label); }
+for (const [k, c] of [...cats].sort((a, b) => b[1].n - a[1].n).slice(0, 30)) console.log(`FAIL ×${c.n}  ${c.first}`);
+console.log(fails ? `${fails} FAILURES` : "ALL OK");
+process.exit(fails ? 1 : 0);
