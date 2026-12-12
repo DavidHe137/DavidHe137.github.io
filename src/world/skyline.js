@@ -43,6 +43,7 @@ import { WATER_Y, COMMON, REMAP } from "./skyline_common.js";
 import { FACADE, CITY_FS } from "./skyline_facade.js";
 import { NEAR_FS } from "./skyline_near.js";
 import { SKY_VS, SKY_FS, WATER_VS, WATER_FS } from "./skyline_water.js";
+import { createRainfall } from "./skyline_rainfall.js";
 export { WATER_Y };
 const QUALITY = {
 	high: { refl: 0.5, streak: 14, clouds: 5 },
@@ -94,7 +95,9 @@ attribute vec3 _lc;
 attribute vec3 _lp;
 attribute vec3 _lq;
 varying vec3 vCol;
+varying vec3 vHalo;
 varying float vPx;
+varying float vSz;
 #include <common>
 #include <logdepthbuf_pars_vertex>
 void main() {
@@ -115,26 +118,30 @@ void main() {
 	else if (mode == 4) b = 0.4 + 0.6 * smoothstep(0.0, 0.3, abs(s - 0.5) * 2.0);                // slow flashing amber (barge)
 	float hz = hazeAmount(td, wp.y);
 	vCol = _lc * inten * b * (1.0 - hz);
-	if (uReflect > 0.5 && wp.y < WATER_Y) vCol = vec3(0.0);
+	vHalo = _lc * inten * b * 0.5 * pxd * pxd * haloAmount(td, wp.y);   // rain/mist halo (skyline_atmo.js)
+	if (uReflect > 0.5 && wp.y < WATER_Y) { vCol = vec3(0.0); vHalo = vec3(0.0); }
 	vPx = pxd;
-	gl_PointSize = pxd * 8.0;
+	vSz = max(pxd * 4.0, HALO_ANGLE * uPxScale * 9.0);
+	gl_PointSize = vSz;
 	#include <logdepthbuf_vertex>
 }
 `;
 const LIGHTS_FS = /* glsl */ `
 ${COMMON}
 varying vec3 vCol;
+varying vec3 vHalo;
 varying float vPx;
+varying float vSz;
 #include <common>
 #include <logdepthbuf_pars_fragment>
 void main() {
 	#include <logdepthbuf_fragment>
-	float r = length(gl_PointCoord - 0.5) * 8.0 * vPx;     // distance from centre in px
+	float r = length(gl_PointCoord - 0.5) * vSz;           // distance from centre in px
 	float core = exp(-pow(r / (0.55 * vPx), 2.0));
-	float halo = 0.05 * exp(-r / (0.9 * vPx)) + 0.012 * exp(-r / (3.0 * vPx));   // rain: a wide soft halo
-	float a = core + halo;
-	if (a < 0.002) discard;
-	gl_FragColor = vec4(finish(vCol * a), 1.0);
+	float halo = 0.045 * exp(-r / (0.9 * vPx));
+	vec3 c = vCol * (core + halo) + vHalo * haloProfile(r, uPxScale) * smoothstep(0.5, 0.4, r / vSz);
+	if (max(c.r, max(c.g, c.b)) < 5e-4) discard;
+	gl_FragColor = vec4(finish(c), 1.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }
@@ -367,7 +374,7 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 	take("city", matCity, 100);
 	take("bridge", matCity, 100);
 	take("near", matNear, 100, false);
-	take("lights", matLights, 102);
+	const lightsObj = take("lights", matLights, 102);
 	take("traffic", matTraffic, 103);
 	const linesSrc = src.getObjectByName("lines");
 	if (linesSrc) {
@@ -393,6 +400,10 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		c.traverse((n) => { if (n.isMesh || n.isPoints) addRefl(n); });
 		boats.push({ g, ...path });
 	}
+	// rain streaks in the far scene (skyline_rainfall.js)
+	const rain = createRainfall({ THREE, uniforms, lights: lightsObj, quality });
+	object.add(rain.object);
+
 	// sky dome
 	const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), matSky);
 	sky.name = "sky"; sky.renderOrder = 101; sky.frustumCulled = false;
@@ -517,6 +528,7 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		_debug: { reflRT, reflCam, reflScene },
 		dispose() {
 			reflRT.dispose();
+			rain.dispose();
 			object.traverse((o) => { o.geometry?.dispose(); });
 			[matCity, matNear, matLights, matTraffic, matLines, matSky, matWater].forEach((m) => m.dispose());
 		},
