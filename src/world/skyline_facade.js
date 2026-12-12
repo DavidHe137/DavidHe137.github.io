@@ -18,9 +18,8 @@
 import { COMMON } from "./skyline_common.js";
 
 export const FACADE = /* glsl */ `
-#ifndef FACADE_WET
-#define FACADE_WET 1.0
-#endif
+// rain wetness comes from the shared weather uniforms (skyline_common.js): uWet 0..1, uRain 0..2
+#define FACADE_WET uWet
 float pint(float x, float w) { float a = 0.5 - 0.5 * w; return floor(x) * w + clamp(fract(x) - a, 0., w); }
 // coverage of a centred bar of width w (cell units) over a box filter of width fw
 float pulse(float x, float w, float fw) { fw = max(fw, 1e-4); return (pint(x + 0.5 * fw, w) - pint(x - 0.5 * fw, w)) / fw; }
@@ -63,7 +62,7 @@ BP bparams(int ty, float bid) {
 		p.alb = ty == 34 ? vec3(0.50, 0.46, 0.38) : (c < 0.5 ? buff : lime);
 	} else if (ty == 35) {       // postwar ribbon-window slab
 		p.floorH = mix(3.8, 4.0, a); p.bayW = 1.52; p.winW = 0.94; p.winH = mix(0.45, 0.6, b); p.sill = 0.3; p.lobbyH = mix(6., 9., c);
-		p.lit = mix(0.28, 0.5, d); p.office = 1.0; p.glass = 0.7; p.R0 = 0.09;
+		p.lit = mix(0.28, 0.5, d); p.office = 1.0; p.glass = 0.45; p.R0 = 0.09;
 		p.alb = b < 0.5 ? vec3(0.07, 0.075, 0.08) : vec3(0.30, 0.30, 0.29);
 	} else if (ty == 36) {       // glass curtain wall
 		p.floorH = mix(4.1, 4.5, a); p.bayW = 1.52; p.winW = 0.95; p.winH = mix(0.66, 0.78, b); p.sill = 0.12; p.lobbyH = mix(8., 13., c);
@@ -305,7 +304,7 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 		if (g < 0.95) col = mix(col, alb * amb + sheen + emit, 0.0);
 	} else {
 		vec3 wall = alb * (amb + kelvin(2900.) * 0.05 * exp(-v / 35.0)) * grime + sheen;   // street light glows up the lower floors
-		vec3 win = refl + emit * (1.0 - F);
+		vec3 win = refl * 0.45 + emit * (1.0 - F);   // punched windows: blinds, grime and deep reveals cut the sky reflection
 		col = wall * (1.0 - isWin * (1.0 - g * 0.5)) + win;
 		// rain on the glass: lit windows spill a soft glow onto the wet wall around them
 		col += emit / max(isWin, 0.05) * 0.0 + (lodX < 1.0 ? (1.0 - wm) * occ * 0.04 * wet * (officeMix > 0.5 ? kelvin(3800.) : kelvin(2800.)) * (1.0 - lodX) : vec3(0.0));
@@ -500,9 +499,25 @@ void main() {
 		vec3 a = mix(vec3(0.30, 0.25, 0.19), vec3(0.45, 0.41, 0.35), h11(bid * 0.731 + 0.17)) * 0.7;
 		vec3 R = reflect(V, N);
 		col = a * amb * 1.2 + skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * 0.06;
-	} else if (ty == 48) {      // ground: wet asphalt with street-light pools
-		float n = vnoise(vW.xz * 0.04) * vnoise(vW.xz * 0.13 + 3.0);
-		col = vec3(0.004, 0.0038, 0.0035) + kelvin(3200.) * 0.05 * n * n;
+	} else if (ty == 48) {      // ground: wet asphalt and pavement, lamp pools, storefront glow, the esplanade edge
+		vec3 R = reflect(V, N);
+		float n1 = vnoise(vW.xz * 0.05), n2 = vnoise(vW.xz * 0.23 + 3.0);
+		// street lamps every ~30 m along the streets and the esplanade: pools of light, smeared toward the viewer on wet ground
+		vec2 lq = vW.xz / vec2(28.0, 30.0);
+		vec2 lc = fract(lq) - 0.5;
+		float lh = h21(floor(lq));
+		float pool = exp(-dot(lc * vec2(1.0, 0.35), lc * vec2(1.0, 0.35)) * 18.0) * step(0.35, lh);
+		pool = mix(pool, 0.12, smoothstep(0.3, 1.0, fwidth(lq.x)));
+		vec3 lampC = lh > 0.8 ? vec3(1.0, 0.55, 0.22) : kelvin(3600.);
+		float puddle = smoothstep(0.55, 0.75, n1 * 0.6 + n2 * 0.4) * uWet;
+		vec3 asphalt = vec3(0.006, 0.0058, 0.0055) * (0.7 + 0.6 * n2);
+		col = asphalt + lampC * pool * (0.05 + 0.25 * puddle)
+		    + skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * (0.04 + 0.5 * puddle) * uWet
+		    + kelvin(3000.) * 0.012 * (0.5 + n1);       // glow spilling from storefronts and lobbies
+		if (N.y < 0.5) {                                 // bulkhead face: wet stone, dark algae band near the water
+			float wl = smoothstep(WATER_Y + 1.3, WATER_Y + 0.2, vW.y);
+			col = mix(vec3(0.02, 0.019, 0.017), vec3(0.006, 0.008, 0.006), wl) * (0.8 + 0.4 * n2) + amb * 0.05;
+		}
 	} else if (ty == 49) {      // copper / gilded / steel roof, floodlit from its base
 		vec3 metal = s2 < 0.2 ? vec3(0.75, 0.55, 0.25) : (s2 < 0.7 ? vec3(0.22, 0.38, 0.30) : vec3(0.35, 0.36, 0.38));
 		float above = max(vW.y - crownY, 0.0);
