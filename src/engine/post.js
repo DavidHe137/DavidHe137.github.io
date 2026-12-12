@@ -34,6 +34,27 @@ uniform vec3 spotPos[MAXL], spotDir[MAXL], spotCol[MAXL];
 uniform vec2 spotCone[MAXL]; // cos outer, cos inner
 uniform vec3 pointPos[MAXL], pointCol[MAXL];
 uniform float steps;
+uniform vec3 keyPos; uniform float contact, contactLen;
+uniform mat4 proj, view;
+float ldepth(vec2 uv){ return perspectiveDepthToViewZ(texture(tDepth, uv).r, near, far); }
+// screen-space contact shadow toward the key light (tiny objects, feet, held props)
+float contactShadow(vec3 vp){
+	vec3 lv = (view * vec4(keyPos, 1.0)).xyz;
+	vec3 dir = normalize(lv - vp);
+	float jit = ign(gl_FragCoord.xy, frame + 3.0);
+	float occ = 0.0;
+	for (int i = 0; i < 12; i++) {
+		float t = (float(i) + jit) / 12.0 * contactLen;
+		vec3 q = vp + dir * t;
+		vec4 c = proj * vec4(q, 1.0);
+		vec2 uv = c.xy / c.w * 0.5 + 0.5;
+		if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
+		float dz = ldepth(uv) - q.z; // >0: scene surface is in front of the ray point
+		float thick = 0.012 + t * 0.5;
+		if (dz > 0.0006 && dz < thick) { occ = 1.0 - float(i) / 12.0 * 0.5; break; }
+	}
+	return 1.0 - occ * contact;
+}
 vec3 worldPos(vec2 uv, float d){
 	vec4 v = projInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
 	v /= v.w;
@@ -43,6 +64,10 @@ void main(){
 	vec3 c = texture(tColor, vUv).rgb;
 	float d = texture(tDepth, vUv).r;
 	if (useAO > 0.5) { float ao = texture(tAO, vUv).r; c *= mix(1.0, ao, aoIntensity); }
+	if (contact > 0.0 && d < 0.9999) {
+		vec4 v = projInv * vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); v /= v.w;
+		if (-v.z < 3.0) c *= contactShadow(v.xyz);
+	}
 	vec3 wp = worldPos(vUv, min(d, 0.99999));
 	vec3 rd = normalize(wp - camPos);
 	float L = min(length(wp - camPos), hazeMaxDist);
@@ -154,7 +179,9 @@ void main(){
 	float k2 = coc(texture(tDepth, vUv + vec2(-o.x, o.y)).r), k3 = coc(texture(tDepth, vUv + vec2(o.x, o.y)).r);
 	float kmin = min(min(k0, k1), min(k2, k3)), kmax = max(max(k0, k1), max(k2, k3));
 	float k = kmax >= -kmin ? kmax : kmin;
-	vec3 c = (c0 + c1 + c2 + c3) * 0.25;
+	// weight taps by CoC similarity so in-focus edges don't bleed into the blur layer
+	float w0 = 1.0 / (0.5 + abs(k0 - k)), w1 = 1.0 / (0.5 + abs(k1 - k)), w2 = 1.0 / (0.5 + abs(k2 - k)), w3 = 1.0 / (0.5 + abs(k3 - k));
+	vec3 c = (c0 * w0 + c1 * w1 + c2 * w2 + c3 * w3) / (w0 + w1 + w2 + w3);
 	outColor = vec4(c, k);
 }`;
 
@@ -167,7 +194,7 @@ const float GA = 2.39996323;
 void main(){
 	vec4 center = texture(tPre, vUv);
 	float cc = abs(center.a);
-	vec3 acc = center.rgb; float tot = 1.0;
+	vec3 acc = center.rgb; float tot = 1.0; float nearSpread = 0.0;
 	float rot = ign(gl_FragCoord.xy, frame) * 6.2831853;
 	vec2 sp = vUv * 2.0 - 1.0;
 	float n = samples;
@@ -185,17 +212,23 @@ void main(){
 		// background samples can't bleed over a sharper in-focus center
 		if (s.a > center.a) sc = clamp(sc, 0.0, cc * 2.0);
 		float m = smoothstep(rad - 1.0, rad + 1.0, sc);
+		// near-field blur spreads over sharper backgrounds: remember how far it reaches
+		if (s.a < 0.0) nearSpread = max(nearSpread, abs(s.a) * smoothstep(rad - 1.0, rad + 1.0, abs(s.a)));
 		// highlight boost makes bokeh balls read
 		float hb = 1.0 + 1.5 * smoothstep(1.0, 6.0, luma(s.rgb)) * smoothstep(2.0, 6.0, sc);
 		acc += mix(acc / tot, s.rgb * hb, m);
 		tot += 1.0;
 	}
-	outColor = vec4(acc / tot, center.a);
+	float a = center.a;
+	if (nearSpread > abs(a)) a = -nearSpread;
+	outColor = vec4(acc / tot, a);
 }`;
 
 const DOF_COMPOSITE = HEADER + /* glsl */ `
-uniform sampler2D tColor, tBlur;
+#include <packing>
+uniform sampler2D tColor, tBlur, tDepth;
 uniform vec2 halfTexel;
+uniform float near, far, focus, cocScale, maxCoc;
 void main(){
 	vec3 sharp = texture(tColor, vUv).rgb;
 	// 9-tap tent upsample of the half-res bokeh
@@ -205,7 +238,10 @@ void main(){
 	b += texture(tBlur, vUv + vec2(0.0, halfTexel.y)) * 2.0 + texture(tBlur, vUv - vec2(0.0, halfTexel.y)) * 2.0;
 	b += texture(tBlur, vUv + halfTexel) + texture(tBlur, vUv - halfTexel) + texture(tBlur, vUv + vec2(halfTexel.x, -halfTexel.y)) + texture(tBlur, vUv + vec2(-halfTexel.x, halfTexel.y));
 	b /= 16.0;
-	float k = smoothstep(0.6, 1.8, abs(b.a));
+	// far field from the full-res CoC (crisp silhouettes), near field from the spread half-res CoC
+	float z = -perspectiveDepthToViewZ(texture(tDepth, vUv).r, near, far);
+	float cf = clamp(cocScale * (z - focus) / z, -maxCoc, maxCoc);
+	float k = max(smoothstep(0.6, 1.8, abs(cf)), smoothstep(0.6, 1.8, -b.a));
 	outColor = vec4(mix(sharp, b.rgb, k), 1.0);
 }`;
 
@@ -324,13 +360,15 @@ export class Post {
 			sharpen: 0.35,
 			aoIntensity: 0.85,
 			aoRadius: 0.12,
+			contact: 0.6,
+			contactLen: 0.05,
 			haze: 0.04,
 			hazeColor: new THREE.Color("#2a2230"),
 			hazeMaxDist: 4.0,
 			taaBlend: 0.1,
 			lutMix: 1.0,
 			catEye: 0.35,
-			enabled: { ao: quality.ao, taa: quality.taa, dof: quality.dof, bloom: true, haze: quality.volumetrics, final: true },
+			enabled: { contact: quality.contactShadows, ao: quality.ao, taa: quality.taa, dof: quality.dof, bloom: true, haze: quality.volumetrics, final: true },
 		};
 		this.spots = []; // THREE.SpotLight list for volumetric cones
 		this.points = []; // THREE.PointLight list for halos
@@ -339,11 +377,11 @@ export class Post {
 		this.quad = new FullScreenQuad(null);
 		const T = () => ({ value: null });
 		this.m = {
-			combine: mat(COMBINE, { tColor: T(), tDepth: T(), tAO: T(), aoIntensity: { value: 1 }, useAO: { value: 1 }, frame: { value: 0 }, near: { value: 0.01 }, far: { value: 100 }, hazeDensity: { value: 0 }, hazeMaxDist: { value: 4 }, projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() }, hazeColor: { value: new THREE.Color() }, nSpots: { value: 0 }, nPoints: { value: 0 }, spotPos: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, spotDir: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, spotCol: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, spotCone: { value: Array.from({ length: 4 }, () => new THREE.Vector2()) }, pointPos: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, pointCol: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, steps: { value: 12 } }),
+			combine: mat(COMBINE, { tColor: T(), tDepth: T(), tAO: T(), aoIntensity: { value: 1 }, useAO: { value: 1 }, frame: { value: 0 }, near: { value: 0.01 }, far: { value: 100 }, hazeDensity: { value: 0 }, hazeMaxDist: { value: 4 }, projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() }, hazeColor: { value: new THREE.Color() }, nSpots: { value: 0 }, nPoints: { value: 0 }, spotPos: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, spotDir: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, spotCol: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, spotCone: { value: Array.from({ length: 4 }, () => new THREE.Vector2()) }, pointPos: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, pointCol: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, steps: { value: 12 }, keyPos: { value: new THREE.Vector3() }, contact: { value: 0 }, contactLen: { value: 0.04 }, proj: { value: new THREE.Matrix4() }, view: { value: new THREE.Matrix4() } }),
 			taa: mat(TAA, { tCurrent: T(), tHistory: T(), tDepth: T(), reproj: { value: new THREE.Matrix4() }, blend: { value: 0.1 }, reset: { value: 1 }, texel: { value: new THREE.Vector2() } }),
 			pre: mat(DOF_PREFILTER, { tColor: T(), tDepth: T(), texel: { value: new THREE.Vector2() }, near: { value: 0.01 }, far: { value: 100 }, focus: { value: 1 }, cocScale: { value: 1 }, maxCoc: { value: 16 } }),
 			gather: mat(DOF_GATHER, { tPre: T(), texel: { value: new THREE.Vector2() }, maxCoc: { value: 16 }, frame: { value: 0 }, catEye: { value: 0.3 }, bladeRot: { value: 0 }, samples: { value: 48 } }),
-			dofc: mat(DOF_COMPOSITE, { tColor: T(), tBlur: T(), halfTexel: { value: new THREE.Vector2() } }),
+			dofc: mat(DOF_COMPOSITE, { tColor: T(), tBlur: T(), tDepth: T(), halfTexel: { value: new THREE.Vector2() }, near: { value: 0.01 }, far: { value: 100 }, focus: { value: 1 }, cocScale: { value: 1 }, maxCoc: { value: 16 } }),
 			down: mat(BLOOM_DOWN, { tSrc: T(), texel: { value: new THREE.Vector2() }, karis: { value: 0 } }),
 			up: mat(BLOOM_UP, { tSrc: T(), tBase: T(), texel: { value: new THREE.Vector2() }, radius: { value: 1 }, baseWeight: { value: 1 } }),
 			final: mat(FINAL, { tColor: T(), tBloom: T(), tLut: { value: makeGradeLUT(32) }, lutSize: { value: 32 }, lutMix: { value: 1 }, exposure: { value: 1 }, bloomStrength: { value: 0.05 }, ca: { value: 0.003 }, vignette: { value: 0.4 }, grain: { value: 0.03 }, frame: { value: 0 }, sharpen: { value: 0.3 }, texel: { value: new THREE.Vector2() }, aspect: { value: new THREE.Vector2(1, 1) } }),
@@ -460,6 +498,11 @@ export class Post {
 		c.hazeMaxDist.value = P.hazeMaxDist;
 		c.hazeColor.value.copy(P.hazeColor);
 		c.steps.value = this.q.name === "high" ? 14 : 8;
+		c.proj.value.copy(camera.projectionMatrix);
+		c.view.value.copy(camera.matrixWorldInverse);
+		c.contact.value = P.enabled.contact && this.key ? P.contact : 0;
+		c.contactLen.value = P.contactLen;
+		if (this.key) c.keyPos.value.setFromMatrixPosition(this.key.matrixWorld);
 		let ns = 0;
 		if (P.enabled.haze) for (const s of this.spots) {
 			if (ns >= 4 || !s.visible) continue;
@@ -520,6 +563,7 @@ export class Post {
 			this._pass(m.gather, this.gatherRT);
 			const du = m.dofc.uniforms;
 			du.tColor.value = current.texture; du.tBlur.value = this.gatherRT.texture; du.halfTexel.value.set(1 / this.hw, 1 / this.hh);
+			du.tDepth.value = this.sceneRT.depthTexture; du.near.value = camera.near; du.far.value = camera.far; du.focus.value = P.focus; du.cocScale.value = cocScale; du.maxCoc.value = maxCoc;
 			this._pass(m.dofc, this.dofRT);
 			current = this.dofRT;
 		}

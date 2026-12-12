@@ -4,9 +4,9 @@ import * as THREE from "three";
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 // pos, target, vertical fov, focus distance (m), f-stop
 export const BOOKMARKS = {
-	default: { pos: v(0.05, 1.06, 0.55), target: v(0.0, 1.02, -0.4), fov: 36, fStop: 2.2 },
+	default: { pos: v(0.02, 1.1, 1.35), target: v(0.02, 1.03, -0.4), fov: 32, fStop: 2.0 },
 	wide: { pos: v(0.35, 1.42, 2.55), target: v(0.1, 1.22, -0.5), fov: 38, fStop: 4.0 },
-	chef: { pos: v(0.72, 1.075, 0.27), target: v(0.93, 1.04, -0.17), fov: 28, fStop: 1.8 },
+	chef: { pos: v(0.55, 1.1, 0.3), target: v(0.82, 1.08, -0.14), fov: 28, fStop: 2.0 },
 	chopper: { pos: v(-0.2, 1.04, 0.22), target: v(-0.35, 0.985, -0.3), fov: 28, fStop: 1.8 },
 	porters: { pos: v(-0.42, 1.05, 0.27), target: v(-0.65, 0.985, -0.48), fov: 30, fStop: 2.0 },
 	herb: { pos: v(-0.55, 1.13, -0.02), target: v(-0.82, 1.07, -0.58), fov: 30, fStop: 1.8 },

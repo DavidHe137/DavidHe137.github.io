@@ -7,7 +7,7 @@ import { detectQuality } from "./engine/quality.js";
 import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress } from "./engine/assets.js";
 import { Post } from "./engine/post.js";
 import { CameraRig, BOOKMARKS } from "./engine/camera.js";
-import { setupEnvironment, setupLights } from "./engine/lighting.js";
+import { setupEnvironment, setupLights, tickShadowNoise } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
 import { loadKitchen, prepare } from "./world/kitchen.js";
 import { buildPosters, updatePosters, posterPose, buildLetterboard } from "./world/posters.js";
@@ -241,6 +241,10 @@ function renderFrame(realDt) {
 	skyCam.quaternion.copy(camera.quaternion);
 	skyCam.fov = camera.fov; skyCam.aspect = camera.aspect;
 	skyCam.updateProjectionMatrix();
+	// key light for contact shadows: the shadowed pendant closest to what we're looking at
+	let best = Infinity;
+	for (const l of lights.spots) { if (!l.castShadow) continue; const d = l.position.distanceToSquared(rig.target); if (d < best) { best = d; post.key = l; } }
+	tickShadowNoise(lights.spots, post.frame);
 	post.params.focus = rig.focus;
 	post.params.fStop = rig.fStop;
 	if (usePost) post.render();

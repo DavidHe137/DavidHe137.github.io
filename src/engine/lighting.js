@@ -15,6 +15,21 @@ import * as THREE from "three";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 import { tryHDR, tryTexture } from "./assets.js";
 
+// Temporal shadow-filter noise: three's PCF rotates a Vogel disk by IGN(gl_FragCoord), which is static.
+// We smuggle a per-frame index through the fractional part of shadowRadius so TAA integrates the
+// rotations into smooth penumbrae (radius base values are multiples of 0.1).
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll(
+	"interleavedGradientNoise( gl_FragCoord.xy )",
+	"interleavedGradientNoise( gl_FragCoord.xy + 7.0 * floor( fract( shadowRadius * 10.0 ) * 100.0 + 0.5 ) )",
+);
+export function tickShadowNoise(lights, frame) {
+	const k = (frame % 16) * 0.001;
+	for (const l of lights) if (l.castShadow && l.shadow) {
+		l.userData.baseRadius ??= Math.round(l.shadow.radius * 10) / 10;
+		l.shadow.radius = l.userData.baseRadius + k;
+	}
+}
+
 export const WARM = new THREE.Color().setRGB(1.0, 0.72, 0.45); // ~2700K
 export const WARM_SOFT = new THREE.Color().setRGB(1.0, 0.8, 0.58);
 export const BLUE_HOUR = new THREE.Color().setRGB(0.42, 0.55, 0.9);
