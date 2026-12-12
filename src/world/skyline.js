@@ -89,9 +89,9 @@ vec3 skyColor(vec3 d) {
 	return c;
 }
 // colour of the air between the camera and a distant point (looking along d)
-vec3 hazeColor(vec3 d) { return skyColor(normalize(vec3(d.x, 0.045, d.z))) * vec3(0.78, 0.72, 0.85); }
+vec3 hazeColor(vec3 d) { return skyColor(normalize(vec3(d.x, 0.045, d.z))) * vec3(0.72, 0.74, 0.9) + vec3(0.012, 0.006, 0.002); }
 float hazeAmount(float dist, float y) {
-	float dens = 1.0 / 5200.0 * (0.5 + 1.0 * exp(-(y - WATER_Y) / 80.0));
+	float dens = 1.0 / 4200.0 * (0.45 + 1.1 * exp(-(y - WATER_Y) / 70.0)) * smoothstep(300.0, 1600.0, dist);
 	return 1.0 - exp(-dist * dens);
 }
 vec3 finish(vec3 c) { return c * uExposure; }
@@ -381,7 +381,16 @@ void main() {
 		alb *= 0.85 + 0.3 * vnoise(vUv * vec2(0.25, 0.1) + bid * 3.0);
 		col = alb * irr;
 		if (ty == 26) {
-			col = vec3(1.0, 0.55, 0.26) * 0.55 * s2 * (0.6 + 0.4 * smoothstep(0.0, 2.0, vUv.y)) * (0.8 + 0.2 * vnoise(vUv * 3.0));
+			if (N.y > 0.5) {   // skylight glazing: warm room light below, wired glass
+				float wire = pulse(vUv.x / 0.15, 0.08, fwidth(vUv.x / 0.15)) + pulse(vUv.y / 0.15, 0.08, fwidth(vUv.y / 0.15));
+				col = vec3(1.0, 0.6, 0.3) * 0.22 * s2 * (0.7 + 0.3 * vnoise(vUv * 2.0)) * (1.0 - 0.5 * clamp(wire, 0.0, 1.0));
+			} else {           // stair door: steel frame, wired-glass upper light, dark painted lower panel
+				float fr = 1.0 - pulse(vUv.x / 0.9, 0.84, fwidth(vUv.x / 0.9)) * pulse(vUv.y / 2.1, 0.94, fwidth(vUv.y / 2.1));
+				float glassP = step(1.15, vUv.y) * step(vUv.y, 1.9) * step(0.18, vUv.x) * step(vUv.x, 0.72);
+				vec3 panel = vec3(0.05, 0.045, 0.04) * irr * 3.0 + vec3(1.0, 0.6, 0.3) * 0.015 * s2;
+				vec3 lite = vec3(1.0, 0.62, 0.32) * 0.35 * s2 * (0.75 + 0.25 * vnoise(vUv * 6.0));
+				col = mix(mix(panel, lite, glassP), vec3(0.02) * irr, fr);
+			}
 		} else if (abs(N.y) < 0.5 && hgt > 3.0 && vW.y < topY - 1.4) {
 			// punched windows: painted frame, stone sill and lintel, interior-mapped rooms
 			vec2 cell = vec2(mix(1.9, 2.4, hb), 3.3);
@@ -412,7 +421,7 @@ void main() {
 			float th = min(min(tm.x, tm.y), tm.z);
 			vec3 hp = ro + rdn * th;
 			float r1 = h31(vec3(id, bid)), r2 = h31(vec3(id + 7.7, bid)), r3 = h31(vec3(id - 3.1, bid));
-			float occ = mix(0.05, 0.3, h11(bid * 5.3));
+			float occ = mix(0.12, 0.42, h11(bid * 5.3));
 			float lit = step(r1, occ);
 			float tg = h31(vec3(id.yx, bid + 9.17));
 			if (tg < 0.06) lit = step(0.35, fract(uTime / (30.0 + 90.0 * r3) + tg * 37.0));
@@ -476,7 +485,7 @@ void main() {
 		float pool = exp(-dot(lp, lp) / 60.0);
 		col = vec3(0.05, 0.048, 0.046) * irr * (0.7 + 0.5 * n) + vec3(1.0, 0.55, 0.24) * 0.05 * pool * (0.6 + 0.4 * n);
 	} else {                 // 25 limestone coping / piers
-		col = vec3(0.42, 0.40, 0.37) * irr * (0.85 + 0.2 * vnoise(vUv * 1.5));
+		col = vec3(0.24, 0.23, 0.21) * irr * (0.75 + 0.35 * vnoise(vUv * 1.5)) * (N.y > 0.5 ? 0.6 : 1.0);
 	}
 	float hz = hazeAmount(vDist, vW.y) * 0.7;
 	col = col * (1.0 - hz) + hazeColor(V) * hz;
@@ -712,8 +721,9 @@ void main() {
 		float dens = smoothstep(0.56, 0.80, n) * band;
 		float az = atan(d.x, -d.z);
 		float da = az - SUN_AZ; da = atan(sin(da), cos(da));
-		vec3 under = vec3(0.16, 0.085, 0.07) * (0.5 + exp(-da * da / 0.5)) * exp(-el / 0.25) + vec3(0.03, 0.035, 0.06);
-		vec3 cloud = mix(skyColor(d) * 0.75, under, 0.65) * (0.75 + 0.5 * smoothstep(0.55, 0.9, n));
+		vec3 under = vec3(0.20, 0.10, 0.06) * (0.45 + exp(-da * da / 0.5)) * exp(-el / 0.22) + vec3(0.035, 0.03, 0.045);
+		float thick = smoothstep(0.55, 0.9, n);
+		vec3 cloud = mix(under * 1.15, skyColor(d) * 0.55, thick * 0.7);   // thin edges glow with city light, thick cores go dark
 		col = mix(col, cloud, dens * 0.85);
 		// a couple of early stars
 		vec3 st1 = normalize(vec3(-0.35, 0.42, -0.83)), st2 = normalize(vec3(0.42, 0.55, -0.72));
@@ -775,27 +785,29 @@ void main() {
 		vec4 c = uReflMat * vec4(P, 1.0);
 		vec2 uv = c.xy / c.w;
 		// streak: lights smear vertically, more with distance (grazing); horizontal jitter from ripples
-		float streakLen = clamp(0.05 + 30.0 / dist, 0.05, 0.22);
-		float jx = (n2 - 0.5) * 0.006 + (n1 - 0.5) * 0.004;
-		float rnd = ign(gl_FragCoord.xy + fract(uTime * 7.0) * 61.0);
+		// Glossy river: each light smears into a long vertical column (normals tilt in the view plane at grazing
+		// incidence). Wave bands at increasing distance shift the column sideways and modulate it, breaking it
+		// into the shimmering dashes of blue-hour river photos. Deterministic taps: stable without TAA.
+		float streakLen = clamp(0.035 + 26.0 / dist, 0.035, 0.2);
+		float band = wp.y * 0.32 + tt * 0.55;
+		float jx = (vnoise(vec2(wp.x * 0.012, band)) - 0.5) * 0.010 + (vnoise(vec2(wp.x * 0.05, band * 2.3)) - 0.5) * 0.004;
+		float dash = 0.45 + 1.1 * smoothstep(0.25, 0.75, vnoise(vec2(wp.x * 0.025, wp.y * 0.8 + tt * 0.9)));
 		vec3 acc = vec3(0.0); float wsum = 0.0;
 		for (int i = 0; i < ${q.streak}; i++) {
-			float k = (float(i) + rnd) / float(${q.streak}) * 2.0 - 1.0;
-			float wk = 1.0 - abs(k);
-			vec2 o = vec2(jx + (vnoise(vec2(k * 3.0, wp.y * 0.7 + tt)) - 0.5) * 0.003, k * streakLen * (0.6 + 0.4 * n1));
-			acc += texture2D(tRefl, uv + o).rgb * wk;
+			float k = (float(i) + 0.5) / float(${q.streak}) * 2.0 - 1.0;
+			float wk = exp(-k * k * 2.5);
+			acc += texture2D(tRefl, uv + vec2(jx, k * streakLen)).rgb * wk;
 			wsum += wk;
 		}
-		refl = acc / wsum;
-		// sky part comes back sharper than the streaked lights
-		refl = max(refl, texture2D(tRefl, uv + vec2(jx, 0.0)).rgb * 0.35);
+		refl = acc / wsum * dash;
+		refl = max(refl, texture2D(tRefl, uv + vec2(jx, 0.0)).rgb * 0.3);
 	} else {
 		refl = skyColor(normalize(vec3(R.x, abs(R.y), R.z)));
 	}
-	vec3 deep = vec3(0.004, 0.007, 0.012);
-	vec3 col = deep * (0.5 + skyColor(vec3(0, 1, 0)) * 8.0) + refl * fres * 0.55;
+	vec3 deep = vec3(0.002, 0.004, 0.008);
+	vec3 col = deep * (0.5 + skyColor(vec3(0, 1, 0)) * 8.0) + refl * fres * 0.6;
 	// sparkle on the ripples catching the sky
-	col += skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * 0.35 * smoothstep(0.75, 0.95, n2) * fres;
+	col += skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * 0.12 * smoothstep(0.8, 0.95, n2) * fres;
 	float hz = hazeAmount(dist, WATER_Y) * 0.8;
 	col = col * (1.0 - hz) + hazeColor(V) * hz;
 	gl_FragColor = vec4(finish(col), 1.0);

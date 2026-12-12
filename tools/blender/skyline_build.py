@@ -228,6 +228,8 @@ def tower_deco(cx, cz, rot, w, d, h, crown_style, crown_col, mast_h=0.0):
         for k in range(steps):
             sc = 0.46 - k * 0.075
             prism(city, xf(rect(w * sc, d * sc), cx, cz, rot), y + k * h * 0.024, y + (k + 1) * h * 0.024, info(bid, T_CROWN, g, g + h, g + h * 0.86, crown_col))
+            for (px, pz) in xf(rect(w * sc * 1.01, d * sc * 1.01), cx, cz, rot):
+                light((px, y + (k + 1) * h * 0.024 + 0.3, pz), (1.0, 0.8, 0.55), 22.0, 0.5)
         y += steps * h * 0.024
         top = g + h
         prism(city, xf(rect(w * 0.1, d * 0.1), cx, cz, rot), y, top, info(bid, T_CROWN, g, top, g + h * 0.86, crown_col), top=xf(rect(w * 0.02, d * 0.02), cx, cz, rot))
@@ -243,6 +245,8 @@ def tower_deco(cx, cz, rot, w, d, h, crown_style, crown_col, mast_h=0.0):
         for k in range(n):
             sc0 = 0.48 - k * 0.09; sc1 = sc0 - 0.03
             y0 = y + k * h * 0.03; y1 = y0 + h * 0.03
+            for (px, pz) in xf(chamfer(w * sc0, d * sc0, w * sc0 * 0.3), cx, cz, rot)[::2]:
+                light((px, y0 + 0.3, pz), (0.9, 0.93, 1.0), 20.0, 0.45)
             prism(city, xf(chamfer(w * sc0, d * sc0, w * sc0 * 0.3), cx, cz, rot), y0, y1, info(bid, T_CROWN, g, g + h, y, crown_col),
                   top=xf(chamfer(w * sc1, d * sc1, w * sc1 * 0.3), cx, cz, rot))
         y += n * h * 0.03
@@ -487,10 +491,14 @@ for i in range(len(gx) - 1):
         t = k / 4
         x = xa + (xb - xa) * t; z = za + (zb - za) * t
         beam(city, (x, g, z), (x, g + 6.2, z), 1.2, 1.2, info(bid, T_METAL, g, g + 8))
-for x in range(-1500, 2700, 34):
+x = -1500.0
+while x < 2700:
     z = shore_m(x) - 14
-    light((x, g + 12.5, z + 9), (1.0, 0.55, 0.22), 24.0, 0.6, mode=0)
-    light((x + 17, g + 12.5, z - 9), (1.0, 0.55, 0.22), 24.0, 0.6, mode=0)
+    if R.random() < 0.82:
+        led = R.random() < 0.3
+        col = (0.85, 0.9, 1.0) if led else (1.0, R.uniform(0.5, 0.6), 0.2)
+        light((x, g + R.uniform(11.5, 13.0), z + R.choice((9, -9))), col, R.uniform(10, 26), 0.55, mode=0)
+    x += R.uniform(22, 48)
 # piers / low pavilions along the bulkhead
 for x in range(-1300, 2400, 230):
     if R.random() < 0.55:
@@ -499,10 +507,12 @@ for x in range(-1300, 2400, 230):
         L = R.uniform(60, 130)
         prism(city, [(x - 12, z0 + L), (x + 12, z0 + L), (x + 12, z0), (x - 12, z0)], WATER_Y + 0.5, WATER_Y + 3.0, info(bidp, T_ROOF, WATER_Y, WATER_Y + 3))
         if R.random() < 0.6:
-            prism(city, [(x - 10, z0 + L - 5), (x + 10, z0 + L - 5), (x + 10, z0 + 5), (x - 10, z0 + 5)], WATER_Y + 3, WATER_Y + 3 + R.uniform(6, 12), info(bidp, T_MID, WATER_Y + 3, WATER_Y + 12))
-        for k in range(int(L // 18)):
-            light((x - 11, WATER_Y + 6.5, z0 + 9 + k * 18), (1.0, 0.82, 0.6), 14.0, 0.4)
-            light((x + 11, WATER_Y + 6.5, z0 + 9 + k * 18), (1.0, 0.82, 0.6), 14.0, 0.4)
+            prism(city, [(x - 10, z0 + L - 5), (x + 10, z0 + L - 5), (x + 10, z0 + 5), (x - 10, z0 + 5)], WATER_Y + 3, WATER_Y + 3 + R.uniform(6, 12), info(bidp, T_ROOF, WATER_Y + 3, WATER_Y + 12))
+        pc = R.choice([(1.0, 0.82, 0.6), (1.0, 0.6, 0.28), (0.85, 0.9, 1.0)])
+        for k in range(int(L // 26)):
+            for xo in (x - 11, x + 11):
+                if R.random() < 0.8:
+                    light((xo, WATER_Y + 6.5, z0 + 9 + k * 26), pc, R.uniform(8, 16), 0.4)
 
 # traffic on the elevated drive: two directions
 for lane in range(3):
@@ -695,7 +705,7 @@ for o in (-CABLE_O, CABLE_O):
     # necklace bulbs, a little denser on the main span
     s = -SIDE + 4
     while s < SPAN + SIDE - 3:
-        light(bpt(s, o * 1.04, cable_y(s) + 0.5), (1.0, 0.9, 0.74), 30.0, 0.4, mode=0)
+        light(bpt(s, o * 1.04, cable_y(s) + 0.5), (1.0, 0.88, 0.7), 12.0, 0.35, mode=0)
         s += 9.0
 # diagonal stays fanning from the tower tops (signature look of 19th-century hybrids)
 for st in (0.0, SPAN):
@@ -737,6 +747,8 @@ for lane in range(3):
 
 # ---------------------------------------------------------------- near field: Brooklyn rooftops
 NB = []
+PENDING = []
+WT_PENDING = []
 def roof_at(x, z):
     for (x0, x1, z0, z1, r) in NB:
         if x0 <= x <= x1 and z1 <= z <= z0: return r
@@ -765,6 +777,11 @@ def nb_building(x0, x1, z0, z1, roof_y, ground=BK_STREET_Y, win=True, parapet=Tr
             for k in range(int((x1 - x0) / 1.6)):
                 bx = x0 + 0.8 + k * 1.6
                 prism(near, [(bx - 0.12, z0 + 0.7), (bx + 0.12, z0 + 0.7), (bx + 0.12, z0 + 0.0), (bx - 0.12, z0)], roof_y - 1.5, roof_y - 1.1, info(bid, T_NMETAL, ground, roof_y, roof_y))
+    # stair bulkhead (most walk-ups have one) and, on taller ones, a water tank
+    if (x1 - x0) > 6 and R.random() < 0.7 and ground == BK_STREET_Y:
+        PENDING.append((R.uniform(x0 + 2, x1 - 2), R.uniform(z1 + 3, z0 - 3), roof_y, R.random() < 0.25))
+    if (x1 - x0) > 9 and roof_y - ground > 13 and R.random() < 0.22:
+        WT_PENDING.append((R.uniform(x0 + 3, x1 - 3), R.uniform(z1 + 3, z0 - 3), roof_y))
     # roof clutter
     n = int(detail * (x1 - x0) * (z0 - z1) / 45) + 2
     for k in range(n):
@@ -780,8 +797,11 @@ def nb_building(x0, x1, z0, z1, roof_y, ground=BK_STREET_Y, win=True, parapet=Tr
             cylinder(near, cx, cz, w * 0.25, roof_y + h, roof_y + h + 0.5, info(bid, T_NMETAL, ground, roof_y + h + 0.5, roof_y), n=8)
         elif r < 0.62:  # vent pipes
             cylinder(near, cx, cz, 0.12, roof_y, roof_y + R.uniform(0.8, 1.6), info(bid, T_NMETAL, ground, roof_y + 2, roof_y), n=8)
-        elif r < 0.75:  # skylight
+        elif r < 0.75:  # skylight (some lit from the apartment below)
             w, d = R.uniform(1.2, 2.2), R.uniform(1.2, 2.2)
+            if R.random() < 0.45:
+                near.poly([(cx - w / 2 + 0.2, roof_y + 0.62, cz + d / 2 - 0.2), (cx + w / 2 - 0.2, roof_y + 0.62, cz + d / 2 - 0.2), (cx + w / 2 - 0.2, roof_y + 0.62, cz - d / 2 + 0.2), (cx - w / 2 + 0.2, roof_y + 0.62, cz - d / 2 + 0.2)],
+                          [(0, 0), (w, 0), (w, d), (0, d)], (bid, float(T_NWIN), roof_y), (roof_y + 1, roof_y, R.uniform(0.25, 0.6)))
             prism(near, [(cx - w / 2, cz - d / 2), (cx + w / 2, cz - d / 2), (cx + w / 2, cz + d / 2), (cx - w / 2, cz + d / 2)], roof_y, roof_y + 0.6, info(bid, T_NMETAL, ground, roof_y + 0.6, roof_y),
                   top=[(cx - w / 2 + 0.2, cz - d / 2 + 0.2), (cx + w / 2 - 0.2, cz - d / 2 + 0.2), (cx + w / 2 - 0.2, cz + d / 2 - 0.2), (cx - w / 2 + 0.2, cz + d / 2 - 0.2)])
         elif r < 0.8:   # satellite dish on a short post, tilted toward the southern sky
@@ -898,7 +918,7 @@ for (x0, x1) in [(-900 + 150 * k, -900 + 150 * (k + 1)) for k in range(12)]:
 # street lamps on the bluff streets and the waterfront (cobra heads, sodium-warm)
 for xx in range(-300, 260, 31):
     for (zz, gy) in ((-3.0, BK_STREET_Y), (-36.5, BK_STREET_Y), (-90.0, LOW_Y)):
-        if R.random() < 0.6:
+        if R.random() < (0.6 if gy == BK_STREET_Y else 0.3):
             light((xx + R.uniform(-3, 3), gy + 8.2, zz), (1.0, 0.56, 0.24), 22.0, 0.45)
 
 # hero rooftop items in the window view
@@ -924,8 +944,13 @@ bulkhead(-8.0, -26.0, row1[[i for i, r in enumerate(row1) if r[0] <= -8 < r[1]][
 bulkhead(24.0, -55.0, roof_at(24.0, -55.0), lit=False)
 
 
+for (bx, bz, ry, lit) in PENDING:
+    bulkhead(bx, bz, ry, w=R.uniform(2.6, 3.6), d=R.uniform(3.2, 4.6), h=R.uniform(2.6, 3.4), lit=lit)
+for (wx, wz, ry) in WT_PENDING:
+    water_tower(near, wx, ry + 0.3, wz, R.uniform(0.85, 1.1), T_NWOOD, T_NIRON, BK_STREET_Y)
+
 # Brooklyn waterfront promenade: lamps along the shore and on piers
-for xx in range(-700, 500, 38):
+for xx in range(-700, 500, 57):
     zz = shore_b(xx) + 6
     light((xx, LOW_Y + 4.5, zz), (1.0, 0.72, 0.45), 18.0, 0.35)
     lines.strip([(xx, LOW_Y, zz), (xx, LOW_Y + 4.4, zz)], (0.12, 0.0, 0.0))
@@ -933,7 +958,7 @@ for px in (-520, -120, 200):
     z0 = shore_b(px)
     bidp = nid()
     prism(near, [(px - 30, z0), (px + 30, z0), (px + 30, z0 - 160), (px - 30, z0 - 160)], WATER_Y + 0.3, WATER_Y + 2.2, info(bidp, T_NSTONE, WATER_Y, WATER_Y + 2.2))
-    for k in range(5):
+    for k in range(3):
         for xo in (px - 28, px + 28):
             light((xo, WATER_Y + 6, z0 - 10 - k * 34), (1.0, 0.74, 0.48), 16.0 * R.uniform(0.7, 1.1), 0.35)
             lines.strip([(xo, WATER_Y + 2.2, z0 - 10 - k * 34), (xo, WATER_Y + 5.9, z0 - 10 - k * 34)], (0.12, 0.0, 0.0))
