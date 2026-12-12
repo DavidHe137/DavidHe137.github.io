@@ -37,8 +37,8 @@ Version 1. Owner: the skyline lead (`claude/kitchen-skyline`). Changes are addit
 - **From the engine:** the far scene (near 5 m, far 9000 m) and `ctx.backgroundTexture` for rain.js.
 
 ## Planned (data over code, SPEC §21)
-- Weather and time-of-day parameters (rain intensity, cloud base, light mix, tide) move to `content/scene/skyline.json` under
-  `"weather"` and become uniforms. For now they are constants in `skyline_atmo.js` and `skyline_water.js`.
+- Weather and time-of-day parameters (rain intensity, cloud base, light mix) move to `content/scene/skyline_weather.json`
+  (lead-owned) and become uniforms. The tide stays in geo.json. `content/scene/skyline.json` is the data unit's building manifest. For now they are constants in `skyline_atmo.js` and `skyline_water.js`.
 
 ## Degradation
 - If the skyline glb is missing, the engine shows its own stand-in.
