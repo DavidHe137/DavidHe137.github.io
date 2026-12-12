@@ -1,0 +1,127 @@
+{
+ "assets": [
+  {
+   "id": "wood_floor",
+   "source": "polyhaven",
+   "kind": "texture",
+   "res": "2k",
+   "maps": [
+    "Diffuse",
+    "nor_gl",
+    "Rough",
+    "AO"
+   ],
+   "track": "environment",
+   "use": "wide-plank oak floor"
+  },
+  {
+   "id": "walnut_veneer",
+   "source": "polyhaven",
+   "kind": "texture",
+   "res": "2k",
+   "maps": [
+    "Diffuse",
+    "nor_gl",
+    "Rough"
+   ],
+   "track": "environment",
+   "use": "walnut cabinets and shelves"
+  },
+  {
+   "id": "oak_veneer_01",
+   "source": "polyhaven",
+   "kind": "texture",
+   "res": "2k",
+   "maps": [
+    "Diffuse",
+    "nor_gl",
+    "Rough"
+   ],
+   "track": "environment",
+   "use": "butcher-block strips (long grain)"
+  },
+  {
+   "id": "white_oak_veneer",
+   "source": "polyhaven",
+   "kind": "texture",
+   "res": "2k",
+   "maps": [
+    "Diffuse",
+    "nor_gl",
+    "Rough"
+   ],
+   "track": "environment",
+   "use": "butcher-block strips (variation)"
+  },
+  {
+   "id": "white_maple_veneer",
+   "source": "polyhaven",
+   "kind": "texture",
+   "res": "2k",
+   "maps": [
+    "Diffuse",
+    "nor_gl",
+    "Rough"
+   ],
+   "track": "environment",
+   "use": "butcher-block strips (variation)"
+  },
+  {
+   "id": "whitewashed_brick",
+   "source": "polyhaven",
+   "kind": "texture",
+   "res": "2k",
+   "maps": [
+    "Diffuse",
+    "nor_gl",
+    "Rough",
+    "AO"
+   ],
+   "track": "environment",
+   "use": "painted brick gallery wall"
+  },
+  {
+   "id": "painted_plaster_wall",
+   "source": "polyhaven",
+   "kind": "texture",
+   "res": "2k",
+   "maps": [
+    "Diffuse",
+    "nor_gl",
+    "Rough"
+   ],
+   "track": "environment",
+   "use": "ceiling and side wall plaster"
+  },
+  {
+   "id": "long_white_tiles",
+   "source": "polyhaven",
+   "kind": "texture",
+   "res": "2k",
+   "maps": [
+    "Diffuse",
+    "nor_gl",
+    "Rough",
+    "AO"
+   ],
+   "track": "environment",
+   "use": "backsplash tile"
+  },
+  {
+   "id": "Metal012",
+   "source": "ambientcg",
+   "res": "2K",
+   "fmt": "JPG",
+   "track": "environment",
+   "use": "brushed stainless (fridge, hood, range)"
+  },
+  {
+   "id": "Fingerprints002",
+   "source": "ambientcg",
+   "res": "2K",
+   "fmt": "JPG",
+   "track": "environment",
+   "use": "smudges on stainless and glass"
+  }
+ ]
+}
