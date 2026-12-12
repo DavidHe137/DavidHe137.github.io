@@ -517,47 +517,77 @@ SIDE = 200.0          # side span length (tower to anchorage)
 WIDTH = 26.0
 CABLE_O = 12.5
 
+def extruded_outline(L, outer, holes, s, depth, info_, ground):
+    """Fill a 2D outline (o, y) with holes using a Blender 2D curve, extrude +-depth/2 along the
+    bridge axis around station s, and append the triangles to layer L (world coords, facade UVs)."""
+    cu = bpy.data.curves.new("tmp_outline", "CURVE")
+    cu.dimensions = "2D"; cu.fill_mode = "BOTH"; cu.extrude = depth / 2; cu.resolution_u = 1
+    for loop in [outer] + holes:
+        sp = cu.splines.new("POLY")
+        sp.points.add(len(loop) - 1)
+        for i, (o, y) in enumerate(loop): sp.points[i].co = (o, y, 0, 1)
+        sp.use_cyclic_u = True
+    ob = bpy.data.objects.new("tmp_outline", cu)
+    bpy.context.scene.collection.objects.link(ob)
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = ob.evaluated_get(dg).to_mesh()
+    me.calc_loop_triangles()
+    co = [v.co.copy() for v in me.vertices]
+    bid, ty, g, tpy, cy, s2 = info_
+    for tri in me.loop_triangles:
+        P = []; UV = []
+        n = tri.normal
+        for vi in tri.vertices:
+            o, y, z = co[vi]
+            P.append(bpt(s + z, o, y))
+            UV.append((z if abs(n.x) > 0.5 else o, y - ground) if abs(n.y) < 0.7 else (o, z))
+        L.poly(P, UV, (bid, ty, g), (tpy, cy, s2))
+    ob.evaluated_get(dg).to_mesh_clear()
+    bpy.data.objects.remove(ob); bpy.data.curves.remove(cu)
+
+def pointed_arch(o0, o1, y0, apex, n=10):
+    """Gothic two-centred arch opening (o0..o1, springing at y0 + 0.55 of the rise)."""
+    w = o1 - o0; spring = y0 + (apex - y0) * 0.55; rise = apex - spring
+    pts = [(o0, y0), (o1, y0), (o1, spring)]
+    for k in range(1, n):          # right half from springing to apex
+        t = k / n
+        pts.append((o1 - w / 2 * (1 - math.cos(t * math.pi / 2)) ** 0.85, spring + rise * math.sin(t * math.pi / 2)))
+    pts.append(((o0 + o1) / 2, apex))
+    for k in range(n - 1, 0, -1):
+        t = k / n
+        pts.append((o0 + w / 2 * (1 - math.cos(t * math.pi / 2)) ** 0.85, spring + rise * math.sin(t * math.pi / 2)))
+    pts.append((o0, spring))
+    return pts
+
 def masonry_tower(s):
     bid = nid()
     gy = WATER_Y - 1
-    base_poly = lambda o0, o1, a0, a1: [bpt(s + a0, o0, 0), bpt(s + a1, o0, 0), bpt(s + a1, o1, 0), bpt(s + a0, o1, 0)]
-    def blk(o0, o1, a0, a1, y0, y1, ty=T_MASONRY, top=None):
-        poly = [(p[0], p[2]) for p in base_poly(o0, o1, a0, a1)]
-        tp = None
-        if top:
-            tp = [(p[0], p[2]) for p in base_poly(*top)]
-        prism(bridge, poly, y0, y1, info(bid, ty, gy, TOWER_TOP, DECK_Y), top=tp)
-    # caisson / pier base
-    blk(-WIDTH / 2 - 8, WIDTH / 2 + 8, -12, 12, gy, WATER_Y + 4)
-    # three legs up to the arch springing, tapering a little
-    legs = [(-WIDTH / 2 - 6, -WIDTH / 2 + 1), (-3.5, 3.5), (WIDTH / 2 - 1, WIDTH / 2 + 6)]
-    spring = DECK_Y + 22
-    for o0, o1 in legs:
-        blk(o0, o1, -8, 8, WATER_Y + 4, spring, top=(o0 + 0.6, o1 - 0.6, -7.2, 7.2))
-    # pointed arches over the two roadway openings: stacked shrinking lintels
-    for (oa, ob) in ((-WIDTH / 2 + 1, -3.5), (3.5, WIDTH / 2 - 1)):
-        steps = 7
-        wdt = ob - oa
-        for k in range(steps):
-            f = (k + 1) / steps
-            inset = wdt / 2 * (1 - math.sqrt(1 - f * f)) * 0.0 + wdt / 2 * (f ** 1.6) * 0.999
-            y0 = spring + (k) * 2.4; y1 = spring + (k + 1) * 2.4
-            # left and right voussoir blocks closing toward the apex
-            blk(oa - 0.6, oa + inset, -7.2, 7.2, y0, y1)
-            blk(ob - inset, ob + 0.6, -7.2, 7.2, y0, y1)
-    yb = spring + 7 * 2.4
-    blk(-WIDTH / 2 - 5.4, WIDTH / 2 + 5.4, -7.2, 7.2, yb, TOWER_TOP - 5)
-    # cornice
-    blk(-WIDTH / 2 - 6.4, WIDTH / 2 + 6.4, -8.2, 8.2, TOWER_TOP - 5, TOWER_TOP - 3.5)
-    blk(-WIDTH / 2 - 5.8, WIDTH / 2 + 5.8, -7.6, 7.6, TOWER_TOP - 3.5, TOWER_TOP)
-    # saddles
+    I = (bid, float(T_MASONRY), gy, TOWER_TOP, DECK_Y, 0.5)
+    hw = WIDTH / 2 + 6.0
+    # battered shaft outline (wider at the waterline), stepped cornice at the top
+    outer = [(-hw - 1.2, gy), (hw + 1.2, gy), (hw, DECK_Y + 30), (hw, TOWER_TOP - 6), (hw + 0.9, TOWER_TOP - 5), (hw + 0.9, TOWER_TOP - 3.6),
+             (hw + 0.4, TOWER_TOP - 3.6), (hw + 0.4, TOWER_TOP), (-hw - 0.4, TOWER_TOP), (-hw - 0.4, TOWER_TOP - 3.6), (-hw - 0.9, TOWER_TOP - 3.6),
+             (-hw - 0.9, TOWER_TOP - 5), (-hw, TOWER_TOP - 6), (-hw, DECK_Y + 30)]
+    holes = [pointed_arch(-WIDTH / 2 + 0.5, -3.2, DECK_Y - 3.5, DECK_Y + 33), pointed_arch(3.2, WIDTH / 2 - 0.5, DECK_Y - 3.5, DECK_Y + 33)]
+    extruded_outline(bridge, outer, holes, s, 15.0, I, gy)
+    # pilaster strips on the faces (shallow, catch the floodlight) and the caisson
+    for o in (-hw + 2.2, -1.2, hw - 4.6):
+        for side in (-1, 1):
+            a0, a1 = (7.5, 8.3) if side > 0 else (-8.3, -7.5)
+            poly = [(p[0], p[2]) for p in (bpt(s + a0, o, 0), bpt(s + a1, o, 0), bpt(s + a1, o + 2.4, 0), bpt(s + a0, o + 2.4, 0))]
+            prism(bridge, poly, WATER_Y + 4, TOWER_TOP - 6, I)
+    poly = [(p[0], p[2]) for p in (bpt(s - 13, -hw - 3, 0), bpt(s + 13, -hw - 3, 0), bpt(s + 13, hw + 3, 0), bpt(s - 13, hw + 3, 0))]
+    prism(bridge, poly, gy, WATER_Y + 4, I)
     for o in (-CABLE_O, CABLE_O):
         p = bpt(s, o, 0)
         prism(bridge, xf(rect(3, 5), p[0], p[2], BR_ROT), TOWER_TOP, TOWER_TOP + 2.2, info(bid, T_METAL, gy, TOWER_TOP + 2.2))
-    # lights: aviation on top, floodlight 'hot spots' are in the shader
-    for o in (-WIDTH / 2 - 5, WIDTH / 2 + 5):
+    for o in (-hw + 1, hw - 1):
         p = bpt(s, o, TOWER_TOP + 0.6)
         aviation(p[0], p[1], p[2])
+    # floodlight fixtures at deck level shining up the faces
+    for o in (-hw + 3, 0.0, hw - 3):
+        for side in (-1, 1):
+            light(bpt(s + side * 9.5, o, DECK_Y + 0.8), (1.0, 0.78, 0.5), 25.0, 0.35)
 
 masonry_tower(0.0)
 masonry_tower(SPAN)
@@ -647,6 +677,7 @@ while s < SPAN + SIDE + 30:
     for o in (-WIDTH / 2 + 0.8, WIDTH / 2 - 0.8):
         dy_ = DECK_Y + (3.0 * math.sin(math.pi * s / SPAN) if 0 <= s <= SPAN else 0)
         light(bpt(s, o, dy_ + 7.5), (1.0, 0.6, 0.28), 36.0, 0.5, mode=0)
+        lines.strip([bpt(s, o, dy_ + 0.5), bpt(s, o, dy_ + 7.4)], (0.18, 0.0, 0.0))
     s += 32.0
 # bridge traffic (head lights toward Brooklyn = toward camera, tail lights away)
 for lane in range(3):

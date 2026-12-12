@@ -72,26 +72,25 @@ vec3 skyColor(vec3 d) {
 	float el = asin(clamp(d.y, -1., 1.));
 	float az = atan(d.x, -d.z);
 	float back = 0.55 + 0.45 * cos(az);                 // east (behind the camera) is darker
-	vec3 zen = vec3(0.0025, 0.0065, 0.030);
-	vec3 mid = vec3(0.007, 0.022, 0.095) * (0.75 + 0.25 * back);
-	vec3 hor = vec3(0.035, 0.062, 0.150) * (0.6 + 0.4 * back);
+	vec3 zen = vec3(0.0015, 0.0055, 0.032);
+	vec3 mid = vec3(0.004, 0.020, 0.105) * (0.75 + 0.25 * back);
+	vec3 hor = vec3(0.022, 0.058, 0.165) * (0.6 + 0.4 * back);
 	float e = max(el, 0.);
 	vec3 c = mix(hor, mid, smoothstep(0.0, 0.25, e));
 	c = mix(c, zen, smoothstep(0.2, 1.35, e));
 	float da = az - SUN_AZ; da = atan(sin(da), cos(da));
 	float glow = exp(-da * da / (2. * 0.75 * 0.75));
 	c += vec3(0.24, 0.075, 0.016) * glow * exp(-e / 0.085);         // lingering orange band
-	c += vec3(0.075, 0.030, 0.040) * glow * exp(-e / 0.22);         // rose transition belt
-	c += vec3(0.010, 0.006, 0.016) * exp(-e / 0.35) * back;         // faint violet anti-twilight
+	c += vec3(0.040, 0.020, 0.018) * glow * exp(-e / 0.20);         // rose transition belt
 	float fwd = exp(-pow(az / 0.85, 2.));
 	c += vec3(0.075, 0.040, 0.018) * exp(-e / 0.025) * (0.35 + 0.65 * fwd); // city light dome
 	if (el < 0.) c = mix(c, hor * 0.5, smoothstep(0., -0.06, el));
 	return c;
 }
 // colour of the air between the camera and a distant point (looking along d)
-vec3 hazeColor(vec3 d) { return skyColor(normalize(vec3(d.x, 0.02, d.z))) * 0.75; }
+vec3 hazeColor(vec3 d) { return skyColor(normalize(vec3(d.x, 0.035, d.z))) * 0.7; }
 float hazeAmount(float dist, float y) {
-	float dens = 1.0 / 9000.0 * (0.55 + 0.9 * exp(-(y - WATER_Y) / 90.0));
+	float dens = 1.0 / 12000.0 * (0.5 + 1.0 * exp(-(y - WATER_Y) / 80.0));
 	return 1.0 - exp(-dist * dens);
 }
 vec3 finish(vec3 c) { return c * uExposure; }
@@ -186,11 +185,11 @@ vec3 windows(vec2 uv, float bid, vec2 cell, vec2 win, float litFrac, float warmB
 	float blind = h31(vec3(id - 5.1, bid));
 	float iy = clamp(f.y, 0., 1.);
 	float interior = mix(0.7, 1.25, iy) * (blind > 0.7 ? mix(0.3, 1.0, step(iy, 1.0 - (blind - 0.7) * 2.5)) : 1.0);
-	float filt = smoothstep(0.35, 1.1, max(fw.x, fw.y));
-	float meanLit = clamp(mix(litFrac * 1.05, litFrac * 0.8 + 0.02, officeness), 0.0, 1.0) * 0.72;
+	float filt = smoothstep(0.55, 1.4, max(fw.x, fw.y));
+	float meanLit = clamp(mix(litFrac * 1.05, litFrac * 0.8 + 0.02, officeness), 0.0, 1.0) * 0.6;
 	float litM = mix(lit * var * interior, meanLit, filt);
 	vec3 colM = mix(wc, meanC, filt);
-	litM = mix(litM, meanLit, smoothstep(0.4, 1.4, fw.y));
+	litM = mix(litM, meanLit, smoothstep(0.6, 1.6, fw.y));
 	float bb = mix(0.35, 1.35, h11(bid * 7.71));       // per-building dimmer
 	return colM * litM * wm * bright * bb;
 }
@@ -231,7 +230,7 @@ void main() {
 	// ambient light on facades: sky dome seen by the surface + warm street glow from below
 	vec3 skyN = skyColor(normalize(vec3(N.x, max(N.y, 0.0) + 0.35, N.z)));
 	vec3 street = vec3(1.0, 0.55, 0.24) * 0.025 * exp(-hgt / 18.0);
-	vec3 amb = skyN * 0.8 + street + vec3(0.004, 0.003, 0.0025);
+	vec3 amb = skyN * 0.55 + street + vec3(0.002, 0.0016, 0.0013);
 	vec3 col = vec3(0.0);
 	float gm = 0.0;
 	if (ty <= 4) {
@@ -269,7 +268,7 @@ void main() {
 		vec3 R = reflect(V, N);
 		R.y = abs(R.y);
 		float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-V, N), 0.0), 5.0);
-		vec3 refl = skyColor(normalize(R)) * (ty == 2 || ty == 4 ? mix(0.35, 0.8, fres) : 0.12 * fres);
+		vec3 refl = skyColor(normalize(R)) * (ty == 2 || ty == 4 ? mix(0.55, 0.95, fres) : 0.12 * fres);
 		if (ty == 2) {
 			// curtain wall: mullions + spandrels faintly visible, sky reflection everywhere
 			float mull = 1.0 - pulse(vUv.x / 1.5, 0.06, fwidth(vUv.x / 1.5)) * 0.6;
@@ -309,9 +308,14 @@ void main() {
 		float course = pulse(vW.y / 1.1, 0.92, fwidth(vW.y / 1.1));
 		float grime = 0.75 + 0.25 * vnoise(vec2(vUv.x * 0.15, vW.y * 0.04) + bid);
 		float above = vW.y - crownY;                  // crownY = deck height for masonry
-		float flood = 0.18 + 0.9 * exp(-max(above, 0.0) / 34.0) + 0.5 * exp(-max(topY - vW.y, 0.0) / 6.0);
-		flood *= 0.7 + 0.3 * smoothstep(-1.0, 0.2, dot(N, normalize(vec3(0.3, 0.2, 1.0))));
-		col = stone * (amb * 0.8 + vec3(1.0, 0.62, 0.32) * 0.16 * flood) * mix(0.82, 1.0, course) * grime;
+		// floodlights at deck level throw light up the faces; spots at the waterline light the piers
+		float flood = 1.4 * exp(-max(above, 0.0) / 20.0) * step(-1.0, above)
+		            + 0.9 * exp(-max(vW.y - WATER_Y, 0.0) / 10.0)
+		            + 0.35 * exp(-max(topY - vW.y, 0.0) / 4.0) + 0.06;
+		// pools: fixtures every ~9 m across the face
+		float pool = 0.6 + 0.4 * pow(abs(sin(vUv.x * 0.35)), 2.0);
+		float face = 0.45 + 0.55 * abs(dot(N.xz, normalize(vec2(-0.17, -0.98))));
+		col = stone * (amb * 0.7 + vec3(1.0, 0.60, 0.30) * 0.085 * flood * pool * face) * mix(0.8, 1.0, course) * grime;
 	}
 	// atmospheric haze
 	float hz = hazeAmount(vDist, vW.y);
@@ -358,7 +362,7 @@ void main() {
 		alb *= 0.8 + 0.25 * streak;
 		col = alb * irr;
 		if (ty == 26) {
-			col = vec3(1.0, 0.72, 0.45) * 2.0 * s2 * (0.8 + 0.2 * vnoise(vUv * 3.0));
+			col = vec3(1.0, 0.55, 0.26) * 0.55 * s2 * (0.6 + 0.4 * smoothstep(0.0, 2.0, vUv.y)) * (0.8 + 0.2 * vnoise(vUv * 3.0));
 		} else if (abs(N.y) < 0.5 && hgt > 3.0 && vW.y < topY - 1.4) {
 			float gmask;
 			vec3 wc = windows(vUv, bid, vec2(mix(1.9, 2.4, hb), 3.3), vec2(0.45, 0.5), mix(0.05, 0.22, h11(bid * 5.3)), 0.92, 0.0, 2.2, gmask);
@@ -552,7 +556,7 @@ void main() {
 	vec2 nrm = vec2(-dir.y, dir.x);
 	float px = aLW.x / td * uPxScale;
 	float w = max(px, 1.0) + 1.0;          // + 1px for analytic AA
-	vAlpha = min(px, 1.0);
+	vAlpha = clamp(px, 0.22, 1.0);   // sub-pixel cables still read faintly (glints along their length)
 	vSide = aSide * w * 0.5;
 	vLW = vec3(aLW.y, aLW.z, w);
 	vDist = td;
@@ -705,12 +709,12 @@ void main() {
 		}
 		refl = acc / wsum;
 		// sky part comes back sharper than the streaked lights
-		refl = max(refl, texture2D(tRefl, uv + vec2(jx, 0.0)).rgb * 0.6);
+		refl = max(refl, texture2D(tRefl, uv + vec2(jx, 0.0)).rgb * 0.35);
 	} else {
 		refl = skyColor(normalize(vec3(R.x, abs(R.y), R.z)));
 	}
 	vec3 deep = vec3(0.004, 0.007, 0.012);
-	vec3 col = deep * (0.5 + skyColor(vec3(0, 1, 0)) * 8.0) + refl * fres * 0.92;
+	vec3 col = deep * (0.5 + skyColor(vec3(0, 1, 0)) * 8.0) + refl * fres * 0.62;
 	// sparkle on the ripples catching the sky
 	col += skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * 0.35 * smoothstep(0.75, 0.95, n2) * fres;
 	float hz = hazeAmount(dist, WATER_Y) * 0.8;
@@ -773,7 +777,7 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 	const matNear = mk(SURF_VS, NEAR_FS);
 	const matLights = mk(LIGHTS_VS, LIGHTS_FS, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 	const matTraffic = mk(TRAFFIC_VS, TRAFFIC_FS, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-	const matLines = mk(LINES_VS, LINES_FS, { transparent: true, depthWrite: false });
+	const matLines = mk(LINES_VS, LINES_FS, { transparent: true, depthWrite: false, side: THREE.DoubleSide });
 	const matSky = mk(SKY_VS, SKY_FS(q), { depthWrite: false, side: THREE.BackSide });
 
 	const object = new THREE.Group();
