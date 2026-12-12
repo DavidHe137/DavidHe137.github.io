@@ -32,8 +32,9 @@ orange-grey from below by the city, tower tops lost in it, wet streets, halos an
 - `tools/skyline/geo.json` is **owned by the data unit** and is the single source of truth for: the apartment's lat/lon,
   the compass bearing of world −Z, the world y of the street, the river surface and the Manhattan ground, and the local
   projection (equirectangular about the anchor is fine at this scale). **Everyone reads it; nobody hard-codes these.**
-  Provisional values until the data unit commits it: lat 40.70330, lon −73.98960 (Water St, between Main and Washington),
-  −Z bearing 315° (NW), street y = −12.9, river surface y = −14.6.
+  **CANONICAL anchor:** `tools/skyline/geo.json` on `claude/kitchen-skyline-data` @ 4b36514 (with geo.py `to_world`, `from_world`
+  and `navd_to_y`). The window sits at the NW corner of 25 Washington St, DUMBO (40.70380605, −73.98942794); −Z bearing 318°; the eye is
+  14.35 m above the street. Street y = −12.9, river y = −16.14 (the 19:40 tide), Manhattan ground about −12.85, and world_y = NAVD88 − 15.64.
 
 ## Geometry contract (`tools/blender/skyline_lib.py`, owned by the lead)
 - Generators are `tools/blender/gen_*.py` modules. Each exposes `build(rng, **params)` that writes into the shared layers
@@ -72,6 +73,10 @@ orange-grey from below by the city, tower tops lost in it, wet streets, halos an
 
 Each unit may append rows to `docs/CREDITS.md`. `docs/facts/skyline.json` is the data unit's; other units write their facts to
 `docs/facts/skyline_<unit>.json`.
+
+## Agent notes (standing rule)
+Read `docs/AGENT_NOTES.md` and `docs/agent-notes/skyline.md`. Whenever you hit a roadblock and find a workaround, append it to
+`docs/agent-notes/skyline-<unit>.md` (your own file) as **Problem → Workaround → Where it applies**. Pass this rule into any sub-sessions you start.
 
 ## Process
 1. **Facts first** (§13): sourced records `{item, fact, value, unit, source, confidence}` before modelling.
