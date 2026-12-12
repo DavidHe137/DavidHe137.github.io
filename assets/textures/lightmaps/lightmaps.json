@@ -1,0 +1,49 @@
+{
+ "lightmaps": {
+  "kitchen_counter": {
+   "file": "lm_counter.exr",
+   "size": 512,
+   "samples": 48,
+   "uv": "TEXCOORD_1"
+  },
+  "kitchen_room": {
+   "file": "lm_room.exr",
+   "size": 512,
+   "samples": 48,
+   "uv": "TEXCOORD_1"
+  },
+  "kitchen_wall": {
+   "file": "lm_wall.exr",
+   "size": 512,
+   "samples": 48,
+   "uv": "TEXCOORD_1"
+  },
+  "kitchen_cabinets": {
+   "file": "lm_cabinets.exr",
+   "size": 512,
+   "samples": 48,
+   "uv": "TEXCOORD_1"
+  }
+ },
+ "lightMapIntensity": 3.141592653589793,
+ "encoding": "linear half-float EXR (PIZ), values = Cycles diffuse light pass (irradiance / pi)",
+ "realtime_lights_excluded": [
+  "burner_glow",
+  "pendant_0",
+  "pendant_1"
+ ],
+ "probe": {
+  "file": "kitchen_probe.hdr",
+  "position": [
+   0.0,
+   1.1,
+   -0.32
+  ],
+  "intensity": 1.0
+ },
+ "exposure": {
+  "agx_exposure_stops": 1.0,
+  "toneMappingExposure": 2.0
+ },
+ "neighbours": []
+}
