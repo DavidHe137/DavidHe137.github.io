@@ -38,7 +38,7 @@ def build(ctx, b, cls, seed):
         y = body_top
     if screen > 0:
         r = rng.random()
-        if r < 0.3 and h > 120:      # lit glass crown (LED-lit screen wall)
+        if r < 0.5 and h > 110:      # lit glass crown (LED-lit screen wall)
             ctx.tier(p, body_top, top, g, bid, F_LANTERN, top, body_top, rng.random())
         elif r < 0.75:               # glass screen continuing the facade around the mechanical floors
             ctx.tier(p, body_top, top, g, bid, ty, top, body_top, seed)

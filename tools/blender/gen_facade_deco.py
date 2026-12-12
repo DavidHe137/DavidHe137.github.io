@@ -30,6 +30,11 @@ def crown(ctx, p, y, top, g, bid, seed, style, col):
     L = ctx.L
     cx, cz, ang, W, D = obb(p)
     H = top - y
+    import skyline_lib as SL
+    from gen_facade_util import glow_lights
+    lc = [(1.0, 0.66, 0.32), (1.0, 0.75, 0.48), (1.0, 0.86, 0.70), (0.85, 0.9, 1.0), (0.45, 0.85, 1.0)][min(4, int(col * 5))]
+    # floodlight fixtures on the crown's ledges (their halos are what reads through the rain)
+    glow_lights(None, p[:: max(1, len(p) // 4)], y + 0.6, lc, 9.0, 0.7)
     if style == "steps":
         n = rng.choice([3, 4, 5])
         q = p; yy = y
@@ -65,7 +70,7 @@ def build(ctx, b, cls, seed, style=None):
     crown_h = max(8.0, min(h * rng.uniform(0.06, 0.12), 34.0)) if style != "flat" else rng.uniform(6, 12)
     ycrown = top - crown_h
     # setbacks up to the tower (a quarter to ~40% of the lot), then the shaft
-    frac = rng.uniform(0.25, 0.42) if a > 900 else rng.uniform(0.45, 0.7)
+    frac = rng.uniform(0.35, 0.55) if a > 900 else rng.uniform(0.55, 0.75)
     n = rng.choice([1, 2, 3]) if h < 160 else rng.choice([2, 3, 4])
     y_shaft = yb + (ycrown - yb) * rng.uniform(0.18, 0.45)
     p, y = setback_stack(ctx, poly, g, yb, y_shaft, frac, n, bid, ty, top, ycrown, seed)
