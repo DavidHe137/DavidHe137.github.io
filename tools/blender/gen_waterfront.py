@@ -121,13 +121,12 @@ def build(rng=None, footprints=None, verbose=True):
                     for c in range(max(0, int(L / 1000 * P["cars_per_km_lane"] + rng.random()))):
                         SL.traffic.add(a, _TDIR=(b[0] - a[0], b[1] - a[1], b[2] - a[2]), _TP=(rng.uniform(*P["car_speed"]), rng.random(), 1.0 if d > 0 else 0.0))
                         nt += 1
-    # ---- bulkhead wall + esplanade lamps along the Manhattan shore
+    # ---- esplanade railing + lamps along the Manhattan shore (the bulkhead face itself comes from gen_facade's ground)
     for ring in fp.get("shoreline", {}).get("mn", []):
-        for i in range(len(ring) - 1):
-            (x0, z0), (x1, z1) = ring[i], ring[i + 1]
-            if math.hypot(x1 - x0, z1 - z0) < 0.5: continue
-            SL.city.poly([(x1, wy - 1.0, z1), (x0, wy - 1.0, z0), (x0, gy, z0), (x1, gy, z1)],
-                         [(0, 0)] * 4, (bid, float(SL.T_MASONRY), wy - 1), (gy, gy, 0.2))
+        near_pts = [p for p in ring if math.hypot(*p) < P["max_dist"]]
+        if len(near_pts) > 1:
+            SL.lines.strip([(x, gy + 1.1, z) for x, z in near_pts], (0.06, 0.0, 0.0))      # top rail
+            SL.lines.strip([(x, gy + 0.55, z) for x, z in near_pts], (0.04, 0.0, 0.0))     # mid rail
         for (x, z, tx, tz) in _seg_points(ring, P["esplanade_lamp_spacing"]):
             if rng.random() < 0.2 or math.hypot(x, z) > P["max_dist"]: continue
             SL.light((x, gy + 4.2, z), LED_WARM if rng.random() < 0.7 else SODIUM, rng.uniform(8, 14), 0.35)
