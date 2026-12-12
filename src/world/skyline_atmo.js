@@ -16,7 +16,7 @@
 //   float haloProfile(float rPx, float pxScale)  halo shape: angular, normalized so a halo of amount a around a light
 //                                          of core energy E (px^2 * radiance) is E * a * haloProfile(r, uPxScale)
 //   HALO_ANGLE                              e-folding angular radius of the rain halo (radians)
-//   float haloSpread(float dist, float y)  halo width multiplier 1..4 (grows inside the cloud deck); use with
+//   float haloSpread(float dist, float y)  halo width multiplier 1..2.5 (grows inside the cloud deck); use with
 //   float haloProfile(float rPx, float pxScale, float spread)  and a sprite size of HALO_ANGLE*pxScale*16*spread
 //   vec3  rainBackdrop(vec3 d)             approximate radiance of the scene behind a raindrop seen along d (city band
 //                                          + sky); used by skyline_rainfall.js for forward-scattered light on drops
@@ -262,7 +262,9 @@ float haloAmount(float dist, float y) {
 	// a light inside cloud does not vanish: nearly all of its energy is scattered into a glow (clouds scatter, they
 	// hardly absorb); the glow spreads wider with optical depth (haloSpread) so its peak falls
 	float tau = hazeTau(dist, y, CLOUD_B0, CLOUD_B1);
-	return W_HALO * clamp(0.10 + 0.9 * (1.0 - exp(-tau * 1.3)), 0.0, 0.92) * exp(-0.06 * max(tau - 1.0, 0.0));
+	// ...but a beacon in cloud must read as a modest smeared patch, not a moon: energy falls as the glow widens
+	float spread = clamp(1.0 + 0.4 * max(tau - 1.0, 0.0), 1.0, 2.5);
+	return W_HALO * clamp(0.10 + 0.9 * (1.0 - exp(-tau * 1.3)), 0.0, 0.92) * exp(-0.06 * max(tau - 1.0, 0.0)) / (spread * spread);
 }
 // width multiplier of the halo (1 in clear rain, up to 4 for a light deep inside the deck)
 float haloProfileR(float rPx, float R) {
@@ -273,7 +275,7 @@ float haloProfileR(float rPx, float R) {
 }
 float haloSpread(float dist, float y) {
 	float tau = hazeTau(dist, y, CLOUD_B0, CLOUD_B1);
-	return clamp(1.0 + 0.5 * max(tau - 1.0, 0.0), 1.0, 4.0);
+	return clamp(1.0 + 0.4 * max(tau - 1.0, 0.0), 1.0, 2.5);
 }
 float haloProfile(float rPx, float pxScale, float spread) {
 	return haloProfileR(rPx, HALO_ANGLE * spread * pxScale);
