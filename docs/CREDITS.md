@@ -16,3 +16,4 @@ Every external asset used in the diorama: name, source URL, author, licence. Tra
 | long_white_tiles (texture, env) | https://polyhaven.com/a/long_white_tiles | Jenelle van Heerden, Sergej Majboroda | CC0 |
 | Metal012 (texture, env) | https://ambientcg.com/view?id=Metal012 | ambientCG (Lennart Demes) | CC0 |
 | Fingerprints002 (texture, env) | https://ambientcg.com/view?id=Fingerprints002 | ambientCG (Lennart Demes) | CC0 |
+| Near field (skyline): streets, park areas, trees, street lamps, rails, coastline (DUMBO / Fulton Ferry extract, fetched by `tools/blender/gen_dumbo_common.py --fetch`, not redistributed) | https://www.openstreetmap.org/ via Overpass API | © OpenStreetMap contributors | ODbL 1.0 |
