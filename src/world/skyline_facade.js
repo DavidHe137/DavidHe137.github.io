@@ -1,9 +1,326 @@
-// Window grids and far-city facade shading (owner: skyline facades unit). Fragment shaders take ${COMMON}.
+// Far-city facades: window lighting, glass, wet masonry, crowns (owner: skyline facades unit).
+// Fragment shaders take ${COMMON}. Type ids 30-49 come from tools/blender/gen_facade_util.py; the old ids 0-9 still
+// work (0-4 are mapped to facade classes, 5-9 keep their earlier shading).
+//
+// Model, per building (all seeded from the building id, deterministic in uTime):
+//  - floors (class floor-to-floor height) above a lobby/podium; bays (class window module) along the perimeter u.
+//  - offices: tenants lease stacks of 1-6 floors split into zones along the perimeter; a stack is lit or dark as a unit,
+//    lit stacks have a few dark zones and dark offices, dark stacks keep egress lights and the odd cleaning crew.
+//    Mechanical floors every ~20 floors and under the roof are dark louvres. Colour per tenant zone: 4000 K LED,
+//    3500 K, cool-green fluorescent, rare teal LED.
+//  - homes: apartments of 2-3 windows lit or dark together, 2700 K mostly, some 4000 K, blue TV flicker, curtains.
+//  - glass reflects the wet, city-lit overcast sky with per-panel waviness, mullions and spandrels; lit floors show
+//    through as luminous ceilings. Rain: wet masonry darkens and gets streaky sheen, water films run down the glass,
+//    window light is softened and spills a little onto the wet wall.
+//  - lobbies glow, storefronts line the walk-ups, masonry podiums are uplit; crowns are floodlit from their ledges.
+//  - anti-aliasing: windows box-filtered; as bays drop under a pixel the shader switches to the expected lit fraction
+//    per tenant zone (banding survives), and under a pixel per floor it averages 4 floor taps.
 import { COMMON } from "./skyline_common.js";
 
 export const FACADE = /* glsl */ `
+#ifndef FACADE_WET
+#define FACADE_WET 1.0
+#endif
 float pint(float x, float w) { float a = 0.5 - 0.5 * w; return floor(x) * w + clamp(fract(x) - a, 0., w); }
+// coverage of a centred bar of width w (cell units) over a box filter of width fw
 float pulse(float x, float w, float fw) { fw = max(fw, 1e-4); return (pint(x + 0.5 * fw, w) - pint(x - 0.5 * fw, w)) / fw; }
+float sat(float x) { return clamp(x, 0., 1.); }
+
+// approximate linear-rgb colour of a light source of colour temperature K (normalised to max 1)
+vec3 kelvin(float K) {
+	float x = clamp((K - 2700.) / 3800., 0., 1.);
+	return mix(mix(vec3(1.0, 0.56, 0.27), vec3(1.0, 0.86, 0.70), smoothstep(0., 0.35, x)), vec3(0.82, 0.90, 1.0), smoothstep(0.35, 1., x));
+}
+
+// ---------------------------------------------------------------- per-building parameters
+struct BP {
+	float floorH, bayW, winW, winH, sill, lobbyH;
+	float lit, office, glass, R0;
+	float mechN, zoneLen, stackN, dark;
+	vec3 alb; float kOff;
+};
+BP bparams(int ty, float bid) {
+	BP p;
+	float a = h11(bid * 0.731 + 0.17), b = h11(bid * 1.913 + 0.51), c = h11(bid * 3.37 + 0.29), d = h11(bid * 5.11 + 0.83);
+	p.sill = 0.22; p.glass = 0.0; p.R0 = 0.06; p.office = 0.0; p.lit = 0.5; p.lobbyH = 4.2;
+	p.mechN = floor(mix(16., 26., c)); p.zoneLen = mix(9., 28., d); p.stackN = floor(mix(1., 6.99, b));
+	// masonry palettes: red/brown brick, buff brick, limestone, brownstone, painted
+	vec3 brick = mix(vec3(0.20, 0.085, 0.055), vec3(0.27, 0.15, 0.10), b);
+	vec3 buff = mix(vec3(0.34, 0.27, 0.19), vec3(0.42, 0.36, 0.28), b);
+	vec3 lime = mix(vec3(0.40, 0.37, 0.32), vec3(0.50, 0.47, 0.41), b);
+	if (ty == 30) {              // walk-up / tenement
+		p.floorH = mix(3.0, 3.25, a); p.bayW = mix(1.9, 2.6, b); p.winW = 0.42; p.winH = 0.56; p.sill = 0.25; p.lobbyH = mix(3.8, 4.6, c);
+		p.lit = mix(0.42, 0.68, d); p.alb = c < 0.65 ? brick : (c < 0.85 ? buff : lime * 0.8);
+	} else if (ty == 31) {       // loft
+		p.floorH = mix(3.7, 4.4, a); p.bayW = mix(2.4, 3.3, b); p.winW = 0.62; p.winH = 0.64; p.lobbyH = mix(4.2, 5.2, c);
+		p.lit = mix(0.35, 0.6, d); p.office = step(0.6, c) * 0.7; p.alb = c < 0.5 ? brick : (c < 0.8 ? buff : lime * 0.9);
+	} else if (ty == 32) {       // prewar office (much of it now apartments)
+		p.floorH = mix(3.6, 3.95, a); p.bayW = mix(1.6, 2.1, b); p.winW = 0.5; p.winH = 0.58; p.lobbyH = mix(5.5, 7.5, c);
+		p.lit = mix(0.3, 0.5, d); p.office = c < 0.55 ? 0.8 : 0.0; p.alb = c < 0.4 ? buff : (c < 0.8 ? lime : brick);
+	} else if (ty == 33 || ty == 34) {   // deco setback / gothic terra cotta
+		p.floorH = mix(3.55, 3.85, a); p.bayW = mix(1.55, 1.9, b); p.winW = 0.46; p.winH = 0.6; p.lobbyH = mix(7., 10., c);
+		p.lit = mix(0.28, 0.48, d); p.office = c < 0.75 ? 0.85 : 0.0;
+		p.alb = ty == 34 ? vec3(0.50, 0.46, 0.38) : (c < 0.5 ? buff : lime);
+	} else if (ty == 35) {       // postwar ribbon-window slab
+		p.floorH = mix(3.8, 4.0, a); p.bayW = 1.52; p.winW = 0.94; p.winH = mix(0.45, 0.6, b); p.sill = 0.3; p.lobbyH = mix(6., 9., c);
+		p.lit = mix(0.28, 0.5, d); p.office = 1.0; p.glass = 0.7; p.R0 = 0.09;
+		p.alb = b < 0.5 ? vec3(0.07, 0.075, 0.08) : vec3(0.30, 0.30, 0.29);
+	} else if (ty == 36) {       // glass curtain wall
+		p.floorH = mix(4.1, 4.5, a); p.bayW = 1.52; p.winW = 0.95; p.winH = mix(0.66, 0.78, b); p.sill = 0.12; p.lobbyH = mix(8., 13., c);
+		p.lit = mix(0.3, 0.5, d); p.office = 1.0; p.glass = 1.0; p.R0 = mix(0.14, 0.38, b);
+		p.alb = vec3(0.02, 0.025, 0.03);
+	} else if (ty == 37) {       // glass supertall (office or condo)
+		p.floorH = mix(4.2, 4.6, a); p.bayW = 1.52; p.winW = 0.96; p.winH = 0.76; p.sill = 0.1; p.lobbyH = mix(12., 18., c);
+		p.lit = mix(0.3, 0.45, d); p.office = c < 0.7 ? 1.0 : 0.0; p.glass = 1.0; p.R0 = mix(0.18, 0.40, b);
+		p.alb = vec3(0.02, 0.025, 0.03);
+	} else if (ty == 38) {       // modern residential tower
+		p.floorH = mix(3.0, 3.4, a); p.bayW = mix(1.5, 3.0, b); p.winW = mix(0.6, 0.92, c); p.winH = mix(0.7, 0.86, a); p.sill = 0.1; p.lobbyH = mix(5., 8., c);
+		p.lit = mix(0.45, 0.68, d); p.glass = 0.85; p.R0 = mix(0.07, 0.16, b);
+		p.alb = c < 0.5 ? vec3(0.05, 0.05, 0.055) : vec3(0.36, 0.36, 0.35);
+	} else if (ty == 39) {       // postwar brick housing
+		p.floorH = mix(2.7, 2.85, a); p.bayW = mix(2.4, 3.0, b); p.winW = 0.4; p.winH = 0.5; p.sill = 0.3; p.lobbyH = 3.2;
+		p.lit = mix(0.5, 0.72, d); p.alb = brick * mix(0.8, 1.1, c);
+	} else {                     // 47: postmodern stone and glass
+		p.floorH = mix(3.9, 4.2, a); p.bayW = mix(1.5, 3.0, b); p.winW = mix(0.5, 0.75, c); p.winH = 0.62; p.lobbyH = mix(8., 12., c);
+		p.lit = mix(0.3, 0.5, d); p.office = 1.0; p.glass = 0.35; p.R0 = 0.12;
+		p.alb = c < 0.5 ? mix(vec3(0.30, 0.17, 0.12), vec3(0.38, 0.30, 0.24), b) : lime;
+	}
+	// building-level occupancy: a few dark (vacant, under refit) and a few blazing buildings
+	float e = h11(bid * 7.77 + 0.61);
+	p.dark = e < 0.07 ? 1.0 : 0.0;
+	if (e < 0.16 && e >= 0.07) p.lit *= 0.4;
+	if (e > 0.93) p.lit = min(0.85, p.lit * 1.6);
+	// office light source: 4000 K LED, 3500 K LED, cool fluorescent (green), warm 3000 K
+	float k = h11(bid * 2.23 + 0.4);
+	p.kOff = k < 0.35 ? 0.0 : (k < 0.6 ? 1.0 : (k < 0.85 ? 2.0 : 3.0));
+	return p;
+}
+vec3 officeColour(float kind, float r) {
+	// tenant fit-outs vary: mostly the building's own type, some others
+	if (r > 0.82) kind = floor(fract(r * 13.1) * 4.0);
+	vec3 c = kind < 0.5 ? kelvin(4000.) : kind < 1.5 ? kelvin(3500.) : kind < 2.5 ? kelvin(4100.) * vec3(0.9, 1.04, 0.94) : kelvin(3000.);
+	if (fract(r * 71.3) < 0.025) c = vec3(0.3, 0.95, 0.85);        // the odd teal LED
+	return c;
+}
+vec3 homeColour(float r, float t, float id) {
+	if (r < 0.66) return mix(kelvin(2700.), kelvin(2900.), fract(r * 9.1));
+	if (r < 0.8) return kelvin(3200.) * vec3(1.0, 0.92, 0.85);   // shade-filtered lamp
+	if (r < 0.975) return kelvin(4000.);
+	if (r < 0.995) return vec3(0.45, 0.6, 1.0) * (0.45 + 0.55 * vnoise(vec2(t * 2.7, id * 17.)));  // TV
+	return vec3(0.35, 0.9, 0.85);                                  // teal LED strip
+}
+
+// ---------------------------------------------------------------- lighting state
+// Office: expected lit level of the tenant zone at floor fi (0..1), its colour; window-level detail is applied later
+float officeFloor(BP p, float bid, float fi, float zx, float floors, out vec3 col) {
+	float stack = floor((fi + h11(bid * 4.1) * 7.) / p.stackN);
+	float sl = h21(vec2(bid * 0.37, stack));
+	float on = step(sl, p.lit);
+	float fr = h21(vec2(bid, fi + 0.5));
+	float zr = h31(vec3(bid, fi, zx));
+	float zone;
+	if (on > 0.5) zone = (fr < 0.08 ? 0.15 : 1.0) * step(0.14, zr) * mix(0.75, 1.1, fract(zr * 7.3));
+	else {
+		// dark stack: egress lights, and a cleaning crew working one zone at a time
+		float crew = step(fract(zr * 3.7), 0.10) * step(mod(zx + floor(uTime / 140. + zr * 6.), 5.), 0.5);
+		zone = 0.025 + crew * 0.9;
+	}
+	// mechanical floors: double-height louvre bands every ~20 floors, and the top floors
+	float m = mod(fi + floor(h11(bid * 6.1) * p.mechN), p.mechN);
+	if (floors > 22.0 && m < 1.5 && fi > 3.) zone = 0.0;
+	if (fi > floors - 1.5) zone *= 0.15;
+	col = officeColour(p.kOff, h31(vec3(bid * 0.5, stack, zx)));
+	return zone * (1.0 - p.dark * 0.97);
+}
+float homeWindow(BP p, float bid, vec2 id, float aptW, out vec3 col) {
+	float apt = floor((id.x + h11(bid) * 5.) / aptW);
+	float ar = h31(vec3(bid, apt, id.y));
+	float on = step(ar, p.lit);
+	float room = h31(vec3(id, bid + 3.1));
+	float diff = p.glass > 0.5 ? 0.08 : 0.25;
+	on = room < diff ? 1.0 - on * step(0.5, room / diff) : on;   // some rooms differ from the rest of the flat
+	col = homeColour(h31(vec3(apt, id.y, bid * 0.7)), uTime, ar);
+	// lamps behind curtains, a bright overhead, a dim hallway light: a wide spread of brightness
+	float lvl = fract(ar * 31.7);
+	lvl = mix(0.12, 1.25, lvl * lvl) * mix(0.7, 1.15, fract(room * 13.1));
+	return on * lvl * (1.0 - p.dark * 0.9);
+}
+
+// ---------------------------------------------------------------- main facade shading
+// uv = (u along wall, v above ground) m; hgtTop = building top above ground; refH = crown/reference height above ground
+vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTop, float refH, vec3 amb) {
+	BP p = bparams(ty, bid);
+	float v = uv.y;
+	float wet = FACADE_WET;
+	vec3 up = vec3(0, 1, 0);
+	vec3 T = normalize(cross(up, N) + 1e-5);
+	// ---- grid coordinates
+	vec2 c = vec2(uv.x / p.bayW + h11(bid * 3.1) * 7.0, (v - p.lobbyH) / p.floorH);
+	vec2 fw = max(fwidth(c), vec2(1e-4));
+	vec2 id = floor(c), f = fract(c);
+	float floors = max(1.0, floor((refH - p.lobbyH) / p.floorH));
+	float zx = floor((uv.x + h11(bid * 9.3) * 40.) / p.zoneLen);
+	float lobby = step(v, p.lobbyH);
+	// ---- window coverage (box filtered; rain on the glass softens the edges)
+	float soft = 0.04 * wet;
+	float wmx = pulse(c.x, p.winW, fw.x + soft), wmy = pulse(c.y - p.sill + 0.5 - p.winH * 0.5, p.winH, fw.y + soft);
+	float wm = wmx * wmy * (1.0 - lobby);
+	float lodX = smoothstep(0.3, 0.9, fw.x);    // bays under a pixel
+	float lodY = smoothstep(0.35, 1.1, fw.y);   // floors under a pixel
+	// ---- emitted interior light
+	vec3 emit = vec3(0.0);
+	float occ = 0.0;   // how lit the interior behind this glass is (for the glass transmission split)
+	float officeMix = p.office > 0.5 ? 1.0 : 0.0;
+	if (officeMix > 0.5) {
+		vec3 zc;
+		float z = officeFloor(p, bid, id.y, zx, floors, zc);
+		// window detail: ceilings seen from below are the brightest part; dark offices; blinds
+		float wr = h31(vec3(id, bid));
+		float wl = (wr < 0.06 ? 0.08 : 1.0) * mix(0.8, 1.15, fract(wr * 17.)) * (fract(wr * 5.3) < 0.12 ? 0.55 : 1.0);
+		float fy = sat((f.y - p.sill) / max(p.winH, 0.1));
+		float ceilingGlow = mix(0.75, 1.45, smoothstep(0.35, 1.0, fy));
+		float troffer = 1.0 + 0.6 * pulse(c.x * 2.0, 0.35, fw.x * 2.0 + soft) * smoothstep(0.75, 0.95, fy) * (1.0 - lodX);
+		float near = z * wl * ceilingGlow * troffer;
+		float zoneMean = z * 0.95 * 1.05;
+		float lev = mix(near, zoneMean, lodX) * 0.72;
+		// floors under a pixel: average four floor taps across the footprint
+		if (lodY > 0.0) {
+			float acc = 0.0; vec3 cacc = vec3(0.0);
+			for (int i = 0; i < 4; i++) {
+				float fi = floor(c.y + (float(i) - 1.5) * 0.28 * fw.y);
+				vec3 cc; float zz = officeFloor(p, bid, fi, zx, floors, cc);
+				acc += zz; cacc += cc * zz;
+			}
+			zc = mix(zc, cacc / max(acc, 1e-3), lodY);
+			lev = mix(lev, acc * 0.25 * 0.72, lodY);
+		}
+		float cover = mix(wm, mix(wmy * p.winW, p.winW * p.winH, lodY) * (1.0 - lobby), max(lodX, lodY));
+		emit = zc * lev * cover;
+		occ = lev;
+	} else {
+		vec3 hc;
+		float aptW = p.glass > 0.5 ? floor(mix(2.0, 4.99, h11(bid * 8.8))) : floor(mix(2.0, 3.99, h11(bid * 8.8)));
+		float near = homeWindow(p, bid, id, aptW, hc);
+		float fy = sat((f.y - p.sill) / max(p.winH, 0.1));
+		// curtains and lamps: brighter low pools, a curtain edge
+		float cur = h31(vec3(id - 7.3, bid));
+		float lamp = cur < 0.35 ? mix(0.55, 1.0, sat(1.0 - abs(f.x - 0.5 - (cur - 0.17)) * 2.0)) : (cur > 0.8 ? 0.55 : 1.0);
+		vec3 curtainTint = cur > 0.8 ? mix(vec3(1.0, 0.75, 0.5), vec3(0.9, 0.55, 0.45), fract(cur * 9.)) : vec3(1.0);
+		float lev = near * lamp * mix(1.1, 0.85, fy);
+		// zone mean: expected lit fraction along this floor (apartments average out), still per floor
+		float mean = p.lit * 0.85 * (1.0 - p.dark * 0.9) * (0.8 + 0.4 * h21(vec2(bid, id.y)));
+		vec3 meanC = mix(kelvin(2800.), kelvin(3600.), 0.3);
+		lev = mix(lev, mean, lodX);
+		hc = mix(hc * curtainTint, meanC, lodX);
+		if (lodY > 0.0) {
+			float acc = 0.0;
+			for (int i = 0; i < 4; i++) acc += 0.8 + 0.4 * h21(vec2(bid, floor(c.y + (float(i) - 1.5) * 0.28 * fw.y)));
+			lev = mix(lev, p.lit * 0.85 * (1.0 - p.dark * 0.9) * acc * 0.25, lodY);
+		}
+		float cover = mix(wm, mix(wmy * p.winW, p.winW * p.winH, lodY) * (1.0 - lobby), max(lodX, lodY));
+		emit = hc * lev * cover * 0.8;
+		occ = lev;
+	}
+	// slow on/off changes for a few windows (somebody comes home, a meeting ends)
+	float tg = h31(vec3(id.yx, bid + 9.17));
+	if (tg < 0.03 && lodX < 1.0) {
+		float P = 40. + 200. * h11(tg * 811.);
+		emit *= mix(step(0.4, fract(uTime / P + tg * 37.)), 1.0, lodX);
+	}
+	float bright = mix(0.55, 1.25, h11(bid * 7.71));     // per-building dimmer / glass tint
+	emit *= bright * 1.05;
+
+	// ---- glass: reflection of the wet, city-lit overcast sky
+	float g = p.glass;
+	float isWin = mix(wm, p.winW * p.winH, max(lodX, lodY));
+	float glassFrac = g > 0.0 ? g : isWin;     // punched windows reflect too
+	float panel = h21(id + bid * 0.13);
+	float panel2 = h21(id.yx + bid * 0.71);
+	float filtP = max(lodX, lodY);
+	vec3 Np = normalize(N + T * (panel - 0.5) * 0.035 * (1.0 - filtP) + up * (panel2 - 0.5) * 0.03 * (1.0 - filtP));
+	// water film running down the glass bends the reflection into vertical streaks
+	float rivF = fwidth(uv.x * 4.0);
+	float riv = vnoise(vec2(uv.x * 4.0 + bid, uv.y * 0.35 + uTime * 0.25));
+	riv = mix(riv, 0.5, smoothstep(0.3, 1.0, rivF)) * wet;
+	Np = normalize(Np + T * (riv - 0.5) * 0.04);
+	vec3 R = reflect(V, Np);
+	float cosv = max(dot(-V, Np), 0.0);
+	float F = p.R0 + (1.0 - p.R0) * pow(1.0 - cosv, 5.0);
+	vec3 Rs = normalize(vec3(R.x, abs(R.y) + 0.02, R.z));
+	vec3 sky = skyColor(Rs);
+	// reflected neighbours: soft warm glow of the lit city low in the reflection
+	sky += vec3(1.0, 0.62, 0.34) * 0.03 * exp(-max(R.y, 0.0) * 6.0) * (0.4 + 0.6 * vnoise(vec2(uv.x * 0.03 + bid, uv.y * 0.02)));
+	float Fe = g > 0.5 ? max(F, p.R0) * 1.6 : F;
+	vec3 refl = sky * Fe * (0.8 + 0.4 * panel * (1.0 - filtP)) * (0.9 + 0.25 * riv);
+
+	// ---- masonry: wet darkening and streaky sheen
+	float streak = vnoise(vec2(uv.x * 1.3 + bid * 3.1, uv.y * 0.045)) * vnoise(vec2(uv.x * 3.7, uv.y * 0.12 + bid));
+	streak = mix(streak, 0.25, smoothstep(0.4, 1.2, fwidth(uv.x * 3.7)));
+	vec3 alb = p.alb * mix(1.0, 0.68 - 0.12 * streak, wet);
+	float Fw = 0.02 + 0.98 * pow(1.0 - max(dot(-V, N), 0.0), 5.0);
+	vec3 sheen = skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * (0.25 + 1.6 * streak) * Fw * wet * 0.9;
+	// soot / weathering below sills and cornices
+	float grime = 0.8 + 0.2 * vnoise(vec2(uv.x * 0.2 + bid, v * 0.05));
+
+	vec3 col;
+	// interior seen through glass: a dark room plus the emitted light (transmission ~0.6, minus the reflected part)
+	vec3 interior = vec3(0.004, 0.0035, 0.003) + emit / max(isWin, 1e-3) * isWin;
+	if (g > 0.5) {
+		// curtain wall: vision glass, spandrels at the slabs, mullions
+		float spand = 1.0 - wmy;
+		float mull = pulse(c.x + 0.5, 0.05, fw.x) * (1.0 - lodX);
+		float slab = pulse(c.y + 0.5, 0.04, fw.y) * (1.0 - lodY);
+		vec3 spandrel = vec3(0.012, 0.013, 0.015) + refl * 1.15;
+		vec3 vision = emit * (1.0 - F) * 1.1 + refl + vec3(0.003);
+		col = mix(vision, spandrel, spand * (1.0 - lodY * 0.6));
+		if (lodY > 0.0) col = mix(col, emit * (1.0 - F) * 1.1 + refl * 1.05, lodY * 0.5);
+		vec3 mc = alb * amb * 2.0 + refl * 0.5;
+		col = mix(col, mc, sat(mull * 0.8 + slab * 0.5));
+		if (g < 0.95) col = mix(col, alb * amb + sheen + emit, 0.0);
+	} else {
+		vec3 wall = alb * amb * grime + sheen;
+		vec3 win = refl + emit * (1.0 - F);
+		col = wall * (1.0 - isWin * (1.0 - g * 0.5)) + win;
+		// rain on the glass: lit windows spill a soft glow onto the wet wall around them
+		col += emit / max(isWin, 0.05) * 0.0 + (lodX < 1.0 ? (1.0 - wm) * occ * 0.04 * wet * (officeMix > 0.5 ? kelvin(3800.) : kelvin(2800.)) * (1.0 - lodX) : vec3(0.0));
+	}
+	// ---- podium: lobbies, storefronts, uplights, street wash
+	if (v < 14.0) {
+		float shopW = mix(5.0, 8.0, h11(bid * 2.6));
+		float sx = uv.x / shopW + h11(bid * 4.2) * 3.0;
+		float sid = floor(sx);
+		float sh = h21(vec2(bid, sid));
+		float fwS = fwidth(sx);
+		float glazed = pulse(sx, 0.8, fwS) * smoothstep(p.lobbyH - 0.3, p.lobbyH - 0.9, v) * step(0.3, v);
+		vec3 shopC;
+		if (ty == 30 || ty == 31 || ty == 39) {
+			shopC = sh < 0.3 ? vec3(0.0) : (sh < 0.55 ? kelvin(3000.) : (sh < 0.85 ? kelvin(4500.) : vec3(0.95, 0.5, 0.35)));
+			shopC *= (sh < 0.3 ? 0.0 : 0.6 + 1.2 * fract(sh * 7.)) * (ty == 39 ? 0.3 : 1.0);
+			col = mix(col, shopC * glazed + refl * 0.5, lobby);
+		} else {
+			// office / tower lobby: tall glass, warm, bright, with columns
+			shopC = kelvin(mix(2900., 4200., h11(bid * 1.4))) * mix(0.25, 1.3, pow(h11(bid * 2.2), 1.5)) * (p.dark > 0.5 ? 0.3 : 1.0);
+			float colm = pulse(uv.x / 9.0, 0.88, fwidth(uv.x / 9.0));
+			col = mix(col, shopC * colm * smoothstep(p.lobbyH, p.lobbyH - 1.0, v) + refl, lobby);
+			// masonry podiums are uplit by fixtures at the base, in scallops
+			if (g < 0.5) {
+				float scal = pow(0.5 + 0.5 * cos(6.2832 * (uv.x / 4.5)), 3.0);
+				scal = mix(scal, 0.31, smoothstep(0.3, 1.0, fwidth(uv.x / 4.5)));
+				col += alb * kelvin(3000.) * 1.3 * exp(-v / 5.0) * (0.3 + scal) * (1.0 - lobby * 0.5);
+			}
+		}
+		// street lights (LED) wash the lowest floors
+		col += alb * kelvin(3600.) * 0.35 * exp(-v / 7.0);
+	}
+	// upper floors under a crown are often floodlit too
+	if ((ty == 33 || ty == 34 || ty == 47) && h11(bid * 5.9) < 0.55) {
+		float k = smoothstep(refH - 30.0, refH, v) * step(v, refH + 0.5);
+		col += alb * kelvin(3200.) * 0.7 * k * (0.5 + 0.5 * pulse(uv.x / 2.0, 0.5, fwidth(uv.x / 2.0)));
+	}
+	return col;
+}
+
+// ---------------------------------------------------------------- legacy API (used by skyline_near.js): the old window grid
 vec3 winPalette(float r, float warmBias) {
 	// interior light colours: tungsten, warm LED, neutral, cool office, a rare blue TV
 	vec3 c;
@@ -63,6 +380,15 @@ vec3 windows(vec2 uv, float bid, vec2 cell, vec2 win, float litFrac, float warmB
 	float bb = mix(0.35, 1.35, h11(bid * 7.71));       // per-building dimmer
 	return colM * litM * wm * bright * bb;
 }
+
+// light colour of a floodlit crown, from the seed in _INFO2.z
+vec3 crownLight(float s) {
+	if (s < 0.2) return vec3(1.0, 0.66, 0.32);         // gold (high-pressure sodium look)
+	if (s < 0.45) return kelvin(3000.);               // warm white
+	if (s < 0.7) return kelvin(4000.);                // neutral white
+	if (s < 0.9) return kelvin(5600.);                // cool LED white
+	return vec3(0.45, 0.85, 1.0);                     // the odd coloured LED wash
+}
 `;
 
 export const CITY_FS = /* glsl */ `
@@ -78,10 +404,10 @@ varying float vDist;
 #include <logdepthbuf_pars_fragment>
 
 vec3 crownPalette(float s) {
-	if (s < 0.2) return vec3(1.0, 0.62, 0.26);      // gold
-	if (s < 0.4) return vec3(1.0, 0.78, 0.52);      // warm white
-	if (s < 0.6) return vec3(0.92, 0.94, 1.0);      // cool white
-	if (s < 0.8) return vec3(0.80, 0.86, 1.0);      // silver
+	if (s < 0.2) return vec3(1.0, 0.62, 0.26);
+	if (s < 0.4) return vec3(1.0, 0.78, 0.52);
+	if (s < 0.6) return vec3(0.92, 0.94, 1.0);
+	if (s < 0.8) return vec3(0.80, 0.86, 1.0);
 	return vec3(1.0, 0.70, 0.40);
 }
 
@@ -94,74 +420,76 @@ void main() {
 	float topY = vInfo2.x, crownY = vInfo2.y, s2 = vInfo2.z;
 	vec3 N = normalize(vN);
 	vec3 V = normalize(vW - cameraPosition);
-	float hb = h11(bid * 0.731 + 0.17);
-	float hb2 = h11(bid * 1.913 + 0.51);
 	float hgt = vW.y - g;
 	// ambient light on facades: sky dome seen by the surface + warm street glow from below
 	vec3 skyN = skyColor(normalize(vec3(N.x, max(N.y, 0.0) + 0.35, N.z)));
-	vec3 street = vec3(1.0, 0.55, 0.24) * 0.025 * exp(-hgt / 18.0);
+	vec3 street = vec3(1.0, 0.55, 0.24) * 0.03 * exp(-hgt / 18.0);
 	vec3 amb = skyN * 0.55 + street + vec3(0.002, 0.0016, 0.0013);
 	vec3 col = vec3(0.0);
-	float gm = 0.0;
-	if (ty <= 4) {
-		vec2 cell; vec2 win; float litLo, litHi, warm, office, bright; vec3 alb;
-		if (ty == 0) {          // mid-rise brick/stone
-			cell = vec2(mix(1.6, 2.4, hb2), 3.1); win = vec2(0.5, 0.55); litLo = 0.06; litHi = 0.32; warm = 0.62; office = 0.0; bright = 0.9;
-			alb = mix(vec3(0.21, 0.11, 0.075), vec3(0.32, 0.29, 0.25), hb);
-		} else if (ty == 1) {   // office grid
-			cell = vec2(mix(1.3, 2.6, hb2), mix(3.7, 4.3, hb)); win = vec2(mix(0.6, 0.9, hb2), 0.6); litLo = 0.10; litHi = 0.42; warm = 0.2; office = 0.85; bright = 0.9;
-			alb = mix(vec3(0.16, 0.16, 0.17), vec3(0.30, 0.29, 0.27), hb);
-		} else if (ty == 2) {   // glass curtain wall
-			cell = vec2(mix(1.2, 3.0, hb2), 4.1); win = vec2(0.97, 0.8); litLo = 0.08; litHi = 0.36; warm = 0.25; office = 0.92; bright = 0.75;
-			alb = vec3(0.03, 0.04, 0.05);
-		} else if (ty == 3) {   // deco stone
-			cell = vec2(mix(1.7, 2.1, hb2), 3.5); win = vec2(0.5, 0.62); litLo = 0.15; litHi = 0.45; warm = 0.5; office = 0.35; bright = 0.9;
-			alb = mix(vec3(0.33, 0.30, 0.26), vec3(0.42, 0.37, 0.30), hb);
-		} else {                // pencil supertall
-			cell = vec2(2.8, 4.6); win = vec2(0.86, 0.84); litLo = 0.16; litHi = 0.36; warm = 0.7; office = 0.0; bright = 1.0;
-			alb = vec3(0.05, 0.05, 0.06);
-		}
-		// lobbies and mechanical floors
-		vec3 wc = windows(vUv, bid, cell, win, mix(litLo, litHi, hb), warm, office, bright, gm);
-		if (ty == 4) {   // mechanical bands every ~14 floors: dark louvres with a thin lit reveal
-			float fl = vUv.y / cell.y;
-			float band = step(fract(fl / 14.0 + hb), 1.0 / 14.0);
-			wc *= 1.0 - band;
-		}
-		if (hgt < 12.0 && abs(g - (-18.5)) < 0.2) {
-			float shop = pulse(vUv.x / 7.0 + hb2 * 3.0, 0.7, fwidth(vUv.x / 7.0)) * smoothstep(5.5, 4.5, hgt) * step(0.8, hgt);
-			float sh = h21(vec2(bid, floor(vUv.x / 7.0 + hb2 * 3.0)));
-			wc += mix(vec3(1.0, 0.62, 0.32), vec3(0.9, 0.95, 1.0), step(0.75, sh)) * shop * (0.08 + 0.5 * sh * sh) * step(0.3, sh);
-			wc += vec3(1.0, 0.55, 0.25) * 0.06 * smoothstep(12.0, 0.0, hgt);   // street-light wash
-		}
-		// glass reflects the sky; masonry takes ambient light
+	// glTF export flips TEXCOORD_0.v (v' = 1 - v); facade height is taken from the world position instead
+	vec2 fuv = vec2(vUv.x, hgt);
+	// old type ids 0-4 -> facade classes
+	if (ty <= 4) ty = ty == 0 ? 30 : ty == 1 ? 35 : ty == 2 ? 36 : ty == 3 ? 33 : 37;
+	if ((ty >= 30 && ty <= 39) || ty == 47) {
+		col = facadeShade(ty, bid, vec2(vUv.x, hgt), vW, N, V, topY - g, crownY - g, amb);
+	} else if (ty == 40) {      // floodlit masonry crown: lit from the ledge at crownY, piers and dark slit windows
+		vec3 lc = crownLight(s2);
+		float above = max(vW.y - crownY, 0.0);
+		float tierH = max(topY - crownY, 6.0);
+		float flood = 0.35 + 1.4 * exp(-above / max(tierH * 0.45, 4.0));
+		float pier = pulse(vUv.x / 2.2, 0.42, fwidth(vUv.x / 2.2));
+		float slit = pulse(fuv.y / 3.6, 0.55, fwidth(fuv.y / 3.6)) * (1.0 - pier);
+		float cornerGlow = 0.7 + 0.3 * pow(abs(dot(N.xz, normalize(V.xz))), 0.5);
+		vec3 stone = vec3(0.55, 0.50, 0.42);
+		col = stone * lc * flood * mix(0.55, 1.0, pier) * mix(1.0, 0.35, slit) * cornerGlow * 0.55;
+		// a few lit windows behind the crown's openings
+		col += kelvin(3000.) * slit * 0.4 * step(h31(vec3(floor(fuv / vec2(2.2, 3.6)), bid)), 0.12);
+		if (N.y > 0.7) col *= 0.35;
+		col += amb * stone * 0.3;
+	} else if (ty == 41) {      // glazed lantern lit from inside
+		vec3 lc = crownLight(s2);
+		float mull = pulse(vUv.x / 1.6, 0.1, fwidth(vUv.x / 1.6));
+		float tr = pulse(fuv.y / 2.8, 0.08, fwidth(fuv.y / 2.8));
+		float k = clamp((vW.y - crownY) / max(topY - crownY, 1.0), 0.0, 1.0);
+		col = lc * mix(1.6, 0.8, k) * (1.0 - 0.75 * max(mull, tr));
+		if (N.y > 0.7) col *= 0.2;
+	} else if (ty == 42) {      // metal spire / mast; s2 = LED floodlight level
 		vec3 R = reflect(V, N);
-		R.y = abs(R.y);
-		float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-V, N), 0.0), 5.0);
-		vec3 refl = skyColor(normalize(R)) * (ty == 2 || ty == 4 ? mix(0.55, 0.95, fres) : 0.12 * fres);
-		if (ty == 2) {
-			// curtain wall: mullions + spandrels faintly visible, sky reflection everywhere
-			float mull = 1.0 - pulse(vUv.x / 1.5, 0.06, fwidth(vUv.x / 1.5)) * 0.6;
-			float ceil_ = 0.55 + 0.9 * smoothstep(0.55, 0.95, fract(vUv.y / cell.y));
-			col = alb * amb * 0.5 + refl * (0.7 + 0.3 * vnoise(vUv * vec2(0.02, 0.05) + bid)) * mull + wc * ceil_;
-		} else if (ty == 4) {
-			col = alb * amb + refl * 0.75 * mix(0.6, 1.0, gm) + wc;
-		} else {
-			vec3 facade = alb * amb;
-			vec3 glass = vec3(0.012, 0.015, 0.02) + refl * 2.5;
-			col = mix(facade, glass, gm * 0.85) + wc;
-		}
-		// floodlit upper tiers of deco towers
-		if (ty == 3 && crownY > g) {
-			float k = smoothstep(crownY - 50.0, crownY, vW.y);
-			col += crownPalette(s2) * crownPalette(s2) * alb * 0.8 * k * (0.6 + 0.4 * pulse(vUv.x / 3.0, 0.5, fwidth(vUv.x / 3.0)));
-		}
-	} else if (ty == 5) {       // floodlit crown
+		vec3 lc = kelvin(5200.);
+		float band = 0.6 + 0.4 * pulse(vW.y / 6.0, 0.5, fwidth(vW.y / 6.0));
+		col = vec3(0.05) * amb + skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * 0.2 + lc * s2 * 1.4 * band;
+	} else if (ty == 43) {      // roof
+		col = vec3(0.06, 0.058, 0.055) * amb + skyColor(vec3(0, 1, 0)) * 0.05;
+	} else if (ty == 44) {      // rooftop mechanical: dark louvres, a little city glow
+		float lou = pulse(fuv.y / 0.35, 0.5, fwidth(fuv.y / 0.35));
+		col = vec3(0.05, 0.05, 0.052) * amb * mix(0.6, 1.2, lou) + vec3(1.0, 0.6, 0.3) * 0.002;
+	} else if (ty == 45) {      // wooden water tank
+		float stave = pulse(vUv.x / 0.14, 0.85, fwidth(vUv.x / 0.14));
+		float hoop = pulse(fuv.y / 0.6, 0.1, fwidth(fuv.y / 0.6));
+		col = vec3(0.16, 0.10, 0.06) * amb * mix(0.7, 1.0, stave) * (1.0 - 0.4 * hoop) * 1.3;
+	} else if (ty == 46) {      // cornice / parapet: the building's masonry, wet, catching street glow
+		vec3 a = mix(vec3(0.30, 0.25, 0.19), vec3(0.45, 0.41, 0.35), h11(bid * 0.731 + 0.17)) * 0.7;
+		vec3 R = reflect(V, N);
+		col = a * amb * 1.2 + skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * 0.06;
+	} else if (ty == 48) {      // ground
+		float n = vnoise(vW.xz * 0.02) * vnoise(vW.xz * 0.11 + 3.0);
+		col = vec3(0.02, 0.018, 0.016) + vec3(1.0, 0.55, 0.25) * 0.12 * n;
+	} else if (ty == 49) {      // copper / gilded / steel roof, floodlit from its base
+		vec3 metal = s2 < 0.2 ? vec3(0.75, 0.55, 0.25) : (s2 < 0.7 ? vec3(0.22, 0.38, 0.30) : vec3(0.35, 0.36, 0.38));
+		float above = max(vW.y - crownY, 0.0);
+		float H = max(topY - crownY, 4.0);
+		float flood = 0.15 + 1.1 * exp(-above / (H * 0.5));
+		float seam = pulse(vUv.x / 1.2, 0.15, fwidth(vUv.x / 1.2));
+		float dormer = pulse(vUv.x / 5.0, 0.18, fwidth(vUv.x / 5.0)) * pulse(fuv.y / 9.0, 0.2, fwidth(fuv.y / 9.0));
+		vec3 R = reflect(V, N);
+		col = metal * kelvin(3200.) * flood * 0.5 * (1.0 - 0.3 * seam) + skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * 0.12;
+		col += kelvin(3000.) * dormer * 0.5 * step(0.5, s2);
+	} else if (ty == 5) {       // old floodlit crown
 		float k = clamp((vW.y - crownY) / max(topY - crownY, 1.0), 0.0, 1.0);
 		float ribs = 0.55 + 0.45 * pulse(vUv.x / 2.4, 0.45, fwidth(vUv.x / 2.4));
 		float slit = pulse(vUv.y / 2.2, 0.5, fwidth(vUv.y / 2.2));
 		vec3 cc = crownPalette(s2);
-		float up = 0.9 + 1.2 * (1.0 - fract((vW.y - crownY) / 9.0)); // each step lit from its base
+		float up = 0.9 + 1.2 * (1.0 - fract((vW.y - crownY) / 9.0));
 		col = cc * cc * (0.35 + 0.65 * k) * ribs * mix(0.8, 1.15, slit) * up * 0.9;
 		if (N.y > 0.7) col *= 0.4;
 	} else if (ty == 6) {       // roofs, bulkheads
@@ -169,7 +497,6 @@ void main() {
 	} else if (ty == 7) {       // steel
 		vec3 R = reflect(V, N);
 		col = vec3(0.04) * amb + skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * 0.12;
-		// bridge deck underside: warm spill from the roadway lamps
 		col += vec3(1.0, 0.6, 0.3) * 0.08 * smoothstep(-0.2, 0.6, N.y);
 	} else if (ty == 8) {       // ground
 		float n = vnoise(vW.xz * 0.02) * vnoise(vW.xz * 0.11 + 3.0);
@@ -178,12 +505,10 @@ void main() {
 		vec3 stone = vec3(0.55, 0.47, 0.38);
 		float course = pulse(vW.y / 1.1, 0.92, fwidth(vW.y / 1.1));
 		float grime = 0.75 + 0.25 * vnoise(vec2(vUv.x * 0.15, vW.y * 0.04) + bid);
-		float above = vW.y - crownY;                  // crownY = deck height for masonry
-		// floodlights at deck level throw light up the faces; spots at the waterline light the piers
+		float above = vW.y - crownY;
 		float flood = 1.4 * exp(-max(above, 0.0) / 20.0) * step(-1.0, above)
 		            + 0.9 * exp(-max(vW.y - WATER_Y, 0.0) / 10.0)
 		            + 0.35 * exp(-max(topY - vW.y, 0.0) / 4.0) + 0.06;
-		// pools: fixtures every ~9 m across the face
 		float pool = 0.6 + 0.4 * pow(abs(sin(vUv.x * 0.35)), 2.0);
 		float face = 0.45 + 0.55 * abs(dot(N.xz, normalize(vec2(-0.17, -0.98))));
 		col = stone * (amb * 0.7 + vec3(1.0, 0.60, 0.30) * 0.085 * flood * pool * face) * mix(0.8, 1.0, course) * grime;
