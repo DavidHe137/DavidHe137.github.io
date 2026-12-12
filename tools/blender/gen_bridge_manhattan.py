@@ -85,8 +85,10 @@ def build(rng, **kw):
         dep = lambda y: d0 + (d1 - d0) * (y - yp) / (YT - yp)
         for o in (-oo, -oi, oi, oo):
             prism(BR, xf(rect(dep(yp), cw), *ax.xz(st, o), ax.rot), yp, YT - 3.2, Ist_, top=xf(rect(dep(YT - 3.2), cw), *ax.xz(st, o), ax.rot), cap=False)
+            # granite pedestal under each column (stepped), then the steel base shoe
+            prism(BR, xf(rect(dep(yp) + 3.2, cw + 3.2), *ax.xz(st, o), ax.rot), yp, yp + 2.4, Ist, top=xf(rect(dep(yp) + 2.4, cw + 2.4), *ax.xz(st, o), ax.rot))
             # base shoe
-            prism(BR, xf(rect(dep(yp) + 1.4, 3.4), *ax.xz(st, o), ax.rot), yp, yp + 1.6, Ist_, top=xf(rect(dep(yp) + 0.4, 2.7), *ax.xz(st, o), ax.rot))
+            prism(BR, xf(rect(dep(yp) + 1.4, 3.4), *ax.xz(st, o), ax.rot), yp + 2.4, yp + 3.6, Ist_, top=xf(rect(dep(yp) + 0.4, 2.7), *ax.xz(st, o), ax.rot))
         # leg lattice: X bracing in the leg's mid-plane between its two columns, battens at panel ends
         def lattice(o0, o1, y0, y1, n, w=0.42):
             hs = [y0 + (y1 - y0) * i / n for i in range(n + 1)]

@@ -4,6 +4,7 @@
 // Exports
 //   BRIDGE_GLSL      GLSL functions; needs ${COMMON} and FACADE's pulse() before it. Entry point:
 //                      vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
+//                    uv must be the generator's (u, v): pass vec2(vUv.x, 1.0 - vUv.y), since the glTF exporter flips v.
 //                    may `discard` (truss lattice). Wire into CITY_FS as:  else if (ty >= 70 && ty < 90) col = bridgeShade(...);
 //   BRIDGE_FS        a complete fragment shader for the "bridge" mesh (same varyings as SURF_VS): mk(SURF_VS, BRIDGE_FS)
 //   BRIDGE_LINE_GLSL vec3 bridgeLineColor(int kind, float lit) for line kinds 3 (Manhattan Bridge rope) and 4 (Brooklyn
@@ -24,7 +25,7 @@ const vec3 BR_CITY = vec3(0.55, 0.36, 0.22);     // the orange-grey cloud base l
 const vec3 MB_PAINT = vec3(0.30, 0.42, 0.52);    // pale blue-grey (OSM #8eb4d2, weathered, darkened by rain)
 const vec3 BB_PAINT = vec3(0.36, 0.29, 0.19);    // "Brooklyn Bridge Tan", wet
 const vec3 BB_GRANITE = vec3(0.56, 0.49, 0.41);  // light grey-pink granite (cleaned 2020-23), wet
-const vec3 MB_GRANITE = vec3(0.34, 0.31, 0.28);
+const vec3 MB_GRANITE = vec3(0.46, 0.43, 0.39);
 
 // ambient irradiance on a rainy night: overcast cloud base lit orange from below by the city, street glow from beneath
 vec3 brAmbient(vec3 N, vec3 W) {
@@ -46,7 +47,7 @@ float brDeckLight(vec3 W, float deckY, float lampH, float spread) {
 vec3 brWetSpec(vec3 N, vec3 V, vec3 W, float rough, float lampAmt) {
 	vec3 R = reflect(V, N);
 	float fres = 0.03 + 0.97 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0);
-	vec3 env = skyColor(normalize(vec3(R.x, abs(R.y) + 0.02, R.z))) * 0.6 + BR_CITY * 0.01 * max(R.y, 0.0);
+	vec3 env = skyColor(normalize(vec3(R.x, abs(R.y) + 0.02, R.z))) * 0.9 + BR_CITY * 0.012 * max(R.y, 0.0);
 	float glint = pow(max(R.y, 0.0), 2.0) * lampAmt;
 	return (env + BR_LAMP * 0.25 * glint) * fres * (1.0 - 0.6 * rough);
 }
@@ -210,7 +211,7 @@ void main() {
 	vec3 N = normalize(vN);
 	vec3 V = normalize(vW - cameraPosition);
 	if (!gl_FrontFacing) N = -N;
-	vec3 col = bridgeShade(ty, vUv, vInfo, vInfo2, N, V, vW);
+	vec3 col = bridgeShade(ty, vec2(vUv.x, 1.0 - vUv.y), vInfo, vInfo2, N, V, vW);   // un-flip glTF's v
 	float hz = hazeAmount(vDist, vW.y);
 	col = col * (1.0 - hz) + hazeColor(V) * hz;
 	gl_FragColor = vec4(finish(col), 1.0);
@@ -297,7 +298,7 @@ void main() {
 	vec3 V = normalize(vW - cameraPosition);
 	float tid = vInfo.x;
 	float code = vInfo2.z;
-	vec2 uv = vUv;
+	vec2 uv = vec2(vUv.x, 1.0 - vUv.y);       // glTF export flips v (v' = 1 - v)
 	vec3 interior = vec3(0.86, 0.92, 1.0);                // ~4000 K LED / fluorescent car lighting
 	vec3 R = reflect(V, N);
 	float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0);
@@ -334,7 +335,7 @@ void main() {
 		float doors = step(dx, 0.64) * step(0.1, uv.y) * step(uv.y, 1.95) * step(0.8, uv.x);
 		float doorWin = step(1.05, uv.y) * step(uv.y, 1.85);
 		float glass = clamp(band * mull + doors * doorWin, 0.0, 1.0);
-		col = mix(steel, interior * 1.6 * lit, glass);
+		col = mix(steel, interior * 2.4 * lit, glass);
 		col *= 1.0 - 0.6 * clamp(doors * (1.0 - doorWin), 0.0, 1.0) * 0.5;   // door panels read a little darker
 		// interior light spilling down the side below the windows (from passengers' windows onto the body)
 		col += interior * 0.03 * smoothstep(0.9, 0.3, uv.y) * step(0.0, uv.y);
