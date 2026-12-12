@@ -179,7 +179,7 @@ Each track works on its own branch, cut from `claude/awesome-galileo-81b9aw`, an
 ## 13. Data first: place, sources and generators (binding)
 
 ### The place and moment
-- **A 4th-floor apartment on Water Street, DUMBO, Brooklyn.** It's a converted 1900s warehouse with exposed brick, timber beams and big steel windows. The window looks **north-west across the East River**. The Manhattan Bridge dominates the right of the view, and Lower Manhattan's towers and the Brooklyn Bridge sit to the left. The eye height is about 14 m above street level.
+- **A 4th-floor apartment at 25 Washington St (NW corner, near Water St), DUMBO, Brooklyn.** The anchor was ray-tested by the skyline data unit; the window faces −Z at a bearing of 318°, and the river sits at y −16.14 at the 19:40 tide. It's a converted 1900s warehouse with exposed brick, timber beams and big steel windows. The window looks **north-west across the East River**. The Manhattan Bridge dominates the right of the view, and Lower Manhattan's towers and the Brooklyn Bridge sit to the left. The eye height is about 14 m above street level.
 - **Wednesday 18 November, 19:40, steady light rain.** The sky has long been dark, with low cloud lit orange and grey from below by the city. Some tower tops are lost in the cloud.
 - The skyline is built from **real data**: NYC Open Data building footprints with heights, or OpenStreetMap `building` plus `height`/`building:levels`, inside the window's view frustum, projected from the real camera geolocation. Building masses must match the data. Facades come from our generators, using material, era and height class. Skip any logos or signage trademarks. Keep landmark massing.
 
