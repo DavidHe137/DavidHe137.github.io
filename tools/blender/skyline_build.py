@@ -63,7 +63,7 @@ if not LEGACY:
             print(f"SKYLINE warning: {modname}.build failed; skipped")
             return None
     unit("gen_facade", ground=True)            # Manhattan + far Brooklyn masses from footprints.json
-    for m in ("gen_bridge_manhattan", "gen_bridge_brooklyn", "gen_dumbo_blocks", "gen_rooftop_clutter"):
+    for m in ("gen_waterfront", "gen_bridge_manhattan", "gen_bridge_brooklyn", "gen_dumbo_blocks", "gen_rooftop_clutter"):
         unit(m)
     if not skyline_lib.city.F and not skyline_lib.near.F and not skyline_lib.bridge.F:
         print("SKYLINE error: no unit produced geometry; not exporting (use --legacy for the old city)")
