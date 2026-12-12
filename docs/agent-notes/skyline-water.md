@@ -7,3 +7,15 @@
 - **Lights deep in the cloud deck became saturated floating orbs.** → Halo share × `exp(-0.45 · max(tau − 1, 0))`: single scatter, then the halo itself is extinguished. → Beacons, planes and crowns inside fog.
 - **Rain streaks lit only by `I/d²` lamp terms covered the whole frame.** → Add a downward emission lobe, a hard 40 m reach, and a backdrop term that excludes the plain sky radiance (a drop against the sky has no contrast). → Particle lighting without a scene-colour lookup.
 - **Debugging my modules needed skyline.js wiring I don't own.** → Keep an uncommitted local copy (`src/world/_skyline_wip.js` plus `tools/web/_water_preview.html`, listed in `.git/info/exclude`) and send the lead the diff. → Any sub-unit whose module is wired by another owner.
+
+## Round 4 (weather as data, SPEC §21)
+- **Weather is uniforms, declared inside ATMO** (which is injected into COMMON, so every skyline shader sees them): `uWRain, uWCover, uWSky, uWVis, uWMist, uWHalo, uWBlue, uWCloud (vec2), uWGlow (vec3), uWWind (vec2)`. JS helpers in skyline_atmo.js: `WEATHER_DEFAULTS`, `WEATHER_PRESETS` (rain-night, heavy-rain, drizzle-fog, dry-overcast, blue-hour), `resolveWeather`, `weatherUniforms(THREE, w)` and `applyWeather(uniforms, w)`. **Gotcha:** a ShaderMaterial uniform that is declared but missing from `uniforms` silently reads 0, and visibility 0 means division by zero, giving a black or NaN scene. The weather uniforms must be merged into the shared uniforms object *before* any material is built.
+- **Tuned values and why:**
+  - visibility 9750 m (extinction 3.9/vis = 1/2500 m). This leaves Lower Manhattan at ~1.5 km about 50% veiled, which the critics asked for. 2100 m was milky, 2700 m too clear.
+  - River mist e-fold 3000 m with a 45 m scale height, plus a 12 m "skin".
+  - Cloud deck: ramp 230→360 m above the river, opaque at 1/28 m.
+  - Halo: exponential, e-fold 0.0065 rad, with a 20% skirt 4× wider. Halo share falls off as exp(−0.45·(tau−1)) deep in cloud.
+  - Glow colour (1.0, 0.66, 0.50): sodium plus LED, a touch magenta, which the critics asked for.
+- **Low veil vs bright horizon:** hazeColor ×0.62 below ~2° elevation. Otherwise the far bank's blacks rise to the horizon glow and read as milk.
+- **Rain curtains for free:** a 2-octave vertical-streak vnoise in hazeColor (±10% × rain) gives distant rain texture to everything veiled, with no particles.
+- **Critic prompt that worked:** "blind visual critic for a film/VFX matte… judge ATMOSPHERE, SKY/CLOUDS, RIVER and RAIN only; ignore placeholders… score 1–10 per category… 6 flaws with specific fixes, under 400 words". Pass ONLY the JPEG paths. Scores so far: 4, 4, 4. The critics consistently ask for darker water with long soft columns, lit-only rain and a brighter underglow.
