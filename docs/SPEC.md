@@ -221,3 +221,38 @@ At rat-eye framing the back wall only shows about y ∈ [0.93, 1.35] at x ∈ [�
 - **The `dyn_*` grip frame is the props track's convention, already exported.** The origin is the primary right-hand grip. **+Z** runs along the long axis toward the working end (the spoon bowl or knife tip). **+Y** is the tool's top (the knife spine, or the spoon's concave face). `socket_hand_L` marks the second hand. The animation track applies a constant correction on `prop.R` if its clips were authored differently.
 - **Sizes come from `docs/facts/props.json`** (real-world scale), not from the animation track's assumptions. Animation and director code **read sockets and sizes from props.glb at runtime** (`socket_pot_stir`, `socket_pot_rim`, `socket_board_center` and so on), and runtime IK lands hands on the actual geometry.
 - **The chef's stand height is derived:** the crate's top equals the pot-rim height minus the chef's chest height (about 0.085 m below the rim), so the rim sits at chest height. The props track sizes `stand_chef` from the real pot it builds.
+
+## 17. The brigade is 24 rats (user direction, binding; extends §4)
+The user wants **at least 20 rats**. The feeling to aim for is reference 7 (the kitchen alive with rats, every one with a clear job) brought into a home kitchen.
+
+**Roster (24).** The 6 hero rats from §4, plus:
+
+| id | Job and location |
+|---|---|
+| `brigade_1..3` | a bucket brigade passing cherry tomatoes hand to hand from the fruit bowl to the board |
+| `rope_1..2` | on the open shelf (y 1.72), lowering a spice jar to the counter on kitchen twine, hand over hand |
+| `washer` | at the sink, standing on a sponge, scrubbing a spoon in suds |
+| `dryer` | beside the washer, drying with a tea towel corner |
+| `seasoner` | on the range's back ledge, tossing pinches from a salt cellar into the pot |
+| `peeler` | peeling a garlic clove by the board |
+| `grater` | grating cheese on a box grater, with shavings piling up |
+| `roller_1..2` | pushing a yellow onion across the counter together |
+| `lookout` | on the window sill, nose to the rainy glass, watching the city (cozy) |
+| `napper` | curled up asleep in a folded dish towel, breathing (cozy) |
+| `sweeper` | sweeping crumbs with a pastry brush |
+| `pantry` | on top of the pantry jars, passing pasta down to the porters |
+| `plater` | arranging the finished dish's vegetable spiral on a plate |
+| `taster` | at the chef's side, holding a bowl and waiting to taste |
+
+**Composition.** The **default view must show at least 16 rats**, with the posters readable and the rainy window visible. The engine may move the default to a slightly elevated three-quarter "diorama" framing (around eye height 1.3–1.4 m, looking down onto the counter run), keeping rat-eye close-ups as bookmarks. The new default supersedes §3's default camera. Rats spread across the sink, board, window sill, pier, range, shelf and pantry.
+
+**Variation (character).** A parametric variation system replaces 6 fixed variants: proportion sliders (head, belly, limb length, ear size, snout), a fur palette (grey-blue, brown, charcoal, sandy, cream, agouti, piebald), age (young or old), and accessories (bandanas, neckerchiefs, glasses, aprons, a thimble hat, a bottle-cap hat, a twine belt). All 24 are unique, seeded by id, and share one skeleton.
+
+**Performance (engine plus character).** LODs per rat are mandatory:
+- **hero:** the full mesh and 24–40 shells, for the nearest 4–6 rats
+- **mid:** about 15k triangles and 8–12 shells
+- **far:** about 5k triangles plus fur cards or shells 4, and optionally vertex-animation-texture instancing for background rats
+
+Screen-size-driven selection. The animation solver budget is per tier. Rat counts by tier: **high 24, medium 16, low 10**, with the most visible rats kept first.
+
+**Behaviour (animation).** The goal-driven director scales to N rats. Jobs are goals at stations, and rats cooperate: hand-offs between the brigade, the pantry and the porters, the rope team's coordinated hauling, and the taster and chef exchange. They glance at each other, react to stumbles, and the napper wakes up if poked.
