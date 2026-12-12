@@ -108,7 +108,9 @@ const glassDist = Math.abs(camera.position.z - ZG) / Math.max(1e-3, -camera.getW
 const cocGlass = cocInf * Math.abs(1 - focus / glassDist);
 const bgCoc = q.has("bgcoc") ? Number(q.get("bgcoc")) : 0;
 const useBg = q.get("bg") !== "0";
-for (const p of panes) p.handle.setBackground(useBg ? rtBg.texture : null, { coc: bgCoc, width: W, height: H });
+// background seen around drops (which carry the glass depth) gets the defocus the DOF would have given it
+const glassBackLod = Math.max(0, Math.log2(Math.max(cocInf, 1) * 0.6));
+for (const p of panes) p.handle.setBackground(useBg ? rtBg.texture : null, { coc: bgCoc, width: W, height: H, glassBackLod });
 
 // ---- DOF (same gather as skyline_preview), reading the scene+glass colour and depth
 const DS = 3, w4 = Math.ceil(W / DS), h4 = Math.ceil(H / DS);
