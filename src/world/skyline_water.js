@@ -42,8 +42,9 @@ void main() {
 		vec2 w = vec2(fbm(cp * 0.7 + 3.1), fbm(cp * 0.7 - 7.3));
 		float n = fbm(cp + w * 1.3);
 		float fine = fbm((p - wind * 1.3) / 160.0 + w);
-		float lump = smoothstep(0.28, 0.72, n);
-		float bright = mix(0.62, 1.22, lump) * mix(0.9, 1.1, fine);
+		float mid = fbm((p - wind * 1.15) / 330.0 + w * 0.8 + 4.7);
+		float lump = smoothstep(0.30, 0.70, n * 0.6 + mid * 0.4);
+		float bright = mix(0.55, 1.28, lump) * mix(0.86, 1.14, fine);
 		// darker breaks: thin, higher patches that catch less of the city light
 		float brk = smoothstep(0.40, 0.25, n) * smoothstep(0.08, 0.3, el);
 		bright *= 1.0 - 0.45 * brk;
@@ -51,7 +52,7 @@ void main() {
 		float scud = smoothstep(0.62, 0.78, fbm((p - wind * 1.8) / 260.0 + 11.0)) * (1.0 - smoothstep(0.05, 0.4, el));
 		bright *= 1.0 - 0.25 * scud;
 		// texture contrast dies with distance through the rain (and the deck merges into the horizon glow)
-		float fade = exp(-dist / 3500.0);
+		float fade = exp(-dist / 4500.0);
 		col *= mix(1.0, bright, fade);
 		// slow luminance waves of the falling rain curtains between us and the deck
 		col *= 1.0 + 0.05 * (vnoise(vec2(d.x / max(el, 0.05) * 3.0 + uTime * 0.25, el * 4.0)) - 0.5);
