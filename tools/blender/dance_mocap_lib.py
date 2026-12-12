@@ -1,0 +1,779 @@
+"""Mocap -> rat dance clips: analysis, time-warp to 123 BPM, loop, and the rat pose solve.
+
+Pure numpy (runs inside Blender's Python and in `python3 -I`). The Blender driver
+`dance_mocap.py` only writes keyframes, exports and renders.
+
+Conventions: armature space of the rat (Blender: +X left, -Y forward, +Z up, metres).
+Rotations are 3x3 matrices or quaternions (w, x, y, z). D-space (see the animation track's
+anim_lib.py and src/characters/rig.js retargetClips): world rotation of a bone =
+D_total(bone) @ R_rest(bone); the pose basis Blender stores is R_rest^-1 @ D_local @ R_rest
+with D_local = D_total(parent)^-1 @ D_total(bone).
+"""
+import json
+import math
+
+import numpy as np
+
+import dance_mocap_io as mio
+
+BPM = 123.0
+BEAT = 60.0 / BPM
+FPS = 30
+
+
+# ----------------------------------------------------------------------------------
+# quaternion helpers (w, x, y, z)
+# ----------------------------------------------------------------------------------
+def m2q(M):
+    M = np.asarray(M)
+    sh = M.shape[:-2]
+    M = M.reshape(-1, 3, 3)
+    q = np.zeros((len(M), 4))
+    for i, m in enumerate(M):
+        t = m[0, 0] + m[1, 1] + m[2, 2]
+        if t > 0:
+            s = math.sqrt(t + 1.0) * 2
+            q[i] = [0.25 * s, (m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s]
+        elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+            s = math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2]) * 2
+            q[i] = [(m[2, 1] - m[1, 2]) / s, 0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s]
+        elif m[1, 1] > m[2, 2]:
+            s = math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2]) * 2
+            q[i] = [(m[0, 2] - m[2, 0]) / s, (m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s]
+        else:
+            s = math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]) * 2
+            q[i] = [(m[1, 0] - m[0, 1]) / s, (m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s]
+    q /= np.linalg.norm(q, axis=-1, keepdims=True)
+    return q.reshape(sh + (4,))
+
+
+def q2m(q):
+    q = np.asarray(q, float)
+    q = q / np.linalg.norm(q, axis=-1, keepdims=True)
+    w, x, y, z = q[..., 0], q[..., 1], q[..., 2], q[..., 3]
+    return np.stack([
+        np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], -1),
+        np.stack([2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], -1),
+        np.stack([2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)], -1)], -2)
+
+
+def qcontinuous(q, axis=0):
+    """flip signs along time so consecutive quats are in the same hemisphere"""
+    q = q.copy()
+    for i in range(1, q.shape[axis]):
+        a = np.take(q, i, axis)
+        b = np.take(q, i - 1, axis)
+        d = np.sum(a * b, -1)
+        sl = [slice(None)] * q.ndim
+        sl[axis] = i
+        q[tuple(sl)] = np.where((d < 0)[..., None], -a, a)
+    return q
+
+
+def qslerp(a, b, t):
+    a = np.asarray(a, float)
+    b = np.asarray(b, float)
+    t = np.asarray(t, float)[..., None]
+    d = np.sum(a * b, -1, keepdims=True)
+    b = np.where(d < 0, -b, b)
+    d = np.abs(d)
+    lin = d > 0.9995
+    th = np.arccos(np.clip(d, -1, 1))
+    s = np.sin(th)
+    s = np.where(s < 1e-9, 1, s)
+    r = np.where(lin, a + t * (b - a), (np.sin((1 - t) * th) * a + np.sin(t * th) * b) / s)
+    return r / np.linalg.norm(r, axis=-1, keepdims=True)
+
+
+def rot_log(R):
+    cos = np.clip((np.trace(R, axis1=-2, axis2=-1) - 1) / 2, -1, 1)
+    th = np.arccos(cos)
+    v = np.stack([R[..., 2, 1] - R[..., 1, 2], R[..., 0, 2] - R[..., 2, 0], R[..., 1, 0] - R[..., 0, 1]], -1)
+    s = np.sin(th)[..., None]
+    ax = v / np.maximum(2 * s, 1e-9)
+    return ax * th[..., None]
+
+
+def rot_exp(v):
+    return mio.axis_angle_v(np.asarray(v, float))
+
+
+def rot_scale(R, k):
+    """scale a rotation's angle by k"""
+    return rot_exp(rot_log(R) * k)
+
+
+def yaw_of(R):
+    """heading of the forward axis (-Y) after R, radians about +Z (0 = facing -Y)"""
+    f = R @ np.array([0, -1.0, 0])
+    return np.arctan2(f[..., 0], -f[..., 1])  # rz(a) @ (0,-1,0) == f
+
+
+def rz(a):
+    return mio.rz_v(np.asarray(a, float))
+
+
+def gauss_smooth(x, sigma, axis=0, wrap=False):
+    if sigma <= 0:
+        return x
+    r = int(3 * sigma) + 1
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    x = np.moveaxis(np.asarray(x, float), axis, 0)
+    n = len(x)
+    if wrap:
+        idx = (np.arange(-r, n + r)) % n
+    else:
+        idx = np.clip(np.arange(-r, n + r), 0, n - 1)
+    xp = x[idx]
+    out = np.zeros_like(x)
+    for i, w in enumerate(k):
+        out += w * xp[i:i + n]
+    return np.moveaxis(out, 0, axis)
+
+
+# ----------------------------------------------------------------------------------
+# Rat rest data
+# ----------------------------------------------------------------------------------
+class RatRest:
+    def __init__(self, path):
+        d = json.load(open(path))
+        self.names = list(d.keys())
+        self.parent = {n: d[n]["parent"] for n in d}
+        self.head = {n: np.array(d[n]["head"]) for n in d}
+        self.tail = {n: np.array(d[n]["tail"]) for n in d}
+        self.R = {n: q2m(d[n]["q"]) for n in d}
+        order, seen = [], set()
+
+        def visit(n):
+            if n in seen:
+                return
+            if self.parent[n]:
+                visit(self.parent[n])
+            seen.add(n)
+            order.append(n)
+        for n in self.names:
+            visit(n)
+        self.order = order
+        self.children = {n: [c for c in self.names if self.parent[c] == n] for n in self.names}
+
+    def dir(self, n):
+        v = self.tail[n] - self.head[n]
+        return v / np.linalg.norm(v)
+
+    def length(self, n):
+        return float(np.linalg.norm(self.tail[n] - self.head[n]))
+
+    def canon_dirs(self):
+        return {n: self.dir(n) for n in mio.CANON}
+
+    def fk(self, Dtot, hips_pos):
+        """Dtot: {bone: [F,3,3]} (missing -> parent's), hips_pos [F,3] -> head/tail positions"""
+        F = len(hips_pos)
+        I = np.tile(np.eye(3), (F, 1, 1))
+        Dt, H, T = {}, {}, {}
+        for n in self.order:
+            p = self.parent[n]
+            Dt[n] = Dtot.get(n, Dt[p] if p else I)
+            if n == "root":
+                H[n] = np.tile(self.head[n], (F, 1))
+            elif n == "hips":
+                H[n] = hips_pos
+            else:
+                H[n] = H[p] + (Dt[p] @ (self.head[n] - self.head[p]))
+            T[n] = H[n] + Dt[n] @ (self.tail[n] - self.head[n])
+        return Dt, H, T
+
+
+# ----------------------------------------------------------------------------------
+# Analysis on the canonical source motion
+# ----------------------------------------------------------------------------------
+def ci(n):
+    return mio.CANON.index(n)
+
+
+def normalise_floor(c):
+    toes = np.minimum(c.T[:, ci("toe.L"), 2], c.T[:, ci("toe.R"), 2])
+    heels = np.minimum(c.P[:, ci("foot.L"), 2], c.P[:, ci("foot.R"), 2])
+    floor = np.percentile(np.minimum(toes, heels), 3)
+    c.P[..., 2] -= floor
+    c.T[..., 2] -= floor
+    return c
+
+
+def leg_length(c):
+    a = np.linalg.norm(c.P[:, ci("shin.L")] - c.P[:, ci("thigh.L")], axis=-1)
+    b = np.linalg.norm(c.P[:, ci("foot.L")] - c.P[:, ci("shin.L")], axis=-1)
+    return float(np.median(a + b))
+
+
+def onset_signal(c):
+    """per-frame 'hit' strength: hips bottoming out + foot strikes (both peak on dance beats)"""
+    fps = c.fps
+    hz = gauss_smooth(c.P[:, 0, 2], fps * 0.02)
+    acc = np.gradient(np.gradient(hz)) * fps * fps
+    o = np.maximum(acc, 0)
+    o /= (np.percentile(o, 95) + 1e-9)
+    for s in "LR":
+        f = c.P[:, ci("foot." + s)]
+        v = np.linalg.norm(np.gradient(gauss_smooth(f, fps * 0.015), axis=0), axis=-1) * fps
+        dv = np.maximum(-np.gradient(v) * fps, 0)  # deceleration
+        low = f[:, 2] < np.percentile(f[:, 2], 40) + 0.03
+        st = dv * low
+        o += 0.7 * st / (np.percentile(st, 95) + 1e-9)
+    # elbows/hands hits (locking, popping)
+    for s in "LR":
+        h = c.T[:, ci("hand." + s)]
+        v = np.linalg.norm(np.gradient(gauss_smooth(h, fps * 0.015), axis=0), axis=-1) * fps
+        dv = np.maximum(-np.gradient(v) * fps, 0)
+        o += 0.3 * dv / (np.percentile(dv, 95) + 1e-9)
+    return gauss_smooth(o, fps * 0.02)
+
+
+def fit_beats(o, fps, bpm_lo, bpm_hi, t0=0.0, t1=None):
+    """comb fit: best (period, phase) over the onset signal; returns (bpm, phase_s, score)"""
+    n = len(o)
+    t1 = n / fps if t1 is None else t1
+    best = (0, 0, -1)
+    for bpm in np.arange(bpm_lo, bpm_hi, 0.1):
+        p = 60.0 / bpm
+        for ph in np.arange(0, p, 1.0 / fps):
+            ts = np.arange(t0 + ph, t1, p)
+            idx = np.clip((ts * fps).round().astype(int), 0, n - 1)
+            sc = o[idx].mean()
+            if sc > best[2]:
+                best = (bpm, ph + t0, sc)
+    return best
+
+
+def refine_beats(o, fps, bpm, phase, t0, t1, win=0.08):
+    """per-beat refinement: move each grid beat to the local onset centroid (±win s)"""
+    p = 60.0 / bpm
+    ts = np.arange(phase, t1 + p, p)
+    ts = ts[ts >= t0 - p]
+    out = []
+    for t in ts:
+        a, b = int((t - win) * fps), int((t + win) * fps) + 1
+        a, b = max(a, 0), min(b, len(o))
+        if b - a < 3:
+            out.append(t)
+            continue
+        w = o[a:b] - o[a:b].min()
+        tt = np.arange(a, b) / fps
+        c = (w * tt).sum() / (w.sum() + 1e-9) if w.sum() > 1e-6 else t
+        out.append(0.5 * t + 0.5 * c)  # half-way to the onset: keep the grid's regularity
+    return np.array(out)
+
+
+# ----------------------------------------------------------------------------------
+# Sampling, time-warp and loop
+# ----------------------------------------------------------------------------------
+class Track:
+    """resampled source motion: per canonical joint D quats, P/T positions, at arbitrary times"""
+
+    def __init__(self, c):
+        self.c = c
+        self.fps = c.fps
+        D = c.D()
+        self.q = qcontinuous(m2q(D), 0)
+        self.P = c.P
+        self.T = c.T
+        self.n = len(D)
+
+    def sample(self, ts):
+        x = np.clip(np.asarray(ts) * self.fps, 0, self.n - 1.000001)
+        i = np.floor(x).astype(int)
+        f = x - i
+        q = qslerp(self.q[i], self.q[i + 1], np.broadcast_to(f[:, None], self.q[i].shape[:-1]))
+        P = self.P[i] + (self.P[i + 1] - self.P[i]) * f[:, None, None]
+        T = self.T[i] + (self.T[i + 1] - self.T[i]) * f[:, None, None]
+        return q, P, T
+
+
+def warp_times(src_beats, k0, nbeats, fps=FPS, pre=0.0):
+    """target frame times -> source times. src_beats: refined beat times; k0: index of the
+    clip's first beat. Piecewise linear between beats so every accent lands on a beat."""
+    nf = int(round(nbeats * BEAT * fps))
+    tt = np.arange(-int(round(pre * BEAT * fps)), nf + 1) / fps
+    kb = tt / BEAT + k0
+    kb_i = np.clip(np.floor(kb).astype(int), 0, len(src_beats) - 2)
+    f = kb - kb_i
+    return tt, src_beats[kb_i] + (src_beats[kb_i + 1] - src_beats[kb_i]) * f
+
+
+def loop_score(trk, src_beats, k0, nbeats):
+    """pose distance between the clip start and the beat right after its end (lower = better)"""
+    if k0 + nbeats >= len(src_beats):
+        return 1e9
+    qa, Pa, _ = trk.sample([src_beats[k0]])
+    qb, Pb, _ = trk.sample([src_beats[k0 + nbeats]])
+    d = np.abs(np.sum(qa * qb, -1))
+    ang = 2 * np.arccos(np.clip(d, -1, 1))
+    w = np.ones(len(mio.CANON))
+    w[0] = 3
+    rel = lambda P: P - P[:, :1]
+    pd = np.linalg.norm(rel(Pa)[0, :, :2] - rel(Pb)[0, :, :2], axis=-1).mean() / 0.1
+    return float((ang[0] * w).sum() / w.sum() + 0.5 * pd)
+
+
+def build_clip(c, src_beats, k0, nbeats, xfade_beats=1.0):
+    """time-warp the segment [k0, k0+nbeats) to 123 BPM at 30 fps and make it loop.
+
+    Returns dict(q[F,J,4] D quats, P[F,J,3], T[F,J,3]) with F = nbeats*BEAT*FPS frames
+    (frame F would equal frame 0)."""
+    trk = Track(c)
+    nf = int(round(nbeats * BEAT * FPS))
+    tt, ts = warp_times(src_beats, k0, nbeats)
+    ts = ts[:nf]
+    q, P, T = trk.sample(ts)
+    # loop cross-fade: the last xfade beats blend toward the motion that *precedes* the start,
+    # shifted by one loop, so frame nf == frame 0 exactly.
+    nx = int(round(xfade_beats * BEAT * FPS))
+    if nx > 0:
+        _, ts_pre = warp_times(src_beats, k0 - xfade_beats, xfade_beats) if k0 - xfade_beats >= 0 else (None, None)
+        if ts_pre is not None:
+            qp, Pp, Tp = trk.sample(ts_pre[:nx])
+            # root positions: express the pre-roll relative to its own end so it joins the start
+            for i in range(nx):
+                w = 0.5 - 0.5 * math.cos(math.pi * (i + 1) / (nx + 1))  # ease 0..1
+                j = nf - nx + i
+                q[j] = qslerp(q[j], qp[i], np.full(q.shape[1], w))
+                # translation: align the pre-roll so its last frame meets frame 0's position
+                shift = P[0, 0] - Pp[-1, 0] if i == nx - 1 else None
+                Pa, Ta = P[j], T[j]
+                off = (P[nf - 1, 0] - Pp[i, 0]) * 0  # keep travel; blend body-relative shape
+                relb = Pp[i] - Pp[i, :1]
+                rela = Pa - Pa[:1]
+                rel = rela * (1 - w) + relb * w
+                P[j] = Pa[:1] + rel
+                T[j] = Pa[:1] + (Ta - Pa[:1]) * (1 - w) + (Tp[i] - Pp[i, :1]) * w
+    return dict(q=q, P=P, T=T, src_t=ts, nf=nf)
+
+
+def make_in_place(clip, keep_sway=1.0, turn_tol=0.6):
+    """remove the global travel (linear root drift) and heading drift so the loop is seamless.
+    Returns travel (x right, z forward, metres in source scale) and turn."""
+    q, P, T, nf = clip["q"], clip["P"], clip["T"], clip["nf"]
+    D = q2m(q)
+    # heading of the hips over the clip, unwrapped
+    yaw = np.unwrap(yaw_of(D[:, 0]))
+    # facing: rotate so the mean heading is forward; distribute end-start drift linearly
+    end_yaw = yaw[-1] + (yaw[-1] - yaw[-2])  # extrapolate one frame = loop point
+    drift = end_yaw - yaw[0]
+    if abs(drift) > turn_tol:
+        print(f"  warning: heading drift {math.degrees(drift):.0f} deg; flattened")
+    fr = np.arange(nf) / nf
+    corr = -(yaw.mean() + drift * (fr - fr.mean()))
+    Rc = rz(corr)
+    D = Rc[:, None] @ D
+    hips = P[:, 0].copy()
+    P = np.einsum("fij,fkj->fki", Rc, P - hips[:, None]) + 0
+    T = np.einsum("fij,fkj->fki", Rc, T - hips[:, None])
+    # root track: rotate the hips path by the mean heading only, then remove linear drift
+    R0 = rz(-yaw.mean())
+    hp = hips @ R0.T
+    end = hp[-1] + (hp[-1] - hp[-2])
+    lin = (end - hp[0])
+    hp_flat = hp - np.outer(fr, lin)
+    hp_flat[:, :2] -= hp_flat[:, :2].mean(0)
+    hp_flat[:, :2] *= keep_sway
+    P = P + hp_flat[:, None]
+    T = T + hp_flat[:, None]
+    clip["q"] = qcontinuous(m2q(D), 0)
+    clip["P"], clip["T"] = P, T
+    travel = [float(-lin[0]), float(-lin[1])]  # x right is -X(left) ... see meta writer
+    return dict(travel_src=lin[:2].tolist(), drift=float(drift))
+
+
+def contacts(clip, fps=FPS, h_tol=0.035, v_tol=0.6):
+    """per foot planted flags (source scale): sole near its floor level and moving slowly"""
+    out = {}
+    for s in "LR":
+        a = clip["P"][:, ci("foot." + s)]
+        b = clip["P"][:, ci("toe." + s)]
+        h = np.minimum(a[:, 2] - np.percentile(a[:, 2], 5), b[:, 2] - np.percentile(b[:, 2], 5))
+        n = len(a)
+        aw = np.concatenate([a[-3:], a, a[:3]])
+        v = np.linalg.norm(np.gradient(aw[:, :2], axis=0)[3:-3], axis=-1) * fps
+        v = gauss_smooth(v, 1.0, wrap=True)
+        plant = (h < h_tol) & (v < v_tol)
+        plant = _morph(plant, 2)
+        out[s] = plant
+    return out
+
+
+def _morph(b, k):
+    b = b.astype(float)
+    n = len(b)
+    idx = (np.arange(-k, n + k)) % n
+    sm = np.array([b[idx[i:i + 2 * k + 1]].mean() for i in range(n)])
+    return sm > 0.5
+
+
+def ranges_in_beats(flags, fps=FPS):
+    n = len(flags)
+    out = []
+    i = 0
+    while i < n:
+        if flags[i]:
+            j = i
+            while j < n and flags[j]:
+                j += 1
+            out.append([round(i / fps / BEAT, 2), round(j / fps / BEAT, 2)])
+            i = j
+        else:
+            i += 1
+    return out
+
+
+def accents(clip, fps=FPS, nbeats=8):
+    """hips bottoming + foot strikes on the warped clip, snapped to half beats"""
+    hz = clip["P"][:, 0, 2]
+    hzw = np.concatenate([hz, hz, hz])
+    acc = np.gradient(np.gradient(gauss_smooth(hzw, 1.0)))[len(hz):2 * len(hz)] * fps * fps
+    strength = np.zeros(nbeats * 2)
+    for k in range(nbeats * 2):
+        f = int(round(k * 0.5 * BEAT * fps)) % len(hz)
+        a, b = max(f - 2, 0), min(f + 3, len(hz))
+        strength[k] = max(acc[a:b].max(), 0)
+    thr = np.percentile(strength, 60)
+    res = [k * 0.5 for k in range(nbeats * 2) if strength[k] >= thr and strength[k] > 0]
+    return res, strength
+
+
+# ----------------------------------------------------------------------------------
+# Rat solve: source clip (in place, 30 fps, human metres) -> rat D_total per bone
+# ----------------------------------------------------------------------------------
+AIST_BPM = {"HO": [110, 115, 120, 125, 130, 135]}
+AIST_BPM_DEFAULT = [80, 90, 100, 110, 120, 130]
+
+
+def aist_bpm(name):
+    g = name.split("_")[0][1:]
+    m = int(name.split("_m")[1][2])
+    return AIST_BPM.get(g, AIST_BPM_DEFAULT)[m]
+
+
+def _frame(y, perp):
+    y = y / np.linalg.norm(y, axis=-1, keepdims=True)
+    z = perp - np.sum(perp * y, -1, keepdims=True) * y
+    z = z / np.maximum(np.linalg.norm(z, axis=-1, keepdims=True), 1e-9)
+    x = np.cross(y, z)
+    return np.stack([x, y, z], -1)
+
+
+def _tile3(x):
+    return np.concatenate([x, x, x], 0)
+
+
+def _mid(x, n):
+    return x[n:2 * n]
+
+
+def spring_periodic(drive, k=0.35, damp=0.25, passes=3):
+    """damped spring x'' = k (drive - x) - damp x' on a looping signal (runs over 3 loops)."""
+    n = len(drive)
+    d = np.concatenate([drive] * passes, 0)
+    x = np.zeros_like(d)
+    v = np.zeros_like(d[0])
+    xc = d[0].copy()
+    for i in range(len(d)):
+        a = k * (d[i] - xc) - damp * v
+        v = v + a
+        xc = xc + v
+        x[i] = xc
+    return x[(passes - 1) * n:]
+
+
+def shift_periodic(x, frames):
+    """delay a looping signal by a (fractional) number of frames"""
+    n = len(x)
+    t = (np.arange(n) - frames) % n
+    i0 = np.floor(t).astype(int)
+    f = (t - i0)[(...,) + (None,) * (x.ndim - 1)]
+    return x[i0] * (1 - f) + x[(i0 + 1) % n] * f
+
+
+def solve_rat(clip, rest, opt):
+    """clip: dict(q,P,T,nf) in source units, in place & looping. Returns dict(D, hips, contacts...)"""
+    o = dict(bounce=1.5, sway=1.0, spine=1.0, head_damp=0.6, head_lag=2.0, arm=1.0,
+             tail_amp=1.0, tail_lift=1.0, ear_amp=1.0, hip_tilt=0.85, accents=[], leg_lift=1.4)
+    o.update(opt or {})
+    nf = clip["nf"]
+    q, P, T = clip["q"][:nf], clip["P"][:nf], clip["T"][:nf]
+    Ds = q2m(q)
+    J = {n: k for k, n in enumerate(mio.CANON)}
+    src_leg = o["src_leg"]
+    rat_reach = np.linalg.norm(rest.head["foot.L"] - rest.head["thigh.L"])
+    s = rat_reach / (src_leg * 0.985)
+    I = np.tile(np.eye(3), (nf, 1, 1))
+    Dt = {}
+
+    # --- hips & spine -------------------------------------------------------------
+    Dh = rot_scale(Ds[:, J["hips"]], o["hip_tilt"])
+    Dt["hips"] = Dh
+    prev = Dh
+    for n in ("spine_01", "spine_02", "chest"):
+        loc = np.swapaxes(Ds[:, J[mio.CANON[J[n] - 1]]], -1, -2) @ Ds[:, J[n]]
+        Dt[n] = prev @ rot_scale(loc, o["spine"])
+        prev = Dt[n]
+    # neck + head: damped, lagging (overlap), split 40/60
+    hl = np.swapaxes(Ds[:, J["chest"]], -1, -2) @ Ds[:, J["head"]]
+    v = rot_log(hl) * o["head_damp"]
+    v = shift_periodic(v, o["head_lag"])
+    v = spring_periodic(v, k=0.45, damp=0.55)
+    Dt["neck"] = Dt["chest"] @ rot_exp(v * 0.4)
+    Dt["head"] = Dt["chest"] @ rot_exp(v)
+    # arms (shoulder/arm/forearm/hand): as captured, collision-fixed after FK below
+    for sd in "LR":
+        for n in ("shoulder", "upper_arm", "forearm", "hand"):
+            nn = f"{n}.{sd}"
+            Dt[nn] = Ds[:, J[nn]]
+        if o["arm"] != 1.0:  # scale arm lift relative to chest
+            for n in ("upper_arm",):
+                nn = f"{n}.{sd}"
+                loc = np.swapaxes(Dt["chest"], -1, -2) @ Dt[nn]
+                Dt[nn] = Dt["chest"] @ rot_scale(loc, o["arm"])
+
+    # --- hips position -------------------------------------------------------------
+    ankle_h = np.median(np.minimum(P[:, J["foot.L"], 2], P[:, J["foot.R"], 2]))
+    h0 = src_leg * 0.985 + ankle_h
+    hz = P[:, 0, 2]
+    hips = np.tile(rest.head["hips"], (nf, 1)).astype(float)
+    hips[:, 2] += s * (hz - h0) * o["bounce"]
+    hips[:, :2] += s * P[:, 0, :2] * o["sway"]
+
+    # --- legs ----------------------------------------------------------------------
+    con = contacts(dict(P=P, T=T), FPS)
+    cw = {sd: gauss_smooth(con[sd].astype(float), 1.2, wrap=True) for sd in "LR"}
+    foot_z0 = rest.head["foot.L"][2]
+    legs = {}
+    for it in range(2):
+        _, H, _ = rest.fk(Dt, hips)
+        need_drop = np.zeros(nf)
+        for sd in "LR":
+            th, sh, ft, to = f"thigh.{sd}", f"shin.{sd}", f"foot.{sd}", f"toe.{sd}"
+            Hj = H[th]
+            src_vec = P[:, J[ft]] - P[:, J[th]]
+            rest_vec = rest.head[ft] - rest.head[th]
+            A = Hj + s * src_vec * np.array([1, 1, o["leg_lift"]]) + (rest_vec - s * np.array([0, 0, -src_leg * 0.985]))
+            # floor & plant: z from the source ankle height above the floor
+            az = foot_z0 + s * (P[:, J[ft], 2] - ankle_h) * o["leg_lift"]
+            A[:, 2] = np.maximum(az, foot_z0)
+            # foot lock over each contact island (seamless across the loop seam)
+            w = cw[sd]
+            flags = con[sd]
+            lockxy = A[:, :2].copy()
+            if flags.any() and not flags.all():
+                st = int(np.argmin(flags))  # start scanning from a non-contact frame
+                idx = [(st + i) % nf for i in range(nf)]
+                i = 0
+                while i < nf:
+                    if flags[idx[i]]:
+                        j = i
+                        while j < nf and flags[idx[j]]:
+                            j += 1
+                        isl = [idx[k] for k in range(i, j)]
+                        lockxy[isl] = A[isl, :2].mean(0)
+                        i = j
+                    else:
+                        i += 1
+            elif flags.all():
+                lockxy[:] = A[:, :2].mean(0)
+            A[:, :2] = A[:, :2] * (1 - w[:, None]) + lockxy * w[:, None]
+            A[:, 2] = A[:, 2] * (1 - w) + foot_z0 * w
+            a, b = rest.length(th), rest.length(sh)
+            d = np.linalg.norm(A - Hj, axis=-1)
+            need_drop = np.maximum(need_drop, d - 0.97 * (a + b))
+            legs[sd] = (A, Hj, a, b)
+        if need_drop.max() <= 1e-5:
+            break
+        hips[:, 2] -= gauss_smooth(np.maximum(need_drop, 0), 1.5, wrap=True) * 1.05
+    for sd in "LR":
+        th, sh, ft, to = f"thigh.{sd}", f"shin.{sd}", f"foot.{sd}", f"toe.{sd}"
+        A, Hj, a, b = legs[sd]
+        dvec = A - Hj
+        d = np.clip(np.linalg.norm(dvec, axis=-1), 1e-5, 0.97 * (a + b))
+        u = dvec / np.linalg.norm(dvec, axis=-1, keepdims=True)
+        A = Hj + u * d[:, None]
+        # pole: source knee direction blended with the hips' forward
+        Pk = P[:, J[sh]]
+        Ph, Pa = P[:, J[th]], P[:, J[ft]]
+        line = Pa - Ph
+        lu = line / np.linalg.norm(line, axis=-1, keepdims=True)
+        kp = (Pk - Ph) - np.sum((Pk - Ph) * lu, -1, keepdims=True) * lu
+        kn = np.linalg.norm(kp, axis=-1, keepdims=True)
+        fwd = Dt["hips"] @ np.array([0, -1.0, 0])
+        kdir = np.where(kn > 0.02, kp / np.maximum(kn, 1e-9), fwd)
+        pole = 0.6 * kdir + 0.4 * fwd
+        x = (a * a - b * b + d * d) / (2 * d)
+        h = np.sqrt(np.maximum(a * a - x * x, 0))
+        pp = pole - np.sum(pole * u, -1, keepdims=True) * u
+        pp = pp / np.maximum(np.linalg.norm(pp, axis=-1, keepdims=True), 1e-9)
+        K = Hj + u * x[:, None] + pp * h[:, None]
+        # rest frames
+        rH, rK, rA = rest.head[th], rest.head[sh], rest.head[ft]
+        ru = (rA - rH) / np.linalg.norm(rA - rH)
+        rpp = (rK - rH) - np.dot(rK - rH, ru) * ru
+        rpp /= np.linalg.norm(rpp)
+        Fr_th = _frame(rest.dir(th), rpp)
+        Fr_sh = _frame(rest.dir(sh), rpp)
+        Dt[th] = _frame(K - Hj, pp) @ Fr_th.T
+        Dt[sh] = _frame(A - K, pp) @ Fr_sh.T
+        # feet: flat with the source heading when planted, source rotation (softened) in the air
+        Dsf = Ds[:, J[ft]]
+        yaw = yaw_of(Dsf)
+        flat = rz(yaw)
+        air = rot_scale(Dsf @ np.swapaxes(flat, -1, -2), 0.6) @ flat
+        w = cw[sd]
+        qf = qslerp(m2q(air), m2q(flat), w)
+        Dt[ft] = q2m(qf)
+        Dst = Ds[:, J[to]]
+        toel = np.swapaxes(Dsf, -1, -2) @ Dst
+        Dt[to] = Dt[ft] @ rot_scale(toel, 0.5 * (1 - w)[:, None] * 0 + 0.5)
+        # keep the toe flat while planted
+        Dt[to] = q2m(qslerp(m2q(Dt[to]), m2q(Dt[ft]), w))
+    # --- arm collisions with head / muzzle / belly ------------------------------------
+    _fix_arms(Dt, hips, rest)
+    # --- tail & ears ------------------------------------------------------------------
+    _tail(Dt, hips, rest, o, nf)
+    _ears(Dt, rest, o, nf)
+    return dict(D=Dt, hips=hips, contacts=con, scale=s)
+
+
+HEAD_SPHERES = [((0.0, -0.004, 0.142), 0.029), ((0.0, -0.040, 0.130), 0.019), ((0.0, -0.062, 0.128), 0.011)]
+BODY_SPHERES = [((0.0, -0.004, 0.072), 0.030), ((0.0, -0.002, 0.094), 0.024)]
+ARM_R = 0.006
+
+
+def _arm_points(Dt, H, rest, sd, f):
+    sh = H[f"upper_arm.{sd}"][f]
+    el = sh + Dt[f"upper_arm.{sd}"][f] @ (rest.head[f"forearm.{sd}"] - rest.head[f"upper_arm.{sd}"])
+    wr = el + Dt[f"forearm.{sd}"][f] @ (rest.head[f"hand.{sd}"] - rest.head[f"forearm.{sd}"])
+    tip = wr + Dt[f"hand.{sd}"][f] @ (np.array(rest.tail[f"finger_3_02.{sd}"]) - rest.head[f"hand.{sd}"])
+    return sh, [el, 0.5 * (el + wr), wr, 0.5 * (wr + tip), tip]
+
+
+def _pen(pts, spheres, Dc, Pc, restc):
+    worst = 0.0
+    for c, r in spheres:
+        cw = Pc + Dc @ (np.array(c) - restc)
+        for p in pts:
+            worst = max(worst, r + ARM_R - np.linalg.norm(p - cw))
+    return worst
+
+
+def _fix_arms(Dt, hips, rest):
+    nf = len(hips)
+    _, H, _ = rest.fk(Dt, hips)
+    hc = rest.head["head"]
+    cc = rest.head["chest"]
+    for sd in "LR":
+        ua, fa = f"upper_arm.{sd}", f"forearm.{sd}"
+        fixes = np.zeros((nf, 3))
+        for f in range(nf):
+            def pen(R_extra, R_fore=np.eye(3)):
+                Dua = R_extra @ Dt[ua][f]
+                Dfa = R_extra @ R_fore @ Dt[fa][f]
+                sh = H[ua][f]
+                el = sh + Dua @ (rest.head[fa] - rest.head[ua])
+                wr = el + Dfa @ (rest.head[f"hand.{sd}"] - rest.head[fa])
+                tip = wr + (R_extra @ R_fore @ Dt[f"hand.{sd}"][f]) @ (rest.tail[f"finger_3_02.{sd}"] - rest.head[f"hand.{sd}"])
+                pts = [el, 0.5 * (el + wr), wr, 0.5 * (wr + tip), tip]
+                ph = _pen(pts, HEAD_SPHERES, Dt["head"][f], H["head"][f], hc)
+                pb = _pen(pts, BODY_SPHERES, Dt["chest"][f], H["chest"][f], cc)
+                return max(ph, pb * 0.7)
+            p0 = pen(np.eye(3))
+            if p0 <= 0:
+                continue
+            # greedy search over small rotations of the whole arm about the shoulder
+            best = (p0, np.zeros(3))
+            v = np.zeros(3)
+            for step in range(14):
+                cur = best
+                for ax in np.eye(3):
+                    for sgn in (1, -1):
+                        cand = v + ax * sgn * 0.09
+                        pv = pen(rot_exp(cand)) + 0.002 * np.linalg.norm(cand)
+                        if pv < cur[0]:
+                            cur = (pv, cand)
+                if cur[0] >= best[0]:
+                    break
+                best = cur
+                v = cur[1]
+                if best[0] <= 0.0005:
+                    break
+            fixes[f] = v
+        if np.abs(fixes).max() == 0:
+            continue
+        # smooth the fixes over time (looping) so the correction eases in and out
+        fx = gauss_smooth(fixes, 1.5, wrap=True)
+        fx = np.maximum(np.abs(fx), np.abs(fixes)) * np.sign(fixes + fx)
+        R = rot_exp(fx)
+        for n in (ua, fa, f"hand.{sd}"):
+            Dt[n] = R @ Dt[n]
+        for k in range(1, 5):
+            for j in range(1, 3):
+                fn = f"finger_{k}_0{j}.{sd}"
+                if fn in Dt:
+                    Dt[fn] = R @ Dt[fn]
+
+
+def _tail(Dt, hips, rest, o, nf):
+    """tail: lifted happy arc, sways counter to the hips, a whip travels down on accents"""
+    names = [f"tail_{i:02d}" for i in range(1, 15)]
+    hx = hips[:, 0] - hips[:, 0].mean()
+    hroll = rot_log(Dt["hips"])[:, 1]
+    hyaw = yaw_of(Dt["hips"])
+    drive = -(hx / 0.004) * 0.6 - hroll * 1.5 - hyaw * 0.8
+    drive = spring_periodic(drive[:, None], k=0.25, damp=0.35)[:, 0]
+    hz = hips[:, 2] - hips[:, 2].mean()
+    vz = np.gradient(_tile3(hz))[nf:2 * nf] * FPS
+    acc_pulse = np.zeros(nf)
+    for a in o.get("accents", []):
+        f = int(round(a * BEAT * FPS)) % nf
+        acc_pulse[f] += 1.0
+    lift_drive = spring_periodic((-vz / 0.05)[:, None] * 0.3 + acc_pulse[:, None] * 2.5, k=0.3, damp=0.3)[:, 0]
+    base_pitch = [22, 10, 8, 6, 3, 0, 0, -2, -3, -4, -4, -4, -3, -2]  # degrees, local, + lifts
+    prev = Dt["hips"]
+    for i, n in enumerate(names):
+        t = i / 13.0
+        delay = 1.3 * i
+        yaw = shift_periodic(drive, delay) * math.radians(3.5 + 5.0 * t) * o["tail_amp"]
+        pitch = math.radians(base_pitch[i] * o["tail_lift"]) + shift_periodic(lift_drive, 0.9 * i) * math.radians(2.0 + 3.0 * t) * o["tail_amp"]
+        # local rotation in the bone's own rest frame axes (x = side, z = rest up-ish)
+        Rr = rest.R[n]
+        loc_bone = rz_axis(Rr, yaw, pitch)
+        Dt[n] = prev @ loc_bone
+        prev = Dt[n]
+
+
+def rz_axis(Rr, yaw, pitch):
+    """armature-space delta for a rotation about the bone's rest X (pitch) and armature Z (yaw)"""
+    xa = Rr[:, 0]
+    # pitch about the bone's side axis, sign chosen so +pitch lifts the bone
+    if xa[0] < 0:
+        xa = -xa
+    Rp = rot_exp(np.outer(pitch if np.ndim(pitch) else np.full(len(yaw), pitch), xa))
+    Ry = rz(yaw)
+    return Ry @ Rp
+
+
+def _ears(Dt, rest, o, nf):
+    """ears flop with follow-through: spring on the head's motion"""
+    _, H, _ = rest.fk(Dt, np.tile(rest.head["hips"], (nf, 1)))
+    hv = rot_log(Dt["head"])
+    hp = H["head"]
+    drive = np.concatenate([np.gradient(_tile3(hv), axis=0)[nf:2 * nf] * 8.0,
+                            np.gradient(np.gradient(_tile3(hp[:, 2:3]), axis=0), axis=0)[nf:2 * nf] * 4000.0], 1)
+    for sd in "LR":
+        sg = 1 if sd == "L" else -1
+        x = spring_periodic(drive, k=0.22, damp=0.28)
+        # flop: rotate about the armature Y (outward) and X (back) axes, relative to head
+        flop = np.stack([-x[:, 0] * 0.6 - x[:, 3] * 0.5, sg * (x[:, 3] * 0.6) + x[:, 1] * 0.5, x[:, 2] * 0.3], 1)
+        flop = np.clip(flop * o["ear_amp"], -0.6, 0.6)
+        e1 = Dt["head"] @ rot_exp(flop * 0.6)
+        e2x = shift_periodic(flop, 1.5)
+        e2 = e1 @ rot_exp(e2x * 0.5)
+        Dt[f"ear_01.{sd}"] = e1
+        Dt[f"ear_02.{sd}"] = e2

@@ -1,0 +1,238 @@
+"""Mocap unit of the dance track: licensed human mocap -> rat dance clips at 123 BPM.
+
+    python3 -I tools/dance_fetch_mocap.py                       # sources -> assets/src/mocap/
+    git show origin/claude/kitchen-engine:assets/models/rat.glb > assets/build/rat.glb
+    blender -b -P tools/blender/dance_mocap.py -- \
+        --rat assets/build/rat.glb --src assets/src/mocap \
+        --out assets/models/dance_parts/mocap.glb [--only name,name] [--shots docs/shots/dance/mocap]
+
+Pipeline per clip (numpy work lives in dance_mocap_lib.py / dance_mocap_io.py):
+  read ASF/AMC | BVH | AIST++ SMPL -> canonical human motion in rat armature axes
+  -> onset signal (hips bottoming, foot strikes, hand hits) -> beat grid fit (known music
+     tempo prior for AIST++, searched for CMU/Bandai) -> per-beat refinement
+  -> pick the best-looping N-beat window -> piecewise-linear time-warp onto 123 BPM @ 30 fps
+  -> loop cross-fade (1 beat) -> remove travel/heading drift (recorded in meta)
+  -> rat solve: D-space rotations, leg IK with foot locks and flat plantigrade plants,
+     damped + lagging head, arm/head/belly collision push-out, procedural tail & ears
+  -> bake actions on the rat.glb skeleton, export skeleton + clips + dance_meta extras.
+"""
+import argparse
+import json
+import math
+import os
+import sys
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Quaternion, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dance_mocap_io as mio  # noqa: E402
+import dance_mocap_lib as L  # noqa: E402
+
+CMU_CREDIT = "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), NSF EIA-0196217"
+AIST_CREDIT = "AIST++ (Li et al. 2021, Google/AIST), CC BY 4.0; AIST Dance Video DB (Tsuchida et al. 2019)"
+BANDAI_CREDIT = "Bandai Namco Research Motion Dataset (Kobayashi et al. 2023), CC BY-NC 4.0"
+
+# name, source file (relative to --src), beats, search window (s), bpm (value | (lo, hi)), meta, solve options
+CLIPS = [
+    dict(name="dance_hiphop_bounce", src="aist/motions/gMH_sBM_cAll_d23_mMH4_ch01.pkl", beats=8,
+         meta=dict(energy="mid", kind="groove", personality=["polite", "bold", "shy", "sleepy"])),
+    dict(name="dance_la_groove", src="aist/motions/gLH_sBM_cAll_d17_mLH4_ch01.pkl", beats=8,
+         meta=dict(energy="mid", kind="groove", personality=["bold", "wild", "polite"])),
+    dict(name="dance_house_jack", src="aist/motions/gHO_sBM_cAll_d19_mHO2_ch01.pkl", beats=8,
+         meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
+    dict(name="dance_lock_point", src="aist/motions/gLO_sBM_cAll_d14_mLO4_ch01.pkl", beats=8,
+         meta=dict(energy="high", kind="accent", personality=["bold", "wild"])),
+    dict(name="dance_pop_hit", src="aist/motions/gPO_sBM_cAll_d11_mPO4_ch01.pkl", beats=8,
+         meta=dict(energy="mid", kind="accent", personality=["bold", "polite"])),
+    dict(name="dance_waack_arms", src="aist/motions/gWA_sBM_cAll_d26_mWA4_ch01.pkl", beats=8,
+         meta=dict(energy="high", kind="solo", personality=["wild", "bold"])),
+    dict(name="dance_toprock", src="aist/motions/gBR_sBM_cAll_d05_mBR4_ch01.pkl", beats=8,
+         meta=dict(energy="high", kind="solo", personality=["wild", "bold"])),
+    dict(name="dance_jazz_step", src="aist/motions/gJS_sBM_cAll_d02_mJS4_ch01.pkl", beats=8,
+         meta=dict(energy="mid", kind="unison", personality=["polite", "shy", "bold"])),
+    dict(name="dance_krump_stomp", src="aist/motions/gKR_sBM_cAll_d29_mKR4_ch01.pkl", beats=8,
+         meta=dict(energy="high", kind="accent", personality=["wild", "bold"])),
+    dict(name="dance_charleston", src="cmu/93_08.amc", beats=4, bpm=(100, 140),
+         meta=dict(energy="high", kind="unison", personality=["wild", "polite", "bold"])),
+    dict(name="dance_salsa_basic", src="cmu/60_01.amc", beats=8, bpm=(85, 135), window=(3.8, 36.0),
+         meta=dict(energy="mid", kind="groove", personality=["polite", "shy", "sleepy"])),
+    dict(name="dance_twist", src="cmu/141_12.amc", beats=4, bpm=(90, 140),
+         meta=dict(energy="mid", kind="unison", personality=["polite", "wild", "sleepy"])),
+    dict(name="dance_freestyle_sway", src="bandai/dataset-1_dance-long_normal_001.bvh", beats=8,
+         bpm=(95, 135), window=(20.0, 150.0),
+         meta=dict(energy="low", kind="groove", personality=["shy", "sleepy", "polite"])),
+]
+
+KEY_SKIP = ("jaw", "eye.", "lid_", "brow.", "whiskers.", "nose", "prop.")
+
+
+def credit_for(src, name):
+    if src.startswith("cmu:"):
+        return f"CMU mocap subject {src[4:].replace('_', ' trial ')}; {CMU_CREDIT}"
+    if src.startswith("aist:"):
+        return f"AIST++ {src[5:]}; {AIST_CREDIT}"
+    return f"Bandai Namco {src[7:]}; {BANDAI_CREDIT}"
+
+
+def analyse(cfg, rest, src_root):
+    path = os.path.join(src_root, cfg["src"])
+    c = L.normalise_floor(mio.load_any(path, rest.canon_dirs()))
+    fps = c.fps
+    dur = c.G.shape[0] / fps
+    o = L.onset_signal(c)
+    w0, w1 = cfg.get("window", (0.0, dur))
+    if "bpm" in cfg:
+        lo, hi = cfg["bpm"] if isinstance(cfg["bpm"], tuple) else (cfg["bpm"] * 0.97, cfg["bpm"] * 1.03)
+    else:
+        b0 = L.aist_bpm(os.path.basename(path))
+        lo, hi = b0 * 0.97, b0 * 1.03
+    bpm, ph, sc = L.fit_beats(o[int(w0 * fps):int(w1 * fps)], fps, lo, hi)
+    ph += w0
+    beats = L.refine_beats(o, fps, bpm, ph, w0, w1)
+    beats = beats[(beats >= w0 - 1e-6) & (beats <= w1)]
+    trk = L.Track(c)
+    n = cfg["beats"]
+    cands = [(L.loop_score(trk, beats, k, n), k) for k in range(1, len(beats) - n - 1)]
+    if not cands:
+        raise RuntimeError(f"{cfg['name']}: not enough beats ({len(beats)})")
+    score, k0 = min(cands)
+    print(f"{cfg['name']}: bpm {bpm:.1f} (fit {sc:.2f}), {len(beats)} beats, k0={k0} at {beats[k0]:.2f}s, loop {score:.3f}")
+    clip = L.build_clip(c, beats, k0, n)
+    ip = L.make_in_place(clip)
+    acc, _ = L.accents(clip, nbeats=n)
+    opt = dict(src_leg=L.leg_length(c), accents=acc)
+    opt.update(cfg.get("opt", {}))
+    r = L.solve_rat(clip, rest, opt)
+    s = r["scale"]
+    # travel per loop in rat metres, rat-local: x right, z forward (armature: right = -X, fwd = -Y)
+    trav = [round(-ip["travel_src"][0] * s, 4), round(-ip["travel_src"][1] * s, 4)]
+    con = {sd: L.ranges_in_beats(r["contacts"][sd]) for sd in "LR"}
+    # space: max horizontal reach of hands/feet from the hips axis (rat metres) + margin
+    Dt, H, T = rest.fk(r["D"], r["hips"])
+    reach = 0.0
+    for nme in ("hand.L", "hand.R", "toe.L", "toe.R", "tail_14", "forearm.L", "forearm.R"):
+        d = np.linalg.norm((T[nme] - r["hips"] * np.array([1, 1, 0]))[:, :2], axis=-1).max()
+        reach = max(reach, d)
+    meta = dict(beats=n, loop=True, accents=acc, downbeat=[a for a in acc if a % 4 == 0],
+                travel=trav, turn=0.0, contacts=con, space=round(reach + 0.01, 3),
+                source=c.source, credit=credit_for(c.source, cfg["name"]),
+                src_bpm=round(bpm, 1), src_start_s=round(float(beats[k0]), 3))
+    meta.update(cfg["meta"])
+    meta["energy"] = cfg["meta"]["energy"]
+    return r, meta
+
+
+def bake(arm, rest, name, r):
+    Dt, hips = r["D"], r["hips"]
+    nf = len(hips)
+    act = bpy.data.actions.new(name)
+    act.use_fake_user = True
+    slot = act.slots.new(id_type="OBJECT", name=arm.name)
+    if arm.animation_data is None:
+        arm.animation_data_create()
+    arm.animation_data.action = act
+    arm.animation_data.action_slot = slot
+    I = np.tile(np.eye(3), (nf, 1, 1))
+    full = {}
+    for n in rest.order:
+        p = rest.parent[n]
+        full[n] = Dt.get(n, full[p] if p else I)
+    frames = list(range(nf + 1))  # last frame == first (seamless loop)
+    for n in rest.order:
+        if n == "root" or n.startswith(KEY_SKIP):
+            continue
+        p = rest.parent[n]
+        loc = np.swapaxes(full[p], -1, -2) @ full[n]
+        R = rest.R[n]
+        basis = R.T[None] @ loc @ R[None]
+        q = L.qcontinuous(L.m2q(basis), 0)
+        q = np.concatenate([q, q[:1] * np.sign(np.sum(q[:1] * q[-1:]))], 0)
+        pb = arm.pose.bones[n]
+        pb.rotation_mode = "QUATERNION"
+        dp = f'pose.bones["{n}"].rotation_quaternion'
+        for ch in range(4):
+            fc = act.fcurve_ensure_for_datablock(arm, dp, index=ch, group_name=n)
+            fc.keyframe_points.add(len(frames))
+            co = np.empty(2 * len(frames))
+            co[0::2] = frames
+            co[1::2] = q[:, ch]
+            fc.keyframe_points.foreach_set("co", co.tolist())
+            for kp in fc.keyframe_points:
+                kp.interpolation = "LINEAR"
+            fc.update()
+    hl = (hips - rest.head["hips"]) @ rest.R["hips"]  # = R^T @ delta
+    hl = np.concatenate([hl, hl[:1]], 0)
+    dp = 'pose.bones["hips"].location'
+    for ch in range(3):
+        fc = act.fcurve_ensure_for_datablock(arm, dp, index=ch, group_name="hips")
+        fc.keyframe_points.add(len(frames))
+        co = np.empty(2 * len(frames))
+        co[0::2] = frames
+        co[1::2] = hl[:, ch]
+        fc.keyframe_points.foreach_set("co", co.tolist())
+        for kp in fc.keyframe_points:
+            kp.interpolation = "LINEAR"
+        fc.update()
+    act.frame_range = (0, nf)
+    act.use_frame_range = True
+    act.use_cyclic = True
+    tr = arm.animation_data.nla_tracks.new()
+    tr.name = name
+    st = tr.strips.new(name, 0, act)
+    st.action_slot = slot
+    arm.animation_data.action = None
+    return act
+
+
+def main():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--rat", default="assets/build/rat.glb")
+    ap.add_argument("--src", default="assets/src/mocap")
+    ap.add_argument("--out", default="assets/models/dance_parts/mocap.glb")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--meta-out", default="assets/build/mocap_meta.json")
+    ap.add_argument("--blend-out", default="assets/build/mocap.blend")
+    a = ap.parse_args(argv)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=os.path.abspath(a.rat))
+    arm = [o for o in bpy.data.objects if o.type == "ARMATURE"][0]
+    # rest data straight from the imported armature
+    restd = {}
+    for b in arm.data.bones:
+        restd[b.name] = dict(parent=b.parent.name if b.parent else None, head=list(b.head_local),
+                             tail=list(b.tail_local), q=list(b.matrix_local.to_quaternion()))
+    os.makedirs(os.path.dirname(os.path.abspath(a.meta_out)), exist_ok=True)
+    rest_json = os.path.join(os.path.dirname(os.path.abspath(a.meta_out)), "rat_rest.json")
+    json.dump(restd, open(rest_json, "w"))
+    rest = L.RatRest(rest_json)
+    only = set(x for x in a.only.split(",") if x)
+    metas = {}
+    for cfg in CLIPS:
+        if only and cfg["name"] not in only:
+            continue
+        r, meta = analyse(cfg, rest, a.src)
+        bake(arm, rest, cfg["name"], r)
+        metas[cfg["name"]] = meta
+    json.dump(metas, open(a.meta_out, "w"), indent=1)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a.blend_out))
+    # export: skeleton only + clips + meta
+    for o in list(bpy.data.objects):
+        if o is not arm:
+            bpy.data.objects.remove(o, do_unlink=True)
+    arm.name = "mocap"
+    arm["dance_meta"] = json.dumps(metas, separators=(",", ":"))
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    bpy.ops.export_scene.gltf(filepath=os.path.abspath(a.out), export_format="GLB", use_selection=False,
+                              export_animations=True, export_animation_mode="NLA_TRACKS",
+                              export_extras=True, export_force_sampling=True, export_frame_step=1,
+                              export_optimize_animation_size=True, export_def_bones=False,
+                              export_anim_single_armature=True, export_reset_pose_bones=True,
+                              export_skins=True, export_morph=False, export_apply=False)
+    print("wrote", a.out, list(metas))
+
+
+if __name__ == "__main__":
+    main()
