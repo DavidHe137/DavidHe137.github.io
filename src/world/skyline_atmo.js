@@ -16,6 +16,7 @@
 //   float haloProfile(float rPx, float pxScale)  halo shape: angular, normalized so a halo of amount a around a light
 //                                          of core energy E (px^2 * radiance) is E * a * haloProfile(r, uPxScale)
 //   HALO_ANGLE                              e-folding angular radius of the rain halo (radians)
+//   vec3  haloTint(vec3 lc, float dist, float y)  halo colour: lamp colour -> cloud colour deep in the deck
 //   float haloSpread(float dist, float y)  halo width multiplier 1..2.5 (grows inside the cloud deck); use with
 //   float haloProfile(float rPx, float pxScale, float spread)  and a sprite size of HALO_ANGLE*pxScale*16*spread
 //   vec3  rainBackdrop(vec3 d)             approximate radiance of the scene behind a raindrop seen along d (city band
@@ -37,7 +38,7 @@
 //   wind        uWWind   m/s (x, z) at street level: rain slant, cloud drift (x4 aloft)
 export const WEATHER_DEFAULTS = {
 	rain: 1.0, cloudBase: 300, cloudFull: 440, cover: 1.0, glow: [1.0, 0.60, 0.48], skyLevel: 1.0,
-	visibility: 16000, mist: 1800, halo: 1.4, blueHour: 0.0, wind: [1.6, 0.5],
+	visibility: 12000, mist: 1800, halo: 1.4, blueHour: 0.0, wind: [1.6, 0.5],
 };
 export const WEATHER_PRESETS = {
 	"rain-night": {},
@@ -188,7 +189,7 @@ float deckLump(vec3 d, out float n, out vec2 w) {
 	// what lights the deck from below: brightest over the downtown core and along the bridges, dimmer over the
 	// water and the dark Brooklyn blocks (positions relative to the camera, world -Z ~ 318 deg)
 	b *= deckLightMap(p - cameraPosition.xz);
-	return mix(1.0, b, exp(-dist / 4500.0) * W_COVER);
+	return mix(1.0, b, exp(-dist / 3000.0) * W_COVER);
 }
 // distant rain curtains: faint vertical streak texture drifting down (scaled by the rain); shared by dome and haze
 float rainCurtain(vec3 d) {
@@ -244,7 +245,7 @@ float hazeTau(float dist, float y, float b0, float b1) {
 	float s0 = b0 - 70.0, s1 = b0 - 10.0;
 	float sc = abs(dy) > 1.0 ? (cloudG(y, s0, s1) - cloudG(cy, s0, s1) - (cloudG(y, b0, b0 + 1.0) - cloudG(cy, b0, b0 + 1.0))) / dy
 	                         : clamp((y - s0) / (s1 - s0), 0.0, 1.0) * step(y, b0);
-	return d * (sAir + sMist * (mist + 0.5 * skin)) + dist * (sCloud * max(cl, 0.0) + W_COVER / 900.0 * max(sc, 0.0));
+	return d * (sAir + sMist * (mist + 0.25 * skin)) + dist * (sCloud * max(cl, 0.0) + W_COVER / 900.0 * max(sc, 0.0));
 }
 float hazeAmount(float dist, float y) { return 1.0 - exp(-hazeTau(dist, y, CLOUD_B0, CLOUD_B1)); }
 float cloudBaseLump(vec2 xz) {
@@ -264,7 +265,7 @@ float haloAmount(float dist, float y) {
 	float tau = hazeTau(dist, y, CLOUD_B0, CLOUD_B1);
 	// ...but a beacon in cloud must read as a modest smeared patch, not a moon: energy falls as the glow widens
 	float spread = clamp(1.0 + 0.4 * max(tau - 1.0, 0.0), 1.0, 2.5);
-	return W_HALO * clamp(0.10 + 0.9 * (1.0 - exp(-tau * 1.3)), 0.0, 0.92) * exp(-0.06 * max(tau - 1.0, 0.0)) / (spread * spread);
+	return W_HALO * clamp(0.10 + 0.9 * (1.0 - exp(-tau * 1.3)), 0.0, 0.92) * exp(-0.06 * max(tau - 1.0, 0.0)) / (spread * spread * spread);
 }
 // width multiplier of the halo (1 in clear rain, up to 4 for a light deep inside the deck)
 float haloProfileR(float rPx, float R) {
@@ -272,6 +273,14 @@ float haloProfileR(float rPx, float R) {
 	// exponential halo, normalized over the plane: 1 / (2 pi R^2)
 	// tight exponential core of the halo + a dim, 4x wider skirt (both normalized over the plane)
 	return 0.8 * exp(-x) / (6.2831853 * R * R) + 0.2 * exp(-x * 0.25) / (6.2831853 * 16.0 * R * R);
+}
+// halo colour: the light's own colour in clear rain, pulled toward the lit cloud's colour as the light sinks into the deck
+// (multiple scattering in cloud washes out a lamp's hue); use as vHalo = haloTint(_lc, td, wp.y) * ...
+vec3 haloTint(vec3 lc, float dist, float y) {
+	float tau = hazeTau(dist, y, CLOUD_B0, CLOUD_B1);
+	float m = smoothstep(1.0, 6.0, tau);
+	vec3 g = GLOW / max(max(GLOW.r, GLOW.g), max(GLOW.b, 1e-4)) * max(max(lc.r, lc.g), lc.b);
+	return mix(lc, g, m);
 }
 float haloSpread(float dist, float y) {
 	float tau = hazeTau(dist, y, CLOUD_B0, CLOUD_B1);

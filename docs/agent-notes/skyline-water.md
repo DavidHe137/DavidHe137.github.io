@@ -62,3 +62,8 @@
 - **Gotcha:** after raising the blur, the "only the lights survive" threshold `smoothstep(0.04, 0.3, lum)` killed nearly every column. Blurring lowers peak radiance, so re-tune the threshold together with any lod or kernel change (now 0.012–0.12).
 - **Near fade must respect the real distances:** the river runs 150–800 m from the window, so a fade over 150–800 m erased it. Now 0.4 → 1 over 100–500 m.
 - GLSL `smoothstep(e0, e1, x)` with e0 > e1 is undefined by spec, though SwiftShader and ANGLE compute it "reversed" fine. New code uses `1.0 - smoothstep(...)`; the old reversed ones work but are worth a sweep before a GPU QA pass.
+
+## Round 12
+- **Coloured lamps inside cloud read as a blue "ghost disc."** Multiple scattering in cloud washes out a lamp's hue. → `haloTint(lc, dist, y)` mixes the lamp colour toward the deck's GLOW colour (keeping its peak) as tau goes 1→6, and the in-cloud energy now falls as 1/spread³.
+- **The shoreline grey "seam" in tele** was my 25 m water-skin mist: a near-horizontal ray at the far shore runs entirely inside it. → Skin weight 0.25. Height layers thinner than the eye height above water read as a solid band at the waterline.
+- Visibility 12 km (critics want far ridge ≈50% contrast). Deck lumps fade with distance over 3 km, so the stretched far deck doesn't stripe.
