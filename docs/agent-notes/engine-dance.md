@@ -29,3 +29,5 @@ Owner: the engine's dance-wiring unit, on `claude/kitchen-engine-dance`. Owned f
 ## Tests and shots
 - `node tools/web/test_dance.mjs [outdir] [--rats 8 --quality low --cam wide]` injects a fake `window.YT`, clicks the record player, and asserts: playing, `director.dancing`, recipe time frozen, `dance_*` clip active; then on the second click: off, exit, recipe time advancing again. It takes about 2.5 min on SwiftShader.
 - `docs/shots/engine-dance/`: `?song=30/107/250` at `t = song + 20`, `quality=low&rats=10`, default and wide cams.
+
+- **The brigade hook as a patch:** `docs/agent-notes/engine-dance-brigade.patch`. Apply it with `git apply docs/agent-notes/engine-dance-brigade.patch`. The engine lead integrates it, because brigade.js is not owned by this unit.
