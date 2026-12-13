@@ -167,7 +167,7 @@ def clip_hop_bounce():
         NK += [(land, (4, 0, 0), "hit"), (apex, (-8, 0, 0), "ease")]
         lf = h * 1.05
         for lst in (FL, FR):
-            lst += [(land + 0.03, (0, 0, 0, 0, 0, 0), "hit"), (push + 0.02, (0, 0, 0.0008, 0, 26, 0), "ease"), (apex + 0.02, (0, -0.006, lf, 0, 24, -20), "ease"),
+            lst += [(land + 0.03, (0, 0, 0, 0, 0, 0), "hit"), (push + 0.02, (0, 0, 0.0008, 0, 26, 0), "ease"), (apex + 0.02, (0, -0.010, lf * 1.25, 0, 36, -20), "ease"),
                     (pre + 0.02, (0, 0, 0.0015, 0, -4, 0), "fast")]
         for lst in (PL, PR):
             # forepaws tuck up and back under the chest at the apex (not dangling)
@@ -223,7 +223,7 @@ def clip_rear_up_hit():
     tuck.update({"hips.loc": (0, 0.002, -0.0075), "hips": (10, 0, 0), "chest": (6, 0, 0), "neck": (6, 0, 0), "head": (24, 0, 0),
                  "ear_01.L": (14, 12, 0), "ear_01.R": (14, -12, 0), "tail6": (-10, 0, 6, 0, 20, 0)})
     pop = dict(R)
-    pop.update({"hips": (-64, 0, 0), "spine_02": (-7, 0, 0), "head": (24, 0, 0), "neck": (16, 0, 0), "hips.loc": add(R["hips.loc"], (0, -0.001, 0.003)),  # the hit is the HIGHEST point
+    pop.update({"hips": (-58, 0, 0), "spine_02": (4, 0, 0), "chest": (20, 0, 0), "head": (20, 0, 0), "neck": (18, 0, 0), "hips.loc": add(R["hips.loc"], (0, -0.001, 0.0015)),  # the hit is the highest point; rump stays low, back curled (a rat sit-up, not a person standing)
                 "pawc.L": PAWC_CHIN, "pawc.R": MX(PAWC_CHIN), "pawh.L": (-100, 0, -20), "pawh.R": ME((-100, 0, -20)),
                 "curl.L": CURL_OPEN, "curl.R": CURL_OPEN, "ear_01.L": (-22, -10, 0), "ear_01.R": (-22, 10, 0), "ear_02.L": (-10, 0, 0), "ear_02.R": (-10, 0, 0),
                 "whiskers.L": (-14, 0, 16), "whiskers.R": (-14, 0, -16), "tail6": (10, 0, 30, 0, 50, 0),
@@ -234,7 +234,7 @@ def clip_rear_up_hit():
     land = dict(Q)
     land.update({"hips.loc": (0, -0.002, -0.0100), "hips": (8, 0, 0), "chest": (6, 0, 0), "head": (22, 0, 0), "ear_01.L": (24, 18, 0), "ear_01.R": (24, -18, 0),
                  "ear_02.L": (20, 6, 0), "ear_02.R": (20, -6, 0), "tail6": (-6, 0, 10, 0, 26, 0)})
-    over = dict(pop, **{"hips": (-74, 0, 0), "hips.loc": add(pop["hips.loc"], (0, 0, 0.004)), "head": (18, 0, 0),
+    over = dict(pop, **{"hips": (-64, 0, 0), "hips.loc": add(pop["hips.loc"], (0, 0, 0.0025)), "head": (14, 0, 0),
                         "ear_01.L": (-34, -14, 0), "ear_01.R": (-34, 14, 0), "foot.L": (0.001, -0.004, 0, 8, 26, 0), "foot.R": (-0.001, -0.004, 0, -8, 26, 0)})
     c.poses([(0, Q, "ease"), (0.55, tuck, "ease"), (0.78, {"hips.loc": (0, 0.001, -0.0095)}, "ease"), (1.0, pop, "hit"), (1.12, over, "ease"), (1.3, dict(settle, **{"hips.loc": add(settle["hips.loc"], (0, 0, -0.003))}), "ease"), (1.55, settle, "ease"),
              (1.9, {"head": add(settle["head"], (-6, 16, 14)), "spine_02": (-4, 0, 0), "ear_01.L": (-24, -12, 0), "ear_01.R": (2, 4, 0)}, "ease"),  # curious head tilt in the hold

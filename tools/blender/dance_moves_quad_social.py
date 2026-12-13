@@ -158,11 +158,11 @@ def _boop(name, mirror, partner):
     hold(c, Q)
     sniff = dict(Q, **{"neck": (6, 0, 0), "head": (6, 4 * mirror, 6 * mirror), "hips.loc": (0, -0.002, -0.004), "chest": (4, 0, 0)})
     tuck = dict(Q, **{"hips.loc": (0, 0.0, -0.0075), "hips": (6, 0, 0), "head": (16, 0, 0), "ear_01.L": (14, 12, 0), "ear_01.R": (14, -12, 0)})
-    boop = dict(R, **{"hips": (-40, 0, 0), "spine_01": (-4, 0, 0), "spine_02": (-2, 0, 0), "neck": (16, 0, 0), "head": (22, 6 * mirror, 8 * mirror),
-                      "hips.loc": add(R["hips.loc"], (0, -0.010 - HOPIN, -0.011)), "pawc.L": PAWC_CHIN, "pawc.R": MX(PAWC_CHIN), "pawh.L": (-100, 0, -20), "pawh.R": ME((-100, 0, -20)),
+    boop = dict(R, **{"hips": (-40, 0, 0), "spine_01": (-4, 0, 0), "spine_02": (-2, 0, 0), "neck": (12, 0, 0), "head": (10, 6 * mirror, 8 * mirror),
+                      "hips.loc": add(R["hips.loc"], (0, -0.010 - HOPIN, -0.011)), "pawc.L": (0.008, -0.036, -0.007), "pawc.R": MX((0.008, -0.036, -0.007)), "pawh.L": (-100, 0, -20), "pawh.R": ME((-100, 0, -20)),
                       "curl.L": (20, 24, 28, 32), "curl.R": (20, 24, 28, 32), "ear_01.L": (24, -4, 0), "ear_01.R": (24, 4, 0), "tail6": (10, 0, 20, 0, 30, 0),
                       "foot.L": (0.001, -0.006 - HOPIN, 0, 8, 22, 0), "foot.R": (-0.001, -0.006 - HOPIN, 0, -8, 22, 0)})
-    nuzzle = dict(boop, **{"head": (20, -10 * mirror, -10 * mirror), "hips.loc": add(R["hips.loc"], (0, -0.010 - HOPIN, -0.0115)), "ear_01.L": (6, 10, 0), "ear_01.R": (6, -10, 0)})
+    nuzzle = dict(boop, **{"head": (10, -10 * mirror, -10 * mirror), "hips.loc": add(R["hips.loc"], (0, -0.010 - HOPIN, -0.0115)), "ear_01.L": (6, 10, 0), "ear_01.R": (6, -10, 0)})
     land = dict(Q, **{"hips.loc": (0, 0, -0.0075), "hips": (5, 0, 0), "head": (16, 0, 0), "ear_01.L": (22, 18, 0), "ear_01.R": (22, -18, 0)})
     dip = dict(sniff, **{"hips.loc": (0, -0.005, -0.008), "head": (12, 8 * mirror, 10 * mirror), "neck": (2, 0, 0), "chest": (4, 0, 0),
                          "paw.L": (0, -0.012, 0, 0, 0), "paw.R": (0, -0.012, 0, 0, 0)})  # chin dips, paws step forward out from under it
@@ -175,7 +175,7 @@ def _boop(name, mirror, partner):
              (3.6, tuck, "ease"), (3.8, {"hips.loc": (0, 0.0, -0.0115)}, "ease"), (4, boop, "hit"),
              # recoil: head snaps back, ears flick, a little lean back... then lean back in to nuzzle
              (4.18, dict(boop, **{"head": (-8, -10 * mirror, -8 * mirror), "neck": (0, 0, 0), "hips": (-48, 0, 0), "hips.loc": add(R["hips.loc"], (0, 0.001 - HOPIN, -0.009)), "ear_01.L": (-30, -14, 0), "ear_01.R": (-30, 14, 0)}), "fast"),
-             (4.6, nuzzle, "ease"), (5.0, dict(boop, **{"head": (22, 14 * mirror, 12 * mirror)}), "ease"), (5.35, boop, "ease"),
+             (4.6, nuzzle, "ease"), (5.0, dict(boop, **{"head": (10, 14 * mirror, 12 * mirror)}), "ease"), (5.35, boop, "ease"),
              (5.7, {"hips": (-34, 0, 0), "hips.loc": (0, -0.002 - HOPIN * 0.3, -0.006)}, "fast"), (6, land, "hit"),  # hop back out while dropping (no overlap)
              (6.45, dict(Q, **{"hips.loc": (0, 0, 0.006)}), "ease"), (7, land, "hit"), (7.45, dict(Q, **{"hips.loc": (0, 0, 0.003)}), "ease")])
     c.poses([(3.9, {"whiskers.L": (0, 0, 0), "whiskers.R": (0, 0, 0)}), (4.0, {"whiskers.L": (-18, 0, 20), "whiskers.R": (-18, 0, -20)}, "hit"), (4.6, {"whiskers.L": (0, 0, 0), "whiskers.R": (0, 0, 0)}, "ease")])
@@ -199,7 +199,7 @@ def _boop(name, mirror, partner):
         p = clip._poses[int(round(4 * 15))]
         Dc, P = p.fk()
         nose = P["nose"] + Dc["nose"] @ (clip._rest.tail("nose") - clip._rest.head("nose"))
-        d = round(2 * (-nose.y) + 0.002, 4)  # noses just touch (Blender -Y is the rat's forward / three.js +Z)
+        d = round(2 * (-nose.y) + 0.003, 4)  # nose tips 3 mm apart at the extreme (reads as a boop from 3/4, never as overlap)
         clip.meta["partner_offset"] = {"pos": [0.0, d], "yaw": math.pi, "frame": "three.js rat-local, +z forward; partner faces back toward this rat"}
         clip.meta["boop_nose_height"] = round(nose.z, 4)
 
@@ -260,16 +260,16 @@ def clip_watch_cheer():
             FK += [(b - 0.05, F, "ease"), (b, add(F, (0, 0, 0.010 if big else 0.005, 0, 26, 0)), "hit"), (b + 0.4, F, "ease")]  # heel-lift / little hop on the cheer
         c.key(f"foot.{s_}", FK)
     c.key("belly", [(b, -0.4, "hit") for b in range(8)] + [(b + 0.5, 0.7, "hit") for b in range(8)])  # stretch on the cheer, squash on the and
-    up, dn = (0.030, -0.052, 0.018), PAWC_L  # cheer: paws thrown up, OUT and FORWARD, clear of the cheeks
+    up, dn = (0.010, -0.047, 0.008), (0.006, -0.039, -0.003)  # excited little paw pumps LOW in front of the chest (not arm-waving at the cheeks)
     PL = [(b, up, "hit") for b in range(8)] + [(b + 0.5, dn, "ease") for b in range(8)]  # paws up ON the beat
     c.key("pawc.L", PL)
     c.key("pawc.R", [(t, MX(v), m) for t, v, m in PL])
-    c.key("pawh.L", [(b, (-110, 0, -20), "hit") for b in range(8)] + [(b + 0.5, PAWH_L, "ease") for b in range(8)])
-    c.key("pawh.R", [(b, ME((-110, 0, -20)), "hit") for b in range(8)] + [(b + 0.5, ME(PAWH_L), "ease") for b in range(8)])
-    c.key("curl.L", [(b, CURL_OPEN, "hit") for b in range(8)] + [(b + 0.5, CURL_HOLD, "ease") for b in range(8)])
-    c.key("curl.R", [(b, CURL_OPEN, "hit") for b in range(8)] + [(b + 0.5, CURL_HOLD, "ease") for b in range(8)])
-    c.key("chest", [(b, add(R["chest"], (-8, 0, 0)), "hit") for b in range(8)] + [(b + 0.5, add(R["chest"], (6, 0, 0)), "ease") for b in range(8)])
-    hd = [(b, add(R["head"], (-22, 0, 0)), "hit") for b in range(8) if b not in (2, 6)] + [(b + 0.5, add(R["head"], (8, 0, 0)), "ease") for b in range(8) if b not in (2, 6)]  # head snaps up on the cheer
+    c.key("pawh.L", [(b, (-70, 0, -20), "ease") for b in range(8)] + [(b + 0.5, PAWH_L, "ease") for b in range(8)])
+    c.key("pawh.R", [(b, ME((-70, 0, -20)), "ease") for b in range(8)] + [(b + 0.5, ME(PAWH_L), "ease") for b in range(8)])
+    c.key("curl.L", [(b, (30, 34, 38, 42), "ease") for b in range(8)] + [(b + 0.5, CURL_HOLD, "ease") for b in range(8)])
+    c.key("curl.R", [(b, (30, 34, 38, 42), "ease") for b in range(8)] + [(b + 0.5, CURL_HOLD, "ease") for b in range(8)])
+    c.key("chest", [(b, add(R["chest"], (4, 0, 0)), "ease") for b in range(8)] + [(b + 0.5, add(R["chest"], (10, 0, 0)), "ease") for b in range(8)])  # leaning in, eager
+    hd = [(b + 0.06, add(R["head"], (-12, 0, 0)), "ease") for b in range(8) if b not in (2, 6)] + [(b + 0.5, add(R["head"], (10, 0, 0)), "ease") for b in range(8) if b not in (2, 6)]  # nose bobs up on the beat, down on the and
     hd += [(2, add(R["head"], (0, 10, 26)), "hit"), (2.6, add(R["head"], (-4, 8, 22)), "ease"), (6, add(R["head"], (0, -10, -26)), "hit"), (6.6, add(R["head"], (-4, -8, -22)), "ease")]
     c.key("head", hd)
     c.lags.update({"head": 0.08, "chest": 0.04, "pawc.L": 0.03, "pawc.R": 0.04})

@@ -160,7 +160,7 @@ def clip_spin():
     kb = KB()
     kb.at(0, {"hips.loc": ((0, 0, -0.0018), "ease"), "hips": ((0, 0, 0), "ease"), "head": ((-4, 0, 0), "ease")})
     kb.at(0.6, {"hips.loc": ((0, 0, -0.0068), "ease"), "hips": ((6, 0, 14), "ease"), "head": ((12, 0, 20), "ease"), "chest": ((4, 0, 10), "ease")})
-    kb.at(1.3, {"hips": ((4, 0, 4), "ease"), "head": ((4, 0, -30), "ease"), "chest": ((2, 0, -12), "ease"), "neck": ((-4, 0, -14), "ease")})
+    kb.at(1.3, {"hips": ((4, 0, 4), "ease"), "head": ((4, 0, -16), "ease"), "chest": ((2, 0, -12), "ease"), "neck": ((-4, 0, -8), "ease")})  # head leads, small neck twist
     kb.at(2.0, {"neck": ((-6, 0, 0), "hit")})
     kb.at(2.0, {"hips.loc": ((0, 0, -0.0085), "hit"), "hips": ((5, 0, 0), "hit"), "head": ((18, 0, 0), "hit"), "chest": ((3, 0, 0), "hit")})
     kb.at(2.4, {"hips.loc": ((0, 0, -0.007), "ease"), "head": ((14, 0, 0), "ease")})
@@ -592,7 +592,7 @@ def clip_solo_spotlight():
         t = 4.05 + i * 0.17
         pair = ("paw.L", "foot.R") if i % 2 == 0 else ("paw.R", "foot.L")
         for ch in pair:
-            z = (0, 0, 0.0035, 0, 10) if ch.startswith("paw") else (0, 0, 0.004, 0, 14, 0)
+            z = (0, -0.003, 0.002, 0, 6) if ch.startswith("paw") else (0, 0, 0.004, 0, 14, 0)  # front paws shuffle low and forward (the leaning chest is right above them)
             zero = Z0 if ch.startswith("paw") else F0
             kb.at(t - 0.02, {ch: (zero, "ease")})
             kb.at(t + 0.08, {ch: (z, "fast")})
@@ -646,7 +646,7 @@ def clip_solo_spotlight():
         t = 20.05 + i * 0.17
         pair = ("paw.R", "foot.L") if i % 2 == 0 else ("paw.L", "foot.R")
         for ch in pair:
-            z = (0, 0, 0.0035, 0, 10) if ch.startswith("paw") else (0, 0, 0.004, 0, 14, 0)
+            z = (0, -0.003, 0.002, 0, 6) if ch.startswith("paw") else (0, 0, 0.004, 0, 14, 0)  # front paws shuffle low and forward (the leaning chest is right above them)
             zero = Z0 if ch.startswith("paw") else F0
             kb.at(t - 0.02, {ch: (zero, "ease")})
             kb.at(t + 0.08, {ch: (z, "fast")})
