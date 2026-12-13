@@ -85,7 +85,7 @@ void consider(inout Drop best, vec2 p, vec2 c, float r, vec2 stretch, float wob,
 	if (r <= 0.) return;
 	vec2 d = p - c;
 	if (abs(d.x) > r * 2.2 || abs(d.y) > r * 2.4) return;
-	float sy = d.y > 0. ? stretch.x : stretch.y;
+	float sy = mix(stretch.y, stretch.x, smoothstep(-r * .4, r * .4, d.y));   // smooth sag (a hard switch made notched 'hearts')
 	vec2 q = vec2(d.x, d.y / sy) / r;
 	float l = length(q);
 	if (lobe.z > 0.) {
@@ -206,7 +206,7 @@ void bigBeads(inout Drop best, vec2 p) {
 		vec4 b = bigDrop(id, lobe, ph);
 		if (b.w < .5 || length(p - b.xy) > b.z * 2.4) continue;
 		if (hash12(id + 3.3) < clearAt(b.xy) * 1.05) continue;
-		consider(best, p, b.xy, b.z, vec2(.74, 1.22), .07, ph, lobe);
+		consider(best, p, b.xy, b.z, vec2(.9, 1.2), .05, ph, lobe);
 	}
 }
 bool nearBig(vec2 c) {
@@ -237,7 +237,7 @@ void beads(inout Drop best, vec2 p, float cell, float rMin, float rMax, float de
 #endif
 		if (length(p - c) > rMax * 1.5) continue;
 		float cluster = smoothstep(.28, .72, vnoise(c * 2.6 + gSeed) * .6 + vnoise(c * 9. - lseed) * .4);
-		if (h.x > dens * uDensity * gPaneDens * mix(.0, 2., cluster)) continue;
+		if (h.x > dens * uDensity * gPaneDens * mix(.0, 2., cluster) * mix(.65, 1., smoothstep(.1, .5, c.y / gWH.y))) continue;
 		float r = mix(rMin, rMax, pow(h.y, 3. - cluster * 1.2)) * mix(1.1, .92, clamp(c.y / gWH.y, 0., 1.));
 		vec2 e = min(c, gWH - c);
 		if (min(e.x, e.y) < r * 1.2) continue;     // keep off the frame
@@ -247,7 +247,7 @@ void beads(inout Drop best, vec2 p, float cell, float rMin, float rMax, float de
 		float born = u * period;
 		r *= smoothstep(0., .12, born) * (1. - step(.985, u));
 		r *= 1. + .25 * exp(-born * 6.);                     // impact: flattens out, then settles
-		consider(best, p, c, r, vec2(.8, 1.14), .02 + .05 * smoothstep(.0012, .004, r), h0.y, vec3(0.));
+		consider(best, p, c, r, vec2(.94, 1.12), .015 + .035 * smoothstep(.0012, .004, r), h0.y, vec3(0.));
 	}
 }
 
@@ -279,7 +279,7 @@ float fogMask(vec2 p) {
 	float corner = clamp(length(max(vec2(.11 + .07 * n) - e, vec2(0.))) / (.14 + .07 * n), 0., 1.);
 	float side = smoothstep(.02 + .025 * n, 0., min(e.x, e.y));
 	float f = max(max(bottom * bottom * (3. - 2. * bottom), corner * corner), side * .45);
-	return clamp(f * (.6 + .6 * n2), 0., 1.) * uFog;
+	return clamp(f * (.8 + .4 * n2), 0., 1.) * uFog;
 }
 
 void main() {
@@ -301,8 +301,8 @@ void main() {
 	rivulets(best, p, .034, gSeed + 1., true, clear, wet);
 	rivulets(best, p, .052, gSeed + 2., true, clear, wet);
 	bigBeads(best, p);
-	beads(best, p, .0105, .0008, .0036, .4, 260., gSeed + 3., true, 0.);
-	beads(best, p, .0058, .00035, .0016, .55, 180., gSeed + 4., true, 0.);
+	beads(best, p, .0105, .0008, .0036, .3, 260., gSeed + 3., true, 0.);
+	beads(best, p, .0058, .00035, .0016, .4, 180., gSeed + 4., true, 0.);
 #if RAIN_Q > 1
 	if (gPx < .0009) beads(best, p, .0027, .00015, .00065, .45, 140., gSeed + 5., false, clear);
 	if (gPx < .00035) { float fm = fogMask(p); beads(best, p, .0011, .00006, .00024, .3 + .6 * fm, 90., gSeed + 6., false, clear); }
@@ -392,7 +392,7 @@ void main() {
 				vec3 si = bgLod(uvC - dq * devi * pixPerRad / uRes, clamp(lodBase + 3.5, 0., 6.));   // a light's energy, gathered
 				float ex = max(dot(si, vec3(.3, .6, .1)) - la * 1.05 - .003, 0.);
 				float dotm = smoothstep(pr, pr * .3, length(best.q - qi));
-				dropCol += si / max(dot(si, vec3(.3, .6, .1)), 1e-3) * min(ex * 40., 3.) * dotm * smoothstep(1.5, 4., rPix);   // ...re-concentrated into a pinpoint
+				dropCol += si / max(dot(si, vec3(.3, .6, .1)), 1e-3) * min(ex * 40., 3.) * mix(1., .45, step(0., qi.y)) * dotm * smoothstep(1.5, 4., rPix);   // ...re-concentrated into a pinpoint
 			}
 		}
 		// refracting rim: grazing rays see the dark room/frame, a dark ring (wider on the shadowed underside)
@@ -413,11 +413,12 @@ void main() {
 		vec2 lp = vec2(dot(L0, uAxisU), dot(L0, uAxisV));
 		lp = dot(lp, lp) > 1e-6 ? normalize(lp) : vec2(0., 1.);
 		float hr = hash12(best.c * 1731.);
-		float hs = mix(.2, .12, smoothstep(3., 25., rPix));
+		float hs = mix(.13, .08, smoothstep(3., 25., rPix));
 		float hot = smoothstep(hs, hs * .3, length(best.q - lp * mix(.4, .58, hr) - vec2(hr - .5, 0.) * .2));
 		float cres = smoothstep(.2, .8, dot(best.q, -lp)) * smoothstep(.95, .72, lq);
 		vec3 lampC = uLightCol[0] / max(dot(uLightPos[0] - vWorld, uLightPos[0] - vWorld), .3);
-		dropCol += lampC * (hot * mix(.45, .5, smoothstep(3., 14., rPix)) * mix(step(.55, hr), 1., smoothstep(4., 12., rPix)) * (.4 + .6 * hr) + cres * .09) * uSpec;
+		dropCol += refr * .35 * smoothstep(.25, .85, -best.q.y) * smoothstep(.97, .7, lq);   // the bright sky, flipped to the bottom
+		dropCol += lampC * (hot * mix(.3, .45, smoothstep(3., 14., rPix)) * mix(step(.55, hr), 1., smoothstep(4., 12., rPix)) * (.4 + .6 * hr) + cres * .09) * uSpec;
 		dropCol += spec * uSpec * mix(.2, 1., smoothstep(2., 12., rPix)) + uRoom * fres * .1;
 		col = mix(col, dropCol, best.m);
 	}
@@ -426,11 +427,16 @@ void main() {
 	vec3 Rv = reflect(-V, uNormal);
 	vec3 refl = uRoom * mix(.003, .014, smoothstep(.2, 1., p.y / gWH.y)) * (.8 + .4 * vnoise(p * 3.));
 	for (int i = 0; i < ${MAX_LIGHTS}; i++) {
+		// the lamp mirrored in the pane: a small, warm, slightly stretched shade opening (bright below, shade above),
+		// only noticeable against dark parts of the view
 		vec3 L = normalize(uLightPos[i] - vWorld);
-		float c = dot(Rv, L);
-		refl += uLightCol[i] * smoothstep(.9975, .9995, c) * .035;
+		vec3 dl = Rv - L;
+		vec2 e = vec2(dot(dl, uAxisU), dot(dl, uAxisV)) / .032;
+		e.y *= .55;                                             // glass ripple stretches it vertically
+		float disc = smoothstep(1., .55, length(e)) * mix(1., .25, smoothstep(-.2, .5, e.y));
+		refl += uLightCol[i] * disc * .012;
 	}
-	col += refl * uGlassRefl;
+	col += refl * uGlassRefl * mix(1., .25, smoothstep(.03, .2, dot(back, vec3(.3, .6, .1))));
 
 	// condensation on the inside: milky, lifts and blurs what is behind, catches the warm interior light;
 	// thinner where water has run down the outside (the cold film), and beside the bigger drops.
@@ -444,7 +450,7 @@ void main() {
 		// up close the fog resolves into micro-droplets
 		float fd = smoothstep(.0009, .0003, gPx);
 		float mic = mix(1., .55 + .9 * smoothstep(.45, .8, vnoise(p * 2600.)) * vnoise(p * 900. + 3.), fd);
-		col = mix(col, fogCol * mix(1., 1.15, fd), clamp(fog * .85 * mic, 0., 1.));
+		col = mix(col, fogCol * mix(1., 1.15, fd), clamp(fog * .9 * mic, 0., 1.));
 	}
 
 	float a = 1.;
@@ -530,7 +536,7 @@ export function applyRain(material, opts = {}) {
 		uLightPos: { value: lights.map((l) => new THREE.Vector3(...l.pos)) },
 		uLightCol: { value: lights.map((l) => new THREE.Vector3(...l.col).multiplyScalar(l.power)) },
 		uRoom: { value: new THREE.Vector3(...(opts.room || [0.55, 0.36, 0.22])) },
-		uBelow: { value: new THREE.Vector3(...(opts.below || [0.07, 0.05, 0.035])) },   // street glow below the window (linear HDR)
+		uBelow: { value: new THREE.Vector3(...(opts.below || [0.04, 0.03, 0.022])) },   // street glow below the window (linear HDR)
 	};
 	const taps = q >= 2 ? 40 : q === 1 ? 20 : 10;
 	const ptaps = q >= 2 ? 10 : q === 1 ? 6 : 3;

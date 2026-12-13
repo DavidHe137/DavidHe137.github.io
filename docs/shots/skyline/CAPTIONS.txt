@@ -14,3 +14,4 @@ c9_*  FULL COMPOSED real view: near r1 (Main St Park trees, lamps, wet paths, DU
 c10_*_rain  rain-on-glass r5 COMPOSED on the window (two-pass background in the preview), over the full real view + bridges r8
 c13_*  check-in: bridges r11 merged; full composed view + rain on glass (near field via local schema shim until near unit's fix)
 c14_*  check-in: water r14 (lamp-lit rain cones) + near r2 (bare November trees, wet streak lobe) + rain r7 (inverted pinpoints in drops) merged; glb rebuilt (near via local schema shim). Whole-view critic on c13: 4/10. "Moon" disc is from rain-on-glass (absent with rain=0) -> rain unit.
+c15_*  water r15/r16 (warm underglow vs cool overcast, darker far veil) + bridges r13 (GGX wet glints from real lamps) + near r3 (parked cars, NaN guard) + rain r8 (pendant disc dimmed, no heart notch) merged; glb rebuilt (near via local shim)

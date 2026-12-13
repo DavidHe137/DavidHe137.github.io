@@ -174,13 +174,14 @@ void main() {
 	}
 	// overcast deck reflected diffusely + the reflection columns
 	vec3 deck = skyColor(normalize(vec3(R.x, max(abs(R.y), 0.08), R.z)));
-	vec3 deep = vec3(0.0030, 0.0026, 0.0024);
+	vec3 deep = vec3(0.0020, 0.0027, 0.0036);   // cool: the warm light columns pop against it
 	// faint sheen of the lit deck on the near, steeper-viewed water (rough water scatters it over all angles)
-	vec3 sheen = skyColor(normalize(vec3(V.x, 0.35, V.z))) * 0.06;
+	vec3 sheen = skyColor(normalize(vec3(V.x, 0.35, V.z))) * COOL * 0.06;
 	vec3 col = deep + sheen + deck * fres * 0.16 * mix(1.0, 0.55, smoothstep(500.0, 1100.0, dist)) + refl * fres * REFL_GAIN;
 	// rain-pocked surface scatters a little of the city glow even off-specular (foam-free, just micro facets)
 	col += GLOW * 0.0008 * (1.0 - slick * 0.5);
-	float hz = hazeAmount(P) * 0.6;
+	// the veil over the far water must not end up brighter than the near water (it read as a pale slab with a hard edge)
+	float hz = hazeAmount(P) * mix(0.6, 0.35, smoothstep(400.0, 1100.0, dist));
 	col = col * (1.0 - hz) + hazeColor(V) * hz;
 	gl_FragColor = vec4(finish(col), 1.0);
 	if (uDebug > 4.5) { vec4 c = uReflMat * vec4(P, 1.0); vec2 uv = c.xy / c.w; gl_FragColor = vec4(texture(tRefl, uv).rgb * 3.0, 1.0); if (uDebug > 5.5) gl_FragColor = vec4(fract(uv * 4.0), 0.0, 1.0); }

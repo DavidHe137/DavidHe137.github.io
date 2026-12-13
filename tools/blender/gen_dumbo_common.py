@@ -410,7 +410,7 @@ def lamp(p, col, inten, size, shade=None, rng_range=40.0, kind=0, sprite=True, m
 K2000 = (1.0, 0.42, 0.12)   # HPS
 K2200 = (1.0, 0.50, 0.20)   # string lights / candle-ish
 K2700 = (1.0, 0.60, 0.32)   # incandescent / warm LED
-K3000 = (1.0, 0.67, 0.42)   # NYC DOT LED
+K3000 = (1.0, 0.76, 0.56)   # NYC DOT LED (reads cool-white against 2700 K interiors)
 K4000 = (1.0, 0.84, 0.68)
 
 def area_at(data, p, kinds=("park", "grass", "pier", "playground", "pitch")):
