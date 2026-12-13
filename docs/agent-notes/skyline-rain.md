@@ -73,3 +73,13 @@ Module: `src/world/rain.js` (see its header for the interface). Preview: `tools/
   (`uvC = uv − J·(p − c)`), so every pixel of a drop agrees. → Any small lens or bokeh where point sources must stay points.
 - The vertical density gradient (more and bigger drops low on the pane) read as a hard "mask band" once it coincided with
   the horizon. → Softened to ±15 % / ±10 %.
+
+## Round 8 (composed in the lead's skyline_preview)
+- **"Heart" drops:** the sag used `d.y > 0 ? above : below`, a hard switch, and a flatter top (0.8) plus a 2θ wobble made a
+  notch with two highlights. → `mix(below, above, smoothstep(-0.4r, 0.4r, d.y))`, with the top rounder (0.9–0.94) and less
+  wobble.
+- **The pendant reflection read as a moon:** a 0.07 rad disc at 0.035 × lamp. → Mirrored shade opening of ~0.032 rad,
+  stretched vertically ×1/0.55 (glass ripple), bright below and shade above, ×0.012, and faded to 25 % over bright
+  backgrounds (a reflection only shows against dark).
+- The lead's preview drives install() with a per-frame mipmapped copy and `glassBackLod = log2(0.6·CoC_inf)`. The
+  composed window view is the reference from now on (`skyline_preview.html?cam=window&dof=auto`).
