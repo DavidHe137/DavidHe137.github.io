@@ -33,14 +33,31 @@ If `assets/build/neighbours/{skyline,props}.glb` exist (copied read-only from th
      THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", "")); };
    mat.customProgramCacheKey = () => "lm-noibl";
    ```
-4. **Environment:** `scene.environment = PMREM(kitchen_probe.hdr)`, `environmentIntensity = 1`. Static surfaces get their reflections from it, and dynamic objects (rats, dynamic props) get both diffuse and specular from it. For softer, cheaper fur ambient, the engine can also build an SH `LightProbe` from the same HDR.
-5. **Realtime lights (`lights.json → realtime`)** affect everything, statics included, because their direct light is missing from the lightmaps:
+4. **Specular occlusion (important).** One probe from the counter centre can't know that a cabinet bevel or the side panel by the fridge sees a dark corner. Without correction, grazing surfaces mirror the bright room and the cabinet seams glow. Scale the IBL specular by the local baked irradiance, in the same chunk patch, just before the final `#endif`:
+   ```glsl
+   #ifdef USE_LIGHTMAP
+     float lmSpecOcc = clamp( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) / REF, 0.0, 1.0 ); // REF = lightmaps.json specularOcclusion.reference
+     radiance *= lmSpecOcc;
+     #ifdef USE_CLEARCOAT
+       clearcoatRadiance *= lmSpecOcc;
+     #endif
+   #endif
+   ```
+   `tools/web/kitchen_preview.html` has the reference implementation (`LM_CHUNK`).
+5. **Environment:** `scene.environment = PMREM(kitchen_probe.hdr)`, `environmentIntensity = 1`. Static surfaces get their reflections from it, and dynamic objects (rats, dynamic props) get both diffuse and specular from it. For softer, cheaper fur ambient, the engine can also build an SH `LightProbe` from the same HDR.
+6. **Realtime lights (`lights.json → realtime`)** affect everything, statics included, because their direct light is missing from the lightmaps:
    - `pendant_0` and `pendant_1`: `SpotLight` at the bulb, aimed straight down, `castShadow = true`. They are the key lights for the rats and give rats and dynamic props their contact shadows on the counter, floor and wall. Recommended settings: 2048 shadow map, `bias -0.0002`, `normalBias 0.004`, and PCF soft or VSM.
    - `burner_glow`: warm `PointLight` at the chef's burner, no shadow. Flicker it with the flame, around ±25%.
    - Use the intensities as given, with physically correct lights (the default since r155). The conversions are in `tools/blender/bake_common.py`.
-6. **Tone mapping and exposure:** `AgXToneMapping` with `toneMappingExposure = 2.0`, which is +1 stop. The ground truth (`docs/shots/environment/groundtruth_*.png`) is Cycles with AgX at +1 stop, so match against it before adding grade, bloom and DOF.
-7. **Window light on the characters** comes from the probe (the sky fills a large part of it). Don't add a live window light without removing it from the bake, or the statics get it twice.
-8. **Emissive fixtures:** `EMIT_bulb`, `EMIT_downlight` and `EMIT_led` carry `KHR_materials_emissive_strength`. They are what bloom should pick up, and they carry no light themselves.
+7. **Tone mapping and exposure:** `AgXToneMapping` with `toneMappingExposure = 2.0`, which is +1 stop. The ground truth (`docs/shots/environment/groundtruth_*.png`) is Cycles with AgX at +1 stop, so match against it before adding grade, bloom and DOF.
+8. **Window light on the characters** comes from the probe (the sky fills a large part of it). Don't add a live window light without removing it from the bake, or the statics get it twice.
+9. **Emissive fixtures:** `EMIT_bulb`, `EMIT_downlight` and `EMIT_led` carry `KHR_materials_emissive_strength`. They are what bloom should pick up, and they carry no light themselves.
+
+## Baked rig, for reference
+
+Everything in `lights.json → baked` is fully baked: downlights at 3200K, shelf LED tape at 2900K, two hood task lights, a cool 9000K window fill (the overcast city sky through the glazing), and a dim 2600K glow down the hallway beyond the left-wall doorway. The pendants are 2900K. The engine should not add its own versions of any of these.
+
+The painted brick (`brick_paint`) carries large-scale grime in `COLOR_0`: a soot plume above the range and dust toward the ceiling. three applies it automatically (`vertexColors`), so keep it enabled.
 
 ## Sky outside
 

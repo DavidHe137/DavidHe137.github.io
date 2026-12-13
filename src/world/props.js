@@ -12,12 +12,18 @@
 //   props.dyn.knife / .spoon / .zucchini / .slice / .cheese / .tomato / .basil_leaf / .recipe_card
 //                                         // dyn_* nodes keyed without the prefix (at the origin, grip at the origin)
 //   props.stands.chef / .reader           // stand_* nodes; .userData.top = their socket_stand_top empty
-//   props.sockets[name]                   // every socket_* empty or plane by name
+//   props.sockets[name]                   // socket_* empties by name (GLTFLoader suffixes duplicates: _1, _2 ...;
+//                                         //  for per-prop sockets prefer props.dyn.knife.getObjectByName("socket_hand_L"))
 //   props.update(t, camera)               // t = seconds from the deterministic clock
 //   props.setLighting({ keyDir, keyColor, ambient })  // world-space direction TOWARD the key light, THREE.Color, THREE.Color
 //   props.makeDust({ box, count, size, color, beam }) -> THREE.Points (add it yourself; animated by props.update)
 //   props.makeShaft({ from, to, radius0, radius1, color, intensity }) -> THREE.Mesh  (soft additive light shaft)
-//   props.spawnSlice() -> Object3D clone of dyn_slice (shares geometry/material)
+//   props.setState(node, "scored")        // show sibling state_<name> under node (food/wok state chains, §18)
+//   props.setLevel(node, 0..1)            // drive every `level` morph under node (water, beaten egg, compost, sugar...)
+//   props.setBurner("prop_wok" | "prop_pot", 0..1)   // flame size/light for the burner under that vessel
+//   props.setBoil(0..1)                   // copper-pot water: 0 still, 0.3 simmer, 1 rolling boil (+ steam)
+//   props.burstSteam(nodeOrPosition, s)   // one-shot steam burst (draining the pot into the colander), s seconds
+//   props.spawnSlice() -> clone of dyn_slice if present (legacy)
 //   props.pluckBasil(i) -> { leaf: clone of dyn_basil_leaf at plant leaf i (world transform), hidden: the plant leaf }
 //   props.dispose()
 //
@@ -52,7 +58,8 @@ export async function createProps({ quality = "high", url = DEFAULT_URL, effects
 
 function setupProps(root, { quality = "high", effects = true } = {}) {
 	const tier = TIERS[quality] || TIERS.high;
-	const object = root.getObjectByName("props") || root;
+	let object = root;
+	root.traverse((o) => { if (o !== root && o.name === "props" && object === root) object = o; });
 	const dyn = {}, stands = {}, sockets = {};
 	const updaters = [];
 	const shared = {
@@ -60,9 +67,11 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		keyDir: { value: new THREE.Vector3(0.3, 1, 0.4).normalize() },
 		keyColor: { value: new THREE.Color("#ffd2a0").multiplyScalar(1.6) },
 		ambient: { value: new THREE.Color("#4a4f66").multiplyScalar(0.55) },
+		boil: 1, burst: 0, burstEnd: -1, wokSteam: 0, burners: {}, uBoil: { value: 1 },
 	};
 	object.traverse((o) => {
 		if (o.name.startsWith("socket_")) sockets[o.name] ??= o;
+		if (o.name.startsWith("state_")) o.visible = /^state_(whole|empty|raw)(_\d+)?$/.test(o.name) || !o.parent.children.some((c) => /^state_(whole|empty|raw)(_\d+)?$/.test(c.name));
 		if (o.isMesh) {
 			o.castShadow = true;
 			o.receiveShadow = true;
@@ -79,11 +88,28 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 	if (effects) {
 		const pot = object.getObjectByName("prop_pot");
 		const stew = object.getObjectByName("prop_stew");
+		const water = object.getObjectByName("prop_water");
 		if (pot && stew) {
 			updaters.push(makeStew(stew, tier, shared, disposables));
 			updaters.push(makeSteam(stew, tier, shared, disposables, { count: tier.steam, rise: 0.36, radius: 0.075, size: [0.045, 0.19], opacity: 0.75 }));
-			updaters.push(makeFlames(pot, tier, shared, disposables));
 		}
+		if (pot && water) {
+			const w = makeWater(water, tier, shared, disposables);
+			updaters.push(w.update);
+			const steam = { count: tier.steam, rise: 0.36, radius: 0.08, size: [0.045, 0.19], opacity: 0.75, intensity: () => shared.boil * shared.boil, origin: w.surfacePoint };
+			updaters.push(makeSteam(water, tier, shared, disposables, steam));
+			updaters.push(makeSteam(water, tier, shared, disposables, { ...steam, count: Math.round(tier.steam * 0.6), life: 1.6, rise: 0.25, opacity: 1.0, intensity: () => shared.burst }));
+		}
+		for (const v of ["prop_pot", "prop_wok"]) {
+			const n = object.getObjectByName(v);
+			if (n && n.getObjectByName("socket_flame")) {
+				shared.burners[v] = { level: v === "prop_pot" ? 1 : 0.6 };
+				updaters.push(makeFlames(n, tier, shared, disposables, shared.burners[v]));
+			}
+		}
+		const wok = object.getObjectByName("prop_wok");
+		const wokSteam = wok?.getObjectByName("socket_steam");
+		if (wokSteam) updaters.push(makeSteam(wokSteam, tier, shared, disposables, { count: Math.round(tier.steam * 0.4), rise: 0.2, radius: 0.06, size: [0.03, 0.12], opacity: 0.5, life: 2.6, intensity: () => shared.wokSteam }));
 		const spout = object.getObjectByName("socket_kettle_spout");
 		if (spout) updaters.push(makeSteam(spout, tier, shared, disposables, { count: Math.round(tier.steam * 0.25), rise: 0.14, radius: 0.004, size: [0.012, 0.06], opacity: 0.18, life: 2.4, lean: new THREE.Vector3(0.5, 1, 0.2) }));
 		const mug = object.getObjectByName("socket_mug_steam");
@@ -97,6 +123,8 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		object, dyn, stands, sockets, quality,
 		update(t, camera) {
 			shared.time.value = t;
+			shared.uBoil.value = shared.boil;
+			if (shared.burstEnd >= 0) { if (shared.burstStart < 0) shared.burstStart = t; const k = (t - shared.burstStart) / Math.max(0.01, shared.burstEnd); shared.burst = k < 1 ? Math.sin(Math.PI * Math.min(1, k * 2.5)) * (1 - k) + (1 - k) * 0.3 : 0; if (k >= 1) shared.burstEnd = -1; }
 			for (const u of updaters) u(t, camera);
 		},
 		setLighting({ keyDir, keyColor, ambient } = {}) {
@@ -106,7 +134,24 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		},
 		makeDust: (opts) => { const p = makeDust(opts, tier, shared); disposables.push(p); return p; },
 		makeShaft: (opts) => { const m = makeShaft(opts, shared); disposables.push(m); return m; },
-		spawnSlice() { const s = dyn.slice.clone(); s.name = "slice_spawn"; return s; },
+		spawnSlice() { if (!dyn.slice) return null; const s = dyn.slice.clone(); s.name = "slice_spawn"; return s; },
+		setState(node, name) {
+			node = typeof node === "string" ? object.getObjectByName(node) : node;
+			if (!node) return false;
+			const re = new RegExp(`^state_${name}(_\\d+)?$`);
+			let found = false;
+			node.traverse((o) => { if (o.name.startsWith("state_") && o.parent && [...o.parent.children].some((c) => re.test(c.name))) { o.visible = re.test(o.name); found ||= o.visible; } });
+			if (!found) console.warn(`[props] setState: no state_${name} under ${node.name}`);
+			return found;
+		},
+		setLevel(node, v) {
+			node = typeof node === "string" ? object.getObjectByName(node) : node;
+			node?.traverse((o) => { const i = o.morphTargetDictionary?.level; if (i !== undefined) o.morphTargetInfluences[i] = THREE.MathUtils.clamp(v, 0, 1); });
+		},
+		setBurner(vessel, v) { const b = shared.burners[vessel]; if (b) b.level = THREE.MathUtils.clamp(v, 0, 1); },
+		setBoil(v) { shared.boil = THREE.MathUtils.clamp(v, 0, 1); },
+		setWokSteam(v) { shared.wokSteam = THREE.MathUtils.clamp(v, 0, 1); },
+		burstSteam(_where, seconds = 3) { shared.burstEnd = seconds; shared.burstStart = -1; },
 		pluckBasil(i) {
 			const src = object.getObjectByName(`basil_pluck_${i}`);
 			if (!src || !dyn.basil_leaf) return null;
@@ -275,6 +320,64 @@ float stewH(vec2 p){
 	};
 }
 
+// ------------------------------------------------------------------------------------------ boiling water
+function makeWater(water, tier, shared, disposables) {
+	const surf = water.getObjectByName("water_surface");
+	const R = water.userData.radius || 0.105, z0 = water.userData.z_low ?? 0.03, z1 = water.userData.z_full ?? 0.125;
+	if (surf) {
+		const m = surf.material;
+		m.transmission = 1; m.thickness = 0.05; m.ior = 1.33; m.roughness = 0.03;
+		m.attenuationColor = new THREE.Color(0.9, 0.95, 0.94); m.attenuationDistance = 1.5;
+		m.onBeforeCompile = (sh) => {
+			sh.uniforms.uTime = shared.time;
+			sh.uniforms.uBoil = shared.uBoil;
+			sh.vertexShader = "uniform float uTime; uniform float uBoil; varying vec3 vObjP;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+	vObjP = position;
+	float edge = smoothstep(${R.toFixed(4)}, ${(R * 0.8).toFixed(4)}, length(position.xz));
+	transformed.y += edge * uBoil * (0.0012 * sin(position.x * 140.0 + uTime * 9.0) * sin(position.z * 120.0 - uTime * 8.0) + 0.0008 * sin((position.x + position.z) * 260.0 + uTime * 17.0));`);
+			sh.fragmentShader = "uniform float uTime; uniform float uBoil; varying vec3 vObjP;\n" + NOISE + sh.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+	{
+		vec3 q = vec3(vObjP.xz * 45.0, uTime * (1.2 + 3.0 * uBoil));
+		float e = 0.05;
+		float n0 = fbm3(q), nx = fbm3(q + vec3(e, 0.0, 0.0)), nz = fbm3(q + vec3(0.0, e, 0.0));
+		vec3 bump = vec3(nx - n0, 0.0, nz - n0) / e * (0.03 + 0.25 * uBoil);
+		normal = normalize(normal - (viewMatrix * vec4(bump.x, 0.0, bump.z, 0.0)).xyz);
+	}`);
+		};
+		m.customProgramCacheKey = () => "boil_water";
+	}
+	// boil bubbles: small bright domes that pop quickly
+	const nb = tier.bubbles * 3;
+	const geo = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+	const mat = new THREE.MeshPhysicalMaterial({ color: "#e8f0f0", roughness: 0.02, transmission: 1, thickness: 0.002, ior: 1.33, transparent: true, opacity: 0.85 });
+	const bubbles = new THREE.InstancedMesh(geo, mat, nb);
+	bubbles.name = "fx_boil_bubbles";
+	bubbles.frustumCulled = false;
+	water.add(bubbles);
+	disposables.push(bubbles);
+	const m4 = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+	const level = () => { const i = surf?.morphTargetDictionary?.level; return i === undefined ? 1 : surf.morphTargetInfluences[i]; };
+	const surfacePoint = (out) => { water.updateWorldMatrix(true, false); return out.set(0, z0 + (z1 - z0) * level() + 0.004, 0).applyMatrix4(water.matrixWorld); };
+	return {
+		surfacePoint,
+		update(t) {
+			const y = z0 + (z1 - z0) * level();
+			const boil = shared.boil;
+			for (let i = 0; i < nb; i++) {
+				const period = 0.5 + hash(i * 1.7) * 0.9;
+				const cyc = Math.floor((t + hash(i) * period) / period);
+				const ph = ((t + hash(i) * period) % period) / period;
+				const a = hash(cyc * 5.1 + i) * Math.PI * 2, r = Math.sqrt(hash(cyc * 2.9 + i * 1.3)) * R * 0.85;
+				const on = hash(i * 9.7) < boil;
+				const rad = on ? (0.0015 + 0.003 * hash(cyc + i)) * Math.sin(Math.PI * Math.min(1, ph * 1.2)) : 0;
+				m4.compose(p.set(Math.cos(a) * r, y - rad * 0.3, Math.sin(a) * r), q, sc.set(rad, rad * 0.8, rad));
+				bubbles.setMatrixAt(i, m4);
+			}
+			bubbles.instanceMatrix.needsUpdate = true;
+		},
+	};
+}
+
 // ------------------------------------------------------------------------------------------ steam
 function makeSteam(anchor, tier, shared, disposables, o) {
 	const count = Math.max(4, o.count);
@@ -316,7 +419,7 @@ function makeSteam(anchor, tier, shared, disposables, o) {
 				vWorld = wp;
 				vUv = position.xy;
 				vSeed = s2;
-				vA = smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(0.45, 1.0, age)) * uOpacity;
+				vA = smoothstep(0.08, 0.3, age) * (1.0 - smoothstep(0.5, 1.0, age)) * uOpacity;
 				gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 			}`,
 		fragmentShader: NOISE + `
@@ -342,11 +445,17 @@ function makeSteam(anchor, tier, shared, disposables, o) {
 	mesh.renderOrder = 10;
 	anchor.add(mesh); // the shader works in world space (uOrigin); the mesh transform is unused
 	disposables.push(mesh);
-	return () => { anchor.getWorldPosition(mat.uniforms.uOrigin.value); };
+	const base = o.opacity;
+	return () => {
+		if (o.origin) o.origin(mat.uniforms.uOrigin.value); else anchor.getWorldPosition(mat.uniforms.uOrigin.value);
+		const k = o.intensity ? o.intensity() : 1;
+		mat.uniforms.uOpacity.value = base * k;
+		mesh.visible = k > 0.002;
+	};
 }
 
 // ------------------------------------------------------------------------------------------ flames
-function makeFlames(pot, tier, shared, disposables) {
+function makeFlames(pot, tier, shared, disposables, burner = { level: 1 }) {
 	const sock = pot.getObjectByName("socket_flame");
 	const anchor = sock || pot;
 	const ringR = anchor.userData.ring_radius ?? 0.038;
@@ -360,9 +469,9 @@ function makeFlames(pot, tier, shared, disposables) {
 	geo.instanceCount = n;
 	const mat = new THREE.ShaderMaterial({
 		transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-		uniforms: { uTime: shared.time, uR: { value: ringR }, uLen: { value: 0.02 }, uW: { value: 0.0045 } },
+		uniforms: { uTime: shared.time, uR: { value: ringR }, uLen: { value: 0.02 }, uW: { value: 0.0045 }, uLevel: { value: 1 } },
 		vertexShader: `
-			attribute float ang; uniform float uTime, uR, uLen, uW; varying vec2 vUv; varying float vF;
+			attribute float ang; uniform float uTime, uR, uLen, uW, uLevel; varying vec2 vUv; varying float vF;
 			float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
 			void main(){
 				vec3 out_ = vec3(cos(ang), 0.0, sin(ang));
@@ -371,7 +480,7 @@ function makeFlames(pot, tier, shared, disposables) {
 				vF = fl;
 				vec3 dir = normalize(out_ * 0.85 + vec3(0.0, 1.0, 0.0) * 0.55);
 				// flames flatten outward under the pot bottom
-				float L = uLen * fl;
+				float L = uLen * fl * (0.25 + 0.75 * uLevel) * step(0.01, uLevel);
 				vec3 wBase = (modelMatrix * vec4(base, 1.0)).xyz;
 				vec3 wDir = normalize(mat3(modelMatrix) * dir);
 				vec3 V = normalize(cameraPosition - wBase);
@@ -403,11 +512,15 @@ function makeFlames(pot, tier, shared, disposables) {
 	if (!sock) mesh.position.set(0, -0.012, 0);
 	anchor.add(mesh);
 	disposables.push(mesh);
-	const light = new THREE.PointLight("#3b6bff", 0.05, 0.25, 2);
+	const light = new THREE.PointLight("#3b6bff", 0.05, 0.06, 2); // short reach: lights the grate/cooktop, not the vessel interior
 	light.name = "fx_flame_light";
 	light.position.set(0, 0.004, 0);
 	anchor.add(light);
-	return (t) => { light.intensity = 0.045 + 0.012 * Math.sin(t * 17) * Math.sin(t * 7.3); };
+	return (t) => {
+		mat.uniforms.uLevel.value = burner.level;
+		mesh.visible = burner.level > 0.01;
+		light.intensity = (0.045 + 0.012 * Math.sin(t * 17) * Math.sin(t * 7.3)) * burner.level;
+	};
 }
 
 // ------------------------------------------------------------------------------------------ candle

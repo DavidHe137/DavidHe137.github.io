@@ -6,6 +6,7 @@ import { Time } from "./engine/time.js";
 import { detectQuality } from "./engine/quality.js";
 import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader } from "./engine/assets.js";
 import { Post } from "./engine/post.js";
+import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
 import { setupEnvironment, setupLights, tickShadowNoise } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
@@ -83,6 +84,7 @@ resize();
 
 // ------------------------------------------------------------------ hook context for other tracks
 const updaters = [];
+const furLod = new FurLOD(quality);
 const ctx = { THREE, scene, skyScene, renderer, camera, quality: quality.name, tier: quality, t: time.t, time, viewer: false, post, sockets: {}, gltf: null };
 window.__engine = ctx; // debugging aid
 async function runHook(mod, root, label, extra = {}) {
@@ -127,16 +129,21 @@ if (!skylineOk) {
 	standins.push("skyline");
 }
 
-// §12 rain on the window glass (skyline track: src/world/rain.js). The engine hands it the GLASS_window
-// meshes; rain.js may replace their material. Accepts install(root, ctx) or createRain(meshes, ctx).
+// §12 rain on the window glass (skyline track: src/world/rain.js install(root, ctx)). The engine renders the
+// glass in its own layer after the opaques and hands rain.js a mipmapped HDR copy of what's behind it.
 {
 	const rainMod = await tryImport("/src/world/rain.js");
 	const wins = kitchen.root.userData.windowMeshes || [];
-	if (rainMod && wins.length) {
+	if (rainMod?.install && wins.length) {
 		try {
-			const fn = rainMod.createRain || rainMod.install || rainMod.applyMaterials;
-			const h = await fn(rainMod.createRain ? wins : kitchen.root, { ...ctx, meshes: wins, skyScene, skyCamera: skyCam, skyline: ctx.skyline });
-			if (h?.update) updaters.push(h);
+			const rainCtx = { ...ctx, t: time.t, backgroundTexture: post.bgRT.texture };
+			const h = await rainMod.install(scene, rainCtx);
+			if (h?.handles?.length) {
+				for (const m of wins) m.layers.set(2);
+				post.glassLayer = 2;
+				post.onRebuild = (tex) => { rainCtx.backgroundTexture = tex; };
+				updaters.push(h);
+			}
 		} catch (e) { console.error("[engine] rain.js failed", e); }
 	}
 }
@@ -190,20 +197,31 @@ if (ratMod?.createRat) {
 	// Character track API: createRat(variant, { quality, fur }) -> { object, skeleton, root, morphs, sockets, mixer, update(t, camera) }
 	try {
 		if (dirMod?.createDirector && animGltf) {
-			// Animation track director owns placement/choreography of createRat() clones.
-			const group = new THREE.Group();
-			group.name = "rats";
-			scene.add(group);
-			const rats = {}, ratObjs = [];
-			for (const id of Object.keys(STATIONS)) {
-				const rat = await makeRat(ratMod, id);
-				group.add(rat.object);
-				rats[id] = rat.object;
+			// Director v2 (animation track) owns the roster (content/scene/animation.json) and asks us for rats.
+			// LOD by importance (roster order): the first `hero` rats get the tier's full fur, the rest a cheaper tier.
+			// Rat count per tier (SPEC §17): high all, medium 16, low 10; ?rats=N overrides.
+			const cfg = await json("/content/scene/animation.json").catch(() => null);
+			const maxRats = Number(params.get("rats")) || { high: 99, medium: 16, low: 10 }[quality.name];
+			const LOD = { high: ["high", "medium"], medium: ["medium", "low"], low: ["low", "low"] }[quality.name];
+			const heroN = quality.name === "low" ? 3 : 6;
+			let k = 0;
+			const ratObjs = [];
+			const ratFactory = async (id) => {
+				if (k >= maxRats) return null;
+				const q = k++ < heroN ? LOD[0] : LOD[1];
+				let rat;
+				try { rat = await ratMod.createRat(id, { quality: q, fur: true }); }
+				catch (e) { console.warn(`[engine] createRat(${id}) with fur failed, retrying without`, e.message); rat = await ratMod.createRat(id, { quality: q, fur: false }); }
+				rat.object.name = "rat_" + id;
 				ratObjs.push(rat);
-			}
+				furLod.add(rat);
+				return rat.object;
+			};
+			renderer.localClippingEnabled = true; // director contract
 			const pa = ctx.propsApi;
-			const director = await dirMod.createDirector({ scene, rats, anims: animGltf, props: pa?.dyn || {}, stands: pa?.stands || {}, quality: quality.name, seed: 7, ratApi: ratObjs });
+			const director = await dirMod.createDirector({ scene, anims: animGltf, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: quality.name, seed: 7 });
 			ctx.director = director;
+			stats.rats = director.count ?? ratObjs.length;
 			director.setTime(time.t);
 			let lastT = time.t;
 			updaters.push({ update: (dt, t) => {
@@ -349,6 +367,8 @@ function renderFrame(realDt) {
 	let best = Infinity;
 	for (const l of lights.spots) { if (!l.castShadow) continue; const d = l.position.distanceToSquared(rig.target); if (d < best) { best = d; post.key = l; } }
 	tickShadowNoise(lights.spots, post.frame);
+	const lodStats = furLod.update(camera, post.height);
+	if (lodStats) Object.assign(stats, lodStats);
 	post.params.focus = rig.focus;
 	post.params.fStop = rig.fStop;
 	if (usePost) post.render();

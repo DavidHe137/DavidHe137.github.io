@@ -10,6 +10,8 @@ uniform float uReflect;
 uniform float uPxScale;
 uniform vec2 uViewport;
 uniform float uDebug;
+uniform float uWet;
+uniform float uRain;
 #define WATER_Y ${WATER_Y.toFixed(1)}
 #define SUN_AZ -0.32
 

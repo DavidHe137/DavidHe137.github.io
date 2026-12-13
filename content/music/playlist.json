@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "default": "worlds_end_rhapsody",
+  "songs": {
+    "worlds_end_rhapsody": {
+      "beats": "content/music/worlds_end_rhapsody.beats.json",
+      "choreo": "content/music/worlds_end_rhapsody.choreo.json",
+      "title": "World's End Rhapsody",
+      "artist": "Nujabes"
+    }
+  }
+}
