@@ -1379,7 +1379,7 @@ def glb_extras(path, key="dance_meta"):
     return None
 
 
-def rear_base_quad(rest, pitch_deg=62.0, extra_chest=10.0, paw_h=0.078, paw_fwd=0.040, rb=None):
+def rear_base_quad(rest, pitch_deg=62.0, extra_chest=10.0, paw_h=0.078, paw_fwd=0.040, rb=None, paws=None):
     """reared sit on the v2 quadruped rig (character contract: hips pitched up 62°, paws held
     together ~3 cm in front of the chest at ~0.085 m, head level). Placeholder until the moves
     unit publishes dance_rear_base."""
@@ -1450,6 +1450,8 @@ def rear_base_quad(rest, pitch_deg=62.0, extra_chest=10.0, paw_h=0.078, paw_fwd=
         a = float(np.linalg.norm(rest.head[fa] - rest.head[ua]))
         b = float(np.linalg.norm(rest.head[ha] - rest.head[fa]))
         W = np.array([sg * 0.007, H["chest"][0][1] - paw_fwd, paw_h])
+        if paws and f"hand.{sd}" in paws:  # the moves unit's sampled dance_rear_base paw spot
+            W = np.asarray(paws[f"hand.{sd}"], float)
         K = _ik_knee(S, W, np.array([sg * 0.4, 0.6, -0.6]), a, b)
         u = (W - S) / np.linalg.norm(W - S)
         pp = (K - S) - np.dot(K - S, u) * u
