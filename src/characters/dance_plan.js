@@ -213,8 +213,15 @@ export function buildPlan(opts) {
 	// "tell". Calm sections use the rat's calm groove.
 	const neighbours = {};
 	for (const a of list) neighbours[a.id] = list.filter((b) => b !== a && dist2(a.spot, b.spot) < 0.3 && Math.abs(a.surf.top - b.surf.top) < 0.12).map((b) => b.id);
+	// clip quality weights from the moves critics (choreo.clip_weights, default 1): front-row and hero
+	// rats lean hard on the strong clips, back rows keep the weaker ones as variety
+	const counter0 = space.surfaces.find((x) => x.kind === "floor");
+	const CW = choreo?.clip_weights || {};
+	const frontZ = counter0 ? counter0.z[1] - (choreo?.spacing?.front_strip ?? 0.27) : -Infinity;
+	const isFront = (r) => r.pers.hero || (r.surf === counter0 && r.spot[1] >= frontZ);
 	function weighted(r, cands, tags) {
-		const w = cands.map((c) => 0.2 + (c.personality || []).filter((t) => tags.includes(t)).length * 1.5);
+		const ex = isFront(r) ? 2 : 0.5;
+		const w = cands.map((c) => (0.2 + (c.personality || []).filter((t) => tags.includes(t)).length * 1.5) * Math.pow(CW[c.name] ?? 1, ex));
 		let x = r.rnd() * w.reduce((a, b) => a + b, 0);
 		for (let i = 0; i < cands.length; i++) { x -= w[i]; if (x <= 0) return cands[i]; }
 		return cands[cands.length - 1];
