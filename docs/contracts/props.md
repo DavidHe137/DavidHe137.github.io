@@ -133,3 +133,16 @@ The range top is a drip deck at y 0.920 with grate bars and fingers at 0.955, so
   - a col box that misses its visual by more than 6 mm or exceeds it by more than 12 mm
   - a tool rest pose that floats, sinks, hangs off an edge or overlaps a prop
 - The current pack passes with 0 failures.
+
+## Runtime additions (props.js)
+- `api.getBurner(vessel)`, `api.onBurner(fn)`: fx.js ties wok steam to `setBurner("prop_wok", v)`.
+- `api.burstSteam(where, seconds, t0)`: deterministic in t.
+- `api.mergeStats`: load-time static merging.
+  - Original nodes, sockets and col boxes stay, with their meshes hidden.
+  - On low: textures are flattened to vertex colour, non-moving props become one mesh, and glass becomes one transparent mesh.
+  - Movable props keep their own merged mesh: wok, pot, sugar jar, bowls, egg bowl, serving plate, colander, compost, boards, ice bath, scallion dishes.
+- FOOD_* material extras:
+  - `sss` / `sss_strength`: wrap-SSS
+  - `food_sat`: lit-colour saturation, default 1.35
+  - `food_gain`: per-channel lit-colour gain
+- `socket_rest_<place>` carry extras.tool. The FX contract is docs/contracts/fx.md.

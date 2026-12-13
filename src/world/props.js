@@ -222,6 +222,7 @@ function patchMaterial(mesh, shared) {
 		const strength = ex.sss_strength ?? 0.5;
 		const translucent = ex.translucent ? 1.2 : 0.5;
 		const sat = ex.food_sat ?? 1.35;
+		const gain = new THREE.Vector3().fromArray(ex.food_gain || [1, 1, 1]); // per-channel lit-colour gain (egg: keep yolk yellow under the warm kitchen light)
 		m.defines = { ...(m.defines || {}), ...(sss ? { FOOD_SSS: "" } : {}) };
 		m.onBeforeCompile = (sh) => {
 			sh.uniforms.sssColor = { value: col };
@@ -229,9 +230,10 @@ function patchMaterial(mesh, shared) {
 			sh.uniforms.sssWrap = { value: 0.6 };
 			sh.uniforms.sssBack = { value: translucent };
 			sh.uniforms.foodSat = { value: sat };
-			let fs = SSS_PARS + "uniform float foodSat;\n" + sh.fragmentShader;
+			sh.uniforms.foodGain = { value: gain };
+			let fs = SSS_PARS + "uniform float foodSat;\nuniform vec3 foodGain;\n" + sh.fragmentShader;
 			if (sss) fs = fs.replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace(ANCHOR, ANCHOR + SSS_TERM));
-			fs = fs.replace("#include <opaque_fragment>", "outgoingLight = max( mix( vec3( dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) ) ), outgoingLight, foodSat ), 0.0 );\n#include <opaque_fragment>");
+			fs = fs.replace("#include <opaque_fragment>", "outgoingLight *= foodGain;\noutgoingLight = max( mix( vec3( dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) ) ), outgoingLight, foodSat ), 0.0 );\n#include <opaque_fragment>");
 			sh.fragmentShader = fs;
 		};
 		m.customProgramCacheKey = () => (sss ? "food_sss" : "food");
