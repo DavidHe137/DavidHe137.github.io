@@ -212,8 +212,9 @@ export async function createDirector(opts) {
 		let p = null, yaw = 0, src = "fallback";
 		if (!d) { warn(`unknown place '${name}'`); return (placeCache[name] = { p: new THREE.Vector3(0, counter, -0.3), yaw: 0 }); }
 		if (d.stand) {
-			const st = stands[d.stand];
-			const top = st?.userData?.top || st?.getObjectByName?.("socket_stand_top");
+			const st = stands[d.stand] || stands["stand_" + d.stand] || findNode("stand_" + d.stand);
+			let top = st?.userData?.top || st?.getObjectByName?.("socket_stand_top");
+			if (!top && st) st.traverse((c) => { if (!top && /^socket_stand_top/.test(c.name)) top = c; }); // .001 duplicates
 			if (top) { top.updateWorldMatrix(true, false); p = top.getWorldPosition(new THREE.Vector3()); yaw = new THREE.Euler().setFromQuaternion(top.getWorldQuaternion(new THREE.Quaternion()), "YXZ").y; src = "stand"; }
 		}
 		if (!p && (d.socket || d.node)) {
@@ -225,7 +226,7 @@ export async function createDirector(opts) {
 		if (d.offset) p.add(V3(d.offset).applyAxisAngle(new THREE.Vector3(0, 1, 0), d.offsetLocal ? yaw : 0));
 		if (d.yaw != null) yaw = THREE.MathUtils.degToRad(d.yaw);
 		if (d.y != null) p.y = d.y;
-		return (placeCache[name] = { p, yaw, src });
+		return (placeCache[name] = { p, yaw, src, inside: !!d.inside });
 	}
 
 	const surfaces = (cfg.surfaces || [{ x: [-2.0, 2.0], z: [-0.64, 0.0], top: counter }]).map((s) => ({ ...s }));
@@ -235,7 +236,8 @@ export async function createDirector(opts) {
 		const addStand = (key, st) => {
 			if (!st || seenSt.has(st)) return;
 			seenSt.add(st);
-			const top = st.userData?.top || st.getObjectByName?.("socket_stand_top");
+			let top = st.userData?.top || st.getObjectByName?.("socket_stand_top");
+			if (!top) st.traverse((c) => { if (!top && /^socket_stand_top/.test(c.name)) top = c; });
 			if (!top) return;
 			st.updateWorldMatrix(true, true);
 			bbS.setFromObject(st);
@@ -312,6 +314,7 @@ export async function createDirector(opts) {
 			n.updateWorldMatrix(true, true);
 			const anchor = n.getWorldPosition(new THREE.Vector3());
 			const owner = Object.values(objects).find((o) => o.adopted === n);
+			let hasCol = false;
 			// one box per col_* proxy (a prop_bowls stack spread on the counter stays several boxes).
 			// col_* are empties (props v2): box -> extras.dims centred on the node; hull/capsule without
 			// dims -> the bounds of the meshes under the proxy's parent. Mesh proxies use their geometry.
@@ -323,7 +326,13 @@ export async function createDirector(opts) {
 				else if (Array.isArray(dims) && dims.length === 3) { const h = new THREE.Vector3(...dims).multiplyScalar(0.5); bb.set(h.clone().negate(), h).applyMatrix4(c.matrixWorld); }
 				else c.parent.traverse((m) => { if (m.isMesh && !/^col_/.test(m.name)) { m.geometry.computeBoundingBox(); bb.union(box.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)); } });
 				if (!bb.isEmpty()) obstacles.push({ name: n.name + "/" + c.name, obj: owner?.id, anchor, min: bb.min.clone().sub(anchor), max: bb.max.clone().sub(anchor) });
+				hasCol = true;
 			});
+			// no col_* proxies yet (e.g. a freshly added prop): fall back to its visual bounds
+			if (!hasCol) {
+				bb.setFromObject(n);
+				if (!bb.isEmpty() && bb.max.x - bb.min.x < 0.6 && bb.max.z - bb.min.z < 0.6) obstacles.push({ name: n.name + "/bounds", obj: owner?.id, anchor, min: bb.min.clone().sub(anchor), max: bb.max.clone().sub(anchor) });
+			}
 		});
 		for (const o of cfg.obstacles || []) { // extra hand-placed blockers: {at|place, size:[w,h,d]}
 			const c = o.place ? place(o.place).p : V3(o.at), h = V3(o.size).multiplyScalar(0.5);
@@ -421,6 +430,8 @@ export async function createDirector(opts) {
 		OBJ[o.id] = [{ t0: 0, mode: o.in ? "in" : "at", in: o.in, slot: o.slot, p: at ? at.p.clone().add(V3(o.slot)) : null, yaw: at?.yaw || 0 }];
 		OST[o.id] = [{ t: 0, state: o.state }];
 	}
+	// homes inside a prop's box start at its edge instead (unless the place says inside: true)
+	for (const id of ids) if (!R_[id].pinned && !place(R_[id].home || id).inside) rs[id].p.copy(clearSpot(rs[id].p, 0));
 	const objStateAt = (id, t) => { let s = OST[id][0].state; for (const e of OST[id]) if (e.t <= t) s = e.state; return s; };
 	function objPush(id, iv) {
 		const L = OBJ[id];
@@ -461,6 +472,7 @@ export async function createDirector(opts) {
 	}
 	function walk(id, to, opt = {}) {
 		const S = rs[id];
+		if (!opt.allowInside && !R_[id].pinned && !opt.straight) to = clearSpot(to, Math.max(S.t, opt.start ?? 0));
 		const pts = [S.p.clone(), ...(opt.via || []).map((v) => place(v).p.clone()), to.clone()];
 		for (let i = 1; i < pts.length; i++) {
 			const a = S.p.clone(), b = pts[i];
@@ -497,6 +509,27 @@ export async function createDirector(opts) {
 			out.push([c.x + o.min.x - RAT_R, c.z + o.min.z - RAT_R, c.x + o.max.x + RAT_R, c.z + o.max.z + RAT_R]);
 		}
 		return out;
+	}
+	// a destination inside a prop's (inflated) box moves to the nearest free spot outside every box,
+	// on the same support (candidates: just past each edge of each box it overlaps, and their corners)
+	function clearSpot(p, t) {
+		const boxes = blockersAt(t, p.y);
+		const inside = (x, z) => boxes.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]);
+		if (!inside(p.x, p.z)) return p.clone();
+		const e = 0.004, cands = [];
+		for (const b of boxes) {
+			const xs = [b[0] - e, b[2] + e, p.x], zs = [b[1] - e, b[3] + e, p.z];
+			for (const x of xs) for (const z of zs) cands.push([x, z]);
+		}
+		let best = null, bd = Infinity;
+		for (const [x, z] of cands) {
+			if (inside(x, z)) continue;
+			if (Math.abs(ground(x, z, p.y, 0.02) - p.y) > 0.02) continue; // stay on this support
+			const d = Math.hypot(x - p.x, z - p.z) - (z > p.z ? 0.004 : 0); // slight preference for the front
+			if (d < bd) { bd = d; best = [x, z]; }
+		}
+		if (!best) { warn(`no free spot near (${p.x.toFixed(2)}, ${p.z.toFixed(2)})`); return p.clone(); }
+		return new THREE.Vector3(best[0], p.y, best[1]);
 	}
 	const inBox = (q, b, e = 0) => q.x > b[0] - e && q.x < b[2] + e && q.z > b[1] - e && q.z < b[3] + e;
 	function segHits(p, q, b) { // slab test, XZ
@@ -630,8 +663,8 @@ export async function createDirector(opts) {
 			if (rat && !rs[rat]) { warn(`task ${task.id}: rat '${rat}' missing`); continue; }
 			const S = rat ? rs[rat] : null;
 			if (S) { S.t = Math.max(S.t, start); touched.add(rat); }
-			if (st.walk && S) walk(rat, place(st.walk).p, { via: st.via, start, clip: st.clip, speed: st.speed });
-			else if (st.home && S) walk(rat, place(R_[rat].home || rat).p, { start });
+			if (st.walk && S) walk(rat, place(st.walk).p, { via: st.via, start, clip: st.clip, speed: st.speed, allowInside: place(st.walk).inside || st.inside });
+			else if (st.home && S) walk(rat, place(R_[rat].home || rat).p, { start, allowInside: place(R_[rat].home || rat).inside });
 			else if (st.do && S) {
 				if (st.at) walk(rat, place(st.at).p, { start, clip: st.walkClip });
 				const seg = act(rat, st.do, { ...st, start, look: st.look ? lookTarget(st.look) : null });
@@ -810,7 +843,7 @@ export async function createDirector(opts) {
 	// loop closure: everybody walks home and idles until the cycle ends
 	for (const id of ids) {
 		const S = rs[id];
-		if (S.t < CYCLE - 3) walk(id, place(R_[id].home || id).p, {});
+		if (S.t < CYCLE - 3) walk(id, place(R_[id].home || id).p, { allowInside: place(R_[id].home || id).inside });
 		if (S.t < CYCLE) act(id, idleClip(id), { for: CYCLE - S.t });
 	}
 	const lastEnd = Math.max(0, ...Object.values(taskEnd));
