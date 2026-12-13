@@ -18,3 +18,10 @@ Frame 5.56 s total, 437 calls, 1.18M tris.
 | record player | 45 | 33k | ~0.27 s |
 | 10 rats | 20 | 94k | noise-level |
 | post passes (TAA, DoF, bloom, grade) | - | - | ~0.4 s (total minus scene minus skyline) |
+
+## 2026-12-13, engine-perf wrap-up (§23b): half-res skyScene + `near` dropped + film look trimmed, quality=low, t=30, 1280x800
+| | frame (SwiftShader) | calls | tris |
+|---|---|---|---|
+| before (claude/kitchen-engine @58ffc67, merged into perf as 189755d) | 5742 ms | 293 | 1.357M |
+| after (claude/kitchen-engine-perf, this commit) | **2191 ms (−62%)** | 291 | 1.220M |
+The plain-scene time was unchanged (1691 vs 1666 ms), so the saving is the far pass (half res, no park trees/lamps) plus the trimmed final pass. Window before/after (high, `cam=window`): `docs/agent-notes/engine-perf-window-before-after.jpg`. Drops, bridge and city lights still read; the city is slightly softer.
