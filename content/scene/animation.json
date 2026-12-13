@@ -320,18 +320,12 @@
    "node": "prop_sugar_jar"
   },
   "sugar_landing": {
-   "ref": "shelf_jar",
    "at": [
-    0.85,
+    1.0,
     0.92,
-    -0.45
+    -0.42
    ],
-   "offset": [
-    0,
-    0,
-    0.1
-   ],
-   "y": 0.92
+   "note": "clear of the ice bath, salt and crate (wok unit)"
   },
   "lookout_spot": {
    "at": [

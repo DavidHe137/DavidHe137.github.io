@@ -344,6 +344,81 @@ const HALTON = (() => {
 	return Array.from({ length: 16 }, (_, i) => [h(i + 1, 2) - 0.5, h(i + 1, 3) - 0.5]);
 })();
 
+// Cached static shadow maps (engine perf unit). The pendants don't move and most casters (the kitchen, the
+// static props merged by assets.js batchStatic) don't either, so their depth is rendered once per light into
+// a cache target. Each frame that the shadow map updates, the cache is blitted into the light's shadow map
+// (a depth-only blitFramebuffer via copyTextureToTexture) and only dynamic casters (rats, held tools, pots)
+// are drawn on top, without a clear. Static = mesh.userData.staticShadow (set by batchStatic). Without that
+// flag everything counts as dynamic, so this degrades to plain three.js shadows. The cache rebuilds when
+// scene.userData.staticVersion bumps, or when a light moves, re-aims, changes cone or map size.
+class ShadowCache {
+	constructor(renderer, scene) {
+		this.r = renderer; this.scene = scene;
+		this.cache = new Map(); // light -> { rt, snap }
+		this.version = -1; this.statics = [];
+		this.stats = { rebuilds: 0, staticCasters: 0 };
+		const sm = renderer.shadowMap, orig = sm.render, self = this;
+		this.orig = orig;
+		sm.render = function (lights, scn, camera) {
+			if (!self.enabled || scn !== self.scene || !sm.enabled || (sm.autoUpdate === false && sm.needsUpdate === false) || !lights.length) return orig.call(this, lights, scn, camera);
+			self._frame(lights, scn, camera);
+		};
+		this.enabled = true;
+	}
+	_snap(l) {
+		const s = l.shadow;
+		return [...l.matrixWorld.elements, ...(l.target?.matrixWorld.elements || []), l.angle ?? 0, l.distance ?? 0, s.camera.near, s.camera.far, s.mapSize.x, s.mapSize.y, s.focus ?? 1].join(",");
+	}
+	_valid(lights) {
+		if (this.scene.userData.staticVersion !== this.version) return false;
+		for (const l of lights) {
+			const c = this.cache.get(l);
+			if (!c || !l.shadow.map || c.map !== l.shadow.map || c.snap !== this._snap(l)) return false;
+		}
+		return true;
+	}
+	_run(lights, scn, camera, hide, noClear) {
+		for (const o of hide) o.castShadow = false;
+		const sm = this.r.shadowMap, clr = this.r.clear;
+		sm.needsUpdate = true;
+		if (noClear) this.r.clear = () => {};
+		try { this.orig.call(sm, lights, scn, camera); }
+		finally { this.r.clear = clr; for (const o of hide) o.castShadow = true; }
+	}
+	_frame(lights, scn, camera) {
+		if (!this._valid(lights)) {
+			// 1) statics only, with clear; save each light's depth
+			const statics = [], dyn = [];
+			scn.traverse((o) => { if (o.castShadow && (o.isMesh || o.isLine || o.isPoints)) (o.userData.staticShadow ? statics : dyn).push(o); });
+			this.statics = statics;
+			this._run(lights, scn, camera, dyn, false);
+			for (const l of lights) {
+				const map = l.shadow.map;
+				if (!map?.depthTexture) continue;
+				let c = this.cache.get(l);
+				if (!c || c.rt.width !== map.width || c.rt.height !== map.height) {
+					c?.rt.dispose();
+					const dt = new THREE.DepthTexture(map.width, map.height, map.depthTexture.type);
+					dt.format = map.depthTexture.format;
+					c = { rt: new THREE.WebGLRenderTarget(map.width, map.height, { depthTexture: dt, depthBuffer: true }) };
+					this.r.initRenderTarget(c.rt);
+					this.cache.set(l, c);
+				}
+				this.r.copyTextureToTexture(map.depthTexture, c.rt.depthTexture);
+				c.map = map; c.snap = this._snap(l);
+			}
+			this.version = this.scene.userData.staticVersion;
+			this.stats.rebuilds++; this.stats.staticCasters = statics.length;
+			// 2) dynamic casters on top
+			this._run(lights, scn, camera, statics, true);
+			return;
+		}
+		for (const l of lights) { const c = this.cache.get(l); this.r.copyTextureToTexture(c.rt.depthTexture, l.shadow.map.depthTexture); }
+		this._run(lights, scn, camera, this.statics, true);
+	}
+	dispose() { for (const c of this.cache.values()) c.rt.dispose(); this.cache.clear(); }
+}
+
 export class Post {
 	constructor(renderer, scene, camera, quality) {
 		this.renderer = renderer;
@@ -396,6 +471,9 @@ export class Post {
 		this._prevVP = new THREE.Matrix4();
 		this._curVP = new THREE.Matrix4();
 		this._build(2, 2);
+		// cached static shadows (quality.shadowCache !== false; ?shadowcache=0 disables for A/B)
+		const sc = new URLSearchParams(location.search).get("shadowcache");
+		this.shadowCache = quality.shadowCache !== false && sc !== "0" && renderer.capabilities.isWebGL2 ? new ShadowCache(renderer, scene) : null;
 	}
 
 	_build(w, h) {

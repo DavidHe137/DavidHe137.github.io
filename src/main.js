@@ -4,11 +4,11 @@
 import * as THREE from "three";
 import { Time } from "./engine/time.js";
 import { detectQuality } from "./engine/quality.js";
-import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader } from "./engine/assets.js";
+import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader, batchStatic } from "./engine/assets.js";
 import { Post } from "./engine/post.js";
 import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
-import { setupEnvironment, setupLights, tickShadowNoise } from "./engine/lighting.js";
+import { setupEnvironment, setupLights, tickShadowNoise, installWindowReflection } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
 import { loadKitchen, prepare } from "./world/kitchen.js";
 import { buildPosters, updatePosters, posterPose, buildLetterboard } from "./world/posters.js";
@@ -149,9 +149,22 @@ if (!skylineOk) {
 				post.glassLayer = 2;
 				post.onRebuild = (tex) => { rainCtx.backgroundTexture = tex; };
 				updaters.push(h);
+				ctx.rain = h;
 			}
 		} catch (e) { console.error("[engine] rain.js failed", e); }
 	}
+}
+
+// §12 night-glass interior reflection (environment's windowReflection hdr; lighting.js). Installed AFTER rain so the
+// overlay inherits the glass layer; then rain.js's own faint room sheen is switched off to avoid doubling it.
+if (params.get("winrefl") !== "0") {
+	try {
+		ctx.windowReflection = await installWindowReflection(scene);
+		if (ctx.windowReflection && ctx.rain?.setWeather) {
+			const w = await json("/content/scene/skyline_weather.json").catch(() => ({}));
+			ctx.rain.setWeather({ ...w, glass: { ...(w.glass || {}), glassRefl: 0 } });
+		}
+	} catch (e) { console.warn("[engine] window reflection failed", e); }
 }
 
 // letterboard + posters (data-driven)
@@ -194,6 +207,13 @@ fx = await setupFX(env);
 stats.standins = standins;
 // bookmarks that follow live objects (only when the user hasn't moved off the start pose yet)
 resolveBookmarkTargets(engineData, scene);
+// static batching + cached static shadows (engine perf unit: assets.js batchStatic, post.js ShadowCache). ?batch=0 for A/B
+if (quality.batch !== false && params.get("batch") !== "0") {
+	const batch = batchStatic([kitchen.root, propsRoot], { scene });
+	updaters.push(batch);
+	stats.batch = batch.stats;
+}
+stats.shadowCache = post.shadowCache?.stats;
 if (!film && !params.has("campos") && startCam !== "default" && !rig.anim) rig.set(BOOKMARKS[startCam]);
 
 // ------------------------------------------------------------------ record player + music + dance (owned by the dance-wiring unit)

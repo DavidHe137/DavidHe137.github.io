@@ -99,8 +99,8 @@ function windowGlass(src) {
 
 // §12 interior reflection: box-projected (parallax-correct) probe reflection, so the night window
 // mirrors the warm room — pendants, counter — at the right place instead of at infinity.
-// Room bounds/probe position follow the environment's probe README (captured at (0, 1.10, -0.32)).
-export const ROOM_BOX = { min: [-2.6, 0.0, -0.9], max: [3.2, 3.0, 3.2], probe: [0.0, 1.1, -0.32] };
+// Room bounds/probe position follow the environment's probe README (re-baked at (0.2, 1.45, 0.1)).
+export const ROOM_BOX = { min: [-2.6, 0.0, -0.9], max: [3.2, 3.0, 3.2], probe: [0.2, 1.45, 0.1] };
 export function boxProjectEnv(m, box) {
 	const prev = m.onBeforeCompile;
 	m.onBeforeCompile = (sh, r) => {
