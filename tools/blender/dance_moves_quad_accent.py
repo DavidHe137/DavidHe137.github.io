@@ -177,7 +177,7 @@ def clip_spin():
         t = 0.8 + i * 0.165
         pair = ("paw.L", "foot.R") if i % 2 == 0 else ("paw.R", "foot.L")
         for ch in pair:
-            z = (0, 0, 0.006, 0, 18) if ch.startswith("paw") else (0, 0, 0.005, 0, 16, 0)
+            z = (0, 0, 0.006, 0, 18) if ch.startswith("paw") else (0, 0, 0.0035, 0, 12, 0)
             zero = Z0 if ch.startswith("paw") else F0
             kb.at(t - 0.02, {ch: (zero, "ease")})
             kb.at(t + 0.08, {ch: (z, "fast")})

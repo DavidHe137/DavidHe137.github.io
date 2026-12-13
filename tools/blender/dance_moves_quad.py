@@ -88,7 +88,7 @@ def rear():
     head forward and a touch down, paws together tucked at the chest."""
     d = quad()
     d.update({
-        "hips.loc": (0.0, 0.006, 0.002), "hips": (-70, 0, 0), "spine_01": (-2, 0, 0), "spine_02": (6, 0, 0), "chest": (14, 0, 0),
+        "hips.loc": (0.0, 0.006, 0.002 + 0.0055 / max(RIG["s_leg"], 1e-6)), "hips": (-70, 0, 0),  # +5.5 mm on the rig: the folded shins/thighs rest ON the floor, not in it "spine_01": (-2, 0, 0), "spine_02": (6, 0, 0), "chest": (14, 0, 0),
         "neck": (26, 0, 0), "head": (40, 0, 0),
         "foot.L": (0.001, -0.007, 0, 8, 0, 0), "foot.R": (-0.001, -0.007, 0, -8, 0, 0), "knee.L": (0.6, -1, 0.3), "knee.R": (-0.6, -1, 0.3),
         "pawr.L": 1.0, "pawr.R": 1.0, "pawc.L": PAWC_L, "pawc.R": MX(PAWC_L), "pawh.L": PAWH_L, "pawh.R": ME(PAWH_L),
@@ -163,7 +163,7 @@ def clip_hop_bounce():
                (apex - 0.09, (0, 0.0, h * 0.9), "ease"), (apex + 0.05, (0, 0.0, h * 0.97), "ease")]
         HP += [(land, (5, 0, tw * 0.5), "hit"), (push, (-2, 0, tw), "fast"), (apex, (-1, 0, tw), "ease"), (pre, (4, 0, tw * 0.3), "auto")]
         SP += [(land, (6, 0, 0), "hit"), (apex, (-5, 0, 0), "ease")]
-        HD += [(land, (18 if big else 12, 0, -tw * 0.4), "hit"), (push, (-6, 0, -tw * 0.6), "fast"), (apex, (-14, 0, -tw * 0.6), "ease")]
+        HD += [(land, (12 if big else 8, 0, -tw * 0.4), "hit"), (push, (-6, 0, -tw * 0.6), "fast"), (apex, (-14, 0, -tw * 0.6), "ease")]
         NK += [(land, (4, 0, 0), "hit"), (apex, (-8, 0, 0), "ease")]
         lf = h * 1.05
         for lst in (FL, FR):

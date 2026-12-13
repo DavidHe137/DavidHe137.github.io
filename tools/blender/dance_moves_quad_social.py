@@ -164,7 +164,8 @@ def _boop(name, mirror, partner):
                       "foot.L": (0.001, -0.006 - HOPIN, 0, 8, 22, 0), "foot.R": (-0.001, -0.006 - HOPIN, 0, -8, 22, 0)})
     nuzzle = dict(boop, **{"head": (20, -10 * mirror, -10 * mirror), "hips.loc": (0, -0.004 - HOPIN, -0.0095), "ear_01.L": (6, 10, 0), "ear_01.R": (6, -10, 0)})
     land = dict(Q, **{"hips.loc": (0, 0, -0.0075), "hips": (5, 0, 0), "head": (16, 0, 0), "ear_01.L": (22, 18, 0), "ear_01.R": (22, -18, 0)})
-    dip = dict(sniff, **{"hips.loc": (0, -0.005, -0.010), "head": (24, 8 * mirror, 10 * mirror), "neck": (10, 0, 0), "chest": (6, 0, 0)})
+    dip = dict(sniff, **{"hips.loc": (0, -0.005, -0.008), "head": (12, 8 * mirror, 10 * mirror), "neck": (2, 0, 0), "chest": (4, 0, 0),
+                         "paw.L": (0, -0.012, 0, 0, 0), "paw.R": (0, -0.012, 0, 0, 0)})  # chin dips, paws step forward out from under it
     up = dict(Q, **{"head": (-14, -4 * mirror, -4 * mirror), "neck": (-8, 0, 0), "hips.loc": (0, 0.002, 0.002)})
     a, b = (dip, up) if mirror > 0 else (up, dip)   # A dips on the beat, B on the "and"
     tuck = dict(tuck, **{"hips.loc": (0, 0.001, -0.011), "head": (20, 0, 0), "chest": (6, 0, 0)})

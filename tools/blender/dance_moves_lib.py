@@ -133,13 +133,24 @@ def set_body(arm):
         sax = (hi - lo) * 0.5 * 0.95
         sax = Vector((max(sax.x, 0.002), max(sax.y, 0.002), max(sax.z, 0.002)))
         ELL[nm] = (c, sax, lo.z)  # lo.z: rest bottom of this part (may sit at/below the floor)
+    # each part's ellipsoid bottom AT REST (identity D): the floor rule is relative to it, so the
+    # rest pose itself never needs a lift
+    ELL_REST.clear()
+    for nm, (c, sax, _) in ELL.items():
+        h = Mw @ arm.data.bones[nm].head_local
+        ELL_REST[nm] = (h + c).z - 1.15 * sax.z
     return CORE
+
+
+ELL_REST = {}
 
 
 ELL = {}
 ELL_BONES = ("head", "jaw", "neck", "chest", "spine_02", "spine_01", "hips", "upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R",
              "thigh.L", "thigh.R", "shin.L", "shin.R")
-ELL_FLOOR = ("head", "jaw", "neck", "chest", "spine_02", "spine_01", "hips", "upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "thigh.L", "thigh.R", "shin.L", "shin.R")
+# floor-lift parts: torso + upper limbs. The distal limbs (forearm/shin) end at a planted paw;
+# their tilted ellipsoid "bottom" dips below the real wrist and caused constant false lifts.
+ELL_FLOOR = ("head", "jaw", "neck", "chest", "spine_02", "spine_01", "hips", "upper_arm.L", "upper_arm.R", "thigh.L", "thigh.R")
 
 
 def ell_minz(P, Dc, b):
@@ -159,7 +170,7 @@ def floor_deficit(pose):
     worst = 0.0
     for b in ELL_FLOOR:
         if b in ELL and b in P:
-            allow = min(0.0006, ELL[b][2]) + 0.0025  # safety: the AABB ellipsoid under-covers rotated parts
+            allow = min(ELL_REST.get(b, 0.0), 0.0031)  # never lower than at rest, nor than 3.1 mm (safety for the AABB ellipsoid)
             worst = max(worst, allow - ell_minz(P, Dc, b))
     return worst
 
@@ -547,16 +558,30 @@ def solve_front_legs(clip, rest, pose, t):
     pose._cache = None
 
 
-def solve(clip, rest, t):
+def lift_needed(clip, rest, t):
     clip._lift = 0.0
     p = L.solve_frame(clip, rest, t)
     solve_front_legs(clip, rest, p, t)
-    lift = floor_deficit(p)
-    if lift > 1e-4:  # the body/limbs would sink into the floor: raise the hips and re-solve
-        clip._lift = lift
-        p = L.solve_frame(clip, rest, t)
-        solve_front_legs(clip, rest, p, t)
-        clip._lift = 0.0
+    return floor_deficit(p)
+
+
+def smooth_lifts(lifts, loop, win=4, blur=3):
+    """Dilate (max over +-win samples) then box-blur (+-blur, twice) the per-sample lift so it
+    eases on and off instead of popping frame to frame; never below the raw need."""
+    n = len(lifts)
+    idx = (lambda i: i % n) if loop else (lambda i: min(max(i, 0), n - 1))
+    d = [max(lifts[idx(i + k)] for k in range(-win, win + 1)) for i in range(n)]
+    for _ in range(2):
+        d = [sum(d[idx(i + k)] for k in range(-blur, blur + 1)) / (2 * blur + 1) for i in range(n)]
+    return [max(a, b) for a, b in zip(d, lifts)]
+
+
+def solve(clip, rest, t, lift=0.0):
+    """Solve one sample; `lift` (m) raises the hips (the bake passes a smoothed floor lift)."""
+    clip._lift = lift
+    p = L.solve_frame(clip, rest, t)
+    solve_front_legs(clip, rest, p, t)
+    clip._lift = 0.0
     apply_tail(clip, rest, p, t)
     return p
 
@@ -692,7 +717,10 @@ def bake(clip, arm_obj):
     else:
         warm = 0
         all_t = list(times)
-    poses = [solve(clip, rest, t) for t in all_t]
+    raw = [lift_needed(clip, rest, t) for t in all_t]
+    lifts = smooth_lifts(raw, clip.loop)
+    clip._lifts = raw
+    poses = [solve(clip, rest, t, l) for t, l in zip(all_t, lifts)]
     apply_springs(clip, rest, poses, dt)
     for p in poses:  # the springs can dip the tail; keep every tail joint above the floor
         floor_clamp_tail(rest, p)
@@ -702,6 +730,8 @@ def bake(clip, arm_obj):
     clip._poses = poses
     clip._rest = rest
     belly = belly_track(clip, all_t, warm * M, M, dt)
+    lf = getattr(clip, "_lifts", [0.0])
+    print("LIFT", clip.name, "max %.1f mm" % (max(lf) * 1000), "frames %d%%" % (100 * sum(1 for x in lf if x > 1e-4) / max(len(lf), 1)))
     print("BELLY", clip.name, "none" if belly is None else (round(min(belly), 2), round(max(belly), 2)))
 
     if arm_obj.animation_data is None:
