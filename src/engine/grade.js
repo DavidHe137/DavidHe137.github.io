@@ -36,7 +36,29 @@ function grade(r, g, b, G = GRADE) {
 	const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 	const sat = G.saturation * (1 - G.shadowDesat * Math.max(0, 1 - L / 0.18));
 	r = L + (r - L) * sat; g = L + (g - L) * sat; b = L + (b - L) * sat;
+	// hue-selective vibrance (framing A/B): lift saturated yellows (yolks, lit egg) and nudge them from orange toward
+	// sunny yellow, without touching pale coats, walls or the butcher block (gated by saturation, masked by hue)
+	if (G.hueVibrance) [r, g, b] = hueVibrance(r, g, b, G.hueVibrance);
 	return [Math.min(1, Math.max(0, r)), Math.min(1, Math.max(0, g)), Math.min(1, Math.max(0, b))];
+}
+
+function hueVibrance(r, g, b, { center = 44, width = 18, amount = 0.6, satGate = [0.3, 0.45], hueShift = 5 } = {}) {
+	const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+	if (d <= 1e-5 || mx <= 0) return [r, g, b];
+	let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+	h = (h * 60 + 360) % 360;
+	let s = d / mx;
+	const v = mx;
+	const dh = Math.min(Math.abs(h - center), 360 - Math.abs(h - center));
+	const hueMask = Math.max(0, 1 - (dh / width) ** 2);
+	const t = Math.min(1, Math.max(0, (s - satGate[0]) / (satGate[1] - satGate[0])));
+	const m = hueMask * t * t * (3 - 2 * t);
+	if (m <= 0) return [r, g, b];
+	s = s + amount * m * (1 - s) * 0.5; // soft lift toward full saturation (never clips)
+	h = (h + hueShift * m) % 360;
+	const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), o = v - c;
+	const [R, G2, B] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+	return [R + o, G2 + o, B + o];
 }
 
 export function makeGradeLUT(size = 32, G = GRADE) {
