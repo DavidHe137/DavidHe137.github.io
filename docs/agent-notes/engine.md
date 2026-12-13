@@ -29,3 +29,18 @@
   - After a merge, verify with `git diff --quiet origin/claude/awesome-galileo-81b9aw -- <owner file>`.
 - **Two systems driving the same API every frame fight.** brigade.js and lod.js both called rat.setLOD. → Give one module ownership; the other checks a flag (`rat.lodOwner`).
 - **The sloppiness gate (tools/web/check_scene.mjs) catches real problems.** Its support check is a downward raycast from 6 cm above each rat against non-rat, non-glass meshes. director.ground() returns the max surface over an xz cell, so a shelf above the counter reads as "sunk". → Use the raycast instead.
+
+## Final state (wrap-up, §23c)
+- **Units:** RATS (brigade.js), DANCE-wiring (dance_bridge.js), FRAMING+lighting (camera.js, lighting.js, engine.json bookmarks/film/grade) and PERF (lod.js, quality.js, post.js, assets.js) were all merged into claude/kitchen-engine, then archived. Their notes are in docs/agent-notes/engine-{rats,dance,fx,perf}.md.
+- **Final numbers** (SwiftShader, t=30, 25 rats):
+  - high 1600×1000: 543 calls / 1.80M tris, 16 rats in view
+  - low 1200×750: about 324–351 calls / about 1.6–1.7M tris
+  - low-tier frame time −62% after the half-res skyline
+  - The ≤250-call low target needs asset-side atlasing and joins (kitchen lightmaps, props, director objects). It is not done; per §23c it's a target, not a blocker.
+- **Gate:** check_scene reports 0 director warnings. The remaining support issues are animation-side; see docs/shots/engine/final_check_scene.json.
+- **Pages:**
+  - `.nojekyll`; a full load has 0 missing assets and is 44 MB.
+  - The text-version floor is `body.lofi`. It turns on with no WebGL2, `?lofi=1`, or any error before `__ready`.
+  - Absolute `/` paths work because this is the user site at the domain root. If it ever moves to a project page, make paths relative.
+- **Gotcha:** r187 raycasting ignores `.visible`, so batched or hidden originals still get hit. That's fine for picking (posters, record player) but matters for any new raycast logic.
+- **Still to verify on a real GPU:** `node tools/perf.mjs --gpu 1 --tiers high` on an M1 (60 fps target at DPR 1.5), and `__stats.batch.dissolved` in live mode.
