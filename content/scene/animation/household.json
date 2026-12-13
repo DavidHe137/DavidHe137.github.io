@@ -516,6 +516,19 @@
     0,
     -0.0313
    ]
+  },
+  "hh_brush_sweep": {
+   "ref": "sweep_a",
+   "at": [
+    -0.35,
+    0.92,
+    -0.2
+   ],
+   "offset": [
+    0.15,
+    0,
+    0
+   ]
   }
  },
  "objects": [],
@@ -977,156 +990,100 @@
    ],
    "steps": [
     {
-     "rat": "washer",
-     "do": "eat",
-     "for": 30,
-     "face": "bowl_1",
-     "offset": 0.0
-    },
-    {
-     "rat": "whisker",
-     "do": "eat_c",
-     "for": 30,
-     "face": "bowl_2",
-     "offset": 0.37
-    },
-    {
      "rat": "taster",
      "do": "eat",
-     "for": 30,
+     "for": 25,
      "face": "bowl_3",
      "offset": 0.74
     },
     {
      "rat": "scallion_wash",
      "do": "eat_c",
-     "for": 30,
+     "for": 25,
      "face": "bowl_1",
      "offset": 1.11
     },
     {
      "rat": "cracker_2",
      "do": "eat",
-     "for": 30,
+     "for": 25,
      "face": "bowl_2",
      "offset": 1.48
     },
     {
      "rat": "seasoner",
      "do": "eat_c",
-     "for": 30,
+     "for": 25,
      "face": "bowl_3",
      "offset": 1.85
     },
     {
      "rat": "scorer",
      "do": "eat",
-     "for": 30,
+     "for": 25,
      "face": "bowl_1",
      "offset": 2.22
     },
     {
      "rat": "chef",
      "do": "eat_c",
-     "for": 30,
+     "for": 25,
      "face": "bowl_3",
      "offset": 2.59
     },
     {
      "rat": "napper",
      "do": "eat_b",
-     "for": 30,
+     "for": 25,
      "face": "bowl_3",
      "offset": 0.0
     },
     {
      "rat": "cracker_1",
      "do": "eat",
-     "for": 30,
+     "for": 25,
      "face": "bowl_3",
      "offset": 0.53
     },
     {
      "rat": "noodle_cook",
      "do": "eat_c",
-     "for": 30,
+     "for": 25,
      "face": "bowl_1",
      "offset": 1.06
     },
     {
-     "rat": "porter_b",
-     "do": "eat_b",
-     "for": 30,
-     "face": "bowl_1",
-     "offset": 1.59
-    },
-    {
      "rat": "peeler_1",
      "do": "eat",
-     "for": 30,
+     "for": 25,
      "face": "bowl_1",
      "offset": 2.12
     },
     {
      "rat": "peeler_2",
      "do": "eat_c",
-     "for": 30,
+     "for": 25,
      "face": "bowl_1",
      "offset": 2.65
     },
     {
      "rat": "reader",
      "do": "eat_b",
-     "for": 30,
+     "for": 25,
      "face": "bowl_1",
      "offset": 3.18
     },
     {
-     "rat": "chopper",
-     "do": "eat",
-     "for": 30,
-     "face": "bowl_1",
-     "offset": 3.71
-    },
-    {
-     "rat": "blancher",
-     "do": "eat_c",
-     "for": 30,
-     "face": "bowl_2",
-     "offset": 4.24
-    },
-    {
      "rat": "scallion_cut",
      "do": "eat_b",
-     "for": 30,
+     "for": 25,
      "face": "bowl_2",
      "offset": 0.37
     },
     {
-     "rat": "dryer",
-     "do": "eat",
-     "for": 30,
-     "face": "bowl_3",
-     "offset": 0.9
-    },
-    {
-     "rat": "sweeper",
-     "do": "eat_c",
-     "for": 30,
-     "face": "bowl_3",
-     "offset": 1.43
-    },
-    {
-     "rat": "porter_a",
-     "do": "eat_b",
-     "for": 30,
-     "face": "bowl_3",
-     "offset": 1.96
-    },
-    {
      "rat": "plater",
      "do": "eat",
-     "for": 30,
+     "for": 25,
      "face": "bowl_3",
      "offset": 2.49
     },
@@ -1153,22 +1110,31 @@
   {
    "id": "wash",
    "after": [
-    "eat"
+    "gather"
    ],
    "steps": [
+    {
+     "rat": "washer",
+     "do": "eat",
+     "for": 5,
+     "face": "bowl_1",
+     "offset": 0.0
+    },
+    {
+     "rat": "dryer",
+     "do": "eat",
+     "for": 5,
+     "face": "bowl_3",
+     "offset": 0.9
+    },
     {
      "carry": "bowl_1",
      "rats": [
       "washer",
-      "whisker"
+      "dryer"
      ],
      "to": "hh_wash_bowl",
      "stepOut": true
-    },
-    {
-     "rat": "washer",
-     "pick": "sponge",
-     "hand": "R"
     },
     {
      "rat": "washer",
@@ -1177,23 +1143,8 @@
     {
      "rat": "washer",
      "do": "scrub",
-     "loops": 4,
-     "face": "hh_rope_face"
-    },
-    {
-     "rat": "washer",
-     "put": "sponge",
-     "at": "sink_rim",
-     "slot": [
-      0.12,
-      0,
-      -0.02
-     ]
-    },
-    {
-     "rat": "dryer",
-     "pick": "towel",
-     "hand": "R"
+     "loops": 1,
+     "face": "hh_wash_bowl"
     },
     {
      "rat": "dryer",
@@ -1202,18 +1153,8 @@
     {
      "rat": "dryer",
      "do": "dry",
-     "loops": 3,
+     "loops": 1,
      "face": "hh_wash_bowl"
-    },
-    {
-     "rat": "dryer",
-     "put": "towel",
-     "at": "dish_rack",
-     "slot": [
-      -0.06,
-      0,
-      0
-     ]
     },
     {
      "carry": "bowl_1",
@@ -1229,9 +1170,23 @@
   {
    "id": "clean",
    "after": [
-    "eat"
+    "gather"
    ],
    "steps": [
+    {
+     "rat": "sweeper",
+     "do": "eat_c",
+     "for": 12,
+     "face": "bowl_3",
+     "offset": 1.43
+    },
+    {
+     "rat": "porter_a",
+     "do": "eat_b",
+     "for": 12,
+     "face": "bowl_3",
+     "offset": 1.96
+    },
     {
      "rat": "sweeper",
      "pick": "brush",
@@ -1242,15 +1197,7 @@
      "rats": [
       "sweeper"
      ],
-     "to": "sweep_b",
-     "clip": "sweep"
-    },
-    {
-     "push": "brush",
-     "rats": [
-      "sweeper"
-     ],
-     "to": "compost",
+     "to": "hh_brush_sweep",
      "clip": "sweep"
     },
     {
@@ -1275,7 +1222,7 @@
     {
      "rat": "sweeper",
      "do": "tip_bin",
-     "loops": 2,
+     "loops": 1,
      "face": "hh_compost_tip"
     },
     {
@@ -1320,9 +1267,23 @@
   {
    "id": "restock",
    "after": [
-    "eat"
+    "gather"
    ],
    "steps": [
+    {
+     "rat": "porter_b",
+     "do": "eat_b",
+     "for": 12,
+     "face": "bowl_1",
+     "offset": 1.59
+    },
+    {
+     "rat": "chopper",
+     "do": "eat",
+     "for": 12,
+     "face": "bowl_1",
+     "offset": 3.71
+    },
     {
      "carry": "bowl_2",
      "rats": [
@@ -1331,24 +1292,37 @@
      ],
      "to": "plates",
      "stepOut": true
+    }
+   ]
+  },
+  {
+   "id": "restock_b",
+   "after": [
+    "gather"
+   ],
+   "steps": [
+    {
+     "rat": "whisker",
+     "do": "eat_c",
+     "for": 12,
+     "face": "bowl_2",
+     "offset": 0.37
+    },
+    {
+     "rat": "blancher",
+     "do": "eat_c",
+     "for": 12,
+     "face": "bowl_2",
+     "offset": 4.24
     },
     {
      "carry": "bowl_3",
      "rats": [
-      "porter_b",
-      "chopper"
+      "whisker",
+      "blancher"
      ],
      "to": "hh_bowl3_home",
      "stepOut": true
-    },
-    {
-     "rat": "porter_b",
-     "walk": "fridge_front"
-    },
-    {
-     "rat": "porter_b",
-     "do": "fours_idle",
-     "for": 3
     }
    ]
   }

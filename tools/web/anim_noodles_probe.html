@@ -1,0 +1,25 @@
+<!DOCTYPE html><html><head><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script></head><body><script type="module">
+// Noodles-unit probe: per-mesh world bboxes under a node (?model=&node=prop_pot) and vertex extents in slabs
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+const q = new URLSearchParams(location.search);
+const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(q.get("model"));
+g.scene.updateMatrixWorld(true);
+const f = (v) => v.toArray().map((x) => x.toFixed(3)).join(",");
+for (const name of q.get("node").split(",")) {
+	const n = g.scene.getObjectByName(name);
+	if (!n) { console.log("missing", name); continue; }
+	const o = n.getWorldPosition(new THREE.Vector3());
+	n.traverse((m) => {
+		if (!m.isMesh) return;
+		const b = new THREE.Box3().setFromObject(m);
+		console.log(`${name}/${m.name} rel[${f(b.min.clone().sub(o))} .. ${f(b.max.clone().sub(o))}]`);
+		// radial profile: max horizontal radius per 1 cm height slab
+		const pos = m.geometry.attributes.position, v = new THREE.Vector3(), prof = {};
+		for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).sub(o); const k = Math.round(v.y * 100); prof[k] = Math.max(prof[k] || 0, Math.abs(v.x)); }
+		console.log("  |x| max per cm: " + Object.keys(prof).map(Number).sort((a, b) => a - b).map((k) => `${k}:${prof[k].toFixed(3)}`).join(" "));
+	});
+}
+window.__done = true;
+</script></body></html>

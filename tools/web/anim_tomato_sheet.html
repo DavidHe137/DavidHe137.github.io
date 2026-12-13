@@ -79,7 +79,7 @@ const [model, anims] = await Promise.all([
 let rat = model.scene;
 if (q.get("ratjs")) { const { createRat } = await import(q.get("ratjs")); rat = (await createRat(q.get("variant") || "chef", { quality: "high", url: q.get("model") })).object; }
 scene.add(rat);
-rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (/lowpoly/.test(o.name)) o.visible = false; } }); // rat v2 ships body + body_lowpoly
 let meta = {};
 anims.scene.traverse((o) => { if (o.userData?.anim_meta) meta = JSON.parse(o.userData.anim_meta); });
 const RIG = await import("/src/characters/rig.js");
@@ -292,8 +292,8 @@ for (let i = 0; i < n; i++) {
 lab.innerHTML = html;
 window.__stats = metrics;
 window.__dbg = (t) => { if (rig) { action.play(); } poseAt(t); const P = (v) => [v.x, -v.z, v.y].map((x) => +x.toFixed(4)); const out = { };
-	for (const b of ["handR", "handL", "propR", "head", "upper_armR"]) { const o = bone(b); if (o) out[b] = P(o.getWorldPosition(new THREE.Vector3())); }
-	if (toolObj) { toolObj.updateMatrixWorld(true); const m = toolObj.matrix; out.grip = P(new THREE.Vector3().setFromMatrixPosition(m)); out.tip = P(new THREE.Vector3(0, 0.052, 0).applyMatrix4(m)); }
+	for (const b of ["hand.R", "hand.L", "prop.R", "head", "chest", "hips"]) { const o = bone(b); if (o) out[b] = P(o.getWorldPosition(new THREE.Vector3())); }
+	if (toolObj) { toolObj.updateMatrixWorld(true); const m = toolObj.matrix; out.grip = P(new THREE.Vector3().setFromMatrixPosition(m)); out.tip = P(new THREE.Vector3(0, 0.052, 0).applyMatrix4(m)); for (const [i, z] of (q.get("g") || "").split(",").filter(Boolean).entries()) out["g" + i] = P(new THREE.Vector3(0, 0, +z).applyMatrix4(m)); }
 	return out; };
 window.__ready = true;
 </script>
