@@ -216,9 +216,9 @@ if (st && q.get("props") !== "0") {
 	if (st.kind === "cord") {
 		ropeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: "#e9dcc0" }));
 		ropeLine.userData.edge = B2G(st.far); ropeLine.userData.cord = true; scene.add(ropeLine);
-		const d = add(new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.02, 0.02), M("#c8ccd0", { metalness: 0.8, roughness: 0.3 }))); d.position.copy(B2G(st.far)); doorObj = d; d.userData.z0 = d.position.z;   // the handle point
+		const d = add(new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.02, 0.02), M("#c8ccd0", { metalness: 0.8, roughness: 0.3, transparent: true, opacity: 0.25, depthWrite: false }))); d.position.copy(B2G(st.far)); doorObj = d; d.userData.z0 = d.position.z;   // the handle point
 	}
-	if (st.kind === "door") { doorObj = add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.012), M("#c8ccd0", { metalness: 0.8, roughness: 0.3 }))); doorObj.position.set(0, 0.2, -st.y + 0.006); }
+	if (st.kind === "door") { doorObj = add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.012), M("#c8ccd0", { metalness: 0.8, roughness: 0.3, transparent: true, opacity: 0.3, depthWrite: false }))); doorObj.position.set(0, 0.2, -st.y + 0.006); }
 	if (st.kind === "crumbs") { const [a, b] = st.line; for (let i = 0; i < 26; i++) { const u = (i * 0.618) % 1; const c2 = add(new THREE.Mesh(new THREE.DodecahedronGeometry(0.0018 + (i % 3) * 0.0008), M(i % 2 ? "#c9a46a" : "#8b6a3e"))); c2.position.set(a[0] + (b[0] - a[0]) * u + 0.01 * Math.sin(i * 7), 0.001, -(a[1] + (b[1] - a[1]) * u) + 0.012 * Math.cos(i * 5)); } }
 	if (st.kind === "load") { const e = st.edge; ground.position.z = -e[1] - 0.5; const face = add(new THREE.Mesh(new THREE.BoxGeometry(1, 0.04, 0.01), M("#6a4a30"))); face.position.set(0, -0.02, -e[1] + 0.005); }
 }
@@ -267,10 +267,15 @@ function placeTool(t) {
 			else if (cm.doorOpen) f = cm.doorOpen[Math.min(cm.doorOpen.length - 1, Math.round(t * 30))];
 			far.z -= f;
 			if (doorObj) doorObj.position.z = doorObj.userData.z0 - f;
-			ropeLine.geometry.setFromPoints([far, front, rear, s1, s2, s3]);
+			// a cord held in the teeth ends at the mouth (no slack tail)
+			ropeLine.geometry.setFromPoints(cm.station.mouth ? [far, bone("jaw").getWorldPosition(new THREE.Vector3())] : [far, front, rear, s1, s2, s3]);
 		} else if (cm.station.back) {
 			far = new THREE.Vector3(front.x, cm.station.h, front.z + 0.09);   // from the front rat's fists, level
-			ropeLine.geometry.setFromPoints([far, front, rear, s1, s2, s3]);
+			// the anchor: through both fists, over the right shoulder, down its back to the counter
+			const sh = bone("upper_armR") || bone("upper_arm.R") || bone("chest");
+			const sp = sh.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-0.004, 0.012, 0));
+			const back1 = sp.clone().add(new THREE.Vector3(-0.006, -0.01, -0.03)), back2 = new THREE.Vector3(sp.x - 0.01, 0.002, sp.z - 0.07);
+			ropeLine.geometry.setFromPoints([far, front, rear, sp, back1, back2]);
 		} else ropeLine.geometry.setFromPoints([e.clone().add(new THREE.Vector3(0, -0.4, 0.01)), e, front, rear, s1, s2, s3]);
 	}
 	if (doorObj && cm.doorOpen && !ropeLine) { const f = Math.min(cm.doorOpen.length - 1, Math.round(t * 30)); doorObj.position.z = -cm.station.y + 0.006 - cm.doorOpen[f]; }
@@ -286,18 +291,23 @@ function placeNoodle() {
 	if (!noodleObj) return;
 	const a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());
 	const paws = a.add(b).multiplyScalar(0.5), mouth = bone("jaw").getWorldPosition(new THREE.Vector3());
-	const bowl = noodleObj.userData.bowl.clone().lerp(paws, 0.05);
-	const mid = bowl.clone().lerp(paws, 0.5); mid.y = Math.min(bowl.y, paws.y) - 0.004;   // sags between broth and paws
-	const curve = new THREE.CatmullRomCurve3([bowl, mid, paws, mouth]);
+	// broth -> over the near rim -> limp sag -> paws -> mouth
+	const c0 = noodleObj.userData.bowl, st = cm.station, toward = paws.clone().sub(c0).setY(0).normalize();
+	const broth = c0.clone().addScaledVector(toward, st.r * 0.45);
+	const rim = c0.clone().addScaledVector(toward, st.r * 0.98).setY(st.h + 0.0025);
+	// hang it from the paws forward and down to the rim (in front of the chest, so it stays visible)
+	const out = rim.clone().sub(paws).setY(0).normalize();
+	const front = paws.clone().addScaledVector(out, 0.016); front.y -= 0.012;
+	const curve = new THREE.CatmullRomCurve3([broth, rim, front, paws, mouth], false, "centripetal");
 	noodleObj.geometry.dispose();
-	noodleObj.geometry = new THREE.TubeGeometry(curve, 24, 0.0016, 6, false);
+	noodleObj.geometry = new THREE.TubeGeometry(curve, 32, 0.0021, 6, false);
 }
 function placeLoad(t) {
 	if (!loadObj) return;
 	const tl = cm.loop === false ? t : t % len;
 	// pivot on the far bottom edge so it tips away from the rat
 	const rk = sampleKeys(cm.loadRock, tl), r = cm.station.r * 0.62;
-	loadObj.position.z = -cm.station.y + sampleKeys(cm.loadPush, tl) + r - r * Math.cos(rk) + (travel ? dist(t) : 0);
+	loadObj.position.z = -cm.station.y + sampleKeys(cm.loadPush, tl) + r - r * Math.cos(rk) + root.position.z;   // rides with the (steady) root
 	loadObj.position.y = r * Math.sin(rk);
 	loadObj.rotation.x = rk;
 }
@@ -381,7 +391,7 @@ for (let i = 0; i < n; i++) {
 	const t = t0 + ((t1 - t0) * i) / Math.max(n - 1, 1);
 	if (rig) stepRigTo(warmOff + t); else poseAt(t);
 	if (rig) { root.position.z = travel ? dist(warmOff + t) : 0; rat.updateMatrixWorld(true); }
-	if (rig) placeTool(t);
+	if (rig) { placeTool(t); placeLoad(t); placeNoodle(); }
 	for (const tr of trails) tr.dot.position.copy(tr.b.getWorldPosition(tmp));
 	views.forEach((v, r) => {
 		const c = new THREE.Vector3(0, 0.085, root.position.z);
@@ -399,7 +409,7 @@ for (let i = 0; i < n; i++) {
 }
 lab.innerHTML = html;
 window.__stats = metrics;
-window.__dbg = { scene, rat, poseAt: (t) => poseAt(t), tool: () => toolObj, cm: () => cm, load: () => loadObj };
+window.__dbg = { scene, rat, poseAt: (t) => poseAt(t), tool: () => toolObj, cm: () => cm, load: () => loadObj, noodle: () => noodleObj };
 window.__ready = true;
 </script>
 </body>

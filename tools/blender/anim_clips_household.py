@@ -494,15 +494,15 @@ def rope_clip(name, mode, back):
         ch = chest_point(R, p)
         if mode == "haul":
             # haul: hl/hr = 1 pulled in to the belly, 0 reaching out along the twine
-            yl, yr = ch.y - 0.042 + 0.024 * hl, ch.y - 0.036 + 0.024 * hr
+            yl, yr = ch.y - 0.052 + 0.026 * hl, ch.y - 0.046 + 0.026 * hr   # pulled-in fists stop ~2.5 cm ahead of the sternum
             zl, zr = ch.z - 0.006 - 0.004 * hl, ch.z - 0.010 - 0.004 * hr   # pulled-in fists stay in front of the chest
         else:
             # lower: hl/hr = 1 the paw slid out along the twine (paying out), 0 back at the chest
-            yl, yr = ch.y - 0.022 - 0.024 * hl, ch.y - 0.016 - 0.024 * hr
+            yl, yr = ch.y - 0.022 - 0.036 * hl, ch.y - 0.016 - 0.036 * hr
             zl, zr = ch.z - 0.012 - 0.008 * hl, ch.z - 0.018 - 0.008 * hr
         if back:
             # anchor: twine over the right shoulder, both fists up by it
-            yl, yr = ch.y - 0.010 + 0.6 * (yl - ch.y + 0.03), ch.y - 0.004 + 0.6 * (yr - ch.y + 0.03)
+            yl, yr = ch.y - 0.026 + 0.6 * (yl - ch.y + 0.03), ch.y - 0.020 + 0.6 * (yr - ch.y + 0.03)   # fists ahead of the shoulder, visible
             zl, zr = ch.z - 0.006, ch.z - 0.014   # fists at the shoulder, clear of the cheek
             xl, xr = -0.012, -0.024
         else:
@@ -731,15 +731,19 @@ def clip_tip_bin():
     load = C([(0, 0.0, EASE), (12, 1.0, EASE), (16, 1.0, EASE), (19, 0.0, FAST), (60, 0.0)], N)
     heave = C([(0, 0.0), (16, 0.0, EASE), (20, 1.0, FAST), (36, 0.9, EASE), (42, -0.3, EASE), (48, 0.0, EASE), (60, 0.0)], N)
     trem = lambda fr: math.sin(fr * 3.1) * math.sin(fr * 1.3) if 20 <= (fr % N) < 36 else 0.0
+    PS = [0.0]
+    for x in range(N):
+        PS.append(PS[-1] + vf(x) - TIP_STRIDE / N)
+    surge = lambda fr: PS[int(fr % N)] + (PS[min(N, int(fr % N) + 1)] - PS[int(fr % N)]) * ((fr % N) % 1)   # bowl/body lead over the steady root motion
 
     def f(fr):
         ld, h, tr = load(fr), heave(fr), trem(fr)
         sw = math.sin(fr * 2 * math.pi / N)
-        p = fours(R, m, flex=-4 + 6 * ld - 3 * h, head_pitch=-44 - 6 * ld + 2 * h + 1.5 * tr, head_yaw=TIP_HEAD_YAW + 6 * ld + 3 * tr, dy=0.006 * ld - 0.008 * h, dz=0.001 + 0.002 * ld, sway=0.15 * sw)
+        p = fours(R, m, flex=-4 + 6 * ld - 3 * h, head_pitch=-44 - 6 * ld + 2 * h + 1.5 * tr, head_yaw=TIP_HEAD_YAW + 6 * ld + 3 * tr, dy=0.006 * ld - 0.008 * h - surge(fr), dz=0.001 + 0.002 * ld, sway=0.15 * sw)
         for sd, sg, fs in (("L", 1, fsL), ("R", -1, fsR)):
             v = fs(fr)
             # hind legs driving: planted well back, heel up (toes gripping) through the heave
-            p[f"foot.{sd}"] = (F0[f"foot.{sd}"][0] + 0.005 * sg, F0[f"foot.{sd}"][1] + v[1] + 0.010 * h, v[2], 0.0, v[4] + 10 * h, v[5] - 6 * h)
+            p[f"foot.{sd}"] = (F0[f"foot.{sd}"][0] + 0.005 * sg, F0[f"foot.{sd}"][1] + v[1] + 0.010 * h - surge(fr), v[2], 0.0, v[4] + 10 * h, v[5] - 6 * h)
             w = Vector(p[f"arm.{sd}"]) + R.head(f"hand.{sd}")
             # front paws splayed and digging in, pushing back against the counter on the heave
             p[f"arm.{sd}"] = arm_to(R, sd, w + Vector((0.006 * sg, 0.004 * h - 0.004 * ld, 0.0)))
@@ -761,12 +765,12 @@ def clip_tip_bin():
         adv = sum(vf(x) for x in range(0, fr))   # root advance by this frame (the bowl advances with it)
         for n, sk in TIP_SKINS.items():
             if n in P and P[n].z < COMPOST_H + 0.01:
-                need = P[n].y - compost_wall(P[n].z) - sk - TIP_SKIN + (adv - fr * TIP_STRIDE / N)
+                need = P[n].y - compost_wall(P[n].z) - sk - TIP_SKIN + surge(fr)
                 cy = min(cy, need) if cy else need
     c.extras["pushDist"] = round(-cy, 4)
     c.extras["station"] = dict(kind="pushload", r=COMPOST_R, h=COMPOST_H, y=round(cy, 4))
     push = lambda fr: sum(vf(x) for x in range(0, int(fr))) - fr * TIP_STRIDE / N   # bowl lead over steady root motion
-    rock = C([(0, 0.0), (17, 0.0, EASE), (21, 0.13, FAST), (25, 0.08, EASE), (30, 0.11, EASE), (36, 0.10, EASE), (41, -0.03, EASE), (46, 0.0, EASE), (60, 0.0)], N)
+    rock = C([(0, 0.0), (17, 0.0, EASE), (21, 0.24, FAST), (25, 0.17, EASE), (30, 0.21, EASE), (36, 0.19, EASE), (41, -0.03, EASE), (46, 0.0, EASE), (60, 0.0)], N)
     c.extras["loadPush"] = [[round(fr / FPS, 4), round(push(fr), 4)] for fr in range(0, N + 1)]
     c.extras["loadRock"] = [[round(fr / FPS, 4), round(rock(fr), 4)] for fr in range(0, N + 1)]
     return c
@@ -802,7 +806,7 @@ def door_clip(name, back):
         travel = C(K([(0, 0.0), (14, 0.0), (28, 0.18, EASE), (44, 0.2), (62, 0.42, FAST), (68, 0.44), (72, 1.2, FAST), (84, 1.25, EASE), (104, 1.05, EASE), (120, 1.0, EASE)]), None)
         sit = C(K([(0, 0.0), (68, 0.0), (72, 0.6, FAST), (100, 0.6, EASE), (110, 0.0, EASE), (120, 0.0)]), None)
         roll = C(K([(0, 0.0), (68, 0.0), (73, 1.0, FAST), (84, 1.0, EASE), (92, 0.45, EASE), (98, 0.5, EASE), (108, 0.0, EASE), (120, 0.0)]), None)
-    scr_on = C(K([(0, 0.0), (10, 0.0), (12, 1.0), (66, 1.0), (68, 0.0), (90, 0.0), (92, 0.8), (104, 0.8), (106, 0.0), (120, 0.0)]), None)
+    scr_on = C(K([(0, 0.0), (10, 0.0), (12, 1.0), (66, 1.0), (68, 0.0), (90, 0.0), (92, 0.8 - 0.5 * back), (104, 0.8 - 0.5 * back), (106, 0.0), (120, 0.0)]), None)
     scrab = lambda fr: math.sin(fr * 2 * math.pi / sp) * scr_on(fr)
     door = C(K([(0, 0.0), (68, 0.0), (72, 0.10, FAST), (84, 0.55, "auto"), (100, 0.95, EASE), (120, 1.0, EASE)]), None)
     cord_tension = C(K([(0, 0.0), (8, 0.0), (12, 1.0), (68, 1.0), (72, 0.0, FAST), (100, 0.0), (110, 1.0, EASE), (120, 1.0)]), None)
@@ -814,12 +818,12 @@ def door_clip(name, back):
             ph = sc * sg
             fo = p[f"foot.{s_}"]
             # hind feet: planted behind, skidding back with the body, paddling; forward under the sit
-            p[f"foot.{s_}"] = (fo[0] + (0.004 * h + 0.006 * back) * sg, fo[1] + tv + 0.012 * h + 0.006 * ph - 0.016 * st, max(0.0, 0.007 * ph), fo[3], 18 * h + 12 * max(0.0, ph), -8 * h)
+            p[f"foot.{s_}"] = (fo[0] + (0.004 * h + 0.006 * back) * sg, fo[1] + tv + 0.012 * h + 0.006 * ph - 0.016 * st * (1 - back), max(0.0, 0.007 * ph), fo[3], 18 * h + 12 * max(0.0, ph), -8 * h)
             # front paws scrabble; up in the air on the sit-down
             p[f"arm.{s_}"] = tuple(x + y for x, y in zip(p[f"arm.{s_}"], (0.002 * sg * st, tv - 0.010 * h - 0.010 * st, max(0.0, 0.007 * -ph) + 0.020 * st)))
         if not back and st > 0:
             # the sit: rump down, chest up, front paws flung up, head level
-            rp = reared(R, m, lean=-10, head_pitch=6, dy=tv + 0.006, dz=0.002, paws=((0.032, -0.020, 0.095), (-0.032, -0.020, 0.095)))
+            rp = reared(R, m, lean=-22, head_pitch=10, dy=tv + 0.010, dz=-0.002, paws=((0.040, -0.006, 0.118), (-0.040, -0.006, 0.118)))
             for s_ in "LR":
                 fo = rp[f"foot.{s_}"]
                 rp[f"foot.{s_}"] = (fo[0], fo[1] + tv - 0.008, 0.004, fo[3], -30, 20)
@@ -909,7 +913,7 @@ def clip_door_hold_b():
 SLEEP_YAWS = [-80, -38, 12, 66, 124]   # curl: spine segment headings (hips, spine_01, spine_02, chest, neck; deg, left = +)
 SLEEP_DZ = -0.015                       # hips drop into the curl (audited: deeper sinks the belly through the towel)
 SLEEP_HEAD_YAW = 172.0                  # the nose tucks round to the haunch
-SLEEP_TAIL = (0, 0, 0, -70, 0, -30)  # tail curve: wraps round the front of the ball (turning right)
+SLEEP_TAIL = (0, 0, 0, -140, 0, -60)  # tail curve: wraps round the front of the ball (turning right)
 SLEEP_TAIL_DIR = (0.45, 0.85, -0.28)    # tail root heads forward along the left flank
 
 
