@@ -15,7 +15,7 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 W = 1600
-CW, CH = 200, 236
+CW, CH = 200, 400
 
 
 def font(sz):
@@ -32,7 +32,8 @@ def sheet(name, m, fdir, out):
     step = beats / n
     per_row = 8
     rows = (n + per_row - 1) // per_row
-    H = 150 + rows * 2 * (CH + 18) + 10
+    views = [v for v in ("front", "threeq", "side") if glob.glob(os.path.join(fdir, f"{v}_*.png"))]
+    H = 170 + rows * len(views) * (CH + 18) + 10
     im = Image.new("RGB", (W, H), (246, 244, 240))
     d = ImageDraw.Draw(im)
     d.text((12, 8), f"{name}", fill=(20, 20, 20), font=font(26))
@@ -57,8 +58,10 @@ def sheet(name, m, fdir, out):
                         fill=(200, 60, 60) if sd == "L" else (60, 60, 200))
     d.text((4, y0 + 28), "L", fill=(200, 60, 60), font=font(11))
     d.text((4, y0 + 38), "R", fill=(60, 60, 200), font=font(11))
-    y = 150
-    for view in ("front", "side"):
+    y = 170
+    d.text((W - 520, 8), "trails: hips (yellow), hand.L (red), hand.R (blue); dots = beats, big = 0/4",
+           fill=(90, 90, 90), font=font(13))
+    for view in views:
         files = sorted(glob.glob(os.path.join(fdir, f"{view}_*.png")))
         for k, f in enumerate(files):
             r, c = divmod(k, per_row)
@@ -70,7 +73,8 @@ def sheet(name, m, fdir, out):
             acc = any(abs(b - a) < 1e-6 for a in m["accents"])
             col = (30, 30, 30) if b % 4 == 0 else (235, 120, 20) if acc else (190, 190, 190)
             d.rectangle([x + 2, yy + 2, x + CW - 2, yy + 14], fill=col)
-            d.text((x + 6, yy + 1), f"{view} beat {b:g}" + ("  accent" if acc else ""),
+            hit = b in m.get("hits", []) or b in m.get("pickups", [])
+            d.text((x + 6, yy + 1), f"{view} beat {b:g}" + ("  HIT" if b in m.get("hits", []) else "  pickup" if b in m.get("pickups", []) else "  accent" if acc else ""),
                    fill=(255, 255, 255) if col != (190, 190, 190) else (40, 40, 40), font=font(11))
         y += rows * (CH + 18)
     os.makedirs(out, exist_ok=True)

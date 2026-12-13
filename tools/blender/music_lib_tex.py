@@ -215,7 +215,7 @@ def _gltf_settings_group():
 
 
 def pbr(name, base=(0.8, 0.8, 0.8), rough=0.5, metal=0.0, normal=None, ao=None, alpha=None,
-        normal_strength=1.0, emissive=None, emissive_strength=1.0, coat=0.0, coat_rough=0.1,
+        normal_strength=1.0, normal_tile=None, emissive=None, emissive_strength=1.0, coat=0.0, coat_rough=0.1,
         sheen=0.0, sheen_tint=(1, 1, 1), sheen_rough=0.5, spec=0.5, double_sided=False, extras=None,
         alpha_blend=False):
     """Principled material that exports cleanly to glTF. Array args become packed images;
@@ -271,6 +271,16 @@ def pbr(name, base=(0.8, 0.8, 0.8), rough=0.5, metal=0.0, normal=None, ao=None, 
 
     if normal is not None:
         t = tex(img(name + "_nrm", normal, non_color=True))
+        if normal_tile is not None:
+            # tile the normal map independently of the unique colour/ORM maps; the glTF exporter
+            # writes this as KHR_texture_transform on normalTexture
+            uvn = nt.nodes.new("ShaderNodeUVMap")
+            uvn.uv_map = "UVMap"
+            mp = nt.nodes.new("ShaderNodeMapping")
+            mp.vector_type = "POINT"
+            mp.inputs["Scale"].default_value = (float(normal_tile[0]), float(normal_tile[1]), 1.0)
+            L(uvn.outputs[0], mp.inputs[0])
+            L(mp.outputs[0], t.inputs[0])
         nm = nt.nodes.new("ShaderNodeNormalMap")
         nm.inputs["Strength"].default_value = normal_strength
         L(t.outputs[0], nm.inputs["Color"])

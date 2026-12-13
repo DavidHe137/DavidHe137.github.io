@@ -77,3 +77,47 @@ What the critics still flag, and what would actually move it (not done here):
   amplitudes on hero rats in dance.js, would judge them fairly.
 - *Mushy beat 7–7.5 at loop seams.* Author a pickup accent on 7.5 (e.g. force a pulse there).
 Stills critics can't see timing. Re-judge in the live page (choreo unit) before more tuning.
+
+## SPEC §20b pivot: quadruped rats, REARED upper-body grooves only
+
+**Decision (user, via the lead):** the rats are now chubby quadrupeds that rear onto their haunches, so
+human full-body dancing is out. Mocap now drives only the reared upper body:
+- `lib.solve_rear(clip, rest, opt, base)`: hips and hind legs are held at a reared base pose.
+  - The source pelvis yaw/roll goes into `spine_01` as body sway, with pitch ×0.3.
+  - Spine-chain deviations from their clip mean are added at ×0.55 (chubby, short torso), plus the beat bob.
+  - The head takes ×0.25 of the source, soft-clamped to 0.22 rad, lagged 2.5 frames, nods on the beat, and is levelled to face the audience.
+  - Front paws keep the base pose's paw spot in front of the chest and add the captured hand's pumping relative to its mean. That is scaled to 0.55 of rat arm length, x pulled to the midline ×0.45, then solved by IK with elbows down.
+  - The tail is driven by the chest side-bend/twist (the hips no longer move). Ears drag on the head.
+- **Base pose:** `lib.rear_base_proxy(rest)` builds a reared sit on whatever rig is loaded:
+  - hips lowered 45% and rolled back
+  - legs folded by IK with flat feet
+  - paws together under the chest
+  This is a placeholder until the moves unit publishes its reared pose / quadruped proxy. `base_from_pose()` already accepts pose-basis data.
+- **Clips (4, all AIST++ CC BY 4.0):** rear_sway_hiphop (gMH d23), rear_sway_la (gLH d17), rear_pump_waack (gWA d27), rear_pop (gPO d12). The 10 full-body clips are dropped. The full-body solver `solve_rat` stays in the lib for reference (`mode: "full"`).
+- **What carried over unchanged:** fetcher, readers, beat fit + time-warp + loop, hit-hold-release retime + pickup, the tail/ear modules, the bake/export/prune with the duration assert, the 3-view 400 px sheets with trails, and the mesh intersection check.
+- **v2 `rat.glb` (character af232c7) is meshopt-compressed and Blender can't import it.** → Decompress with gltf-transform first: `NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder': MeshoptDecoder})`, read, dispose `EXT_meshopt_compression`, write → `assets/build/rat_quad_raw.glb`, then `--rat assets/build/rat_quad_raw.glb`.
+- **The quadruped rig's spine runs forward along the body (Blender −Y) and its legs rest pointing down**, so the D-space conjugation of human torso deltas onto rat-rest axes would turn a side-bend into a twist. → For reared grooves, take the source deviations in **world axes** (`G_child·G_parentᵀ` of the upright human, minus the clip mean) and left-multiply them onto the reared base totals (`total = exp(dev_cum) · B_total`). A reared rat is near-upright, so world axes are the right frame, and this works for any rest convention. The limb IK rest frames use `rest_perp()`: down for T-pose limbs, back for vertical limbs.
+- **Reared base until `dance_rear_base` lands:** `rear_base_quad()` builds it from the contract:
+  - hips pitched up 62° (`Rx(−62°)`), chest +10°, neck halfway back, head level
+  - hind feet IK'd to their rest spots, flat
+  - paws together at (±0.007, chest − 0.028, 0.085), drooped 40°
+  - tail_01 lifted +62° to counter the hip pitch
+  The paws are capped 12 mm below the chin, soft (tanh): human waack arms would otherwise put the paws over the face.
+
+## Reared set on the v2 rig: status at a2c5539
+
+- Baked on the character rig af232c7, with the torso from the moves unit's `dance_rear_base` (9932079).
+  `hips_loc` z is ignored because it sank this rig's rump through the floor.
+  The `--base assets/build/moves.glb` flag reads `dance_meta.dance_rear_base.rear_base`.
+- Motion-only critics (3 views, 400 px, trails): r1 4.25 → r2 5.25 → r3 5.25 → r4 5.25. Best clips: rear_pump and
+  rear_sway_2 (6); rear_sway 5; rear_pump_2 4.
+- What moved the score:
+  - the half-time lean must **peak on the beat ticks** (`cos(π·beat)`, not `sin`)
+  - the head tilts against the lean (2.5-frame lag)
+  - paws ~4 cm in front of the chest, capped below the chin
+  - hits spread over both bars
+- What plateaus it: critics now ask for mirrored, paired paw strokes and an even left/right sway, i.e. removing the
+  human-mocap asymmetry. Past this point the right tool is authored/procedural moves (moves unit). Mocap's value is
+  the organic asymmetry and timing texture; use these as variants mixed with authored rear moves, not as hero moves.
+- Rerun: `node` decompress rat.glb (see above) → `blender -b -P tools/blender/dance_mocap.py -- --rat assets/build/rat_quad_raw.glb --base assets/build/moves.glb`.
+  Then `dance_mocap_render.py` + `dance_mocap_sheet.py`.
