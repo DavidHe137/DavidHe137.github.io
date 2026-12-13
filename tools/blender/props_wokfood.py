@@ -148,17 +148,18 @@ def curd_sheet(rnd, size, th0=0.0065, fold=True, ns=32):
     (+1 top / -1 underside, flipped on the folded flap) for colouring."""
     ex = rnd.uniform(1.05, 1.4)
     ph = [rnd.random() * 6.283 for _ in range(8)]
-    k_r = rnd.choice((3, 4, 5))
-    ruff = size * rnd.uniform(0.07, 0.12)
+    k_r = rnd.choice((4, 5, 6))
+    ruff = size * rnd.uniform(0.09, 0.14)
     dome = th0 * rnd.uniform(0.6, 1.0)
-    crum = Wob(rnd, 4, (1.0 / size, 2.2 / size))
+    crum = Wob(rnd, 3, (2.2 / size, 3.6 / size))
+    crum2 = Wob(rnd, 3, (4.5 / size, 6.5 / size))
     V, rho, side, rf = [], [], [], []
     for p, zf in EGG_PROF:
         ring = [0.0] if p == 0.0 else [2 * math.pi * j / ns for j in range(ns)]
         for th in ring:
             Rt = size * (1 + 0.1 * math.sin(2 * th + ph[0]) + 0.08 * math.sin(3 * th + ph[1]) + 0.04 * math.sin(5 * th + ph[2]) + 0.015 * math.sin(9 * th + ph[5]))
             x, y = p * Rt * math.cos(th) * ex, p * Rt * math.sin(th)
-            thick = th0 * (1 - 0.62 * p * p)
+            thick = th0 * (1 - 0.55 * p * p)
             V.append([x, y, 0.5 * zf * thick])
             rho.append(p)
             side.append(zf)
@@ -172,7 +173,7 @@ def curd_sheet(rnd, size, th0=0.0065, fold=True, ns=32):
         d = np.array([math.cos(a), math.sin(a)])
         s = V[:, :2] @ d
         s0 = np.percentile(s, rnd.uniform(45, 62))
-        al = rnd.uniform(1.7, 2.9)
+        al = rnd.uniform(2.4, 3.0)
         rb = th0 * rnd.uniform(0.6, 0.75)
         k = s - s0
         z = V[:, 2]
@@ -188,7 +189,7 @@ def curd_sheet(rnd, size, th0=0.0065, fold=True, ns=32):
         side = np.where(flip, -side, side)
         rf = np.where(sel, np.abs(rf), rf)
     rr = np.hypot(V[:, 0] / ex, V[:, 1]) / size
-    V[:, 2] += dome * np.clip(1 - rr * rr, 0, 1) ** 0.7 + rf + 0.08 * size * crum(V[:, 0], V[:, 1])
+    V[:, 2] += dome * np.clip(1 - rr * rr, 0, 1) ** 0.7 + rf + size * (0.07 * crum(V[:, 0], V[:, 1]) + 0.03 * crum2(V[:, 0], V[:, 1])) * np.clip(rr + 0.3, 0, 1)
     V[:, 2] -= V[:, 2].min()
     ob = mk_mesh("curd", V, F)
     return ob, dict(rho=np.array(rho), side=side)
@@ -213,7 +214,7 @@ def egg_colours(rnd, V, N, rho, side, cool=False):
     return col
 
 
-EGG = dict(y0="#ecbc00", y1="#f8d800", hi="#fff070", white="#fffbe8", brown="#a86a0c", stain="#e85c08")
+EGG = dict(y0="#e2d000", y1="#f2e200", hi="#fff890", white="#fffbe8", brown="#d08a10", stain="#e85c08")
 
 
 # ---------------------------------------------------------------- tomato: rounded slumped wedge chunk
@@ -252,7 +253,7 @@ def tomato_wedge(rnd, size, slump=0.75):
     """Chunk of a tomato wedge: a rounded subdivided box mapped into a sphere sector, so the skin arc, the two
     cut faces and the core edge are distinct faces; vertex colours put a deep glossy skin on the arc and a
     lighter wall/gel/core gradient on the cut faces. Lies on a cut face so the pulp reads, then slumps."""
-    P, F = cube_grid(6)
+    P, F = cube_grid(5)
     # cube_grid winding check: make faces outward
     Rt = size
     w = math.radians(rnd.uniform(62, 80))
@@ -268,7 +269,8 @@ def tomato_wedge(rnd, size, slump=0.75):
     V = np.c_[r * np.cos(th) * 1.25, r * np.sin(th) * np.sin(phi), r * np.sin(th) * np.cos(phi)]
     # uv = (along, depth) shows the cut-face texture on the two cut faces; ends/core take the flesh band
     # (u clamped inward), the skin arc samples the skin row. Vertex colour = a gentle per-piece tint.
-    UV = np.c_[0.08 + 0.84 * (a + 1) / 2, np.where(c > 0.85, 0.97, np.clip((c + 1) / 2, 0.02, 0.88))]
+    us, uo, vs = rnd.uniform(0.6, 1.0), rnd.uniform(-0.12, 0.12), rnd.uniform(0.85, 1.1)  # vary the seed pocket per piece
+    UV = np.c_[0.5 + uo + us * 0.42 * a, np.where(c > 0.85, 0.97, np.clip(0.5 + vs * c / 2, 0.02, 0.88))]
     end = np.abs(a) > 0.86
     UV[end & (c <= 0.85), 0] = 0.06
     nz = Wob(rnd, 4, (2, 5))
@@ -349,7 +351,7 @@ def skin_curl(rnd):
 
 # ---------------------------------------------------------------- scallion: short hollow tube
 def scallion_tube(rnd, pale=False):
-    ns = 12
+    ns = 10
     ro = rnd.uniform(0.003, 0.0046)
     wall = min(0.0011, ro * 0.3)
     ri = ro - wall
@@ -379,7 +381,7 @@ def scallion_tube(rnd, pale=False):
 
 
 # ---------------------------------------------------------------- sauce: draped polar mesh
-def sauce_mesh(rnd, pile, floor, Rs, base, dome, cling, nr=22, ns=72, oil_rim=True):
+def sauce_mesh(rnd, pile, floor, Rs, base, dome, cling, nr=16, ns=48, oil_rim=True):
     ph = [rnd.random() * 6.283 for _ in range(4)]
     edge = lambda th: Rs * (1 + 0.07 * math.sin(3 * th + ph[0]) + 0.05 * math.sin(5 * th + ph[1]) + 0.025 * math.sin(9 * th + ph[2]))
     V, CO, ZB = [], [], []
@@ -441,7 +443,8 @@ def egg_mat(name):
         h = T.fbm(u, v, 7, 7, 4, seed=5201) + 0.4 * T.fbm(u, v, 16, 16, 3, seed=5202)
         _mcache[key] = L.pbr(name, base=(1, 1, 1), rough=0.32, coat=0.45, coat_rough=0.08, vertex_color=True,
                              normal=T.height_to_normal(h * 0.0005, 0.05 / W, 0.05 / W),
-                             extras=dict(sss=list(T.srgb("#ffb000")), sss_strength=0.35, food_sat=EGG_SAT))
+                             emissive=T.srgb("#ffd000"), emissive_strength=0.06,
+                             extras=dict(sss=list(T.srgb("#ffd000")), sss_strength=0.35, food_sat=EGG_SAT))
     return _mcache[key]
 
 
@@ -453,8 +456,8 @@ def build_contents(cont, oil, t, depth, R, fb):
     #             #scallion (+ on wall), #skin curls, mound radius)
     STATES = {
         "scramble": dict(egg=12, es=(0.0085, 0.024), tom=0, sauce=None, scal=0, wall=0, curls=0, Rm=0.058),
-        "saucy": dict(egg=0, tom=13, ts=(0.017, 0.027), slump=0.62, sauce=(0.068, 0.0014, 0.0018, 0.0025), scal=0, wall=0, curls=5, Rm=0.056),
-        "final": dict(egg=10, es=(0.0085, 0.025), late=4, tom=8, ts=(0.021, 0.026), slump=0.66, sauce=(0.064, 0.0010, 0.0012, 0.0022), scal=11, wall=3, curls=2, Rm=0.06),
+        "saucy": dict(egg=0, tom=13, ts=(0.017, 0.027), slump=0.66, sauce=(0.066, 0.0012, 0.0012, 0.0022), scal=0, wall=0, curls=5, Rm=0.045),
+        "final": dict(egg=9, es=(0.0085, 0.024), late=5, tom=8, ts=(0.021, 0.026), slump=0.66, sauce=(0.064, 0.0010, 0.0012, 0.0022), scal=11, wall=3, curls=2, Rm=0.06),
     }
     for st, P in STATES.items():
         g = L.state_group(cont, st)
@@ -483,7 +486,7 @@ def build_contents(cont, oil, t, depth, R, fb):
             if kind == "egg":
                 lo, hi = P["es"]
                 size = lo * (hi / lo) ** (rnd.random() ** 0.6)
-                ob, at = curd_sheet(rnd, size, th0=min(0.0085, 0.0045 + 0.18 * size) * rnd.uniform(0.9, 1.1), fold=(size > 0.012 and rnd.random() < 0.7))
+                ob, at = curd_sheet(rnd, size, th0=min(0.009, 0.0045 + 0.2 * size) * rnd.uniform(0.9, 1.1), fold=(size > 0.012 and rnd.random() < 0.65))
             else:
                 lo, hi = P["ts"]
                 ob = tomato_wedge(rnd, rnd.uniform(lo, hi), slump=P["slump"] * rnd.uniform(0.9, 1.1))
@@ -512,7 +515,7 @@ def build_contents(cont, oil, t, depth, R, fb):
             V = getV(ob)
             occ = np.clip((pile.at(V[:, 0], V[:, 1]) - V[:, 2] - 0.0015) / 0.006, 0, 1)[:, None]
             cl = get_col(ob)  # tint toward warm brown, not black (darkened yellow reads olive)
-            set_col(ob, cl * (1 - 0.45 * occ) + cl * C("#d07020") * 0.2 * occ)
+            set_col(ob, cl * (1 - 0.45 * occ) + cl * C("#e09000") * 0.25 * occ)
         sauce = None
         if P["sauce"]:
             Rs, base, dome, cling = P["sauce"]
@@ -522,13 +525,21 @@ def build_contents(cont, oil, t, depth, R, fb):
             spile = Pile(floor)
             spile.add(sV, dilate=1)
             if st == "final":  # orange sauce stain where the egg meets the sauce
-                for ob in eggs:
+                from mathutils import kdtree
+                tv = np.concatenate([getV(o) for o in toms]) if toms else np.zeros((1, 3))
+                kd = kdtree.KDTree(len(tv))
+                for i_, v_ in enumerate(tv):
+                    kd.insert(v_, i_)
+                kd.balance()
+                for ob in eggs:  # low edges dipped in sauce + smears where tomato touches the egg
                     V = getV(ob)
                     cl = get_col(ob)
                     sz = spile.at(V[:, 0], V[:, 1])
-                    w_ = np.clip(1 - (V[:, 2] - sz) / 0.006, 0, 1) ** 1.2
-                    bl = Wob(rnd, 5, (300, 600))
-                    w_ = w_[:, None]
+                    w_ = np.clip(1 - (V[:, 2] - sz) / 0.009, 0, 1) ** 1.1
+                    dt = np.array([kd.find(v_)[2] for v_ in V])
+                    bl = Wob(rnd, 4, (250, 500))
+                    w2 = np.clip(1 - dt / 0.011, 0, 1) * np.clip(0.7 + 0.8 * bl(V[:, 0], V[:, 1], V[:, 2]), 0, 1)
+                    w_ = np.maximum(w_, 0.85 * w2)[:, None]
                     set_col(ob, cl * (1 - 0.8 * w_) + C(EGG["stain"]) * 0.8 * w_)
             pile.add(sV, dilate=0)
             sauce.name = f"wok_sauce_{st}"
@@ -594,16 +605,17 @@ def build_contents(cont, oil, t, depth, R, fb):
             L.set_mat(j, mk())
 
 
-EGG_SAT = 2.2
+EGG_SAT = 2.0
 
 
 def _calib(g, t):  # TEMP colour calibration swatches
     import os
     if not os.environ.get("WF_CALIB"):
         return
-    R = dict(rough=0.34, coat=0.25, coat_rough=0.16)
-    sw = [("#b8a800", 2.4, R, True), ("#a89800", 2.6, R, True), ("#c8b400", 2.4, R, True), ("#988800", 3.0, R, True),
-          ("#d8c400", 2.2, R, True), ("#b0a400", 3.0, R, False), ("#c0ac00", 2.0, R, False), ("#a09400", 2.0, R, False)]
+    R = dict(rough=0.34, coat=0.3, coat_rough=0.1)
+    E = lambda c, k: dict(R, emissive=C(c), emissive_strength=k)
+    sw = [("#e0dc00", 2.0, R, True), ("#e0dc00", 2.0, E("#ffd000", 0.08), True), ("#e0dc00", 2.0, E("#ffd000", 0.2), True), ("#c8c400", 2.4, E("#ffc800", 0.15), True),
+          ("#f0d800", 1.6, E("#ffd000", 0.12), True), ("#d8d000", 2.0, E("#ffe000", 0.3), False), ("#b0a800", 2.6, E("#ffc800", 0.25), False), ("#eee000", 1.8, E("#ffcc00", 0.15), True)]
     for k, (hx, sat, kw, sss) in enumerate(sw):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=0.009)
         o = bpy.context.active_object

@@ -71,7 +71,7 @@ Requests to the director (add-only, all optional):
 - `data.at = [x, y, z]`: the world hand or tool-tip position on FX events. When present it would beat the reach/height guess. It is not read yet.
 - A tap-off event, so the stream can end with the lever.
 - A generic `drop` event on put-downs and landings.
-- A wok heat signal. Until there is one, the engine can call `fx.api.setWokHeat()` next to `propsApi.setBurner("prop_wok", v)`.
+- Wok heat: fx.js subscribes to `propsApi.onBurner` and follows `setBurner("prop_wok", v)` (the director already calls it). No engine call is needed; `fx.api.setWokHeat()` still overrides manually.
 
 ## Anchors
 Names are looked up first under `propsApi.object` (the base name also matches GLTFLoader's `.001` / `_1` duplicates), then in `ctx.sockets`, then by `root.getObjectByName`, and finally in `fx.json` `anchors` (fallback coordinates only).

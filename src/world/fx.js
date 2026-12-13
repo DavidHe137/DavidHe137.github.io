@@ -21,7 +21,8 @@
 //   api.emit(name, { pos, dir, t0, target, floor, scale, seed }) -> id   preset or event name; t0 in the
 //                                       t passed to update() (default: now). pos/target: Vector3|[x,y,z]
 //   api.cancel(id) / api.clear()
-//   api.setWokHeat(0..1)  api.wokHeat   ambient wok steam (default from fx.json ambient.wok.heat or ctx.wokHeat)
+//   api.setWokHeat(0..1)  api.wokHeat   ambient wok steam (default from fx.json ambient.wok.heat or ctx.wokHeat;
+//                                       follows props.setBurner("prop_wok", v) automatically via propsApi.onBurner)
 //   api.setWokAnchor(Vector3|Object3D|[x,y,z])  override where the wok steam rises from
 //   api.setDirector(director)          attach/replace the director after install
 //   api.setTint(color)                 multiply all FX colours (match the scene's light)
@@ -478,7 +479,10 @@ export async function createFX(ctx = {}) {
 		shared.atlas.dispose();
 		manual.length = 0;
 	}
-	return { api, update, dispose };
+	// wok steam follows the wok burner: props.setBurner("prop_wok", v) is called by the director
+	const offBurner = propsApi?.onBurner?.((vessel, v) => { if (vessel === "prop_wok") api.setWokHeat(v); });
+	const disposeAll = () => { offBurner?.(); dispose(); };
+	return { api, update, dispose: disposeAll };
 }
 
 function fadeEnv(u, f) {
