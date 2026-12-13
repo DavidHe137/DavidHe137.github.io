@@ -396,3 +396,42 @@ export function batchRigid(holders, { scene, checkEvery = 10, minBatch = 2 } = {
 		dispose() { for (const b of [...batches]) dissolve(b); },
 	};
 }
+
+// capTextures(root, maxSize): runtime texture downscale for weak tiers (engine perf unit). Call it on a loaded
+// glb root BEFORE it is first rendered, so the full-size image is never uploaded. Image-backed textures (glTF
+// WebP/PNG/JPEG as ImageBitmap or <img>) larger than maxSize are redrawn into a canvas of at most maxSize on
+// their longer side (power-of-two sizes stay power-of-two); DataTextures (EXR lightmaps, LUTs) are left alone.
+// Why: the full scene references ~1.15 GB of uncompressed RGBA8 + mips (107 textures >= 1024², mostly 2K
+// col/nrm/orm sets). Capping low at 1024 cuts that ~4x. KTX2 would be better still (see engine-perf notes).
+const _capped = new Map(); // source image -> canvas (glTF textures share source images)
+export function capTextures(root, maxSize) {
+	if (!root || !(maxSize > 0)) return { capped: 0, savedMB: 0 };
+	let capped = 0, saved = 0;
+	const seen = new Set();
+	root.traverse((o) => {
+		const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+		for (const m of mats) for (const k of TEX_KEYS) {
+			const t = m[k];
+			if (!t || seen.has(t) || t.isDataTexture || t.isCompressedTexture || t.isRenderTargetTexture) continue;
+			seen.add(t);
+			const img = t.image, w = img?.width, h = img?.height;
+			if (!w || !h || Math.max(w, h) <= maxSize) continue;
+			if (!(typeof ImageBitmap !== "undefined" && img instanceof ImageBitmap) && !(img instanceof HTMLImageElement) && !(img instanceof HTMLCanvasElement)) continue;
+			let cv = _capped.get(img);
+			if (!cv) {
+				const s = maxSize / Math.max(w, h);
+				cv = document.createElement("canvas");
+				cv.width = Math.max(1, Math.round(w * s)); cv.height = Math.max(1, Math.round(h * s));
+				const g = cv.getContext("2d");
+				g.imageSmoothingQuality = "high";
+				g.drawImage(img, 0, 0, cv.width, cv.height);
+				_capped.set(img, cv);
+				saved += (w * h - cv.width * cv.height) * 4 * 1.33;
+			}
+			t.image = cv;
+			t.needsUpdate = true;
+			capped++;
+		}
+	});
+	return { capped, savedMB: +(saved / 1048576).toFixed(1) };
+}

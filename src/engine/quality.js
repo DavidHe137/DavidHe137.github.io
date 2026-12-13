@@ -7,11 +7,13 @@
 //   shadowEvery           re-render shadow maps every N frames
 //   maxDpr / aoFullMaxPx  high caps DPR at 1.5 (TAA + sharpen make 2x a waste: 6.4 MP vs 3.6 MP on a 1600x1000 retina
 //                         laptop) and drops GTAO to half res above 2.4 MP internal
-//   batchCollapse         assets.js batchStatic: textured static props under this radius (m) become flat-colour batch members
+//   texMax                assets.js capTextures: runtime cap (px) on glb image textures, 0 = off (low: 1024, ~4x less VRAM)
+//   batchCollapse         assets.js batchStatic: textured static props under this radius (m) become flat-colour batch members.
+//                         OFF everywhere: even at 0.08 m it blanks jar/wine labels and book spines (tested 0.3 and 0.08).
 export const TIERS = {
-	high: { name: "high", maxDpr: 1.5, aoFullMaxPx: 2.4e6, scale: 1, minScale: 0.6, shadowSize: 2048, shadowRadius: 5, ao: true, aoHalf: false, taa: true, dof: true, dofSamples: 80, bloomMips: 6, furShells: 32, shadowEvery: 1, contactShadows: true, volumetrics: true, anisotropy: 8, ratLodPx: [110, 40], ratMaxLod: 2, ratShadowPx: 0, furBudget: 3.0e6, batchCollapse: 0 },
-	medium: { name: "medium", maxDpr: 1.5, aoFullMaxPx: 0, scale: 1, minScale: 0.55, shadowSize: 1024, shadowRadius: 4, ao: true, aoHalf: true, taa: true, dof: true, dofSamples: 36, bloomMips: 5, furShells: 16, shadowEvery: 2, contactShadows: true, volumetrics: true, anisotropy: 4, ratLodPx: [140, 50], ratMaxLod: 2, ratShadowPx: 12, furBudget: 1.4e6, batchCollapse: 0 },
-	low: { name: "low", maxDpr: 1, scale: 1, minScale: 0.5, shadowSize: 1024, shadowRadius: 3, ao: false, aoHalf: true, taa: true, dof: true, dofSamples: 16, bloomMips: 4, furShells: 8, shadowEvery: 3, contactShadows: false, volumetrics: false, anisotropy: 2, ratLodPx: [9999, 60], ratMaxLod: 1, ratShadowPx: 18, furBudget: 0.6e6, batchCollapse: 0.08 },
+	high: { name: "high", maxDpr: 1.5, aoFullMaxPx: 2.4e6, scale: 1, minScale: 0.6, shadowSize: 2048, shadowRadius: 5, ao: true, aoHalf: false, taa: true, dof: true, dofSamples: 80, bloomMips: 6, furShells: 32, shadowEvery: 1, contactShadows: true, volumetrics: true, anisotropy: 8, ratLodPx: [110, 40], ratMaxLod: 2, ratShadowPx: 0, furBudget: 3.0e6, batchCollapse: 0, texMax: 0 },
+	medium: { name: "medium", maxDpr: 1.5, aoFullMaxPx: 0, scale: 1, minScale: 0.55, shadowSize: 1024, shadowRadius: 4, ao: true, aoHalf: true, taa: true, dof: true, dofSamples: 36, bloomMips: 5, furShells: 16, shadowEvery: 2, contactShadows: true, volumetrics: true, anisotropy: 4, ratLodPx: [140, 50], ratMaxLod: 2, ratShadowPx: 12, furBudget: 1.4e6, batchCollapse: 0, texMax: 0 },
+	low: { name: "low", maxDpr: 1, scale: 1, minScale: 0.5, shadowSize: 1024, shadowRadius: 3, ao: false, aoHalf: true, taa: true, dof: true, dofSamples: 16, bloomMips: 4, furShells: 8, shadowEvery: 3, contactShadows: false, volumetrics: false, anisotropy: 2, ratLodPx: [9999, 60], ratMaxLod: 1, ratShadowPx: 18, furBudget: 0.6e6, batchCollapse: 0, texMax: 1024 },
 };
 
 export function detectQuality(renderer, params) {

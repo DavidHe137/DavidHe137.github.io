@@ -18,6 +18,22 @@ Owner files: `src/engine/lod.js`, `src/engine/quality.js`, `src/engine/post.js`,
 | + character branch low-poly rats (1 mesh each), no perf work | high | 732 | 2.29M | 429 | 261 | 20 | 27 |
 | + perf milestone 1 (rat culling/LOD, batchStatic, shadow cache) | high | 512 | 1.83M | 353 | 117 | 20 | 27 |
 | + perf milestone 1 | low | 396 | 1.46M | 326 | 38 | 16 (+3 water mirror) | 20 |
+| + milestone 2 (rigid batching, record player, 3D chunks 1.0 m, combine skip) | high | 459 | 1.82M | 319 | 98 | 20 | 27 |
+| + milestone 2 | low | 332 | 1.50M | 270 | 31 | 16 | 19 |
+| (experiment, rejected) low + texture collapse 0.3 m, 2D chunks | low | 282 | 1.54M | 216 | 35 | 16 | 19 |
+
+Visual check (1200×750, `t=30`, vs. the character-branch "before"): high has mean abs diff 0.14/255 (TAA noise). Low has 0.26/255 without texture collapse, and 3.7/255 with the 1024 texture cap (slightly softer wood). Texture collapse (any radius) **blanks labels**: rejected, `batchCollapse: 0`.
+
+**Texture memory** (sum of referenced image textures, RGBA8 + mips): **1147 MB** on every tier before; **584 MB** on low with `texMax: 1024` (32 kitchen/props textures capped, about 505 MB saved). Most of what's left is 107 textures at 1024².
+
+### Why low is still above 250 calls (what's left, per frame)
+main 270 = kitchen 46 (43 lightmapped meshes, one unique material + lightmap each) + props leftovers 77 (27 textured unique materials, 13 Physical with extras, 12 transparent, 5 state_*, 3 alpha-tested, 2 morph) + static batches 35 + director objects about 60 (after rigid merge) + posters 10 + rats 10 + record player 8 + letterboard 2. shadow 31, sky 16, post 19.
+Getting to ≤250 needs **asset-side** merging, routed to the owners:
+- environment: atlas the kitchen lightmaps and join meshes per base material (46 → about 12).
+- props: atlas textures per prop group and join by (prop, material): shelf dressing, cookbooks, jars, fridge dressing, fruit bowl.
+- props / animation: pots, woks and so on as fewer meshes per object.
+
+That's about −60 to −80 calls.
 
 The brief's "16M tris / 2,400 calls on high" predates the fur LOD and the merged rat. The numbers above are current.
 
