@@ -24,9 +24,9 @@ import { COMMON } from "./skyline_common.js";
 export const FACADE_PARAMS = {
 	darkFrac: 0.07,      // share of buildings fully dark (vacant, refit)
 	sparseFrac: 0.09,    // share of buildings at 40 % of their class's lit fraction
-	officeLit: 1.0,      // scales office lit fractions (time of night: ~1.0 at 19:40, ~0.5 by 23:00)
-	homeLit: 1.0,        // scales residential lit fractions
-	emitGain: 2.6,       // all interior light (lit interiors are hundreds of times brighter than the night sky)
+	officeLit: 0.85,     // scales office lit fractions (time of night: ~1.0 at 19:40, ~0.5 by 23:00)
+	homeLit: 0.75,       // scales residential lit fractions
+	emitGain: 2.35,      // all interior light (lit interiors are hundreds of times brighter than the night sky)
 	officeGain: 0.72,    // office ceilings relative to emitGain
 	homeGain: 0.6,       // homes: lamps behind shades
 	glassGain: 1.6,      // curtain-wall reflectance multiplier (coated glass)
@@ -139,7 +139,7 @@ float officeFloor(BP p, float bid, float fi, float zx, float floors, out vec3 co
 	float fr = h21(vec2(bid, fi + 0.5));
 	float zr = h31(vec3(bid, fi, zx));
 	float zone;
-	if (on > 0.5) zone = (fr < 0.1 ? 0.12 : 1.0) * step(fr < 0.3 ? 0.5 : 0.27, zr) * mix(0.5, 1.25, fract(zr * 7.3));
+	if (on > 0.5) zone = (fr < 0.1 ? 0.12 : 1.0) * step(fr < 0.3 ? 0.5 : 0.27, zr) * mix(0.3, 1.4, pow(fract(zr * 7.3), 2.2));   // most offices dim, a few bright
 	else {
 		// dark stack: egress lights, and a cleaning crew working one zone at a time
 		float crew = step(fract(zr * 3.7), 0.10) * step(mod(zx + floor(uTime / 140. + zr * 6.), 5.), 0.5);
@@ -177,6 +177,7 @@ float isWinFrac(BP p) { return p.winW * p.winH; }
 // uv = (u along wall, v above ground) m; hgtTop = building top above ground; refH = crown/reference height above ground
 vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTop, float refH, vec3 amb, float s2) {
 	BP p = bparams(ty, bid);
+	if (ty == 38 && abs(s2 - 0.87) < 0.005) { p.alb = vec3(0.015, 0.016, 0.018); p.glass = 0.95; p.winW = 0.95; p.R0 = 0.22; p.lit = 0.28; }   // dark-glass condo (One Manhattan Square)
 	if (s2 > 1.0) { p.lit = 0.38; p.kOff = 0.0; p.dark = 0.0; p.stackN = 3.0; p.zoneLen = 12.0; p.R0 = 0.35; }   // hero-lit landmark (One WTC)
 	float v = uv.y;
 	float wet = FACADE_WET;
@@ -195,6 +196,8 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 	float soft = 0.04 * wet;
 	float wmx = pulse(c.x, p.winW, fw.x + soft), wmy = pulse(c.y - p.sill + 0.5 - p.winH * 0.5, p.winH, fw.y + soft);
 	float wm = wmx * wmy * (1.0 - lobby);
+	float wmCore = pulse(c.x, p.winW * 0.8, fw.x + soft) * pulse(c.y - p.sill + 0.5 - p.winH * 0.5, p.winH * 0.82, fw.y + soft);
+	wm = mix(wm * 0.35, wm, wmCore);   // frames and blinds dim the cell edges
 	float lodX = smoothstep(0.2, 0.67, fw.x);   // bays under ~1.5 px
 	float lodY = smoothstep(0.25, 0.8, fw.y);   // floors under ~1.5 px
 	// ---- emitted interior light
@@ -226,7 +229,7 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 			zc = mix(zc, cacc / max(acc, 1e-3), lodY);
 			lev = mix(lev, acc * 0.25 * FP_OFFICE_GAIN, lodY);
 		}
-		float cover = mix(wm, mix(wmy * p.winW, p.winW * p.winH, lodY) * (1.0 - lobby), max(lodX, lodY));
+		float cover = mix(wm, mix(wmy * p.winW, p.winW * p.winH, lodY) * (1.0 - lobby) * 0.62, max(lodX, lodY));   // far: mullions, frames and dim cell edges
 		emit = zc * lev * cover;
 		occ = lev;
 	} else {
@@ -249,7 +252,7 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 			for (int i = 0; i < 4; i++) acc += 0.8 + 0.4 * h21(vec2(bid, floor(c.y + (float(i) - 1.5) * 0.28 * fw.y)));
 			lev = mix(lev, p.lit * 0.85 * (1.0 - p.dark * 0.9) * acc * 0.25, lodY);
 		}
-		float cover = mix(wm, mix(wmy * p.winW, p.winW * p.winH, lodY) * (1.0 - lobby), max(lodX, lodY));
+		float cover = mix(wm, mix(wmy * p.winW, p.winW * p.winH, lodY) * (1.0 - lobby) * 0.62, max(lodX, lodY));
 		emit = hc * lev * cover * FP_HOME_GAIN;   // homes: mostly lamps behind shades, dimmer than office ceilings
 		occ = lev;
 	}

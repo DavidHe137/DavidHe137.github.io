@@ -229,14 +229,26 @@ def empire_state(ctx, b, seed):
     cx, cz = centroid(p)
     spire(ctx, cx, cz, top, max(20.0, b.get("spire", 60.0)), g, bid, r=2.5, lit=0.8, lights=3)
 
+def one_manhattan_sq(ctx, b, seed):
+    """Two Bridges condo tower: a podium on the full lot, then one dark-glass shaft with a flat top behind a glass screen.
+    No crown, no spire; red obstruction lights at the roof corners."""
+    g = b["ground_y"]; bid = ctx.bid()
+    H = b["height"]; top = g + H
+    yp = g + 28.0
+    ctx.tier(b["poly"], g, yp, g, bid, F_RESI, top, top, 0.87)
+    sh = shrink_to_area(b["poly"], 0.62)
+    ctx.tier(sh, yp, top, g, bid, F_RESI, top, top, 0.87)
+    for (x, z) in sh[:: max(1, len(sh) // 4)]: ctx.aviation(x, top + 0.8, z)
+
 BUILDERS = {
+    "one_manhattan_sq": one_manhattan_sq,
     "empire_state": empire_state,
     "one_wtc": one_wtc, "woolworth": woolworth, "40_wall": wall_40, "70_pine": pine_70, "municipal": municipal,
     "8_spruce": spruce_8, "56_leonard": jenga_56,
     "20_exchange": generic("deco", style="steps"), "1_wall": generic("deco", style="flat"),
     "30_park": generic("stone_tower"), "1_chase": generic("slab"), "liberty_plaza": generic("slab"),
     "three_wtc": generic("supertall"), "four_wtc": generic("curtain"), "seven_wtc": generic("curtain"),
-    "125_greenwich": generic("resi_tower"), "one_manhattan_sq": generic("resi_tower"),
+    "125_greenwich": generic("resi_tower"),
 }
 
 def has(lid): return lid in BUILDERS
