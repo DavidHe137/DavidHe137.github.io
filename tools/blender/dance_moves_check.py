@@ -239,9 +239,16 @@ def mesh_mode(o):
     rig = next(x for x in bpy.data.objects if x.type == "ARMATURE")
     meshes = [x for x in bpy.data.objects if x.type == "MESH" and x.vertex_groups]
     body = max(meshes, key=lambda m: len(m.data.vertices))  # the real surface (the lowpoly LOD is fatter)
+    extra = [m for m in meshes if m.name.split(".")[0] in ("mouth", "nose")]  # separate muzzle/nose objects
     for x in list(bpy.data.objects):
-        if x.type == "MESH" and x is not body:
+        if x.type == "MESH" and x is not body and x not in extra:
             bpy.data.objects.remove(x, do_unlink=True)
+    if extra:
+        bpy.ops.object.select_all(action="DESELECT")
+        for x in extra + [body]:
+            x.select_set(True)
+        bpy.context.view_layer.objects.active = body
+        bpy.ops.object.join()
     gi = {g.index: g.name for g in body.vertex_groups}
     dom = []
     for v in body.data.vertices:

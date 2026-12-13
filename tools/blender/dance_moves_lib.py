@@ -123,6 +123,15 @@ def set_body(arm):
             nm = gi.get(g.group)
             if nm in ELL_BONES:
                 allown.setdefault(nm, []).append(body.matrix_world @ v.co)
+    # the muzzle and nose are separate mesh objects: they belong to the head's volume
+    for o in bpy.data.objects:
+        if o.type == "MESH" and o.name.split(".")[0] in ("mouth", "nose") and o.vertex_groups:
+            gio = {g.index: g.name for g in o.vertex_groups}
+            for v in o.data.vertices:
+                if v.groups:
+                    nm = gio.get(max(v.groups, key=lambda g: g.weight).group)
+                    if nm in ("head", "jaw", "nose"):
+                        allown.setdefault("jaw" if nm == "jaw" else "head", []).append(o.matrix_world @ v.co)
     for nm, pts in allown.items():
         if nm not in arm.data.bones or len(pts) < 8:
             continue

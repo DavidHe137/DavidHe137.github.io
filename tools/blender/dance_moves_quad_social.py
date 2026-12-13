@@ -250,7 +250,7 @@ def clip_watch_cheer():
     for b in range(8):
         hop = b in (0, 4)
         big = b in (0, 4)
-        HZ += [(b - 0.13, add(R["hips.loc"], (0, 0, -0.003)), "ease"), (b, add(R["hips.loc"], (0, 0, 0.010 if big else 0.007)), "hit"), (b + 0.5, add(R["hips.loc"], (0, 0, 0.0)), "ease")]  # dip, POP (bigger on 1 and 5), settle
+        HZ += [(b - 0.13, add(R["hips.loc"], (0, 0, -0.003)), "ease"), (b + 0.06, add(R["hips.loc"], (0, 0, 0.010 if big else 0.007)), "ease"), (b + 0.5, add(R["hips.loc"], (0, 0, 0.0)), "ease")]  # dip, pop up over 2-3 frames (bigger on 1 and 5), settle
     c.key("hips.loc", HZ)
     for s_ in ("L", "R"):
         F = R[f"foot.{s_}"]
