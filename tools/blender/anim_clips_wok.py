@@ -847,11 +847,12 @@ def chef_react():
 
     def body(fr):
         k, q, u, w, n = creep(fr), squash(fr), up(fr), wig(fr), nod(fr)
-        return rig.rear(lean=14 + 10 * k + 8 * q - 14 * u, curl=-1 + 2 * k + 3 * q - 3 * u, side=7 * w, yaw=4 * w + 10 * n, pelvis=22 + 4 * k + 4 * q - 8 * u,
-                        head=-4 + 4 * k - 6 * q + 26 * u + 4 * abs(w) - 14 * n, head_yaw=30 * n, head_roll=-10 * w,
-                        dz=0.002 * k - 0.007 * q + 0.016 * u, dx=0.003 * w,
+        # the toe-rise keeps the toes planted (heels roll up; hips rise 8 mm), no hop
+        return rig.rear(lean=14 + 10 * k + 8 * q - 10 * u, curl=-1 + 2 * k + 3 * q - 3 * u, side=7 * w, yaw=4 * w + 10 * n, pelvis=22 + 4 * k + 4 * q - 6 * u,
+                        head=-4 + 4 * k - 6 * q + 24 * u + 4 * abs(w) - 14 * n, head_yaw=30 * n, head_roll=-10 * w,
+                        dz=0.002 * k - 0.006 * q + 0.008 * u, dx=0.003 * w,
                         tail=dict(sway=0.6 * w, curl=0.4 * abs(w) + 0.3 * q, lift=0.5 * u),
-                        feet={"L": (30 * u, -14 * u, 0.006 * u), "R": (30 * u, -14 * u, 0.006 * u)})
+                        feet={"L": (22 * u, -10 * u), "R": (22 * u, -10 * u)})
 
     def want(fr, P):
         k, q, u = creep(fr), squash(fr), up(fr)
