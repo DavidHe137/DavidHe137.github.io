@@ -6,7 +6,7 @@
 //     id        any string; every unspecified parameter is seeded from it (so 25 ids = 25 unique rats)
 //     look      "lowpoly" (faceted, the chosen look, default) | "matte" (soft-matte + rim fuzz) | "fur" (short shell fur)
 //     coat      one of COATS keys (hooded_black, berkshire_cinnamon, grey, agouti, cream, black, silver, patched, ...)
-//     chub      -0.7 (slim) .. 1 (very round);  head 0..1 (bigger head, shorter snout);  size ~0.85..1.1
+//     chub      -0.7 (slim) .. 1 (very round);  head 0..1 (bigger head, shorter snout);  size ~0.82..1.12;  ear ~0.88..1.14
 //   rat.object    THREE.Group: add to the scene, move / rotate it (or the `root` bone). Size lives in its scale.
 //   rat.skeleton  shared THREE.Skeleton (§9 names, see docs/contracts/character.md). three drops "." from
 //                 node names ("upper_arm.L" -> "upper_armL"): look bones up with getBone(skeleton, name).
@@ -42,11 +42,11 @@ export const COATS = {
 
 // the hero ids keep a fixed look; everyone else is seeded from the id
 const PRESETS = {
-	chef: { coat: "hooded_black", chub: 0.05, size: 1.0, head: 0.3 },
+	chef: { coat: "hooded_black", chub: 0.05, size: 1.0, head: 0.3, ear: 1.0 },
 	chopper: { coat: "berkshire_cinnamon", chub: 0.3, size: 1.04, head: 0.2 },
 	porter_a: { coat: "black", chub: -0.3, size: 1.05, head: 0.0 },
 	porter_b: { coat: "cream", chub: 0.95, size: 0.98, head: 0.3 },
-	herb: { coat: "silver", chub: -0.1, size: 0.82, head: 0.9 },
+	herb: { coat: "silver", chub: -0.1, size: 0.78, head: 0.9, ear: 1.15 },
 	reader: { coat: "agouti", chub: 0.7, size: 1.03, head: 0.1 },
 };
 
@@ -58,7 +58,7 @@ export function ratParams(id, opts = {}) {
 	const coats = Object.keys(COATS);
 	// average rat is "softly plump"; only ~1 in 9 is truly chubby (user direction)
 	const big = r() < 0.11;
-	const seeded = { coat: coats[Math.floor(r() * coats.length)], chub: big ? 0.75 + r() * 0.25 : r() * 0.6 - 0.3, head: r() * 0.6, size: 0.88 + r() * 0.2, seed: Math.floor(r() * 1000) };
+	const seeded = { coat: coats[Math.floor(r() * coats.length)], chub: big ? 0.75 + r() * 0.25 : r() * 0.6 - 0.3, head: r() * 0.6, size: 0.82 + r() * 0.3, seed: Math.floor(r() * 1000), ear: 0.88 + r() * 0.26 };
 	return { ...seeded, ...(PRESETS[id] || {}), ...Object.fromEntries(Object.entries(opts).filter(([k, v]) => v !== undefined && k in seeded)) };
 }
 
@@ -125,7 +125,7 @@ function beadMaterial() {
 			{
 				vec3 Vv = normalize(vViewPosition);
 				vec3 R = reflect(-Vv, normalize(normal));
-				float spot = smoothstep(0.93, 0.955, dot(R, normalize(vec3(-0.4, 0.5, 0.78))));
+				float spot = smoothstep(0.90, 0.93, dot(R, normalize(vec3(-0.4, 0.5, 0.78))));
 				gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.6, vec3(1.3), spot);
 			}`);
 	};
@@ -201,6 +201,14 @@ export async function createRat(id = "chef", opts = {}) {
 	scene.traverse((o) => {
 		if (!o.isMesh) return;
 		if (o.morphTargetDictionary) bakeVariantMorphs(o, morphW);
+		if (/^ear[LR]/.test(o.name) && P.ear && P.ear !== 1) {
+			// per-rat ear size, scaled about the ear root in bind space (contract: ear_01 at ±0.0148, 0.0668, 0.045)
+			o.geometry = o.geometry.clone();
+			const pos = o.geometry.attributes.position = toFloat(o.geometry.attributes.position);
+			const bx = o.name.startsWith("earL") ? 0.0148 : -0.0148, by = 0.0668, bz = 0.045;
+			for (let i = 0; i < pos.count; i++) pos.setXYZ(i, bx + (pos.getX(i) - bx) * P.ear, by + (pos.getY(i) - by) * P.ear, bz + (pos.getZ(i) - bz) * P.ear);
+			o.geometry.computeBoundingSphere();
+		}
 		for (const k of Object.keys(o.geometry.attributes)) if (k.startsWith("_")) o.geometry.setAttribute(k.slice(1), o.geometry.attributes[k]);
 		if (o.isSkinnedMesh) skeleton = o.skeleton;
 		o.castShadow = o.receiveShadow = !/whisker/.test(o.name);

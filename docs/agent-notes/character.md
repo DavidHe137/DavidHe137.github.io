@@ -21,3 +21,12 @@
 
 ## Critic prompts that worked
 - Give the critic only the screenshots plus SPEC §1–4. Ask for a 1–10 score on "would pass as a frame from a feature-animation film" and the 8 most important concrete flaws, each with a location and a fix. Both v1 critics converged on the same problems: eyes and lids, the mouth, a felt-like coat, and same-pose silhouettes.
+
+## v2 / low-poly learnings (SPEC §20b)
+- **Low-poly facets.** QuadriFlow at low face counts gives even quads but **drops thin limbs**, because its edge length is uniform; the forelegs vanished. Use adaptive COLLAPSE decimation of the skinned hi mesh instead (`build_lowpoly`). It keeps vertex groups, uv and point attributes, and it uses X symmetry.
+- **Clean coat edges on facets.** Per-face colour gives stair-stepped "pixel" edges. Store smooth per-vertex masks on each split corner and threshold them per pixel (`smoothstep(0.5±0.04)`), which yields bold clean marking shapes across the facets.
+- **Designed planes.** Per-facet value jitter reads as crumpled paper. Remove it, blend flat with smooth normals (uFlat 0.5), and posterize the direct diffuse to 5 tonal steps (a 55% mix). Neighbouring facets then merge into planes.
+- **The bead eye reads as an iris** when a clearcoat picks up warm environment light. Use near-black, envMapIntensity 0.15, no clearcoat, and one view-space catchlight.
+- **`update(dt, t)` signature trap.** The preview passed the camera as the second argument, so `uTime` became an object and every shell vertex went NaN, with no error printed. Type-check time arguments.
+- **Debugging shaders that silently draw nothing:** swap in a `MeshBasicMaterial` (does geometry draw?), then add `FUR_DEBUG` levels: output the inputs, skip displacement. Include the defines in `customProgramCacheKey`, otherwise define toggles don't recompile.
+- **Critic rounds on the §20b rubric** ("cute, simple, appealing, not uncanny"): v2 looks round, matte 6 / fur 5 / low-poly 4–5.5; low-poly v2.1 round 6/6/5. Recurring asks: bigger designed planes, clean marking shapes, poses that read (a visible prop in the paws, a nap seen from above with the face visible, a diagonal walk gait), and ears that match the facet style.

@@ -286,10 +286,10 @@ def build_ops(variant="chef", detail=True):
     hs, sn = P["head"], P["snout"]
     hp = HEAD_PIVOT
     hd = lambda q: tuple(hp + (np.asarray(q, float) - hp) * hs)
-    add(Ell(hd((0, -0.0530, 0.0490)), (0.0188 * hs, 0.0225 * hs, 0.0178 * hs), rot=(8, 0, 0)), 0.020, "head")
+    add(Ell(hd((0, -0.0520, 0.0505)), (0.0195 * hs, 0.0215 * hs, 0.0190 * hs), rot=(8, 0, 0)), 0.020, "head")
     nose_c = np.array(hd(A["nose_tip"])) + snout_offset(sn) * hs
     mroot = np.array(hd((0, -0.0600, 0.0465)))
-    add(Squash(Cone(mroot, nose_c + np.array([0, 0.0030, -0.0002]), 0.0142 * hs, 0.0066 * hs), mroot, (0.94, 1, 1)), 0.010, "head")
+    add(Squash(Cone(mroot, nose_c + np.array([0, 0.0034, -0.0004]), 0.0145 * hs, 0.0072 * hs), mroot, (0.96, 1, 1)), 0.011, "head")
     for s in (1, -1):
         add(Ell(np.array(hd((s * 0.0105, -0.0665, 0.0432))) + snout_offset(sn) * 0.5, (0.0088 * hs, 0.0098 * hs, 0.0082 * hs), rot=(0, 0, s * 15)), 0.0075, "head", "muzzle")
         # soft root under each ear so the ears grow out of the skull
@@ -309,21 +309,21 @@ def build_ops(variant="chef", detail=True):
         m = lambda q: np.array((s * q[0], q[1], q[2]))
         S = ".L" if s > 0 else ".R"
         add(Ell(m((0.0140, -0.0270, 0.0320)), (0.0080 * wx ** 0.5, 0.0090, 0.0110)), 0.008, "shoulder" + S)
-        add(Cone(m(A["upper_arm.L"]), m(A["forearm.L"]), 0.0058, 0.0042), 0.006, "upper_arm" + S)
-        add(Cone(m(A["forearm.L"]), m(A["hand.L"]), 0.0040, 0.0026), 0.004, "forearm" + S)
+        add(Cone(m(A["upper_arm.L"]), m(A["forearm.L"]), 0.0070, 0.0056), 0.007, "upper_arm" + S)
+        add(Cone(m(A["forearm.L"]), m(A["hand.L"]), 0.0054, 0.0036), 0.005, "forearm" + S)
         add(Ell(m((0.0160, -0.0330, 0.0032)), (0.0040, 0.0058, 0.0024)), 0.0025, "hand" + S, "skin")
         for i in range(1, 5):
             b, mid, t = A["fingers.L"][i]
-            add(Sweep([m(b), m(mid), m(t)], [0.0011, 0.0010, 0.00085]), 0.0012, "finger_%d_01%s" % (i, S), "skin")
+            add(Sweep([m(b), m(np.array(b) + (np.array(mid) - np.array(b)) * 0.7), m(np.array(b) + (np.array(t) - np.array(b)) * 0.65)], [0.0012, 0.0011, 0.0010]), 0.0014, "finger_%d_01%s" % (i, S), "skin")
     # ---------------- hind legs: haunch is part of the rump, long flat foot
     for s in (1, -1):
         m = lambda q: np.array((s * q[0], q[1], q[2]))
         S = ".L" if s > 0 else ".R"
         add(Ell(m((0.0170 * (1 + 0.1 * c), 0.0290, 0.0280)), (0.0118, 0.0185, 0.0185), rot=(25, 0, 0)), 0.012, "thigh" + S)
-        add(Cone(m(A["shin.L"]), m((0.0195, 0.0390, 0.0075)), 0.0052, 0.0030), 0.005, "shin" + S)
+        add(Cone(m(A["shin.L"]), m((0.0195, 0.0390, 0.0075)), 0.0064, 0.0040), 0.006, "shin" + S)
         add(Cone(m((0.0193, 0.0400, 0.0032)), m((0.0196, 0.0160, 0.0034)), 0.0030, 0.0036), 0.0030, "foot" + S, "skin")
         add(Ell(m((0.0195, 0.0260, 0.0030)), (0.0038, 0.0110, 0.0028)), 0.0030, "foot" + S, "skin")
-        for j, (ang, ln) in enumerate([(-28, 0.0055), (-11, 0.0080), (0, 0.0088), (11, 0.0080), (26, 0.0062)]):
+        for j, (ang, ln) in enumerate([(-28, 0.0038), (-11, 0.0055), (0, 0.0060), (11, 0.0055), (26, 0.0042)]):
             d = np.array([math.sin(math.radians(ang)) * s, -math.cos(math.radians(ang)), 0.0])
             base = m((0.0196, 0.0165, 0.0028)) + np.array([s * (j - 2) * 0.0016, 0, 0])
             tip = base + d * ln + np.array([0, 0, -0.0009])

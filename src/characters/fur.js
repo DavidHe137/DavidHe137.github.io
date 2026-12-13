@@ -478,15 +478,16 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 			.replace("#include <map_fragment>", `
 				float dors = vCoatA.x, light = vCoatA.y, hood = vCoatA.z, stripe = vCoatB.x;
 				float d;
-				if (uPattern < 0.5) d = mix(0.55, 1.0, smoothstep(0.1, 0.7, dors)) * (1.0 - 0.35 * light);
+				// solid / agouti: one flat colour with a single clean lighter belly + muzzle shape (no smudges)
+				if (uPattern < 0.5 || uPattern > 3.5) d = 1.0 - 0.55 * smoothstep(0.42 - 0.012, 0.42 + 0.012, max(light, 1.0 - dors));
 				// markings: smooth per-vertex masks thresholded per pixel -> clean bold edges across facets
-				float aa = 0.04;
+				float aa = 0.012;
 				if (uPattern < 1.5 && uPattern > 0.5) d = smoothstep(0.5 - aa, 0.5 + aa, dors) * (1.0 - smoothstep(0.6 - aa, 0.6 + aa, light));
 				else if (uPattern < 2.5 && uPattern > 1.5) d = smoothstep(0.5 - aa, 0.5 + aa, max(hood, stripe * 1.2));
 				else if (uPattern < 3.5 && uPattern > 2.5) {
-					float n = vnoise(vBindP * 48.0 + uSeed) * 0.7 + vnoise(vBindP * 110.0 + uSeed * 1.7) * 0.3;
-					d = max(smoothstep(0.54, 0.58, n) * smoothstep(0.35, 0.45, dors), smoothstep(0.45, 0.55, hood));
-				} else d = mix(0.45, 1.0, smoothstep(0.1, 0.7, dors)) * (1.0 - 0.4 * light);
+					float n = vnoise(vBindP * 38.0 + uSeed);
+					d = max(smoothstep(0.55, 0.565, n) * smoothstep(0.38, 0.42, dors), smoothstep(0.49, 0.51, hood));
+				}
 				// tiny per-facet value jitter makes the facets deliberate without noise
 				float jit = 1.0;
 				gSkinLP = smoothstep(0.45, 0.55, vCoatB.y);

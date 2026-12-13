@@ -698,15 +698,16 @@ def build_parts(rig, A, ex):
         sq = c + (V - c) * np.array([1.08, 1.08, 0.12])  # blink: quick vertical squash of the bead
         eye.shape_keys["blink" + ("_L" if side > 0 else "_R")] = sq
         objs.append(part_object(eye, rig, m_eye))
-        ear = rat_parts.make_ear(A, side, scale=0.68, nr=3, nphi=10)
+        ear = rat_parts.make_ear(A, side, scale=0.74, nr=3, nphi=10)
         ob = part_object(ear, rig, m_ear)
         a_ = ob.data.attributes.new("_ear_inner", "FLOAT", "POINT")
         a_.data.foreach_set("value", ear.inner.astype(np.float32))
         objs.append(ob)
         objs.append(part_object(rat_parts.make_whiskers(A, side, n=4), rig, m_wh))
     nc = ex["nose_c"]
-    nf = rat_parts.nose_sdf(nc, scale=0.44)
-    V, Fc = sdf_part("nose", nf, nc - 0.006, nc + 0.006, 0.00007, 420)
+    gem = rat_sdf.Ell(nc + np.array([0, 0.0004, 0]), (0.0029, 0.0024, 0.0023), rot=(-15, 0, 0))
+    nf = lambda p, cull=None: gem(p)
+    V, Fc = sdf_part("nose", nf, nc - 0.006, nc + 0.006, 0.00008, 60)
     nose = rat_parts.Part("nose", V, Fc, None, bone="nose", material="SKIN_nose")
     nose.shape_keys["nose_twitch"] = nc + (V - nc) * np.array([1.05, 1.0, 1.03]) + np.array([0, 0.0002, 0.0007])
     nose.shape_keys["sniff"] = nc + (V - nc) * np.array([1.08, 1.0, 1.05]) + np.array([0, 0.0003, 0.0004])
@@ -759,7 +760,7 @@ def coat_masks(p, n, tail, A):
     dors = np.clip(0.5 + 0.9 * n[..., 2] + 0.25 * ss(0.030, 0.050, z), 0, 1)
     belly = np.clip(ss(0.1, -0.5, n[..., 2]) + ss(0.022, 0.012, z) * 0.5, 0, 1)
     back = np.clip(dors * (1 - belly), 0, 1)
-    edge_y = -0.012 + 0.010 * ss(0.02, 0.07, z) - 0.006 * belly + 0.0012 * np.sin(x * 260 + 1.3) * np.sin(z * 210)
+    edge_y = -0.012 + 0.010 * ss(0.02, 0.07, z) - 0.006 * belly
     hood = ss(edge_y + 0.002, edge_y - 0.004, y)
     hood *= np.maximum(ss(0.018, 0.028, z), ss(0.009, 0.005, ax))   # keep the front legs light (no "stockings")
     stripe = ss(0.0062, 0.0032, ax) * ss(0.2, 0.6, n[..., 2]) * ss(0.07, 0.055, y)
@@ -767,7 +768,7 @@ def coat_masks(p, n, tail, A):
     return dict(back=back, light=light, hood=hood, stripe=stripe, skin=skin)
 
 
-def build_lowpoly(A, hi_body, W, names, rig, tris=1500):
+def build_lowpoly(A, hi_body, W, names, rig, tris=900):
     """Look (c): adaptive collapse-decimation of the skinned hi body (thin limbs keep their detail,
     big round forms become big planes; weights, uv and attributes are interpolated by the modifier).
     Faces are then split for flat shading; every corner keeps its vertex's coat masks and smooth
@@ -996,7 +997,7 @@ def compute_maps(body, A, W, names, size=2048):
     belly = np.clip(ss(0.1, -0.5, n[..., 2]) + ss(0.022, 0.012, z) * 0.5, 0, 1)
     back = np.clip(dors * (1 - belly), 0, 1)
     # hood: head, neck and shoulders; the edge sweeps back over the shoulders and is a little ragged
-    edge_y = -0.012 + 0.010 * ss(0.02, 0.07, z) - 0.006 * belly + 0.0012 * np.sin(x * 260 + 1.3) * np.sin(z * 210) + 0.0006 * np.sin(x * 610 + z * 420)
+    edge_y = -0.012 + 0.010 * ss(0.02, 0.07, z) - 0.006 * belly
     hood = ss(edge_y + 0.002, edge_y - 0.004, y)
     hood *= np.maximum(ss(0.018, 0.028, z), ss(0.009, 0.005, ax))
     stripe = ss(0.0062 + 0.001 * np.sin(y * 400), 0.0032, ax) * ss(0.2, 0.6, n[..., 2]) * ss(0.07, 0.055, y)
