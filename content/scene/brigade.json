@@ -1,0 +1,9 @@
+{
+	"_doc": "Engine brigade unit (src/engine/brigade.js). Per-tier rat count and LOD. SPEC §17: >=20 rats on every tier; cost is fitted by LOD, not by dropping rats. ?rats=N overrides maxRats, ?ratlook=lowpoly|matte|fur overrides look.",
+	"look": "lowpoly",
+	"tiers": {
+		"high":   { "maxRats": 99, "heroMax": 6, "heroPx": 110, "farPx": 45, "farShadow": true,  "fur": ["high", "medium"] },
+		"medium": { "maxRats": 99, "heroMax": 5, "heroPx": 130, "farPx": 55, "farShadow": true,  "fur": ["medium", "low"] },
+		"low":    { "maxRats": 99, "heroMax": 3, "heroPx": 160, "farPx": 70, "farShadow": false, "fur": ["low", null] }
+	}
+}
