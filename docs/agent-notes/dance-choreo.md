@@ -103,3 +103,55 @@ Format: **Problem → Workaround → Where it applies.**
   - mid/close aim at the active plan mark's rats (`timeline[].who`). Close picks the smallest solo/partner/feature group; mid picks the biggest formation/unison/conga group.
   - `?kitchen=` loads kitchen.glb plus the engine's `setupEnvironment`/`setupLights`/`applyLightmaps` (read-only import; `&engine=0` skips it).
   - Collision boxes that miss their prop's visible mesh AABB are swapped for the visible AABB and logged (`window.__colFixed`).
+
+## Milestone 6 (SPEC §23a: zero clipping, no teleports; engine danceData) — final
+- **Primary fixture:** `tools/dance_test_fixture_engine.json`, the engine's real `director.danceData()` at the drop (claude/kitchen-engine-dance @ 5a09fdf). It is the default for `node tools/dance_test.mjs`; `--fixture=120|30|300` runs the older snapshots and `--staging` asserts the formation minimums.
+- **Final state (this commit):**
+
+  | Fixture | Sloppiness | Conga | Peak A front line | Apex |
+  |---|---|---|---|---|
+  | engine | ALL OK | 5 | 8 | 7 |
+  | 120 | ALL OK | 7 | 11 | 13 |
+  | 30 | ALL OK | 7 | 6 | 8 |
+  | 300 | 44 failing samples (tucked rats at home next to neighbours winding down; one step-in) | — | — | — |
+
+  On the engine fixture the raw plan (before clean-up) has a conga of 11, a front line of 14, an apex of 14 and a final formation of 13. Plan build plus clean-up takes about 30–35 s in node; the clean-up dominates.
+- **Shared checks:** `src/characters/dance_check.js` holds `checkFrame`, `checkMotion` (root speed ≤ 0.6 m/s, yaw rate ≤ 9 rad/s, hops exempt) and `checkEnds` (the rat stands on its layout pose wherever `joined` leaves or returns to 0). The test and the planner's clean-up use the same rules, so they cannot disagree.
+- **Final clean-up pass (dance.js):**
+  - It samples the finished plan at 15 Hz with a 4 mm margin on rat-rat checks (props and edges are exact), and confirms at 30 Hz.
+  - In order it tries: tuck a rat standing still; re-time one walk of a walker pair (`shiftWalk`: a walk home leaves later, a walk out leaves earlier, into free time only); re-path a walk around the rats' real baked positions (`replanWalk`); stall an open-ended walk home or to the station; cancel the rat's trip so it grooves at home with a compact clip.
+  - The hand-back ramp waits for the last arrival (`settleHandback`).
+  - It outputs `dance.resolveLog` (per pass: violations, a histogram, actions), `dance.cancelWhy` and `dance.inputWarnings`.
+- **No teleports by construction:**
+  - bake caps root speed (`spacing.max_root_speed` 0.5 m/s);
+  - an older segment that still covers past a later walk or hop start is truncated (no snap-back);
+  - a hold at a walk's destination that starts mid-walk waits for the walk to end;
+  - `isFree()` stops two devices claiming the same rat (partners vs downstage solo vs formations vs conga);
+  - yields only happen when the catch-up stays under the cap.
+- **Input damage:**
+  - **Problem:** `prop_pot/col_hull_4` (2.0 × 2.0 m) and `prop_wok/col_hull_5` (1.73 × 1.0 m) in the engine's danceData cover the whole counter except about 0.55 m, so every formation collapsed.
+  - **Workaround:** obstacles wider than `spacing.max_obstacle_extent` (0.7 m) are ignored and listed in `inputWarnings`.
+  - **Applies to:** any exported container hull. Reported to the lead; the engine/props tracks should fix the export.
+- **Packed layouts (about 14 rats in 0.6 × 0.3 m by the stations):**
+  - *A filled row is a wall* (slots 0.112 m apart): fill outside-in (`spacing.formation_fill`) and assign slots order-preserving by x, so no two walks cross.
+  - *Circles vs capsules:* the scheduler cost and the avoid radii use oriented capsules (walker = body half width; a rat at home counts with its tuck reach). Circle costs made rats walking nose-to-tail look clean in the plan and overlap in the test.
+  - *Endpoint inside avoid circles:* circles that swallow a path's own start or end shrink; every accepted path is re-validated for prop clearance (some fallbacks returned segments 4–6 mm too close).
+  - *The stage spot in front of the row* pushed the whole row 16 cm upstage into the props: the featured rat now takes the centre slot of the front row.
+  - *Partners* meet only within `spacing.partner_reach` (0.24 m); the walk back is labelled as a partner walk, because the pair start nose to nose.
+  - *Front lane / back lane:* the back lane leads out along the lane before stepping upstage when a prop is right behind it (`pushLead`). The lanes pass body to body, so the back lane peels at the stop.
+  - *Perch body check:* a rat on a stand smaller than its body may overhang it; the hang check only covers the counter and big perches.
+- **Tried and reverted (opt-in only):**
+  - `spacing.home_layout: "grid"`: staggered home cells behind the front strip. Only 8 cells fit inside the stage window on the engine counter (it is full of props), so rats spread far or stayed crowded.
+  - `"front"`: homes in the open front strip. It broke the conga (0 riders).
+  - Formation event `hold_to_finale`: the apex line stays up until the finale. Worse: one violation anywhere in the long trip cancels the whole participation.
+  - The station-walk "delay" heuristic cascaded; only the narrow last-resort stall stayed.
+- **Open items (for whoever continues):**
+  1. Formation counts on the engine layout are below the lead's targets (conga ≥10, front line ≥12, apex ≥16). Cancels mostly come from gather and disperse walks passing within a few mm of tucked neighbours in the packed cluster. The next step is de-packing homes with a reachability-aware layout, or time-aware (space-time) A* for group travel instead of static avoid circles plus departure scheduling.
+  2. Fixture 300 still has 44 failing samples at the end (tucked rats at home vs neighbours) and one intro step-in.
+  3. The live page (`tools/web/dance_choreo_live.html`) has the dance_wide/mid/close bookmarks, kitchen.glb plus engine lighting, and the visible-AABB collision fallback, but the kitchen-lit render timed out (15 min) on SwiftShader. Use `?engine=0` or a smaller `cell` to shoot.
+  4. No critic round was run after the §23a pivot. Sloppiness clause for the critic prompt: "flag any interpenetration, foot sliding, floating, teleporting or awkward turns; any instance caps at 5".
+- **Fixture refresh (last change):** `tools/dance_test_fixture_engine.json` is now claude/kitchen-engine-dance @ a71627a (`danceData_engine_rats25_props_f713484.json`): props f713484, where every collider is a visible-AABB box, 14 surfaces and 36 obstacles.
+  - On the real dish layout the pot (x −0.70…−0.39, z to +0.04), the egg bowl (x 0.52…0.68, z −0.28…−0.12) and the serving plate (x 0.71…0.92, z −0.22…−0.01) sit on the front strip. That leaves an open front lane of about 0.9 m (x −0.39…0.52, 7 slots), and the best racetrack run is 0.63 m (the board limits it on the left).
+  - The racetrack minimum straight is now `spacing.conga_min_front` (0.3). Before, the 0.6 m minimum meant no conga at all.
+  - Result: sloppiness ALL OK. Kept counts: conga 3 (5 planned, 1.17 m route), front line 3, apex 3.
+  - Next lever: a second formation row (the `zB` row in `formationSlots` is still disabled), and the lead's de-pack spread-out phase in the intro.

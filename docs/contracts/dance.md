@@ -137,6 +137,19 @@ Cuteness and no sloppiness come first; photorealism doesn't matter. Any visible 
 - **Engine wiring:** raycast `hitMeshes`, then call `music.toggle()` + `player.click()` inside the handler. Map music state to player state: loading→cueing, playing→playing, paused/off→stopping, skipping→skipping. Call `setProgress(clock.t/clock.duration)` each frame.
 - **Builder:** `blender -b -P tools/blender/music_record_player.py -- --out assets/build/record_player.glb [--params x.json]`, with a PARAMS block at the top.
 
+## Runtime: non-blocking build (lead, wrap-up)
+
+- **`createDanceAsync(opts)`** (same opts as `createDance`) → `{ driver, ready: Promise<"live"|"late"|"failed">, status, plan, dispose }`. **The engine must use this at the needle drop.**
+  - The whole-song plan takes 8–17 s to compute. `createDance` would freeze the page; this builds it in a module Worker (`src/characters/dance_worker.js`).
+  - Measured in Chromium: it returns in 9 ms, goes live at 7.6 s, with a 36 ms max main-thread gap.
+- **Meanwhile:** every rat grooves in place where the director left it, and the napper's driver returns null, so it keeps sleeping.
+- **Intro hold:** `choreo.json spacing.intro_hold_s` (16 s, the whole intro) keeps everyone home in the plan, so the switch is a 0.6 s crossfade with no position change.
+- **Late plan:** if the plan arrives after the hold, status is `late`, rats keep grooving in place, and nothing jumps.
+- **No Worker support:** status is `failed`, with the same in-place groove.
+- **`?song=` shots:** keep the synchronous `createDance` (deterministic).
+- **`createDance(...).toData()`** gives plain plan data (the root tracks are Float32Arrays, transferred). **`danceFromPlan(data, meta)`** rebuilds `{pose, driver}` from it.
+- **Check:** `node tools/dance_test_async.mjs` (round trip exact, nobody moves before the hold). Browser check: `tools/web/dance_async.html`.
+
 ## Choreography (choreo unit @ 60e5b8c): `src/characters/dance.js`
 
 - **Create:** `createDance({ danceData?, layout?, surfaces?, obstacles?, ids?, beatMap, choreo?, meta?, personalities?, groups?, pairs?, landmarks?, seed? })` → `{ pose(id, clock), driver(id, clock), plan, timeline, sections, beatAt(t), duration, meta, choreo }`.

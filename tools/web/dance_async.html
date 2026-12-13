@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>dance async check</title>
+<pre id="out">running…</pre>
+<script type="module">
+// Lead check for createDanceAsync: main thread stays responsive while the Worker builds the plan,
+// rats groove in place meanwhile, and the switch to the plan is continuous. Song time = wall time.
+import { createDanceAsync, readDanceMetaFromGlb } from "/src/characters/dance.js";
+import { prepareMap } from "/src/world/music.js";
+const j = (u) => fetch(u).then((r) => r.json());
+const [beats, choreo, fx, glb] = await Promise.all([j("/content/music/worlds_end_rhapsody.beats.json"), j("/content/music/worlds_end_rhapsody.choreo.json"), j("/tools/dance_test_fixture_engine.json"), fetch("/assets/models/rat_dances.glb").then((r) => r.arrayBuffer())]);
+const meta = readDanceMetaFromGlb(new Uint8Array(glb));
+const danceData = fx.danceData || fx;
+const t0 = performance.now();
+const d = createDanceAsync({ danceData, beatMap: prepareMap(beats), choreo, meta });
+const createMs = performance.now() - t0;
+let last = performance.now(), maxGap = 0, prev = {}, maxJump = 0, frames = 0, readyAt = null;
+const res = { createMs };
+function tick() {
+	const now = performance.now(); maxGap = Math.max(maxGap, now - last); last = now;
+	const t = (now - t0) / 1000;
+	for (const id of d.ids) { const p = d.driver(id, { t }); if (p && prev[id]) maxJump = Math.max(maxJump, Math.hypot(p.root.x - prev[id].x, p.root.z - prev[id].z)); if (p) prev[id] = { ...p.root }; }
+	frames++;
+	if (readyAt === null && d.status !== "building" && d.status !== "pending") readyAt = t;
+	if ((readyAt !== null && t > readyAt + 3) || t > 40) {
+		Object.assign(res, { status: d.status, readyAtS: readyAt, maxMainThreadGapMs: Math.round(maxGap), maxRootJumpPerFrameM: +maxJump.toFixed(4), frames });
+		document.getElementById("out").textContent = JSON.stringify(res, null, 1);
+		window.__result = res; return;
+	}
+	setTimeout(tick, 33);
+}
+tick();
+</script>
