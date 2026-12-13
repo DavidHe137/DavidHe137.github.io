@@ -30,7 +30,7 @@ T = dict(
     edge_inset=0.003,      # door edge to case side
     gap_mid=0.004,         # gap between the French doors
     gap_h=0.005,           # gap between doors and freezer drawer
-    gasket_crush=0.008,    # gasket depth between liner and case front
+    gasket_crush=0.016,    # gasket depth between liner and case front (bulb 16 mm proud of the liner)
     split_y=0.745,         # centre of the door / drawer gap
     toe_h=0.088,           # toe grille height
     toe_recess=0.06,       # toe grille set back from the drawer front
@@ -66,7 +66,7 @@ def materials():
     d("fridge_rail", base=(0.30, 0.31, 0.32, 1), rough=0.35)
     d("fridge_trim", base=(0.62, 0.63, 0.64, 1), rough=0.32, metal=1.0, orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.1, ao=False)
     d("fridge_plastic_grey", base=(0.55, 0.56, 0.57, 1), rough=0.42)
-    d("fridge_gasket", base=(0.62, 0.63, 0.62, 1), rough=0.58, sheen=0.3)
+    d("fridge_gasket", base=(0.16, 0.165, 0.17, 1), rough=0.55, sheen=0.4)
     d("fridge_black", base=(0.012, 0.012, 0.013, 1), rough=0.48, orm="black_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.2, ao=False)
     d("EMIT_fridge", base=(1, 1, 1, 1), emit=(1.0, 0.86, 0.73, 1), emit_strength=10.0)  # ~4500K
 
@@ -169,11 +169,10 @@ def door(side, fr, P):
     for nm, b0, b1 in (("db", gy0, gy0 + 0.016), ("dt", gy1 - 0.016, gy1)):
         box(f"fridge_door_{side}_{nm}", ga + 0.014, gb - 0.014, b0, b1, zl - 0.02, zl + 0.001, "fridge_liner", G, bevel=0.005, segs=3, uv=dict(size=0.8))
     # magnetic gasket: a soft bellows loop pressed onto the case front
-    gr = 0.0075
-    zc = zl - T["gasket_crush"] + gr
-    for k, (dz, rr) in enumerate(((0.0, gr), (0.004, gr * 0.75))):
-        o = tube(f"fridge_door_{side}_gasket{k}", rrect(xa + 0.011, xb - 0.011, ya + 0.011, yb - 0.011, zc + dz, 0.018), rr,
-                 "fridge_gasket", G, segs=12, caps=False, smooth=80)
+    # bulb (seals on the case flange), an outer bellows fold, and the dart flange keyed into the liner
+    for k, (ins, dz, rr) in enumerate(((0.013, 0.008, 0.008), (0.006, 0.0045, 0.0055), (0.021, 0.0015, 0.0035))):
+        tube(f"fridge_door_{side}_gasket{k}", rrect(xa + ins, xb - ins, ya + ins, yb - ins, zl - dz, 0.02 - ins * 0.5), rr,
+             "fridge_gasket", G, segs=14, caps=False, smooth=80)
     # flip mullion (left door, meeting edge): grey strip with a black seal face
     if side == "l":
         mx1 = xb - 0.004
