@@ -469,22 +469,23 @@ export function buildPlan(opts) {
 			const a0 = approach ? approach(p) : null;
 			const start = a0 || p.at;
 			// a standing rat can tuck in ("make way"): if the roomy path fails, plan against tucked radii
+			const PATHC = choreo?.spacing?.path_clearance ?? 0.042;
 			const TK = (V.makeWay?.space ?? 0.036) + V.walk[0].space + 0.006;
 			const tight = (L) => L.map(([x, z, r]) => [x, z, Math.min(r, TK)]);
 			const tighter = (L) => L.map(([x, z, r]) => [x, z, Math.min(r, TK - 0.004)]);
 			const tries = [
-				() => space.findPath(counter, start, p.out, 0.04, [...statics, ...avoidIn, ...avoidOut]),
-				() => space.findPath(counter, start, p.out, 0.04, [...tight(statics), ...avoidIn, ...tight(avoidOut)]),
-				() => space.findPath(counter, start, p.out, 0.04, [...tight(statics), ...tight(avoidIn), ...tight(avoidOut)]),
+				() => space.findPath(counter, start, p.out, PATHC, [...statics, ...avoidIn, ...avoidOut]),
+				() => space.findPath(counter, start, p.out, PATHC, [...tight(statics), ...avoidIn, ...tight(avoidOut)]),
+				() => space.findPath(counter, start, p.out, PATHC, [...tight(statics), ...tight(avoidIn), ...tight(avoidOut)]),
 				() => space.findPath(counter, start, p.out, 0.034, [...tighter(statics), ...tighter(avoidIn), ...tighter(avoidOut)]),
 				() => space.findPath(counter, start, p.out, 0.034, [...tighter(statics), ...tighter(avoidOut)]),
 				() => space.findPath(counter, start, p.out, 0.034, tighter(statics)),
-				() => space.findPath(counter, start, p.out, 0.04),
+				() => space.findPath(counter, start, p.out, PATHC),
 			];
 			let sub = null, lvl = 0;
 			for (; lvl < tries.length && !sub; lvl++) sub = tries[lvl]();
 			if (opts_.debug && lvl > 3) console.log("path level", lvl, p.r.id, mode, fixed);
-			if (false) sub = space.findPath(counter, start, p.out, 0.04, [...statics, ...avoidIn, ...avoidOut]) || space.findPath(counter, start, p.out, 0.04, [...tight(statics), ...avoidIn, ...tight(avoidOut)]) || space.findPath(counter, start, p.out, 0.04, [...tight(statics), ...tight(avoidIn), ...tight(avoidOut)]) || space.findPath(counter, start, p.out, 0.037, [...tight(statics), ...tight(avoidIn)]) || space.findPath(counter, start, p.out, 0.034, [...tighter(statics), ...tighter(avoidIn), ...tighter(avoidOut)]) || space.findPath(counter, start, p.out, 0.04);
+			if (false) sub = space.findPath(counter, start, p.out, PATHC, [...statics, ...avoidIn, ...avoidOut]) || space.findPath(counter, start, p.out, PATHC, [...tight(statics), ...avoidIn, ...tight(avoidOut)]) || space.findPath(counter, start, p.out, PATHC, [...tight(statics), ...tight(avoidIn), ...tight(avoidOut)]) || space.findPath(counter, start, p.out, 0.037, [...tight(statics), ...tight(avoidIn)]) || space.findPath(counter, start, p.out, 0.034, [...tighter(statics), ...tighter(avoidIn), ...tighter(avoidOut)]) || space.findPath(counter, start, p.out, PATHC);
 			if (!sub) { sub = [start, p.out]; if (opts_.debug) console.log("no path", p.r.id, start, p.out); }
 			p.path = polyline(a0 ? [p.at, ...sub] : sub);
 			p.w = Math.max(2, Math.ceil(p.path.length / wpb));
@@ -896,7 +897,9 @@ export function buildPlan(opts) {
 		const vEff = Lp / (lapBeats - ramp);
 		const kickBeats = 8;
 		const laneSp = Math.min(counter.z[1] - rt.z1, gap / 2) - 0.003;
-		const rearedOnly = (k) => V.slots(k).filter((c) => c.posture === "reared");
+		// the two lanes pass body to body: moves done in the line must fit the cross-lane gap
+		const crossSp = choreo?.spacing?.conga_cross_space ?? 0.037;
+		const rearedOnly = (k) => { const R = V.slots(k).filter((c) => c.posture === "reared").sort((a, b) => a.space - b.space); return R.filter((c) => c.space <= crossSp).concat(R.filter((c) => c.space > crossSp)).filter((c, i, A) => c.space <= crossSp || i === A.length - 1 && !A.some((x) => x.space <= crossSp)); };
 		const kickC = rearedOnly("kick")[0] || V.compact("kick", laneSp), spinC = rearedOnly("unison_block")[0] || V.compact("unison_spin", laneSp), lineC = rearedOnly("line_wait")[0] || V.slots("make_way").find((c) => c.posture === "reared") || V.compact("line_wait", laneSp);
 		const gather0 = s.b0 - 40;
 		const sAt = (k) => (((sHead - k * gap) % Lp) + Lp) % Lp;
@@ -905,27 +908,58 @@ export function buildPlan(opts) {
 		const laneOf = (q) => (rt.z1 === undefined || rt.z2 === undefined ? 0 : Math.abs(q[1] - rt.z1) <= Math.abs(q[1] - rt.z2) ? 0 : 1);
 		const items = members.map((r, k) => { const q = along(loop, sAt(k)); return { r, k, s0: sAt(k), q, at: [q[0], q[1]], out: outPos(r), outSpace: outSp(r), ord: laneOf(q) * 10 + Math.abs(q[0] - (rt.xa + rt.xb) / 2) * 0 }; });
 		const st = staticsFor(members);
-		const approach = (p) => { const a = [p.q[0], p.q[1] - 0.045]; return space.clearance(counter, a[0], a[1]) >= 0.046 ? a : null; };
+		// front lane: sidestep upstage into the (empty) back lane before turning, so the turn never swings
+		// a rump or nose past the lip; back lane: straight in / out from behind when that is clear
+		const approach = (p) => {
+			if (laneOf(p.q) === 0 && rt.z2 !== undefined) return [p.q[0], rt.z2];
+			const a = [p.q[0], p.q[1] - 0.045]; return space.clearance(counter, a[0], a[1]) >= 0.046 ? a : null;
+		};
+		const SIDE = 1.5;
+		const pushWalk = (r, b0, b1, pl, inward) => {
+			const pts = pl.pts, sideAt = inward ? pts.length - 2 : 1;
+			if (pts.length < 3 || b1 - b0 < SIDE + 1.5 || Math.abs(pts[sideAt][0] - pts[inward ? pts.length - 1 : 0][0]) > 1e-6) { r.rootSegs.push({ type: "walk", b0, b1, pl, face: { mode: "heading" } }); return; }
+			const yawL = Math.PI / 2 * (laneOf(pts[inward ? pts.length - 1 : 0]) === 0 ? 1 : -1);
+			if (inward) { r.rootSegs.push({ type: "walk", b0, b1: b1 - SIDE, pl: polyline(pts.slice(0, -1)), face: { mode: "heading" } }); r.rootSegs.push({ type: "walk", b0: b1 - SIDE, b1, pl: polyline(pts.slice(-2)), face: { mode: "yaw", yaw: yawL } }); }
+			else { r.rootSegs.push({ type: "walk", b0, b1: b0 + SIDE, pl: polyline(pts.slice(0, 2)), face: { mode: "yaw", yaw: yawL } }); r.rootSegs.push({ type: "walk", b0: b0 + SIDE, b1, pl: polyline(pts.slice(1)), face: { mode: "heading" } }); }
+		};
 		plan2(items, { mode: "in", fixed: start - 1, until: gather0 + 2, standIn: 0.036, statics: st, approach });
 		const others = list.filter((r) => !members.includes(r));
+		const front = items.filter((p) => laneOf(p.q) === 0);
 		for (const p of items) {
 			const { r, k } = p;
 			hopDown(r, p.g0);
-			r.rootSegs.push({ type: "walk", b0: p.g0, b1: p.g1, pl: p.inPath, face: { mode: "heading" } });
+			if (laneOf(p.q) === 0) pushWalk(r, p.g0, p.g1, p.inPath, true); else r.rootSegs.push({ type: "walk", b0: p.g0, b1: p.g1, pl: p.inPath, face: { mode: "heading" } });
 			addMove(r, p.g0, p.g1, V.walk[0], { label: "line up for the conga" });
 			hold(r, p.g1, start, { mode: "yaw", yaw: p.q[2] }, p.at);
 			addMove(r, p.g1, start, V.line[0], { label: "in line, ready" });
 			r.rootSegs.push({ type: "loop", b0: start, b1: stop + kickBeats, s0: p.s0, start, stop, ramp, v: vEff, loop });
 			addMove(r, start, stop, step, { label: "CONGA", anchor: start });
 			// the quadruped "kick line": a rear-up ripple running down the line from the head
-			const kb = stop + Math.round(k * 0.5 * 2) / 2;
+			setLook(r, p.g0, stop, k > 0 ? { rat: items[k - 1].r.id } : [p.q[0] + 0.6, 1.0, p.q[1]]);
+			r.events.push({ b: start, type: "conga" });
+			if (laneOf(p.q) !== 0) { r.inLine = [p.g0, stop + 2]; continue; }
+			const kf = front.indexOf(p);
+			const kb = stop + Math.round(kf * 0.5 * 2) / 2;
 			r.inLine = [p.g0, stop + kickBeats + 12];
 			addMove(r, stop, kb, lineC, { label: "line holds" });
 			addMove(r, kb, kb + kickC.beats, kickC, { label: "REAR-UP ripple down the line" });
 			if (kb + kickC.beats < stop + kickBeats) addMove(r, kb + V.kick[0].beats, stop + kickBeats, lineC, { label: "line holds" });
-			setLook(r, p.g0, stop, k > 0 ? { rat: items[k - 1].r.id } : [p.q[0] + 0.6, 1.0, p.q[1]]);
 			setLook(r, stop, stop + kickBeats, camera);
-			r.events.push({ b: start, type: "conga" });
+		}
+		// the lanes pass body to body, so the back lane peels home the moment the line stops and the
+		// front lane (nearest the camera) dances the ripple, the spin canon and the hit on its own
+		const backL = items.filter((p) => laneOf(p.q) !== 0).map((p) => ({ r: p.r, q: p.q, at: p.at, out: outPos(p.r), outSpace: outSp(p.r) }));
+		if (backL.length) {
+			const frontCaps = front.flatMap((p) => { const [a, b] = capSeg(p.at, p.q[2]), R = 0.028 + 0.042 + 0.004; return [[p.at[0], p.at[1], R], [a[0], a[1], R], [b[0], b[1], R]]; });
+			plan2(backL, { mode: "out", fixed: stop, until: stop + (choreo?.spacing?.conga_back_peel_beats ?? 6), standIn: 0.036, statics: [...staticsFor(members), ...frontCaps], approach });
+			for (const p of backL) {
+				hold(p.r, stop, p.h0, { mode: "yaw", yaw: p.q[2] }, p.at);
+				if (p.h0 > stop) addMove(p.r, stop, p.h0, lineC, { label: "line holds" });
+				p.r.rootSegs.push({ type: "walk", b0: p.h0, b1: p.h1, pl: p.path, face: { mode: "heading" } });
+				addMove(p.r, p.h0, p.h1, V.walk[0], { label: "back home" });
+				p.r.home = hopUp(p.r, p.h1);
+				setLook(p.r, stop, p.h1, camera);
+			}
 		}
 		for (const r of others) {
 			if (!joinedRats(start).includes(r)) continue;
@@ -943,8 +977,8 @@ export function buildPlan(opts) {
 		// finale in the line itself: kick line → line spin → hit, then everyone peels off home
 		const spin = spinC;
 		const fin = stop + kickBeats;
-		for (const p of items) {
-			const c0 = fin + 2 * Math.floor((p.k * 3) / Math.max(1, items.length)); // three waves: spin in canon
+		for (const p of front) {
+			const c0 = fin + 2 * Math.floor((front.indexOf(p) * 3) / Math.max(1, front.length)); // three waves: spin in canon
 			addMove(p.r, fin, c0, lineC, { label: "line holds" });
 			addMove(p.r, c0, c0 + spin.beats, spin, { label: "FINALE spin (canon)" });
 			addMove(p.r, c0 + spin.beats, fin + 8, lineC, { label: "line holds" });
@@ -953,12 +987,12 @@ export function buildPlan(opts) {
 			hold(p.r, stop + kickBeats, fin + 12, { mode: "yaw", yaw: p.q[2] }, p.at);
 		}
 		mark(fin, fin + 12, "canon", "finale: spin in canon down the line, then everyone rears up");
-		const back = items.map((p) => ({ r: p.r, q: p.q, at: p.at, out: outPos(p.r), outSpace: outSp(p.r), ord: p.ord }));
-		plan2(back, { mode: "out", fixed: fin + 12, until: Math.min(s.b1 + 4, fin + 24), standIn: 0.036, statics: st, approach });
+		const back = front.map((p) => ({ r: p.r, q: p.q, at: p.at, out: outPos(p.r), outSpace: outSp(p.r) }));
+		plan2(back, { mode: "out", fixed: fin + 12, until: Math.min(s.b1 + 4, fin + 12 + (choreo?.spacing?.conga_peel_beats ?? 12)), standIn: 0.036, statics: staticsFor(front.map((p) => p.r)), approach });
 		for (const p of back) {
 			hold(p.r, fin + 12, p.h0, { mode: "yaw", yaw: p.q[2] }, p.at);
 			if (p.h0 > fin + 12) addMove(p.r, fin + 12, p.h0, V.line[0], { label: "waiting to go home" });
-			p.r.rootSegs.push({ type: "walk", b0: p.h0, b1: p.h1, pl: p.path, face: { mode: "heading" } });
+			if (laneOf(p.q) === 0) pushWalk(p.r, p.h0, p.h1, p.path, false); else p.r.rootSegs.push({ type: "walk", b0: p.h0, b1: p.h1, pl: p.path, face: { mode: "heading" } });
 			addMove(p.r, p.h0, p.h1, V.walk[0], { label: "back home" });
 			p.r.home = hopUp(p.r, p.h1);
 		}
@@ -1013,7 +1047,9 @@ export function buildPlan(opts) {
 		// lanes: on all fours the line runs along x, so the lip only needs the side reach; the two lanes
 		// pass body to body (capsules). The kick / finale use reared moves (short nose) so nothing hangs off.
 		const HWl = choreo?.footprint?.half_width ?? 0.03;
-		const z1 = counter.z[1] - Math.max(cs + 0.006, (choreo?.footprint?.nose ?? 0.084) + 0.004), z2 = z1 - Math.max(2 * HWl + 0.012, cs + HWl + 0.006), zm = (z1 + z2) / 2, rad = (z1 - z2) / 2;
+		const laneGap = 2 * HWl + (choreo?.spacing?.conga_lane_clear ?? 0.01), rU = laneGap / 2, noseL = choreo?.footprint?.nose ?? 0.084;
+		// on a U-turn the nose leads along the tangent: it reaches sqrt(r² + nose²) from the turn centre
+		const z1 = counter.z[1] - Math.max(cs + 0.006, Math.sqrt(rU * rU + noseL * noseL) - rU + 0.002), z2 = z1 - laneGap, zm = (z1 + z2) / 2, rad = (z1 - z2) / 2;
 		const ok = (x) => space.clearance(counter, x, z1) >= cs + 0.004 && space.clearance(counter, x, z2) >= cs && space.clearance(counter, x, zm) >= cs;
 		const runs = [];
 		let a = null;
