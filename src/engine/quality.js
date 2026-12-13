@@ -1,8 +1,14 @@
 // Quality tiers (SPEC §7). Auto-detected, overridable with ?quality=high|medium|low.
+// Perf knobs (engine perf unit, see docs/agent-notes/engine-perf.md):
+//   ratLodPx [hero, mid]  rat screen height (px) at/above which it gets LOD 0 / 1 (else 2 = far)
+//   ratMaxLod             finest LOD allowed as "2 - index": 2 = hero allowed, 1 = mid at best
+//   ratShadowPx           on-screen rats smaller than this stop casting shadows
+//   furBudget             fur-shell triangles per frame (fur look only)
+//   shadowEvery           re-render shadow maps every N frames
 export const TIERS = {
-	high: { name: "high", maxDpr: 2, scale: 1, minScale: 0.6, shadowSize: 2048, shadowRadius: 5, ao: true, aoHalf: false, taa: true, dof: true, dofSamples: 80, bloomMips: 6, furShells: 32, shadowEvery: 1, contactShadows: true, volumetrics: true, anisotropy: 8 },
-	medium: { name: "medium", maxDpr: 1.5, scale: 1, minScale: 0.55, shadowSize: 1024, shadowRadius: 4, ao: true, aoHalf: true, taa: true, dof: true, dofSamples: 36, bloomMips: 5, furShells: 16, shadowEvery: 2, contactShadows: true, volumetrics: true, anisotropy: 4 },
-	low: { name: "low", maxDpr: 1, scale: 1, minScale: 0.5, shadowSize: 1024, shadowRadius: 3, ao: false, aoHalf: true, taa: true, dof: true, dofSamples: 16, bloomMips: 4, furShells: 8, shadowEvery: 3, contactShadows: false, volumetrics: false, anisotropy: 2 },
+	high: { name: "high", maxDpr: 2, scale: 1, minScale: 0.6, shadowSize: 2048, shadowRadius: 5, ao: true, aoHalf: false, taa: true, dof: true, dofSamples: 80, bloomMips: 6, furShells: 32, shadowEvery: 1, contactShadows: true, volumetrics: true, anisotropy: 8, ratLodPx: [110, 40], ratMaxLod: 2, ratShadowPx: 0, furBudget: 3.0e6 },
+	medium: { name: "medium", maxDpr: 1.5, scale: 1, minScale: 0.55, shadowSize: 1024, shadowRadius: 4, ao: true, aoHalf: true, taa: true, dof: true, dofSamples: 36, bloomMips: 5, furShells: 16, shadowEvery: 2, contactShadows: true, volumetrics: true, anisotropy: 4, ratLodPx: [140, 50], ratMaxLod: 2, ratShadowPx: 12, furBudget: 1.4e6 },
+	low: { name: "low", maxDpr: 1, scale: 1, minScale: 0.5, shadowSize: 1024, shadowRadius: 3, ao: false, aoHalf: true, taa: true, dof: true, dofSamples: 16, bloomMips: 4, furShells: 8, shadowEvery: 3, contactShadows: false, volumetrics: false, anisotropy: 2, ratLodPx: [9999, 60], ratMaxLod: 1, ratShadowPx: 18, furBudget: 0.6e6 },
 };
 
 export function detectQuality(renderer, params) {
