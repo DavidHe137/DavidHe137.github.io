@@ -431,7 +431,7 @@ def clip_peel_tug():
 
 
 # ======================================================================================= wedge
-WEDGE_TOM = 0.120   # tomato on the board: distance along the knife heading
+WEDGE_TOM = 0.092   # tomato on the board: distance along the knife heading (handle stays at reared paw height)
 
 
 def clip_wedge_lead():
@@ -442,7 +442,7 @@ def clip_wedge_lead():
     def rock(fr, heel_up, push=0.0, mode=None):
         """tip stays on the board just past the tomato; the heel lifts by `heel_up` deg"""
         tip = on_board(WEDGE_TOM + 0.030 + push)
-        p = -heel_up
+        p = heel_up                      # + = tip down (grip -> tip points down to the board)
         d = tdir(p, H)
         up = Vector((0, 0, 1))
         up = (up - d * up.dot(d)).normalized()
@@ -450,17 +450,20 @@ def clip_wedge_lead():
         return (fr, tool_pose(o, p, H)) + ((mode,) if mode else ())
 
     def flat(fr, dx, mode=None):
-        c0 = on_board(WEDGE_TOM) + Vector((dx, 0, 0.004))
-        return (fr, tool_pose(c0 - tdir(0, H + 90) * 0.06, 0, H + 90, 90)) + ((mode,) if mode else ())
+        """blade laid flat on the board (roll 90), handle still in the paws, swept sideways by dx"""
+        p = 14
+        d = tdir(p, H)
+        mid = on_board(WEDGE_TOM) + Vector((dx, 0, 0.006))     # the blade's middle skims the board
+        return (fr, tool_pose(mid - d * 0.045, p, H + dx * 300, 90)) + ((mode,) if mode else ())
 
-    tk = [rock(0, 34), rock(10, 40, mode=EASE)]
+    tk = [rock(0, 20), rock(10, 26, mode=EASE)]
     contacts = []
     f = 18
     for i in range(3):
-        tk += [rock(f, 4, mode=HIT), rock(f + 6, 0, 0.003), rock(f + 12, 14, mode=EASE), rock(f + 18, 0, 0.004, FAST), rock(f + 24, 30 + 6 * (i == 1), mode=EASE)]
+        tk += [rock(f, 4, mode=HIT), rock(f + 6, 0, 0.003), rock(f + 12, 10, mode=EASE), rock(f + 18, 0, 0.004, FAST), rock(f + 24, 18 + 5 * (i == 1), mode=EASE)]
         contacts.append(f)
         f += 30
-    tk += [flat(112, -0.020, EASE), flat(118, -0.016, HIT), flat(130, 0.030, EASE), rock(140, 30, mode=EASE), rock(150, 34, mode=EASE)]
+    tk += [flat(112, -0.020, EASE), flat(118, -0.016, HIT), flat(130, 0.030, EASE), rock(140, 18, mode=EASE), rock(150, 20, mode=EASE)]
     body = [(0, N0, EASE), (10, dict(lean=4, curl=-3, head=-4, dy=0.004, tail=dict(lift=0.2)), EASE)]
     f = 18
     for i in range(3):
