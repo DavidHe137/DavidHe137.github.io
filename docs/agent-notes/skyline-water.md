@@ -82,3 +82,12 @@
 - **Debugging invisible particles:** force `vCol = red` under the define first. That separates "not drawn or culled" from "too dim" in one shot.
 - **Distant rain is haze:** line streaks are ×0.15 beyond 150 m, and rainCurtain in the haze carries the rest.
 - **Grade:** glow (1.0, 0.58, 0.38) more sodium. Horizon ×0.19, mid band cooler grey, zenith cold and dark, for a wider colour range.
+
+## Round 15 (warm/cool colour separation, the orchestrator's top note)
+- **The "one sepia hue" came from using a single GLOW colour scaled by brightness everywhere.** Under AgX, low-level orange reads as brown. → The sky is now two sources:
+  - a cool, desaturated blue-grey base, `COOL = (0.60, 0.84, 1.30) × lum(GLOW)`, ×0.05 at the horizon falling to ×0.009 overhead (not near-black)
+  - a warm GLOW lobe only near Manhattan: `cityAz` with σ = 0.75 rad, exp(−el/0.16), plus a horizon band and the core blob
+  The low veil is 45% toward COOL-tinted grey and ×0.55 darker, which also kills the pale far-shore strip.
+- **Water base is cool** (0.0020, 0.0027, 0.0036) and the near sheen is COOL-tinted, so the warm light columns pop.
+- **New API `skyAmbient(n)`:** cool overcast plus warm city ambient irradiance for a surface normal n, for the near and facades units to light shadowed wet surfaces with the same split.
+- **Lamp-cone drops looked like "snow"** (short dots at 20–40 m). → ×2.5 shutter under LAMP_RAIN, so they become long bright strokes.

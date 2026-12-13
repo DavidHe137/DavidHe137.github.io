@@ -69,6 +69,9 @@ void main() {
 	// motion blur over the shutter: the streak runs from p to p - v * shutter
 	vec3 vel = vec3(wind.x, -speed, wind.z);
 	float shutter = (1.0 / 20.0) * (0.6 + 0.8 * fract(aSeed.z * 53.7 + aSeed.y * 7.1));   // length varies +-40%
+#ifdef LAMP_RAIN
+	shutter *= 2.5;   // lamp-lit drops read as long bright strokes (a longer effective exposure), not dotty 'snow'
+#endif
 	vec3 p0 = p, p1 = p - vel * shutter;
 	// ---- screen-space ribbon
 	vec4 c0 = projectionMatrix * viewMatrix * vec4(p0, 1.0);
