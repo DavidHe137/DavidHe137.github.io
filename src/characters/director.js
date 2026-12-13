@@ -42,9 +42,6 @@
 //    for?|loops?, at?, to?}   cooperative job (§20b): the lead's clip drives the tool (its tool frame);
 //                             partners line up along it and their paws are IK'd onto socket_grip_<g>
 //                             (or 'brace_spine') of the moving tool
-//   {fill: obj, rat?, from, to, on, until | dur}  animate a vessel's props 'level' (pour, drain)
-//   put/move also take yaw (deg) and rot: [x, y, z] deg for the resting orientation (a jar on its side)
-//   {rat, grab: obj, on: event, hand?, state?}  the object is in the rat's paws from that event of its last act
 //   {rat, do: clip, wield: obj, to?: place}     the object follows the clip's tool frame for the act
 //                                               (full rotation, adopted nodes too), then rests at `to`
 //                                               or where it was. state/move anchor to the rat's last
@@ -166,17 +163,6 @@ export function standIn(type, state) {
 	return g;
 }
 
-// GLTFLoader de-duplicates repeated node names (socket_grip_0 -> socket_grip_0_2) and Blender
-// exports .001 copies; find a socket by its base name under root.
-export function findSocket(root, name) {
-	if (!root) return null;
-	let hit = root.getObjectByName?.(name) || null;
-	if (hit) return hit;
-	const re = new RegExp("^" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(_\\d+|\\.?\\d{3})?$");
-	root.traverse((c) => { if (!hit && re.test(c.name)) hit = c; });
-	return hit;
-}
-
 // ---------------------------------------------------------------------------------
 // config loading (animation.json + fragments)
 // ---------------------------------------------------------------------------------
@@ -218,17 +204,7 @@ export async function createDirector(opts) {
 	const counter = cfg.counterY ?? 0.92;
 
 	// ---------- places ----------
-	// environment sockets that ride a moving part are exported unparented with extras.rides_on
-	// (GLTFLoader drops a mesh node's transform for child empties); attach them to it here
-	{
-		const riders = [];
-		scene.traverse((n) => { if (n.userData?.rides_on) riders.push(n); });
-		for (const n of riders) {
-			const host = scene.getObjectByName(n.userData.rides_on);
-			if (host && n.parent !== host) host.attach(n);
-		}
-	}
-	const findNode = (name) => (name ? scene.getObjectByName(name) || props.object?.getObjectByName(name) || findSocket(scene, name) || findSocket(props.object, name) || null : null);
+	const findNode = (name) => (name ? scene.getObjectByName(name) || props.object?.getObjectByName(name) || null : null);
 	const placeCache = {};
 	function place(name) {
 		if (placeCache[name]) return placeCache[name];
@@ -401,7 +377,7 @@ export async function createDirector(opts) {
 		const okey = obj ? obj.id + ":" + g : null;
 		if (okey && gripCache[okey]) return gripCache[okey];
 		if (obj) {
-			const sk = findSocket(obj.holder, typeof g === "number" ? `socket_grip_${g}` : `socket_${g}`);
+			const sk = obj.holder.getObjectByName(typeof g === "number" ? `socket_grip_${g}` : `socket_${g}`);
 			if (sk) { obj.holder.updateWorldMatrix(true, true); return (gripCache[okey] = obj.holder.worldToLocal(sk.getWorldPosition(new THREE.Vector3()))); }
 		}
 		const key = type + ":" + g;
@@ -409,7 +385,7 @@ export async function createDirector(opts) {
 		const name = typeof g === "number" ? `socket_grip_${g}` : `socket_${g}`;
 		const dyn = (props.dyn || props)[type];
 		let v = null;
-		const sock = findSocket(dyn, name);
+		const sock = dyn?.getObjectByName?.(name);
 		if (sock) {
 			dyn.updateWorldMatrix(true, true);
 			v = dyn.worldToLocal(sock.getWorldPosition(new THREE.Vector3()));
@@ -422,7 +398,6 @@ export async function createDirector(opts) {
 	}
 	const CREW = []; // {rat, t0, t1, tool, grip}: paws IK'd onto the moving tool
 	const DRIVES = []; // {node, axis, key, scale, t0, clip}: env nodes rotated by a clip curve
-	const FILLS = {}; // obj -> [{t0, t1, from, to}]: 'level' animations (pouring, draining)
 
 	// =================================================================================
 	// compile: tasks -> rat segments + object intervals (+ state timelines, look-ats)
@@ -717,23 +692,8 @@ export async function createDirector(opts) {
 				walk(rat, standoff(rat, tgt, st.dist ?? 0.07).p, { start, clip: st.walkClip });
 				const seg = act(rat, st.clip || "put_down", { face: tgt });
 				const tr = evTime(seg, "release");
-				objPush(st.put, inObj ? { t0: tr, mode: "in", in: inObj, slot } : { t0: tr, mode: "at", p: tgt.clone().add(V3(slot)), yaw: st.yaw != null ? THREE.MathUtils.degToRad(st.yaw) : S.yaw, rot: st.rot });
+				objPush(st.put, inObj ? { t0: tr, mode: "in", in: inObj, slot } : { t0: tr, mode: "at", p: tgt.clone().add(V3(slot)), yaw: S.yaw });
 				if (S.holding === st.put) S.holding = null;
-			} else if (st.fill) {
-				// {fill: obj, rat?, from: 1, to: 0, on: 'contact', until: 'drained', dur?}: animate the
-				// vessel's 'level' (props morph) between two events of the rat's last act (or start + dur)
-				const R0 = st.rat ? rs[st.rat] : null;
-				const la = R0 && lastActOf(st.rat) ? R0.lastAct : null;
-				const a = la ? evTime(la, st.on || "contact", 0.3) : R0 ? Math.max(R0.t, start) : start;
-				const b = la && st.until ? evTime(la, st.until, 0.9) : a + (st.dur ?? 1.5);
-				(FILLS[st.fill] ||= []).push({ t0: a, t1: Math.max(a + 0.05, b), from: st.from ?? 1, to: st.to ?? 0 });
-			} else if (st.grab && S) {
-				// {rat, grab: obj, on: event, hand?: 'both'}: the object jumps into the paws at an event of the
-				// rat's last act (a skin strip peeled off, a noodle clump lifted) -- no separate pick clip
-				if (!objects[st.grab]) { warn(`grab: unknown object ${st.grab}`); continue; }
-				const tg = lastActOf(rat) ? evTime(S.lastAct, st.on || "grab", st.frac ?? 0.5) : Math.max(S.t, start);
-				objPush(st.grab, { t0: tg, mode: "held", rat, hand: st.hand || "both" });
-				if (st.state) (OST[st.grab] ||= [{ t: 0 }]).push({ t: tg, state: st.state });
 			} else if (st.split) {
 				// {split: obj, part: partObj, to: partner, on: 'split', key: 'partner'}: at the event the part
 				// follows the lead clip's meta.parts[key].frames (lead root space), then the partner holds it
@@ -757,8 +717,7 @@ export async function createDirector(opts) {
 				const L = dir.length();
 				if (L < 1e-4) continue;
 				dir.divideScalar(L);
-				const pushClip = st.clip || (hasClip("push") ? "push" : null);
-				const side = new THREE.Vector3(dir.z, 0, -dir.x), dist = st.dist ?? meta[pushClip]?.pushDist ?? 0.05;
+				const side = new THREE.Vector3(dir.z, 0, -dir.x), dist = st.dist ?? 0.05;
 				pr.forEach((r, i) => walk(r, op.clone().addScaledVector(dir, -dist).addScaledVector(side, (i - (pr.length - 1) / 2) * 0.045), { start }));
 				const t0 = Math.max(...pr.map((r) => rs[r].t));
 				for (const r of pr) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
@@ -852,12 +811,11 @@ export async function createDirector(opts) {
 				const t0 = Math.max(rs[a].t, rs[b].t, start);
 				for (const r of [a, b]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
 				const to = place(st.to).p;
-				const cc = st.clip || (QUAD ? (hasClip("carry_quad") ? "carry_quad" : "quad_walk") : "carry_walk"); // a quadruped pair carries on all fours
-				walk(a, to.clone().add(new THREE.Vector3(0, 0, 0.04)), { clip: cc, start: t0, straight: true, speed: st.speed });
-				walk(b, to.clone().add(new THREE.Vector3(0, 0, -0.04)), { clip: cc, start: t0, straight: true, speed: st.speed });
+				walk(a, to.clone().add(new THREE.Vector3(0, 0, 0.04)), { clip: "carry_walk", start: t0, straight: true });
+				walk(b, to.clone().add(new THREE.Vector3(0, 0, -0.04)), { clip: "carry_walk", start: t0, straight: true });
 				objPush(st.carry, { t0, mode: "carried", rats: [a, b] });
 				const t1 = Math.max(rs[a].t, rs[b].t);
-				for (const r of [a, b]) if (rs[r].t < t1) act(r, QUAD ? idleClip(r) : "carry_walk", { for: t1 - rs[r].t });
+				for (const r of [a, b]) if (rs[r].t < t1) act(r, "carry_walk", { for: t1 - rs[r].t });
 				objPush(st.carry, { t0: t1, mode: "at", p: to.clone(), yaw: 0 });
 				// step out from under the load (it is set down where they stood)
 				const stepOut = st.stepOut ?? 0.07;
@@ -887,7 +845,7 @@ export async function createDirector(opts) {
 				} else {
 					const p1 = place(st.to).p.clone().add(V3(st.slot));
 					objPush(st.move, { t0, mode: "path", p0, p1, dur, arc: st.arc, fromHeld });
-					objPush(st.move, { t0: t0 + dur, mode: "at", p: p1, yaw: st.yaw != null ? THREE.MathUtils.degToRad(st.yaw) : place(st.to).yaw || 0, rot: st.rot });
+					objPush(st.move, { t0: t0 + dur, mode: "at", p: p1, yaw: 0 });
 				}
 			} else if (st.wait && S) act(rat, idleClip(rat), { for: st.wait, start });
 			else if (st.sync) {
@@ -1102,7 +1060,7 @@ export async function createDirector(opts) {
 	});
 	function ropeAnchor(a) {
 		if (!a) return null;
-		if (a.obj && objects[a.obj]) { const h = objects[a.obj].holder; const sk = a.socket && findSocket(h, a.socket); return (sk || h).getWorldPosition(new THREE.Vector3()); }
+		if (a.obj && objects[a.obj]) { const h = objects[a.obj].holder; const sk = a.socket && h.getObjectByName(a.socket); return (sk || h).getWorldPosition(new THREE.Vector3()); }
 		if (a.node) { const n = findNode(a.node); return n ? n.getWorldPosition(new THREE.Vector3()) : null; }
 		if (a.place) return place(a.place).p.clone();
 		return null;
@@ -1217,12 +1175,6 @@ export async function createDirector(opts) {
 			if (!o.adopted) for (const v of Object.values(o.states)) v.visible = false;
 			const vis = visualFor(o, st);
 			vis.visible = st !== "gone";
-			const fl = FILLS[id];
-			if (fl) { // level = the latest fill animation started (held at its end value)
-				let v = null;
-				for (const f of fl) if (t >= f.t0) v = f.from + (f.to - f.from) * smooth((t - f.t0) / (f.t1 - f.t0));
-				if (v !== null) setLevel(o.adopted || vis, v);
-			}
 			const L = OBJ[id];
 			let iv = L[0];
 			for (const x of L) if (x.t0 <= t) iv = x;
@@ -1231,22 +1183,7 @@ export async function createDirector(opts) {
 			if (iv.mode === "at") {
 				h.position.copy(iv.p);
 				if (PROP_AXES[o.type] && !o.restUpright) { h.quaternion.setFromAxisAngle(_up, iv.yaw || 0).multiply(LAY_FLAT); h.position.y += o.restLift ?? 0.003; } // a tool at rest lies on its side, tip along the place yaw
-				else {
-					h.rotation.set(0, iv.yaw || 0, 0);
-					if (iv.rot) h.quaternion.multiply(_qd.setFromEuler(new THREE.Euler(...iv.rot.map((d) => THREE.MathUtils.degToRad(d)), "YXZ"))); // e.g. a jar laid on its side
-					// seat it on the surface by its lowest point (props food has its origin at the centre
-					// of mass; stand-ins at the bottom). Cached per object and state.
-					if (!o.adopted && o.seat !== false) {
-						const key = (st || "_") + (iv.rot ? iv.rot.join(",") : "");
-						o.seatY ||= {};
-						if (o.seatY[key] === undefined) {
-							h.updateMatrixWorld(true);
-							const bx = new THREE.Box3().setFromObject(vis.isObject3D ? vis : h);
-							o.seatY[key] = bx.isEmpty() ? 0 : bx.min.y - h.position.y;
-						}
-						h.position.y -= o.seatY[key];
-					}
-				}
+				else h.rotation.set(0, iv.yaw || 0, 0);
 			}
 			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); } }
 			else if (iv.mode === "held") {
