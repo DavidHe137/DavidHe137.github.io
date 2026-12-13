@@ -3,27 +3,28 @@
 // through ratFactory -> character createRat. main.js calls loadBrigade(env) once; per-frame work goes through
 // env.updaters.
 //
-// Count and LOD (data: content/scene/brigade.json, per tier):
+// Count and LOD (data: content/scene/engine.json -> rats, per tier; this unit owns that section):
 //   maxRats    rats built, in roster (importance) order. >=20 on every tier (SPEC §17); ?rats=N overrides.
 //   look       "lowpoly" (§20b default: one SkinnedMesh + one material per rat) | "matte" | "fur"; ?ratlook=.
 //   Screen-size LOD every frame (low-poly): the up-to-heroMax largest rats >= heroPx tall get rat.setLOD("hero"),
-//   rats >= farPx "mid", the rest "far". far rats drop their shadow-map draw when farShadow is false.
-//   Fur looks: the first heroMax rats are built with fur quality fur[0], the rest fur[1] (null = no fur); the
-//   PERF unit's FurLOD (src/engine/lod.js) then scales shells by screen size within the tier budget.
+//   rats >= farPx "mid", the rest "far". Only the shadowMax largest on-screen rats cast shadows. The merged
+//   rat mesh has frustumCulled=false (skinning bounds), so rats whose root sphere is off-screen are hidden here.
+//   Fur looks (?ratlook=fur|matte, not the §20b default): heroMax rats get the tier's fur, the rest none; the
+//   PERF unit's FurLOD (src/engine/lod.js) scales shells by screen size.
 // Degrades: no director -> STATIONS layout; no rat.js -> generic hook; nothing -> stand-ins.
 const DEFAULTS = {
 	look: "lowpoly",
 	tiers: {
-		high: { maxRats: 99, heroMax: 6, heroPx: 110, farPx: 45, farShadow: true, fur: ["high", "medium"] },
-		medium: { maxRats: 99, heroMax: 5, heroPx: 130, farPx: 55, farShadow: true, fur: ["medium", "low"] },
-		low: { maxRats: 99, heroMax: 3, heroPx: 160, farPx: 70, farShadow: false, fur: ["low", null] },
+		high: { maxRats: 99, heroMax: 6, heroPx: 110, farPx: 45, shadowMax: 25 },
+		medium: { maxRats: 99, heroMax: 5, heroPx: 130, farPx: 55, shadowMax: 14 },
+		low: { maxRats: 99, heroMax: 3, heroPx: 160, farPx: 70, shadowMax: 8 },
 	},
 };
 
 export async function loadBrigade(env) {
 	const { THREE, ctx, scene, renderer, camera, time, updaters, furLod, stats, standins, json, tryGLTF, tryImport, STATIONS, buildRatStandin, runHook } = env;
 	const quality = env.quality, propsRoot = env.propsRoot;
-	const bcfg = await json("/content/scene/brigade.json").catch(() => null);
+	const bcfg = (await json("/content/scene/engine.json").catch(() => null))?.rats;
 	const tier = { ...DEFAULTS.tiers[quality.name], ...(bcfg?.tiers?.[quality.name] || {}) };
 	const look = env.params.get("ratlook") || bcfg?.look || DEFAULTS.look;
 	const maxRats = env.params.has("rats") ? Math.max(0, Number(env.params.get("rats")) || 0) : tier.maxRats;
@@ -31,8 +32,7 @@ export async function loadBrigade(env) {
 	// rat options for the k-th rat in importance order
 	const ratOpts = (k) => {
 		if (look === "lowpoly") return { quality: quality.name, look, lod: k < tier.heroMax ? "hero" : "mid" };
-		const fq = k < tier.heroMax ? tier.fur[0] : tier.fur[1];
-		return { quality: fq || quality.name, look, fur: !!fq };
+		return { quality: quality.name, look, fur: k < tier.heroMax };
 	};
 	async function makeRat(ratMod, id, opts) {
 		try { return await ratMod.createRat(id, opts); }
@@ -124,37 +124,41 @@ export async function loadBrigade(env) {
 // ?t= shots are deterministic. A 15% hysteresis band keeps rats from flickering between levels.
 function screenLOD(THREE, camera, renderer, rats, tier, stats) {
 	const sph = new THREE.Sphere(), fr = new THREE.Frustum(), m = new THREE.Matrix4(), p = new THREE.Vector3(), size = new THREE.Vector2();
-	const items = rats.filter((r) => r.setLOD).map((r) => {
-		const casters = r.meshes.filter((o) => o.castShadow);
-		return { r, casters, lod: r.lod ?? 0, px: 0 };
-	});
+	const items = rats.filter((r) => r.setLOD).map((r) => ({ r, meshes: r.meshes.slice(), casters: r.meshes.filter((o) => o.castShadow), lod: r.lod ?? 0, px: 0, shown: true }));
 	return { update() {
 		renderer.getDrawingBufferSize(size);
+		camera.updateMatrixWorld();
 		m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 		fr.setFromProjectionMatrix(m);
 		const kpx = size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2));
 		for (const it of items) {
-			const o = it.r.object, h = 0.14 * (o.scale.y || 1); // reared head height ~0.136 m (character.json)
+			const o = it.r.object, s = o.scale.y || 1, h = 0.14 * s; // reared head height ~0.136 m (character.json)
 			o.getWorldPosition(p);
-			sph.set(p.setY(p.y + h * 0.5), h * 0.9);
+			// body length + tail ~0.29 m: a 0.2 m sphere around the root covers any pose
+			sph.set(p.setY(p.y + h * 0.5), 0.2 * s);
 			it.px = fr.intersectsSphere(sph) ? (h / Math.max(0.05, sph.center.distanceTo(camera.position))) * kpx : 0;
 		}
 		const order = items.slice().sort((a, b) => b.px - a.px);
-		let heroes = 0, n = [0, 0, 0], tris = 0, inView = 0;
+		let heroes = 0, casters = 0, inView = 0, tris = 0;
+		const n = [0, 0, 0];
 		for (const it of order) {
 			const up = (lv) => (it.lod <= lv ? 0.85 : 1); // already at or above this level: lower threshold
 			let lod = 2;
 			if (heroes < tier.heroMax && it.px >= tier.heroPx * up(0)) { lod = 0; heroes++; }
 			else if (it.px >= tier.farPx * up(1)) lod = 1;
 			if (lod !== it.lod) { it.lod = lod; it.r.setLOD(lod); }
-			const shadow = lod < 2 || tier.farShadow;
+			const shown = it.px > 0;
+			if (shown !== it.shown) { it.shown = shown; for (const o of it.meshes) o.visible = shown; }
+			const shadow = shown && casters < (tier.shadowMax ?? 99);
+			if (shadow) casters++;
 			for (const c of it.casters) c.castShadow = shadow;
-			n[lod]++;
-			if (it.px > 0) inView++;
+			if (!shown) continue;
+			n[lod]++; inView++;
 			tris += it.r.stats?.tris || 0;
 		}
-		stats.ratLOD = n; // [hero, mid, far]
+		stats.ratLOD = n; // [hero, mid, far] among on-screen rats
 		stats.ratsInView = inView;
+		stats.ratShadows = casters;
 		stats.ratTris = Math.round(tris);
 	} };
 }
