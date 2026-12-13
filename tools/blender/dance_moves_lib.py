@@ -583,11 +583,17 @@ def contacts(clip):
     return out
 
 
+# Gain per shape key, tuned on the character track's rat.glb (5ab3052): its `smile` key also
+# squints the lids, so full-strength smiles read as closed eyes in the sheets.
+FACE_GAIN = {"smile": 0.55}
+
+
 def face_curves(clip):
     out = {}
     times = sample_times(clip)
     for k, cur in clip.face.items():
-        out[k] = [round(max(0.0, min(1.0, cur(t))), 3) for t in times]
+        g = FACE_GAIN.get(k, 1.0)
+        out[k] = [round(max(0.0, min(1.0, cur(t) * g)), 3) for t in times]
     return out
 
 

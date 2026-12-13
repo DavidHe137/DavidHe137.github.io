@@ -27,6 +27,7 @@ canvas{display:block}
 //   ?beat=2.5                freeze at this beat (deterministic single view); omit to play live
 //   ?mode=film&n=12          filmstrip: n frames across the clip (b0..b1), one row per view
 //   b0= b1=                  filmstrip beat range (default whole clip; loops omit the end frame)
+//   beats=0,0.5,0.75,1       explicit filmstrip frames (key poses / extremes) instead of n/b0/b1
 //   views=front,side,tq      camera rows (front, side, back, tq, tqb, top, other)
 //   model=/assets/models/rat.glb   moves=/assets/models/dance_parts/moves.glb
 //   partner=1                also play meta.partner on a second rat at meta.partner_offset
@@ -43,7 +44,7 @@ const BPM = 123, SPB = 60 / BPM;
 let clipName = q.get("clip") || "ear_bop";
 if (!clipName.startsWith("dance_")) clipName = "dance_" + clipName;
 const film = q.get("mode") === "film";
-const n = Number(q.get("n") || 12);
+const n = q.get("beats") ? q.get("beats").split(",").length : Number(q.get("n") || 12);
 const views = (q.get("views") || (film ? "front,side" : "tq")).split(",");
 const [cw, ch] = (q.get("cell") || (film ? "200x260" : `${innerWidth}x${innerHeight}`)).split("x").map(Number);
 const W = film ? cw * n : cw, H = film ? ch * views.length + 30 : ch;
@@ -270,8 +271,9 @@ const summary = `${clipName}  ${beats} beats  ${cm.loop === false ? "one-shot" :
 
 if (film) {
 	let html = `<div class="lab" style="left:8px;top:7px">${summary}</div>`;
+	const list = q.get("beats") ? q.get("beats").split(",").map(Number) : null; // explicit key-pose frames
 	for (let i = 0; i < n; i++) {
-		const b = b0 + ((b1 - b0) * i) / Math.max(n - 1, 1);
+		const b = list ? list[i] : b0 + ((b1 - b0) * i) / Math.max(n - 1, 1);
 		poseAt(b); updateMarkers(b);
 		views.forEach((v, r) => shoot(v, i * cw, H - 30 - (r + 1) * ch, cw, ch));
 		const isAcc = [...acc].some((a) => Math.abs(a - b) < 0.02);

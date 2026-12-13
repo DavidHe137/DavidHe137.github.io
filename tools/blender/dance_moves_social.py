@@ -310,7 +310,7 @@ def travel_foot(base, plants, kicks, v, N, side):
         if i in kicks:
             kb = kicks[i]
             keys += [(t0 + 0.12, add(base, (0, y_lift * 0.6, 0.004, 0, 26, 0)), "fast"),
-                     (kb, add(base, (0.017 * sg, -0.016, 0.022, 30 * sg, -30, -20)), "hit"),
+                     (kb, add(base, (0.028 * sg, -0.010, 0.019, 40 * sg, -30, -20)), "hit"),
                      (kb + 0.35, add(base, (0.004 * sg, y_next * 0.5, 0.006, 6 * sg, 8, 0)), "ease"),
                      (t0 + sw - 0.04, add(base, (0, y_next, 0.0012, 0, -6, 0)), "fast")]
         else:
@@ -341,7 +341,7 @@ def clip_conga_step():
         if kick:
             sd = -1 if b == 3 else 1  # kicking right -> weight on left
         hz += [(b, (0.003 * sd, 0.0, DOWN_Z - (0.004 if kick else 0.0015)), "hit"), (b + 0.5, (0.0024 * sd, 0.0, UP_Z), "ease")]
-        hk += [(b, (12, (10 if kick else 5) * -sd, (8 if kick else 4) * sd), "hit"), (b + 0.5, (10, 3 * -sd, 2 * sd), "ease")]
+        hk += [(b, (12, (18 if kick else 5) * -sd, (8 if kick else 4) * sd), "hit"), (b + 0.5, (10, 3 * -sd, 2 * sd), "ease")]
         ck += [(b, (8, (6 if kick else 3) * sd, -4 * sd), "auto"), (b + 0.5, (8, 2 * sd, -2 * sd), "ease")]
     c.key("hips.loc", hz)
     c.key("hips", hk)
