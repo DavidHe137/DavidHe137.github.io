@@ -103,9 +103,17 @@ def analyse(cfg, rest, src_root):
         score = L.loop_score(trk, beats, k0, n)
     print(f"{cfg['name']}: bpm {bpm:.1f} (fit {sc:.2f}), {len(beats)} beats, k0={k0} at {beats[k0]:.2f}s, loop {score:.3f}")
     clip = L.build_clip(c, beats, k0, n, snap=cfg.get("snap", 0.5))
+    acc, strength = L.accents(clip, nbeats=n)
+    # hits: the downbeat plus the 2 strongest other on-beat accents (hit-hold-release poses);
+    # pickup: an anticipation on the last half beat that leads into beat 0
+    ranked = sorted((a for a in acc if a == int(a) and a != 0), key=lambda a: -strength[int(2 * a)])
+    hits = sorted(set([0] + [int(a) for a in ranked[:2]] + cfg.get("hits", [])))
+    pickups = [n - 0.5]
+    clip = L.build_clip(c, beats, k0, n, snap=cfg.get("snap", 0.5), hits=hits)
     ip = L.make_in_place(clip)
     acc, _ = L.accents(clip, nbeats=n)
-    opt = dict(src_leg=L.leg_length(c), accents=acc)
+    acc = sorted(set(acc) | set(hits) | set(pickups))
+    opt = dict(src_leg=L.leg_length(c), accents=acc, hits=hits, pickups=pickups)
     opt.update(cfg.get("opt", {}))
     r = L.solve_rat(clip, rest, opt)
     s = r["scale"]
@@ -118,7 +126,7 @@ def analyse(cfg, rest, src_root):
     for nme in ("hand.L", "hand.R", "toe.L", "toe.R", "tail_14", "forearm.L", "forearm.R"):
         d = np.linalg.norm((T[nme] - r["hips"] * np.array([1, 1, 0]))[:, :2], axis=-1).max()
         reach = max(reach, d)
-    meta = dict(beats=n, loop=True, accents=acc, downbeat=[a for a in acc if a % 4 == 0],
+    meta = dict(beats=n, loop=True, accents=acc, hits=hits, pickups=pickups, downbeat=[a for a in acc if a % 4 == 0],
                 travel=trav, turn=0.0, contacts=con, space=round(reach + 0.01, 3),
                 source=c.source, credit=credit_for(c.source, cfg["name"]),
                 src_bpm=round(bpm, 1), src_start_s=round(float(beats[k0]), 3),

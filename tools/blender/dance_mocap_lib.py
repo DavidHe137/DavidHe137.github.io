@@ -298,14 +298,24 @@ def snap_phase(f, snap, hold=0.18, power=2.0):
     return f * (1 - snap) + g * snap
 
 
-def warp_times(src_beats, k0, nbeats, fps=FPS, pre=0.0, snap=0.0):
+def warp_times(src_beats, k0, nbeats, fps=FPS, pre=0.0, snap=0.0, hits=(), clip_beats=None):
     """target frame times -> source times. src_beats: refined beat times; k0: index of the
     clip's first beat. Piecewise linear between beats so every accent lands on a beat."""
     nf = int(round(nbeats * BEAT * fps))
     tt = np.arange(-int(round(pre * BEAT * fps)), nf + 1) / fps
     kb = tt / BEAT + k0
     kb_i = np.clip(np.floor(kb).astype(int), 0, len(src_beats) - 2)
-    f = snap_phase(kb - kb_i, snap)
+    f = kb - kb_i
+    if hits:
+        n = clip_beats or nbeats
+        kk = np.floor(tt / BEAT + 1e-9).astype(int) % n
+        hit = np.isin(kk, list(hits))
+        nxt = np.isin((kk + 1) % n, list(hits))
+        g = np.where(hit, snap_phase(f, 1.0, hold=0.32, power=2.0),
+                     np.where(nxt, snap_phase(f, 1.0, hold=0.10, power=2.8), snap_phase(f, snap)))
+        f = g
+    else:
+        f = snap_phase(f, snap)
     return tt, src_beats[kb_i] + (src_beats[kb_i + 1] - src_beats[kb_i]) * f
 
 
@@ -324,21 +334,21 @@ def loop_score(trk, src_beats, k0, nbeats):
     return float((ang[0] * w).sum() / w.sum() + 0.5 * pd)
 
 
-def build_clip(c, src_beats, k0, nbeats, xfade_beats=1.0, snap=0.0):
+def build_clip(c, src_beats, k0, nbeats, xfade_beats=1.0, snap=0.0, hits=()):
     """time-warp the segment [k0, k0+nbeats) to 123 BPM at 30 fps and make it loop.
 
     Returns dict(q[F,J,4] D quats, P[F,J,3], T[F,J,3]) with F = nbeats*BEAT*FPS frames
     (frame F would equal frame 0)."""
     trk = Track(c)
     nf = int(round(nbeats * BEAT * FPS))
-    tt, ts = warp_times(src_beats, k0, nbeats, snap=snap)
+    tt, ts = warp_times(src_beats, k0, nbeats, snap=snap, hits=hits)
     ts = ts[:nf]
     q, P, T = trk.sample(ts)
     # loop cross-fade: the last xfade beats blend toward the motion that *precedes* the start,
     # shifted by one loop, so frame nf == frame 0 exactly.
     nx = int(round(xfade_beats * BEAT * FPS))
     if nx > 0:
-        _, ts_pre = warp_times(src_beats, k0 - xfade_beats, xfade_beats, snap=snap) if k0 - xfade_beats >= 0 else (None, None)
+        _, ts_pre = warp_times(src_beats, k0 - xfade_beats, xfade_beats, snap=snap, hits=[(h + xfade_beats) % nbeats for h in hits] if hits else (), clip_beats=nbeats) if k0 - xfade_beats >= 0 else (None, None)
         if ts_pre is not None:
             qp, Pp, Tp = trk.sample(ts_pre[:nx])
             # root positions: express the pre-roll relative to its own end so it joins the start
@@ -506,10 +516,10 @@ def shift_periodic(x, frames):
 def solve_rat(clip, rest, opt):
     """clip: dict(q,P,T,nf) in source units, in place & looping. Returns dict(D, hips, contacts...)"""
     o = dict(bounce=1.5, sway=1.0, spine=1.25, head_damp=0.3, head_lag=2.0, head_max=0.25, nod=0.14,
-             tail_amp=1.6, tail_lift=1.0, ear_amp=2.5, hip_tilt=0.85, accents=[], leg_lift=1.4,
+             tail_amp=2.3, tail_lift=1.0, ear_amp=4.0, hip_tilt=0.85, accents=[], leg_lift=1.4,
              beat_bounce=0.014, crouch=0.009, reach_max=0.88, body_margin=0.010, jack=0.0, push=0.6, wrist_break=0.22,
              arm_out=1.25, arm_open=0.16, arm_lift=1.7, arm_raise=0.15, shrug=0.6, head_level=0.9,
-             hand_lag=1.5, nbeats=8)
+             hand_lag=1.5, nbeats=8, hit_push=0.7)
     o.update(opt or {})
     nf = clip["nf"]
     q, P, T = clip["q"][:nf], clip["P"][:nf], clip["T"][:nf]
@@ -525,9 +535,10 @@ def solve_rat(clip, rest, opt):
     Dh = rot_scale(Ds[:, J["hips"]], o["hip_tilt"])
     Dt["hips"] = Dh
     prev = Dh
+    o["_pulse_pre"] = None
     for n in ("spine_01", "spine_02", "chest"):
         loc = np.swapaxes(Ds[:, J[mio.CANON[J[n] - 1]]], -1, -2) @ Ds[:, J[n]]
-        Dt[n] = prev @ rot_scale(loc, o["spine"])
+        Dt[n] = prev @ loc  # pushed below once the hit envelope exists
         prev = Dt[n]
     # beat clock helpers: dip (pelvis down on each beat) and accent pulse
     tb = np.arange(nf) / FPS / BEAT
@@ -538,11 +549,24 @@ def solve_rat(clip, rest, opt):
     dip = gauss_smooth(dip - pre, 0.8, wrap=True)
     pulse = np.zeros(nf)
     fr = np.arange(nf)
-    for a in o.get("accents", []):
+    hold_f = 0.32 * BEAT * FPS
+    for a in o.get("hits", []):
         fa = a * BEAT * FPS
         dd = (fr - fa + nf / 2) % nf - nf / 2
-        pulse += np.exp(-0.5 * (dd / 2.2) ** 2) - 0.25 * np.exp(-0.5 * ((dd - 5) / 2.5) ** 2)  # hit + settle
+        env = np.where(dd < 0, np.exp(-0.5 * (dd / 1.6) ** 2),
+                       np.where(dd <= hold_f, 1.0, np.exp(-0.5 * ((dd - hold_f) / 2.5) ** 2)))
+        pulse += env - 0.2 * np.exp(-0.5 * ((dd - hold_f - 5) / 2.0) ** 2)  # hit, hold, settle
+    for a in o.get("pickups", []):
+        fa = a * BEAT * FPS
+        dd = (fr - fa + nf / 2) % nf - nf / 2
+        pulse -= 0.7 * np.exp(-0.5 * (dd / 2.0) ** 2)  # anticipation: rise and open before the hit
     o["_dip"], o["_pulse"] = dip, pulse
+    k = o["spine"] * (1 + o["hit_push"] * np.maximum(pulse, 0))
+    prev = Dt["hips"]
+    for n in ("spine_01", "spine_02", "chest"):
+        loc = np.swapaxes(Ds[:, J[mio.CANON[J[n] - 1]]], -1, -2) @ Ds[:, J[n]]
+        Dt[n] = prev @ rot_exp(rot_log(loc) * k[:, None])
+        prev = Dt[n]
     # head: the body leads, the head follows (drag), only a little of the human head motion,
     # clamped; it nods on the beat a couple of frames late
     hl = np.swapaxes(Ds[:, J["chest"]], -1, -2) @ Ds[:, J["head"]]
@@ -923,7 +947,7 @@ def _tail(Dt, hips, rest, o, nf):
         pitch = math.radians(base_pitch[i] * o["tail_lift"]) + shift_periodic(lift_drive, 0.9 * i) * math.radians(2.0 + 3.0 * t) * o["tail_amp"]
         PIT.append(pitch + shift_periodic(o["_dip"], 1.2 * i + 1) * math.radians(1.0 + 4.0 * t) * o["tail_amp"])
     base = np.radians(np.array(base_pitch) * o["tail_lift"])[:, None]
-    PIT = base + np.clip(np.array(PIT) - base, -math.radians(9), math.radians(9))  # never a rigid rod
+    PIT = base + np.clip(np.array(PIT) - base, -math.radians(12), math.radians(12))  # never a rigid rod
     YAW = gauss_smooth(np.array(YAW), 1.2, axis=0)  # smooth along the chain: no kinks
     PIT = gauss_smooth(np.array(PIT), 1.0, axis=0)
     prev = Dt["hips"]
@@ -957,9 +981,9 @@ def _ears(Dt, rest, o, nf):
         flop = np.stack([-x[:, 0] * 0.6 - x[:, 3] * 0.5, sg * (x[:, 3] * 0.6) + x[:, 1] * 0.5, x[:, 2] * 0.3], 1)
         dl = shift_periodic(o["_dip"], 2.5)
         flop = flop * o["ear_amp"]
-        flop[:, 1] += sg * 0.50 * dl  # ears droop outward on the down-beat, recover late
+        flop[:, 1] += sg * 0.70 * dl  # ears droop outward on the down-beat, recover late
         flop[:, 0] -= 0.28 * dl
-        flop = np.clip(flop, -0.8, 0.8)
+        flop = np.clip(flop, -1.0, 1.0)
         e1 = Dt["head"] @ rot_exp(flop * 0.6)
         e2x = shift_periodic(flop, 1.5)
         e2 = e1 @ rot_exp(e2x * 0.5)
