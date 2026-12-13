@@ -63,6 +63,7 @@ def main():
         bpy.data.actions.remove(a)
     meta = {}
     D.set_rig(L.Rest(arm))  # helpers read rig landmarks while clips are built
+    print("CORE RADII", {k: round(v * 1000, 1) for k, v in D.set_body(arm).items()})
     for fn in CLIPS:
         c = fn()
         if ONLY and c.short not in ONLY.split(","):

@@ -299,7 +299,7 @@ def clip_sig_stir():
 
     def paw(t, side):
         a = ph(t)
-        return (0.0035 * side + 0.022 * math.sin(a), -0.040 - 0.014 * math.cos(a), 0.000 - 0.006 * math.cos(a))
+        return (0.0035 * side + 0.022 * math.sin(a), -0.048 - 0.012 * math.cos(a), 0.000 - 0.006 * math.cos(a))
     paws_path(c, lambda t: paw(t, 1), lambda t: paw(t, -1))
     c.poses([(0, {"pawh.L": (-50, 0, -40), "pawh.R": ME((-50, 0, -40)), "curl.L": CURL_HOLD, "curl.R": CURL_HOLD})])
     c.fn("chest", lambda t: add(R["chest"], (8 * math.cos(ph(t)), 12 * math.sin(ph(t)), 16 * math.sin(ph(t)))))

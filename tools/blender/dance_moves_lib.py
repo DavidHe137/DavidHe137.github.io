@@ -20,6 +20,7 @@ What this layer adds:
 """
 
 import math
+import os
 import bpy
 from mathutils import Vector, Quaternion
 
@@ -83,6 +84,71 @@ def set_rig(rest):
     c = (rest.head("hand.L") + rest.head("foot.L")) * 0.5
     RIG["center"] = Vector((0.0, c.y, 0.0))
     return dict(RIG)
+
+
+CORE = {}  # torso bone -> inner-core capsule radius (m), fitted to the rig's rest mesh
+
+
+def set_body(arm):
+    """Fit the conservative inner-core capsule radius of each torso bone to the rig's rest
+    mesh (0.9 x the nearest distance from the bone segment to the vertices it dominates);
+    the same rule dance_moves_check.py uses. Paw targets are kept outside these."""
+    meshes = [o for o in bpy.data.objects if o.type == "MESH" and o.vertex_groups and len(o.data.vertices) > 2000]
+    CORE.clear()
+    if not meshes:
+        return CORE
+    body = max(meshes, key=lambda m: len(m.data.vertices))
+    Mw = arm.matrix_world
+    gi = {g.index: g.name for g in body.vertex_groups}
+    own = {n: [] for n in ("hips", "spine_01", "spine_02", "chest", "neck", "head")}
+    for v in body.data.vertices:
+        if v.groups:
+            g = max(v.groups, key=lambda g: g.weight)
+            if gi.get(g.group) in own:
+                own[gi[g.group]].append(body.matrix_world @ v.co)
+    for nm, pts in own.items():
+        if not pts or nm not in arm.data.bones:
+            continue
+        bn = arm.data.bones[nm]
+        a, b = Mw @ bn.head_local, Mw @ bn.tail_local
+        CORE[nm] = 0.9 * min(_seg_dist(p, a, b)[0] for p in pts)
+    return CORE
+
+
+def _seg_dist(p, a, b):
+    ab = b - a
+    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-12)))
+    q = a + ab * t
+    return (p - q).length, q
+
+
+def push_out(p, P, Dc, rest, bones=("head", "neck"), margin=0.0045, xy_only=False):
+    """Move point p out of the inner cores of the given torso bones (+ margin)."""
+    for nm in bones:
+        if nm not in CORE:
+            continue
+        b = rest.bones[nm]
+        a = P[nm]
+        e = a + Dc[nm] @ (b["tail"] - b["head"])
+        d, q = _seg_dist(p, a, e)
+        r = CORE[nm] + margin
+        if d < r:
+            n = (p - q)
+            if xy_only:  # planted paws slide out sideways/forward only (never off the floor)
+                n.z = 0.0
+                if n.length < 1e-6:
+                    n = Vector((0, -1, 0))
+                n.normalize()
+                # solve |q + n*s - p|... simply step along n until outside
+                for _ in range(24):
+                    if _seg_dist(p, a, e)[0] >= r:
+                        break
+                    p = p + n * 0.001
+                continue
+            if n.length < 1e-6:
+                n = Vector((0, -1, 0))
+            p = q + n.normalized() * r
+    return p
 
 
 def foot_spin(foot, deg, side, kind="foot"):
@@ -236,7 +302,10 @@ def apply_tail(clip, rest, pose, t):
             dn = (sol[i + 1] - sol[i]).normalized()
             dirs[i] = dirs[i].lerp(dn, min(1.0, w)).normalized()
     head = P[tails[0]].copy()
-    prev_total = hips_q
+    # the FK parent of the first tail bone is the FULL hips (or whatever it hangs off), not the
+    # tail_follow blend used to orient the field: using hips_q here aimed reared tails ~40 deg
+    # into the floor (found by dance_moves_check.py)
+    prev_total = Dc[rest.bones[tails[0]]["parent"]]
     for i, tn in enumerate(tails):
         d = dirs[i]
         b = rest.bones[tn]
@@ -252,6 +321,37 @@ def apply_tail(clip, rest, pose, t):
             d = hor * math.sqrt(max(0.0, 1 - dz * dz)) + Vector((0, 0, dz))
         total = r.rotation_difference(d)
         pose.D[tn] = prev_total.inverted() @ total
+        prev_total = total
+        head = head + d * ln
+    pose._cache = None
+
+
+def floor_clamp_tail(rest, pose, gz=0.0055):
+    """Re-walk the tail chain with FK; any segment whose tip would dip below gz is laid
+    along the floor instead (same rule as apply_tail), keeping the chain's later segments'
+    local rotations."""
+    tails = [n for n in TAIL if rest.has(n)]
+    Dc, P = pose.fk()
+    if all(P[n].z >= gz - 1e-4 for n in tails[1:]) and (P[tails[-1]] + Dc[tails[-1]] @ (rest.bones[tails[-1]]["tail"] - rest.bones[tails[-1]]["head"])).z >= gz - 1e-4:
+        return
+    prev_total = Dc[rest.bones[tails[0]]["parent"]]
+    head = P[tails[0]].copy()
+    for tn in tails:
+        b = rest.bones[tn]
+        r = (b["tail"] - b["head"])
+        ln = r.length
+        total = prev_total @ pose.D[tn]
+        d = (total @ r).normalized()
+        if (head + d * ln).z < gz:
+            dz = max(-1.0, min(1.0, (gz - head.z) / ln))
+            hor = Vector((d.x, d.y, 0.0))
+            if hor.length < 1e-6:
+                hor = Vector((0, 1, 0))
+            hor.normalize()
+            d2 = hor * math.sqrt(max(0.0, 1 - dz * dz)) + Vector((0, 0, dz))
+            total = d.rotation_difference(d2) @ total
+            pose.D[tn] = prev_total.inverted() @ total
+            d = d2
         prev_total = total
         head = head + d * ln
     pose._cache = None
@@ -336,8 +436,18 @@ def solve_front_legs(clip, rest, pose, t):
             cq = Dch @ E(*hv)
             wpos = gw.lerp(cw, w)
             wq = gq.slerp(cq, w)
+            # held paws never sink into the head / neck (chin-held, groom, stir...)
+            wpos = push_out(wpos, P, Dc, rest, ("head", "neck", "chest"), margin=0.0075)
         else:
             wpos, wq = gw, gq
+            wpos = push_out(wpos, P, Dc, rest, ("head", "neck"), margin=0.004, xy_only=True)
+        # the wrist never sinks below its rest height (the paw flat on the floor): blends between
+        # ground and chest targets can otherwise pass under the floor while the body is still low
+        if wpos.z < rest_paw.z:
+            wpos = Vector((wpos.x, wpos.y, rest_paw.z))
+        if w > 1e-4:  # near the floor the paw keeps its flat ground orientation (fingers never dig in)
+            k = max(0.0, min(1.0, (wpos.z - rest_paw.z) / 0.010))
+            wq = gq.slerp(cq, w * k)
         # elbow pole: keyed 'elbow.<s>' (ground default: back) blended by the rear weight toward
         # the held pole -- out/down-back for paws at the chest, out and down-forward as the paw
         # rises past the chin (a backward pole folds a raised arm behind the head)
@@ -385,7 +495,7 @@ def apply_springs(clip, rest, poses, dt):
     sub = 4
     h = dt / sub
     for key, (chains, w, z, maxdeg, inertia) in SPRING_CHAINS.items():
-        amt = clip.springs.get(key, 1.0)
+        amt = clip.springs.get(key, 1.0) * (0.0 if os.environ.get("DM_NOSPRING") == key else 1.0)
         if amt <= 0:
             continue
         for chain in chains:
@@ -493,6 +603,8 @@ def bake(clip, arm_obj):
         all_t = list(times)
     poses = [solve(clip, rest, t) for t in all_t]
     apply_springs(clip, rest, poses, dt)
+    for p in poses:  # the springs can dip the tail; keep every tail joint above the floor
+        floor_clamp_tail(rest, p)
     poses = poses[warm * M:]
     if clip.loop:
         poses[-1] = poses[0]
