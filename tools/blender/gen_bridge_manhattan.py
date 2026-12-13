@@ -186,7 +186,7 @@ def build(rng, **kw):
     s_list = frange(sA0 - 2, sM0 + 2, P["panel"])
     Ich = I(nid(), T_MB_STEEL, WY, WY + 50)
     for o in (-oo, -oi, oi, oo):
-        truss_members(BR, ax, s_list, lambda s: yb(s) + 0.4, lambda s: yt(s) - 0.4, o, lambda s: G(Ich, ylow(s)), wv=0.4, wd=0.26, depth=0.6, xbrace=True)
+        truss_members(BR, ax, s_list, lambda s: yb(s) + 0.4, lambda s: yt(s) - 0.4, o, lambda s: (Ich[0], float(T_MB_TRUSS), ylow(s), -1.0, Ich[4], Ich[5]), wv=0.4, wd=0.26, depth=0.6, xbrace=True)
         for i in range(len(s_list) - 1):
             sa, sb = s_list[i], s_list[i + 1]
             beam(BR, ax.pt(sa, o, yb(sa)), ax.pt(sb, o, yb(sb)), 0.95, 0.9, G(Ich, ylow(sa)))      # bottom chord
