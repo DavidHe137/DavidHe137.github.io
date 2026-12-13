@@ -4,7 +4,7 @@
 //   import { createRat, ratParams, COATS, applyPose, getBone, install } from "./src/characters/rat.js";
 //   const rat = await createRat("chef", { quality, look, coat, chub, head, size, fur });
 //     id        any string; every unspecified parameter is seeded from it (so 25 ids = 25 unique rats)
-//     look      "fur" (short shell fur, default) | "matte" (soft-matte + rim fuzz) | "lowpoly" (faceted)
+//     look      "lowpoly" (faceted, the chosen look, default) | "matte" (soft-matte + rim fuzz) | "fur" (short shell fur)
 //     coat      one of COATS keys (hooded_black, berkshire_cinnamon, grey, agouti, cream, black, silver, patched, ...)
 //     chub      -0.7 (slim) .. 1 (very round);  head 0..1 (bigger head, shorter snout);  size ~0.85..1.1
 //   rat.object    THREE.Group: add to the scene, move / rotate it (or the `root` bone). Size lives in its scale.
@@ -19,7 +19,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
-import { loadFurMaps, makeFurBaseMaterial, createFurShells, coatUniforms } from "./fur.js";
+import { loadFurMaps, makeFurBaseMaterial, createFurShells, coatUniforms, makeLowpolyMaterial } from "./fur.js";
 
 const BASE = new URL("../../", import.meta.url).href;
 const MODEL_URL = BASE + "assets/models/rat.glb";
@@ -42,12 +42,12 @@ export const COATS = {
 
 // the hero ids keep a fixed look; everyone else is seeded from the id
 const PRESETS = {
-	chef: { coat: "hooded_black", chub: 0.25, size: 1.0, head: 0.3 },
-	chopper: { coat: "berkshire_cinnamon", chub: 0.7, size: 1.04, head: 0.2 },
-	porter_a: { coat: "black", chub: -0.4, size: 1.05, head: 0.0 },
-	porter_b: { coat: "cream", chub: 1.0, size: 0.98, head: 0.3 },
-	herb: { coat: "silver", chub: 0.1, size: 0.82, head: 0.9 },
-	reader: { coat: "agouti", chub: 0.85, size: 1.03, head: 0.1 },
+	chef: { coat: "hooded_black", chub: 0.05, size: 1.0, head: 0.3 },
+	chopper: { coat: "berkshire_cinnamon", chub: 0.3, size: 1.04, head: 0.2 },
+	porter_a: { coat: "black", chub: -0.3, size: 1.05, head: 0.0 },
+	porter_b: { coat: "cream", chub: 0.95, size: 0.98, head: 0.3 },
+	herb: { coat: "silver", chub: -0.1, size: 0.82, head: 0.9 },
+	reader: { coat: "agouti", chub: 0.7, size: 1.03, head: 0.1 },
 };
 
 function hash(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -56,7 +56,9 @@ function rng(seed) { let s = seed || 1; return () => { s = (s + 0x6d2b79f5) | 0;
 export function ratParams(id, opts = {}) {
 	const r = rng(hash(id));
 	const coats = Object.keys(COATS);
-	const seeded = { coat: coats[Math.floor(r() * coats.length)], chub: r() * 1.4 - 0.4, head: r() * 0.6, size: 0.88 + r() * 0.2, seed: Math.floor(r() * 1000) };
+	// average rat is "softly plump"; only ~1 in 9 is truly chubby (user direction)
+	const big = r() < 0.11;
+	const seeded = { coat: coats[Math.floor(r() * coats.length)], chub: big ? 0.75 + r() * 0.25 : r() * 0.6 - 0.3, head: r() * 0.6, size: 0.88 + r() * 0.2, seed: Math.floor(r() * 1000) };
 	return { ...seeded, ...(PRESETS[id] || {}), ...Object.fromEntries(Object.entries(opts).filter(([k, v]) => v !== undefined && k in seeded)) };
 }
 
@@ -117,14 +119,14 @@ const QUALITY = { high: { shells: 24, strandSpacing: 0.0002 }, medium: { shells:
 
 function beadMaterial() {
 	// glossy black bead + one art-directed catchlight (a small soft card fixed in view space, upper left)
-	const m = new THREE.MeshPhysicalMaterial({ color: col("#0b0a0b"), roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 0.8 });
+	const m = new THREE.MeshPhysicalMaterial({ color: col("#050505"), roughness: 0.35, specularIntensity: 0.25, envMapIntensity: 0.15 });
 	m.onBeforeCompile = (sh) => {
 		sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", `#include <opaque_fragment>
 			{
 				vec3 Vv = normalize(vViewPosition);
 				vec3 R = reflect(-Vv, normalize(normal));
-				float spot = smoothstep(0.955, 0.975, dot(R, normalize(vec3(-0.4, 0.5, 0.78))));
-				gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.25), spot);
+				float spot = smoothstep(0.93, 0.955, dot(R, normalize(vec3(-0.4, 0.5, 0.78))));
+				gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.6, vec3(1.3), spot);
 			}`);
 	};
 	m.customProgramCacheKey = () => "ratBead";
@@ -174,7 +176,7 @@ const PART_MAT = { eye: "eye", nose: "nose", ear: "ear", mouth: "mouth", whisker
 export async function createRat(id = "chef", opts = {}) {
 	const P = ratParams(id, opts);
 	const coat = COATS[P.coat] || COATS.grey;
-	const look = opts.look || "fur";
+	const look = opts.look || "lowpoly";
 	const pal = { ...coat, earBack: coat.pattern === 3 ? coat.light : coat.main, nose: coat.skin };
 	const gltf = await loadAsset(opts.url ? new URL(opts.url, location.href).href : MODEL_URL);
 	const object = new THREE.Group();
@@ -216,7 +218,7 @@ export async function createRat(id = "chef", opts = {}) {
 	const looks = { fur: { shells: q.shells, length: 0.0032, clump: 0.45 }, matte: { shells: Math.min(6, q.shells), length: 0.0007, fuzz: true, clump: 0 } };
 	if (look === "lowpoly") {
 		body.visible = false;
-		lowpoly.material = makeFurBaseMaterial(maps, cu, { flat: true });
+		lowpoly.material = makeLowpolyMaterial(cu);
 	} else {
 		if (lowpoly) lowpoly.visible = false;
 		body.material = makeFurBaseMaterial(maps, cu, { matte: look === "matte" });
@@ -265,18 +267,20 @@ export const POSES = {
 	t: [],
 	stand: [["head", [1, 0, 0], -8], ["head", [0, 0, 1], 6], ...tailCurl(4, 4, 10)],
 	walk: [
-		[L("upper_arm"), [1, 0, 0], -22], [L("forearm"), [1, 0, 0], 18], [R("upper_arm"), [1, 0, 0], 18], [R("forearm"), [1, 0, 0], -10],
-		[L("thigh"), [1, 0, 0], 20], [L("shin"), [1, 0, 0], -10], [R("thigh"), [1, 0, 0], -22], [R("shin"), [1, 0, 0], 22], [R("foot"), [1, 0, 0], 14],
-		["spine_01", [0, 1, 0], 4], ["chest", [0, 1, 0], -5], ["head", [1, 0, 0], -6], ["head", [0, 1, 0], 6], ...tailCurl(-3, 3, 12)],
-	// reared up on the haunches, holding something in both front paws in front of the chest
-	rear: [["hips", [1, 0, 0], -62], [L("thigh"), [1, 0, 0], 37], [R("thigh"), [1, 0, 0], 37], [L("shin"), [1, 0, 0], 20], [R("shin"), [1, 0, 0], 20], [L("foot"), [1, 0, 0], 5], [R("foot"), [1, 0, 0], 5],
-		["spine_02", [1, 0, 0], -8], ["chest", [1, 0, 0], 6], ["neck", [1, 0, 0], 22], ["head", [1, 0, 0], 22],
-		[L("upper_arm"), [1, 0, 0], -55], [R("upper_arm"), [1, 0, 0], -55], [L("upper_arm"), [0, 1, 0], 18], [R("upper_arm"), [0, 1, 0], -18], [L("forearm"), [1, 0, 0], -70], [R("forearm"), [1, 0, 0], -70], [L("hand"), [1, 0, 0], -30], [R("hand"), [1, 0, 0], -30],
-		["tail_01", [1, 0, 0], 62], ...tailCurl(5, 3, 12)],
-	// curled up asleep: spine bends sideways into a ball, head tucked toward the tail
-	nap: [["hips", [0, 1, 0], 14], ["spine_01", [0, 1, 0], 16], ["spine_02", [0, 1, 0], 18], ["chest", [0, 1, 0], 18], ["neck", [0, 1, 0], 22], ["head", [0, 1, 0], 26], ["head", [1, 0, 0], 22], ["head", [0, 0, 1], -12],
-		["hips", [1, 0, 0], 4], ["chest", [1, 0, 0], 10], [L("upper_arm"), [1, 0, 0], -40], [R("upper_arm"), [1, 0, 0], -40], [L("forearm"), [1, 0, 0], -70], [R("forearm"), [1, 0, 0], -70],
-		[L("thigh"), [1, 0, 0], -30], [R("thigh"), [1, 0, 0], -30], [L("shin"), [1, 0, 0], 40], [R("shin"), [1, 0, 0], 40], ...tailCurl(16, 1, 12)],
+		[L("upper_arm"), [1, 0, 0], -32], [L("forearm"), [1, 0, 0], 26], [L("hand"), [1, 0, 0], -10], [R("upper_arm"), [1, 0, 0], 26], [R("forearm"), [1, 0, 0], -14],
+		[L("thigh"), [1, 0, 0], 30], [L("shin"), [1, 0, 0], -16], [L("foot"), [1, 0, 0], -8], [R("thigh"), [1, 0, 0], -30], [R("shin"), [1, 0, 0], 30], [R("foot"), [1, 0, 0], 20],
+		["hips", [0, 1, 0], -5], ["spine_01", [0, 1, 0], 6], ["chest", [0, 1, 0], -7], ["head", [1, 0, 0], -4], ["head", [0, 1, 0], 8],
+		["tail_02", [1, 0, 0], -14], ["tail_03", [0, 1, 0], 12], ["tail_05", [0, 1, 0], -16], ["tail_08", [0, 1, 0], 18], ["tail_11", [0, 1, 0], -12]],
+	// reared up on the haunches, both front paws together under the chin holding food, head tipped to it
+	rear: [["hips", [1, 0, 0], -62], [L("thigh"), [1, 0, 0], 40], [R("thigh"), [1, 0, 0], 40], [L("thigh"), [0, 0, 1], -10], [R("thigh"), [0, 0, 1], 10], [L("shin"), [1, 0, 0], 26], [R("shin"), [1, 0, 0], 26], [L("foot"), [1, 0, 0], -4], [R("foot"), [1, 0, 0], -4],
+		["spine_02", [1, 0, 0], -6], ["chest", [1, 0, 0], 4], ["neck", [1, 0, 0], 16], ["head", [1, 0, 0], 30],
+		[L("upper_arm"), [1, 0, 0], -50], [R("upper_arm"), [1, 0, 0], -50], [L("upper_arm"), [0, 1, 0], 34], [R("upper_arm"), [0, 1, 0], -34], [L("forearm"), [1, 0, 0], -80], [R("forearm"), [1, 0, 0], -80], [L("forearm"), [0, 1, 0], 20], [R("forearm"), [0, 1, 0], -20], [L("hand"), [1, 0, 0], -40], [R("hand"), [1, 0, 0], -40],
+		["tail_01", [1, 0, 0], 58], ["tail_04", [0, 1, 0], 14], ["tail_07", [0, 1, 0], 18], ["tail_10", [0, 1, 0], 16], ["@morph", "nose_twitch", 0.6]],
+	// curled up asleep in a tight C: spine bends round, nose tucked toward the hip, tail wrapped, eyes shut
+	nap: [["hips", [0, 1, 0], 26], ["spine_01", [0, 1, 0], 34], ["spine_02", [0, 1, 0], 36], ["chest", [0, 1, 0], 36], ["neck", [0, 1, 0], 34], ["head", [0, 1, 0], 30], ["head", [1, 0, 0], 26], ["head", [0, 0, 1], -18],
+		["chest", [1, 0, 0], 12], ["hips", [1, 0, 0], 6], [L("upper_arm"), [1, 0, 0], -45], [R("upper_arm"), [1, 0, 0], -45], [L("forearm"), [1, 0, 0], -80], [R("forearm"), [1, 0, 0], -80],
+		[L("thigh"), [1, 0, 0], -40], [R("thigh"), [1, 0, 0], -40], [L("shin"), [1, 0, 0], 50], [R("shin"), [1, 0, 0], 50], ["ear_01.L", [1, 0, 0], 30], ["ear_01.R", [1, 0, 0], 30],
+		["tail_01", [0, 1, 0], 30], ...tailCurl(22, 2, 12), ["@morph", "blink_L", 1], ["@morph", "blink_R", 1]],
 };
 
 const _q = new THREE.Quaternion(), _ax = new THREE.Vector3();
@@ -291,6 +295,7 @@ export function applyPose(rat, name) {
 	const list = typeof name === "string" ? POSES[name] || [] : name;
 	const rq = restQuats(rat);
 	for (const [bn, axis, deg] of list) {
+		if (bn === "@morph") { rat.morphs.set(axis, deg); continue; }
 		const b = getBone(rat.skeleton, bn);
 		if (!b) continue;
 		_ax.set(...axis).normalize().applyQuaternion(rq.get(b).clone().invert());
