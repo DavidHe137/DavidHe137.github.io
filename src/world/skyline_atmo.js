@@ -38,7 +38,7 @@
 //   blueHour    uWBlue   0 night .. 1 the clear blue-hour sky (the earlier look), mixed
 //   wind        uWWind   m/s (x, z) at street level: rain slant, cloud drift (x4 aloft)
 export const WEATHER_DEFAULTS = {
-	rain: 1.0, cloudBase: 300, cloudFull: 440, cover: 1.0, glow: [1.0, 0.58, 0.38], skyLevel: 1.0,
+	rain: 1.0, cloudBase: 270, cloudFull: 400, cover: 1.0, glow: [1.0, 0.58, 0.38], skyLevel: 1.0,
 	visibility: 12000, mist: 4500, halo: 1.4, blueHour: 0.0, wind: [1.6, 0.5],
 };
 export const WEATHER_PRESETS = {
@@ -102,16 +102,16 @@ float cityAz(vec3 d) {
 	return exp(-az * az / (2.0 * 0.75 * 0.75)) + 0.35 * exp(-pow((az - 0.6) / 0.35, 2.0)); // + Midtown to the right
 }
 // cool, desaturated blue-grey of the overcast away from the city glow (sky shadows, zenith, the far deck)
-const vec3 COOL = vec3(0.60, 0.84, 1.30);
+const vec3 COOL = vec3(0.55, 0.88, 1.25);   // slightly cyan: the shadow side of the grade
 vec3 nightSky(vec3 d) {
 	float el = d.y;
 	float ca = cityAz(d);
 	float e = max(el, 0.0);
 	float lum = dot(GLOW, vec3(0.3, 0.55, 0.15));
 	// cool base: blue-grey, brighter toward the horizon, dark and cold overhead
-	vec3 c = COOL * lum * mix(0.05, 0.009, smoothstep(0.0, 0.8, e));
+	vec3 c = COOL * lum * mix(0.042, 0.006, smoothstep(0.0, 0.7, e));
 	// warm underglow of the deck over the city: orange-pink low over Manhattan only
-	c += GLOW * 0.16 * ca * exp(-e / 0.16);
+	c += GLOW * 0.13 * ca * exp(-e / 0.16) + GLOW * 0.10 * ca * exp(-e / 0.06);   // warm sodium band hugging the skyline
 	// luminous mist band right on the horizon, where the line of sight runs through the most lit wet air
 	c += GLOW * 0.06 * (0.25 + ca) * exp(-e / 0.035);
 	// extra glow of the deck right above the Lower Manhattan core (the densest light under it), slowly breathing

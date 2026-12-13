@@ -355,9 +355,13 @@ class Data:
             if b.get("side") != "bk" or b.get("d", 1e9) > s.R + 40: continue
             poly = dedupe([tuple(p) for p in b["poly"]])
             if len(poly) < 3 or not s.keep(poly, 20): continue
-            tags = {"building": "yes", "addr": b.get("addr", ""), "era": b.get("era"), "mat": b.get("mat"), "cls": b.get("cls") or "", "hist": b.get("hist") or "", "yb": b.get("yb")}
-            fb.append({"id": int(b["id"]) if str(b["id"]).isdigit() else hash(b["id"]) & 0xffffff, "poly": ccw(poly), "h": b["h"], "levels": b.get("floors"),
-                       "min_h": 0.0, "gy": b.get("gy"), "name": "", "tags": tags, "holes": ()})
+            # accept footprints.json v1 (h, gy, floors, mat, yb) and v2 (height, ground_y, levels, material, yearbuilt)
+            h = b.get("h", b.get("height"))
+            if h is None: continue
+            tags = {"building": "yes", "addr": b.get("addr", ""), "era": b.get("era"), "mat": b.get("mat", b.get("material")), "cls": b.get("cls") or "",
+                    "hist": b.get("hist") or "", "yb": b.get("yb", b.get("yearbuilt"))}
+            fb.append({"id": int(b["id"]) if str(b["id"]).isdigit() else hash(b["id"]) & 0xffffff, "poly": ccw(poly), "h": h, "levels": b.get("floors", b.get("levels")),
+                       "min_h": 0.0, "gy": b.get("gy", b.get("ground_y")), "name": b.get("name") or "", "tags": tags, "holes": ()})
         for o in s.buildings:   # OSM names onto the footprints; OSM-only structures kept
             cx = sum(p[0] for p in o["poly"]) / len(o["poly"]); cz = sum(p[1] for p in o["poly"]) / len(o["poly"])
             hit = [b for b in fb if inside((cx, cz), b["poly"])]
