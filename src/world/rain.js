@@ -15,6 +15,8 @@
 //       lampRefl: 0 (default) | 1 = mirrored pendant openings on the pane (off: the environment provides the reflection).
 //       Mutates `material` in place (onBeforeCompile replaces its shaders; works on MeshPhysical/Standard/Basic).
 //       handle = { material, uniforms, setBackground(tex), bind(mesh), dispose() }. Call handle.bind(mesh) once.
+//   quality: 'high' (all layers, 10 light-pinpoint taps, 40 bokeh taps) | 'medium' (6 taps, no fine mist) |
+//            'low' (one cell per layer, no small-bead layer, no pinpoint gather, no per-drop lane test: cheap).
 //   export function createRainPane({ width, height, quality, background, panes, seed }) -> { mesh, handle, update(dt, t) }
 //       A stand-alone glass plane (XY plane, normal +Z = the viewer's side) for previews.
 //
@@ -211,7 +213,9 @@ void bigBeads(inout Drop best, vec2 p) {
 		if (b.w < .5 || length(p - b.xy) > b.z * 2.4) continue;
 		vec2 eb = min(b.xy, gWH - b.xy);
 		if (min(eb.x, eb.y) < b.z * 1.6) continue;
+#if RAIN_Q > 0
 		if (hash12(id + 3.3) < clearAt(b.xy) * 1.05) continue;
+#endif
 		consider(best, p, b.xy, b.z, vec2(.9, 1.2), .05, ph, lobe);
 	}
 }
@@ -247,7 +251,11 @@ void beads(inout Drop best, vec2 p, float cell, float rMin, float rMax, float de
 		float r = mix(rMin, rMax, pow(h.y, 3. - cluster * 1.2)) * mix(1.1, .92, clamp(c.y / gWH.y, 0., 1.));
 		vec2 e = min(c, gWH - c);
 		if (min(e.x, e.y) < r * 1.2) continue;     // keep off the frame
+#if RAIN_Q == 0
+		float cl = clearPx;                        // low: rivulets clear drops only where the pixel itself is in a lane
+#else
 		float cl = useClear ? clearAt(c) : clearPx;
+#endif
 		if (h0.y < cl * 1.05) continue;
 		if (useClear && nearBig(c)) continue;      // big drops have swallowed their neighbours
 		float born = u * period;
@@ -307,8 +315,10 @@ void main() {
 	rivulets(best, p, .034, gSeed + 1., true, clear, wet);
 	rivulets(best, p, .052, gSeed + 2., true, clear, wet);
 	bigBeads(best, p);
-	beads(best, p, .0105, .0008, .0036, .3, 260., gSeed + 3., true, 0.);
-	beads(best, p, .0058, .00035, .0016, .4, 180., gSeed + 4., true, 0.);
+	beads(best, p, .0105, .0008, .0036, .3, 260., gSeed + 3., true, clear);
+#if RAIN_Q > 0
+	beads(best, p, .0058, .00035, .0016, .4, 180., gSeed + 4., true, clear);
+#endif
 #if RAIN_Q > 1
 	if (gPx < .0009) beads(best, p, .0027, .00015, .00065, .25, 140., gSeed + 5., false, clear);
 	if (gPx < .00035) { float fm = fogMask(p); beads(best, p, .0011, .00006, .00024, .3 + .6 * fm, 90., gSeed + 6., false, clear); }
@@ -551,7 +561,7 @@ export function applyRain(material, opts = {}) {
 		uBelow: { value: new THREE.Vector3(...(opts.below || [0.04, 0.03, 0.022])) },   // street glow below the window (linear HDR)
 	};
 	const taps = q >= 2 ? 40 : q === 1 ? 20 : 10;
-	const ptaps = q >= 2 ? 10 : q === 1 ? 6 : 3;
+	const ptaps = q >= 2 ? 10 : q === 1 ? 6 : 0;   // low: no light-pinpoint gather
 	material.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, uniforms);
 		shader.vertexShader = VERT;
