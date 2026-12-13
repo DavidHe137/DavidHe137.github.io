@@ -60,6 +60,22 @@ const V3 = (a) => new THREE.Vector3(a?.[0] ?? 0, a?.[1] ?? 0, a?.[2] ?? 0);
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const warned = new Set();
 const warn = (msg) => { if (!warned.has(msg)) { warned.add(msg); console.warn("[director]", msg); } };
+// bounds of an object's solid geometry: engine FX (fx_*, steam, haze), col_* proxies, helpers and
+// depth-less transparent sheets are skipped (an FX quad under the pot is 2 m wide)
+const FX_RE = /^(fx_|col_)|steam|haze|helper|^GLASS/i;
+const _bxTmp = new THREE.Box3();
+export function solidBox(root, out = new THREE.Box3()) {
+	out.makeEmpty();
+	root.updateWorldMatrix(true, true);
+	root.traverse((m) => {
+		if (!m.isMesh || !m.visible) return;
+		for (let n = m; n && n !== root.parent; n = n.parent) if (FX_RE.test(n.name) || n.visible === false) return;
+		if (m.material?.transparent && m.material?.depthWrite === false) return;
+		if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+		out.union(_bxTmp.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld));
+	});
+	return out;
+}
 const lerpAngle = (a, b, u) => { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * u; };
 
 // ---------------------------------------------------------------------------------
@@ -251,10 +267,24 @@ export async function createDirector(opts) {
 			if (n) { n.updateWorldMatrix(true, false); p = n.getWorldPosition(new THREE.Vector3()); yaw = new THREE.Euler().setFromQuaternion(n.getWorldQuaternion(new THREE.Quaternion()), "YXZ").y; src = "socket"; }
 		}
 		if (!p && d.ref) { const r = place(d.ref); p = r.p.clone(); yaw = r.yaw; src = "ref"; }
-		if (!p) { if (d.socket || d.stand || d.node) warn(`place '${name}': ${d.socket || d.stand || d.node} not found, using fallback`); p = V3(d.at); }
+		if (!p) {
+			const miss = d.socket || d.stand || d.node;
+			// `pending: "<who ships it>"` marks a known gap (an info line, not a [director] warning)
+			if (miss && d.pending) { if (!warned.has("p:" + name)) { warned.add("p:" + name); console.info(`[director:pending] place '${name}': ${miss} not shipped yet (${d.pending}); using its fallback`); } }
+			else if (miss) warn(`place '${name}': ${miss} not found, using fallback`);
+			p = V3(d.at);
+			// a missing riser/stand: stand on whatever is really there, not in the air at the riser's height
+			if (d.stand && !d.inside) { const g = ground(p.x, p.z, p.y + 0.01, 0.01); if (g > 0) p.y = g; }
+		}
 		if (d.offset) p.add(V3(d.offset).applyAxisAngle(new THREE.Vector3(0, 1, 0), d.offsetLocal ? yaw : 0));
 		if (d.yaw != null) yaw = THREE.MathUtils.degToRad(d.yaw);
 		if (d.y != null) p.y = d.y;
+		// a hand-typed / offset height (fallback, ref) stands on the real surface under it: the range top
+		// went flush with the counter, so the old 0.955 "deck" spots would float. Sockets and stands are exact.
+		else if (HF && !d.inside && (src === "fallback" || src === "ref" || d.offset)) {
+			const g = ground(p.x, p.z, p.y + 0.01, 0.01);
+			if (g > 0 && Math.abs(g - p.y) < 0.06) p.y = g;
+		}
 		return (placeCache[name] = { p, yaw, src, inside: !!d.inside });
 	}
 
@@ -282,7 +312,7 @@ export async function createDirector(opts) {
 	// (kitchen + static props; built once below), so rats stand exactly on what the renderer shows
 	// (range deck, crate, board edges, sink hole). Fallback: cfg.surfaces boxes.
 	let HF = null; // {x0, z0, cell, nx, nz, levels: Float32Array(nx*nz*HF_L)}
-	const HF_L = 3;
+	const HF_L = 6; // levels per cell: deck, hob, crate, shelves, hood ... (3 lost the range top under the hood)
 	function ground(x, z, y = Infinity, reach = 0.05) {
 		if (HF) {
 			const i = Math.floor((x - HF.x0) / HF.cell), j = Math.floor((z - HF.z0) / HF.cell);
@@ -296,6 +326,23 @@ export async function createDirector(opts) {
 		let best = 0;
 		for (const s of surfaces) if (x >= s.x[0] && x <= s.x[1] && z >= s.z[0] && z <= s.z[1] && s.top <= y + reach) best = Math.max(best, s.top);
 		return best;
+	}
+
+	// is (x, z) and a ring of radius r around it on the support at height y (not over an edge/hole)?
+	// something solid between y0 and y1 at (x, z)? (the hob top over the range deck)
+	function solidAbove(x, z, y0, y1) {
+		if (!HF) return false;
+		const i = Math.floor((x - HF.x0) / HF.cell), j = Math.floor((z - HF.z0) / HF.cell);
+		if (i < 0 || j < 0 || i >= HF.nx || j >= HF.nz) return false;
+		const o = (j * HF.nx + i) * HF_L;
+		for (let k = 0; k < HF_L; k++) { const v = HF.levels[o + k]; if (v > y0 && v <= y1) return true; }
+		return false;
+	}
+	function onLevel(x, z, y, r = 0) {
+		if (Math.abs(ground(x, z, y + 0.02, 0.03) - y) > 0.02) return false;
+		if (solidAbove(x, z, y + 0.02, y + 0.09)) return false; // inside a raised block (hob, crate wall)
+		if (r > 0) for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; if (Math.abs(ground(x + Math.cos(a) * r, z + Math.sin(a) * r, y + 0.02, 0.03) - y) > 0.02) return false; }
+		return true;
 	}
 
 	// ---------- rats ----------
@@ -367,13 +414,13 @@ export async function createDirector(opts) {
 				bb.makeEmpty();
 				if (c.geometry) { c.geometry.computeBoundingBox(); bb.copy(c.geometry.boundingBox).applyMatrix4(c.matrixWorld); }
 				else if (Array.isArray(dims) && dims.length === 3) { const h = new THREE.Vector3(...dims).multiplyScalar(0.5); bb.set(h.clone().negate(), h).applyMatrix4(c.matrixWorld); }
-				else c.parent.traverse((m) => { if (m.isMesh && !/^col_/.test(m.name)) { m.geometry.computeBoundingBox(); bb.union(box.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)); } });
+				else bb.union(solidBox(c.parent, box)); // no dims: the host's solid geometry (not its 2 m FX quads)
 				if (!bb.isEmpty()) obstacles.push({ name: n.name + "/" + c.name, obj: owner?.id, anchor, min: bb.min.clone().sub(anchor), max: bb.max.clone().sub(anchor) });
 				hasCol = true;
 			});
 			// no col_* proxies yet (e.g. a freshly added prop): fall back to its visual bounds
 			if (!hasCol) {
-				bb.setFromObject(n);
+				solidBox(n, bb);
 				if (!bb.isEmpty() && bb.max.x - bb.min.x < 0.6 && bb.max.z - bb.min.z < 0.6) obstacles.push({ name: n.name + "/bounds", obj: owner?.id, anchor, min: bb.min.clone().sub(anchor), max: bb.max.clone().sub(anchor) });
 			}
 		});
@@ -447,7 +494,7 @@ export async function createDirector(opts) {
 				}
 			}
 		}
-		if (targets.length) { HF = { x0, z0, cell, nx, nz, levels }; }
+		if (targets.length) { HF = { x0, z0, cell, nx, nz, levels }; for (const k in placeCache) delete placeCache[k]; } // re-resolve places on the real surfaces
 		console.info(`[director:info] height grid ${nx}x${nz} from ${targets.length} meshes in ${(performance.now() - t0).toFixed(0)} ms`);
 	}
 	const setLevel = (node, v) => {
@@ -474,15 +521,23 @@ export async function createDirector(opts) {
 			n.visible = state !== "gone";
 			return { set visible(v) {}, get visible() { return true; } };
 		}
-		if (obj.states[key]) return obj.states[key];
 		const dyn = props.dyn || props;
 		const node = (dyn && (dyn[`${obj.type}_${state}`] || dyn[obj.type])) || null;
+		// one dyn node serving several states (state_* children inside): ONE clone, its children toggled
+		// per state -- not a full copy per state (the ice bath was cloned once for each of its states)
+		if (node?.isObject3D && !dyn[`${obj.type}_${state}`] && obj.sharedVis) {
+			const want = obj.show?.[state] || state;
+			if (obj.sharedKids.some(([, nm]) => nm === want)) for (const [c, nm] of obj.sharedKids) c.visible = nm === want;
+			return (obj.states[key] = obj.sharedVis);
+		}
+		if (obj.states[key]) return obj.states[key];
 		const v = node?.isObject3D ? (PROP_AXES[obj.type] ? adoptProp(obj.type, node) : node.clone(true)) : PROP_AXES[obj.type] ? adoptProp(obj.type, standIn(obj.type, state)) : standIn(obj.type, state);
 		if (node?.isObject3D) { // a dyn node with state_* children shows only the one for this state
 			const want = obj.show?.[state] || state;
 			const kids = [];
 			v.traverse((c) => { const m = /^state_(.+?)(_\d+)?$/.exec(c.name); if (m) kids.push([c, m[1]]); });
 			if (kids.some(([, nm]) => nm === want)) for (const [c, nm] of kids) c.visible = nm === want;
+			if (!dyn[`${obj.type}_${state}`]) { obj.sharedVis = v; obj.sharedKids = kids; }
 		}
 		v.visible = false;
 		obj.holder.add(v);
@@ -557,6 +612,7 @@ export async function createDirector(opts) {
 	{
 		const HOME_GAP = cfg.homeGap ?? 0.1;
 		const free = ids.filter((id) => !R_[id].pinned && !place(R_[id].home || id).inside);
+		const prevHome = Object.fromEntries(free.map((id) => [id, rs[id].p.clone()]));
 		for (let it = 0; it < 40; it++) {
 			let moved = false;
 			for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
@@ -571,7 +627,11 @@ export async function createDirector(opts) {
 				if (fj) { b.x -= nx * k; b.z -= nz * k; }
 				moved = true;
 			}
-			for (const id of free) { const q = clearSpot(rs[id].p, 0); const g = ground(q.x, q.z, q.y + 0.04); if (g > 0) q.y = g; rs[id].p.copy(q); }
+			for (const id of free) {
+				const q = clearSpot(rs[id].p, 0); const g = ground(q.x, q.z, q.y + 0.04); if (g > 0) q.y = g;
+				if (!onLevel(q.x, q.z, q.y, RAT_R * 0.8)) { q.copy(prevHome[id]); } // never pushed off an edge
+				rs[id].p.copy(q); prevHome[id].copy(q);
+			}
 			if (!moved) break;
 		}
 		const jit = rng(seed * 7 + 3);
@@ -604,7 +664,9 @@ export async function createDirector(opts) {
 	}
 	function addSeg(id, seg) {
 		const S = rs[id];
-		if (seg.t0 > S.t + 1e-6) SEG[id].push({ t0: S.t, t1: seg.t0, kind: "idle", clip: idleClip(id), p: S.p.clone(), yaw: S.yaw });
+		// fill any gap since the last segment (S.t can be bumped to a step's start with no segment)
+		const L = SEG[id], tEnd = L.length ? L[L.length - 1].t1 : 0;
+		if (seg.t0 > tEnd + 1e-6) L.push({ t0: tEnd, t1: seg.t0, kind: "idle", clip: idleClip(id), p: S.p.clone(), yaw: S.yaw });
 		SEG[id].push(seg);
 		S.t = seg.t1;
 	}
@@ -615,6 +677,19 @@ export async function createDirector(opts) {
 		if (L < dist + 0.005) return { p: S.p.clone(), yaw: L > 1e-4 ? yawTo(S.p, target) : S.yaw };
 		const p = S.p.clone().add(d.multiplyScalar((L - dist) / L));
 		p.y = Math.abs(target.y - S.p.y) < 0.03 ? S.p.y : ground(p.x, p.z, Math.max(S.p.y, target.y)) || S.p.y;
+		// the object is down in a hole (colander in the sink): reach from the rim -- the last point on
+		// the line from the rat that keeps the rat (centre and flanks) on its own support level
+		if (target.y < S.p.y - 0.03 && Math.abs(p.y - S.p.y) > 0.02) {
+			const from = S.p.clone(), dir = p.clone().sub(from).setY(0), D = dir.length();
+			let best = from.clone();
+			for (let u = 0; u <= D; u += 0.005) {
+				const q = from.clone().addScaledVector(dir, u / D);
+				if (!onLevel(q.x, q.z, S.p.y, RAT_R)) break;
+				best = q;
+			}
+			best.y = S.p.y;
+			return { p: best, yaw: yawTo(best, target) };
+		}
 		return { p, yaw: yawTo(p, target) };
 	}
 	let curWalker = null;
@@ -675,7 +750,7 @@ export async function createDirector(opts) {
 		let best = null, bd = Infinity;
 		for (const [x, z] of cands) {
 			if (inside(x, z)) continue;
-			if (Math.abs(ground(x, z, p.y, 0.02) - p.y) > 0.02) continue; // stay on this support
+			if (!onLevel(x, z, p.y, RAT_R * 0.8)) continue; // stay on this support, off its edges
 			const d = Math.hypot(x - p.x, z - p.z) - (z > p.z ? 0.004 : 0); // slight preference for the front
 			if (d < bd) { bd = d; best = [x, z]; }
 		}
@@ -707,7 +782,7 @@ export async function createDirector(opts) {
 				const a = (k / 12) * Math.PI * 2 + ring * 0.4;
 				const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
 				if (!free(x, z) || !okBox(x, z)) continue;
-				if (Math.abs(ground(x, z, p.y + 0.02, 0.03) - p.y) > 0.02) continue;
+				if (!onLevel(x, z, p.y, RAT_R * 0.8)) continue;
 				return new THREE.Vector3(x, p.y, z);
 			}
 		}
@@ -1022,7 +1097,7 @@ export async function createDirector(opts) {
 				const yawO = to.clone().sub(p0).setY(0).lengthSq() > 1e-6 ? yawTo(p0, to) : rs[a].yaw;
 				o.holder.updateWorldMatrix(true, true);
 				const sockLocal = (n, fb) => { const sk = findSocket(o.holder, n); return sk ? o.holder.worldToLocal(sk.getWorldPosition(new THREE.Vector3())) : fb; };
-				const bb = new THREE.Box3().setFromObject(o.holder);
+				const bb = solidBox(o.holder);
 				const half = bb.isEmpty() ? 0.06 : Math.max(0.03, (bb.max.x - bb.min.x) / 2);
 				const A = sockLocal("socket_carry_a", new THREE.Vector3(half, 0.05, 0)), B = sockLocal("socket_carry_b", new THREE.Vector3(-half, 0.05, 0));
 				const rotO = (v) => v.clone().setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yawO);
@@ -1230,7 +1305,76 @@ export async function createDirector(opts) {
 		}
 		for (let i = 0; i < ids.length; i++) P[i].add(push[i]);
 	}
-	function evaluate(m, dt, secondary) {
+	// §23a: a rat's root never ends up inside what it stands near. Static supports: never below the
+	// height grid. Resting objects (board, towel, tomato, mug ...): a broad flat one under the root is
+	// stood on; a small one is stepped out of. Stateless (a function of the poses at t); hops skipped.
+	const _rc = new THREE.Raycaster(), _dn = new THREE.Vector3(0, -1, 0), _o = new THREE.Vector3(), _sb = new THREE.Box3();
+	let ratRoots = null, settleCache = null;
+	function settleSupports(t) {
+		// targets: every visible solid mesh that is not a rat (the scene's real geometry, as checks see it);
+		// owner: the object (if any) whose holder it hangs under -- held/carried objects are skipped
+		ratRoots ||= new Set(Object.values(ratObjects));
+		placeObjects(t); // resting objects where they are at t (raycasts read matrixWorld)
+		for (const k in objects) objects[k].holder?.updateMatrixWorld(true);
+		if (!settleCache || t < settleCache.t || t - settleCache.t > 0.25) {
+			const holderOf = new Map();
+			for (const k in objects) if (objects[k].holder) holderOf.set(objects[k].holder, k);
+			const targets = [], owner = new Map();
+			const walk = (n, k) => {
+				if (n.visible === false || ratRoots.has(n) || FX_RE.test(n.name)) return;
+				if (holderOf.has(n)) { k = holderOf.get(n); const mode = ivAt(k, t).mode; if (mode !== "at" && mode !== "in") return; }
+				if (n.isMesh && !n.isSkinnedMesh && !(n.material?.transparent && n.material?.depthWrite === false)) { targets.push(n); if (k) owner.set(n, k); }
+				for (const c of n.children) walk(c, k);
+			};
+			walk(scene, null);
+			settleCache = { t, targets, owner };
+		}
+		const { targets, owner } = settleCache;
+		for (const id of ids) {
+			const s = SEG[id][segAt(id, t)];
+			if (s.kind === "hop") continue;
+			const P = ratObjects[id].position;
+			const g = ground(P.x, P.z, P.y + 0.03, 0);
+			if (g > P.y + 0.004 && g < P.y + 0.03) P.y = g;
+			if (s.kind === "idle" && place(R_[id].home || id).inside) continue; // tucked in on purpose (napper)
+			if (!targets.length) continue;
+			for (let pass = 0; pass < 3; pass++) {
+				_rc.set(_o.set(P.x, P.y + 0.06, P.z), _dn);
+				_rc.far = 0.1;
+				const hit = _rc.intersectObjects(targets, false)[0];
+				if (!hit || hit.point.y <= P.y + 0.006) break;
+				const k = owner.get(hit.object);
+				if (!k) { if (hit.point.y - P.y < 0.03) P.y = hit.point.y; break; } // static ledge: step on (deck lip)
+				solidBox(objects[k].holder, _sb);
+				const w = _sb.max.x - _sb.min.x, d = _sb.max.z - _sb.min.z;
+				if (Math.min(w, d) >= 0.1 && _sb.max.y - _sb.min.y < 0.045 && hit.point.y - P.y < 0.05) { P.y = hit.point.y; break; } // flat & broad (board, towel): step on
+				// small thing: step out of its footprint the short way
+				const m = RAT_R * 0.6;
+				const opts2 = [[_sb.min.x - m - P.x, 0], [_sb.max.x + m - P.x, 0], [0, _sb.min.z - m - P.z], [0, _sb.max.z + m - P.z]];
+				opts2.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+				const mv = opts2.find(([dx, dz]) => onLevel(P.x + dx, P.z + dz, P.y)) || opts2[0];
+				P.x += mv[0]; P.z += mv[1];
+			}
+			// over an edge with nothing underfoot (root past the range deck's lip): the nearest footing
+			if (!onLevel(P.x, P.z, P.y)) {
+				_rc.set(_o.set(P.x, P.y + 0.012, P.z), _dn);
+				_rc.far = 0.03;
+				const under = _rc.intersectObjects(targets, false)[0];
+				if (under && owner.get(under.object)) continue; // standing on a resting object
+				if (under && under.point.y > P.y - 0.015 && !solidAbove(P.x, P.z, P.y + 0.02, P.y + 0.09)) continue;
+				const below = ground(P.x, P.z, P.y + 0.01, 0);
+				if (below > 0 && P.y - below < 0.08 && onLevel(P.x, P.z, below)) { P.y = below; continue; } // what is really underfoot
+				let best = null;
+				for (let r = 0.008; r <= 0.06 && !best; r += 0.008) for (let k = 0; k < 12; k++) {
+					const a = (k / 12) * Math.PI * 2, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r;
+					if (onLevel(x, z, P.y)) { best = [x, z]; break; }
+				}
+				if (best) { P.x = best[0]; P.z = best[1]; }
+				else { const g2 = ground(P.x, P.z, P.y + 0.01, 0); if (g2 > 0 && P.y - g2 < 0.08) P.y = g2; } // no footing nearby: down onto what is there
+			}
+		}
+	}
+	function evaluate(m, dt, secondary, warm = false) {
 		const t = recipeTime(m);
 		const tt = ((t % CYCLE) + CYCLE) % CYCLE;
 		const brk = breakAt(m), dw = danceWeight(m, brk), clock = brk ? danceClockAt(m, brk) : null;
@@ -1273,6 +1417,7 @@ export async function createDirector(opts) {
 			rigs[id].lookAt(null);
 		}
 		if (dw < 0.999) separate(tt);
+		if (!warm) settleSupports(tt);
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
 		for (const id in LOOK_DANCE) rigs[id]?.lookAt(LOOK_DANCE[id]);
 		if (userLook && rigs.reader) rigs.reader.lookAt(userLook);
@@ -1469,7 +1614,7 @@ export async function createDirector(opts) {
 						o.seatY ||= {};
 						if (o.seatY[key] === undefined) {
 							h.updateMatrixWorld(true);
-							const bx = new THREE.Box3().setFromObject(vis.isObject3D ? vis : h);
+							const bx = solidBox(vis.isObject3D ? vis : h);
 							o.seatY[key] = bx.isEmpty() ? 0 : bx.min.y - h.position.y;
 						}
 						h.position.y -= o.seatY[key];
@@ -1515,7 +1660,7 @@ export async function createDirector(opts) {
 				h.rotation.set(0, aL ? Math.atan2(-az, ax) - Math.atan2(-(iv.A.z - iv.B.z), iv.A.x - iv.B.x) : iv.yaw, 0);
 				// sockets at paw height, but never below the counter: a load too tall to lift is held just
 				// clear of it (the paws reach up to the handles as far as the arms allow)
-				if (o.carryMinY === undefined) { h.position.set(0, 0, 0); h.updateMatrixWorld(true); const bx = new THREE.Box3().setFromObject(h); o.carryMinY = bx.isEmpty() ? 0 : bx.min.y; h.position.copy(pa).add(pb).multiplyScalar(0.5); }
+				if (o.carryMinY === undefined) { h.position.set(0, 0, 0); h.updateMatrixWorld(true); const bx = solidBox(h); o.carryMinY = bx.isEmpty() ? 0 : bx.min.y; h.position.copy(pa).add(pb).multiplyScalar(0.5); }
 				const floor = Math.min(pa.y, pb.y);
 				h.position.y = Math.max(floor + iv.pawH * sc - (iv.A.y + iv.B.y) / 2, floor + 0.004 - o.carryMinY);
 			} else if (iv.mode === "carried") {
@@ -1580,7 +1725,7 @@ export async function createDirector(opts) {
 		time = t;
 		const dt = 1 / 60;
 		for (const id of ids) rigs[id].reset();
-		for (let s = t - 2.5; s < t - 1e-6; s += dt) evaluate(s, dt, true);
+		for (let s = t - 2.5; s < t - 1e-6; s += dt) evaluate(s, dt, true, true);
 		evaluate(t, dt, true);
 	}
 	function update(dt) {
@@ -1627,6 +1772,12 @@ export async function createDirector(opts) {
 		onEvent(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
 		eventsBetween: (a, b) => CLIP_EVENTS.filter((e) => e.t > a && e.t <= b),
 		get dancing() { return curW > 0; },
+		// what a rat is doing at cycle time t (checks exempt airborne hops and deliberate tuck-ins)
+		stateOf(id, t = time) {
+			if (!SEG[id]) return null;
+			const tt = ((recipeTime(t) % CYCLE) + CYCLE) % CYCLE, s = SEG[id][segAt(id, tt)];
+			return { kind: s.kind, clip: s.clip, airborne: s.kind === "hop", inside: s.kind === "idle" && !!place(R_[id].home || id).inside };
+		},
 		get recipeTime() { return recipeTime(time); },
 		get time() { return time; },
 		duration: CYCLE,

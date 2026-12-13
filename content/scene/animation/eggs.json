@@ -38,9 +38,9 @@
    "offset": [
     -0.2,
     0,
-    -0.08
+    -0.16
    ],
-   "note": "eggs come out of the carton here; the crackers roll them to egg_at_bowl"
+   "note": "clear of the carton: a cracker lifts each egg out of the carton and sets it here; then both roll it to egg_at_bowl"
   },
   "egg_at_bowl": {
    "node": "prop_egg_bowl",
@@ -52,7 +52,7 @@
    "offset": [
     0,
     0,
-    -0.08
+    -0.085
    ],
    "note": "egg rest for the crack: 0.05 ahead of the lead (CRACK_EGG), between the two crackers"
   },
@@ -64,7 +64,7 @@
     -0.2
    ],
    "offset": [
-    -0.0325,
+    -0.038,
     0,
     -0.13
    ],
@@ -78,7 +78,7 @@
     -0.2
    ],
    "offset": [
-    -0.0325,
+    -0.042,
     0,
     -0.1
    ],
@@ -137,6 +137,48 @@
     0,
     0.125
    ]
+  },
+  "crack_a": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.66,
+    0.92,
+    -0.2
+   ],
+   "offset": [
+    -0.15,
+    0,
+    -0.17
+   ],
+   "note": "cracker_1 home: behind-left of the bowl, clear of other props"
+  },
+  "crack_b": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.66,
+    0.92,
+    -0.2
+   ],
+   "offset": [
+    -0.05,
+    0,
+    -0.2
+   ],
+   "note": "cracker_2 home"
+  },
+  "whisk_spot": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.66,
+    0.92,
+    -0.2
+   ],
+   "offset": [
+    -0.19,
+    0,
+    -0.27
+   ],
+   "note": "whisker home and chopsticks rest"
   }
  },
  "objects": [
@@ -219,12 +261,25 @@
    ],
    "steps": [
     {
+     "rat": "cracker_1",
+     "pick": "egg_1"
+    },
+    {
+     "rat": "cracker_1",
+     "put": "egg_1",
+     "at": "egg_roll_start",
+     "slot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
      "push": "egg_1",
      "rats": [
       "cracker_1",
       "cracker_2"
      ],
-     "from": "egg_roll_start",
      "to": "egg_at_bowl",
      "clip": "egg_roll",
      "dist": 0.108,
@@ -320,12 +375,25 @@
      "dur": 0.45
     },
     {
+     "rat": "cracker_2",
+     "pick": "egg_2"
+    },
+    {
+     "rat": "cracker_2",
+     "put": "egg_2",
+     "at": "egg_roll_start",
+     "slot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
      "push": "egg_2",
      "rats": [
       "cracker_2",
       "cracker_1"
      ],
-     "from": "egg_roll_start",
      "to": "egg_at_bowl",
      "clip": "egg_roll",
      "dist": 0.108,
@@ -421,12 +489,25 @@
      "dur": 0.45
     },
     {
+     "rat": "cracker_1",
+     "pick": "egg_3"
+    },
+    {
+     "rat": "cracker_1",
+     "put": "egg_3",
+     "at": "egg_roll_start",
+     "slot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
      "push": "egg_3",
      "rats": [
       "cracker_1",
       "cracker_2"
      ],
-     "from": "egg_roll_start",
      "to": "egg_at_bowl",
      "clip": "egg_roll",
      "dist": 0.108,
@@ -522,12 +603,25 @@
      "dur": 0.45
     },
     {
+     "rat": "cracker_2",
+     "pick": "egg_4"
+    },
+    {
+     "rat": "cracker_2",
+     "put": "egg_4",
+     "at": "egg_roll_start",
+     "slot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
      "push": "egg_4",
      "rats": [
       "cracker_2",
       "cracker_1"
      ],
-     "from": "egg_roll_start",
      "to": "egg_at_bowl",
      "clip": "egg_roll",
      "dist": 0.108,

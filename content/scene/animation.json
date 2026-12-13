@@ -1,6 +1,6 @@
 {
  "version": 2,
- "note": "Animation-track scene data (SPEC \u00a718, \u00a721). Places resolve through sockets/stands at runtime; 'at' is only a fallback. Station actions not yet authored fall back to the 'work' clip. Units add content/scene/animation/<unit>.json fragments.",
+ "note": "Animation-track scene data (SPEC §18, §21). Places resolve through sockets/stands at runtime; 'at' is only a fallback. Station actions not yet authored fall back to the 'work' clip. Units add content/scene/animation/<unit>.json fragments.",
  "cycle": 720,
  "counterY": 0.92,
  "fade": 0.3,
@@ -3053,6 +3053,62 @@
     0.42
    ],
    "note": "the undermount sink is a hole: rats walk around it, never over it"
+  },
+  {
+   "name": "burner_grate_0",
+   "at": [
+    1.23,
+    0.94,
+    -0.47
+   ],
+   "size": [
+    0.2,
+    0.06,
+    0.2
+   ],
+   "note": "§23a no rats on the hob: the grates are kept clear (the range top is flush at 0.92; stands and the back ledge stay usable)"
+  },
+  {
+   "name": "burner_grate_1",
+   "at": [
+    1.62,
+    0.94,
+    -0.47
+   ],
+   "size": [
+    0.2,
+    0.06,
+    0.2
+   ],
+   "note": "§23a no rats on the hob: the grates are kept clear (the range top is flush at 0.92; stands and the back ledge stay usable)"
+  },
+  {
+   "name": "burner_grate_2",
+   "at": [
+    1.23,
+    0.94,
+    -0.17
+   ],
+   "size": [
+    0.2,
+    0.06,
+    0.2
+   ],
+   "note": "§23a no rats on the hob: the grates are kept clear (the range top is flush at 0.92; stands and the back ledge stay usable)"
+  },
+  {
+   "name": "burner_grate_3",
+   "at": [
+    1.62,
+    0.94,
+    -0.17
+   ],
+   "size": [
+    0.2,
+    0.06,
+    0.2
+   ],
+   "note": "§23a no rats on the hob: the grates are kept clear (the range top is flush at 0.92; stands and the back ledge stay usable)"
   }
  ],
  "ratRadius": 0.034,
