@@ -47,18 +47,18 @@ def clip_scurry():
     later; the back gathers (arched, rump up) and stretches out each stride, body rising and
     falling about 1 cm, tail swinging and the ears bouncing behind."""
     beats, cycle = 4, 0.5
-    v = 0.05  # m per beat
+    v = 0.11  # m per beat (about 5.5 cm per stride: a real scurry, not a shuffle)
     c = new("scurry", beats, kind="travel")
     Q = quad()
     hold(c, Q)
-    apply_gait(c, beats, cycle, 0.38, v, 0.012, phases={"paw.L": 0.0, "paw.R": 0.06, "foot.L": 0.5, "foot.R": 0.56})
+    apply_gait(c, beats, cycle, 0.36, v, 0.017, phases={"paw.L": 0.0, "paw.R": 0.06, "foot.L": 0.5, "foot.R": 0.56})
     HZ, HP, SP, CH, HD = [], [], [], [], []
     n = int(beats / cycle)
     for k in range(n):
         t = k * cycle
-        HZ += [(t, (0, 0, -0.0065), "hit"), (t + cycle * 0.3, (0, 0, 0.002), "ease"), (t + cycle * 0.55, (0, 0, -0.0070), "hit"), (t + cycle * 0.82, (0, 0, 0.009), "ease")]
-        HP += [(t, (6, 0, 0), "hit"), (t + cycle * 0.5, (-6, 0, 0), "auto")]               # rump up on the gather, down on the stretch
-        SP += [(t, (-16, 0, 0), "hit"), (t + cycle * 0.5, (24, 0, 0), "auto")]             # back stretches out / arches
+        HZ += [(t, (0, 0, -0.0075), "hit"), (t + cycle * 0.3, (0, 0, 0.003), "ease"), (t + cycle * 0.55, (0, 0, -0.0080), "hit"), (t + cycle * 0.82, (0, 0, 0.012), "ease")]
+        HP += [(t, (10, 0, 0), "hit"), (t + cycle * 0.5, (-9, 0, 0), "auto")]              # rump up on the gather, down on the stretch
+        SP += [(t, (-22, 0, 0), "hit"), (t + cycle * 0.5, (32, 0, 0), "auto")]             # back stretches out / arches
         CH += [(t, (-4, 0, 0), "hit"), (t + cycle * 0.5, (6, 0, 0), "auto")]
         HD += [(t, (8, 0, 0), "hit"), (t + cycle * 0.5, (-12, 0, 0), "auto")]              # head steadies against the spine
     c.key("hips.loc", HZ)
