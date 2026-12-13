@@ -33,7 +33,10 @@ HIP_CROUCH = 0.70      # hip joint height on fours, as a fraction of hind leg le
 SHOULDER_REACH = 0.86  # shoulder height on fours, as a fraction of front limb length (+ wrist)
 STANCE_W_HIND = 0.80   # hind paws: fraction of the rest hip width
 STANCE_W_FRONT = 0.55  # front paws: fraction of the rest shoulder (upper_arm head) width
-REAR_LEAN = 12.0       # degrees forward of vertical for the reared spine
+REAR_LEAN = 12.0       # degrees forward of vertical for the reared chest
+REAR_HIP_K = 0.58      # hip joint height when reared, x hind leg length (+ ankle): sitting on the haunches
+REAR_FOOT_FWD = 0.15   # how far forward of the hip joint the hind feet plant when reared, x hind leg length
+REAR_PELVIS = 62.0     # degrees the pelvis pitches up when reared (character contract v0.1)
 PAWS_TOGETHER = 0.008  # half-gap between the front paws when reared
 
 
@@ -90,7 +93,10 @@ def fours_aims(arch=1.0, flex=0.0, head_pitch=35.0):
 
 
 def reared_aims(lean=REAR_LEAN, curl=0.0, head_down=10.0):
-    a = {f"aim.{b}": _updir(lean + curl * (i - 1.5) * 4) for i, b in enumerate(SPINE)}
+    # the pelvis tips up only REAR_PELVIS (character's 'rear' test pose: 62 deg); the spine above
+    # takes the rest, so the rump skin is not over-rotated
+    leans = [90 - REAR_PELVIS, lean + 14, lean + 6, lean]
+    a = {f"aim.{b}": _updir(l + curl * (i - 1.5) * 4) for i, (b, l) in enumerate(zip(SPINE, leans))}
     a["aim.neck"] = _updir(lean + 18 + head_down * 0.5)
     a["aim.head"] = _dir(-head_down)  # muzzle about level, a touch down toward the paws
     a["aim.tail_01"] = (0.0, 0.75, -0.66)  # tail laid back along the counter as a prop
@@ -179,7 +185,7 @@ def gait(G):
             return (tx - wrist_r[s].x, ty - wrist_r[s].y, tz - wrist_r[s].z)
 
         c.fn(f"arm.{s}", front)
-        c.fn(f"hand.{s}", lambda fr, sg=sg: (12.0, 0.0, -90.0 * sg))
+        c.fn(f"handaim.{s}", lambda fr: (0.0, -1.0, -0.25))
         c.fn(f"elbow.{s}", lambda fr, sg=sg: (0.25 * sg, 1.0, -0.2))
 
     # body: bob twice per cycle (once for the bound), spine flex, head steady
@@ -202,7 +208,6 @@ def gait(G):
             return a
 
         c.fn(k, aimf)
-    c.fn("tail", lambda fr: (8.0, 0.0, -4.0, 0.0, 6.0, 0.0))
     c.extras["rootSpeed"] = v * L.FPS
     c.extras["posture"] = "fours"
     c.extras["gait"] = dict(duty=duty, stride=stride, offs=G["offs"])
@@ -227,22 +232,22 @@ def scurry():
 # ------------------------------------------------------------------ reared posture
 def reared_keys(R, m, breath=0.0, look=0.0):
     """Hips low on the haunches (thighs forward, heels down), spine up, paws together."""
-    hz = m["ankle_z"] + 0.42 * m["hind_len"] - m["hip_z"]
+    hz = m["ankle_z"] + REAR_HIP_K * m["hind_len"] - m["hip_z"]
     aims = reared_aims(curl=breath * 0.5, head_down=10 - look)
     P = posed_points(R, (0, 0.006, hz), aims, ["chest", "upper_arm.L", "upper_arm.R", "head"])
     chest = P["chest"]
     out = {"hips.loc": (0, 0.006, hz)}
     out.update(aims)
+    hp_y = R.head("thigh.L").y + 0.006
     for s, sg in (("L", 1), ("R", -1)):
         ax = R.head(f"foot.{s}")
-        out[f"foot.{s}"] = (sg * m["hip_w"] * 0.85 - ax.x, -0.022 - ax.y + 0.006, 0.0, sg * -14.0, 0.0, 0.0)
+        out[f"foot.{s}"] = (sg * m["hip_w"] * 0.85 - ax.x, -REAR_FOOT_FWD * m["hind_len"] - ax.y + hp_y, 0.0, sg * -14.0, 0.0, 0.0)
         out[f"knee.{s}"] = (0.5 * sg, -1, 0.5)
         w = R.head(f"hand.{s}")
         tgt = Vector((sg * PAWS_TOGETHER, chest.y - 0.022, chest.z - 0.004 + breath * 0.002))
         out[f"arm.{s}"] = tuple(tgt - w)
-        out[f"hand.{s}"] = (-60.0, 0.0, -90.0 * sg)
+        out[f"handaim.{s}"] = (-0.15 * sg, -0.55, 0.82)  # paws up and in, holding together
         out[f"elbow.{s}"] = (0.6 * sg, 0.3, -1.0)
-    out["tail"] = (-6.0, 0.0, 0.0, 0.0, 10.0, 0.0)  # tail laid back along the counter as a prop
     return out
 
 
@@ -262,9 +267,8 @@ def fours_keys(R, m):
         out[f"knee.{s}"] = (0.25 * sg, -1, 0.2)
         w = R.head(f"hand.{s}")
         out[f"arm.{s}"] = (sg * m["sh_w"] * STANCE_W_FRONT - w.x, sh.y - 0.006 - w.y, 0.006 - w.z)
-        out[f"hand.{s}"] = (12.0, 0.0, -90.0 * sg)
+        out[f"handaim.{s}"] = (0.0, -1.0, -0.25)
         out[f"elbow.{s}"] = (0.25 * sg, 1.0, -0.2)
-    out["tail"] = (8.0, 0.0, -4.0, 0.0, 6.0, 0.0)
     return out
 
 
