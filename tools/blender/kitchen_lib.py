@@ -263,10 +263,10 @@ def img(name, colorspace="Non-Color"):
 
 
 def gltf_output_group():
-    g = bpy.data.node_groups.get("glTF Material Output")
+    g = bpy.data.node_groups.get("glTF Settings")
     if g:
         return g
-    g = bpy.data.node_groups.new("glTF Material Output", "ShaderNodeTree")
+    g = bpy.data.node_groups.new("glTF Settings", "ShaderNodeTree")
     g.interface.new_socket("Occlusion", in_out="INPUT", socket_type="NodeSocketFloat")
     g.interface.new_socket("Thickness", in_out="INPUT", socket_type="NodeSocketFloat")
     return g
@@ -277,8 +277,8 @@ MATS = {}
 
 def define(name, col=None, orm=None, nrm=None, base=(0.8, 0.8, 0.8, 1), rough=0.5, metal=0.0, nrm_strength=1.0,
            emit=None, emit_strength=0.0, transmission=0.0, ior=1.5, alpha=1.0, coat=0.0, coat_rough=0.05, ao=True,
-           sheen=0.0, tint=None, spec=0.5):
-    MATS[name] = dict(col=col, orm=orm, nrm=nrm, base=base, rough=rough, metal=metal, nrm_strength=nrm_strength, emit=emit,
+           sheen=0.0, tint=None, spec=0.5, aniso=0.0, vcol=False):
+    MATS[name] = dict(aniso=aniso, vcol=vcol, col=col, orm=orm, nrm=nrm, base=base, rough=rough, metal=metal, nrm_strength=nrm_strength, emit=emit,
                       emit_strength=emit_strength, transmission=transmission, ior=ior, alpha=alpha, coat=coat,
                       coat_rough=coat_rough, ao=ao, sheen=sheen, tint=tint, spec=spec)
 
@@ -306,7 +306,19 @@ def mat(name):
         t = nt.nodes.new("ShaderNodeTexImage")
         t.image = img(d["col"], "sRGB")
         t.location = (-500, 300)
-        if d["tint"]:
+        if d["vcol"]:
+            # large-scale grime/soot baked into vertex colours (glTF COLOR_0 multiplies base colour in three)
+            ca = nt.nodes.new("ShaderNodeVertexColor")
+            ca.layer_name = "Col"
+            ca.location = (-500, 500)
+            mix = nt.nodes.new("ShaderNodeMix")
+            mix.data_type = "RGBA"
+            mix.blend_type = "MULTIPLY"
+            mix.inputs["Factor"].default_value = 1.0
+            nt.links.new(t.outputs[0], mix.inputs[6])
+            nt.links.new(ca.outputs[0], mix.inputs[7])
+            nt.links.new(mix.outputs[2], bs.inputs["Base Color"])
+        elif d["tint"]:
             mix = nt.nodes.new("ShaderNodeMix")
             mix.data_type = "RGBA"
             mix.blend_type = "MULTIPLY"
@@ -347,6 +359,8 @@ def mat(name):
     if d["coat"]:
         bs.inputs["Coat Weight"].default_value = d["coat"]
         bs.inputs["Coat Roughness"].default_value = d["coat_rough"]
+    if d["aniso"]:
+        bs.inputs["Anisotropic"].default_value = d["aniso"]
     if d["sheen"]:
         bs.inputs["Sheen Weight"].default_value = d["sheen"]
     if d["alpha"] < 1:
@@ -369,3 +383,17 @@ def socket(name, pos, rot_y=0.0, tilt=0.0, **extras):
         e[k] = v
     collection("sockets").objects.link(e)
     return e
+
+
+def grid_plane(name, x0, x1, y0, y1, z, material, group, step=0.05, uv=None):
+    """Room-facing (+Z) plane subdivided into a grid, so vertex-colour grime can vary across it."""
+    nx, ny = max(1, round((x1 - x0) / step)), max(1, round((y1 - y0) / step))
+    bm = bmesh.new()
+    vs = [[bm.verts.new(B(x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny, z)) for i in range(nx + 1)] for j in range(ny + 1)]
+    for j in range(ny):
+        for i in range(nx):
+            bm.faces.new([vs[j][i], vs[j][i + 1], vs[j + 1][i + 1], vs[j + 1][i]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = obj_from_bm(name, bm, [material], group)
+    world_uv(o, **(uv or {}))
+    return o

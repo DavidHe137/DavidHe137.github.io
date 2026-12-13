@@ -307,6 +307,7 @@ def main():
         probe=dict(file=probe, position=list(PROBE_POS), intensity=1.0),
         exposure=dict(agx_exposure_stops=1.0, toneMappingExposure=2.0),
         neighbours=[n for n, _ in neigh],
+        specularOcclusion=dict(reference=1.0, note="scale IBL specular by clamp(lum(lightMap*lightMapIntensity)/reference,0,1); see README"),
     )
     with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=1)

@@ -50,11 +50,11 @@ def materials():
     d("walnut", col="walnut_col.jpg", orm="walnut_orm.jpg", nrm="walnut_nrm.jpg", ao=False)
     d("butcher_block", col="butcher_col.jpg", orm="butcher_orm.jpg", nrm="butcher_nrm.jpg")
     d("butcher_end", col="butcher_end_col.jpg", orm="butcher_end_orm.jpg", nrm="butcher_end_nrm.jpg", ao=False)
-    d("brick_paint", col="brick_col.jpg", orm="brick_orm.jpg", nrm="brick_nrm.jpg")
+    d("brick_paint", col="brick_col.jpg", orm="brick_orm.jpg", nrm="brick_nrm.jpg", vcol=True)
     d("plaster", col="plaster_col.jpg", orm="plaster_orm.jpg", nrm="plaster_nrm.jpg", ao=False)
     d("paint_trim", base=(0.78, 0.75, 0.69, 1), orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.15, ao=False)
     d("tile_cream", col="tile_col.jpg", orm="tile_orm.jpg", nrm="tile_nrm.jpg")
-    d("steel_brushed", col="steel_col.jpg", orm="steel_orm.jpg", nrm="steel_nrm.jpg", nrm_strength=0.4, ao=False)
+    d("steel_brushed", col="steel_col.jpg", orm="steel_orm.jpg", nrm="steel_nrm.jpg", nrm_strength=0.3, ao=False, aniso=0.6)
     d("steel_black", base=(0.018, 0.018, 0.017, 1), orm="black_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.25, ao=False)
     d("brass", base=(0.80, 0.56, 0.27, 1), orm="brass_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.2, ao=False)
     d("cast_iron", base=(0.025, 0.024, 0.023, 1), orm="iron_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.6, ao=False)
@@ -65,7 +65,8 @@ def materials():
     d("aluminium", base=(0.75, 0.75, 0.75, 1), rough=0.35, metal=1.0)
     d("beam_wood", col="beam_col.jpg", orm="beam_orm.jpg", nrm="beam_nrm.jpg", ao=False)
     d("GLASS_window", base=(1, 1, 1, 1), rough=0.02, transmission=1.0, ior=1.52)
-    d("GLASS_oven", base=(0.02, 0.02, 0.02, 1), rough=0.05, coat=1.0)
+    d("oven_glass", base=(0.015, 0.014, 0.013, 1), rough=0.06, coat=1.0, coat_rough=0.02)
+    d("ceiling_planks", col="ceiling_col.jpg", orm="ceiling_orm.jpg", nrm="floor_nrm.jpg")
     d("EMIT_bulb", base=(1, 0.9, 0.75, 1), emit=(1.0, 0.72, 0.42, 1), emit_strength=40.0)
     d("EMIT_led", base=(1, 1, 1, 1), emit=(1.0, 0.76, 0.5, 1), emit_strength=12.0)
     d("EMIT_downlight", base=(1, 1, 1, 1), emit=(1.0, 0.82, 0.62, 1), emit_strength=25.0)
@@ -83,7 +84,7 @@ def scene():
     import gen_steel_window as GW
     r = L["room"]
     GR.shell(r, WALL_Z, WALL_BACK)
-    GR.baseboards(r, L["fridge"]["front_z"] + 0.02)
+    GR.baseboards(r, L["fridge"]["front_z"] + 0.02)  # noqa
     GR.beams(r)
     GR.back_wall(r, L["back_wall"], W)
     GW.window(W, WALL_Z)
@@ -106,6 +107,8 @@ def scene():
         GF.recessed_downlight(i, x, z, CEIL)
     GF.runner_rug(L["rug"])
     GF.column_radiator(L["radiator"])
+    if "coat_rail" in L:
+        GF.coat_rail(L["coat_rail"])
     sockets()
 
 
@@ -170,6 +173,8 @@ def main():
     materials()
     scene()
     groups = join_groups()
+    import gen_room as GR
+    GR.apply_wall_grime(groups["wall"], CEIL, L["hood"])
     root = bpy.data.objects.new("kitchen", None)
     K.collection("build").objects.link(root)
     for g, o in groups.items():

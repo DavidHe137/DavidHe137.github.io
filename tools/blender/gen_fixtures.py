@@ -44,7 +44,7 @@ def pro_range(r, counter_y, wall_z, G="cabinets"):
         box(f"knob_mark_{i}", kx - 0.0015, kx + 0.0015, 0.845 + rr * 0.35, 0.845 + rr * 0.9, zf + 0.039, zf + 0.0405, "enamel_black", G, bevel=0)
     box("range_badge", cx - 0.03, cx + 0.03, 0.795, 0.803, zf, zf + 0.0015, "brass", G, bevel=0.0007)
     box("oven_door", x0 + 0.004, x1 - 0.004, 0.125, 0.77, zf - 0.025, zf + 0.004, "steel_brushed", G, bevel=0.004, segs=3, uv=dict(st, grain="y"))
-    box("oven_glass", x0 + 0.07, x1 - 0.07, 0.27, 0.58, zf + 0.004, zf + 0.0055, "GLASS_oven", G, bevel=0.002)
+    box("oven_glass", x0 + 0.07, x1 - 0.07, 0.27, 0.58, zf + 0.004, zf + 0.0055, "oven_glass", G, bevel=0.002)
     for s in (-1, 1):
         hx = cx + s * 0.29
         tube(f"oven_post{s}", [(hx, 0.71, zf + 0.004), (hx, 0.71, zf + 0.05)], 0.008, "brass", G, segs=20)
@@ -62,12 +62,12 @@ def pro_range(r, counter_y, wall_z, G="cabinets"):
             px, pz = bx + math.cos(a) * rr, bz + math.sin(a) * rr
             box(f"port_{i}_{k}", px - 0.0015, px + 0.0015, yt + 0.012, yt + 0.016, pz - 0.0015, pz + 0.0015, "rubber", G, bevel=0)
     gt = r["grate_top"]
-    gb = gt - 0.012
+    gb = gt - 0.018
     zmid = (r["burners"][0][1] + r["burners"][2][1]) / 2
     for gi, (gx0, gx1) in enumerate(((x0 + 0.01, cx - 0.003), (cx + 0.003, x1 - 0.01))):
         gz0, gz1 = wall_z + 0.08, zf - 0.03
-        w = 0.011
-        cb = dict(bevel=0.003, segs=2)
+        w = 0.016
+        cb = dict(bevel=0.0045, segs=3)
         box(f"grate{gi}_l", gx0, gx0 + w, gb, gt, gz0, gz1, "cast_iron", G, **cb)
         box(f"grate{gi}_r", gx1 - w, gx1, gb, gt, gz0, gz1, "cast_iron", G, **cb)
         box(f"grate{gi}_b", gx0, gx1, gb, gt, gz0, gz0 + w, "cast_iron", G, **cb)
@@ -260,3 +260,14 @@ def column_radiator(rd, G="room"):
     tube("rad_pipe", [(x0 + 0.09, 0.0, z0 - 0.09), (x0 + 0.09, 0.15, z0 - 0.09), (x0 + 0.09, 0.18, z0 - 0.06), (x0 + 0.09, 0.18, z0 - 0.03)], 0.016, "radiator_paint", G, segs=20)
     tube("rad_valve_stem", [(x0 + 0.09, 0.78, zl + 0.03), (x0 + 0.09, 0.78, zl + 0.06), (x0 + 0.09, 0.83, zl + 0.06)], 0.011, "radiator_paint", G, segs=16)
     lathe("rad_valve", [(0.0, 0.83), (0.012, 0.83), (0.012, 0.86), (0.03, 0.865), (0.03, 0.88), (0.0, 0.885)], "brass", G, segs=24, cx=x0 + 0.09, cz=zl + 0.06)
+
+
+def coat_rail(cr, G="room"):
+    """Walnut peg rail with brass hooks on the left wall (rain jacket / umbrella live here, props track)."""
+    x, z0, z1, y = cr["x"], cr["z0"], cr["z1"], cr["y"]
+    box("coat_rail", x, x + 0.022, y - 0.045, y + 0.045, z0, z1, "walnut", G, bevel=0.004, segs=3, uv=dict(size=1.8, grain="z"), cull="-x")
+    n = 4
+    for k in range(n):
+        z = z0 + 0.09 + (z1 - z0 - 0.18) * k / (n - 1)
+        tube(f"coat_hook_{k}", [(x + 0.022, y, z), (x + 0.06, y - 0.004, z), (x + 0.085, y + 0.01, z), (x + 0.09, y + 0.035, z)], 0.0045, "brass", G, segs=12)
+        lathe(f"coat_hook_ball_{k}", [(0.0, -0.007), (0.007, -0.004), (0.007, 0.004), (0.0, 0.007)], "brass", G, segs=16, cx=x + 0.09, cy=y + 0.04, cz=z)
