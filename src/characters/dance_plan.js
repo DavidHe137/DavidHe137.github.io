@@ -238,6 +238,7 @@ export function buildPlan(opts) {
 		r.rootSegs.push({ type: "hold", b0: -PAD, b1: w0 + wl, x: r.lay.pos[0], z: r.lay.pos[2], face: { mode: "yaw", yaw: r.lay.yaw } });
 		r.rootSegs.push({ type: "walk", b0: w0 + wl, b1: w0 + wl + 4, pl: polyline([[r.lay.pos[0], r.lay.pos[2]], r.spot]), face: { mode: "yaw", yaw: r.yaw0 }, turnOnly: dist2(r.spot, [r.lay.pos[0], r.lay.pos[2]]) < 0.004 });
 		mark(w0, w0 + wl, "wake", `${r.id} wakes up, stretches, and joins`, [r.id]);
+		r.groggy = [w0 + wl, w0 + wl + 8];
 	}
 
 	// ---- reusable devices ----
@@ -319,8 +320,10 @@ export function buildPlan(opts) {
 				else addMove(r, b, b + 8, fits(r, acc) ? acc : V.call[0], { label: k % 2 ? "RESPONSE" : "CALL" });
 				hold(r, b - 1, b + 8, { mode: "point", p: ca });
 			}
-			for (const r of answer) { addMove(r, b, b + 8, r.rep.calm, { label: "listen" }); hold(r, b - 1, b + 8, { mode: "point", p: cc }); setLook(r, b, b + 8, [cc[0], 1.0, cc[1]]); }
-			for (const r of M) { addMove(r, b, b + 8, r.rep.calm, { label: "head-turn watch" }); setLook(r, b, b + 8, [cc[0], 1.0, cc[1]]); }
+			// watchers' heads ping-pong between the callers, a new caller every two beats
+			const pingLook = (r) => { for (let q = 0; q < 4; q++) setLook(r, b + q * 2, b + q * 2 + 2, { rat: caller[(q + hashStr(r.id)) % caller.length].id }); };
+			for (const r of answer) { addMove(r, b, b + 8, r.rep.calm, { label: "listen" }); hold(r, b - 1, b + 8, { mode: "point", p: cc }); pingLook(r); }
+			for (const r of M) { addMove(r, b, b + 8, r.rep.calm, { label: "head-turn watch" }); pingLook(r); }
 			mark(b, b + 8, k % 2 ? "response" : "call", k % 2 ? "range crew answers with their jobs" : "sink crew calls with their jobs");
 		}
 	}
@@ -777,11 +780,13 @@ export function buildPlan(opts) {
 			if (!joinedRats(start).includes(r)) continue;
 			const w = V.watch.length > 1 && !r.pers.tags.includes("polite") ? V.watch[1] : V.watch[0];
 			addMove(r, start, stop + kickBeats, w, { label: "sideline chorus: claps on 2 & 4" });
+			if (!r.floor) for (let b = start + 8; b + 8 <= stop; b += 16) addMove(r, b, b + 8, r.rep.sig || V.call[0], { label: "BALCONY call-back " + (r.rep.sig?.name.replace(/^dance_sig_/, "") || "") });
 			setLook(r, start, stop + kickBeats, { conga: true });
 			if (r.floor) hold(r, start - 2, stop + kickBeats, { mode: "point", p: [(rt.xa + rt.xb) / 2, (rt.z1 + rt.z2) / 2] });
 		}
 		congaInfo = { mode: "loop", route: loop, path: rt.pts, v: vEff, gap, start, stop, ramp, Lp, sHead, gather0: Math.min(...items.map((p) => p.g0)), slots: items.map((p) => ({ id: p.r.id, k: p.k, s0: p.s0, J: start })) };
 		mark(congaInfo.gather0, start, "gather", `${items.length} rats line up along the counter front`, members.map((r) => r.id));
+		if (others.some((r) => !r.floor)) mark(start + 8, stop, "call", "balcony rats (shelf, sill, ledge) answer the line every other phrase");
 		mark(start, stop, "conga", `CONGA LINE: ${items.length} rats, one lap of the counter front; ${others.length} on the sidelines clap 2 & 4`, members.map((r) => r.id));
 		mark(stop, stop + kickBeats, "unison", "conga stops: kick line to camera");
 		// finale in the line itself: kick line → line spin → hit, then everyone peels off home
@@ -806,7 +811,13 @@ export function buildPlan(opts) {
 		mark(fin + 12, Math.max(...back.map((p) => p.h1)), "formation", "the line peels off home", members.map((r) => r.id));
 		const homeMid = back.map((p) => p.r.home ?? p.h1).sort((a, b) => a - b)[Math.floor(back.length * 0.6)] ?? fin + 24;
 		const rc = s.b0 + Math.ceil((homeMid + 1 - s.b0) / 4) * 4;
-		if (rc + 12 <= s.b1) { const e = rollCall(rc, "signature roll call: every rat's job-move, one beat apart, out from the record"); if (e + 4 <= s.b1) unisonHit(s.b0 + Math.floor((s.b1 - 4 - s.b0) / 4) * 4, "peak out"); }
+		if (rc + 12 <= s.b1) {
+			const e = rollCall(rc, "signature roll call: every rat's job-move, one beat apart, out from the record");
+			const ap = s.b0 + Math.ceil((e - s.b0) / 4) * 4;
+			const sh = V.unison.find((c) => /shimmy/.test(c.name)) || V.unison[0];
+			if (ap + 8 <= s.b1 - 4) unison(ap, 8, sh, "APEX: the whole brigade's biggest unison of the song");
+			unisonHit(s.b0 + Math.floor((s.b1 - 4 - s.b0) / 4) * 4, "peak out");
+		}
 		return true;
 	}
 
@@ -990,6 +1001,16 @@ export function buildPlan(opts) {
 		if (face.mode === "yaw") return face.yaw;
 		if (face.mode === "point") return yawTo(p, face.p);
 		return cur;
+	}
+
+	// the napper is groggy: sways a beat behind everyone for two bars, then jolts into time
+	for (const r of list.filter((r) => r.groggy)) {
+		const [g0, g1] = r.groggy;
+		const sway = V.grooves.find((c) => /sleepy/.test(c.name)) || r.rep.calm;
+		addMove(r, g0, g1, sway, { label: "groggy — a beat behind", anchor: g0 + 1 });
+		const jolt = V.accent.find((c) => c.role === "hit") || V.hit[0];
+		addMove(r, g1, g1 + jolt.beats, jolt, { label: "jolts awake, catches up!" });
+		mark(g0, g1 + jolt.beats, "wake", `${r.id}: groggy a beat behind, then jolts into time`, [r.id]);
 	}
 
 	// ---------------------------------------------------------------- make way

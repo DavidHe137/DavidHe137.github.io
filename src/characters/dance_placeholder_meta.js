@@ -52,7 +52,7 @@ export const PLACEHOLDER_META = {
 	dance_partner_highfive_b: C(4, { energy: "high", kind: "partner_b", partner: "dance_partner_highfive_a", accents: [0, 2], amp: 0.7, space: 0.05 }),
 	// ---------- travel ----------
 	dance_groove_walk: C(2, { energy: "mid", kind: "travel", role: "walk", accents: [0, 1], travel: [0, 0.07], amp: 0.4, space: 0.035, contacts: steps(2, [[0.05, 0.5]], [[1.05, 1.5]]) }),
-	dance_conga_step: C(4, { energy: "high", kind: "travel", role: "conga", accents: [0, 1, 2, 3], downbeat: [0], travel: [0, 0.15], amp: 0.6, space: 0.035, contacts: steps(4, [[0.05, 0.5], [2.05, 2.5]], [[1.05, 1.5], [3.05, 3.6]]) }),
+	dance_conga_step: C(4, { energy: "high", kind: "travel", role: "conga", accents: [0, 1, 2, 3], downbeat: [0], travel: [0, 0.2], amp: 0.6, space: 0.035, contacts: steps(4, [[0.05, 0.5], [2.05, 2.5]], [[1.05, 1.5], [3.05, 3.6]]) }),
 	dance_conga_wait: C(4, { energy: "mid", kind: "groove", role: "line", accents: [0, 1, 2, 3], personality: [], amp: 0.45, space: 0.036, contacts: steps(4, [[0.1, 0.5]], [[2.1, 2.5]]) }),
 	dance_kick_line: C(4, { energy: "high", kind: "unison", role: "kick", accents: [0, 1, 2, 3], downbeat: [0], amp: 0.75, space: 0.038, contacts: { L: [[0, 4]], R: [[0, 0.3], [0.8, 2.3], [2.8, 4]] } }),
 	// ---------- signatures: each rat's job turned into a dance move (personality → move) ----------
