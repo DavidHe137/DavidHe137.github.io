@@ -42,29 +42,23 @@ BANDAI_CREDIT = "Bandai Namco Research Motion Dataset (Kobayashi et al. 2023), C
 #   beat_bounce, elbow_min, wrist_break, hand_lag, hip_tilt), meta (energy, kind, personality).
 # Retune = edit a line here, then rerun this script (it rebuilds every clip from the sources).
 CLIPS = [
-    dict(name="dance_hiphop_bounce", src="aist/motions/gMH_sBM_cAll_d23_mMH4_ch01.pkl", beats=8,
-         meta=dict(energy="mid", kind="groove", personality=["polite", "bold", "shy", "sleepy"])),
-    dict(name="dance_la_groove", src="aist/motions/gLH_sBM_cAll_d17_mLH4_ch01.pkl", beats=8,
+    # SPEC §20b / contract v0.2: canonical dance_rear_sway + dance_rear_pump (+ _2 variants);
+    # REARED upper-body grooves only (hips + hind legs hold the moves unit's dance_rear_base)
+    dict(name="dance_rear_sway", src="aist/motions/gMH_sBM_cAll_d23_mMH4_ch01.pkl", beats=8,
+         opt=dict(groove_sway=0.24, sway=1.2), hits=[2, 4, 6],
+         meta=dict(energy="low", kind="groove", personality=["polite", "bold", "shy", "sleepy"])),
+    dict(name="dance_rear_sway_2", src="aist/motions/gLH_sBM_cAll_d17_mLH4_ch01.pkl", beats=8,
+         opt=dict(paw_gain=0.3, groove_sway=0.22), hits=[2, 4, 6],
          meta=dict(energy="mid", kind="groove", personality=["bold", "wild", "polite"])),
-    dict(name="dance_house_jack", opt=dict(jack=0.22), src="aist/motions/gHO_sBM_cAll_d19_mHO2_ch01.pkl", beats=8,
-         meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
-    dict(name="dance_pop_hit", snap=1.0, opt=dict(jack=0.10), src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8,
-         meta=dict(energy="mid", kind="accent", personality=["bold", "polite"])),
-    dict(name="dance_waack_arms", snap=0.8, src="aist/motions/gWA_sBM_cAll_d27_mWA4_ch01.pkl", beats=8,
-         meta=dict(energy="high", kind="solo", personality=["wild", "bold"])),
-    dict(name="dance_toprock", src="aist/motions/gBR_sBM_cAll_d05_mBR4_ch01.pkl", beats=8,
-         meta=dict(energy="high", kind="solo", personality=["wild", "bold"])),
-    dict(name="dance_bounce_step", src="aist/motions/gMH_sBM_cAll_d24_mMH4_ch02.pkl", beats=8,
-         meta=dict(energy="mid", kind="travel", personality=["polite", "bold", "wild"])),
-    dict(name="dance_krump_stomp", snap=0.8, opt=dict(spine=1.0, head_max=0.2), src="aist/motions/gKR_sBM_cAll_d30_mKR4_ch01.pkl", beats=8,
-         meta=dict(energy="high", kind="accent", personality=["wild", "bold"])),
-    dict(name="dance_la_stomp", src="aist/motions/gLH_sBM_cAll_d18_mLH4_ch06.pkl", beats=8,
-         meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
-    dict(name="dance_freestyle_bop", src="bandai/dataset-1_dance-short_normal_001.bvh", beats=8,
-         bpm=(120, 140), window=(30.0, 60.0),
-         meta=dict(energy="mid", kind="groove", personality=["shy", "sleepy", "polite"])),
+    dict(name="dance_rear_pump", snap=0.8, src="aist/motions/gWA_sBM_cAll_d27_mWA4_ch01.pkl", beats=8,
+         hits=[2, 4, 6], opt=dict(paw_gain=0.45, stroke=0.012, stroke_fwd=0.018), meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
+    dict(name="dance_rear_pump_2", enabled=False,  # critics 4/10: kept for reference, not shipped
+         snap=1.0, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8, hits=[2, 4, 6], opt=dict(groove_sway=0.16, stroke=0.010),
+         meta=dict(energy="mid", kind="accent", personality=["bold", "polite", "shy"])),
 ]
 
+BASE = None
+TAIL_BASE0 = 62.0
 KEY_SKIP = ("jaw", "eye.", "lid_", "brow.", "whiskers.", "nose", "prop.")
 
 
@@ -103,14 +97,24 @@ def analyse(cfg, rest, src_root):
         score = L.loop_score(trk, beats, k0, n)
     print(f"{cfg['name']}: bpm {bpm:.1f} (fit {sc:.2f}), {len(beats)} beats, k0={k0} at {beats[k0]:.2f}s, loop {score:.3f}")
     clip = L.build_clip(c, beats, k0, n, snap=cfg.get("snap", 0.5))
+    acc, strength = L.accents(clip, nbeats=n)
+    # hits: the downbeat plus the 2 strongest other on-beat accents (hit-hold-release poses);
+    # pickup: an anticipation on the last half beat that leads into beat 0
+    ranked = sorted((a for a in acc if a == int(a) and a != 0), key=lambda a: -strength[int(2 * a)])
+    hits = sorted(set([0] + (cfg["hits"] if "hits" in cfg else [int(a) for a in ranked[:2]])))
+    pickups = [n - 0.5]
+    clip = L.build_clip(c, beats, k0, n, snap=cfg.get("snap", 0.5), hits=hits)
     ip = L.make_in_place(clip)
     acc, _ = L.accents(clip, nbeats=n)
-    opt = dict(src_leg=L.leg_length(c), accents=acc)
+    acc = sorted(set(hits) | set(pickups)) if cfg.get("mode", "rear") == "rear" else sorted(set(acc) | set(hits) | set(pickups))
+    opt = dict(src_leg=L.leg_length(c), accents=acc, hits=hits, pickups=pickups, tail_base0=TAIL_BASE0)
     opt.update(cfg.get("opt", {}))
-    r = L.solve_rat(clip, rest, opt)
+    r = L.solve_rear(clip, rest, opt, BASE) if cfg.get("mode", "rear") == "rear" else L.solve_rat(clip, rest, opt)
     s = r["scale"]
     # travel per loop in rat metres, rat-local: x right, z forward (armature: right = -X, fwd = -Y)
     trav = [round(-ip["travel_src"][0] * s, 4), round(-ip["travel_src"][1] * s, 4)]
+    if cfg.get("mode", "rear") == "rear":
+        trav = [0.0, 0.0]  # reared grooves stay put
     con = {sd: L.ranges_in_beats(r["contacts"][sd]) for sd in "LR"}
     # space: max horizontal reach of hands/feet from the hips axis (rat metres) + margin
     Dt, H, T = rest.fk(r["D"], r["hips"])
@@ -118,7 +122,7 @@ def analyse(cfg, rest, src_root):
     for nme in ("hand.L", "hand.R", "toe.L", "toe.R", "tail_14", "forearm.L", "forearm.R"):
         d = np.linalg.norm((T[nme] - r["hips"] * np.array([1, 1, 0]))[:, :2], axis=-1).max()
         reach = max(reach, d)
-    meta = dict(beats=n, loop=True, accents=acc, downbeat=[a for a in acc if a % 4 == 0],
+    meta = dict(beats=n, loop=True, accents=acc, hits=hits, pickups=pickups, downbeat=[a for a in acc if a % 4 == 0],
                 travel=trav, turn=0.0, contacts=con, space=round(reach + 0.01, 3),
                 source=c.source, credit=credit_for(c.source, cfg["name"]),
                 src_bpm=round(bpm, 1), src_start_s=round(float(beats[k0]), 3),
@@ -128,6 +132,7 @@ def analyse(cfg, rest, src_root):
                 travel_rel=[round(t / float(rest.head["hips"][2]), 3) for t in trav],
                 space_rel=round((reach + 0.01) / float(rest.head["hips"][2]), 2))
     meta.update(cfg["meta"])
+    meta["role"] = cfg.get("role", "texture")  # background/texture grooves (choreo weights them low)
     meta["energy"] = cfg["meta"]["energy"]
     return r, meta
 
@@ -201,6 +206,7 @@ def main():
     ap.add_argument("--src", default="assets/src/mocap")
     ap.add_argument("--out", default="assets/models/dance_parts/mocap.glb")
     ap.add_argument("--only", default="")
+    ap.add_argument("--base", default="", help="glb whose dance_meta has dance_rear_base.rear_base (moves.glb)")
     ap.add_argument("--meta-out", default="assets/build/mocap_meta.json")
     ap.add_argument("--blend-out", default="assets/build/mocap.blend")
     a = ap.parse_args(argv)
@@ -218,10 +224,27 @@ def main():
     rest_json = os.path.join(os.path.dirname(os.path.abspath(a.meta_out)), "rat_rest.json")
     json.dump(restd, open(rest_json, "w"))
     rest = L.RatRest(rest_json)
+    global BASE, TAIL_BASE0
+    BASE = None
+    if a.base:
+        m = L.glb_extras(os.path.abspath(a.base)) or {}
+        rb = (m.get("dance_rear_base") or {}).get("rear_base")
+        if rb:
+            # torso from the moves unit; hind-leg plants and paws solved on this rig
+            BASE = L.rear_base_quad(rest, rb=rb)
+            TAIL_BASE0 = -sum(v[0] for k, v in rb["D"].items() if k == "hips")
+            print("reared base: moves unit dance_rear_base from", a.base)
+    if BASE is None:
+        quad = abs(np.dot(rest.dir("spine_01"), [0, 0, 1.0])) < 0.5  # spine runs along the body
+        # placeholder until the moves unit's dance_rear_base exists
+        BASE = L.rear_base_quad(rest) if quad else L.rear_base_proxy(rest)
+        print("reared base:", "quadruped contract (62 deg)" if quad else "biped proxy")
     only = set(x for x in a.only.split(",") if x)
     metas = {}
     for cfg in CLIPS:
         if only and cfg["name"] not in only:
+            continue
+        if not cfg.get("enabled", True):
             continue
         r, meta = analyse(cfg, rest, a.src)
         bake(arm, rest, cfg["name"], r)

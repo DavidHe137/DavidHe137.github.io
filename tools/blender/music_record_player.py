@@ -43,14 +43,14 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 # Every tunable lives here. Override any of them without touching code:
 #   blender -b -P music_record_player.py -- --out ... --params my.json   ({"WORLD": [-0.6, 1.0, -0.7], "RPM": 33.333})
 # Placement and sizes are recorded with sources in docs/facts/dance_record.json.
-WORLD = (-0.58, 1.00, -0.71)       # glTF world position of the root (sill top, case centre)
-CW, CD, RC = 0.320, 0.200, 0.016   # case width, depth, plan corner radius
+WORLD = (-0.58, 1.00, -0.728)      # glTF world position of the root (sill top, case centre)
+CW, CD, RC = 0.320, 0.190, 0.016   # case width, depth, plan corner radius
 ZB = 0.005                          # case bottom (feet below)
 ZT = 0.088                          # case rim top
 ZD = 0.083                          # deck plate top
 LIP = 0.010                         # rim lip width (deck plate inset)
-LH = 0.034                          # lid shell height
-LID_OPEN = math.radians(-92.0)      # rp_lid rotation about X (negative opens up/back)
+LH = 0.031                          # lid shell height
+LID_OPEN = math.radians(-90.5)      # rp_lid rotation about X (negative opens up/back)
 PLATE_W, PLATE_D = CW - 2 * LIP, CD - 2 * LIP
 
 C = Vector((-0.050, 0.000))         # platter centre
@@ -64,19 +64,19 @@ ARM_L = 0.135                       # pivot -> stylus
 Z_TURRET = ZD + 0.016
 Z_ARM = 0.114                       # arm tube axis height (world-local z)
 Z_TIP = ZD + Z_MAT + Z_GROOVE       # stylus tip height when playing
-REST_YAW = 0.06
-LIFT = -0.10                        # rp_tonearm_lift rotation.x when lifted (~13 mm at the stylus)
+REST_YAW = -0.25                    # arm rest angle: ~29 deg swing to the lead-in like a real portable
+LIFT = -0.085                       # rp_tonearm_lift rotation.x when lifted (~11 mm at the stylus)
 CUE_UP = -0.42
 RPM = 45.0
-SPEED_KNOB = Vector((-0.128, -0.070))
-VOLUME_KNOB = Vector((0.064, -0.070))
+SPEED_KNOB = Vector((-0.124, -0.068))
+VOLUME_KNOB = Vector((0.046, -0.068))
 KNOB_R = 0.0105
-LAMP = Vector((0.030, -0.076))
+LAMP = Vector((0.020, -0.074))
 CUE = Vector((0.137, 0.030))
-MARK = Vector((0.072, -0.022))
+MARK = Vector((0.052, -0.026))
 STAGE_WORLD = (-0.80, 1.00, -0.70)
 STAGE_YAW = -60.0                   # deg; rat at the stage faces +Z turned toward the player
-SILL_FRONT_LOCAL_Y = -0.080         # prop-local y of the sill's front edge (contact-shadow decal stops there)
+SILL_FRONT_LOCAL_Y = -0.098         # prop-local y of the sill's front edge (contact-shadow decal stops there)
 PALETTE = {"tolex_a": ["#3e0c0c", "#5c1515", "#74201c"], "tolex_b": ["#b9ab8e", "#d2c5a6", "#e2d7bc"]}
 TEX = {"tolex_px_per_m": 2048, "deck": 1024, "vinyl": 1024, "tile": 512, "label": 1024}
 SEG = {"record": 96, "platter": 64, "knob": 48, "rrect_step": 0.012, "rrect_corner": 8, "fillet": 5}
@@ -118,6 +118,21 @@ YAW_MID = yaw_for_radius((GROOVE_OUT + GROOVE_IN) / 2)
 
 # ================================================================== textures
 
+GRAIN_M = 0.03  # metres covered by one tile of the tolex grain normal
+
+
+def grain_normal(n=512, seed=5):
+    """Tileable leatherette pebble grain (~0.8 mm cells + crinkle), as an encoded normal map."""
+    N = T.res(n)
+    u, v = T.grid(N, N)
+    f1, f2, _ = T.worley(u, v, GRAIN_M / 0.0008, GRAIN_M / 0.0008, seed=seed)
+    peb = np.sqrt(np.clip(1.0 - f1 * 1.1, 0, 1))
+    crease = T.smoothstep(0.07, 0.0, f2 - f1)
+    fine = T.fbm(u, v, 40, 40, 3, seed + 1)
+    h = peb * 0.00006 - crease * 0.00003 + fine * 0.000006
+    return T.height_to_normal(h.astype(np.float32), GRAIN_M / N, GRAIN_M / N)
+
+
 def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, thread, seed, px_per_m=None):
     px_per_m = px_per_m or TEX["tolex_px_per_m"]
     """Unique (non-tiling) leatherette texture for a lofted wall strip.
@@ -131,7 +146,7 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
     peb = np.sqrt(np.clip(1.0 - f1 * 1.15, 0, 1))
     crease = T.smoothstep(0.08, 0.0, f2 - f1)
     mott = T.fbm(u, v, Ut / 0.03, max(1, Vt / 0.03), 5, seed + 1)
-    big = T.fbm(u, v, Ut / 0.12, max(1, Vt / 0.12), 3, seed + 2)
+    big = T.fbm(u, v, Ut / 0.12, max(1, Vt / 0.12), 3, seed + 2) * 0.4
     # wear: rolled edges and corners, broken up by noise
     de = np.full(u.shape, 1.0, np.float32)
     for ve in v_edges:
@@ -139,10 +154,10 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
     dc = np.full(u.shape, 1.0, np.float32)
     for uc in u_corners:
         dc = np.minimum(dc, np.abs(um - uc))
-    edge = np.exp(-de / 0.0055)
-    corner = np.exp(-dc / 0.010) * np.exp(-de / 0.02)
+    edge = np.exp(-de / 0.0040) * (0.35 + 0.65 * (vm < min(v_edges) + 0.01))  # bottom edge takes the knocks
+    corner = np.exp(-dc / 0.014) * np.exp(-de / 0.025)
     brk = T.fbm(u, v, Ut / 0.012, max(1, Vt / 0.012), 4, seed + 3)
-    wear = np.clip((edge * 0.95 + corner * 1.1) + brk * 0.6 - 0.32, 0, 1)
+    wear = np.clip((edge * 0.9 + corner * 1.25) + brk * 0.6 - 0.38, 0, 1)
     wear = T.smoothstep(0.1, 0.75, wear)
     deep = T.smoothstep(0.75, 1.0, wear + 0.25 * brk)          # backing shows through
     # stitching (saddle stitch ~4 mm pitch) just below each stitch line
@@ -150,7 +165,8 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
     groove = np.zeros(u.shape, np.float32)
     for sv in stitch_v:
         dv = np.abs(vm - sv)
-        ph = (um % 0.0040) / 0.0040
+        jit = 0.00035 * T.vnoise(u, v * 0 + 0.5, int(Ut / 0.004), 1, seed + 11)
+        ph = ((um + jit) % 0.0040) / 0.0040
         dash = T.smoothstep(0.0, 0.08, ph) * T.smoothstep(0.72, 0.62, ph)
         across = np.clip(1 - (dv / 0.00055) ** 2, 0, 1)
         st = np.maximum(st, dash * np.sqrt(across))
@@ -158,26 +174,35 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
     # scuffs (light, rough), rubbed patches and grime toward the base / in the stitch groove
     scuff = T.scratches(u, v, int(60 * Ut), seed + 5, length=(0.004, 0.025), width_px=1.6)
     scuff = np.maximum(scuff, T.scratches(u, v, int(25 * Ut), seed + 6, length=(0.01, 0.05), width_px=2.5) * 0.6)
-    rub = T.smoothstep(0.55, 0.85, T.fbm(u, v, Ut / 0.05, max(1, Vt / 0.05), 4, seed + 7)) * 0.5
+    rub = T.smoothstep(0.6, 0.9, T.fbm(u, v, Ut / 0.05, max(1, Vt / 0.05), 4, seed + 7)) * 0.25
+    # hand wear: around the front handle and the two latches (front face = u near 0 / Ut)
+    du0 = np.minimum(um, Ut - um)
+    vmid = (min(v_edges) + max(v_edges)) / 2
+    hand = np.exp(-(du0 / 0.05) ** 2) * np.exp(-((vm - vmid) / 0.03) ** 2)
+    for ul in (0.098, Ut - 0.098):
+        hand = np.maximum(hand, np.exp(-((um - ul) / 0.022) ** 2) * np.exp(-((vm - max(v_edges)) / 0.025) ** 2))
+    hand = hand * (0.6 + 0.4 * T.fbm(u, v, Ut / 0.01, max(1, Vt / 0.01), 3, seed + 9))
     grime = np.exp(-np.abs(vm - min(v_edges)) / 0.012) * (0.6 + 0.4 * T.fbm(u, v, Ut / 0.02, max(1, Vt / 0.02), 3, seed + 8))
     # colour
     base = T.ramp(np.clip(0.5 + 0.45 * mott + 0.25 * big, 0, 1), stops)
-    base = base * (0.86 + 0.14 * peb[..., None]) * (1 - 0.18 * crease[..., None])
     wcol = T.ramp(np.clip(0.5 + 0.5 * brk, 0, 1), wear_stops)
     base = T.lerp(base, wcol, wear * 0.75)
-    base = T.lerp(base, T.srgb("#8a7258"), deep * 0.6)
+    base = T.lerp(base, T.srgb("#8c7c68"), deep * 0.75)   # fabric backing shows at the corners
     base = T.lerp(base, base * 0.78, groove * 0.5)
-    base = T.lerp(base, wcol, np.clip(scuff * 0.55 + rub * 0.35, 0, 1))
+    base = T.lerp(base, wcol, np.clip(scuff * 0.8 + rub * 0.35, 0, 1))
+    base = T.lerp(base, base * 0.72, hand * 0.55)  # hand oils darken
     base = T.lerp(base, base * 0.62, np.clip(grime * 0.45 + groove * 0.25, 0, 1))
     base = T.lerp(base, T.ramp(0.5 + 0.3 * brk, thread), st)
     # grime toward the bottom of the walls
-    rough = 0.66 + 0.08 * mott - 0.14 * peb + 0.14 * crease - 0.24 * wear + 0.05 * deep
+    rough = 0.68 + 0.06 * mott - 0.20 * wear + 0.05 * deep - 0.18 * hand
     rough = rough + 0.15 * scuff - 0.12 * rub + 0.08 * grime
     rough = np.where(st > 0.3, 0.7, rough)
-    h = peb * 0.00008 * (1 - 0.75 * wear) + mott * 0.00002 - crease * 0.00003
+    ao = np.clip(1 - 0.45 * groove - 0.35 * grime - 0.25 * T.smoothstep(0.3, 0.0, np.abs(st - 0.5)) * (st > 0.05), 0.3, 1).astype(np.float32)
+    h = mott * 0.00002
     h = h - groove * 0.00012 + st * 0.00018 - scuff * 0.00002
-    nrm = T.height_to_normal(h.astype(np.float32), Ut / Wd, Vt / Hd, wrap=True)
-    return T.pbr(name, base=base, rough=np.clip(rough, 0.25, 0.95).astype(np.float32), normal=nrm)
+    del h
+    return T.pbr(name, base=base, rough=np.clip(rough, 0.3, 0.95).astype(np.float32), ao=ao, normal=GRAIN,
+                 normal_tile=(Ut / GRAIN_M, Vt / GRAIN_M), normal_strength=1.4)
 
 
 def tolex_tile(name, stops, seed, size_m=0.08, n=512, wear=0.0):
@@ -188,7 +213,7 @@ def tolex_tile(name, stops, seed, size_m=0.08, n=512, wear=0.0):
     crease = T.smoothstep(0.08, 0.0, f2 - f1)
     mott = T.fbm(u, v, 3, 3, 5, seed + 1)
     base = T.ramp(np.clip(0.5 + 0.45 * mott, 0, 1), stops) * (0.86 + 0.14 * peb[..., None]) * (1 - 0.18 * crease[..., None])
-    rough = np.clip(0.62 + 0.08 * mott + 0.1 * crease, 0.3, 0.95).astype(np.float32)
+    rough = np.clip(0.72 + 0.08 * mott + 0.1 * crease, 0.3, 0.95).astype(np.float32)
     h = (peb * 0.00005 + mott * 0.00002 - crease * 0.00002).astype(np.float32)
     return T.pbr(name, base=base, rough=rough, normal=T.height_to_normal(h, size_m / N, size_m / N))
 
@@ -215,11 +240,42 @@ def metal_tile(name, col, rough0, rough_var, seed, n=512, tarnish=None, brushed=
     return T.pbr(name, base=base, rough=np.clip(rough, 0.04, 1).astype(np.float32), metal=1.0, normal=nrm)
 
 
+def grille_cloth_v2(name, gw, gd, tile_m=0.014, n=256):
+    """Speaker cloth: untiled base colour (sun fade toward the top of the open lid, a faint water
+    stain, dust in the bulge) + a fine basket-weave normal tiled with KHR_texture_transform."""
+    N = T.res(n)
+    u, v = T.grid(N, N)
+    threads = 12
+    x, y = u * threads, v * threads
+    ix, iy = np.floor(x), np.floor(y)
+    fx, fy = x - ix, y - iy
+    over = ((ix + iy) % 2) == 0
+    warp = np.sin(np.pi * fx) ** 0.6
+    weft = np.sin(np.pi * fy) ** 0.6
+    h = np.maximum(warp * (0.6 + 0.4 * np.where(over, np.sin(np.pi * fy), 0.2)), weft * (0.6 + 0.4 * np.where(~over, np.sin(np.pi * fx), 0.2)))
+    fiber = T.vnoise(u, v, threads * 6, threads * 6, 33)
+    nrm = T.height_to_normal((h * 0.00009 + fiber * 0.000006).astype(np.float32), tile_m / N, tile_m / N)
+    Wb, Hb = T.res(512), T.res(int(512 * gd / gw))
+    ub, vb = T.grid(Wb, Hb)
+    f = T.fbm(ub, vb, 6, 4, 5, 35)
+    fade = T.smoothstep(0.75, 0.0, vb)            # lid-local -y (v small) is the top when open
+    base = T.ramp(np.clip(0.5 + 0.35 * f, 0, 1), [(0, "#6a4a2c"), (1, "#86603a")])
+    base = T.lerp(base, T.srgb("#a88a62"), fade * 0.35)
+    sd = np.sqrt(((ub - 0.72) * gw / gd) ** 2 + (vb - 0.3) ** 2)
+    stain = T.smoothstep(0.16, 0.05, sd + 0.05 * T.fbm(ub, vb, 6, 6, 4, 36))   # soft, irregular tide mark
+    base = T.lerp(base, base * 0.86, stain * 0.5)
+    streak = T.vnoise(ub, vb, 220, 2, 37) * 0.5 + T.vnoise(ub, vb, 2, 140, 38) * 0.5   # warp/weft dye variation
+    base = base * (1 + 0.07 * streak[..., None])
+    rough = np.clip(0.82 + 0.06 * f, 0.5, 0.95).astype(np.float32)
+    return T.pbr(name, base=base, rough=rough, normal=nrm, normal_tile=(gw / tile_m, gd / tile_m), normal_strength=1.5,
+                 sheen=0.35, sheen_tint=(1.0, 0.85, 0.62), sheen_rough=0.45)
+
+
 def grille_cloth(name, tile_m=0.016, n=256):
     """Woven speaker cloth: chocolate basket weave with a gold lurex thread every 4th pick."""
     N = T.res(n)
     u, v = T.grid(N, N)
-    threads = 20
+    threads = 12
     x = u * threads
     y = v * threads
     ix, iy = np.floor(x), np.floor(y)
@@ -261,7 +317,7 @@ def deck_material(art_dir):
     yel = T.smoothstep(-0.3, 0.6, T.fbm(u, v, 3, 2, 3, 56))
     base = T.ramp(np.clip(0.55 + 0.35 * f, 0, 1), [(0, "#d6c8a6"), (1, "#eadfc2")])
     base = T.lerp(base, T.srgb("#d2bb8a"), yel * 0.35)
-    base = T.lerp(base, T.srgb("#a8957a"), np.clip(edge * 0.45 + ring * 0.25, 0, 1))
+    base = T.lerp(base, T.srgb("#9a876a"), np.clip(edge * 0.6 + ring * 0.3, 0, 1))
     sc = T.scratches(u, v, 140, 53, length=(0.01, 0.08), width_px=1.0)
     sw = T.scratches(u, v, 40, 54, length=(0.05, 0.2), width_px=1.5)
     base = T.lerp(base, base * 0.85, sc * 0.5)
@@ -270,13 +326,24 @@ def deck_material(art_dir):
         ink = _resize(ink, Hd, Wd)
     a = ink[..., 3]
     base = T.lerp(base, T.to_linear(ink[..., :3]), a * (1 - 0.5 * sc))
+    th = np.arctan2(y - C.y, x - C.x)
+    arcs = T.smoothstep(0.55, 0.9, T.vnoise((th / (2 * math.pi)) % 1.0, np.clip(rc / 0.25, 0, 1), 360, 260, 57))
+    arcs = arcs * T.smoothstep(0.082, 0.09, rc) * T.smoothstep(0.14, 0.10, rc)
+    rest_d = np.sqrt((x - 0.12) ** 2 + (y + 0.035) ** 2)
+    arcs = np.maximum(arcs, T.smoothstep(0.6, 0.9, T.vnoise(u, v, 900, 30, 58)) * np.exp(-(rest_d / 0.014) ** 2))
+    chips = np.zeros_like(u)
+    for (cx, cy, rr_) in ((PLATE_W / 2 - 0.012, PLATE_D / 2 - 0.004, 0.0016), (-PLATE_W / 2 + 0.004, -PLATE_D / 2 + 0.011, 0.0012), (0.10, -PLATE_D / 2 + 0.003, 0.001)):
+        d = np.sqrt((x - cx) ** 2 + (y - cy) ** 2) * (1 + 0.35 * T.vnoise(u, v, 300, 180, 59))
+        chips = np.maximum(chips, T.smoothstep(rr_, rr_ * 0.6, d))
     smudge = np.zeros_like(u)
     for kx, ky, rad in ((SPEED_KNOB.x, SPEED_KNOB.y, 0.03), (VOLUME_KNOB.x, VOLUME_KNOB.y, 0.03), (CUE.x, CUE.y, 0.025), (0.12, -0.06, 0.03)):
         smudge += np.exp(-((x - kx) ** 2 + (y - ky) ** 2) / rad ** 2)
     prints = T.smoothstep(0.1, 0.5, T.fbm(u, v, 60, 36, 3, 55)) * np.clip(smudge, 0, 1)
-    base = T.lerp(base, base * 0.86, prints * 0.6)
-    rough = 0.30 + 0.08 * f + 0.25 * sc + 0.1 * sw + 0.12 * edge + 0.1 * a + 0.22 * prints
-    h = peel * 0.0000025 - sc * 0.000006 - sw * 0.000004 + a * 0.000004
+    base = T.lerp(base, base * 0.8, prints * 0.75)
+    base = T.lerp(base, base * 0.9, arcs * 0.35)
+    base = T.lerp(base, T.srgb("#55504a"), chips)
+    rough = 0.30 + 0.08 * f + 0.25 * sc + 0.1 * sw + 0.12 * edge + 0.1 * a + 0.22 * prints + 0.2 * arcs - 0.1 * chips
+    h = peel * 0.0000025 - sc * 0.000006 - sw * 0.000004 + a * 0.000004 - arcs * 0.000003 - chips * 0.00003
     nrm = T.height_to_normal(h.astype(np.float32), PLATE_W / Wd, PLATE_D / Hd, wrap=False)
     return T.pbr("MAT_deck_enamel", base=base, rough=np.clip(rough, 0.18, 0.9).astype(np.float32), normal=nrm, coat=0.15, coat_rough=0.25)
 
@@ -301,18 +368,23 @@ def vinyl_material():
     loud = np.clip(loud, 0.1, 1)
     ph = (r / pitch) % 1.0
     wall = np.abs(ph - 0.5) * 2
-    groove_h = -(T.smoothstep(1.0 - 0.75 * loud, 1.0, 1 - wall)) * 0.00007
+    groove_h = -(0.5 + 0.5 * np.cos(2 * np.pi * ph)) * 0.000012 * loud
     # fine wiggle (the music) as tiny angular wobble of the walls
-    wig = 0.00001 * np.sin(th * 900 + r * 40000) * loud
+    wig = 0.0
     h = np.where(band, groove_h + wig, 0.0)
     # lead-in / run-out spirals: a few wide, smooth turns
+    gaps = np.zeros_like(r, dtype=bool)
+    for rg in ():                                # (silent bands read as "toy rings" to critics; a single has none)
+        gaps |= np.abs(r - rg) < 0.0005
+    h = np.where(gaps, 0.0, h)
+    band = band & ~gaps
     lead = (r >= GROOVE_OUT) & (r < GROOVE_OUT + 0.0016)
     run = (r <= GROOVE_IN) & (r > 0.0495)
     h = np.where(lead | run, -0.00003 * T.smoothstep(0.4, 0.5, np.abs(((r / 0.0012) % 1) - 0.5) * 2), h)
-    dust = T.smoothstep(0.92, 1.0, T.vnoise(u, v, 700, 700, 62) * 0.5 + 0.5)
+    dust = T.smoothstep(0.96, 1.0, T.vnoise(u, v, 500, 500, 62) * 0.5 + 0.5)
     sc = T.scratches(u, v, 35, 63, length=(0.02, 0.12), width_px=1.0)
     nrm = T.height_to_normal(h.astype(np.float32), 2 * REC_R / N, 2 * REC_R / N, wrap=False)
-    rough = np.where(band, 0.13 - 0.05 * loud, 0.07) + 0.3 * dust + 0.25 * sc
+    rough = np.where(band, 0.34 - 0.06 * loud, 0.14) + 0.3 * dust + 0.25 * sc
     base = np.broadcast_to(T.srgb("#0c0b0b"), (N, N, 3)).copy()
     base = T.lerp(base, T.srgb("#3a3632"), dust * 0.5 + sc * 0.2)
     return T.pbr("VINYL_record", base=base, rough=np.clip(rough, 0.08, 0.9).astype(np.float32), normal=nrm, spec=0.5,
@@ -442,7 +514,7 @@ def corner_caps(name, rr, z0, z1, down, mat, parent, rivet_mat):
 def knob(name, parent, loc, mats, h=0.0105, r=KNOB_R, pointer=True):
     prof = G.fillet([(0.0, h), (r - 0.0006, h), (r, h - 0.001), (r, 0.0012), (r + 0.0012, 0.0004), (r + 0.0012, 0.0), (0.0, 0.0)], [0, 0.0015, 0.0005, 0.0004, 0.0003, 0, 0], 3)
     ob = G.lathe(name, prof, seg=SEG["knob"], parent=parent,
-                 radial_fn=lambda th, rr, z: rr + (0.00028 * max(0.0, math.cos(th * 24)) ** 0.5 if 0.0016 < z < h - 0.0013 and rr > r - 1e-4 else 0))
+                 radial_fn=lambda th, rr, z: rr + (0.00045 * max(0.0, math.cos(th * 24)) ** 0.5 if 0.0016 < z < h - 0.0013 and rr > r - 1e-4 else 0))
     ob.location = (loc.x, loc.y, ZD)
     G.uv_transform(ob, 1.0, 1 / 0.02)
     G.set_mat(ob, mats["ivory"])
@@ -462,21 +534,23 @@ def build():
                 volume_knob=list(VOLUME_KNOB), knob_r=KNOB_R, lamp=list(LAMP), mark=list(MARK), cue=list(CUE))
     subprocess.check_call(["python3", os.path.join(REPO, "tools", "blender", "music_lib_art.py"), "--out", art_dir, "--spec", json.dumps(spec)])
 
+    global GRAIN
+    GRAIN = grain_normal()
     root = G.empty("record_player", G.W(*WORLD), size=0.05)
 
     # ---------------- materials
     red_stops = list(zip((0, 0.5, 1), PALETTE["tolex_a"]))
-    red_wear = [(0, "#7a3a30"), (1, "#9a5c48")]
+    red_wear = [(0, "#5a3a30"), (1, "#7a5e50")]   # worn tolex: duller, desaturated, not pink
     cream_stops = list(zip((0, 0.5, 1), PALETTE["tolex_b"]))
     cream_wear = [(0, "#9a8a6c"), (1, "#c2b494")]
-    thread_red = [(0, "#d8c8a4"), (1, "#eadcb8")]
+    thread_red = [(0, "#b8a682"), (1, "#cdbd98")]
     thread_cream = [(0, "#5a1a16"), (1, "#7a2a22")]
     M = {}
     M["red_tile"] = tolex_tile("MAT_tolex_red_tile", red_stops, 11)
     M["cream_tile"] = tolex_tile("MAT_tolex_cream_tile", cream_stops, 12)
-    M["chrome"] = metal_tile("MAT_chrome", "#e4e6e9", 0.07, 0.14, 21)
-    M["alu"] = metal_tile("MAT_alu_platter", "#c4c2be", 0.22, 0.1, 22, brushed=True)
-    M["brass"] = metal_tile("MAT_brass", "#c39a52", 0.3, 0.2, 23, tarnish="#8a6a30", brushed=True)
+    M["chrome"] = metal_tile("MAT_chrome", "#e4e6e9", 0.12, 0.2, 21)
+    M["alu"] = metal_tile("MAT_alu_platter", "#b8b6b2", 0.36, 0.12, 22, brushed=True)
+    M["brass"] = metal_tile("MAT_brass", "#b89a68", 0.40, 0.3, 23, tarnish="#5a4626", brushed=True)
 
     M["ivory"] = bakelite("MAT_bakelite_ivory", ("#d8ccb0", "#e8dec6"), 31)
     M["black"] = bakelite("MAT_black", ("#0e0d0c", "#1a1816"), 32, rough=0.42)
@@ -484,12 +558,12 @@ def build():
     M["rubber"] = M["black"]
     M["rubber_mat"] = M["black"]
     M["steel_dark"] = M["black"]
-    M["grille"] = grille_cloth("MAT_grille_cloth")
+    M["grille"] = grille_cloth_v2("MAT_grille_cloth", CW - 2 * LIP - 0.0016, CD - 2 * LIP - 0.0016)
     M["leather"] = leather_tile("MAT_leather_tile")
     M["deck"] = deck_material(art_dir)
     M["vinyl"] = vinyl_material()
     M["label"] = label_material(art_dir)
-    M["lamp"] = T.pbr("LAMP_pilot", base="#8a1a0a", rough=0.15, emissive="#ff5a1e", emissive_strength=0.0, spec=0.6,
+    M["lamp"] = T.pbr("LAMP_pilot", base="#3a0e08", rough=0.15, emissive="#ff5a1e", emissive_strength=0.0, spec=0.6,
                       extras={"on_strength": 6.0})
     M["cart"] = M["black"]
     M["stylus_tab"] = M["maroon"]
@@ -532,7 +606,6 @@ def build():
         dome = G.rbox(f"latch_dome_{i}", 0.015, 0.0022, 0.021, bevel=0.0011, segs=4, parent=root, loc=(x, y0 - 0.0020, ZT - 0.0185))
         G.set_mat(dome, M["brass"])
         lever_path = [Vector((x, y0 - 0.0034 - 0.0016 * math.sin(math.pi * t), ZT - 0.0305 + 0.0215 * t)) for t in np.linspace(0, 1, 10)]
-        lever_path.append(Vector((x, y0 - 0.0022, ZT - 0.0075)))
         cl = G.sweep(f"latch_clasp_{i}", lever_path, G.rrect2d(0.0018, 0.0105, 0.0007, 3), parent=root)
         G.set_mat(cl, M["brass"])
         bt = G.lathe(f"latch_button_{i}", G.fillet([(0, 0.0012), (0.0022, 0.0011), (0.0026, 0.0), (0, 0)], [0, 0.0008, 0, 0], 4), seg=24, parent=root)
@@ -685,7 +758,7 @@ def build():
 
     # ---------------- tonearm
     tb = G.lathe("tonearm_base", G.fillet([(0, ZD + 0.016), (0.0115, ZD + 0.016), (0.0135, ZD + 0.0145), (0.0135, ZD + 0.0055), (0.0165, ZD + 0.004), (0.0170, ZD), (0, ZD)],
-                                           [0, 0.0012, 0.0008, 0.001, 0.0008, 0, 0], 3), seg=40, parent=root)
+                                           [0, 0.0012, 0.0008, 0.001, 0.0008, 0, 0], 3), seg=64, parent=root)
     tb.location = (P.x, P.y, 0)
     G.set_mat(tb, M["ivory"])
     ring = G.lathe("tonearm_base_ring", G.fillet([(0.0138, ZD + 0.0062), (0.0172, ZD + 0.0050), (0.0175, ZD), (0.0138, ZD), (0.0138, ZD + 0.0062)], [0, 0.0008, 0, 0, 0], 4), seg=64, parent=root)
@@ -703,6 +776,11 @@ def build():
     axle.data.transform(Matrix.Rotation(math.pi / 2, 4, "Y") @ Matrix.Translation((0, 0, -0.0064)))
     axle.location = (0, 0, zl)
     G.set_mat(axle, M["steel_dark"])
+    for sx in (-1, 1):   # visible bearing caps on the yoke so the arm clearly hangs on a pin
+        bc = G.lathe(f"tonearm_bearing_{'L' if sx < 0 else 'R'}", G.fillet([(0, 0.0016), (0.0019, 0.0014), (0.0022, 0.0), (0, 0)], [0, 0.0008, 0, 0], 3), seg=20, parent=rp_tonearm)
+        bc.data.transform(Matrix.Rotation(sx * math.pi / 2, 4, "Y"))
+        bc.location = (sx * 0.0063, 0, zl)
+        G.set_mat(bc, M["chrome"])
     rp_lift = G.empty("rp_tonearm_lift", (0, 0, zl), parent=rp_tonearm)
     # headshell aligned to the groove tangent at mid-record (offset angle)
     psi = YAW_MID
@@ -771,32 +849,31 @@ def build():
     G.set_mat(cant, M["chrome"])
     sock_needle = G.empty("socket_needle", tip, parent=rp_lift, size=0.003)
     # counterweight (knurled), on the tail behind the pivot
-    cw_prof = G.fillet([(0.0, 0.0), (0.0076, 0.0), (0.0087, 0.0012), (0.0087, 0.0158), (0.0076, 0.017), (0.0, 0.017)], [0, 0.0006, 0.0006, 0.0006, 0.0006, 0], 4)
+    cw_prof = G.fillet([(0.0, 0.0), (0.0072, 0.0), (0.0080, 0.0010), (0.0080, 0.0045), (0.0100, 0.0055), (0.0106, 0.0068), (0.0106, 0.0222), (0.0094, 0.0236), (0.0, 0.0236)], [0, 0.0005, 0.0005, 0.0004, 0.0006, 0.0006, 0.0006, 0.0006, 0], 4)
     cwt = G.lathe("tonearm_counterweight", cw_prof, seg=48, parent=rp_lift,
-                  radial_fn=lambda th, r, z: r + (0.0003 * abs(math.sin(th * 12)) if 0.0035 < z < 0.0135 and r > 0.0086 else 0))
+                  radial_fn=lambda th, r, z: r + (0.00035 * abs(math.sin(th * 24)) if 0.009 < z < 0.020 and r > 0.0105 else 0))
     cwt.data.transform(Matrix.Translation((0, 0.0145, 0)) @ Matrix.Rotation(-math.pi / 2, 4, "X"))
     G.set_mat(cwt, M["chrome"])
-    cwr = G.lathe("tonearm_counterweight_band", [(0.0088, 0.0), (0.0089, 0.0), (0.0089, 0.0025), (0.0088, 0.0025), (0.0088, 0.0)], seg=48, parent=rp_lift)
-    cwr.data.transform(Matrix.Translation((0, 0.0145 + 0.0005, 0)) @ Matrix.Rotation(-math.pi / 2, 4, "X"))
-    G.set_mat(cwr, M["black"])
+    cwr = G.lathe("tonearm_counterweight_band", [(0.0105, 0.0), (0.0108, 0.0), (0.0108, 0.0016), (0.0105, 0.0016), (0.0105, 0.0)], seg=48, parent=rp_lift)
+    cwr.data.transform(Matrix.Translation((0, 0.0145 + 0.0072, 0)) @ Matrix.Rotation(-math.pi / 2, 4, "X"))
+    G.set_mat(cwr, M["brass"])
 
     # arm rest + clip (static)
     rest_pt = P + 0.098 * Vector((math.sin(REST_YAW), -math.cos(REST_YAW)))
     post_top = Z_ARM - 0.0032 - 0.0004
-    post = G.lathe("arm_rest_post", G.fillet([(0, post_top - 0.002), (0.0040, post_top - 0.002), (0.0040, ZD + 0.0035), (0.0065, ZD + 0.0015), (0.007, ZD), (0, ZD)],
-                                              [0, 0.0006, 0.002, 0.001, 0, 0], 4), seg=32, parent=root)
+    ptop = post_top - 0.0016
+    post = G.lathe("arm_rest_post", G.fillet([(0, ptop), (0.0052, ptop), (0.0046, ptop - 0.004), (0.0042, ZD + 0.007), (0.0060, ZD + 0.0035), (0.0082, ZD + 0.0012), (0.0085, ZD), (0, ZD)],
+                                              [0, 0.0008, 0.0012, 0.003, 0.0015, 0.0006, 0, 0], 4), seg=32, parent=root)
     post.location = (rest_pt.x, rest_pt.y, 0)
-    G.set_mat(post, M["ivory"])
-    cradle_pts = [Vector((0.0048 * math.cos(a), 0, 0.0048 * math.sin(a) - 0.0)) for a in np.linspace(math.pi * 1.05, math.pi * 1.95, 14)]
-    cr = G.sweep("arm_rest_cradle", cradle_pts, G.rrect2d(0.0014, 0.0050, 0.0006, 2), parent=root)
-    cr.location = (rest_pt.x, rest_pt.y, Z_ARM)
-    cr.rotation_euler = (0, 0, REST_YAW)
-    G.set_mat(cr, M["black"])
-    clip_pts = [Vector((0.0046 * math.cos(a) + 0.0, 0, 0.0046 * math.sin(a))) for a in np.linspace(-0.3, math.pi * 0.62, 14)]
-    clip = G.sweep("arm_rest_clip", clip_pts, G.circle2d(0.00055, 8), parent=root)
-    clip.location = (rest_pt.x + 0.0005, rest_pt.y - 0.0035, Z_ARM)
-    clip.rotation_euler = (0, 0, REST_YAW)
-    G.set_mat(clip, M["chrome"])
+    G.set_mat(post, M["chrome"])
+    rest_grp = G.empty("arm_rest_frame", (rest_pt.x, rest_pt.y, 0), parent=root, rot=(0, 0, REST_YAW))
+    for sx in (-1, 1):   # two ivory prongs either side of the tube
+        top = Z_ARM + 0.0025   # prongs cradle the lower 5.7 mm of the 6.4 mm tube; the lifted arm clears them
+        pr = G.rbox(f"arm_rest_prong_{'L' if sx < 0 else 'R'}", 0.0022, 0.0062, top - ptop + 0.001, bevel=0.0009, segs=3, parent=rest_grp,
+                    loc=(sx * 0.0048, 0, (top + ptop - 0.001) / 2))
+        G.set_mat(pr, M["chrome"])
+    pad = G.rbox("arm_rest_pad", 0.0074, 0.0062, 0.0016, bevel=0.0006, segs=2, parent=rest_grp, loc=(0, 0, Z_ARM - 0.0032 - 0.0008))
+    G.set_mat(pad, M["black"])
 
     # cue lever
     cb = G.rbox("cue_base", 0.0075, 0.012, 0.0085, bevel=0.0015, parent=root, loc=(CUE.x, CUE.y + 0.003, ZD + 0.00425))
@@ -810,12 +887,12 @@ def build():
     rp_cue.rotation_euler = (0, 0, 0)
 
     # knobs + pilot lamp
-    knob("speed_knob", root, SPEED_KNOB, M).rotation_euler = (0, 0, math.radians(-16))
+    knob("speed_knob", root, SPEED_KNOB, M).rotation_euler = (0, 0, math.radians(46))  # pointer on "45"
     knob("volume_knob", root, VOLUME_KNOB, M).rotation_euler = (0, 0, math.radians(35))
-    bez = G.lathe("pilot_bezel", G.fillet([(0.0028, 0.0022), (0.0046, 0.0020), (0.0050, 0.0), (0.0028, 0.0), (0.0028, 0.0022)], [0, 0.0008, 0, 0, 0], 4), seg=32, parent=root)
+    bez = G.lathe("pilot_bezel", G.fillet([(0.0040, 0.0026), (0.0062, 0.0024), (0.0067, 0.0), (0.0040, 0.0), (0.0040, 0.0026)], [0, 0.0009, 0, 0, 0], 4), seg=32, parent=root)
     bez.location = (LAMP.x, LAMP.y, ZD)
     G.set_mat(bez, M["chrome"])
-    jewel = G.lathe("pilot_jewel", G.fillet([(0, 0.0042), (0.0018, 0.0038), (0.0030, 0.0020), (0.0030, 0.0005), (0, 0.0005)], [0, 0.001, 0.0006, 0, 0], 4), seg=32, parent=root)
+    jewel = G.lathe("pilot_jewel", G.fillet([(0, 0.0055), (0.0026, 0.0050), (0.0042, 0.0026), (0.0042, 0.0005), (0, 0.0005)], [0, 0.0014, 0.0008, 0, 0], 4), seg=32, parent=root)
     jewel.location = (LAMP.x, LAMP.y, ZD)
     G.set_mat(jewel, M["lamp"])
 
@@ -823,7 +900,8 @@ def build():
     HG = 0.0025  # hinge axis sits just behind/above the back top edge so the lid swings clear
     rp_lid = G.empty("rp_lid", (0, CD / 2 + HG, ZT + HG), parent=root)
     lid = G.empty("lid_body", (0, -CD / 2 - HG, -HG), parent=rp_lid)
-    lprof = G.fillet([(LIP, 0.007), (LIP, 0.0), (0.0, 0.0), (0.0, LH), (0.014, LH)], [0, 0.0010, 0.0035, 0.006, 0], SEG["fillet"])
+    GZ = 0.0125  # grille cloth recessed this far behind the lid rim (bezel depth)
+    lprof = G.fillet([(LIP, GZ), (LIP, 0.0), (0.0, 0.0), (0.0, LH), (0.014, LH)], [0, 0.0010, 0.0035, 0.006, 0], SEG["fillet"])
     lshell, LUt, LVt = G.loft_rrect("lid_shell", rr, lprof, parent=lid)
     G.orient_outward(lshell, Vector((0, 0, LH * 0.5)))
     lvl = G.arclen(lprof)
@@ -838,10 +916,23 @@ def build():
     piping("lid_piping_rim", rr, 0.0011, 0.0011, 0.0019, M["red_tile"], lid)
     piping("lid_piping_top", rr, 0.0011, LH - 0.0011, 0.0019, M["red_tile"], lid)
     corner_caps("lid_cap", rr, LH, LH - 0.024, -1, M["brass"], lid, M["brass"])
-    gr = G.rrect_cap("lid_grille", rr, LIP + 0.0002, 0.0068, parent=lid, up=False, uv_fn=lambda x, y: (x / 0.016, y / 0.016))
+    gw, gd = CW - 2 * LIP - 0.0016, CD - 2 * LIP - 0.0016
+    bulge = lambda x, y: 0.0024 * (1 - (2 * x / gw) ** 2) * (1 - (2 * y / gd) ** 2)  # cloth pillows over the speaker
+    nx_, ny_ = 30, 20
+    gv, gf, guv = [], [], []
+    for j in range(ny_ + 1):
+        for i in range(nx_ + 1):
+            x, y = -gw / 2 + gw * i / nx_, -gd / 2 + gd * j / ny_
+            gv.append((x, y, GZ - bulge(x, y)))
+            guv.append((x / gw + 0.5, y / gd + 0.5))
+    for j in range(ny_):
+        for i in range(nx_):
+            a0 = j * (nx_ + 1) + i
+            gf.append((a0, a0 + nx_ + 1, a0 + nx_ + 2, a0 + 1))   # faces -z (toward the open lid's front)
+    gr = G.mesh_obj("lid_grille", gv, gf, guv, parent=lid, smooth=True)
     G.set_mat(gr, M["grille"])
     tpts, _ = rr.ring(LIP + 0.0016)
-    trim = G.sweep("lid_grille_trim", [Vector((p[0], p[1], 0.0064)) for p in tpts], G.circle2d(0.0013, 6, 1.0, 0.6), parent=lid, cap=False)
+    trim = G.sweep("lid_grille_trim", [Vector((p[0], p[1], GZ - 0.0004)) for p in tpts], G.circle2d(0.0013, 6, 1.0, 0.6), parent=lid, cap=False)
     G.set_mat(trim, M["brass"])
     # badge: original script nameplate on the cloth (reads upright when the lid is open)
     fpath = "/usr/share/fonts/truetype/freefont/FreeSerifBoldItalic.ttf"
@@ -849,9 +940,9 @@ def build():
         fpath = "/usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf"
     badge = G.text_mesh("lid_badge", "Water Street", fpath, 0.020, extrude=0.0006, bevel=0.0, parent=lid)
     badge.data.transform(Matrix.Rotation(math.pi, 4, "X"))
-    badge.location = (0, -0.050, 0.0058)
+    badge.location = (0, -0.050, GZ - bulge(0, -0.050) - 0.0003)
     G.set_mat(badge, M["brass"])
-    bar = G.rbox("lid_badge_bar", 0.070, 0.0012, 0.0008, bevel=0.0003, segs=2, parent=lid, loc=(0.004, -0.050 + 0.0095, 0.0060))
+    bar = G.rbox("lid_badge_bar", 0.070, 0.0012, 0.0008, bevel=0.0003, segs=2, parent=lid, loc=(0.004, -0.050 + 0.0095, GZ - bulge(0, -0.0405) - 0.0006))
     G.set_mat(bar, M["brass"])
     # lid latch halves (keepers) on the lid's front wall + hinge leaves
     for i, sx in enumerate((-1, 1)):
@@ -884,7 +975,7 @@ def build():
     # a shop sticker on the case front (story: bought second-hand on Water Street)
     sw_, sh_ = 0.036, 0.021
     sverts = [(x, 0, z) for x, z in G.rrect2d(sw_, sh_, 0.0025, 3)]
-    sverts = [(x + (0.0015 if (x > 0 and z > 0) else 0), y, z) for x, y, z in sverts]  # a lifted, worn corner
+    sverts = [(x, (-0.0012 if (x > sw_ / 2 - 0.006 and z > sh_ / 2 - 0.006) else 0.0), z) for x, y, z in sverts]  # a lifted corner
     stk = G.mesh_obj("case_sticker", [(0, 0, 0)] + sverts, [(0, i + 1, (i + 1) % len(sverts) + 1) for i in range(len(sverts))],
                      uvs=[(0.5, 0.5)] + [((x / sw_) + 0.5, (z / sh_) + 0.5) for x, _, z in sverts], parent=root, smooth=False)
     stk.location = (-0.112, -CD / 2 - 0.00035, 0.026)
@@ -905,7 +996,7 @@ def build():
     dx = np.maximum(np.abs(xx) - (CW / 2 - RC), 0)
     dy = np.maximum(np.abs(yy) - (CD / 2 - RC), 0)
     sd = np.sqrt(dx * dx + dy * dy) - RC
-    al = np.clip(0.75 * np.exp(-np.maximum(sd, 0) / 0.007) - 0.02, 0, 0.75) * np.where(sd < 0, 1.0, 1.0)
+    al = np.clip(0.88 * np.exp(-np.maximum(sd, 0) / 0.006) - 0.02, 0, 0.88) * np.where(sd < 0, 1.0, 1.0)
     shm = T.pbr("SHADOW_contact", base=np.zeros((Nn, Nn, 3), np.float32), alpha=al.astype(np.float32), rough=1.0, alpha_blend=True, spec=0.0)
     cs = G.mesh_obj("rp_contact_shadow", [(-ex, y0s, 0.0004), (ex, y0s, 0.0004), (ex, ey, 0.0004), (-ex, ey, 0.0004)], [(0, 1, 2, 3)],
                     uvs=[(0, 0), (1, 0), (1, 1), (0, 1)], parent=root, smooth=False)
@@ -942,6 +1033,70 @@ def build():
 
 
 KEEP = {"record", "record_label", "pilot_jewel", "col_record_player"}
+AO_BAKE = {"deck_plate": 0.012, "case_shell": 0.02, "lid_shell": 0.02}   # object -> AO distance (m)
+AO_SAMPLES = 48
+
+
+def bake_ao(root):
+    """Cycles AO into the ORM occlusion (R) channel of uniquely-UV'd materials: contact darkening
+    under knobs, turret, rest, latches, handle, corner caps. Moving parts and helpers don't occlude."""
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.samples = AO_SAMPLES
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new("bake_world")
+    hidden = []
+    for o in bpy.data.objects:
+        anc, p = False, o
+        while p is not None:
+            if p.name in ("rp_tonearm", "rp_cue_lever") or p.name.startswith(("col_", "rp_contact_shadow")):
+                anc = True
+            p = p.parent
+        if anc and not o.hide_render:
+            o.hide_render = True
+            hidden.append(o)
+    for name, dist in AO_BAKE.items():
+        ob = bpy.data.objects.get(name)
+        if ob is None or not ob.data.materials:
+            continue
+        m = ob.data.materials[0]
+        orm = next((n.image for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image and n.image.name.endswith("_orm")), None)
+        if orm is None:
+            print("AO: no ORM on", name)
+            continue
+        W_, H_ = orm.size
+        sc.world.light_settings.distance = dist
+        aoimg = bpy.data.images.new(name + "_ao", W_, H_, float_buffer=True)
+        aoimg.colorspace_settings.name = "Non-Color"
+        tn = m.node_tree.nodes.new("ShaderNodeTexImage")
+        tn.image = aoimg
+        m.node_tree.nodes.active = tn
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.bake(type="AO", margin=6, use_clear=True)
+        ao = np.empty(W_ * H_ * 4, np.float32)
+        aoimg.pixels.foreach_get(ao)
+        ao = ao.reshape(H_, W_, 4)[..., 0]
+        px = np.empty(W_ * H_ * 4, np.float32)
+        orm.pixels.foreach_get(px)
+        px = px.reshape(H_, W_, 4)
+        px[..., 0] = px[..., 0] * np.clip(0.3 + 0.7 * ao, 0.3, 1.0)
+        orm.pixels.foreach_set(px.ravel())
+        orm.pack()
+        m.node_tree.nodes.remove(tn)
+        bpy.data.images.remove(aoimg)
+        # make sure the occlusion channel is exported (glTF Material Output group, Occlusion input)
+        nt = m.node_tree
+        if not any(n.type == "GROUP" and n.node_tree and n.node_tree.name == "glTF Material Output" for n in nt.nodes):
+            sep = next(n for n in nt.nodes if n.type == "SEPARATE_COLOR")
+            gn = nt.nodes.new("ShaderNodeGroup")
+            gn.node_tree = T._gltf_settings_group()
+            nt.links.new(sep.outputs[0], gn.inputs["Occlusion"])
+        print("AO baked", name, W_, H_, "mean", float(ao.mean()))
+    for o in hidden:
+        o.hide_render = False
 
 
 def merge_by_material(root):
@@ -974,6 +1129,8 @@ def merge_by_material(root):
 
 if __name__ == "__main__":
     root, meta = build()
+    if "--no-ao" not in argv:
+        bake_ao(root)
     merge_by_material(root)
     G.export_glb(root, os.path.join(REPO, OUT) if not os.path.isabs(OUT) else OUT)
     print("RP_META", json.dumps(meta))

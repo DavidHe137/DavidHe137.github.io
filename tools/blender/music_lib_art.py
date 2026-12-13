@@ -156,18 +156,18 @@ def deck_print(path, spec, N=1400):
     # speed knob scale
     kx, ky = P(*spec["speed_knob"])
     rk = spec["knob_r"] * px
-    marks = [("16", -48), ("33", -16), ("45", 16), ("78", 48)]
+    marks = [("16", -100), ("33", -73), ("45", -46), ("78", -19)]   # compact back-left arc, clear of the record
     for txt, a in marks:
         ar = math.radians(a)
-        x, y = kx + (rk + 0.0105 * px) * math.sin(ar), ky - (rk + 0.0105 * px) * math.cos(ar)
-        d.text((x, y), txt, font=font("sans_bold", int(0.0044 * px)), fill=ink, anchor="mm")
+        x, y = kx + (rk + 0.0080 * px) * math.sin(ar), ky - (rk + 0.0080 * px) * math.cos(ar)
+        d.text((x, y), txt, font=font("sans_bold", int(0.0042 * px)), fill=ink, anchor="mm")
         x0, y0 = kx + (rk + 0.0025 * px) * math.sin(ar), ky - (rk + 0.0025 * px) * math.cos(ar)
         x1, y1 = kx + (rk + 0.0048 * px) * math.sin(ar), ky - (rk + 0.0048 * px) * math.cos(ar)
         d.line([(x0, y0), (x1, y1)], fill=ink, width=3)
-    d.text((kx + rk + 0.0105 * px, ky + 0.0045 * px), "RPM", font=font("sans_bold", int(0.0030 * px)), fill=ink, anchor="mm")
+    d.text((kx + rk + 0.0075 * px, ky + 0.0060 * px), "RPM", font=font("sans_bold", int(0.0030 * px)), fill=ink, anchor="mm")
     # volume knob: OFF + rising wedge
     vx, vy = P(*spec["volume_knob"])
-    d.text((vx - rk - 0.0085 * px, vy + 0.006 * px), "OFF", font=font("sans_bold", int(0.0036 * px)), fill=ink, anchor="mm")
+    # (no OFF legend: the pilot lamp sits there)
     pts_o, pts_i = [], []
     for k in range(41):
         a = math.radians(-120 + 240 * k / 40)
@@ -176,14 +176,14 @@ def deck_print(path, spec, N=1400):
         pts_i.append((vx + r0 * math.sin(a), vy - r0 * math.cos(a)))
         pts_o.append((vx + (r0 + w * px) * math.sin(a), vy - (r0 + w * px) * math.cos(a)))
     d.polygon(pts_i + pts_o[::-1], fill=ink)
-    d.text((vx, vy - rk - 0.0080 * px), "VOLUME", font=font("sans_bold", int(0.0034 * px)), fill=ink, anchor="mm")
+    d.text((vx + rk + 0.0175 * px, vy - 0.0015 * px), "VOLUME", font=font("sans_bold", int(0.0042 * px)), fill=ink, anchor="mm")
     # pilot lamp bezel ring label
     lx, ly = P(*spec["lamp"])
     d.text((lx, ly - 0.0072 * px), "ON", font=font("sans_bold", int(0.0030 * px)), fill=ink, anchor="mm")
     # maker's mark, front centre (original)
     mx, my = P(spec["mark"][0], spec["mark"][1])
-    d.text((mx, my), "Water Street", font=font("script", int(0.0085 * px)), fill=gold, anchor="mm")
-    d.text((mx, my + 0.0072 * px), "FOUR-SPEED  PORTABLE  ·  MODEL WS-45", font=font("sans_bold", int(0.0026 * px)), fill=ink, anchor="mm")
+    d.text((mx, my), "Water Street", font=font("script", int(0.0068 * px)), fill=gold, anchor="mm")
+    d.text((mx, my + 0.0072 * px), "MODEL WS-45", font=font("sans_bold", int(0.0026 * px)), fill=ink, anchor="mm")
     # arm rest legend + cue arrows
     cx_, cy_ = P(*spec["cue"])
     d.text((cx_ - 0.0002 * px, cy_ - 0.0105 * px), "CUE", font=font("sans_bold", int(0.0028 * px)), fill=ink, anchor="mm")
@@ -197,11 +197,11 @@ def deck_print(path, spec, N=1400):
 def sticker(path, W=512, H=300, seed=3):
     """Second-hand shop price sticker (original)."""
     rnd = random.Random(seed)
-    img = Image.new("RGB", (W, H), (236, 226, 200))
+    img = Image.new("RGB", (W, H), (226, 210, 168))
     d = ImageDraw.Draw(img)
     red = (150, 34, 28)
     d.rounded_rectangle([10, 10, W - 10, H - 10], radius=26, outline=red, width=7)
-    d.text((W / 2, 62), "WATER ST. MUSIC", font=font("cond", 52), fill=red, anchor="mm")
+    d.text((W / 2, 62), "WATER ST. MUSIC", font=font("cond", 42), fill=red, anchor="mm")
     d.line([(40, 104), (W - 40, 104)], fill=red, width=3)
     d.text((W / 2, 160), "$19.95", font=font("serif_bold", 78), fill=(40, 30, 26), anchor="mm")
     d.text((W / 2, 238), "GUARANTEED  •  BROOKLYN", font=font("sans_bold", 26), fill=red, anchor="mm")
@@ -211,7 +211,7 @@ def sticker(path, W=512, H=300, seed=3):
         x, y = rnd.uniform(0, W), rnd.uniform(0, H)
         d.point((x, y), fill=(200, 188, 160))
     img = img.filter(ImageFilter.GaussianBlur(0.7))
-    grime = Image.radial_gradient("L").resize((W, H)).point(lambda v: int(v * 0.35))
+    grime = Image.radial_gradient("L").resize((W, H)).point(lambda v: int(v * 0.55))
     img = Image.composite(Image.new("RGB", (W, H), (170, 150, 110)), img, grime)
     img.save(path)
 

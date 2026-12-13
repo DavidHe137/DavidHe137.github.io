@@ -17,7 +17,7 @@
 > | job signatures (reared pantomime) | `sig_stir` `sig_chop` `sig_scrub` |
 > | special | `wake_up_join` `shake_off` `bow_tableau` `drop_to_groove` `groove_to_idle` |
 >
-> \* = mocap; the actual clips are `rear_sway_hiphop`, `rear_sway_la`, `rear_pump_waack` and `rear_pop` (mocap @ 273463d, all AIST++ CC BY 4.0), mapped to the slots in choreo.json. Every clip is `dance_<name>`. New clip names go through the lead.
+> \* = mocap; the actual clips are `rear_sway`, `rear_sway_2` and `rear_pump` (meta `role:"texture"`, background rats only; mocap @ 3b22e06, all AIST++ CC BY 4.0), mapped to the slots in choreo.json. Every clip is `dance_<name>`. New clip names go through the lead.
 >
 > Contacts cover 4 feet: front `hand.L/R`, hind `foot.L/R`. Faces are only blink, nose_twitch, ear_* and mouth_open. Footprints are oriented capsules (length ≈ 2× shoulder height). The biped clips listed below (v0.1) are retired once the quadruped set lands.
 
@@ -100,13 +100,13 @@ Changes go through the orchestrator. We add before we remove, and old names stay
 - Dance window: `cfg.dance = {start, end}` in master time, so `?t=` shots work (song t = t − start).
 - The director owns the safe drop (tools to the nearest surface socket, `setBurner(low)`) and the resume at the exact segment checkpoint. Clips go through `retargetClips()`.
 
-## Record player (record unit @ 791bf15)
+## Record player (record unit @ 0f0005d, final pass 1)
 
-- **Asset:** `assets/models/record_player.glb` (1.44 MB, 37k tris). Root `record_player`, baked at world (−0.58, 1.00, −0.71), front +Z. Case 0.32 × 0.20 × 0.088 m; lid open −92°.
+- **Asset:** `assets/models/record_player.glb` (1.31 MB, 48.8k tris). Root `record_player`, baked at world (−0.58, 1.00, −0.728), front +Z. Case 0.32 × 0.19 × 0.088 m (lid 0.031). Lid open 90.5°, clearing the glass by 1 cm. Fully supported on the sill; checked against the kitchen.glb geometry.
 - **Animatable nodes** (glTF local radians): `rp_platter` (rotation.y = −ω·t, 45 rpm), `rp_tonearm` (rotation.y = yaw), `rp_tonearm_lift` (rotation.x; negative = stylus up), `rp_cue_lever`, `rp_lid` (open pose baked).
 - **Sockets:** `socket_needle` (moves with the arm), `socket_record_center`, `socket_tonearm_rest`, `socket_tonearm_lead_in`, `socket_tonearm_run_out`, `socket_rat_stage` (extras.yaw −60°).
 - **Collider:** `col_record_player`.
-- **Root extras `rp_meta` (JSON):** rpm, platter_dir, yaw{rest, lead_in, run_out, mid}, lift_rad, cue_up_rad, lid_open_rad, arm_length, groove_r, record_r, pivot_local, record_center_local.
+- **Root extras `rp_meta` (JSON):** rpm 45, platter_dir, yaw{rest −0.25, lead_in −0.749, run_out −1.010, mid −0.864}, case{w,d,h,lid_h}, lift_rad, cue_up_rad, lid_open_rad, arm_length, groove_r, record_r, pivot_local, record_center_local.
 - **Runtime materials:** `VINYL_record` (anisotropic physical), `LAMP_pilot` (emissive by state), `SHADOW_contact` (alpha decal).
 - **`src/world/record_player.js`:**
   - `install(root, ctx)` → `{update, dispose, player}` (also `root.userData.recordPlayer`).
@@ -116,3 +116,13 @@ Changes go through the orchestrator. We add before we remove, and old names stay
   - If present, snaps y to the kitchen's `socket_window_sill`.
 - **Engine wiring:** raycast `hitMeshes`, then call `music.toggle()` + `player.click()` inside the handler. Map music state to player state: loading→cueing, playing→playing, paused/off→stopping, skipping→skipping. Call `setProgress(clock.t/clock.duration)` each frame.
 - **Builder:** `blender -b -P tools/blender/music_record_player.py -- --out assets/build/record_player.glb [--params x.json]`, with a PARAMS block at the top.
+
+## Choreography (choreo unit @ 60e5b8c): `src/characters/dance.js`
+
+- **Create:** `createDance({ danceData?, layout?, surfaces?, obstacles?, ids?, beatMap, choreo?, meta?, personalities?, groups?, pairs?, landmarks?, seed? })` → `{ pose(id, clock), driver(id, clock), plan, timeline, sections, beatAt(t), duration, meta, choreo }`.
+- **`danceData`:** `director.danceData()`. The largest surface is the floor; the others are perches. A rat on an unlisted support gets an 8 cm perch.
+- **`pose()`:** pure in `clock.t`. Returns `{root, layers (≤2, summing to 1, warped beat to beat), look, face, joined, feet, style:{amp,size,age}, info:{label,clip,kind,space,section,beat,bar}}`.
+- **`meta`:** merged `dance_meta`, via `readDanceMetaFromGlb(bytes)` / `readDanceMeta(gltf)`. Placeholders fill only missing slots.
+- **`choreo`:** `content/music/<song>.choreo.json`, via the playlist. It holds slots → clip lists with fallbacks, jobs → `sig_*`, personalities, groups, pairs, features, rivalry, spacing and footprint. Section events are keyed by section label and timed by `accent:drop|fill|stab`, `phrase:N`, `end-N`, `next+N`.
+- **Degradation:** no choreo → grooves plus hits on drop accents; no beat map → `pose()` returns null.
+- **`joined`:** ramps 0→1 at the drop (the napper on wake-up) and 1→0 after the record.
