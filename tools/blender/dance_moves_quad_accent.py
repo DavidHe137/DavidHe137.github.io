@@ -78,9 +78,12 @@ def clip_butt_wiggle():
         sd = 1 if i % 2 == 0 else -1
         beat = i % 2 == 0
         a = 1.0 if beat else 0.6
-        HP.append((t, (22, 24 * sd * a, -38 * sd * a), "hit" if beat else "fast"))
-        HZ.append((t, (0.0070 * sd * a, 0.0, 0.007 - (0.004 if beat else 0.0025)), "hit" if beat else "fast"))
-        TL.append((t, (40, 30 * sd * a, 20, 50 * sd * a, 40, 70 * sd * a), "fast"))
+        # the RUMP swings (hips slide sideways), the front stays put: the hips yaw only by the
+        # angle that keeps the chest over the planted paws (atan(0.016 / 0.07) ~ 13 deg), plus a
+        # rump roll; the tail counter-swings
+        HP.append((t, (22, 30 * sd * a, 19 * sd * a), "hit" if beat else "fast"))
+        HZ.append((t, (0.024 * sd * a, 0.0, 0.007 - (0.004 if beat else 0.0025)), "hit" if beat else "fast"))
+        TL.append((t, (22, -34 * sd * a, 14, -50 * sd * a, 24, -70 * sd * a), "fast"))
     for b in range(8):
         look = b in (3, 7)
         HD += [(b, (-14, 0, 0) if not look else (-8, 0, 52), "hit" if look else "ease")]
@@ -91,9 +94,9 @@ def clip_butt_wiggle():
     c.key("head", HD + [(2.75, (-14, 0, 0), "ease"), (3.75, (-8, 0, 52), "ease"), (6.75, (-14, 0, 0), "ease"), (7.75, (-8, 0, 52), "ease")])
     c.key("neck", NK)
     c.lags.update({"head": 0.1, "neck": 0.08})
-    c.tail_seg_lag = 0.035
-    c.tail_follow = 0.7
-    ears_flop(c, 8, 0.7, every=0.5, at=0.25)
+    c.tail_seg_lag = 0.06
+    c.tail_follow = 0.5
+    ears_flop(c, 8, 1.1, every=0.5, at=0.25)
     blink(c, 3.25)
     blink(c, 7.25)
     finish_face(c, nose=[(0, 0.0, "ease"), (2.9, 0.0, "ease"), (3.0, 1.0, "hit"), (3.4, 0.0, "ease"), (6.9, 0.0, "ease"), (7.0, 1.0, "hit"), (7.4, 0.0, "ease")])
@@ -166,17 +169,25 @@ def clip_spin():
     # scurrying steps during the turn: paws and feet lift alternately on 16ths
     for s in ("L", "R"):
         kb.at(0, {f"paw.{s}": (Z0, "ease"), f"foot.{s}": (F0, "ease")})
-    for i in range(6):
-        t = 0.85 + i * 0.19
+    # stepping round: diagonal pairs lift alternately on 16ths; each limb stays planted in the
+    # world while down (apply_spin steps) so nothing skates
+    STEPS = {k: [] for k in ("paw.L", "paw.R", "foot.L", "foot.R")}
+    for i in range(8):
+        t = 0.8 + i * 0.165
         pair = ("paw.L", "foot.R") if i % 2 == 0 else ("paw.R", "foot.L")
         for ch in pair:
-            z = (0, 0, 0.006, 0, 20) if ch.startswith("paw") else (0, 0, 0.006, 0, 20, 0)
+            z = (0, 0, 0.009, 0, 24) if ch.startswith("paw") else (0, 0, 0.008, 0, 22, 0)
             zero = Z0 if ch.startswith("paw") else F0
             kb.at(t - 0.02, {ch: (zero, "ease")})
             kb.at(t + 0.08, {ch: (z, "fast")})
-            kb.at(t + 0.18, {ch: (zero, "hit")})
+            kb.at(t + 0.2, {ch: (zero, "hit")})
+            STEPS[ch].append((t - 0.02, t + 0.2))
+    # lean into the turn (turning right: roll the body into the inside, head leads)
+    kb.at(0.9, {"spine_01": ((0, -8, 0), "ease"), "chest": ((2, -12, -14), "ease")})
+    kb.at(1.8, {"spine_01": ((0, -8, 0), "ease"), "chest": ((2, -10, -12), "ease")})
+    kb.at(2.2, {"spine_01": ((0, 3, 0), "ease")})
     kb.apply(c)
-    apply_spin(c, [(0, 0, "ease"), (0.75, 0, "ease"), (2.0, -360, "ease"), (4.0, -360)])
+    apply_spin(c, [(0, 0, "ease"), (0.75, 0, "ease"), (2.0, -360, "ease"), (4.0, -360)], steps=STEPS)
     c.key("tail6", [(0, (-2, 0, 14, 0, 30, 0), "ease"), (0.6, (6, -30, 14, -40, 30, -50), "ease"), (1.4, (14, 70, 20, 120, 30, 160), "fast"), (2.1, (10, 80, 16, 160, 30, 160), "hit"),
                     (2.8, (8, 60, 14, 130, 30, 140), "ease"), (3.0, (24, 20, 20, 30, 40, 40), "hit"), (3.8, (-2, 0, 14, 0, 30, 0), "ease")])
     c.tail_seg_lag = 0.05
@@ -264,19 +275,21 @@ def clip_rear_paw_roll():
     c = new("rear_paw_roll", 8)
     R = rear()
     hold(c, R)
-    reared_bounce(c, 8, depth=0.0022, sway=0.0028)
-    centre = Curve([(0, (0.0, -0.036, 0.016), "auto"), (4, (0.0, -0.036, 0.016), "auto"), (5, (0.010, -0.034, 0.024), "auto"), (6, (-0.010, -0.034, 0.024), "auto"), (7, (0.0, -0.036, 0.018), "auto")], 8)
+    reared_bounce(c, 8, depth=0.003, sway=0.005)
+    centre = Curve([(0, (0.0, -0.040, 0.014), "auto"), (4, (0.0, -0.040, 0.014), "auto"), (5, (0.012, -0.038, 0.020), "auto"), (6, (-0.012, -0.038, 0.020), "auto"), (7, (0.0, -0.040, 0.016), "auto")], 8)
 
     def roll(t, side, off):
         cx, cy, cz = centre(t)
         a = 2 * math.pi * (t + 0.08 * math.sin(2 * math.pi * t) + off) + math.pi / 2  # top of the roll on the beat
-        return (cx + side * 0.0045, cy - 0.008 * math.cos(a), cz + 0.010 * math.sin(a))
+        return (cx + side * 0.0055, cy - 0.013 * math.cos(a), cz + 0.015 * math.sin(a))  # big forward wheel: out at the bottom, nose-high at the top
     paws_path(c, lambda t: roll(t, 1, 0.0), lambda t: roll(t, -1, 0.5))
     c.poses([(0, {"pawh.L": (-50, 0, -30), "pawh.R": ME((-50, 0, -30)), "curl.L": CURL_HOLD, "curl.R": CURL_HOLD})])
-    c.key("head", [(b, add(R["head"], (6 if b % 2 == 0 else 2, 6 * (1 if (b // 2) % 2 == 0 else -1), 0)), "hit") for b in range(8)] + [(b + 0.5, add(R["head"], (-4, 0, 0)), "ease") for b in range(8)])
-    c.key("chest", [(0, (0, 0, 0)), (4.5, (0, 3, 6)), (5, (-4, 8, 10), "hit"), (6, (-4, -8, -10), "hit"), (7, (0, 0, 0))])
+    c.key("head", [(b, add(R["head"], (14 if b % 2 == 0 else 8, 10 * (1 if (b // 2) % 2 == 0 else -1), 0)), "hit") for b in range(8)] + [(b + 0.5, add(R["head"], (-6, 0, 0)), "ease") for b in range(8)])
+    c.key("chest", [(0, (0, 0, 0)), (4.5, (0, 5, 10)), (5, (-4, 12, 16), "hit"), (6, (-4, -12, -16), "hit"), (7, (0, 0, 0))])
     c.lags.update({"head": 0.1, "chest": 0.05})
     ears_flop(c, 8, 0.6)
+    for s_, sg in (("L", 1), ("R", -1)):  # ear flick on every beat
+        c.key(f"ear_02.{s_}", [(b, (18, 6 * sg, 0), "hit") for b in range(8)] + [(b + 0.3, (0, 0, 0), "ease") for b in range(8)])
     c.key("tail6", [(0, (-30, 20, 10, 50, 10, 60), "auto"), (2, (-30, -20, 10, -50, 10, -60), "auto"), (4, (-30, 20, 10, 50, 10, 60), "auto"), (6, (-30, -20, 10, -50, 10, -60), "auto")])
     c.tail_seg_lag = 0.06
     blink(c, 2.5)
@@ -349,10 +362,11 @@ def clip_groom_shimmy():
     c.key("pawh.R", [(t % 8, ME(v), m) for t, v, m in PH])
     c.poses([(0, {"curl.L": (30, 34, 38, 42), "curl.R": (30, 34, 38, 42)})])
     c.key("head", [(t % 8, v, m) for t, v, m in HD])
-    c.key("chest", [(i * 0.5 + 0.25, (0, 4 * (1 if i % 2 == 0 else -1), 10 * (1 if i % 2 == 0 else -1)), "fast") for i in range(16)])
+    c.key("chest", [(i * 0.5 + 0.25, (0, 10 * (1 if i % 2 == 0 else -1), 20 * (1 if i % 2 == 0 else -1)), "fast") for i in range(16)])
+    c.key("spine_01", [(i * 0.5 + 0.3, (0, -5 * (1 if i % 2 == 0 else -1), -8 * (1 if i % 2 == 0 else -1)), "fast") for i in range(16)])  # belly/rump lag the shoulders
     c.lags.update({"head": 0.04, "chest": 0.02})
     for s, sg in (("L", 1), ("R", -1)):
-        c.key(f"ear_01.{s}", [(t % 8, v, m) for b in range(8) for t, v, m in ((b - 0.35, (-6, 0, 0), "ease"), (b, (-24, -20 * sg, 0), "hit"), (b + 0.6, (20, 16 * sg, 0), "ease"))])
+        c.key(f"ear_01.{s}", [(t % 8, v, m) for b in range(8) for t, v, m in ((b - 0.35, (-6, 0, 0), "ease"), (b, (-12, -24 * sg, 0), "hit"), (b + 0.6, (16, 18 * sg, 0), "ease"))])
     c.key("tail6", [(0, (-30, 30, 10, 60, 10, 80), "auto"), (4, (-30, 10, 10, 30, 10, 40), "auto")])
     c.key("belly", [(b, 0.6, "hit") for b in range(8)] + [(b + 0.4, -0.3, "ease") for b in range(8)])
     blink(c, 0.0, 0.2)
