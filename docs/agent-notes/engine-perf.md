@@ -76,3 +76,14 @@ The brief's "16M tris / 2,400 calls on high" predates the fur LOD and the merged
 Not measured here: the container has no GPU. These are the targets and the reasoning behind them:
 - M1-class at 1600×1000 high (dpr 1.5, 3.6 MP): about 350 main calls plus about 120 shadow calls is CPU-light, under 2 ms of WebGL submission. GPU cost is dominated by the post chain at 3.6 MP plus 2 × 2048² shadow maps. Expect 55–60 fps, with dynres (`minScale 0.6`) as the safety net.
 - If it misses: first lower `dofSamples` (80 → 48), then `shadowSize` (2048 → 1536), then `volumetrics` steps (14 → 10).
+
+## Verification of self-healing batching (milestone 2)
+- **Seek test:** one page seeks `t` = 30 → 70 → 110 → 150 → 190 (32 frames each) with batching. It was compared against a fresh `?t=190&batch=0` page. Result: 0 static or rigid dissolves, no errors, nothing missing. The diff is film grain (different frame index) plus one rat's pose, which differs because of director spring warm-up after a seek; that is unrelated to batching. Calls: 354 vs 544.
+- **Dance break** (`?t=30&song=40`, low): 549 → 354 calls, nothing missing, no errors.
+- **Live mode** (director playing, no freeze): 19 SwiftShader frames, no dissolves, no errors. That is too few frames to say more. On a real GPU, watch `__stats.batch.dissolved` and `__stats.rigid.dissolved`. A batch that keeps dissolving means a source moves: mark that node `userData.noBatch = true`, or let its owner name it `dyn_*`.
+- Raycasts ignore `visible` (r187 `Raycaster.intersect` only tests layers), so the hidden originals stay pickable. That covers poster hits and record-player hits.
+
+## Gotchas found on the way
+- **Don't change files in a worktree while a perf or shoot page is loading there.** ES modules load lazily (track modules via `tryImport`), so a run can mix old and new code.
+- The probe's "post" bucket includes **skyline.js's own reflection render** ("Scene/Mesh|Mesh|Points", from `water.onBeforeRender`). It isn't post-processing.
+- `perf.mjs` with `?t=` freezes time. In that mode main.js forces `shadowMap.needsUpdate` every frame, so calls are the **peak** frame. Live, low re-renders shadows every 3rd frame (`shadowEvery`), so the average is about 20 lower.
