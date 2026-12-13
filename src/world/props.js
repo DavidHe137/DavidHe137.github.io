@@ -79,6 +79,7 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		}
 	});
 	for (const c of [...object.children]) if (c.name.startsWith("dyn_")) dyn[c.name.slice(4)] = c;
+	if (dyn.knife && !dyn.paring_knife) dyn.paring_knife = dyn.knife; // dyn_knife IS the paring knife (animation asks for it by that name)
 	object.traverse((c) => {
 		const m = /^stand_([a-z0-9_]+?)(_\d+)?$/.exec(c.name);
 		if (m && !c.name.endsWith("_group") && !stands[m[1]]) { stands[m[1]] = c; c.userData.top = c.children.find((k) => k.name.startsWith("socket_stand_top")); }
@@ -203,21 +204,28 @@ function patchMaterial(mesh, shared) {
 		return;
 	}
 	if (name.startsWith("PAINT_") || name.startsWith("PAPER_jar_label")) mesh.castShadow = false;
-	if (name.startsWith("FOOD_") && ex.sss && THREE.ShaderChunk.lights_physical_pars_fragment.includes(ANCHOR)) {
-		if (!m.isMeshPhysicalMaterial && !m.isMeshStandardMaterial) return;
-		const col = new THREE.Color().fromArray(ex.sss);
+	if (name.startsWith("FOOD_") && (m.isMeshPhysicalMaterial || m.isMeshStandardMaterial)) {
+		// Food look (SPEC §23, appetising + stylised): wrapped-diffuse SSS where extras.sss is set, and a
+		// saturation lift on the lit colour (extras.food_sat, default 1.35) so yolk-yellow and tomato-red survive
+		// the AgX grade, which otherwise pulls bright warm albedos toward beige/peach.
+		const sss = !!ex.sss && THREE.ShaderChunk.lights_physical_pars_fragment.includes(ANCHOR);
+		const col = new THREE.Color().fromArray(ex.sss || [0, 0, 0]);
 		const strength = ex.sss_strength ?? 0.5;
 		const translucent = ex.translucent ? 1.2 : 0.5;
-		m.defines = { ...(m.defines || {}), FOOD_SSS: "" };
+		const sat = ex.food_sat ?? 1.35;
+		m.defines = { ...(m.defines || {}), ...(sss ? { FOOD_SSS: "" } : {}) };
 		m.onBeforeCompile = (sh) => {
 			sh.uniforms.sssColor = { value: col };
 			sh.uniforms.sssStrength = { value: strength };
 			sh.uniforms.sssWrap = { value: 0.6 };
 			sh.uniforms.sssBack = { value: translucent };
-			const chunk = THREE.ShaderChunk.lights_physical_pars_fragment.replace(ANCHOR, ANCHOR + SSS_TERM);
-			sh.fragmentShader = SSS_PARS + sh.fragmentShader.replace("#include <lights_physical_pars_fragment>", chunk);
+			sh.uniforms.foodSat = { value: sat };
+			let fs = SSS_PARS + "uniform float foodSat;\n" + sh.fragmentShader;
+			if (sss) fs = fs.replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace(ANCHOR, ANCHOR + SSS_TERM));
+			fs = fs.replace("#include <opaque_fragment>", "outgoingLight = max( mix( vec3( dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) ) ), outgoingLight, foodSat ), 0.0 );\n#include <opaque_fragment>");
+			sh.fragmentShader = fs;
 		};
-		m.customProgramCacheKey = () => "food_sss";
+		m.customProgramCacheKey = () => (sss ? "food_sss" : "food");
 	}
 }
 
