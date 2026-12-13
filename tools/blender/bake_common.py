@@ -73,7 +73,7 @@ def rig():
     # a dim warm lamp somewhere down the hallway, so the doorway reads as the rest of the apartment
     dw = L["room"].get("doorway")
     if dw:
-        R.append(dict(name="hall_glow", type="point", pos=(L["room"]["x0"] - 1.2, 1.9, (dw["z0"] + dw["z1"]) / 2), power=12.0, kelvin=2600,
+        R.append(dict(name="hall_glow", type="point", pos=(L["room"]["x0"] - 1.2, 1.9, (dw["z0"] + dw["z1"]) / 2), power=30.0, kelvin=2600,
                       radius=0.1, realtime=False))
     bx, bz = L["range"]["burners"][2]   # the chef's pot, front-left burner
     R.append(dict(name="burner_glow", type="point", pos=(bx, 0.95, bz), power=3.0, kelvin=1700, radius=0.05, realtime=True, castShadow=False))

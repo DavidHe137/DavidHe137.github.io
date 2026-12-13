@@ -70,7 +70,7 @@ try { const r = await fetch(LM + "lightmaps.json"); if (r.ok) manifest = await r
 if (manifest?.exposure && !q.has("exposure")) renderer.toneMappingExposure = manifest.exposure.toneMappingExposure;
 // Lightmap chunk: (1) no IBL diffuse (the lightmap already holds all indirect diffuse), (2) specular occlusion:
 // a single probe can't know that a corner is dark, so scale IBL reflections by the local baked irradiance.
-const SPEC_REF = (manifest?.specularOcclusion?.reference ?? 1.0).toFixed(4);
+const SPEC_REF = (manifest?.specularOcclusion?.reference ?? 0.5).toFixed(4);
 const LM_BASE = THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", "");
 const LM_END = LM_BASE.lastIndexOf("#endif"); // closes the RE_IndirectSpecular block
 const LM_CHUNK = LM_BASE.slice(0, LM_END) + `

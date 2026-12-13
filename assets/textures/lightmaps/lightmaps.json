@@ -52,7 +52,7 @@
   "props"
  ],
  "specularOcclusion": {
-  "reference": 1.0,
+  "reference": 0.5,
   "note": "scale IBL specular by clamp(lum(lightMap*lightMapIntensity)/reference,0,1); see README"
  }
 }
