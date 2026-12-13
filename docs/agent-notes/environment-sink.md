@@ -53,7 +53,17 @@ Run order: `python3 tools/blender/tex_sink.py` (after kitchen_textures.py) → `
   counter-top mask (vertex colour on the counter mesh, lead-owned) — don't add COLOR_0 to only some parts of a joined group
   (the join fills the others with black).
 - **Thin tubes with a streaked texture look lumpy/noisy** (grid wires). → Plain `steel_wire` material, 10–12 segments.
-- Critic round scores: R1 4/4 → R2 5/5 → R3 (see shots).
+- **Under the 2900 K rig (no white balance in Cycles/three), steel and brass render the SAME copper hue** — every critic in
+  R3 flagged it. → `STEEL_LOOKDEV_TINT = (0.94, 0.99, 1.08)` on all sink steels (texture + plain materials) and brass shifted
+  yellow-olive (bright (0.80, 0.63, 0.33), patina (0.42, 0.33, 0.15)). It's a documented lookdev compensation, i.e. what a
+  photographer's white balance does; set the tint to (1, 1, 1) if the engine grade white-balances.
+- **Dried-ring stamps with one break pattern read as repeated "C" crescents.** → Random break harmonics per ring
+  (k1 ∈ 1..3, k2 ∈ 3..6, random base 0.3–1).
+- **Water beads (transmissive, IOR 1.33) on a dark steel floor read as dark holes** when domed (h/r 0.5–0.7). → Flat beads
+  (h/r 0.28–0.42), only ~16, own node `sink_water` (LIQUID_*), so the engine can fade them.
+- **Lever clusters read as a "blob"** if the cap, hub and arm all have similar radii. → Stack clear steps: valve boss Ø32,
+  chamfered cap Ø32 × 6, hub Ø17 × 10, straight blade 6 × 9→6.5 mm, a turned knob Ø12.
+- Critic round scores: R1 4/4 → R2 5/5 → R3 5/5 → R4 (see shots).
 
 ## Tuned values
 - Bowl: gauge 1.2 mm, reveal 3 mm, corner R16 + cove R16, rim bend R2.5, flange 20 mm, draft 1.5°, floor pitch 6 mm + 3 mm dimple,

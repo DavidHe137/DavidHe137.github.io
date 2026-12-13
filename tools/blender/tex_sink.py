@@ -27,6 +27,7 @@ from kitchen_textures import blur, enc, lin2srgb, noise, normal_from_height, orm
 
 # Shared with gen_sink.py (keep in sync): metres covered by the wall atlas.
 WALL_U_M, WALL_V_M = 2.0, 0.27
+STEEL_TINT = (0.94, 0.99, 1.08)   # cool lookdev compensation vs the 2900 K rig (gen_sink.STEEL_LOOKDEV_TINT)
 STEEL = 0.56          # linear base of #4 stainless (matches kitchen_textures.steel)
 LIME = np.array([0.66, 0.66, 0.64], np.float32)   # dried mineral film (dielectric, whitish)
 
@@ -59,7 +60,8 @@ def spot(canvas, cx, cy, r, rng, rim=0.12, fill=0.25, sx=1.0):
     p1, p2, p3 = rng.random(3) * 6.3
     wob = 1 + 0.06 * np.sin(2 * th + p1) + 0.03 * np.sin(3 * th + p2)
     d = np.sqrt(dx * dx + dy * dy) / (r * wob)
-    broken = np.clip(0.55 + 0.6 * np.sin(th + p3) + 0.25 * np.sin(4 * th + p1), 0, 1)   # rings dry unevenly: partial arcs
+    k1, k2 = rng.integers(1, 4), rng.integers(3, 7)
+    broken = np.clip(rng.uniform(0.3, 1.0) + rng.uniform(0.2, 0.7) * np.sin(k1 * th + p3) + 0.3 * np.sin(k2 * th + p1), 0, 1)
     v = np.exp(-((d - 1) / rim) ** 2) * broken + fill * np.clip(1 - d, 0, 1) ** 0.5
     canvas[max(y0, 0):min(y1, h), max(x0, 0):min(x1, w)] = np.maximum(canvas[max(y0, 0):min(y1, h), max(x0, 0):min(x1, w)], v * rng.uniform(0.35, 1.0))
 
@@ -69,7 +71,7 @@ def steel_maps(name, h, w, lime, rng, stretch_v=1.0, st=None):
         st = streaks(h, w, rng, cells=(4096, 1024, 384))  # finer than kitchen steel: #4 hairline, no 2 mm bands
     smudge = np.clip(noise(w, h, 4, rng, 3) * 1.5 - 0.65, 0, 1) * 0.5
     lime = np.clip(lime, 0, 1)
-    base = np.full((h, w, 3), STEEL, np.float32) * np.array([1.0, 1.02, 1.06], np.float32)   # neutral-cool, so warm bounce doesn't go bronze
+    base = np.full((h, w, 3), STEEL, np.float32) * np.array(STEEL_TINT, np.float32)   # neutral-cool, so warm bounce doesn't go bronze
     base = base * (1 - 0.03 * smudge[..., None])
     col = base * (1 - lime[..., None] * 0.35) + LIME * lime[..., None] * 0.35   # deposits: small albedo lift, mostly roughness
     rgh = np.clip(0.30 + 0.035 * st + 0.05 * smudge + 0.42 * lime, 0.2, 0.72)
@@ -139,6 +141,7 @@ def sink_floor():
             cxp, cyp = rng.random() * w, rng.random() * h
         spot(drops, cxp, cyp, (0.0015 + 0.006 * rng.random() ** 2.5) * px, rng, rim=0.09, fill=0.05)
     lime += 0.32 * drops
+    lime += 0.22 * np.exp(-((rd - 0.061) / 0.004) ** 2) * (0.6 + 0.4 * n)   # pale limescale ring at the flange edge
     # keep the very edges (where the floor meets the cove) clean so the wall atlas joins without a step
     edge = np.minimum.reduce([xx, w - 1 - xx, yy, h - 1 - yy]) / (0.012 * px)
     lime *= np.clip(edge, 0, 1)
@@ -168,9 +171,9 @@ def strainer():
 def brass():
     rng = np.random.default_rng(303)
     S = 1024
-    bright = np.array([0.78, 0.56, 0.30], np.float32)
-    patina = np.array([0.42, 0.29, 0.14], np.float32)
-    dark = np.array([0.26, 0.17, 0.08], np.float32)
+    bright = np.array([0.80, 0.63, 0.33], np.float32)   # yellow brass, not rose gold
+    patina = np.array([0.42, 0.33, 0.15], np.float32)   # brown-olive living finish
+    dark = np.array([0.26, 0.20, 0.09], np.float32)
     olive = np.array([0.27, 0.25, 0.13], np.float32)
     n1 = noise(S, S, 14, rng, 6)
     n2 = noise(S, S, 64, rng, 3)
