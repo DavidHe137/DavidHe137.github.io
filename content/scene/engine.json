@@ -1,11 +1,29 @@
 {
 	"rats": {
-		"_doc": "Owned by the engine brigade unit (src/engine/brigade.js). SPEC §17/§23a: >=20 rats on every tier; cost is fitted by LOD, not by dropping rats. maxRats in roster (importance) order; screen-size LOD: up to heroMax rats >= heroPx tall get setLOD hero, >= farPx mid, else far; only the shadowMax largest on-screen rats cast shadows; off-screen rats are hidden. ?rats=N, ?ratlook= override.",
+		"_doc": "Owned by the engine brigade unit (src/engine/brigade.js). SPEC \u00a717/\u00a723a: >=20 rats on every tier; cost is fitted by LOD, not by dropping rats. maxRats in roster (importance) order; screen-size LOD: up to heroMax rats >= heroPx tall get setLOD hero, >= farPx mid, else far; only the shadowMax largest on-screen rats cast shadows; off-screen rats are hidden. ?rats=N, ?ratlook= override.",
 		"look": "lowpoly",
 		"tiers": {
-			"high": { "maxRats": 99, "heroMax": 6, "heroPx": 110, "farPx": 45, "shadowMax": 25 },
-			"medium": { "maxRats": 99, "heroMax": 5, "heroPx": 130, "farPx": 55, "shadowMax": 14 },
-			"low": { "maxRats": 99, "heroMax": 3, "heroPx": 160, "farPx": 70, "shadowMax": 8 }
+			"high": {
+				"maxRats": 99,
+				"heroMax": 6,
+				"heroPx": 110,
+				"farPx": 45,
+				"shadowMax": 25
+			},
+			"medium": {
+				"maxRats": 99,
+				"heroMax": 5,
+				"heroPx": 130,
+				"farPx": 55,
+				"shadowMax": 14
+			},
+			"low": {
+				"maxRats": 99,
+				"heroMax": 3,
+				"heroPx": 160,
+				"farPx": 70,
+				"shadowMax": 8
+			}
 		}
 	},
 	"_doc": "Engine look and camera data (SPEC \u00a721). Units: metres, degrees. Edit here, not in code. Missing keys fall back to src/engine defaults.",
@@ -201,7 +219,7 @@
 		}
 	},
 	"film": {
-		"_doc": "t, pos, target, fov, focus (m), fStop. Played by ?cam=film and tools/film.mjs.",
+		"_doc": "t, pos, target, fov, focus (m), fStop. Played by ?cam=film and tools/film.mjs. Window + city -> rack to the rain drops -> crane over the board crews -> settle on the crews at the range (wok).",
 		"keys": [
 			[
 				0.0,
@@ -225,23 +243,23 @@
 				[-0.85, 1.62, -3.0],
 				32,
 				1.0,
-				2.0
-			],
-			[
-				6.5,
-				[-0.05, 1.26, 0.95],
-				[0.0, 1.03, -0.4],
-				34,
-				1.4,
 				2.8
 			],
 			[
+				6.5,
+				[-0.35, 1.5, 0.85],
+				[0.25, 0.98, -0.3],
+				42,
+				1.3,
+				4.0
+			],
+			[
 				10.0,
-				[0.2, 1.17, 0.9],
-				[0.12, 1.0, -0.38],
-				36,
-				1.35,
-				3.2
+				[0.12, 1.4, 0.78],
+				[0.85, 0.97, -0.3],
+				40,
+				1.3,
+				4.0
 			]
 		]
 	}
