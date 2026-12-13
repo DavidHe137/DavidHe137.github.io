@@ -141,8 +141,8 @@ def fill_pasta(g, ri, fill, rnd):
         v.co.z += v.co.x * 0.7
     L.set_mat(proto, mat)
     pieces = []
-    for k in range(300):
-        r = (ri - 0.008) * math.sqrt(rnd.random()) if k > 200 else (ri - 0.0065 - rnd.random() * 0.004)
+    for k in range(170):
+        r = (ri - 0.008) * math.sqrt(rnd.random()) if k > 120 else (ri - 0.0065 - rnd.random() * 0.004)
         a = rnd.random() * 2 * math.pi
         z = 0.012 + rnd.random() * (fill - 0.02)
         p = L.instance_copy(proto, f"penne_{k}", None, loc=(r * math.cos(a), r * math.sin(a), z),
@@ -169,8 +169,8 @@ def fill_beans(g, ri, fill, rnd):
         L.set_mat(b, mats[k])
         protos.append(b)
     pieces = []
-    for k in range(520):
-        shell = k < 380
+    for k in range(330):
+        shell = k < 250
         a = rnd.random() * 2 * math.pi
         r = ri - 0.0042 if shell else (ri - 0.005) * math.sqrt(rnd.random())
         z = 0.011 + rnd.random() * (fill - 0.014) if shell else fill - 0.004 - rnd.random() * 0.006
@@ -217,7 +217,7 @@ def fill_flour(g, ri, fill):
 
 
 # ======================================================================== BASIL
-def leaf_geo(name, parent=None, length=0.045, width=0.026, cup=0.006, curl=0.004, seed=0, nu=14, nv=10):
+def leaf_geo(name, parent=None, length=0.045, width=0.026, cup=0.006, curl=0.004, seed=0, nu=8, nv=6):
     """Basil leaf along +X from petiole (origin) to tip, upper face +Z. UV: u along, v across."""
     rnd = random.Random(seed)
     verts, uvs, faces = [], [], []
@@ -569,7 +569,7 @@ def build_letterboard():
         L.bake_transform(p)
     fr = L.join(parts, "letterboard_frame")
     fr.parent = g
-    L.set_mat(fr, wood_mat("WOOD_letterboard_oak", L.res(512), L.res(512), 0.32, 0.32, ("#c9a06a", "#a27a48"), 1201, ring=0.003, rough=(0.45, 0.6), along="u"))
+    L.set_mat(fr, wood_mat("WOOD_letterboard_oak", L.res(512), L.res(512), 0.32, 0.32, ("#c9a06a", "#a88050"), 1201, ring=0.0011, rough=(0.45, 0.6), along="u"))
     iw, ih = fw - 2 * border, fh - 2 * border
     felt = L.box("letterboard_felt", iw + 0.001, 0.004, ih + 0.001, bevel=0.0, segs=1, loc=(0, 0.002, fh / 2), parent=g)
     L.bake_transform(felt)

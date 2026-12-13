@@ -42,6 +42,49 @@ for modname in ("props_station", "props_misc", "props_dress", "props_eggs", "pro
 # SPEC §18 superseded these (zucchini, cheese, basil plucking, stew); kept as source, not built by default
 SUPERSEDED = {"zucchini", "slice", "tomato_dyn", "tomatoes", "eggplant", "cheese", "basil_leaf", "board_mess"}
 import props_layout as PL
+MASS = {"prop_board": 2.2, "stand_chef": 0.12, "stand_reader": 0.06, "dyn_recipe_card": 0.002, "prop_kettle": 1.4, "prop_mug": 0.38,
+        "prop_candle": 0.25, "prop_oil": 0.75, "prop_wine": 1.3, "prop_crock": 1.1, "prop_pepper": 0.3, "prop_salt": 0.25, "prop_garlic": 0.09,
+        "prop_onion_bowl": 0.9, "prop_bread": 0.15, "prop_cookbooks": 2.4, "prop_jars": 2.6, "prop_basil": 0.9, "prop_colander": 0.45,
+        "prop_ice_bath": 1.1, "prop_egg_bowl": 0.6, "prop_letterboard": 1.1}
+NO_COL = {"prop_shelf_dressing", "prop_fridge_dressing", "prop_rainwear", "prop_tool_rests", "prop_towel"}
+
+
+def auto_collider(root):
+    """Every prop gets a collision proxy (NEXT_PHASE): if the builder made none, add a col_box from the
+    mesh bounds in the root's local frame, plus extras.mass (table above, else ~300 kg/m^3 of bounds)."""
+    import bpy
+    from mathutils import Vector
+    if root.name in NO_COL:
+        return
+    stack, has = [root], False
+    while stack:
+        o = stack.pop()
+        if o.name.startswith("col_"):
+            has = True
+        stack.extend(o.children)
+    if has:
+        return
+    inv = root.matrix_world.inverted()
+    lo, hi = Vector((1e9,) * 3), Vector((-1e9,) * 3)
+    stack = [root]
+    bpy.context.view_layer.update()
+    while stack:
+        o = stack.pop()
+        stack.extend(o.children)
+        if o.type == "MESH" and not o.name.startswith(("socket_", "HELPER")):
+            for v in o.data.vertices:
+                p = inv @ (o.matrix_world @ v.co)
+                lo = Vector(map(min, lo, p)); hi = Vector(map(max, hi, p))
+    if lo.x > hi.x:
+        return
+    size = hi - lo
+    c = (lo + hi) / 2
+    e = L.empty("col_box", c, root, size=0.01)
+    e["shape"] = "box"
+    e["dims"] = [float(size.x), float(size.z), float(size.y)]  # glTF x, y(up), z
+    root["mass"] = float(MASS.get(root.name, max(0.005, size.x * size.y * size.z * 300.0)))
+
+
 names = opts["only"] or [n for n in builders if n not in SUPERSEDED]
 for n in names:
     t0 = time.time()
@@ -50,6 +93,7 @@ for n in names:
     root = builders[n]()
     if root.name in PL.PROPS and not root.name.startswith("dyn_"):
         PL.place(root, root.name)  # the manifest is authoritative for placement
+    auto_collider(root)
     path = os.path.abspath(os.path.join(opts["out"], f"{n}.glb"))
     L.export_glb(root, path)
     print(f"[props] {n}: {time.time() - t0:.1f}s -> {path}", flush=True)

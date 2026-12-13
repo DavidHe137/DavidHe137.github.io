@@ -62,7 +62,7 @@ def build_wok():
     inside = v * lens[-1] > lens[i_rim]
     n = T.fbm(u, v, 10, 8, 5, seed=3101)
     n2 = T.fbm(u, v, 60, 30, 3, seed=3102)
-    patina_in = T.ramp(np.clip(0.4 + 0.4 * n + 0.3 * (rr / R), 0, 1), [(0, "#120c08"), (0.5, "#2a1a10"), (0.8, "#4a3220"), (1, "#6a5a4a")])
+    patina_in = T.ramp(np.clip(0.4 + 0.4 * n + 0.3 * (rr / R), 0, 1), [(0, "#0c0907"), (0.5, "#181210"), (0.8, "#2a2018"), (1, "#4a4038")])
     ring = T.smoothstep(0.55, 0.75, rr / R) * T.smoothstep(0.98, 0.8, rr / R)
     patina_out = T.ramp(np.clip(0.5 + 0.35 * n, 0, 1), [(0, "#1a1614"), (0.6, "#3a3230"), (1, "#5a5048")])
     patina_out = T.lerp(patina_out, T.srgb("#6a4a2a"), ring * 0.5)
@@ -71,8 +71,8 @@ def build_wok():
     col = np.where(inside[..., None], patina_in, patina_out)
     rust = T.smoothstep(0.08, 0.03, T.worley(u, v, 90, 40, seed=3103)[0]) * (~inside) * (T.fbm(u, v, 6, 6, 3, seed=3104) > 0.3)
     col = T.lerp(col, T.srgb("#6a3418"), rust * 0.6)
-    rough = np.where(inside, 0.18 + 0.12 * np.clip(n2 + 0.3, 0, 1), 0.4 + 0.15 * n)
-    metal = np.where(inside, 0.55, 0.75) * (1 - rust)
+    rough = np.where(inside, 0.32 + 0.15 * np.clip(n2 + 0.3, 0, 1), 0.42 + 0.15 * n)
+    metal = np.where(inside, 0.35, 0.7) * (1 - rust)
     h = n2 * 0.000004 + (~inside) * T.worley(u, v, 140, 70, seed=3105)[0] ** 2 * 0.00002
     L.set_mat(body, L.pbr("MET_wok_carbon_steel", base=col, rough=np.clip(rough, 0.05, 1), metal=np.clip(metal, 0, 1), normal=T.height_to_normal(h, 2 * math.pi * R / Wt, lens[-1] / Ht), coat=0.4, coat_rough=0.15))
     # long wooden handle on a steel socket (+x local), helper loop handle on the opposite side
@@ -107,7 +107,7 @@ def build_wok():
         for k in range(n_tom):
             a = rnd.random() * 6.28
             r = 0.075 * math.sqrt(rnd.random())
-            w = L.box("tw", rnd.uniform(0.016, 0.024), rnd.uniform(0.009, 0.013), rnd.uniform(0.006, 0.009), bevel=0.003, segs=2)
+            w = L.box("tw", rnd.uniform(0.018, 0.026), rnd.uniform(0.011, 0.016), rnd.uniform(0.008, 0.012), bevel=0.0035, segs=2)
             for v_ in w.data.vertices:
                 v_.co.z += 0.0015 * math.sin(v_.co.x * 300)
             w.rotation_euler = (rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), a)
@@ -154,22 +154,21 @@ def build_wok():
 
 def curd_piece(rnd):
     """A soft folded sheet of scrambled egg."""
-    nu, nv = 6, 5
-    w, h = rnd.uniform(0.014, 0.024), rnd.uniform(0.01, 0.016)
+    nu, nv = 5, 4
+    w, h = rnd.uniform(0.018, 0.03), rnd.uniform(0.013, 0.02)
     verts, faces = [], []
     ph = rnd.random() * 6
     for i in range(nu + 1):
         for j in range(nv + 1):
             x, y = (i / nu - 0.5) * w, (j / nv - 0.5) * h
-            z = 0.004 * math.sin(i / nu * 3.1 + ph) * math.cos(j / nv * 2.5) + 0.002 * (x / w) ** 2 * 4
+            z = 0.007 * math.sin(i / nu * 3.1 + ph) * math.cos(j / nv * 2.5) + 0.003 * (x / w) ** 2 * 4
             verts.append((x, y, z))
     for i in range(nu):
         for j in range(nv):
             a = i * (nv + 1) + j
             faces.append((a, a + nv + 1, a + nv + 2, a + 1))
     ob = L.mesh_obj("curd", verts, faces, [(0, 0)] * len(verts))
-    L.solidify(ob, 0.0028, 0)
-    L.subsurf(ob, 1)
+    L.solidify(ob, 0.0045, 0)
     return ob
 
 

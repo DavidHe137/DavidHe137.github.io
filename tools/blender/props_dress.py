@@ -384,7 +384,7 @@ def build_towel():
     cx = (OVEN_HANDLE["x0"] + OVEN_HANDLE["x1"]) / 2 - 0.12
     root = L.empty("prop_towel", W(cx, OVEN_HANDLE["y"], OVEN_HANDLE["z"]))
     wdt, front_len, back_len = 0.20, 0.30, 0.26
-    nu, nv = 40, 90
+    nu, nv = 28, 64
     hr = OVEN_HANDLE["r"]  # handle radius
     verts, uvs, faces = [], [], []
     rnd = random.Random(23)

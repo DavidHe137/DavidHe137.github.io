@@ -14,6 +14,28 @@ import numpy as np
 from mathutils import Vector, Matrix, Euler
 
 TEX_SCALE = 1.0  # global multiplier on texture resolutions (--fast sets 0.25)
+SEG_K = 0.6      # global multiplier on lathe segment counts (budget: SPEC asks ~400k tris for props.glb)
+PROF_MIN = 0.004 # lathe profiles drop points closer than this unless the profile turns > PROF_TURN degrees
+PROF_TURN = 14.0
+
+
+def decimate_profile(prof):
+    if len(prof) < 4:
+        return prof
+    out = [prof[0]]
+    for i in range(1, len(prof) - 1):
+        a, b, c = out[-1], prof[i], prof[i + 1]
+        d = math.dist(a, b)
+        v1 = (b[0] - a[0], b[1] - a[1])
+        v2 = (c[0] - b[0], c[1] - b[1])
+        n1, n2 = math.hypot(*v1), math.hypot(*v2)
+        turn = 0.0
+        if n1 > 1e-9 and n2 > 1e-9:
+            turn = math.degrees(math.acos(max(-1, min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / (n1 * n2)))))
+        if d >= PROF_MIN or turn > PROF_TURN:
+            out.append(b)
+    out.append(prof[-1])
+    return out
 
 
 def W(x, y, z):
@@ -119,7 +141,8 @@ def lathe(name, prof, seg=96, parent=None, radial_fn=None, smooth=True):
     """Revolve profile [(r, z), ...] about Z. UV u = angle/2pi, v = arc length / total.
     radial_fn(theta, t, r, z) -> (dr, dz) optional deformation (t = profile param 0..1).
     Returns (obj, meta) with meta = dict(L=length, C=max circumference)."""
-    prof = [(max(r, 1e-5), z) for r, z in prof]
+    prof = [(max(r, 1e-5), z) for r, z in decimate_profile(prof)]
+    seg = max(12, int(round(seg * SEG_K / 4)) * 4)
     n = len(prof)
     lens = [0.0]
     for a, b in zip(prof, prof[1:]):
