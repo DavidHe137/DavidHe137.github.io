@@ -81,13 +81,15 @@ const report = await page.evaluate(({ STEP, dance }) => {
 			// own tools are exempt from bone checks
 			const own = new Set();
 			for (const [oid] of Object.entries(OBJ)) { const iv = ivAt(oid, t); if ((iv.mode === "held" && iv.rat === id) || ((iv.mode === "carried" || iv.mode === "carried2" || iv.mode === "front") && iv.rats.includes(id))) own.add(oid); }
-			const insideOK = R_[id]?.pinned;
+			// pinned rats and rats resting at an `inside: true` place (the napper's towel) may overlap
+			const home = cfg.places?.[R_[id]?.home];
+			const insideOK = R_[id]?.pinned || (home?.inside && Math.hypot(p.x - D.place(R_[id].home).p.x, p.z - D.place(R_[id].home).p.z) < 0.06);
 			for (const b of obs) {
 				if (b.obj && own.has(b.obj)) continue;
 				const container = /wok|pot|bowl|bath|colander|compost|towel|board/.test(b.name); // hollow or meant to be worked on/in: roots only
 				const inBox = (q, e = 0.004) => q.x > b.min.x + e && q.x < b.max.x - e && q.z > b.min.z + e && q.z < b.max.z - e && q.y > b.min.y + e && q.y < b.max.y - e;
 				if (!insideOK && inBox(new p.constructor(p.x, p.y + 0.01, p.z))) pushOnce(out.inProp, `${id}|${b.name}|${Math.round(t / 20)}`, [id, b.name, t, seg?.clip], seen);
-				if (!container) for (const bn of BONES) {
+				if (!container && !insideOK) for (const bn of BONES) {
 					const bone = o.getObjectByName(bn);
 					if (!bone) continue;
 					const q = V(bone);

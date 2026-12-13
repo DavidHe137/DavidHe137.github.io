@@ -586,7 +586,7 @@ export async function createDirector(opts) {
 		return true;
 	}
 	// shortest path a->b around the boxes (visibility graph over box corners, Dijkstra)
-	function route(a, b, t, infl = RAT_R, skipObj = null) {
+	function route(a, b, t, infl = RAT_R, skipObj = null, strict = false) {
 		const boxes = blockersAt(t, a.y, infl, skipObj).filter((bx) => !inBox(a, bx) && !inBox(b, bx));
 		const clear = (p, q) => boxes.every((bx) => !segHits(p, q, bx));
 		if (!boxes.length || clear(a, b)) return [a, b];
@@ -608,7 +608,7 @@ export async function createDirector(opts) {
 				if (w < dist[v] && clear(nodes[u], nodes[v])) { dist[v] = w; prev[v] = u; }
 			}
 		}
-		if (prev[1] < 0) return [a, b]; // boxed in: walk straight, better than standing still
+		if (prev[1] < 0) return strict ? null : [a, b]; // boxed in: walk straight, better than standing still
 		const path = [];
 		for (let i = 1; i >= 0; i = prev[i]) path.unshift(nodes[i]);
 		return path;
@@ -899,7 +899,17 @@ export async function createDirector(opts) {
 				// route the PAIR: the centre path keeps the whole formation (load + both rats) clear of props;
 				// each rat follows it offset to its side, so the load turns with the path
 				const span = Math.max(out(A).length(), out(B).length()) + RAT_R;
-				const centre = route(p0.clone(), to.clone(), tLift, span, st.carry);
+				// the largest clearance (down to a single rat's) for which neither end sits inside a box:
+				// boxes containing an endpoint would otherwise be ignored and walked straight through
+				let centre = null;
+				for (const k of [1, 0.8, 0.6, 0.45]) {
+					const infl = Math.max(RAT_R, span * k);
+					const bxs = blockersAt(tLift, p0.y, infl, st.carry);
+					if (bxs.some((bx) => inBox(p0, bx) || inBox(to, bx))) continue;
+					centre = route(p0.clone(), to.clone(), tLift, infl, st.carry, true);
+					if (centre) break;
+				}
+				if (!centre) centre = route(p0.clone(), to.clone(), tLift, RAT_R, st.carry);
 				const offsetPath = (sideSign) => centre.map((c, i) => {
 					const pv = centre[Math.max(0, i - 1)], nx = centre[Math.min(centre.length - 1, i + 1)];
 					const dir = nx.clone().sub(pv).setY(0).normalize();
