@@ -61,10 +61,12 @@ def materials():
     d("fridge_frost", base=(0.88, 0.90, 0.91, 1), rough=0.4, transmission=0.2, ior=1.49)
     d("fridge_glass", base=(0.80, 0.93, 0.88, 1), rough=0.03, transmission=1.0, ior=1.5)
     d("fridge_frit", base=(0.70, 0.71, 0.70, 1), rough=0.6)
-    d("fridge_bin", base=(0.90, 0.93, 0.95, 1), rough=0.28, transmission=0.9, ior=1.49)
+    d("fridge_bin", base=(0.90, 0.93, 0.95, 1), rough=0.12, transmission=0.95, ior=1.58)
+    d("fridge_bin_milk", base=(0.84, 0.86, 0.87, 1), rough=0.32, transmission=0.3, ior=1.49)
+    d("fridge_rail", base=(0.30, 0.31, 0.32, 1), rough=0.35)
     d("fridge_trim", base=(0.62, 0.63, 0.64, 1), rough=0.32, metal=1.0, orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.1, ao=False)
     d("fridge_plastic_grey", base=(0.55, 0.56, 0.57, 1), rough=0.42)
-    d("fridge_gasket", base=(0.30, 0.31, 0.31, 1), rough=0.6, sheen=0.3)
+    d("fridge_gasket", base=(0.62, 0.63, 0.62, 1), rough=0.58, sheen=0.3)
     d("fridge_black", base=(0.012, 0.012, 0.013, 1), rough=0.48, orm="black_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.2, ao=False)
     d("EMIT_fridge", base=(1, 1, 1, 1), emit=(1.0, 0.86, 0.73, 1), emit_strength=10.0)  # ~4500K
 
@@ -163,9 +165,9 @@ def door(side, fr, P):
     # moulded dyke (raised rim) on the liner where the bins hang
     ga, gb, gy0, gy1 = la + 0.022, lb - 0.022, ya + ins + 0.022, yb - ins - 0.022
     for nm, a0, a1, b0, b1 in (("dl", ga, ga + 0.016, gy0, gy1), ("dr", gb - 0.016, gb, gy0, gy1)):
-        box(f"fridge_door_{side}_{nm}", a0, a1, b0, b1, zl - 0.012, zl + 0.001, "fridge_liner", G, bevel=0.005, segs=3, uv=dict(size=0.8))
+        box(f"fridge_door_{side}_{nm}", a0, a1, b0, b1, zl - 0.02, zl + 0.001, "fridge_liner", G, bevel=0.006, segs=3, uv=dict(size=0.8))
     for nm, b0, b1 in (("db", gy0, gy0 + 0.016), ("dt", gy1 - 0.016, gy1)):
-        box(f"fridge_door_{side}_{nm}", ga + 0.014, gb - 0.014, b0, b1, zl - 0.012, zl + 0.001, "fridge_liner", G, bevel=0.005, segs=3, uv=dict(size=0.8))
+        box(f"fridge_door_{side}_{nm}", ga + 0.014, gb - 0.014, b0, b1, zl - 0.02, zl + 0.001, "fridge_liner", G, bevel=0.005, segs=3, uv=dict(size=0.8))
     # magnetic gasket: a soft bellows loop pressed onto the case front
     gr = 0.0075
     zc = zl - T["gasket_crush"] + gr
@@ -183,20 +185,20 @@ def door(side, fr, P):
     else:
         ba, bb = xa + 0.022, P["x1"] - T["wall"] - 0.018
     bd = T["bin_depth"]
-    zbk = zl - 0.012
+    zbk = zl - 0.02
     for i, by in enumerate(T["bins_y"]):
         n = f"fridge_door_{side}_bin{i}"
         hb = 0.105 if i < 2 else 0.095
         hf = hb * 0.72
         zfr = zbk - bd
-        box(f"{n}_floor", ba, bb, by, by + 0.006, zfr, zbk, "fridge_bin", G, bevel=0.002, segs=2, uv=dict(size=0.5))
+        box(f"{n}_floor", ba, bb, by, by + 0.006, zfr, zbk, "fridge_bin_milk", G, bevel=0.002, segs=2, uv=dict(size=0.5))
         box(f"{n}_front", ba, bb, by, by + hf, zfr, zfr + 0.004, "fridge_bin", G, bevel=0.0015, segs=2, uv=dict(size=0.5))
-        box(f"{n}_trim", ba - 0.002, bb + 0.002, by + hf - 0.012, by + hf + 0.002, zfr - 0.003, zfr + 0.006, "fridge_trim", G, bevel=0.002, segs=2, uv=dict(size=0.5, grain="x"))
+        box(f"{n}_trim", ba - 0.002, bb + 0.002, by + hf - 0.014, by + hf + 0.003, zfr - 0.004, zfr + 0.007, "fridge_rail", G, bevel=0.002, segs=2, uv=dict(size=0.5, grain="x"))
         for sx, nm in ((ba, "sl"), (bb - 0.005, "sr")):
             sd = side_profile(f"{n}_{nm}", sx, sx + 0.005, by, by + hf, by + hb, zfr, zbk, G)
         # mounting clips on the dyke
         for cx in (ba + 0.01, bb - 0.022):
-            box(f"{n}_clip{cx:.3f}", cx, cx + 0.012, by + hb - 0.03, by + hb + 0.004, zbk, zl - 0.011, "fridge_plastic_grey", G, bevel=0.002, segs=2)
+            box(f"{n}_clip{cx:.3f}", cx, cx + 0.012, by + hb - 0.03, by + hb + 0.004, zbk, zl - 0.019, "fridge_plastic_grey", G, bevel=0.002, segs=2)
     # dairy compartment with a frosted flip lid at the top of the door
     dy0 = T["bins_y"][-1] + 0.2
     if dy0 + 0.1 < yb - 0.05:
@@ -227,8 +229,8 @@ def side_profile(name, x0, x1, y0, yfront, yback, zfront, zback, G):
         j = (i + 1) % n
         bm.faces.new([vs[0][i], vs[0][j], vs[1][j], vs[1][i]])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    o = K.obj_from_bm(name, bm, ["fridge_bin"], G)
-    K.bevel_obj(o, 0.0015, 2)
+    o = K.obj_from_bm(name, bm, ["fridge_bin_milk"], G)
+    K.bevel_obj(o, 0.002, 3)
     K.apply_mods(o)
     for p in o.data.polygons:
         p.use_smooth = True
@@ -321,7 +323,7 @@ def case(P, G):
     box("fridge_freezer_body", x0 + w, x1 - w, T["toe_h"], T["cav_y0"], zb, zcf - 0.002, "fridge_black", G, bevel=0.002, segs=1, cull="-z,+y")
     xm = P["xm"]
     flange = [("l", x0 + 0.001, x0 + w, T["toe_h"], h - 0.001), ("r", x1 - w, x1 - 0.001, T["toe_h"], h - 0.001),
-              ("t", x0 + w - 0.004, x1 - w + 0.004, h - T["cav_top"], h - 0.001), ("m", x0 + w - 0.004, x1 - w + 0.004, P["split"] - 0.03, T["cav_y0"], "fridge_plastic_grey")]
+              ("t", x0 + w - 0.004, x1 - w + 0.004, h - T["cav_top"], h - 0.001, "fridge_plastic_grey"), ("m", x0 + w - 0.004, x1 - w + 0.004, P["split"] - 0.03, T["cav_y0"], "fridge_plastic_grey")]
     for nm, a, b, ya, yb, *mt in flange:
         box(f"fridge_flange_{nm}", a, b, ya, yb, zcf - 0.004, zcf, (mt or ["fridge_black"])[0], G, bevel=0.0015, segs=1, cull="-z")
     # hinge caps on top of the case over each outer corner

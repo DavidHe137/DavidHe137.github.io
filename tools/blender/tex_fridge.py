@@ -19,7 +19,7 @@ from kitchen_textures import blur, enc, lin2srgb, load, noise, normal_from_heigh
 
 T = dict(
     steel_tile=0.6,          # metres per texture tile (gen_fridge uses the same number)
-    steel_base=0.56,         # linear albedo of stainless (F0 ~0.56)
+    steel_base=0.47,         # linear albedo of stainless (F0 ~0.56)
     steel_streak=0.003,      # albedo modulation of the grain
     steel_rough=(0.22, 0.02),  # mean, grain amplitude
     smudge=0.06,             # roughness added by fingerprints
@@ -48,7 +48,7 @@ def steel():
         scratch[r, xs] = rng.uniform(0.4, 1.0)
     scratch = blur(scratch, 0.6)
     smudge = np.clip(fp * 0.7, 0, 1) * np.clip(noise(w, h, 4, rng, 3) * 1.8 - 0.85, 0, 1)
-    base = np.full((h, w, 3), T["steel_base"], np.float32) * (1 + T["steel_streak"] * streak)[..., None] * np.array([0.995, 1.0, 1.012], np.float32)
+    base = np.full((h, w, 3), T["steel_base"], np.float32) * (1 + T["steel_streak"] * streak)[..., None] * np.array([0.985, 1.0, 1.03], np.float32)
     base *= (1 - 0.05 * smudge)[..., None]
     mr, ma = T["steel_rough"]
     rgh = np.clip(mr + ma * streak + T["smudge"] * smudge + 0.04 * scratch, 0.14, 0.45)
