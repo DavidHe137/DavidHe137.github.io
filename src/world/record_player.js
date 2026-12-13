@@ -83,7 +83,7 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 			const pm = new THREE.MeshPhysicalMaterial();
 			THREE.MeshStandardMaterial.prototype.copy.call(pm, m);
 			pm.name = m.name;
-			pm.anisotropy = 0.45;
+			pm.anisotropy = 0.3;
 			pm.anisotropyMap = tangentialAnisotropyMap(THREE);
 			pm.clearcoat = 0.2;
 			pm.clearcoatRoughness = 0.12;
@@ -147,7 +147,7 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 	// arm move: lift, swing (with a little overshoot), lower onto `yaw1` with a tiny settle bounce
 	function armMove(from, yaw1, tau, dur = CUE_DUR, landLift = 0, overshoot = 0.9) {
 		const s = dur / CUE_DUR;
-		const tLift = 0.34 * s, tSwing0 = 0.26 * s, tSwing1 = 1.12 * s, tDrop0 = 1.08 * s, tDrop1 = 1.46 * s;
+		const tLift = 0.34 * s, tSwing0 = 0.36 * s, tSwing1 = 1.12 * s, tDrop0 = 1.08 * s, tDrop1 = 1.46 * s;
 		// anticipation: the arm eases a hair the other way before it goes
 		const dirn = Math.sign(yaw1 - from.yaw) || 1;
 		const antic = -dirn * 0.012 * Math.sin(Math.PI * clamp01(tau / (0.3 * s)));

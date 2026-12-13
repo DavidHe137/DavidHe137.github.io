@@ -43,14 +43,14 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 # Every tunable lives here. Override any of them without touching code:
 #   blender -b -P music_record_player.py -- --out ... --params my.json   ({"WORLD": [-0.6, 1.0, -0.7], "RPM": 33.333})
 # Placement and sizes are recorded with sources in docs/facts/dance_record.json.
-WORLD = (-0.58, 1.00, -0.71)       # glTF world position of the root (sill top, case centre)
-CW, CD, RC = 0.320, 0.200, 0.016   # case width, depth, plan corner radius
+WORLD = (-0.58, 1.00, -0.728)      # glTF world position of the root (sill top, case centre)
+CW, CD, RC = 0.320, 0.190, 0.016   # case width, depth, plan corner radius
 ZB = 0.005                          # case bottom (feet below)
 ZT = 0.088                          # case rim top
 ZD = 0.083                          # deck plate top
 LIP = 0.010                         # rim lip width (deck plate inset)
-LH = 0.034                          # lid shell height
-LID_OPEN = math.radians(-92.0)      # rp_lid rotation about X (negative opens up/back)
+LH = 0.031                          # lid shell height
+LID_OPEN = math.radians(-90.5)      # rp_lid rotation about X (negative opens up/back)
 PLATE_W, PLATE_D = CW - 2 * LIP, CD - 2 * LIP
 
 C = Vector((-0.050, 0.000))         # platter centre
@@ -68,15 +68,15 @@ REST_YAW = -0.25                    # arm rest angle: ~29 deg swing to the lead-
 LIFT = -0.085                       # rp_tonearm_lift rotation.x when lifted (~11 mm at the stylus)
 CUE_UP = -0.42
 RPM = 45.0
-SPEED_KNOB = Vector((-0.128, -0.070))
-VOLUME_KNOB = Vector((0.046, -0.071))
+SPEED_KNOB = Vector((-0.124, -0.068))
+VOLUME_KNOB = Vector((0.046, -0.068))
 KNOB_R = 0.0105
-LAMP = Vector((0.020, -0.078))
+LAMP = Vector((0.020, -0.074))
 CUE = Vector((0.137, 0.030))
 MARK = Vector((0.052, -0.026))
 STAGE_WORLD = (-0.80, 1.00, -0.70)
 STAGE_YAW = -60.0                   # deg; rat at the stage faces +Z turned toward the player
-SILL_FRONT_LOCAL_Y = -0.080         # prop-local y of the sill's front edge (contact-shadow decal stops there)
+SILL_FRONT_LOCAL_Y = -0.098         # prop-local y of the sill's front edge (contact-shadow decal stops there)
 PALETTE = {"tolex_a": ["#3e0c0c", "#5c1515", "#74201c"], "tolex_b": ["#b9ab8e", "#d2c5a6", "#e2d7bc"]}
 TEX = {"tolex_px_per_m": 2048, "deck": 1024, "vinyl": 1024, "tile": 512, "label": 1024}
 SEG = {"record": 96, "platter": 64, "knob": 48, "rrect_step": 0.012, "rrect_corner": 8, "fillet": 5}
@@ -155,7 +155,7 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
     for uc in u_corners:
         dc = np.minimum(dc, np.abs(um - uc))
     edge = np.exp(-de / 0.0040) * (0.35 + 0.65 * (vm < min(v_edges) + 0.01))  # bottom edge takes the knocks
-    corner = np.exp(-dc / 0.010) * np.exp(-de / 0.02)
+    corner = np.exp(-dc / 0.014) * np.exp(-de / 0.025)
     brk = T.fbm(u, v, Ut / 0.012, max(1, Vt / 0.012), 4, seed + 3)
     wear = np.clip((edge * 0.9 + corner * 1.25) + brk * 0.6 - 0.38, 0, 1)
     wear = T.smoothstep(0.1, 0.75, wear)
@@ -187,9 +187,9 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
     base = T.ramp(np.clip(0.5 + 0.45 * mott + 0.25 * big, 0, 1), stops)
     wcol = T.ramp(np.clip(0.5 + 0.5 * brk, 0, 1), wear_stops)
     base = T.lerp(base, wcol, wear * 0.75)
-    base = T.lerp(base, T.srgb("#8a7258"), deep * 0.6)
+    base = T.lerp(base, T.srgb("#8c7c68"), deep * 0.75)   # fabric backing shows at the corners
     base = T.lerp(base, base * 0.78, groove * 0.5)
-    base = T.lerp(base, wcol, np.clip(scuff * 0.55 + rub * 0.35, 0, 1))
+    base = T.lerp(base, wcol, np.clip(scuff * 0.8 + rub * 0.35, 0, 1))
     base = T.lerp(base, base * 0.72, hand * 0.55)  # hand oils darken
     base = T.lerp(base, base * 0.62, np.clip(grime * 0.45 + groove * 0.25, 0, 1))
     base = T.lerp(base, T.ramp(0.5 + 0.3 * brk, thread), st)
@@ -384,7 +384,7 @@ def vinyl_material():
     dust = T.smoothstep(0.96, 1.0, T.vnoise(u, v, 500, 500, 62) * 0.5 + 0.5)
     sc = T.scratches(u, v, 35, 63, length=(0.02, 0.12), width_px=1.0)
     nrm = T.height_to_normal(h.astype(np.float32), 2 * REC_R / N, 2 * REC_R / N, wrap=False)
-    rough = np.where(band, 0.26 - 0.06 * loud, 0.09) + 0.3 * dust + 0.25 * sc
+    rough = np.where(band, 0.34 - 0.06 * loud, 0.14) + 0.3 * dust + 0.25 * sc
     base = np.broadcast_to(T.srgb("#0c0b0b"), (N, N, 3)).copy()
     base = T.lerp(base, T.srgb("#3a3632"), dust * 0.5 + sc * 0.2)
     return T.pbr("VINYL_record", base=base, rough=np.clip(rough, 0.08, 0.9).astype(np.float32), normal=nrm, spec=0.5,
@@ -514,7 +514,7 @@ def corner_caps(name, rr, z0, z1, down, mat, parent, rivet_mat):
 def knob(name, parent, loc, mats, h=0.0105, r=KNOB_R, pointer=True):
     prof = G.fillet([(0.0, h), (r - 0.0006, h), (r, h - 0.001), (r, 0.0012), (r + 0.0012, 0.0004), (r + 0.0012, 0.0), (0.0, 0.0)], [0, 0.0015, 0.0005, 0.0004, 0.0003, 0, 0], 3)
     ob = G.lathe(name, prof, seg=SEG["knob"], parent=parent,
-                 radial_fn=lambda th, rr, z: rr + (0.00028 * max(0.0, math.cos(th * 24)) ** 0.5 if 0.0016 < z < h - 0.0013 and rr > r - 1e-4 else 0))
+                 radial_fn=lambda th, rr, z: rr + (0.00045 * max(0.0, math.cos(th * 24)) ** 0.5 if 0.0016 < z < h - 0.0013 and rr > r - 1e-4 else 0))
     ob.location = (loc.x, loc.y, ZD)
     G.uv_transform(ob, 1.0, 1 / 0.02)
     G.set_mat(ob, mats["ivory"])
@@ -540,7 +540,7 @@ def build():
 
     # ---------------- materials
     red_stops = list(zip((0, 0.5, 1), PALETTE["tolex_a"]))
-    red_wear = [(0, "#4a2018"), (1, "#6a3a2a")]   # worn tolex goes duller/browner, not pink
+    red_wear = [(0, "#5a3a30"), (1, "#7a5e50")]   # worn tolex: duller, desaturated, not pink
     cream_stops = list(zip((0, 0.5, 1), PALETTE["tolex_b"]))
     cream_wear = [(0, "#9a8a6c"), (1, "#c2b494")]
     thread_red = [(0, "#b8a682"), (1, "#cdbd98")]
@@ -548,7 +548,7 @@ def build():
     M = {}
     M["red_tile"] = tolex_tile("MAT_tolex_red_tile", red_stops, 11)
     M["cream_tile"] = tolex_tile("MAT_tolex_cream_tile", cream_stops, 12)
-    M["chrome"] = metal_tile("MAT_chrome", "#e4e6e9", 0.07, 0.14, 21)
+    M["chrome"] = metal_tile("MAT_chrome", "#e4e6e9", 0.12, 0.2, 21)
     M["alu"] = metal_tile("MAT_alu_platter", "#b8b6b2", 0.36, 0.12, 22, brushed=True)
     M["brass"] = metal_tile("MAT_brass", "#c9a866", 0.34, 0.3, 23, tarnish="#6a5228", brushed=True)
 
@@ -758,7 +758,7 @@ def build():
 
     # ---------------- tonearm
     tb = G.lathe("tonearm_base", G.fillet([(0, ZD + 0.016), (0.0115, ZD + 0.016), (0.0135, ZD + 0.0145), (0.0135, ZD + 0.0055), (0.0165, ZD + 0.004), (0.0170, ZD), (0, ZD)],
-                                           [0, 0.0012, 0.0008, 0.001, 0.0008, 0, 0], 3), seg=40, parent=root)
+                                           [0, 0.0012, 0.0008, 0.001, 0.0008, 0, 0], 3), seg=64, parent=root)
     tb.location = (P.x, P.y, 0)
     G.set_mat(tb, M["ivory"])
     ring = G.lathe("tonearm_base_ring", G.fillet([(0.0138, ZD + 0.0062), (0.0172, ZD + 0.0050), (0.0175, ZD), (0.0138, ZD), (0.0138, ZD + 0.0062)], [0, 0.0008, 0, 0, 0], 4), seg=64, parent=root)
@@ -844,13 +844,13 @@ def build():
     G.set_mat(cant, M["chrome"])
     sock_needle = G.empty("socket_needle", tip, parent=rp_lift, size=0.003)
     # counterweight (knurled), on the tail behind the pivot
-    cw_prof = G.fillet([(0.0, 0.0), (0.0086, 0.0), (0.0098, 0.0012), (0.0098, 0.0168), (0.0086, 0.018), (0.0, 0.018)], [0, 0.0006, 0.0006, 0.0006, 0.0006, 0], 4)
+    cw_prof = G.fillet([(0.0, 0.0), (0.0072, 0.0), (0.0080, 0.0010), (0.0080, 0.0045), (0.0100, 0.0055), (0.0106, 0.0068), (0.0106, 0.0222), (0.0094, 0.0236), (0.0, 0.0236)], [0, 0.0005, 0.0005, 0.0004, 0.0006, 0.0006, 0.0006, 0.0006, 0], 4)
     cwt = G.lathe("tonearm_counterweight", cw_prof, seg=48, parent=rp_lift,
-                  radial_fn=lambda th, r, z: r + (0.00035 * abs(math.sin(th * 24)) if 0.004 < z < 0.014 and r > 0.0097 else 0))
+                  radial_fn=lambda th, r, z: r + (0.00035 * abs(math.sin(th * 24)) if 0.009 < z < 0.020 and r > 0.0105 else 0))
     cwt.data.transform(Matrix.Translation((0, 0.0145, 0)) @ Matrix.Rotation(-math.pi / 2, 4, "X"))
     G.set_mat(cwt, M["chrome"])
-    cwr = G.lathe("tonearm_counterweight_band", [(0.0099, 0.0), (0.0100, 0.0), (0.0100, 0.0016), (0.0099, 0.0016), (0.0099, 0.0)], seg=48, parent=rp_lift)
-    cwr.data.transform(Matrix.Translation((0, 0.0145 + 0.0005, 0)) @ Matrix.Rotation(-math.pi / 2, 4, "X"))
+    cwr = G.lathe("tonearm_counterweight_band", [(0.0105, 0.0), (0.0108, 0.0), (0.0108, 0.0016), (0.0105, 0.0016), (0.0105, 0.0)], seg=48, parent=rp_lift)
+    cwr.data.transform(Matrix.Translation((0, 0.0145 + 0.0072, 0)) @ Matrix.Rotation(-math.pi / 2, 4, "X"))
     G.set_mat(cwr, M["brass"])
 
     # arm rest + clip (static)
@@ -863,7 +863,7 @@ def build():
     G.set_mat(post, M["chrome"])
     rest_grp = G.empty("arm_rest_frame", (rest_pt.x, rest_pt.y, 0), parent=root, rot=(0, 0, REST_YAW))
     for sx in (-1, 1):   # two ivory prongs either side of the tube
-        top = Z_ARM + 0.0052
+        top = Z_ARM + 0.0025   # prongs cradle the lower 5.7 mm of the 6.4 mm tube; the lifted arm clears them
         pr = G.rbox(f"arm_rest_prong_{'L' if sx < 0 else 'R'}", 0.0022, 0.0062, top - ptop + 0.001, bevel=0.0009, segs=3, parent=rest_grp,
                     loc=(sx * 0.0048, 0, (top + ptop - 0.001) / 2))
         G.set_mat(pr, M["chrome"])
@@ -882,7 +882,7 @@ def build():
     rp_cue.rotation_euler = (0, 0, 0)
 
     # knobs + pilot lamp
-    knob("speed_knob", root, SPEED_KNOB, M).rotation_euler = (0, 0, math.radians(-16))
+    knob("speed_knob", root, SPEED_KNOB, M).rotation_euler = (0, 0, math.radians(86))  # pointer on "45"
     knob("volume_knob", root, VOLUME_KNOB, M).rotation_euler = (0, 0, math.radians(35))
     bez = G.lathe("pilot_bezel", G.fillet([(0.0040, 0.0026), (0.0062, 0.0024), (0.0067, 0.0), (0.0040, 0.0), (0.0040, 0.0026)], [0, 0.0009, 0, 0, 0], 4), seg=32, parent=root)
     bez.location = (LAMP.x, LAMP.y, ZD)

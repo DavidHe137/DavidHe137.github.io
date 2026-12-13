@@ -156,7 +156,7 @@ def deck_print(path, spec, N=1400):
     # speed knob scale
     kx, ky = P(*spec["speed_knob"])
     rk = spec["knob_r"] * px
-    marks = [("16", -40), ("33", -13), ("45", 13), ("78", 40)]
+    marks = [("16", -150), ("33", -118), ("45", -86), ("78", -54)]   # visible front-left arc
     for txt, a in marks:
         ar = math.radians(a)
         x, y = kx + (rk + 0.0085 * px) * math.sin(ar), ky - (rk + 0.0085 * px) * math.cos(ar)
@@ -164,7 +164,7 @@ def deck_print(path, spec, N=1400):
         x0, y0 = kx + (rk + 0.0025 * px) * math.sin(ar), ky - (rk + 0.0025 * px) * math.cos(ar)
         x1, y1 = kx + (rk + 0.0048 * px) * math.sin(ar), ky - (rk + 0.0048 * px) * math.cos(ar)
         d.line([(x0, y0), (x1, y1)], fill=ink, width=3)
-    d.text((kx + rk + 0.0105 * px, ky + 0.0045 * px), "RPM", font=font("sans_bold", int(0.0030 * px)), fill=ink, anchor="mm")
+    d.text((kx + rk + 0.0075 * px, ky + 0.0060 * px), "RPM", font=font("sans_bold", int(0.0030 * px)), fill=ink, anchor="mm")
     # volume knob: OFF + rising wedge
     vx, vy = P(*spec["volume_knob"])
     d.text((vx - rk - 0.0085 * px, vy + 0.006 * px), "OFF", font=font("sans_bold", int(0.0042 * px)), fill=ink, anchor="mm")
