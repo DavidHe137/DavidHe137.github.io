@@ -116,3 +116,17 @@ safe drop), `exitDance()` blends back and resumes. `joined` lets late joiners (t
 - **CREDITS.md conflicts on every unit merge,** because every unit appends rows at the end of the table. And `git add -A && git commit` happily commits conflict markers. → After every merge, run `grep -rn '^<<<<<<<\|^>>>>>>>' docs src content tools` before committing. Resolve CREDITS by keeping both sides and dropping rows for assets a unit has removed. → lead merges.
 - **The choreography looked fine on hand-made fixtures, but collapsed in-engine to a 4-rat conga and empty formations.** The real `director.danceData()` splits the counter into several surfaces at different heights, adds a `parked_*` tool box in front of every rat, and puts some rats off-counter (floor, shelf). → Always test the planner against a danceData dump captured in-engine (the engine-dance unit's `tools/web/dance_log.mjs --dump`), and assert formation sizes, not just "no collisions". A planner that passes collision tests by shrinking the formations to nothing still fails the brief. → choreo, engine-dance.
 - **Whole-song choreography planning takes 8–17 s** (path search, grid, the §23a clean-up pass), while `pose()` costs ~0.05 ms per rat. → Never build at the needle drop on the main thread. `createDanceAsync` builds in a module Worker (the dance modules have no DOM or three.js imports, so they load in a Worker as-is) and transfers the Float32Array root tracks. Rats groove in place until the plan arrives, and `spacing.intro_hold_s` keeps the plan's rats at home until then, so the switch is continuous. Baking the plan offline was rejected: the drop layout varies across the recipe cycle (11 of 25 rats by up to 1.28 m between t=30/120/300), so a baked plan would almost never match. → lead, engine bridge.
+
+## Final hand-off (lead, wrap-up per SPEC §23c)
+
+- **State:** `claude/kitchen-dance`, with all 5 units merged and archived. Engine runs the dance via `createDanceAsync` (engine 1744e1a9). In-engine review shots: `docs/shots/dance/lead_final_engine_t{50,140,270}.jpg` (?song=30/120/250, default cam). No dance clipping or teleports seen.
+- **Re-bake rules:**
+  - `rat_dances.glb`: run `node tools/dance_assemble.mjs` after either part changes. It must report 0 rest mismatches.
+  - Moves and mocap re-bake against `rat.glb` whenever the character rig rests change.
+  - Choreography is built at runtime from `director.danceData()`, so no plan bake is needed. Re-run `node tools/dance_test.mjs` and `tools/dance_test_async.mjs` (refresh `tools/dance_test_fixture_engine.json` via the engine's `tools/web/dance_log.mjs --dump`) whenever animation.json, the prop layout, the roster or choreo.json changes.
+- **Open items (for a future pass):**
+  - Formation counts on the real dish layout are 3/3/3 (conga / peak-A front line / apex). Levers: the intro spread-out queue, a second formation row, fewer front-strip props during the dance.
+  - Moves critics plateau at 5–7 (none ≥8). Open: the scurry sole −1.8 mm, the solo spin-step paws, accent hits, tail glitches, hop airtime, the arm-reach limit on paw-held clips.
+  - Calibration: `audio_source.calibration_offset_s` is unmeasured (0) and the downbeat phase is unconfirmed by ear. Use `tools/web/dance_music.html` tap mode.
+  - Director: `pose.joined` is not consumed (the exit is a 1 s fade, not a walk home). Recipe props in odd states (an upright spider strainer, chopsticks overhanging the counter edge) belong to animation and props.
+  - The record player (mcm) critics are at 6 in the lab; judge it in-engine.
