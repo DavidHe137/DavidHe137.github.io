@@ -135,6 +135,11 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
         across = np.clip(1 - (dv / 0.00055) ** 2, 0, 1)
         st = np.maximum(st, dash * np.sqrt(across))
         groove = np.maximum(groove, np.exp(-(dv / 0.0009) ** 2))
+    # scuffs (light, rough), rubbed patches and grime toward the base / in the stitch groove
+    scuff = T.scratches(u, v, int(60 * Ut), seed + 5, length=(0.004, 0.025), width_px=1.6)
+    scuff = np.maximum(scuff, T.scratches(u, v, int(25 * Ut), seed + 6, length=(0.01, 0.05), width_px=2.5) * 0.6)
+    rub = T.smoothstep(0.55, 0.85, T.fbm(u, v, Ut / 0.05, max(1, Vt / 0.05), 4, seed + 7)) * 0.5
+    grime = np.exp(-np.abs(vm - min(v_edges)) / 0.012) * (0.6 + 0.4 * T.fbm(u, v, Ut / 0.02, max(1, Vt / 0.02), 3, seed + 8))
     # colour
     base = T.ramp(np.clip(0.5 + 0.45 * mott + 0.25 * big, 0, 1), stops)
     base = base * (0.86 + 0.14 * peb[..., None]) * (1 - 0.18 * crease[..., None])
@@ -142,12 +147,15 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
     base = T.lerp(base, wcol, wear * 0.75)
     base = T.lerp(base, T.srgb("#8a7258"), deep * 0.6)
     base = T.lerp(base, base * 0.78, groove * 0.5)
+    base = T.lerp(base, wcol, np.clip(scuff * 0.55 + rub * 0.35, 0, 1))
+    base = T.lerp(base, base * 0.62, np.clip(grime * 0.45 + groove * 0.25, 0, 1))
     base = T.lerp(base, T.ramp(0.5 + 0.3 * brk, thread), st)
     # grime toward the bottom of the walls
     rough = 0.62 + 0.08 * mott - 0.12 * peb * 0.3 + 0.1 * crease - 0.22 * wear + 0.05 * deep
+    rough = rough + 0.15 * scuff - 0.12 * rub + 0.08 * grime
     rough = np.where(st > 0.3, 0.7, rough)
     h = peb * 0.00005 * (1 - 0.75 * wear) + mott * 0.00002 - crease * 0.00002
-    h = h - groove * 0.00012 + st * 0.00018
+    h = h - groove * 0.00012 + st * 0.00018 - scuff * 0.00002
     nrm = T.height_to_normal(h.astype(np.float32), Ut / Wd, Vt / Hd, wrap=True)
     return T.pbr(name, base=base, rough=np.clip(rough, 0.25, 0.95).astype(np.float32), normal=nrm)
 
@@ -240,7 +248,12 @@ def deck_material(art_dir):
         ink = _resize(ink, Hd, Wd)
     a = ink[..., 3]
     base = T.lerp(base, T.to_linear(ink[..., :3]), a * (1 - 0.5 * sc))
-    rough = 0.30 + 0.08 * f + 0.25 * sc + 0.1 * sw + 0.12 * edge + 0.1 * a
+    smudge = np.zeros_like(u)
+    for kx, ky, rad in ((SPEED_KNOB.x, SPEED_KNOB.y, 0.03), (VOLUME_KNOB.x, VOLUME_KNOB.y, 0.03), (CUE.x, CUE.y, 0.025), (0.12, -0.06, 0.03)):
+        smudge += np.exp(-((x - kx) ** 2 + (y - ky) ** 2) / rad ** 2)
+    prints = T.smoothstep(0.1, 0.5, T.fbm(u, v, 60, 36, 3, 55)) * np.clip(smudge, 0, 1)
+    base = T.lerp(base, base * 0.94, prints * 0.5)
+    rough = 0.30 + 0.08 * f + 0.25 * sc + 0.1 * sw + 0.12 * edge + 0.1 * a + 0.22 * prints
     h = peel * 0.0000025 - sc * 0.000006 - sw * 0.000004 + a * 0.000004
     nrm = T.height_to_normal(h.astype(np.float32), PLATE_W / Wd, PLATE_D / Hd, wrap=False)
     return T.pbr("MAT_deck_enamel", base=base, rough=np.clip(rough, 0.18, 0.9).astype(np.float32), normal=nrm, coat=0.15, coat_rough=0.25)
@@ -277,7 +290,7 @@ def vinyl_material():
     dust = T.smoothstep(0.92, 1.0, T.vnoise(u, v, 700, 700, 62) * 0.5 + 0.5)
     sc = T.scratches(u, v, 35, 63, length=(0.02, 0.12), width_px=1.0)
     nrm = T.height_to_normal(h.astype(np.float32), 2 * REC_R / N, 2 * REC_R / N, wrap=False)
-    rough = np.where(band, 0.2 - 0.07 * loud, 0.11) + 0.3 * dust + 0.25 * sc
+    rough = np.where(band, 0.13 - 0.05 * loud, 0.07) + 0.3 * dust + 0.25 * sc
     base = np.broadcast_to(T.srgb("#0c0b0b"), (N, N, 3)).copy()
     base = T.lerp(base, T.srgb("#3a3632"), dust * 0.5 + sc * 0.2)
     return T.pbr("VINYL_record", base=base, rough=np.clip(rough, 0.08, 0.9).astype(np.float32), normal=nrm, spec=0.5,
@@ -333,7 +346,7 @@ def corner_caps(name, rr, z0, z1, down, mat, parent, rivet_mat):
     o = 0.0009
     for ci, (a, b) in enumerate(fine.corner_ranges()):
         ext = int(0.030 / 0.0015)
-        prof = [(0.016, z0 - o * down), (-o, z0 - o * down), (-o, z1)]
+        prof = [(0.0075, z0 - o * down), (-o, z0 - o * down), (-o, z1)]
         prof = G.fillet(prof, [0, 0.0059, 0], 8)
         if down < 0:
             prof = prof[::-1]
@@ -353,7 +366,7 @@ def corner_caps(name, rr, z0, z1, down, mat, parent, rivet_mat):
         sph.parent = parent  # boolean works in world space: share the cap's parent frame
         G.boolean(ob, sph, "INTERSECT")
         G.smooth_by_angle(ob, 50)
-        G.planar_uv(ob, 1 / 0.02)
+        G.planar_uv(ob, 1 / 0.07)
         G.set_mat(ob, mat)
         out.append(ob)
         # two rivets on the side faces
@@ -408,9 +421,9 @@ def build():
     M = {}
     M["red_tile"] = tolex_tile("MAT_tolex_red_tile", red_stops, 11)
     M["cream_tile"] = tolex_tile("MAT_tolex_cream_tile", cream_stops, 12)
-    M["chrome"] = metal_tile("MAT_chrome", "#d8d8d8", 0.06, 0.12, 21)
+    M["chrome"] = metal_tile("MAT_chrome", "#dde2ea", 0.06, 0.12, 21)
     M["alu"] = metal_tile("MAT_alu_platter", "#c4c2be", 0.22, 0.1, 22, brushed=True)
-    M["brass"] = metal_tile("MAT_brass", "#c9a25c", 0.22, 0.2, 23, tarnish="#7a5a2a")
+    M["brass"] = metal_tile("MAT_brass", "#c9a25c", 0.2, 0.16, 23, tarnish="#9a7638")
     M["steel_dark"] = metal_tile("MAT_steel_dark", "#4a4846", 0.35, 0.1, 24)
     M["ivory"] = bakelite("MAT_bakelite_ivory", ("#d8ccb0", "#e8dec6"), 31)
     M["black"] = bakelite("MAT_bakelite_black", ("#0e0d0c", "#1a1816"), 32, rough=0.32)
@@ -679,10 +692,10 @@ def build():
     post.location = (rest_pt.x, rest_pt.y, 0)
     G.set_mat(post, M["ivory"])
     cradle_pts = [Vector((0.0048 * math.cos(a), 0, 0.0048 * math.sin(a) - 0.0)) for a in np.linspace(math.pi * 1.05, math.pi * 1.95, 14)]
-    cr = G.sweep("arm_rest_cradle", cradle_pts, G.rrect2d(0.0016, 0.0070, 0.0006, 2), parent=root)
+    cr = G.sweep("arm_rest_cradle", cradle_pts, G.rrect2d(0.0014, 0.0050, 0.0006, 2), parent=root)
     cr.location = (rest_pt.x, rest_pt.y, Z_ARM)
     cr.rotation_euler = (0, 0, REST_YAW)
-    G.set_mat(cr, M["rubber"])
+    G.set_mat(cr, M["black"])
     clip_pts = [Vector((0.0046 * math.cos(a) + 0.0, 0, 0.0046 * math.sin(a))) for a in np.linspace(-0.3, math.pi * 0.62, 14)]
     clip = G.sweep("arm_rest_clip", clip_pts, G.circle2d(0.00055, 8), parent=root)
     clip.location = (rest_pt.x + 0.0005, rest_pt.y - 0.0035, Z_ARM)

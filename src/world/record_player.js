@@ -85,8 +85,10 @@ export function createRecordPlayer(root, { THREE } = {}) {
 			pm.name = m.name;
 			pm.anisotropy = 0.75;
 			pm.anisotropyMap = tangentialAnisotropyMap(THREE);
-			pm.clearcoat = 0.25;
-			pm.clearcoatRoughness = 0.18;
+			pm.clearcoat = 0.2;
+			pm.clearcoatRoughness = 0.12;
+			pm.specularIntensity = 0.55;   // black vinyl: keep the warm room from washing it bronze
+			pm.envMapIntensity = 0.55;
 			pm.userData.rpUpgraded = true;
 			o.material = pm;
 		}
