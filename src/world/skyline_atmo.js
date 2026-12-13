@@ -38,7 +38,7 @@
 //   blueHour    uWBlue   0 night .. 1 the clear blue-hour sky (the earlier look), mixed
 //   wind        uWWind   m/s (x, z) at street level: rain slant, cloud drift (x4 aloft)
 export const WEATHER_DEFAULTS = {
-	rain: 1.0, cloudBase: 270, cloudFull: 400, cover: 1.0, glow: [1.0, 0.58, 0.38], skyLevel: 1.0,
+	rain: 1.0, cloudBase: 270, cloudFull: 400, cover: 1.0, glow: [1.0, 0.56, 0.42], skyLevel: 1.0,
 	visibility: 12000, mist: 4500, halo: 1.4, blueHour: 0.0, wind: [1.6, 0.5],
 };
 export const WEATHER_PRESETS = {
@@ -122,7 +122,7 @@ vec3 nightSky(vec3 d) {
 	// the low veil in front of the city is thinner than the glow it sees, and cooler: the warm colour belongs to the
 	// deck and the lamps; the wet air at the far bank is a dim blue-grey (keeps the far bank's blacks down)
 	float lowv = 1.0 - smoothstep(0.015, 0.10, e);
-	c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * COOL, 0.45 * lowv);
+	c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * COOL, 0.65 * lowv);
 	c *= mix(1.0, 0.55, lowv);
 	return c;
 }
@@ -261,7 +261,12 @@ float hazeTau(float dist, float y, float b0, float b1) {
 	float s0 = b0 - 70.0, s1 = b0 - 10.0;
 	float sc = abs(dy) > 1.0 ? (cloudG(y, s0, s1) - cloudG(cy, s0, s1) - (cloudG(y, b0, b0 + 1.0) - cloudG(cy, b0, b0 + 1.0))) / dy
 	                         : clamp((y - s0) / (s1 - s0), 0.0, 1.0) * step(y, b0);
-	return d * (sAir + sMist * mist) + dist * (sCloud * max(cl, 0.0) + W_COVER / 900.0 * max(sc, 0.0));
+	// wet air thickens with height toward the deck (cloud droplets forming below the base): tall far towers lose
+	// contrast faster than the waterfront
+	float h0 = WATER_Y + 60.0;
+	float hr = abs(dy) > 1.0 ? (cloudG(y, h0, b0) - cloudG(cy, h0, b0) - (cloudG(y, b0, b0 + 1.0) - cloudG(cy, b0, b0 + 1.0))) / dy
+	                         : clamp((y - h0) / (b0 - h0), 0.0, 1.0) * step(y, b0);
+	return d * (sAir + sMist * mist + W_COVER / 1600.0 * max(hr, 0.0)) + dist * (sCloud * max(cl, 0.0) + W_COVER / 900.0 * max(sc, 0.0));
 }
 float hazeAmount(float dist, float y) { return 1.0 - exp(-hazeTau(dist, y, CLOUD_B0, CLOUD_B1)); }
 float cloudBaseLump(vec2 xz) {

@@ -104,3 +104,10 @@
 - **Bright streaks over dark trees** came from the near-lamp term lighting the sparse wide field. → The wide field gets 0.2× the near-lamp gain, and the lamp cones (`rainfall_lamps`) keep full gain. Rain is bright only next to lamps.
 - **Milky far river strip:** the deck Fresnel reflection at grazing incidence is about 0.5 × bright horizon deck. → Deck term ×0.08, and the column threshold is raised to 0.03–0.2 so only lights survive.
 - Deck 270/400 m (the lead left this to me) softens One WTC's roof and keeps the shaft recognisable.
+
+## Round 19 (lead's c17 items)
+- **Verified the deck attenuates facades:** with drizzle-fog (base 120 m) the towers vanish. The crisp tops at 270 m are towers below the deck. → Added height-growing wet air between WATER+60 m and the deck base (1/1600 m⁻¹ at the base, using the same analytic ramp integral), so tall far towers lose contrast faster than the waterfront.
+- Air rain beyond ~120 m is ×0.05 (veiling haze only), and the backdrop gain is 6, so streaks no longer line up in front of 1 km towers.
+- River: longer, rougher columns (sigY 0.05–0.14), broken by x-dominant rain-pock patches (×0.55–1.3).
+- Grade: the low veil is 65% toward cyan-grey and the glow is pinker (1.0, 0.56, 0.42).
+- The preview now has rain-on-glass. Test far-scene work with `&rain=0`.
