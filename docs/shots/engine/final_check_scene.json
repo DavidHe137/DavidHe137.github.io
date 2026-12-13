@@ -10,27 +10,8 @@
    "issues": [
     {
      "kind": "no_support",
-     "id": "porter_a",
-     "y": 0.93
-    },
-    {
-     "kind": "no_support",
-     "id": "porter_b",
-     "y": 0.93
-    },
-    {
-     "kind": "float",
-     "id": "lookout",
-     "y": 1.087,
-     "surface": 1,
-     "over": "kitchen_counter_1"
-    },
-    {
-     "kind": "sunk",
-     "id": "napper",
-     "y": 1,
-     "surface": 1.024,
-     "into": "props_dressing_merged"
+     "id": "seasoner",
+     "y": 0.92
     }
    ]
   },
@@ -42,29 +23,8 @@
      "kind": "sunk",
      "id": "scorer",
      "y": 0.92,
-     "surface": 0.954,
-     "into": "kitchen_cabinets_13"
-    },
-    {
-     "kind": "float",
-     "id": "chopper",
-     "y": 0.955,
-     "surface": 0.927,
-     "over": "kitchen_cabinets_8"
-    },
-    {
-     "kind": "float",
-     "id": "lookout",
-     "y": 1.087,
-     "surface": 1,
-     "over": "kitchen_counter_1"
-    },
-    {
-     "kind": "sunk",
-     "id": "napper",
-     "y": 1,
-     "surface": 1.024,
-     "into": "props_dressing_merged"
+     "surface": 0.962,
+     "into": "tom_halved_0_2"
     }
    ]
   },
@@ -72,13 +32,6 @@
    "t": 420,
    "rats": 25,
    "issues": [
-    {
-     "kind": "sunk",
-     "id": "taster",
-     "y": 0.92,
-     "surface": 0.937,
-     "into": "fill"
-    },
     {
      "kind": "sunk",
      "id": "porter_a",
@@ -91,27 +44,6 @@
      "id": "porter_b",
      "y": 0.92,
      "surface": 0.96,
-     "into": "props_dressing_merged"
-    },
-    {
-     "kind": "float",
-     "id": "plater",
-     "y": 0.17,
-     "surface": 0,
-     "over": "kitchen_room_1"
-    },
-    {
-     "kind": "float",
-     "id": "lookout",
-     "y": 1.087,
-     "surface": 1,
-     "over": "kitchen_counter_1"
-    },
-    {
-     "kind": "sunk",
-     "id": "napper",
-     "y": 1,
-     "surface": 1.024,
      "into": "props_dressing_merged"
     }
    ]

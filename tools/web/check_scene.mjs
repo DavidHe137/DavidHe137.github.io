@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
-const opt = { allow: "napper:sunk", times: "0,15,30,60,120", quality: "low", extra: "", timeout: 900000, w: 800, h: 500, radius: 0.026, sinkTol: 0.012, floatTol: 0.02 };
+const opt = { allow: "", times: "0,15,30,60,120", quality: "low", extra: "", timeout: 900000, w: 800, h: 500, radius: 0.026, sinkTol: 0.012, floatTol: 0.02 };
 const a = process.argv.slice(2);
 for (let i = 0; i < a.length; i += 2) { const k = a[i].replace(/^--/, ""); opt[k] = isNaN(Number(a[i + 1])) ? a[i + 1] : Number(a[i + 1]); }
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".glb": "model/gltf-binary" };
@@ -60,11 +60,16 @@ if (ready) for (const t of times) {
 			rc.far = 0.6;
 			const hit = rc.intersectObjects(targets, false)[0];
 			if (!hit) { issues.push({ kind: "no_support", id, y: +p.y.toFixed(3) }); continue; }
-			const gy = hit.point.y;
-			if (gy > p.y + sinkTol) issues.push({ kind: "sunk", id, y: +p.y.toFixed(3), surface: +gy.toFixed(3), into: hit.object.name });
-			else if (gy < p.y - floatTol) issues.push({ kind: "float", id, y: +p.y.toFixed(3), surface: +gy.toFixed(3), over: hit.object.name });
+			let gy = hit.point.y;
+			// open tins (props stand_noodle_cook / stand_blancher) have no top face: the ray falls inside them, so the
+			// rat standing on the rim would read as floating. Use the stand's bounding-box top as the support instead.
+			for (let n = hit.object; n; n = n.parent) if (/^stand_(noodle_cook|blancher)/.test(n.name || "")) { gy = Math.max(gy, new e.THREE.Box3().setFromObject(n).max.y); break; }
+			const st = d.stateOf?.(id) || {};
+			if (gy > p.y + sinkTol && !st.inside) issues.push({ kind: "sunk", id, y: +p.y.toFixed(3), surface: +gy.toFixed(3), into: hit.object.name });
+			else if (gy < p.y - floatTol && !st.airborne) issues.push({ kind: "float", id, y: +p.y.toFixed(3), surface: +gy.toFixed(3), over: hit.object.name });
 		}
 		for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+			if (d.stateOf?.(ids[i])?.airborne || d.stateOf?.(ids[j])?.airborne) continue; // mid-hop
 			const A = P[ids[i]], B = P[ids[j]];
 			const dxz = Math.hypot(A.x - B.x, A.z - B.z), dy = Math.abs(A.y - B.y);
 			if (dxz < 2 * r * 0.75 && dy < 0.08) issues.push({ kind: dy > 0.02 ? "stacked" : "overlap", a: ids[i], b: ids[j], dist: +dxz.toFixed(3), dy: +dy.toFixed(3) });
