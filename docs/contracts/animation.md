@@ -27,6 +27,13 @@
 
 `install(root, ctx)` follows §11. The engine must set `renderer.localClippingEnabled = true`.
 
+### Dance breaks (§19)
+- `enterDance(clock)` / `exitDance()` add a live break window in master time. `opts.dance` or `cfg.dance` = `{start, end}` adds a scripted break (deterministic `?t=`), and `opts.danceClockAt(songT)` supplies its beat clock.
+- During a break, recipe time pauses and `recipeTime` reports the paused value. Objects that are held or carried are parked on the support 5 cm in front of their rat, then picked back up on exit.
+- `opts.danceDriver(id, clock)` returns either a layers array or `{layers:[{clip|name,time,weight}], root:{x,y,z,yaw}, look:[x,y,z], face:{...}, feet:{L,R}}`, crossfaded over `danceFade` (1 s). Without a driver, the rats idle_breathe.
+- `danceData()` returns `{layout, surfaces, obstacles, rats, places}` as plain arrays. `rig.setFace(values, w)` blends an external face; unknown keys are ignored. `readAnimMeta` also merges `dance_meta`.
+- On enter, `propsApi.setBurner(prop_wok|prop_pot, 0.2)`; on exit it is restored to 1.
+
 ### `content/scene/animation.json` (+ `content/scene/animation/<unit>.json` fragments)
 - **places:** `{socket|stand|node|ref, at (fallback), offset, yaw, y}`
 - **roster:** `{id, home, idle}`. It has 25 rats, which is every id in the SPEC §18 table. The §18 heading says 26, but the table lists 25. A 26th rat is one roster line plus a task, and the director uses whatever the roster holds (`count` trims it by importance).

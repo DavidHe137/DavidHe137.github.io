@@ -14,7 +14,12 @@
 //   d.update(dt)                  // advance the master clock (wraps at d.duration)
 //   d.setTime(t)                  // jump deterministically (springs warmed from t-2.5 s)
 //   d.setLookTarget(v3|null)      // the reader (head chef) looks at a world point (hovered poster)
-//   d.enterDance(beatClock) / d.exitDance()   // §19 hooks (recipe clock pauses while dancing)
+//   d.enterDance(beatClock) / d.exitDance()   // §19: recipe time pauses; held things are parked in front
+//                                             // of their rat; opts.danceDriver(id, clock) -> layers |
+//                                             // {layers, root, look, face, feet} is crossfaded in (danceFade)
+//   d.danceData()                 // {layout, surfaces, obstacles, rats, places} as plain data for createDance
+//   opts.dance | cfg.dance = {start, end}       // a scripted break in master time (deterministic ?t= shots);
+//                                             // opts.danceClockAt(songT) supplies the beat clock for it
 //   d.duration, d.count, d.rats (ids), d.ratObjects, d.rigs, d.objects, d.schedule, d.ground, d.place
 //
 // How it works
@@ -629,7 +634,37 @@ export async function createDirector(opts) {
 		}
 		return { p, yaw };
 	}
-	let danceClock = null, userLook = null;
+	let userLook = null;
+	const LOOK_DANCE = {};
+	// ---------- dance breaks (§19) ----------
+	// Master time m always advances; recipe time pauses during a break. A break is a window
+	// [start, end) in master time: live ones come from enterDance/exitDance, scripted ones from
+	// cfg.dance = {start, end} (deterministic ?t= shots). Inside a window each rat crossfades (DANCE_FADE)
+	// from its frozen recipe pose to opts.danceDriver(id, clock); whatever it holds is set down
+	// in front of it on the support below; on exit everything blends back and the recipe resumes
+	// exactly where it stopped.
+	const DANCE_FADE = cfg.danceFade ?? 1.0;
+	const breaks = []; // {start, end, clock?}
+	const danceCfg = opts.dance || cfg.dance;
+	if (danceCfg && danceCfg.start != null) breaks.push({ start: danceCfg.start, end: danceCfg.end ?? Infinity, scripted: true });
+	const recipeTime = (m) => { let r = m; for (const b of breaks) if (m > b.start) r -= Math.min(m, b.end) - b.start; return r; };
+	const breakAt = (m) => breaks.find((b) => m >= b.start && m < b.end + DANCE_FADE) || null;
+	const danceWeight = (m, b) => (b ? Math.min(smooth((m - b.start) / DANCE_FADE), 1 - smooth((m - b.end) / DANCE_FADE)) : 0);
+	function danceClockAt(m, b) {
+		if (b.liveClock) return b.liveClock;
+		if (opts.danceClockAt) return opts.danceClockAt(m - b.start);
+		return { playing: true, t: m - b.start, beat: (m - b.start) * 2, beatPhase: ((m - b.start) * 2) % 1, energy: 0.6 };
+	}
+	// where each rat parks its held object for the break (on the support in front of it)
+	function dropSpot(id, tFreeze) {
+		const s = SEG[id][segAt(id, tFreeze)];
+		const pose = ratPose(s, tFreeze);
+		const p = pose.p.clone().add(new THREE.Vector3(Math.sin(pose.yaw), 0, Math.cos(pose.yaw)).multiplyScalar(0.05));
+		const g = ground(p.x, p.z);
+		p.y = g > 0 ? g : pose.p.y;
+		return { p, yaw: pose.yaw };
+	}
+	let curBreak = null, curW = 0;
 	const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), _m = new THREE.Matrix4();
 	// personal space. Walkers yield most, standing rats a little, pinned rats (roster `pinned`, e.g.
 	// the chef on the crate) never. Mobility blends across segment changes, so a rat that stops
@@ -663,8 +698,11 @@ export async function createDirector(opts) {
 		}
 		for (let i = 0; i < ids.length; i++) P[i].add(push[i]);
 	}
-	function evaluate(t, dt, secondary) {
+	function evaluate(m, dt, secondary) {
+		const t = recipeTime(m);
 		const tt = ((t % CYCLE) + CYCLE) % CYCLE;
+		const brk = breakAt(m), dw = danceWeight(m, brk), clock = brk ? danceClockAt(m, brk) : null;
+		curBreak = brk; curW = dw;
 		for (const id of ids) {
 			const L = SEG[id];
 			const i = segAt(id, tt);
@@ -675,22 +713,43 @@ export async function createDirector(opts) {
 				const p = L[i - 1];
 				if (p.clip !== s.clip) { list[0].weight = w; list.push({ name: p.clip, time: p.tau ? p.tau(tt) : tt - p.t0, weight: 1 - w }); }
 			}
-			if (danceClock && opts.danceDriver) { const d = opts.danceDriver(id, danceClock); if (d) { list.length = 0; list.push(...d); } }
-			rigs[id].setClips(list);
 			const pose = ratPose(s, tt);
+			let planting = s.kind !== "hop";
+			rigs[id].setFace(null);
+			if (dw > 0 && opts.danceDriver) {
+				// driver -> [{name|clip, time, weight}] or {layers, root:{x,y,z,yaw}, look, face, feet}
+				const d = opts.danceDriver(id, clock);
+				const layers = Array.isArray(d) ? d : d?.layers;
+				if (layers) {
+					for (const l of list) l.weight *= 1 - dw;
+					for (const l of layers) list.push({ name: l.name || l.clip, time: l.time, weight: (l.weight ?? 1) * dw });
+				}
+				if (d && !Array.isArray(d)) {
+					if (d.root) { pose.p.lerp(tmpA.set(d.root.x, d.root.y, d.root.z), dw); pose.yaw = lerpAngle(pose.yaw, d.root.yaw ?? pose.yaw, dw); }
+					if (d.face) rigs[id].setFace(d.face, dw);
+					if (d.feet && dw > 0.5) planting = d.feet.L !== false || d.feet.R !== false;
+					if (d.look && dw > 0.5) LOOK_DANCE[id] = tmpB.fromArray(d.look).clone(); else delete LOOK_DANCE[id];
+				}
+			} else {
+				delete LOOK_DANCE[id];
+				if (dw > 0) { for (const l of list) l.weight *= 1 - dw; list.push({ name: hasClip("idle_breathe") ? "idle_breathe" : "idle", time: m - brk.start, weight: dw }); } // no dance engine: a living hold
+			}
+			rigs[id].setClips(list);
 			ratObjects[id].position.copy(pose.p);
 			ratObjects[id].rotation.set(0, pose.yaw, 0);
-			rigs[id].setPlanting(s.kind !== "hop");
+			rigs[id].setPlanting(planting);
 			rigs[id].lookAt(null);
 		}
-		separate(tt);
+		if (dw < 0.999) separate(tt);
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
+		for (const id in LOOK_DANCE) rigs[id]?.lookAt(LOOK_DANCE[id]);
 		if (userLook && rigs.reader) rigs.reader.lookAt(userLook);
 		for (const id of ids) rigs[id].mixer.update(0);
 		for (const id of ids) ratObjects[id].updateMatrixWorld(true);
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
 		placeObjects(tt);
 	}
+	const dropCache = {}, _qd = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 	function placeObjects(t) {
 		const done = new Set();
 		const placeOne = (id) => {
@@ -738,6 +797,15 @@ export async function createDirector(opts) {
 				h.position.copy(iv.p0).lerp(p1, u);
 				h.position.y += Math.sin(Math.PI * u) * 0.03;
 			}
+			// dance break: anything held or carried is parked in front of its holder, then picked back up
+			if (curBreak && curW > 0 && (iv.mode === "held" || iv.mode === "carried")) {
+				const holder = iv.rat || iv.rats[0];
+				const key = holder + "@" + curBreak.start;
+				const spot = (dropCache[key] ||= dropSpot(holder, ((recipeTime(curBreak.start) % CYCLE) + CYCLE) % CYCLE));
+				const k = smooth(Math.min(1, curW / 0.6));
+				h.position.lerp(spot.p, k);
+				h.quaternion.slerp(_qd.setFromAxisAngle(_up, spot.yaw), k);
+			}
 			h.updateMatrixWorld(true);
 		};
 		for (const id of Object.keys(objects)) placeOne(id);
@@ -753,16 +821,37 @@ export async function createDirector(opts) {
 	}
 	function update(dt) {
 		dt = Math.min(dt, 0.1);
-		if (!danceClock) time += dt;
+		time += dt;
 		evaluate(time, dt, true);
+	}
+	let burnerSaved = null;
+	function enterDance(beatClock) {
+		const open = breaks.find((b) => b.end === Infinity && !b.scripted);
+		if (open) { open.liveClock = beatClock || open.liveClock; return; }
+		breaks.push({ start: time, end: Infinity, liveClock: beatClock || null });
+		if (opts.propsApi?.setBurner) { burnerSaved = 1; for (const n of ["prop_wok", "prop_pot"]) try { opts.propsApi.setBurner(n, 0.2); } catch {} } // turned to low
+	}
+	function exitDance() {
+		const open = breaks.find((b) => b.end === Infinity && !b.scripted);
+		if (!open) return;
+		open.end = time;
+		if (burnerSaved && opts.propsApi?.setBurner) { for (const n of ["prop_wok", "prop_pot"]) try { opts.propsApi.setBurner(n, 1); } catch {} burnerSaved = null; }
+	}
+	// plain data for the dance engine (createDance): where everyone stands once things are set down
+	function danceData() {
+		const t = ((recipeTime(time) % CYCLE) + CYCLE) % CYCLE;
+		const layout = {};
+		for (const id of ids) { const p = ratObjects[id].position; layout[id] = { pos: [p.x, p.y, p.z], yaw: ratObjects[id].rotation.y }; }
+		return { layout, surfaces: surfaces.map((x) => ({ ...x })), obstacles: obstacles.map((o) => { const c = o.obj ? objPosAt(o.obj, t) : o.anchor; return { name: o.name, min: c.clone().add(o.min).toArray(), max: c.clone().add(o.max).toArray() }; }), rats: ids.slice(), places: Object.fromEntries(Object.keys(cfg.places || {}).map((k) => [k, place(k).p.toArray()])) };
 	}
 	setTime(opts.t ?? 0);
 
 	return {
 		update, setTime,
 		setLookTarget(p) { userLook = p ? p.clone() : null; },
-		enterDance(beatClock) { danceClock = beatClock || {}; },
-		exitDance() { danceClock = null; },
+		enterDance, exitDance, danceData,
+		get dancing() { return curW > 0; },
+		get recipeTime() { return recipeTime(time); },
 		get time() { return time; },
 		duration: CYCLE,
 		count: ids.length,
