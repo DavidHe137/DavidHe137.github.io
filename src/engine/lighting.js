@@ -183,7 +183,7 @@ export async function applyLightmaps(root) {
 				t.channel = 1;
 				m.lightMap = t;
 				m.lightMapIntensity = ex.lightmapIntensity ?? 1;
-				if (enc === "sqrt") decodeSqrtLightmap(m);
+				patchLightmapped(m, { sqrt: enc === "sqrt" }); // baked materials: no IBL diffuse (bake holds the bounce)
 				m.needsUpdate = true;
 			}));
 		}
@@ -192,17 +192,30 @@ export async function applyLightmaps(root) {
 	return jobs.length;
 }
 
-// rgb^2 * 2 decode for 8-bit sqrt-encoded lightmaps (Afterlight trick: HDR-ish range in WebP).
-function decodeSqrtLightmap(m) {
+// One chunk patch for every lightmapped material (environment README "How the engine combines them"):
+//   * no IBL diffuse (the bake already holds the bounce; the probe stays for specular)      -> no double counting
+//   * optional rgb^2*2 decode for 8-bit sqrt-encoded lightmaps (Afterlight trick: HDR-ish range in WebP)
+//   * specular occlusion: IBL specular scaled by the local baked irradiance (lightmaps.json specularOcclusion.reference),
+//     so grazing cabinet bevels in dark corners stop mirroring the bright room
+export function patchLightmapped(m, { sqrt = false, specRef = 0 } = {}) {
+	let chunk = THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", "");
+	if (sqrt) chunk = chunk.replace("lightMapTexel.rgb * lightMapIntensity", "lightMapTexel.rgb * lightMapTexel.rgb * 2.0 * lightMapIntensity");
+	if (specRef > 0) chunk += `
+#if defined( USE_LIGHTMAP ) && defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+	float lmSpecOcc = clamp( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) / ${specRef.toFixed(4)}, 0.0, 1.0 );
+	radiance *= lmSpecOcc;
+	#ifdef USE_CLEARCOAT
+		clearcoatRadiance *= lmSpecOcc;
+	#endif
+#endif
+`;
 	const prev = m.onBeforeCompile;
 	m.onBeforeCompile = (sh, r) => {
 		prev?.call(m, sh, r);
-		sh.fragmentShader = sh.fragmentShader.replace(
-			"#include <lights_fragment_maps>",
-			THREE.ShaderChunk.lights_fragment_maps.replace("lightMapTexel.rgb * lightMapIntensity", "lightMapTexel.rgb * lightMapTexel.rgb * 2.0 * lightMapIntensity"),
-		);
+		sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>", chunk);
 	};
-	m.customProgramCacheKey = () => "lm_sqrt";
+	const key = `lm-${sqrt ? "sqrt" : "lin"}-${specRef.toFixed(3)}`;
+	m.customProgramCacheKey = () => key;
 }
 
 // Environment-track manifest: /assets/textures/lightmaps/lightmaps.json
@@ -236,8 +249,8 @@ export async function applyLightmapManifest(root) {
 		o.material.lightMap = t;
 		o.material.lightMapIntensity = m.intensity ?? manifest.lightMapIntensity ?? 1;
 		o.material.aoMapIntensity = 0.5;
-		if (m.encoding === "sqrt") decodeSqrtLightmap(o.material);
-		else noIBLDiffuse(o.material); // the bake already holds the bounce; probe stays for specular
+		const sqrt = (m.encoding || manifest.encodingDefault) === "sqrt" || /\.(webp|png)$/.test(m.file) && m.encoding !== "srgb";
+		patchLightmapped(o.material, { sqrt, specRef: manifest.specularOcclusion?.reference ?? 0 });
 		o.material.needsUpdate = true;
 	});
 	return manifest;
@@ -265,11 +278,116 @@ export function lightsFromManifest(m) {
 	return out;
 }
 
-function noIBLDiffuse(m) {
-	const prev = m.onBeforeCompile;
-	m.onBeforeCompile = (sh, r) => {
-		prev?.call(m, sh, r);
-		sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>", THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", ""));
+// §12 night-glass interior reflection (environment track: lightmaps.json -> windowReflection, README "Night-glass
+// interior reflection"). An additive overlay on every GLASS_window mesh, drawn right after the glass in the same
+// layer: box-projected (parallax-correct) lookup into kitchen_window_reflection.hdr with Schlick Fresnel, linear HDR
+// before AgX. Same units as the lightmaps, so no exposure fudge. When the glass is NOT rain.js's (no rain module),
+// the stand-in glass's own probe reflection is switched off so the room isn't mirrored twice.
+export async function installWindowReflection(scene, opts = {}) {
+	let cfg = opts.config;
+	if (!cfg) { try { cfg = (await (await fetch(LM + "lightmaps.json")).json()).windowReflection; } catch { cfg = null; } }
+	if (!cfg?.file) return null;
+	const tex = await tryHDR(`/assets/hdri/${cfg.file}`);
+	if (!tex) return null;
+	tex.mapping = THREE.UVMapping; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+	tex.needsUpdate = true;
+	const uniforms = {
+		tWinRefl: { value: tex },
+		uCap: { value: new THREE.Vector3(...cfg.capture) },
+		uBoxMin: { value: new THREE.Vector3(...cfg.box_min) },
+		uBoxMax: { value: new THREE.Vector3(...cfg.box_max) },
+		uReflI: { value: (cfg.intensity ?? 1) * (cfg.surfaces ?? 1) * (opts.gain ?? 1) },
+		uF0: { value: cfg.f0 ?? 0.04 },
 	};
-	m.customProgramCacheKey = () => "lm-noibl";
+	const mat = new THREE.ShaderMaterial({
+		name: "FX_window_reflection", uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+		blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+		polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, // rain.js writes gl_FragDepth = the glass depth under drops
+		vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+		fragmentShader: /* glsl */ `
+			#include <common>
+			uniform sampler2D tWinRefl; uniform vec3 uCap, uBoxMin, uBoxMax; uniform float uReflI, uF0;
+			varying vec3 vW;
+			void main(){
+				vec3 V = normalize(vW - cameraPosition);
+				vec3 N = vec3(0.0, 0.0, 1.0);                     // the lites face the room (+Z)
+				vec3 R = reflect(V, N);
+				vec3 tA = (uBoxMax - vW) / R, tB = (uBoxMin - vW) / R;
+				vec3 tF = max(tA, tB); float t = min(min(tF.x, tF.y), tF.z);
+				vec3 d = normalize(vW + R * t - uCap);
+				vec2 uv = vec2(atan(d.z, d.x) * RECIPROCAL_PI2 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * RECIPROCAL_PI + 0.5);
+				float F = uF0 + (1.0 - uF0) * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0);
+				gl_FragColor = vec4(texture2D(tWinRefl, uv).rgb * F * uReflI, 1.0);
+			}`,
+	});
+	const added = [];
+	scene.traverse((o) => {
+		if (!o.isMesh || o.userData.winReflOverlay) return;
+		const mats = Array.isArray(o.material) ? o.material : [o.material];
+		if (!mats.some((m) => /^GLASS_window/.test(m.name || ""))) return;
+		const isRain = mats.some((m) => /^rain/.test(m.customProgramCacheKey?.() || ""));
+		if (!isRain) for (const m of mats) if ("envMapIntensity" in m) m.envMapIntensity = 0;
+		added.push(o);
+	});
+	for (const o of added) {
+		const ov = new THREE.Mesh(o.geometry, mat);
+		ov.name = o.name + "_reflection";
+		ov.userData.winReflOverlay = true;
+		ov.layers.mask = o.layers.mask;
+		ov.renderOrder = (o.renderOrder || 0) + 1;
+		ov.frustumCulled = o.frustumCulled;
+		o.add(ov);
+	}
+	return added.length ? { material: mat, uniforms, meshes: added } : null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Live lighting touches (SPEC §12, §23a), installed once the brigade exists:
+//   * a cool window RIM on the rats only (an onBeforeCompile term on rat_* materials, so the lightmapped statics
+//     don't get the window twice): fresnel x facing-the-window, tinted with lights.json window_fill's colour. Cheap
+//     (no extra light, no shadow), stylised and consistent, and it separates pale coats from the butcher block.
+//   * candle and burner_glow flicker (lights.json realtime), deterministic in t.
+// createLightingFX(scene, camera, opts) -> { update(dt, t), rim: { color, strength } }
+export const RIM_DEFAULTS = { color: [0.55, 0.68, 1.0], strength: 0.55, power: 2.6, toward: [-0.45, 0.55, -1.0], ratPrefix: "rat_" };
+export function createLightingFX(scene, camera, opts = {}) {
+	const R = { ...RIM_DEFAULTS, ...(opts.rim || {}) };
+	const towardW = new THREE.Vector3(...R.toward).normalize();
+	const shared = { uRimCol: { value: new THREE.Color().setRGB(...R.color).multiplyScalar(R.strength) }, uRimDir: { value: new THREE.Vector3() }, uRimPow: { value: R.power } };
+	const patched = new Set();
+	const patch = (m) => {
+		if (!m || patched.has(m) || m.userData?.noRim || !(m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.isMeshLambertMaterial)) return;
+		patched.add(m);
+		const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.bind(m);
+		m.onBeforeCompile = (sh, r) => {
+			prev?.call(m, sh, r);
+			Object.assign(sh.uniforms, shared);
+			sh.fragmentShader = sh.fragmentShader
+				.replace("#include <common>", "#include <common>\nuniform vec3 uRimCol, uRimDir; uniform float uRimPow;")
+				.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+	{
+		vec3 rV = normalize(vViewPosition);
+		float rimF = pow(1.0 - clamp(dot(normal, -rV), 0.0, 1.0), uRimPow);
+		float toward = clamp(dot(normal, uRimDir) * 0.75 + 0.25, 0.0, 1.0);
+		reflectedLight.directDiffuse += uRimCol * rimF * toward * mix(vec3(1.0), diffuseColor.rgb, 0.35);
+	}`);
+		};
+		m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|rim";
+		m.needsUpdate = true;
+	};
+	const scan = () => { for (const c of scene.children) if (c.name.startsWith(R.ratPrefix) || c.name === "rats") c.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(patch); }); scene.traverse((o) => { if (o.name.startsWith(R.ratPrefix) && o.isObject3D) o.traverse((k) => { if (k.isMesh) (Array.isArray(k.material) ? k.material : [k.material]).forEach(patch); }); }); };
+	scan();
+	let candle = null, burner = null;
+	scene.traverse((l) => { if (!l.isLight) return; if (/candle/i.test(l.name)) candle = l; if (/burner/i.test(l.name)) burner = l; });
+	const base = { candle: candle?.intensity ?? 0, burner: burner?.intensity ?? 0 };
+	const flick = (t, a, s) => 1 + a * (Math.sin(t * 13.1 + s) * 0.45 + Math.sin(t * 27.7 + 1.3 * s) * 0.35 + Math.sin(t * 51.3 + 0.4 + s) * 0.2);
+	let frames = 0;
+	return {
+		rim: shared,
+		update(dt, t) {
+			shared.uRimDir.value.copy(towardW).transformDirection(camera.matrixWorldInverse);
+			if (++frames % 60 === 0) scan(); // rats stream in / dance swaps
+			if (candle) candle.intensity = base.candle * flick(t, opts.candleFlicker ?? 0.2, 0.0);
+			if (burner) burner.intensity = base.burner * flick(t, opts.burnerFlicker ?? 0.25, 2.1);
+		},
+	};
 }

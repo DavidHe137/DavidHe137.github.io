@@ -1,0 +1,33 @@
+# Engine: dance-wiring unit notes (SPEC §19, §21, §22)
+
+Owner: the engine's dance-wiring unit, on `claude/kitchen-engine-dance`. Owned files: `src/engine/dance_bridge.js` and this file. Also `tools/web/test_dance.mjs` (the test).
+
+## How it is wired
+- **brigade.js (one hook, the parent integrates it):** `const dh = await prepareDirectorDance(env, animGltf, rigMod)`, then `createDirector({ ...dh.opts, anims: dh.anims, ... })`.
+  - `dh.anims` is rat_anims.glb with the 28 `dance_*` clips from rat_dances.glb appended. They're retargeted onto the rat_anims skeleton first, because the director retargets `anims.animations` from `anims.scene`.
+  - `dh.opts` holds `{danceDriver, danceClockAt, dance?}`. The driver is **late-bound** (it reads `env.danceState.driver`), so setupDance can rebuild the choreography at every needle drop.
+- **main.js (unchanged):** `setupDance(env)` → `{hits, toggle, update}`.
+  - `toggle()` calls `music.toggle()` + `recordPlayer.click()` inside the gesture.
+  - `update()`: when the music clock turns `playing`, it calls `director.enterDance(liveClock)` and then `createDance({danceData: director.danceData(), beatMap, choreo, meta})`. When `playing` turns false (and `state !== "loading"`), it calls `exitDance()`.
+- **Song data:** `content/music/playlist.json {version, default, songs:{id:{beats, choreo}}}` is read via `music.loadSong`, and choreo is fetched from the entry. `?track=<id>` picks a song.
+- **Deterministic shots:** `?song=<s>` adds a *scripted* director break, `{start: t − s, end: ∞}`. Master time `?t=` becomes song time `s`, and the recipe froze at `t − s` (mod the cycle). `__seek(t')` → song `s + t' − t`. No audio, and the click does nothing. Use `?t=<s+20>&song=<s>` so the recipe is frozen at a sensible moment. `?dance=0` turns the whole break off.
+- **Debug:** `window.__dance` / `ctx.dance` = `{state, dancing, song, plan:{ms, rats, duration}, error, t}`.
+
+## Gotchas (Problem → Workaround → Where)
+- **The director only reads `opts.danceDriver` and its clip set at `createDirector`. There is no setter, and the rig's clip table is private.** → Brigade passes a late-bound driver plus the merged anims. setupDance runs later and fills in `env.danceState.driver`. → Any engine wiring of a director feature that arrives after the brigade.
+- **A driver that returns `null` makes the director skip its "breathing hold" fallback, so the rat freezes in its recipe pose.** → The bridge's driver returns an `idle_breathe` layer when there's no plan, and swaps any layer whose clip the rigs lack for idle. Otherwise the weights sum to 0 and the rat snaps to the bind pose. → Degradation when rat_dances.glb or dance.js is missing.
+- **Under `?t=` the brigade only calls `director.setTime` when t changes.** → After building the plan in `?song=` mode, setupDance calls `director.setTime(time.t)` again so the rendered frame carries the dance. It calls it once before that too, so `danceData()` reads the frozen recipe layout. → Any late hook into a frozen director.
+- **The record player root sits under the glTF scene node.** `createRecordPlayer().object` already has a parent, so `if (!obj.parent) scene.add(obj)` silently never adds it. → Walk up to the top ancestor and add that. → Any glb whose named root isn't the scene root.
+- **The live clock is mutated in place.** `enterDance(clock)` keeps the object reference for the whole break. After the needle lifts, `liveClock.t` keeps advancing for 1.5 s so the fade-out (DANCE_FADE = 1 s) isn't a frozen pose.
+- **Stop seeks the song to 0** (music.js `stop()`), so each new needle drop starts at song t = 0 and the plan is rebuilt from where the rats are right then.
+- **Not wired yet:** the pose's `joined` (the napper wake-up ramp). The director blends only by its own fade weight, so `joined` needs a director change (the animation track's call).
+- **Rest check:** rat_dances.glb's rest matches rat.glb, but rat_anims.glb's doesn't (max TRS diff about 1.3 on the engine branch). That's why the dance clips are retargeted dance → anims-skeleton → rat, instead of being appended raw.
+
+## Perf (SwiftShader, so correctness only)
+- `createDance` plan build takes about 0.6 s with 8 rats on SwiftShader, once per needle drop, inside the frame after the click. On a real GPU machine it should take about 50–100 ms. If that's a visible hitch, prebuild a plan from the current layout on pointerenter over the record player.
+
+## Tests and shots
+- `node tools/web/test_dance.mjs [outdir] [--rats 8 --quality low --cam wide]` injects a fake `window.YT`, clicks the record player, and asserts: playing, `director.dancing`, recipe time frozen, `dance_*` clip active; then on the second click: off, exit, recipe time advancing again. It takes about 2.5 min on SwiftShader.
+- `docs/shots/engine-dance/`: `?song=30/107/250` at `t = song + 20`, `quality=low&rats=10`, default and wide cams.
+
+- **The brigade hook as a patch:** `docs/agent-notes/engine-dance-brigade.patch`. Apply it with `git apply docs/agent-notes/engine-dance-brigade.patch`. The engine lead integrates it, because brigade.js is not owned by this unit.

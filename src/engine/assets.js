@@ -92,3 +92,172 @@ export function countScene(root) {
 	});
 	return { tris: Math.round(tris), meshes };
 }
+
+// ------------------------------------------------------------------ static batching (engine perf unit)
+// batchStatic(roots, { scene }) merges static, opaque meshes into a few big meshes to cut draw calls in
+// every pass (main + each shadow map). Owned by the engine perf unit; see docs/agent-notes/engine-perf.md.
+//   * "Plain" materials (MeshStandard/MeshPhysical with no textures and no physical extras) collapse into ONE
+//     material per (side, flatShading, castShadow, receiveShadow) key: colour, roughness, metalness and
+//     emissive are baked into vertex attributes, so the look is unchanged.
+//   * Textured or special materials merge only with meshes that share the exact same material.
+//   * Skipped: skinned / instanced / morphing / multi-material meshes, transparent or alpha-tested materials,
+//     anything under dyn_* / stand_* / state_* / holder_* / socket_* nodes, and anything already hidden.
+//   * The originals stay in the hierarchy (bounds, name lookups and sockets keep working) but are hidden.
+//   * Self-healing: update() checks every few frames that each source is still effectively visible and has
+//     not moved. If one has (a director adopted it, a state toggled it), its whole batch dissolves and the
+//     originals come back. scene.userData.staticVersion bumps whenever the static set changes.
+//   * Every mesh it treats as static (merged ones and unmerged static leftovers) gets userData.staticShadow,
+//     which the cached static shadow map in post.js uses.
+const SKIP_NODE = /^(dyn_|stand_|state_|holder_|socket_|col_)/;
+const PHYS_EXTRAS = ["clearcoat", "sheen", "transmission", "iridescence", "anisotropy", "dispersion"];
+const TEX_KEYS = ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "lightMap", "bumpMap", "displacementMap", "alphaMap", "clearcoatMap", "clearcoatNormalMap", "sheenColorMap", "transmissionMap", "thicknessMap", "specularIntensityMap", "specularColorMap", "iridescenceMap", "anisotropyMap", "envMap"];
+function isPlain(m) {
+	if (!(m.isMeshStandardMaterial)) return false;
+	if (TEX_KEYS.some((k) => m[k])) return false;
+	if (m.isMeshPhysicalMaterial && (PHYS_EXTRAS.some((k) => m[k] > 0) || m.specularIntensity !== 1 || m.specularColor.getHex() !== 0xffffff || Math.abs(m.ior - 1.5) > 1e-3)) return false;
+	if (m.vertexColors || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile || m.envMapIntensity !== 1 || m.wireframe) return false;
+	return true;
+}
+function floatAttr(a, n) {
+	const out = new Float32Array(n * a.itemSize);
+	for (let i = 0; i < n; i++) for (let c = 0; c < a.itemSize; c++) out[i * a.itemSize + c] = a.getComponent(i, c);
+	return new THREE.BufferAttribute(out, a.itemSize);
+}
+let _plainMats = new Map();
+function plainMaterial(key, side, flat) {
+	if (_plainMats.has(key)) return _plainMats.get(key);
+	const m = new THREE.MeshStandardMaterial({ name: "BATCH_plain", vertexColors: true, side, flatShading: flat, roughness: 1, metalness: 1 });
+	m.onBeforeCompile = (sh) => {
+		sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 pbrRM; attribute vec3 pbrE; varying vec2 vPbrRM; varying vec3 vPbrE;")
+			.replace("#include <begin_vertex>", "#include <begin_vertex>\nvPbrRM = pbrRM; vPbrE = pbrE;");
+		sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vPbrRM; varying vec3 vPbrE;")
+			.replace("#include <roughnessmap_fragment>", "float roughnessFactor = vPbrRM.x;")
+			.replace("#include <metalnessmap_fragment>", "float metalnessFactor = vPbrRM.y;")
+			.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance = vPbrE;");
+	};
+	m.customProgramCacheKey = () => "batchPlain";
+	_plainMats.set(key, m);
+	return m;
+}
+const _mw = new THREE.Matrix4(), _nm = new THREE.Matrix3(), _v = new THREE.Vector3();
+function bakeGeometry(mesh, plain, attrNames) {
+	const g = mesh.geometry, n = g.attributes.position.count;
+	const out = new THREE.BufferGeometry();
+	for (const k of attrNames) out.setAttribute(k, floatAttr(g.attributes[k], n));
+	if (plain) {
+		const m = mesh.material, c = m.color, e = m.emissive.clone().multiplyScalar(m.emissiveIntensity);
+		const col = new Float32Array(n * 3), rm = new Float32Array(n * 2), em = new Float32Array(n * 3);
+		for (let i = 0; i < n; i++) { col.set([c.r, c.g, c.b], i * 3); rm.set([m.roughness, m.metalness], i * 2); em.set([e.r, e.g, e.b], i * 3); }
+		out.setAttribute("color", new THREE.BufferAttribute(col, 3));
+		out.setAttribute("pbrRM", new THREE.BufferAttribute(rm, 2));
+		out.setAttribute("pbrE", new THREE.BufferAttribute(em, 3));
+	}
+	let idx = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i);
+	if (g.drawRange.count < idx.length || g.drawRange.start > 0) idx = idx.slice(g.drawRange.start, g.drawRange.start + Math.min(idx.length, g.drawRange.count));
+	mesh.updateWorldMatrix(true, false);
+	if (mesh.matrixWorld.determinant() < 0) for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+	out.setIndex(idx);
+	out.applyMatrix4(mesh.matrixWorld);
+	return out;
+}
+function mergeInto(geos) {
+	let nv = 0, ni = 0;
+	for (const g of geos) { nv += g.attributes.position.count; ni += g.index.count; }
+	const out = new THREE.BufferGeometry();
+	for (const k of Object.keys(geos[0].attributes)) {
+		const size = geos[0].attributes[k].itemSize, arr = new Float32Array(nv * size);
+		let o = 0;
+		for (const g of geos) { arr.set(g.attributes[k].array, o); o += g.attributes[k].array.length; }
+		out.setAttribute(k, new THREE.BufferAttribute(arr, size));
+	}
+	const index = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+	let v0 = 0, i0 = 0;
+	for (const g of geos) { const a = g.index.array; for (let i = 0; i < a.length; i++) index[i0++] = a[i] + v0; v0 += g.attributes.position.count; }
+	out.setIndex(new THREE.BufferAttribute(index, 1));
+	out.computeBoundingSphere(); out.computeBoundingBox();
+	return out;
+}
+function effectivelyVisible(o, stop) { for (let p = o.parent; p && p !== stop; p = p.parent) if (!p.visible) return false; return true; }
+
+export function batchStatic(roots, { scene, minBatch = 2, checkEvery = 15 } = {}) {
+	roots = roots.filter(Boolean);
+	const groups = new Map();
+	const statics = [];
+	for (const root of roots) {
+		root.updateMatrixWorld(true);
+		const walk = (o) => {
+			if (!o.visible || SKIP_NODE.test(o.name)) return;
+			if (o.isMesh) {
+				statics.push(o);
+				const m = o.material, g = o.geometry;
+				const ok = !o.isSkinnedMesh && !o.isInstancedMesh && !Array.isArray(m) && !g.morphAttributes?.position && !g.isInstancedBufferGeometry && g.attributes.position
+					&& m.isMeshStandardMaterial && !m.transparent && !(m.alphaTest > 0) && m.opacity === 1 && o.onBeforeRender === THREE.Object3D.prototype.onBeforeRender && o.renderOrder === 0 && o.layers.mask === 1 && !o.userData.noBatch;
+				if (ok) {
+					const plain = isPlain(m);
+					const attrs = plain ? ["position", "normal"] : Object.keys(g.attributes).sort();
+					if (!g.attributes.normal || attrs.some((k) => g.attributes[k].isInterleavedBufferAttribute && !g.attributes[k].getComponent)) { /* unusual: leave */ }
+					else {
+						const key = plain ? `plain|${m.side}|${m.flatShading}|${o.castShadow}|${o.receiveShadow}` : `mat|${m.uuid}|${o.castShadow}|${o.receiveShadow}|${attrs.join(",")}`;
+						if (!groups.has(key)) groups.set(key, { plain, attrs, list: [], material: m });
+						groups.get(key).list.push(o);
+					}
+				}
+			}
+			for (const c of o.children) walk(c);
+		};
+		walk(root);
+	}
+	const batches = [];
+	const host = new THREE.Group();
+	host.name = "static_batches";
+	for (const [key, G] of groups) {
+		if (G.list.length < minBatch) continue;
+		const geos = G.list.map((o) => bakeGeometry(o, G.plain, G.attrs));
+		const mat = G.plain ? plainMaterial(key, G.material.side, G.material.flatShading) : G.material;
+		const mesh = new THREE.Mesh(mergeInto(geos), mat);
+		geos.forEach((g) => g.dispose());
+		mesh.name = "batch_" + (G.plain ? "plain" : G.material.name || "mat") + "_" + batches.length;
+		mesh.castShadow = G.list[0].castShadow; mesh.receiveShadow = G.list[0].receiveShadow;
+		mesh.matrixAutoUpdate = false;
+		mesh.userData.staticShadow = true;
+		const sources = G.list.map((o) => ({ o, mw: o.matrixWorld.clone() }));
+		for (const s of sources) { s.o.visible = false; s.o.userData.batched = mesh; }
+		host.add(mesh);
+		batches.push({ mesh, sources });
+	}
+	scene.add(host);
+	// unmerged static leftovers also go in the cached shadow map, watched the same way
+	const loose = statics.filter((o) => !o.userData.batched).map((o) => { o.userData.staticShadow = true; return { o, mw: o.matrixWorld.clone(), vis: true }; });
+	scene.userData.staticVersion = (scene.userData.staticVersion || 0) + 1;
+	const stats = { batches: batches.length, loose: loose.length, merged: batches.reduce((s, b) => s + b.sources.length, 0), dissolved: 0 };
+	let frame = 0;
+	const dissolve = (b) => {
+		for (const s of b.sources) { s.o.visible = true; s.o.userData.batched = null; s.o.userData.staticShadow = false; }
+		b.mesh.removeFromParent(); b.mesh.geometry.dispose();
+		batches.splice(batches.indexOf(b), 1);
+		stats.dissolved++; stats.batches = batches.length;
+		scene.userData.staticVersion++;
+		console.info(`[engine] static batch ${b.mesh.name} dissolved (a source moved or was hidden)`);
+	};
+	return {
+		stats,
+		batches,
+		update() {
+			if (++frame % checkEvery) return;
+			for (const b of [...batches]) {
+				for (const s of b.sources) {
+					// a source whose ancestor got hidden, or that moved, or that something re-showed: dissolve
+					if (s.o.visible || !effectivelyVisible(s.o, null) || !s.o.matrixWorld.equals(s.mw) || !s.o.parent) { dissolve(b); break; }
+				}
+			}
+			for (let i = loose.length - 1; i >= 0; i--) {
+				const s = loose[i];
+				if (!s.o.visible || !effectivelyVisible(s.o, null) || !s.o.matrixWorld.equals(s.mw) || !s.o.parent) {
+					s.o.userData.staticShadow = false; loose.splice(i, 1); stats.loose = loose.length;
+					scene.userData.staticVersion++;
+				}
+			}
+		},
+		dispose() { for (const b of [...batches]) dissolve(b); host.removeFromParent(); },
+	};
+}
