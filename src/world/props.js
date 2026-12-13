@@ -71,7 +71,7 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 	};
 	object.traverse((o) => {
 		if (o.name.startsWith("socket_")) sockets[o.name] ??= o;
-		if (o.name.startsWith("state_")) o.visible = /^state_(whole|empty|raw)(_\d+)?$/.test(o.name) || !o.parent.children.some((c) => /^state_(whole|empty|raw)(_\d+)?$/.test(c.name));
+		if (o.name.startsWith("state_")) o.visible = /^state_(whole|empty|raw|closed)(_\d+)?$/.test(o.name) || !o.parent.children.some((c) => /^state_(whole|empty|raw|closed)(_\d+)?$/.test(c.name));
 		if (o.isMesh) {
 			o.castShadow = true;
 			o.receiveShadow = true;

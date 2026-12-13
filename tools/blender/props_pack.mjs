@@ -12,7 +12,7 @@ const { MeshoptEncoder, MeshoptDecoder } = require("meshoptimizer");
 const sharp = require("sharp");
 
 const args = process.argv.slice(2);
-const opt = { in: "assets/build/props", out: "assets/models/props.glb", max: 2048, q: 82, raw: false };
+const opt = { in: "assets/build/props", out: "assets/models/props.glb", max: 2048, q: 76, raw: false };
 for (let i = 0; i < args.length; i++) {
 	const k = args[i].replace(/^--/, "");
 	if (k === "raw") opt.raw = true;
@@ -62,13 +62,13 @@ console.error("uv sets shifted into [0,1]:", shifted, "too wide:", tooWide);
 if (!opt.raw) {
 	// normal maps: higher quality; colour: q; ORM: q
 	const isNormal = (t) => /_nrm/.test(t.getName() || t.getURI() || "");
-	// per-texture size tiers: hero surfaces 2048, small dressing 512, everything else 1024
+	// per-texture size tiers: hero surfaces 1024, small dressing 256, everything else 512
 	const HERO = /MET_pot_copper|WOOD_board_top|MET_wok/;
 	const SMALL = /magnet|fridge|spice|bean|corn|crumb|salt|candle|cork|lid|tag|wick|twine|stand|rivet|nail|PAPER_photo|PAPER_spine|cover|pages|ICE|knob|hook|umbrella|puddle|jacket|garlic|onion|pepper|soil|succulent|shelf_plant|pothos|guitar|frame|match|mug|crock|bowl|oil|wine|sugar|compost|ladle|spider|chopstick|carton|shell|egg_bowl|towel/i;
 	const tierOf = (tex) => {
 		const mats = tex.listParents().filter((p) => p.propertyType === "Material").map((m) => m.getName()).join(" ");
 		const nm = mats + " " + (tex.getName() || "");
-		return HERO.test(nm) ? 2048 : SMALL.test(nm) ? 512 : 1024;
+		return HERO.test(nm) ? 1024 : SMALL.test(nm) ? 256 : 512;  // §23a: stylised look, budget <= 4 MB
 	};
 	const sharpLib = sharp;
 	for (const tex of root.listTextures()) {
@@ -82,12 +82,14 @@ if (!opt.raw) {
 		if (isNormal) max = Math.min(max, 1024);
 		let img = sharpLib(tex.getImage());
 		if (Math.max(...size) > max) img = img.resize({ width: size[0] >= size[1] ? max : null, height: size[1] > size[0] ? max : null, fit: "inside" });
-		const buf = await img.webp({ quality: isNormal ? 90 : opt.q, effort: 5 }).toBuffer();
+		const buf = await img.webp({ quality: isNormal ? 74 : opt.q, effort: 6 }).toBuffer();
 		tex.setImage(new Uint8Array(buf)).setMimeType("image/webp");
 		if (tex.getURI()) tex.setURI(tex.getURI().replace(/\.(png|jpe?g)$/i, ".webp"));
 	}
 	doc.createExtension(EXTTextureWebP).setRequired(true);
-	await doc.transform(meshopt({ encoder: MeshoptEncoder, level: "high" }));
+	// weld first (Blender splits verts at every UV seam / sharp edge), then meshopt with props-scale quantisation:
+	// 12-bit positions per mesh bounds (~0.1 mm on a 30 cm prop), 8-bit normals, 12-bit UVs
+	await doc.transform(weld(), meshopt({ encoder: MeshoptEncoder, level: "high", quantizePosition: 12, quantizeNormal: 8, quantizeTexcoord: 12 }));
 }
 await io.write(opt.out, doc);
 const stat = fs.statSync(opt.out);
