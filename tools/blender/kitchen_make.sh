@@ -15,3 +15,4 @@ case "$2" in
 esac
 [ -n "$2" ] && blender -b -P tools/blender/bake_encode.py   # EXR -> 8-bit sqrt WebP + manifest
 blender -b assets/build/kitchen.blend -P tools/blender/bake_window_reflection.py
+blender -b assets/build/kitchen.blend -P tools/blender/kitchen_verify.py   # sockets on their surfaces (§23a)
