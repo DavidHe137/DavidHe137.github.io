@@ -432,18 +432,20 @@ def clip_shake_off():
     n = 12
     for i in range(n):
         t = 0.32 + i * 0.125
-        a = (1 - i / n) ** 1.2
+        a = min(1.0, 0.75 + i * 0.25) * (1 - i / n) ** 0.8  # snaps to full size in two flips, then decays
         sd = 1 if i % 2 == 0 else -1
-        hd.append((t, (4, 46 * sd * a, 22 * sd * a), "fast"))
-        ch.append((t, (0, 42 * sd * a, 12 * sd * a), "fast"))
-        sp.append((t, (0, 30 * sd * a, 6 * sd * a), "fast"))
-        hp.append((t, (2, 26 * sd * a, -10 * sd * a), "fast"))
+        hd.append((t, (4, 52 * sd * a, 26 * sd * a), "fast"))
+        ch.append((t, (0, 58 * sd * a, 14 * sd * a), "fast"))
+        sp.append((t, (0, 44 * sd * a, 8 * sd * a), "fast"))
+        hp.append((t, (2, 34 * sd * a, -12 * sd * a), "fast"))
         tl.append((t, (14, 50 * sd * a, 20, 70 * sd * a, 26, 90 * sd * a), "fast"))
     c.poses([(t, {"head": (v, m)}) for t, v, m in hd] + [(t, {"chest": (v, m)}) for t, v, m in ch] + [(t, {"spine_02": (v, m)}) for t, v, m in sp] + [(t, {"hips": (v, m)}) for t, v, m in hp] + [(t, {"tail6": (v, m)}) for t, v, m in tl])
     c.lags.update({"head": 0.0, "chest": 0.04, "spine_02": 0.08, "hips": 0.12})
     c.springs["whiskers"] = 1.6
     c.tail_seg_lag = 0.025
     c.poses([(1.95, {"head": (0, 0, 0), "chest": (0, 0, 0), "spine_02": (0, 0, 0), "hips": (0, 0, 0), "tail6": (-2, 0, 14, 0, 30, 0), "hips.loc": (0, 0, -0.003), "paw.L": Z0, "paw.R": Z0}, "ease"),
+             # a beat of stillness after the shake (only the springs settle), then the sneeze
+             (2.15, {"head": (0, 0, 0), "neck": (-6, 0, 0), "hips.loc": (0, 0, -0.003)}, "ease"),
              # sneeze settle: shoulders drop, one paw lifts and stamps
              (2.35, {"paw.L": (0, -0.003, 0.007, 0, 24)}, "ease"), (2.5, {"paw.L": Z0, "chest": (10, 0, 0)}, "hit"), (3.0, {"chest": (0, 0, 0)}, "ease"),
              (2.3, {"head": (-28, 0, 0), "neck": (-14, 0, 0), "hips.loc": (0, 0, 0.003)}, "ease"), (2.5, {"head": (32, 0, 0), "neck": (10, 0, 0), "hips.loc": (0, 0, -0.010), "ear_01.L": (40, 14, 0), "ear_01.R": (40, -14, 0)}, "hit"),

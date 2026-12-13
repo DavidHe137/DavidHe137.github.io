@@ -13,7 +13,7 @@ LIMBS = ("paw.L", "paw.R", "foot.L", "foot.R")
 TROT = {"paw.L": 0.0, "foot.R": 0.0, "paw.R": 0.5, "foot.L": 0.5}  # diagonal pairs
 
 
-def gait(beats, cycle, phase, duty, v, lift, paw):
+def gait(beats, cycle, phase, duty, v, lift, paw, reach=1.0):
     """Keys for one limb. Planted: slides back (+y) at exactly v m/beat so the root's travel
     keeps it still in the world. Swing: lifts, rolls and reaches forward to the next plant."""
     keys = []
@@ -29,14 +29,15 @@ def gait(beats, cycle, phase, duty, v, lift, paw):
             P = lambda y, z, roll: (0, y, z, 0, roll, -roll * 0.4)
         keys += [(t0, P(yl, 0, 0), "lin"), (t0 + tp, P(yo, 0, 0), "lin"),
                  (t0 + tp + sw * 0.3, P(yo * 0.4, lift * 0.85, 26), "fast"),
-                 (t0 + tp + sw * 0.62, P(yl * 0.5, lift, 8), "ease"),
+                 (t0 + tp + sw * 0.62, P(yl * (0.5 if reach == 1.0 else reach), lift, 8), "ease"),  # reach > 1: the paw reaches past its landing spot and pulls back in
                  (t0 + cycle - sw * 0.08, P(yl * 1.02, lift * 0.12, -6), "fast")]
     return [(t % beats, v_, m) for t, v_, m in keys]
 
 
-def apply_gait(c, beats, cycle, duty, v, lift, phases=TROT):
+def apply_gait(c, beats, cycle, duty, v, lift, phases=TROT, reach=None):
     for ch in LIMBS:
-        c.key(ch, gait(beats, cycle, phases[ch], duty, v, lift, ch.startswith("paw")))
+        r = (reach or {}).get(ch, 1.0)
+        c.key(ch, gait(beats, cycle, phases[ch], duty, v, lift, ch.startswith("paw"), r))
 
 
 # ---------------------------------------------------------------------------------
@@ -51,16 +52,19 @@ def clip_scurry():
     c = new("scurry", beats, kind="travel")
     Q = quad()
     hold(c, Q)
-    apply_gait(c, beats, cycle, 0.36, v, 0.017, phases={"paw.L": 0.0, "paw.R": 0.06, "foot.L": 0.5, "foot.R": 0.56})
+    apply_gait(c, beats, cycle, 0.34, v, 0.020, phases={"paw.L": 0.0, "paw.R": 0.06, "foot.L": 0.5, "foot.R": 0.56},
+               reach={"paw.L": 1.9, "paw.R": 1.9, "foot.L": 1.3, "foot.R": 1.3})
     HZ, HP, SP, CH, HD = [], [], [], [], []
     n = int(beats / cycle)
     for k in range(n):
         t = k * cycle
-        HZ += [(t, (0, 0, -0.0075), "hit"), (t + cycle * 0.3, (0, 0, 0.003), "ease"), (t + cycle * 0.55, (0, 0, -0.0080), "hit"), (t + cycle * 0.82, (0, 0, 0.012), "ease")]
-        HP += [(t, (10, 0, 0), "hit"), (t + cycle * 0.5, (-9, 0, 0), "auto")]              # rump up on the gather, down on the stretch
-        SP += [(t, (-22, 0, 0), "hit"), (t + cycle * 0.5, (32, 0, 0), "auto")]             # back stretches out / arches
-        CH += [(t, (-4, 0, 0), "hit"), (t + cycle * 0.5, (6, 0, 0), "auto")]
-        HD += [(t, (8, 0, 0), "hit"), (t + cycle * 0.5, (-12, 0, 0), "auto")]              # head steadies against the spine
+        # bound: front-paw landing (t) -> hind feet swing up under the belly (gather, rump UP,
+        # back arched) -> hind push -> FLIGHT (body high, stretched long) -> land
+        HZ += [(t, (0, 0, -0.0080), "hit"), (t + cycle * 0.3, (0, 0, 0.004), "ease"), (t + cycle * 0.55, (0, 0, -0.0070), "hit"), (t + cycle * 0.82, (0, 0, 0.018), "ease")]
+        HP += [(t, (16, 0, 0), "hit"), (t + cycle * 0.5, (-12, 0, 0), "auto")]             # rump up on the gather, down on the stretch
+        SP += [(t, (-30, 0, 0), "hit"), (t + cycle * 0.5, (36, 0, 0), "auto")]             # back arches (gather) / stretches long (flight)
+        CH += [(t, (-6, 0, 0), "hit"), (t + cycle * 0.5, (8, 0, 0), "auto")]
+        HD += [(t, (14, 0, 0), "hit"), (t + cycle * 0.5, (-16, 0, 0), "auto")]             # head bobs down on each landing
     c.key("hips.loc", HZ)
     c.key("hips", HP)
     c.key("spine_02", SP)
@@ -68,8 +72,10 @@ def clip_scurry():
     c.key("head", HD)
     c.lags.update({"head": 0.03})
     c.poses([(0, {"neck": (-2, 0, 0)})])
-    c.key("tail6", [(0, (6, 14, 10, 20, 20, 30), "auto"), (1, (6, -14, 10, -20, 20, -30), "auto"), (2, (6, 14, 10, 20, 20, 30), "auto"), (3, (6, -14, 10, -20, 20, -30), "auto")])
-    c.tail_seg_lag = 0.07
+    # tail streams out behind, lifted off the floor, with a travelling wave
+    c.key("tail6", [(k * 0.25, (16, (12 if k % 2 == 0 else -12), 20, (20 if k % 2 == 0 else -20), 26, (28 if k % 2 == 0 else -28)), "auto") for k in range(16)])
+    c.tail_seg_lag = 0.06
+    c.tail_follow = 0.3
     ears_flop(c, beats, 0.7, every=0.5, at=0.2)
     blink(c, 2.5)
     finish_face(c, nose=[(0, 0.3, "ease"), (1, 0.6, "ease"), (2, 0.3, "ease"), (3, 0.6, "ease")])
