@@ -1303,3 +1303,44 @@ def solve_rear(clip, rest, opt, base):
     _ears(Dt, rest, o, nf)
     con = {"L": np.ones(nf, bool), "R": np.ones(nf, bool)}
     return dict(D=Dt, hips=hips, contacts=con, scale=1.0)
+
+
+def rest_perp(d):
+    """reference bend direction for a limb's rest frame: down for horizontal (T-pose) limbs,
+    back (+Y, elbow/knee-behind) for limbs that rest vertical (all-fours proxy rig)"""
+    d = np.asarray(d, float)
+    d = d / np.linalg.norm(d)
+    down = np.array([0, 0, -1.0])
+    return down if abs(np.dot(d, down)) < 0.85 else np.array([0, 1.0, 0])
+
+
+def euler_xyz_deg(v):
+    """Blender Euler XYZ (degrees, armature axes; applied X then Y then Z) -> 3x3"""
+    x, y, z = np.radians(np.asarray(v, float))
+    return mio.rz(z) @ mio.ry(y) @ mio.rx(x)
+
+
+def base_from_rear_meta(rest, rb):
+    """moves-unit reared base: {hips_loc:[x,y,z] armature-space delta, D:{bone: euler deg}} with
+    D-space *local* deltas (anim_lib convention: total = D(parent chain) · D(bone))."""
+    Dt = {}
+    for n in rest.order:
+        p = rest.parent[n]
+        L = euler_xyz_deg(rb["D"][n]) if n in rb.get("D", {}) else np.eye(3)
+        Dt[n] = (Dt[p] if p else np.eye(3)) @ L
+    hips = rest.head["hips"] + np.asarray(rb.get("hips_loc", [0, 0, 0]), float)
+    return Dt, hips
+
+
+def glb_extras(path, key="dance_meta"):
+    """read a node's extras JSON (e.g. dance_meta) from a glb without Blender"""
+    import struct
+    data = open(path, "rb").read()
+    ln = struct.unpack_from("<I", data, 12)[0]
+    js = json.loads(data[20:20 + ln].decode())
+    for nd in js.get("nodes", []):
+        ex = nd.get("extras", {})
+        if key in ex:
+            v = ex[key]
+            return json.loads(v) if isinstance(v, str) else v
+    return None

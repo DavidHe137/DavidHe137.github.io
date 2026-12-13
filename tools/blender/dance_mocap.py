@@ -201,6 +201,7 @@ def main():
     ap.add_argument("--src", default="assets/src/mocap")
     ap.add_argument("--out", default="assets/models/dance_parts/mocap.glb")
     ap.add_argument("--only", default="")
+    ap.add_argument("--base", default="", help="glb whose dance_meta has dance_rear_base.rear_base (moves.glb)")
     ap.add_argument("--meta-out", default="assets/build/mocap_meta.json")
     ap.add_argument("--blend-out", default="assets/build/mocap.blend")
     a = ap.parse_args(argv)
@@ -219,7 +220,15 @@ def main():
     json.dump(restd, open(rest_json, "w"))
     rest = L.RatRest(rest_json)
     global BASE
-    BASE = L.rear_base_proxy(rest)  # replaced by the moves unit's published reared pose when available
+    BASE = None
+    if a.base:
+        m = L.glb_extras(os.path.abspath(a.base)) or {}
+        rb = (m.get("dance_rear_base") or {}).get("rear_base")
+        if rb:
+            BASE = L.base_from_rear_meta(rest, rb)
+            print("reared base from", a.base)
+    if BASE is None:
+        BASE = L.rear_base_proxy(rest)  # placeholder until the moves unit's dance_rear_base exists
     only = set(x for x in a.only.split(",") if x)
     metas = {}
     for cfg in CLIPS:
