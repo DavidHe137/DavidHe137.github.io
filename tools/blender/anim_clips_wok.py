@@ -722,7 +722,7 @@ def _plate(name, N, partner, reachk, tiltk, effk, lookk, events):
         ep, en = max(e, 0.0), max(-e, 0.0)
         idle = math.sin(2 * math.pi * fr / 46.0) * (1 - lk) * (1 - ep)   # a slow weight shift while waiting
         # loads are absorbed by pitching the trunk forward over planted soles, not by dropping the hips (no rump-sit)
-        return rig.rear(lean=18 + 18 * r + 12 * ep, curl=1 + 4 * ep, yaw=10 * mirror + 3 * idle, side=3 * idle, pelvis=24 + 8 * r + 8 * ep, head=16 + 16 * lk - 6 * e, head_yaw=-22 * mirror * (1 - lk),
+        return rig.rear(lean=18 + 18 * r + 6 * ep, curl=1 + 3 * ep, yaw=10 * mirror + 3 * idle, side=3 * idle, pelvis=24 + 8 * r + 6 * ep, head=16 + 16 * lk + 6 * ep - 4 * en, head_yaw=-22 * mirror * (1 - lk),   # head stays up off the food on the absorb
                         dz=-0.002 * r - 0.004 * ep + 0.006 * en, dy=-0.002 * r + 0.003 * ep, dx=0.002 * idle, tail=dict(lift=0.3 * ep, sway=0.2 * mirror + 0.2 * idle),
                         feet={"L": (3 * ep, 0), "R": (3 * ep, 0)})
 
