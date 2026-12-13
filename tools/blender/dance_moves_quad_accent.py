@@ -295,12 +295,16 @@ def clip_rear_paw_wave():
     R = rear()
     hold(c, R)
     reared_bounce(c, 4, depth=0.0025)
-    up = PAWC_UP
+    up = (0.024, -0.044, 0.020)  # beside the cheek, well in front of the face
     P, H = [(0, PAWC_L, "ease"), (0.7, add(PAWC_L, (0, 0.004, -0.006)), "ease"), (1.0, up, "hit")], [(0, PAWH_L, "ease"), (1.0, (-110, 0, -10), "hit")]
+    # raised paws: elbows out and down, not back (a backward pole folds the arm behind the head)
+    EL = [(0, (0.3, 1.0, 0.1)), (0.7, (0.3, 1.0, 0.1)), (1.0, (1.0, -0.2, -0.8), "fast"), (2.6, (1.0, -0.2, -0.8)), (3.25, (0.3, 1.0, 0.1), "ease")]
+    c.key("elbow.L", EL)
+    c.key("elbow.R", [(t, (-v[0], v[1], v[2])) + tuple(m) for t, v, *m in EL])
     c.poses([(0.7, {"hips.loc": add(R["hips.loc"], (0, 0, -0.005))}, "ease"), (1.0, {"hips.loc": add(R["hips.loc"], (0, 0, 0.003))}, "hit")])
     for i, t in enumerate((1.25, 1.5, 1.75, 2.0, 2.25)):
-        dx = 0.009 if i % 2 == 0 else -0.009
-        P.append((t, add(up, (dx, 0, -0.002 if i % 2 == 0 else 0)), "fast"))
+        dx = 0.010 if i % 2 == 0 else -0.002
+        P.append((t, add(up, (dx, 0, 0.004 if i % 2 == 0 else 0)), "fast"))
         H.append((t, (-100, 30 if i % 2 == 0 else -30, -10), "fast"))
     P += [(2.6, add(up, (0, 0, -0.006)), "ease"), (3.25, PAWC_L, "ease")]
     H += [(2.6, (-100, 0, -10), "ease"), (3.25, PAWH_L, "ease")]
@@ -332,7 +336,7 @@ def clip_groom_shimmy():
     R = rear()
     hold(c, R)
     reared_bounce(c, 8, depth=0.002)
-    top, mid, low = (0.008, -0.024, 0.030), (0.005, -0.031, 0.020), (0.004, -0.034, 0.006)
+    top, mid, low = (0.017, -0.036, 0.032), (0.010, -0.044, 0.022), (0.005, -0.042, 0.008)
     PL, PH, HD = [], [], []
     for b in range(8):
         tilt = 8 if (b // 2) % 2 == 0 else -8

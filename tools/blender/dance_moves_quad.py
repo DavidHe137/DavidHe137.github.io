@@ -77,7 +77,7 @@ def quad():
 
 PAWC_L = (0.006, -0.040, 0.008)     # paws together pushed out in front of the chest (upright-chest axes, m; clamps at arm reach)
 PAWC_CHIN = (0.006, -0.040, 0.020)  # paws together up under the chin (the head bows down to meet them, like a rat eating)
-PAWC_UP = (0.010, -0.028, 0.030)    # as high as a rat's short arms go (about ear height)
+PAWC_UP = (0.022, -0.044, 0.026)    # raised beside the head, in front of the cheeks (about eye/ear height)
 PAWH_L = (-40, 0, -14)
 
 
@@ -91,7 +91,7 @@ def rear():
         "neck": (26, 0, 0), "head": (40, 0, 0),
         "foot.L": (0.001, -0.007, 0, 8, 0, 0), "foot.R": (-0.001, -0.007, 0, -8, 0, 0), "knee.L": (0.6, -1, 0.3), "knee.R": (-0.6, -1, 0.3),
         "pawr.L": 1.0, "pawr.R": 1.0, "pawc.L": PAWC_L, "pawc.R": MX(PAWC_L), "pawh.L": PAWH_L, "pawh.R": ME(PAWH_L),
-        "elbow.L": (0.7, 0.6, -0.5), "elbow.R": (-0.7, 0.6, -0.5), "curl.L": CURL_HOLD, "curl.R": CURL_HOLD,
+        "curl.L": CURL_HOLD, "curl.R": CURL_HOLD,
         "tail6": (-30, 40, 10, 120, 10, 90),  # curled round to the side of the feet
     })
     return d

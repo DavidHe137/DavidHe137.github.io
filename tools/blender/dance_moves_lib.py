@@ -318,7 +318,15 @@ def solve_front_legs(clip, rest, pose, t):
             wq = gq.slerp(cq, w)
         else:
             wpos, wq = gw, gq
+        # elbow pole: keyed 'elbow.<s>' (ground default: back) blended by the rear weight toward
+        # the held pole -- out/down-back for paws at the chest, out and down-forward as the paw
+        # rises past the chin (a backward pole folds a raised arm behind the head)
         pole = Vector(tuple(clip.get(f"elbow.{s}", t, (0.3 * sg, 1.0, 0.1)))[:3])
+        if w > 1e-4:
+            up = min(1.0, max(0.0, (cv.z - 0.010) / 0.014))
+            up = up * up * (3 - 2 * up)
+            held = Vector((0.7 * sg, 0.6, -0.5)).lerp(Vector((1.0 * sg, -0.2, -0.8)), up)
+            pole = pole.lerp(held, w)
         pose.solve_chain(f"upper_arm.{s}", f"forearm.{s}", f"hand.{s}", wpos, pole, Dc, P)
         pose.set_total(f"hand.{s}", wq, Dc)
         Dc, P = pose.fk()
