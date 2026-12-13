@@ -324,10 +324,10 @@ def build(rng, **kw):
             box_local(BR, ax, s - 0.25, s + 0.25, min(sgn * (oo - 2.2), sgn * (oo - 1.3)), max(sgn * (oo - 2.2), sgn * (oo - 1.3)), 5.4, 5.62, Ipost, ytop=(yup(s), yup(s)))
             hlamp(ax.pt(s, sgn * (oo - 1.75), yup(s) + 5.3), roadway, 13.0 * rng.uniform(0.85, 1.1), 0.16)
             # walkway / bikeway lamps on the fence posts
-            hlamp(ax.pt(s + 15.0, sgn * (w1 - 0.3), ylow(s + 15.0) + 3.4), lower, 12.0, 0.2)
+            hlamp(ax.pt(s + 15.0, sgn * (w1 - 0.3), ylow(s + 15.0) + 3.4), kelvin(rng.choice((2200, 2700, 3500))), 10.0 * rng.uniform(0.7, 1.15), 0.18)
             # lower-level fixtures under the upper deck (track and roadway lighting seen through the truss)
-            hlamp(ax.pt(s + 7.0, sgn * (oi + 1.5), ylow(s + 7.0) + 5.0), lower, 14.0, 0.3)
-            lamp(ax.pt(s + 22.0, sgn * (oo - 1.0), ylow(s + 22.0) + 5.0), lower, 12.0, 0.3)
+            hlamp(ax.pt(s + 7.0, sgn * (oi + 1.5), ylow(s + 7.0) + 5.0), kelvin(rng.choice((2200, 4000, 4500))), 11.0 * rng.uniform(0.7, 1.1), 0.26)
+            lamp(ax.pt(s + 22.0, sgn * (oo - 1.0), ylow(s + 22.0) + 5.0), kelvin(rng.choice((3000, 4000, 5000))), 9.0 * rng.uniform(0.6, 1.1), 0.26)
             lamp(ax.pt(s + 22.0, sgn * 2.5, ylow(s + 22.0) + 5.2), lower, 16.0, 0.3)
     # the nearest N hero lamps -> src/world/skyline_bridge_lamps.js (regenerated on every build; world coordinates follow geo.json),
     # plus a large faint glow point per hero lamp: the rain-scattered halo around each fixture
