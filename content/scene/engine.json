@@ -7,21 +7,21 @@
 	"post": {
 		"bloom": 0.055,
 		"ca": 0.0022,
-		"vignette": 0.42,
-		"grain": 0.018,
+		"vignette": 0.5,
+		"grain": 0.03,
 		"sharpen": 0.15,
 		"aoIntensity": 0.85,
 		"aoRadius": 0.12,
 		"contact": 0.6,
 		"contactLen": 0.05,
-		"haze": 0.04,
+		"haze": 0.07,
 		"hazeColor": "#2a2230",
 		"taaBlend": 0.1,
 		"catEye": 0.35,
 		"whiteBalance": [
-			0.88,
+			0.9,
 			1.0,
-			1.22
+			1.18
 		]
 	},
 	"grade": {
@@ -36,16 +36,16 @@
 			0.97
 		],
 		"shadowTint": [
-			-0.01,
-			0.0,
-			0.02
+			-0.025,
+			0.004,
+			0.045
 		],
 		"highlightTint": [
-			0.02,
-			0.008,
-			-0.015
+			0.03,
+			0.01,
+			-0.02
 		],
-		"contrast": 1.08,
+		"contrast": 1.12,
 		"pivot": 0.42,
 		"saturation": 1.06,
 		"shadowDesat": 0.25
@@ -53,31 +53,31 @@
 	"bookmarks": {
 		"default": {
 			"pos": [
-				0.3,
-				1.42,
-				1.45
+				0.28,
+				1.28,
+				1.2
 			],
 			"target": [
-				0.22,
-				0.98,
+				0.18,
+				1.0,
 				-0.4
 			],
-			"fov": 40,
-			"fStop": 4.0
+			"fov": 38,
+			"fStop": 3.2
 		},
 		"counter": {
 			"pos": [
 				0.3,
-				1.06,
-				0.66
+				1.03,
+				0.48
 			],
 			"target": [
 				0.3,
-				1.0,
-				-0.35
+				1.02,
+				-0.4
 			],
-			"fov": 30,
-			"fStop": 2.0
+			"fov": 32,
+			"fStop": 2.4
 		},
 		"wide": {
 			"pos": [

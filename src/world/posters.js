@@ -75,7 +75,7 @@ export function drawPoster(paper, img, aspect, { px = 1400, magnet = false } = {
 		ctx.drawImage(img, m + pad + (bw - dw) / 2, m + pad + (bh - dh) / 2, dw, dh);
 		// ink sits into the paper: multiply a little warmth over the figure
 		ctx.globalCompositeOperation = "multiply";
-		ctx.fillStyle = "rgba(246,236,214,0.35)"; ctx.fillRect(m, m, W - 2 * m, figH);
+		ctx.fillStyle = "rgba(246,236,214,0.12)"; ctx.fillRect(m, m, W - 2 * m, figH);
 		ctx.globalCompositeOperation = "source-over";
 	} else {
 		ctx.fillStyle = "#2c3e50"; ctx.fillRect(m, m, W - 2 * m, figH);
@@ -164,7 +164,7 @@ function framedPoster(paper, tex, w, h, style) {
 	g.add(matBoard);
 	// print
 	const pw = w - 2 * bar - 2 * matW, ph = h - 2 * bar - 2 * matW;
-	const print = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82 }));
+	const print = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, color: new THREE.Color(0.8, 0.8, 0.8) }));
 	print.position.z = 0.0065;
 	print.receiveShadow = true;
 	g.add(print);

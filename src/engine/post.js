@@ -215,7 +215,7 @@ void main(){
 		// near-field blur spreads over sharper backgrounds: remember how far it reaches
 		if (s.a < 0.0) nearSpread = max(nearSpread, abs(s.a) * smoothstep(rad - 1.0, rad + 1.0, abs(s.a)));
 		// highlight boost makes bokeh balls read
-		float hb = 1.0 + 1.5 * smoothstep(1.0, 6.0, luma(s.rgb)) * smoothstep(2.0, 6.0, sc);
+		float hb = 1.0 + 0.6 * smoothstep(1.0, 6.0, luma(s.rgb)) * smoothstep(2.0, 6.0, sc);
 		acc += mix(acc / tot, s.rgb * hb, m);
 		tot += 1.0;
 	}
