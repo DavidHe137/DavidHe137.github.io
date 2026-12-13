@@ -61,6 +61,7 @@ def main():
         arm.animation_data.action = None
     for a in list(bpy.data.actions):
         bpy.data.actions.remove(a)
+    L.CURRENT_REST = L.Rest(arm)
     meta = {}
     seen = {}
     for unit, fn in collect():
