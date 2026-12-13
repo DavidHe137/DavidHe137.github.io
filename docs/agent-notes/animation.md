@@ -54,3 +54,6 @@
   - (e) reared hips at 0.58 × hind leg and feet 0.15 × leg forward of the hip. A lower 0.42 crushed the thighs into the rump (mesh flaps).
 - rat v2 ships `body` AND `body_lowpoly` (createRat hides one). Raw-glb previews must hide `/lowpoly/` meshes (done in anim_sheet/anim_director).
 - The legacy upright core/station clips still bake on v2 but look wrong; the units are replacing them with reared/cooperative clips.
+- **Rats inside props (engine m5 report):** homes and walk targets often fell inside a prop's footprint (peeler in the ice bath, plater in the bowl stack, the sweeper on the board). `clearSpot()` now moves any walk target and every home to the nearest free spot outside all the inflated boxes on the same support. The first version, "nearest edge of the box hit", ping-ponged between neighbouring boxes; the fix tests candidates against all boxes. Places can say `inside: true` (the napper's towel). Pinned rats are exempt.
+- A prop without col_* proxies now falls back to its visual bounds (≤ 0.6 m), so newly added props block walks immediately. Big dressing props go in `obstacleIgnore`.
+- Check: `inside_test.mjs` samples every 10 s for rats inside unexpanded prop boxes. After the fix only intended contacts remain (napper/towel, chef/crate by the wok), plus transient straight-line carry crossings.
