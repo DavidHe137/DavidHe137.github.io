@@ -53,6 +53,30 @@
    "penumbra": 0.35
   },
   {
+   "name": "window_fill",
+   "type": "rect",
+   "position": [
+    -0.875,
+    1.925,
+    -0.92
+   ],
+   "color": [
+    0.5507,
+    0.6755,
+    1.0
+   ],
+   "realtime": true,
+   "castShadow": false,
+   "width": 2.05,
+   "height": 1.85,
+   "intensity": 3.7769,
+   "target": [
+    -0.875,
+    1.0,
+    2.0
+   ]
+  },
+  {
    "name": "burner_glow",
    "type": "point",
    "position": [
@@ -69,6 +93,25 @@
    "castShadow": false,
    "intensity": 0.2387,
    "radius": 0.05
+  },
+  {
+   "name": "candle",
+   "type": "point",
+   "position": [
+    0.33000001311302185,
+    1.9400000762939453,
+    -0.5849999785423279
+   ],
+   "color": [
+    1.0,
+    0.2199,
+    0.0
+   ],
+   "realtime": true,
+   "castShadow": false,
+   "flicker": 0.2,
+   "intensity": 0.1273,
+   "radius": 0.012
   }
  ],
  "baked": [
@@ -274,7 +317,7 @@
   },
   {
    "name": "shelf_led_0",
-   "type": "area",
+   "type": "rect",
    "position": [
     0.605,
     1.665,
@@ -290,10 +333,10 @@
    "width": 0.75,
    "height": 0.014,
    "intensity": 102.3139,
-   "normal": [
-    0,
-    -1,
-    0
+   "target": [
+    0.605,
+    0.665,
+    -0.44
    ]
   },
   {
@@ -345,30 +388,6 @@
    ],
    "angle": 1.0472,
    "penumbra": 0.8
-  },
-  {
-   "name": "window_fill",
-   "type": "area",
-   "position": [
-    -0.875,
-    1.925,
-    -0.92
-   ],
-   "color": [
-    0.5507,
-    0.6755,
-    1.0
-   ],
-   "realtime": false,
-   "castShadow": false,
-   "width": 2.05,
-   "height": 1.85,
-   "intensity": 3.7769,
-   "normal": [
-    0,
-    -1,
-    0
-   ]
   },
   {
    "name": "hall_glow",
