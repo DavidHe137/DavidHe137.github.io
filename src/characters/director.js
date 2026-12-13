@@ -65,7 +65,7 @@ const lerpAngle = (a, b, u) => { let d = b - a; d = Math.atan2(Math.sin(d), Math
 // ---------------------------------------------------------------------------------
 const _basis = (x, y, z) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), new THREE.Vector3(...z)));
 const TOOL_AXES = _basis([-1, 0, 0], [0, 0, 1], [0, 1, 0]);
-export const PROP_AXES = { knife: TOOL_AXES, paring_knife: TOOL_AXES, spoon: TOOL_AXES, chopsticks: TOOL_AXES, spider: TOOL_AXES, ladle: TOOL_AXES, tasting_spoon: TOOL_AXES, chopsticks_long: TOOL_AXES, scallion: TOOL_AXES, spatula: TOOL_AXES };
+export const PROP_AXES = { knife: TOOL_AXES, paring_knife: TOOL_AXES, spoon: TOOL_AXES, chopsticks: TOOL_AXES, spider: TOOL_AXES, ladle: TOOL_AXES, tasting_spoon: TOOL_AXES, chopsticks_long: TOOL_AXES, scallion: TOOL_AXES, spatula: TOOL_AXES, egg: TOOL_AXES, egg_shell: TOOL_AXES, salt_cellar: TOOL_AXES };
 export function adoptProp(name, node) {
 	if (!node) return null;
 	const h = new THREE.Group();
@@ -336,7 +336,8 @@ export async function createDirector(opts) {
 			const n = obj.adopted;
 			// state_<name> nodes may sit at any depth (prop_wok/wok_contents/state_scramble); state_x_2 = variant
 			if (!obj.stateNodes) { obj.stateNodes = []; n.traverse((c) => { const m = /^state_(.+?)(_\d+)?$/.exec(c.name); if (m) obj.stateNodes.push([c, m[1]]); }); }
-			if (obj.stateNodes.length) for (const [c, nm] of obj.stateNodes) c.visible = nm === state;
+			const want = obj.show?.[state] || state; // alias: e.g. raw1..raw4 -> state_raw (+ levels)
+			if (obj.stateNodes.length) for (const [c, nm] of obj.stateNodes) c.visible = nm === want;
 			if (obj.levels && obj.levels[state] != null) setLevel(n, obj.levels[state]);
 			n.visible = state !== "gone";
 			return { set visible(v) {}, get visible() { return true; } };
@@ -345,6 +346,12 @@ export async function createDirector(opts) {
 		const dyn = props.dyn || props;
 		const node = (dyn && (dyn[`${obj.type}_${state}`] || dyn[obj.type])) || null;
 		const v = node?.isObject3D ? (PROP_AXES[obj.type] ? adoptProp(obj.type, node) : node.clone(true)) : PROP_AXES[obj.type] ? adoptProp(obj.type, standIn(obj.type, state)) : standIn(obj.type, state);
+		if (node?.isObject3D) { // a dyn node with state_* children shows only the one for this state
+			const want = obj.show?.[state] || state;
+			const kids = [];
+			v.traverse((c) => { const m = /^state_(.+?)(_\d+)?$/.exec(c.name); if (m) kids.push([c, m[1]]); });
+			if (kids.some(([, nm]) => nm === want)) for (const [c, nm] of kids) c.visible = nm === want;
+		}
 		v.visible = false;
 		obj.holder.add(v);
 		return (obj.states[key] = v);
@@ -710,13 +717,15 @@ export async function createDirector(opts) {
 				const R0 = st.rat ? rs[st.rat] : null;
 				const t0 = R0 ? (lastActOf(st.rat) ? evTime(R0.lastAct, st.on || "release", st.frac ?? 0.5) : Math.max(R0.t, start)) : start;
 				const p0 = objPosAt(st.move, t0);
+				const was = ivAt(st.move, t0);
+				const fromHeld = was.mode === "held" ? { rat: was.rat, hand: was.hand } : null; // starts at the hand, not the rat
 				const dur = st.dur || 0.5;
 				if (typeof st.to === "object" && st.to.in) {
-					objPush(st.move, { t0, mode: "path", p0, inTo: st.to.in, slot: st.to.slot, dur });
+					objPush(st.move, { t0, mode: "path", p0, inTo: st.to.in, slot: st.to.slot, dur, arc: st.arc, fromHeld });
 					objPush(st.move, { t0: t0 + dur, mode: "in", in: st.to.in, slot: st.to.slot });
 				} else {
 					const p1 = place(st.to).p.clone().add(V3(st.slot));
-					objPush(st.move, { t0, mode: "path", p0, p1, dur });
+					objPush(st.move, { t0, mode: "path", p0, p1, dur, arc: st.arc, fromHeld });
 					objPush(st.move, { t0: t0 + dur, mode: "at", p: p1, yaw: 0 });
 				}
 			} else if (st.wait && S) act(rat, idleClip(rat), { for: st.wait, start });
@@ -883,6 +892,64 @@ export async function createDirector(opts) {
 		placeObjects(tt);
 	}
 	const dropCache = {}, _qd = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
+	const _hp = new THREE.Vector3(), _hq = new THREE.Quaternion(), _hs = new THREE.Vector3(), _pm = new THREE.Matrix4();
+	function heldPose(o, iv, seg, t, pos, quat) {
+		const rig = rigs[iv.rat];
+		const tm = meta[seg.clip]?.tool;
+		// the clip's exported tool frame drives the object only when it is authored for this
+		// object type (any hand, two-handed vessels included); a foreign clip's frame is ignored
+		const own = tm && (iv.wield || tm.name === o.type || (!tm.name && tm.side === iv.hand));
+		const nose = QUAD && (seg.kind === "walk" || seg.kind === "hop" || postureOf(seg.clip) === "fours") ? rig.bone("nose") || rig.bone("head") : null;
+		if (nose && !own) { // on all fours a rat carries small things in its mouth
+			nose.getWorldPosition(pos);
+			pos.y -= 0.006 * ratObjects[iv.rat].scale.y;
+			quat.setFromAxisAngle(_up, ratObjects[iv.rat].rotation.y);
+		} else if (own || iv.hand === "R" || iv.hand === "L") {
+			const side = own ? tm.side || "R" : iv.hand;
+			_pm.multiplyMatrices(rig.bone(`prop.${side}`).matrixWorld, propCorr[iv.rat][side]);
+			if (own) _pm.multiply(sampleTool(tm, seg.tau ? seg.tau(t) : t - seg.t0, 30, meta[seg.clip].loop !== false));
+			_pm.decompose(pos, quat, _hs);
+		} else {
+			rig.bone("prop.L").getWorldPosition(tmpA);
+			rig.bone("prop.R").getWorldPosition(tmpB);
+			pos.copy(tmpA).add(tmpB).multiplyScalar(0.5);
+			pos.y -= 0.012;
+			quat.setFromAxisAngle(_up, ratObjects[iv.rat].rotation.y);
+		}
+	}
+	// extras.parts = {<part>: {node: "dyn_egg_shell_b" | child name, bone: "prop.L", from: event, to: event,
+	//   local: [x,y,z, qx,qy,qz,qw] (relative to that bone), offset?: [x,y,z, qx,qy,qz,qw] (relative to
+	//   the object otherwise)}}. Between the events the part rides the bone; otherwise the object.
+	const _pq = new THREE.Quaternion(), _pp = new THREE.Vector3();
+	function applyParts(o, iv, seg, t) {
+		const parts = meta[seg.clip]?.parts;
+		if (!parts) { if (o.partNodes) for (const pn of Object.values(o.partNodes)) pn.visible = false; return; }
+		o.partNodes ||= {};
+		const tt = seg.tau ? seg.tau(t) : t - seg.t0;
+		const ev = (n) => (meta[seg.clip].events || []).find((e) => e.name === n)?.t;
+		for (const [k, p] of Object.entries(parts)) {
+			let n = o.partNodes[k];
+			if (!n) {
+				const src = (props.dyn || props)[p.node?.replace(/^dyn_/, "")] || o.holder.getObjectByName(p.node);
+				n = o.partNodes[k] = src ? src.clone(true) : standIn(o.type, "shells");
+				o.holder.parent.add(n);
+			}
+			n.visible = true;
+			const on = ev(p.from) ?? Infinity, off = ev(p.to) ?? Infinity;
+			if (tt >= on && tt < off && rigs[iv.rat].bone(p.bone || "prop.L")) {
+				const b = rigs[iv.rat].bone(p.bone || "prop.L");
+				_pm.copy(b.matrixWorld);
+				const l = p.local || [0, 0, 0, 0, 0, 0, 1];
+				_pm.multiply(new THREE.Matrix4().compose(_pp.fromArray(l), _pq.fromArray(l, 3), _hs.set(1, 1, 1)));
+			} else {
+				o.holder.updateMatrixWorld(true);
+				_pm.copy(o.holder.matrixWorld);
+				const l = p.offset || [0, 0, 0, 0, 0, 0, 1];
+				_pm.multiply(new THREE.Matrix4().compose(_pp.fromArray(l), _pq.fromArray(l, 3), _hs.set(1, 1, 1)));
+			}
+			_pm.decompose(n.position, n.quaternion, n.scale);
+		}
+	}
 	function placeObjects(t) {
 		const done = new Set();
 		const placeOne = (id) => {
@@ -897,34 +964,22 @@ export async function createDirector(opts) {
 			let iv = L[0];
 			for (const x of L) if (x.t0 <= t) iv = x;
 			const h = o.holder;
+			if (iv.mode !== "held" && o.partNodes) for (const pn of Object.values(o.partNodes)) pn.visible = false;
 			if (iv.mode === "at") { h.position.copy(iv.p); h.rotation.set(0, iv.yaw || 0, 0); }
 			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); } }
 			else if (iv.mode === "held") {
-				const rig = rigs[iv.rat];
-				const seg = SEG[iv.rat][segAt(iv.rat, t)];
-				const tm = meta[seg.clip]?.tool;
-				// the clip's exported tool frame drives the object only when it is authored for this
-				// object type (any hand, two-handed vessels included); a foreign clip's frame is ignored
-				const own = tm && (iv.wield || tm.name === o.type || (!tm.name && tm.side === iv.hand));
-				const nose = QUAD && (seg.kind === "walk" || seg.kind === "hop" || postureOf(seg.clip) === "fours") ? rig.bone("nose") || rig.bone("head") : null;
-				if (nose && !own) {
-					// on all fours a rat carries small things in its mouth
-					nose.getWorldPosition(h.position);
-					h.position.y -= 0.006 * ratObjects[iv.rat].scale.y;
-					h.rotation.set(0, ratObjects[iv.rat].rotation.y, 0);
-				} else if (own || iv.hand === "R" || iv.hand === "L") {
-					const side = own ? tm.side || "R" : iv.hand;
-					_m.multiplyMatrices(rig.bone(`prop.${side}`).matrixWorld, propCorr[iv.rat][side]);
-					if (own) _m.multiply(sampleTool(tm, seg.tau ? seg.tau(t) : t - seg.t0, 30, meta[seg.clip].loop !== false));
-					_m.decompose(h.position, h.quaternion, h.scale);
-					h.scale.set(1, 1, 1);
-				} else {
-					rig.bone("prop.L").getWorldPosition(tmpA);
-					rig.bone("prop.R").getWorldPosition(tmpB);
-					h.position.copy(tmpA).add(tmpB).multiplyScalar(0.5);
-					h.position.y -= 0.012;
-					h.rotation.set(0, ratObjects[iv.rat].rotation.y, 0);
+				const L = SEG[iv.rat], si = segAt(iv.rat, t);
+				heldPose(o, iv, L[si], t, h.position, h.quaternion);
+				// crossfading into/out of a clip with its own tool frame: blend the held transform too
+				const w = FADE > 0 && si > 0 ? smooth((t - L[si].t0) / FADE) : 1;
+				if (w < 1) {
+					heldPose(o, iv, L[si - 1], t, _hp, _hq);
+					h.position.lerp(_hp, 1 - w);
+					h.quaternion.slerp(_hq, 1 - w);
 				}
+				h.scale.set(1, 1, 1);
+				// parts (meta extras.parts): e.g. the egg's bottom shell rides prop.L between 'split' and 'nest'
+				applyParts(o, iv, L[si], t);
 			} else if (iv.mode === "carried") {
 				// biped rats carried loads on their heads; quadrupeds carry them on their backs
 				const hs = iv.rats.map((r) => QUAD
@@ -936,8 +991,13 @@ export async function createDirector(opts) {
 				const u = smooth((t - iv.t0) / iv.dur);
 				let p1 = iv.p1;
 				if (iv.inTo) { placeOne(iv.inTo); p1 = V3(iv.slot).applyMatrix4(objects[iv.inTo].holder.matrixWorld); }
-				h.position.copy(iv.p0).lerp(p1, u);
-				h.position.y += Math.sin(Math.PI * u) * 0.03;
+				let p0 = iv.p0;
+				if (iv.fromHeld && rigs[iv.fromHeld.rat]) { // from the releasing hand (as it is now: stateless)
+					const rg = rigs[iv.fromHeld.rat];
+					p0 = iv.fromHeld.hand === "L" || iv.fromHeld.hand === "R" ? rg.bone(`prop.${iv.fromHeld.hand}`).getWorldPosition(tmpA) : rg.bone("prop.L").getWorldPosition(tmpA).add(rg.bone("prop.R").getWorldPosition(tmpB)).multiplyScalar(0.5);
+				}
+				h.position.copy(p0).lerp(p1, u);
+				h.position.y += Math.sin(Math.PI * u) * (iv.arc ?? 0.03);
 			}
 			// dance break: anything held or carried is parked in front of its holder, then picked back up
 			if (curBreak && curW > 0 && (iv.mode === "held" || iv.mode === "carried")) {
