@@ -491,6 +491,14 @@ Each rat gets a size and chubbiness variant. Accessories are minimal and optiona
 - **The bar is "no sloppiness":** no clipping or interpenetration (rats through props, props through counters, paws through handles), no floating or sunk objects, no rats stacked on each other or walking through obstacles, no popping, no rats doing nonsensical things (idling inside a pot, carrying nothing, looping one action forever, facing away from their task). Every track adds an automated check for its share (collision-proxy vs. visual overlap, contact/penetration tests on clips, director "no free spot"/missing-rat warnings must be zero) and treats a failure as a bug, ahead of new detail.
 - **Critics:** score "sloppiness" (clipping, floating, nonsense behaviour) as a hard gate: any visible instance caps the score at 5 regardless of beauty.
 
+### 23c. Budget: wrap-up phase (user, 2026-12-13 ~03:40 UTC)
+The user is at ~50% of their weekly spend and wants to wrap up by ~75%, leaving room to tidy up. From now on:
+- **No new sub-sessions. No more open-ended critic loops.** At most one final critic check per deliverable.
+- **Archive finished sub-sessions now.** Leads keep at most one helper, and only for a listed must-fix.
+- **Work only the must-fix list** (§23a sloppiness, the rats doing sensible things, the user-approved cuts in §23b, integration bugs). Anything else goes to `docs/agent-notes/<track>.md` as a "next time" item.
+- **Final hand-off:** each lead pushes its branch, updates `docs/contracts/<track>.md` and `docs/agent-notes/<track>.md`, tells the orchestrator "final", and goes idle.
+- **The orchestrator keeps the last stretch for tidy-up:** the final merge, a deploy check, and docs.
+
 ### 23b. Cost cuts chosen by the user (2026-12-13 ~03:00 UTC, from docs/perf/README.md)
 - **Skyline:** render the skyScene at about half resolution behind the window, and remove the `near` group (park trees and lamps under the window). It stays live 3D. The skyline track is archived, so engine PERF owns this change, including edits to src/world/skyline.js and the skyline generator; skyline.glb shrinks accordingly.
 - **May be dropped** if they cost more than they add: the film-look effects (chromatic aberration, grain, sharpen); fridge interior detail (keep a simple lit interior); the pendant light shafts and haze (volumetrics), which come off on medium as well as low.
