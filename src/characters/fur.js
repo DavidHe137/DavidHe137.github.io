@@ -462,12 +462,12 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 		Object.assign(sh.uniforms, U);
 		sh.vertexShader = sh.vertexShader
 			.replace("#include <common>", `#include <common>
-				attribute vec3 coata, coatb, fc, sn; varying vec3 vCoatA, vCoatB, vFc, vBindP; varying vec3 vSmoothN;
+				attribute vec3 coata, coatb, fc, sn; varying vec3 vCoatA, vCoatB, vFc, vBindP, vBindN; varying vec3 vSmoothN;
 				#ifdef RAT_MERGED
 				attribute float part, ear_inner; varying float vPart, vInner; varying vec2 vEarUv;
 				#endif`)
 			.replace("#include <begin_vertex>", `#include <begin_vertex>
-				vCoatA = coata; vCoatB = coatb; vFc = fc; vBindP = position;
+				vCoatA = coata; vCoatB = coatb; vFc = fc; vBindP = position; vBindN = sn;
 				#ifdef RAT_MERGED
 				vPart = part; vInner = ear_inner; vEarUv = uv;
 				#endif`)
@@ -482,7 +482,7 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 				}`);
 		sh.fragmentShader = sh.fragmentShader
 			.replace("#include <common>", `#include <common>
-				varying vec3 vCoatA, vCoatB, vFc, vBindP; varying vec3 vSmoothN;
+				varying vec3 vCoatA, vCoatB, vFc, vBindP, vBindN; varying vec3 vSmoothN;
 				uniform vec3 cMain, cLight, cSkin, cEarBack, cWhisker; uniform float uPattern, uSeed, uFlat;
 				#ifdef RAT_MERGED
 				varying float vPart, vInner; varying vec2 vEarUv;
@@ -493,7 +493,8 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 					return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y),
 						mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 				}
-				float gSkinLP, pid, isBody, isEar, isEye, isNose;`)
+				float gSkinLP, pid, isBody, isEar, isEye, isNose;
+				float ssr(float a, float b, float x) { return a < b ? smoothstep(a, b, x) : 1.0 - smoothstep(b, a, x); }`)
 			.replace("#include <map_fragment>", `
 				#ifdef RAT_MERGED
 				pid = floor(vPart + 0.5);
@@ -501,7 +502,20 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 				pid = 0.0;
 				#endif
 				isBody = 1.0 - step(0.5, pid); isEar = 1.0 - step(0.5, abs(pid - 1.0)); isEye = 1.0 - step(0.5, abs(pid - 2.0)); isNose = 1.0 - step(0.5, abs(pid - 3.0));
-				float dors = vCoatA.x, light = vCoatA.y, hood = vCoatA.z, stripe = vCoatB.x;
+				// coat masks evaluated PER PIXEL from bind-space position + smooth normal (same rules as
+				// rat_build.coat_masks), so marking edges are clean curves instead of following the big facets
+				vec3 bp = vec3(vBindP.x, -vBindP.z, vBindP.y);
+				vec3 bn = normalize(vec3(vBindN.x, -vBindN.z, vBindN.y));
+				float axb = abs(bp.x);
+				float muzzleM = ssr(0.0155, 0.006, length(bp - vec3(0.0, -0.0808, 0.0458)));
+				float dorsM = clamp(0.5 + 0.9 * bn.z + 0.25 * ssr(0.030, 0.050, bp.z), 0.0, 1.0);
+				float bellyM = clamp(ssr(0.1, -0.5, bn.z) + ssr(0.022, 0.012, bp.z) * 0.5, 0.0, 1.0);
+				float edgeY = -0.012 + 0.010 * ssr(0.02, 0.07, bp.z) - 0.006 * bellyM;
+				float chinM = ssr(0.016, 0.008, length(bp - vec3(0.0, -0.0740, 0.0382))) * ssr(0.2, -0.4, bn.z);
+				float dors = clamp(dorsM * (1.0 - bellyM), 0.0, 1.0);
+				float light = clamp(muzzleM * 0.8 + bellyM * 0.4 + chinM, 0.0, 1.0);
+				float hood = ssr(edgeY + 0.002, edgeY - 0.004, bp.y) * max(ssr(0.018, 0.028, bp.z), ssr(0.009, 0.005, axb));
+				float stripe = ssr(0.0062, 0.0032, axb) * ssr(0.2, 0.6, bn.z) * ssr(0.07, 0.055, bp.y);
 				float d;
 				// solid / agouti: one flat colour with a single clean lighter belly + muzzle shape (no smudges)
 				if (uPattern < 0.5 || uPattern > 3.5) d = 1.0 - 0.55 * smoothstep(0.42 - 0.012, 0.42 + 0.012, max(light, 1.0 - dors));
@@ -516,7 +530,9 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 				gSkinLP = smoothstep(0.45, 0.55, vCoatB.y);
 				vec3 coat = mix(cLight, cMain, d);
 				// soft lighter ring around the bead eyes so they read on dark coats
-				coat = mix(coat, mix(coat, cLight, 0.16) + 0.015, smoothstep(0.2, 0.8, vCoatB.z) * smoothstep(0.35, 0.7, d));
+				// (stronger on dark coats so black/chocolate rats keep a readable face at gameplay distance)
+				float darkC = 1.0 - smoothstep(0.02, 0.25, dot(cMain, vec3(0.2126, 0.7152, 0.0722)));
+				coat = mix(coat, mix(coat, cLight, 0.16 + 0.16 * darkC) + 0.015, smoothstep(0.47, 0.53, vCoatB.z) * smoothstep(0.35, 0.7, d));
 				diffuseColor.rgb = mix(coat, cSkin, gSkinLP);
 				#ifdef RAT_MERGED
 				if (pid > 0.5) {
@@ -535,7 +551,7 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 			.replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
 				// the face reads softer: smoother normals on the head (bind z > ~0.04 is the head), facets on the body
 				float headSoft = smoothstep(0.032, 0.048, vBindP.z);
-				normal = normalize(mix(normalize(vSmoothN), normal, uFlat * (1.0 - 0.55 * headSoft)));
+				normal = normalize(mix(normalize(vSmoothN), normal, uFlat * (1.0 - 0.2 * headSoft)));
 				#ifdef RAT_MERGED
 				{
 					// ears + nose: true flat facets, facing the viewer on both sides of the ear sheet

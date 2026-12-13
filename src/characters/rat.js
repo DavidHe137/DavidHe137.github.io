@@ -30,15 +30,16 @@ const MODEL_URL = BASE + "assets/models/rat.glb";
 // 2 hooded (white with dark hood + dorsal stripe), 3 patched/variegated, 4 agouti (ticked brown)
 export const COATS = {
 	hooded_black: { pattern: 2, main: "#2b2724", light: "#f1ece4", skin: "#eea7a4" },
-	hooded_fawn: { pattern: 2, main: "#a8714a", light: "#f3ede4", skin: "#f0aaa6" },
+	hooded_fawn: { pattern: 2, main: "#bd7a45", light: "#f3ede4", skin: "#f0aaa6" },
 	berkshire_black: { pattern: 1, main: "#2e2a28", light: "#efe9df", skin: "#eaa3a0" },
-	berkshire_cinnamon: { pattern: 1, main: "#8c5a3c", light: "#f1e9dc", skin: "#eda8a2" },
-	grey: { pattern: 0, main: "#8a8a8c", light: "#c9c6c2", skin: "#eaa5a3" },
-	agouti: { pattern: 4, main: "#7a5a3e", light: "#c9b49a", skin: "#e8a09a" },
-	cream: { pattern: 0, main: "#e3cfae", light: "#f4ead8", skin: "#f2aca8" },
+	berkshire_cinnamon: { pattern: 1, main: "#683d27", light: "#f1e9dc", skin: "#eda8a2" },
+	grey: { pattern: 0, main: "#6f6d6b", light: "#bdb9b4", skin: "#eaa5a3" },
+	agouti: { pattern: 4, main: "#654631", light: "#bfa588", skin: "#e8a09a" },
+	cream: { pattern: 0, main: "#dcb788", light: "#f3e6cf", skin: "#f2aca8" },
 	black: { pattern: 0, main: "#262321", light: "#4a4441", skin: "#d99894" },
-	silver: { pattern: 0, main: "#b4b6ba", light: "#e2e2e2", skin: "#efaaa8" },
+	silver: { pattern: 0, main: "#a9abb0", light: "#e6e6e6", skin: "#efaaa8" },
 	patched: { pattern: 3, main: "#3d3530", light: "#f2ede6", skin: "#eea8a5" },
+	patched_grey: { pattern: 3, main: "#55565b", light: "#f4f2ee", skin: "#eea8a5" },
 	patched_ginger: { pattern: 3, main: "#b26b3a", light: "#f4ece2", skin: "#f0aaa4" },
 };
 
@@ -60,7 +61,7 @@ export function ratParams(id, opts = {}) {
 	const coats = Object.keys(COATS);
 	// average rat is "softly plump"; only ~1 in 9 is truly chubby (user direction)
 	const big = r() < 0.11;
-	const seeded = { coat: coats[Math.floor(r() * coats.length)], chub: big ? 0.75 + r() * 0.25 : r() * 0.6 - 0.3, head: r() * 0.6, size: 0.82 + r() * 0.3, seed: Math.floor(r() * 1000), ear: 0.88 + r() * 0.26 };
+	const seeded = { coat: coats[Math.floor(r() * coats.length)], chub: big ? 0.75 + r() * 0.25 : r() * 0.6 - 0.3, head: 0.2 + r() * 0.6, size: 0.82 + r() * 0.3, seed: Math.floor(r() * 1000), ear: 0.88 + r() * 0.26 };
 	return { ...seeded, ...(PRESETS[id] || {}), ...Object.fromEntries(Object.entries(opts).filter(([k, v]) => v !== undefined && k in seeded)) };
 }
 
@@ -198,8 +199,8 @@ function mergeLowpoly(list, skelMesh) {
 	const parts = list.map((mesh) => ({ mesh, pid: PART_ID[mesh.name.replace(/_\d+$/, "").replace(/[LR]$/, "")] })).filter((p) => p.pid !== undefined);
 	parts.sort((a, b) => MERGE_ORDER.indexOf(a.pid) - MERGE_ORDER.indexOf(b.pid));
 	const names = [...new Set(parts.flatMap((p) => Object.keys(p.mesh.morphTargetDictionary || {})))];
-	// ears and the mouth bag are single sheets: give them real back faces instead of a DoubleSide material
-	const copies = (p) => (p.pid === 1 || p.pid === 4 ? 2 : 1);
+	// the mouth bag is a single sheet: give it real back faces instead of a DoubleSide material (ears are closed shells)
+	const copies = (p) => (p.pid === 4 ? 2 : 1);
 	let nv = 0, ni = 0;
 	for (const p of parts) { const g = p.mesh.geometry; nv += g.attributes.position.count * copies(p); ni += (g.index ? g.index.count : g.attributes.position.count) * copies(p); }
 	const F = (k) => new Float32Array(nv * k);
@@ -289,14 +290,21 @@ export async function createRat(id = "chef", opts = {}) {
 		if (!o.isMesh) return;
 		if (o.morphTargetDictionary) bakeVariantMorphs(o, morphW);
 		if (/^ear[LR]/.test(o.name) && P.ear && P.ear !== 1) {
-			// per-rat ear size, scaled about the ear root in bind space (contract: ear_01 at ±0.0148, 0.0668, 0.045)
+			// per-rat ear size, scaled about the ear mesh root in bind space (5 mm forward / 2 mm up of ear_01)
 			o.geometry = o.geometry.clone();
 			const pos = o.geometry.attributes.position = toFloat(o.geometry.attributes.position);
-			const bx = o.name.startsWith("earL") ? 0.0148 : -0.0148, by = 0.0668, bz = 0.045;
+			const bx = o.name.startsWith("earL") ? 0.0148 : -0.0148, by = 0.0688, bz = 0.050;
 			for (let i = 0; i < pos.count; i++) pos.setXYZ(i, bx + (pos.getX(i) - bx) * P.ear, by + (pos.getY(i) - by) * P.ear, bz + (pos.getZ(i) - bz) * P.ear);
 			o.geometry.computeBoundingSphere();
 		}
 		for (const k of Object.keys(o.geometry.attributes)) if (k.startsWith("_")) o.geometry.setAttribute(k.slice(1), o.geometry.attributes[k]);
+		// the glTF exporter writes custom attributes raw (Blender axes); the smooth normal must be in glTF axes
+		if (o.geometry.attributes.sn && !o.geometry.userData.snGltf) {
+			const a = toFloat(o.geometry.attributes.sn).clone();
+			for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i); a.setY(i, z); a.setZ(i, -y); }
+			o.geometry.setAttribute("sn", a);
+			o.geometry.userData.snGltf = true;
+		}
 		if (o.isSkinnedMesh) skeleton = o.skeleton;
 		o.castShadow = o.receiveShadow = !/whisker/.test(o.name);
 		o.frustumCulled = false;

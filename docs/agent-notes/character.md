@@ -43,3 +43,14 @@
 - **Gotcha:** merged whiskers scratch shadow lines across the muzzle. Fix: a custom depth material that discards `part 5`.
 - **Gotcha:** LOD uses the index order body, eyes, nose, ears | whiskers | mouth, so a LOD is just `setDrawRange`.
 - **Perf, 10 rats:** 161 → 21 draw calls (main + shadow), 21 → 9 programs.
+
+## v2.8: custom attributes are exported in Blender axes
+- **Problem:** the glTF exporter converts `position` and `normal` to glTF axes (x, z, −y) but writes custom `_*` attributes raw. The low-poly smooth normal `_sn` was used as if it were glTF, so the head softening blended toward wrong normals. That gave the "uneven, accidental" facets critics kept flagging.
+- **Fix:** `rat.js` converts `sn` once at load: (x, y, z) → (x, z, −y).
+- **Check:** the mean dot product with the real normals went from 0.35 to 0.87.
+- **Applies to:** any custom vector attribute baked in Blender. `_flow` (fur look) is still in Blender axes, and the fur shader is tuned for that.
+
+## Per-pixel coat masks
+- The marking masks (back/hood/stripe/light) are now evaluated per pixel in the shader from bind-space position and the (fixed) smooth normal, using the same rules as `rat_build.coat_masks`. Edges are clean curves instead of stair-steps along the facets.
+- Only skin and the eye ring still use the vertex masks.
+- **Gotcha:** GLSL `smoothstep(a, b, x)` with a > b is undefined, so the port uses `ssr()`, a reversed-safe smoothstep.

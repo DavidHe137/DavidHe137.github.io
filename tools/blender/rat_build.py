@@ -698,7 +698,7 @@ def build_parts(rig, A, ex):
         sq = c + (V - c) * np.array([1.08, 1.08, 0.12])  # blink: quick vertical squash of the bead
         eye.shape_keys["blink" + ("_L" if side > 0 else "_R")] = sq
         objs.append(part_object(eye, rig, m_eye))
-        ear = rat_parts.make_ear(A, side, scale=0.74, nr=3, nphi=12)
+        ear = rat_parts.make_ear(A, side, scale=0.68, nr=3, nphi=9)
         ob = part_object(ear, rig, m_ear)
         a_ = ob.data.attributes.new("_ear_inner", "FLOAT", "POINT")
         a_.data.foreach_set("value", ear.inner.astype(np.float32))

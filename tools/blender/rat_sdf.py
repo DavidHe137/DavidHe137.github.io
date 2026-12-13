@@ -197,8 +197,11 @@ def anatomy(v="chef"):
     A["nose"] = (0.0, -0.0698, 0.0462)
     A["nose_tip"] = (0.0, -0.0808, 0.0458)
     A["eye.L"] = (0.0128, -0.0655, 0.0560)
-    A["eye_r"] = 0.0023
-    A["ear.L"] = (0.0148, -0.0450, 0.0668)
+    A["eye_r"] = 0.0032  # v2.6: 1.4x bead, reads at ~10% frame height
+    A["ear.L"] = (0.0148, -0.0450, 0.0668)  # ear_01 bone (frozen)
+    # v2.7: the ear MESH sits 5 mm forward / 2 mm up of its bone so the ears frame the skull from the
+    # high gameplay camera (critics: ears read as pink spots on the back); bone left frozen
+    A["ear_mesh.L"] = (0.0148, -0.0500, 0.0688)
     A["brow.L"] = (0.0110, -0.0640, 0.0600)
     A["whiskers.L"] = (0.0058, -0.0745, 0.0436)
     # front leg (paw), standing
@@ -233,7 +236,8 @@ def _anatomy_unscaled(v="chef"):
 
 
 def tail_radius(t):
-    return 0.0040 * (1 - t) ** 0.9 + 0.00055
+    # v2.6: thicker tail (critics: the tail is what says 'rat' at gameplay distance)
+    return 0.0052 * (1 - t) ** 0.85 + 0.0007
 
 
 def tail_curve(A, n):
@@ -293,7 +297,7 @@ def build_ops(variant="chef", detail=True):
     for s in (1, -1):
         add(Ell(np.array(hd((s * 0.0105, -0.0665, 0.0435))) + snout_offset(sn) * 0.5, (0.0090 * hs, 0.0098 * hs, 0.0084 * hs), rot=(0, 0, s * 15)), 0.0075, "head", "muzzle")
         # soft root under each ear so the ears grow out of the skull
-        add(Ell(np.array(hd(np.array(A["ear.L"]) * np.array([s, 1, 1]) + np.array([-s * 0.0012, 0.0010, -0.0030]))), (0.0052, 0.0048, 0.0040)), 0.0045, "head")
+        add(Ell(np.array(hd(np.array(A["ear_mesh.L"]) * np.array([s, 1, 1]) + np.array([-s * 0.0012, 0.0010, -0.0030]))), (0.0052, 0.0048, 0.0040)), 0.0045, "head")
     jt = np.array(hd(A["jaw_tip"])) + snout_offset(sn) * 0.85
     add(Cone(np.array(hd(A["jaw"])) + np.array([0, 0, 0.0008]), jt + np.array([0, 0.0015, 0.0012]), 0.0052 * hs, 0.0024 * hs), 0.0055, "jaw", "muzzle")
     lc = np.array([np.array(hd(q)) for q in lip_curve(A, 1.0)]) + 0 * snout_offset(sn)
