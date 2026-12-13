@@ -5,6 +5,20 @@
 > - nose_boop_a/_b, rear_ripple, conga_scurry, groom_shimmy, wake_up_join, solo_spotlight, shake_off
 > - mocap only as reared upper-body grooves: rear_sway_*, rear_pump_*
 >
+> **Canonical clip vocabulary v0.2** (lead-owned; the moves unit authors these, mocap supplies `rear_sway`/`rear_pump`, and choreo maps its slots to them in `<song>.choreo.json` with fallbacks):
+>
+> | Kind | Clips |
+> |---|---|
+> | grooves | `hop_bounce` `tail_swish` `rear_paw_roll` `groom_shimmy` `ear_flop` `butt_wiggle` `rear_sway`* `rear_pump`* |
+> | accents / unison | `rear_up_hit` (also the ripple, via per-rat offsets) `rear_paw_wave` `tail_twirl` `spin` |
+> | partner | `nose_boop_a` `nose_boop_b` |
+> | travel | `scurry` (generic all-fours travel, make-way) `conga_scurry` |
+> | solo / social | `solo_spotlight` `watch_cheer` (reared, bouncing, watching a soloist) |
+> | job signatures (reared pantomime) | `sig_stir` `sig_chop` `sig_scrub` |
+> | special | `wake_up_join` `shake_off` `bow_tableau` `drop_to_groove` `groove_to_idle` |
+>
+> \* = mocap. Every clip is `dance_<name>`. New clip names go through the lead.
+>
 > Contacts cover 4 feet: front `hand.L/R`, hind `foot.L/R`. Faces are only blink, nose_twitch, ear_* and mouth_open. Footprints are oriented capsules (length ≈ 2× shoulder height). The biped clips listed below (v0.1) are retired once the quadruped set lands.
 
 Owner: dance lead (`claude/kitchen-dance`). Details and unit ownership: `docs/agent-notes/dance.md`.
