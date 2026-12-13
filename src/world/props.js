@@ -78,10 +78,11 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 			patchMaterial(o, shared);
 		}
 	});
-	for (const c of [...object.children]) {
-		if (c.name.startsWith("dyn_")) dyn[c.name.slice(4)] = c;
-		if (c.name.startsWith("stand_")) { stands[c.name.slice(6)] = c; c.userData.top = c.getObjectByName("socket_stand_top"); }
-	}
+	for (const c of [...object.children]) if (c.name.startsWith("dyn_")) dyn[c.name.slice(4)] = c;
+	object.traverse((c) => {
+		const m = /^stand_([a-z0-9_]+?)(_\d+)?$/.exec(c.name);
+		if (m && !c.name.endsWith("_group") && !stands[m[1]]) { stands[m[1]] = c; c.userData.top = c.children.find((k) => k.name.startsWith("socket_stand_top")); }
+	});
 	object.updateMatrixWorld(true);
 
 	const disposables = [];

@@ -71,3 +71,12 @@ Collision: every prop/dyn root has a `col_*` child (`extras.shape`, `extras.dims
 ## Multi-rat grips (SPEC §20b, add-only)
 Big tools carry `socket_grip_0..3` (child empties, extras.order 0..3) evenly spaced along the handle on its centre line, ordered from the butt (0) toward the working end (3):
 `dyn_knife` (handle z −0.044…−0.004, plus `socket_brace_spine` at z 0.03 on the spine for the rocking partner), `dyn_spoon` (z −0.03…0.065), `dyn_ladle`, `dyn_spider`, `dyn_chopsticks`, `dyn_chopsticks_long` (butt end → 55% of length). Single-grip small items keep only the origin grip. Tool sizes stay at real-world scale (§16); crate height is frozen until character publishes reared height/paw reach.
+
+## Extra stands (animation request, add-only)
+| Stand | What | Where (origin, glTF) | Top |
+|---|---|---|---|
+| `stand_blancher` | upturned green tin can, r 0.042 | (1.756, 0.955, −0.392) — on the line from the pot centre through the requested spot, 3 mm clear of the pot wall (pot outer R 0.112) | y 1.062 |
+| `stand_noodle_cook` | upturned red tin can, r 0.038 | (1.62, 0.955, −0.315), in front of the pot, ~5 mm clear | y 1.040 |
+| `stand_porter_a` | kitchen sponge 9 × 6 × 4 cm | (−1.192, 0.92, −0.11) | y 0.96 |
+| `stand_porter_b` | wooden block 9 × 6 × 4 cm | (−1.192, 0.92, −0.51) | y 0.96 |
+All have `socket_stand_top`; `api.stands` finds stands at any depth (porters sit under `stand_porters_group`).

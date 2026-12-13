@@ -266,11 +266,11 @@
   "prop_bread": {
    "builder": "bread",
    "pos": [
-    -1.0,
+    0.3,
     0.92,
-    -0.16
+    -0.11
    ],
-   "yaw": 18
+   "yaw": 8
   },
   "prop_pepper": {
    "builder": "pepper",
@@ -332,6 +332,51 @@
     0.66,
     0.92,
     -0.2
+   ],
+   "yaw": 0
+  },
+  "stand_blancher": {
+   "builder": "stand_blancher",
+   "pos": [
+    1.756,
+    0.955,
+    -0.392
+   ],
+   "yaw": 120,
+   "params": {
+    "radius": 0.042,
+    "top_y": 1.062,
+    "note": "upturned tin can on the range deck, 3 mm clear of the copper pot (pot R 0.112 at (1.62,-0.47))"
+   }
+  },
+  "stand_noodle_cook": {
+   "builder": "stand_noodle_cook",
+   "pos": [
+    1.62,
+    0.955,
+    -0.315
+   ],
+   "yaw": 0,
+   "params": {
+    "radius": 0.038,
+    "top_y": 1.04
+   }
+  },
+  "stand_porter_a": {
+   "builder": "stand_porters",
+   "pos": [
+    -1.192,
+    0.92,
+    -0.11
+   ],
+   "yaw": 0
+  },
+  "stand_porter_b": {
+   "builder": "stand_porters",
+   "pos": [
+    -1.192,
+    0.92,
+    -0.51
    ],
    "yaw": 0
   }

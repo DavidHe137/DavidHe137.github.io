@@ -30,7 +30,7 @@ if opts["fast"]:
     L.TEX_SCALE = 0.25
 import props_hero
 builders = dict(props_hero.BUILDERS)
-for modname in ("props_station", "props_misc", "props_dress", "props_eggs", "props_produce", "props_cook"):
+for modname in ("props_station", "props_misc", "props_dress", "props_eggs", "props_produce", "props_cook", "props_stands"):
     try:
         mod = importlib.import_module(modname)
     except ModuleNotFoundError as e:
@@ -46,7 +46,7 @@ MASS = {"prop_board": 2.2, "stand_chef": 0.12, "stand_reader": 0.06, "dyn_recipe
         "prop_candle": 0.25, "prop_oil": 0.75, "prop_wine": 1.3, "prop_crock": 1.1, "prop_pepper": 0.3, "prop_salt": 0.25, "prop_garlic": 0.09,
         "prop_onion_bowl": 0.9, "prop_bread": 0.15, "prop_cookbooks": 2.4, "prop_jars": 2.6, "prop_basil": 0.9, "prop_colander": 0.45,
         "prop_ice_bath": 1.1, "prop_egg_bowl": 0.6, "prop_letterboard": 1.1}
-NO_COL = {"prop_shelf_dressing", "prop_fridge_dressing", "prop_rainwear", "prop_tool_rests", "prop_towel"}
+NO_COL = {"stand_porters_group", "prop_shelf_dressing", "prop_fridge_dressing", "prop_rainwear", "prop_tool_rests", "prop_towel"}
 
 
 def auto_collider(root):
