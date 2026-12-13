@@ -267,7 +267,8 @@
     0.3,
     0,
     -0.04
-   ]
+   ],
+   "inside": true
   },
   "hh_dryer": {
    "ref": "hh_wash_bowl",
@@ -296,7 +297,8 @@
     -1.8,
     1.0,
     -0.74
-   ]
+   ],
+   "inside": true
   },
   "hh_lookout": {
    "ref": "lookout_spot",
@@ -405,7 +407,8 @@
     0.92,
     -0.12
    ],
-   "note": "the compost bowl is shoved here, to the counter front"
+   "note": "the compost bowl is shoved here, to the counter front",
+   "inside": true
   },
   "hh_bin": {
    "socket": "socket_bin",
