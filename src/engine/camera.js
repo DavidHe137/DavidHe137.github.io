@@ -91,7 +91,11 @@ export class CameraRig {
 		const scale = this.parallaxScale ?? 1;
 		cam.position.copy(this.pos).addScaledVector(right, this.parallax.x * this.parallaxAmount.x * scale).addScaledVector(up, this.parallax.y * this.parallaxAmount.y * scale);
 		cam.lookAt(this.target);
-		if (cam.fov !== this.fov) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+		// portrait / narrow screens: keep the horizontal coverage of a 1.25:1 frame (vertical fov capped)
+		const minAspect = 1.25;
+		let fov = this.fov;
+		if (cam.aspect < minAspect) fov = Math.min(80, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.fov) / 2) * minAspect / cam.aspect)));
+		if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
 	}
 }
 

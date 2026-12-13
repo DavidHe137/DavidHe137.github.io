@@ -367,6 +367,9 @@ function renderFrame(realDt) {
 	let best = Infinity;
 	for (const l of lights.spots) { if (!l.castShadow) continue; const d = l.position.distanceToSquared(rig.target); if (d < best) { best = d; post.key = l; } }
 	tickShadowNoise(lights.spots, post.frame);
+	// shadow cadence per tier (moving rats update at 60/30/20 Hz; TAA hides the step)
+	renderer.shadowMap.autoUpdate = false;
+	if (post.frame % (quality.shadowEvery || 1) === 0 || frozen) renderer.shadowMap.needsUpdate = true;
 	const lodStats = furLod.update(camera, post.height);
 	if (lodStats) Object.assign(stats, lodStats);
 	post.params.focus = rig.focus;
