@@ -341,7 +341,7 @@ def faucet_ride():
     R = B.R
     c = Clip("faucet_ride", FR_N, loop=False)
     setup(c)
-    lever = Curve([(0, 0.0), (FR_CATCH, 0.0), (FR_CATCH + 3, 0.055, FAST), (FR_CATCH + 7, 0.025, EASE), (FR_CATCH + 10, 0.035), (40, 0.07, EASE), (50, 0.36), (FR_DOWN, 0.6, EASE), (FR_N, 0.6)], None)
+    lever = Curve([(0, 0.0), (FR_CATCH, 0.0), (FR_CATCH + 3, 0.13, FAST), (FR_CATCH + 7, 0.07, EASE), (FR_CATCH + 10, 0.09), (40, 0.12, EASE), (50, 0.38), (FR_DOWN, 0.6, EASE), (FR_N, 0.6)], None)
     tip = lambda fr: Vector(LEVER_TIP) + Vector((0, 0.010, -0.075)) * (lever(fr) / 0.6)
     pre = Curve([(0, (0.0, -0.046, 0.004)), (7, (0.0, -0.046, 0.004), EASE), (12, (0.0, -0.014, 0.080), EASE), (17, (-0.004, 0.000, 0.062), EASE), (20, (-0.022, -0.050, 0.130), FAST), (FR_CATCH, (-0.030, -0.056, 0.146))], None)
     post = Curve([(FR_LET, (0.0, 0.0, 0.0)), (FR_LET + 4, (0.0, -0.034, 0.018), FAST), (FR_LET + 14, (0.0, -0.022, 0.006), EASE), (FR_N - 8, (0.0, -0.010, 0.004), EASE), (FR_N, (0.0, 0.0, 0.0), EASE)], None)
@@ -644,9 +644,9 @@ def slice_scrape():
     Y, Z = -0.050, 0.008
     pp = lambda x, y=Y, z=Z, gap=0.008: paws(R, (x - gap, y, z), (x + gap, y, z), hand_R=(-70, 0, 20), hand_L=(-70, 0, -20))
     c.poses([(0, paws(R, *REST_PAWS), EASE), (8, pp(0.0, Y + 0.008, Z + 0.016)), (12, pp(0.004), EASE),
-             (20, pp(-0.022, Y - 0.002), FAST), (24, pp(-0.026, Y - 0.002, Z + 0.006)), (28, pp(-0.012, Y + 0.002, Z + 0.004), EASE), (34, pp(-0.034, Y - 0.002), FAST), (38, pp(-0.036, Y - 0.002, Z + 0.004), EASE),
+             (20, pp(-0.022, Y - 0.002), FAST), (24, pp(-0.026, Y - 0.002, Z + 0.006)), (28, pp(-0.012, Y + 0.002, Z + 0.004), EASE), (34, pp(-0.044, Y - 0.004), FAST), (38, pp(-0.050, Y - 0.006, Z + 0.010), EASE),
              (44, pp(0.004, Y + 0.004, Z + 0.010), EASE), (50, pp(0.006), EASE),
-             (56, pp(0.026, Y - 0.002), FAST), (60, pp(0.030, Y - 0.002, Z + 0.006)), (64, pp(0.014, Y + 0.002, Z + 0.004), EASE), (68, pp(0.034, Y - 0.002), FAST), (71, pp(0.036, Y - 0.002, Z + 0.004), EASE),
+             (56, pp(0.026, Y - 0.002), FAST), (60, pp(0.030, Y - 0.002, Z + 0.006)), (64, pp(0.014, Y + 0.002, Z + 0.004), EASE), (68, pp(0.044, Y - 0.004), FAST), (71, pp(0.050, Y - 0.006, Z + 0.010), EASE),
              (78, paws(R, (-0.010, -0.032, 0.078), (0.010, -0.032, 0.078))), (80, paws(R, (-0.003, -0.032, 0.080), (0.003, -0.032, 0.080)), FAST), (82, paws(R, (-0.010, -0.032, 0.078), (0.010, -0.032, 0.078)), FAST),
              (84, paws(R, (-0.003, -0.032, 0.080), (0.003, -0.032, 0.080)), FAST), (N, paws(R, *REST_PAWS), EASE)])
     down = dict(lean=64, curl=8, pelvis=46, head=2, neck=30, dz=-0.006, tail=dict(lift=0.4))
@@ -1135,7 +1135,7 @@ def ladle_pour_lead():
     q0 = toolq(0, LADLE_CARRY, 0)
     z, y = LADLE_HOLD
     cup0 = CHEST + Vector((0, 0.002, 0)) - q0 @ dyn_pt((0, y, z)) + q0 @ dyn_pt((0, LADLE_CUP[1], LADLE_CUP[0]))
-    ctr = Vector((0.0, -POUR_BOWL, BOWL_RIM + 0.032))
+    ctr = Vector((0.0, -POUR_BOWL, BOWL_RIM + 0.020))   # low over the bowl: the paws and handle stay under the snout so the eyes can drop to the bowl
     tf = _ladle_by_cup([(0, tuple(cup0), EASE), (14, tuple(ctr + Vector((0, 0, 0.004))), EASE), (20, tuple(ctr + Vector((0, 0, 0.002))), EASE), (34, tuple(ctr), EASE), (40, tuple(ctr + Vector((0.003, 0, 0)))),
                         (46, tuple(ctr + Vector((-0.003, 0, 0)))), (55, tuple(ctr + Vector((0, 0, 0.006))), FAST), (58, tuple(ctr + Vector((0, 0, 0.006)))), (60, tuple(ctr + Vector((0, 0, -0.004))), FAST),
                         (63, tuple(ctr + Vector((0, 0, 0.005)))), (65, tuple(ctr + Vector((0, 0, -0.003))), FAST), (LP_N, tuple(cup0), EASE)],
@@ -1198,10 +1198,10 @@ def sprinkle():
     yaw_dish = math.degrees(math.atan2(SP_DISH[0], -SP_DISH[1]))
     body_keys(c, B, [
         (0, dict(), EASE), (8, dict(lean=24, curl=4, head=-2, yaw=yaw_dish * 0.8, side=5, dz=-0.008, tail=dict(sway=-0.3)), EASE),
-        (18, dict(lean=36, curl=5, head=-2, neck=40, yaw=yaw_dish * 0.9, side=6, dz=-0.016, tail=dict(lift=0.3, sway=-0.3)), FAST),         # crouch to the dish, head up
+        (18, dict(lean=40, curl=5, head=-2, neck=40, yaw=yaw_dish * 0.9, side=6, dz=-0.007, tail=dict(lift=0.3, sway=-0.3)), FAST),         # crouch to the dish, head up
         (26, dict(lean=6, curl=-4, head=-6, dz=0.004, tail=dict(sway=0.1)), EASE), (28, dict(lean=6, curl=-4, head=-6, dz=0.004)),           # up: a 1 f hold
         (31, dict(lean=24, curl=3, head=-22, dz=-0.002, dy=-0.004, tail=dict(lift=0.2, sway=0.3)), FAST), (40, dict(lean=16, head=-18, yaw=-4, dz=-0.002, tail=dict(sway=0.2)), EASE),
-        (52, dict(lean=36, curl=5, head=-2, neck=40, yaw=yaw_dish * 0.9, side=6, dz=-0.015, tail=dict(lift=0.3, sway=-0.3)), EASE),
+        (52, dict(lean=40, curl=5, head=-2, neck=40, yaw=yaw_dish * 0.9, side=6, dz=-0.006, tail=dict(lift=0.3, sway=-0.3)), EASE),
         (60, dict(lean=6, curl=-4, head=-6, dz=0.004)), (62, dict(lean=6, curl=-4, head=-6, dz=0.004)), (65, dict(lean=22, curl=3, head=-20, dz=-0.002, dy=-0.004, tail=dict(lift=0.2, sway=-0.3)), FAST),
         (70, dict(lean=18, head=-18, yaw=-4, dz=-0.002), EASE),
         (76, dict(lean=26, curl=4, head=-14, dz=-0.012, tail=dict(lift=0.3)), EASE),                                                       # dip: the anticipation
@@ -1342,7 +1342,7 @@ def head_clear(c, step=2):
     if frames[-1] != last:
         frames.append(last)
     ds = []
-    cands = sorted(((d, y) for d in range(-20, 46, 5) for y in range(-30, 31, 10)), key=lambda t: 1.5 * abs(t[0]) + 0.8 * abs(t[1]))   # turning aside reads better than a skyward chin
+    cands = sorted(((d, y) for d in range(-25, 46, 5) for y in range(-45, 46, 9)), key=lambda t: 1.5 * abs(t[0]) + 0.8 * abs(t[1]))   # turning aside reads better than a skyward chin
     for fr in frames:
         if clear(fr, (0.0, 0.0)) >= HEAD_MARGIN:
             ds.append((0.0, 0.0))
@@ -1414,7 +1414,7 @@ def _drop_target(c, fr):
 # eyes on the task (critics, every round): the head aims at the work, blended over the keyed head
 LOOK = {
     "rinse_lead": (lambda c, fr: None if SH0 - 2 <= fr <= SH1 + 2 else _tool_pt(dyn_pt((0, 0, 0.15)))(c, fr), 0.7),   # not during the shake
-    "slice_lead": (_tool_pt(dyn_pt((0, -0.018, 0.035))), 0.7),
+    "slice_lead": (_tool_pt(dyn_pt((0, -0.012, 0.070))), 0.6),   # out along the blade: the head stays up off the handle
     "noodle_stir_lead": (_tool_pt(dyn_pt((0, SPIDER_BASKET[1], SPIDER_BASKET[0]))), 0.7),
     "portion_lead": (_tool_pt(dyn_pt((0, SPIDER_BASKET[1], SPIDER_BASKET[0]))), 0.75),
     "ladle_lead": (_tool_pt(dyn_pt((0, LADLE_CUP[1], LADLE_CUP[0]))), 0.75),
