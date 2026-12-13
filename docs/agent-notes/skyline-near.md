@@ -50,4 +50,4 @@ Format: Problem → Workaround → Where it applies.
   specular term per render.
 
 ## Critic log
-r2 3.5 · r3 4/3.5 · r4 4.5 (left facade 6) · r5 4 (ground "reads as frost": grazing sky mirror too strong on rough ground → only glossy film mirrors the sky) · r6 4 ("diagonal scratches" → camera-space streak lobe; puddles smaller) · r7 pending. Recurring asks: wet ground pools, tree quality, car quality, colour split.
+r2 3.5 · r3 4/3.5 · r4 4.5 (left facade 6) · r5 4 (ground "reads as frost": grazing sky mirror too strong on rough ground → only glossy film mirrors the sky) · r6 4 ("diagonal scratches" → camera-space streak lobe; puddles smaller) · r7 4.5 (window/out 5, left 6). Open at wrap-up: cloned bare-tree silhouettes (needs 4–6 variants or CC0 plane trees), pale trunk-base caps, toy cars, repeated interior cards. Recurring asks: wet ground pools, tree quality, car quality, colour split.
