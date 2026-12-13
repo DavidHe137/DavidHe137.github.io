@@ -1,0 +1,169 @@
+{
+ "pass": false,
+ "ready": true,
+ "directorWarnings": [],
+ "errors": [],
+ "samples": [
+  {
+   "t": 30,
+   "rats": 25,
+   "issues": [
+    {
+     "kind": "sunk",
+     "id": "blancher",
+     "y": 0.955,
+     "surface": 1.01,
+     "into": "kitchen_cabinets_4"
+    },
+    {
+     "kind": "float",
+     "id": "scallion_wash",
+     "y": 0.92,
+     "surface": 0.878,
+     "over": "kitchen_counter_8"
+    },
+    {
+     "kind": "float",
+     "id": "noodle_cook",
+     "y": 0.955,
+     "surface": 0.921,
+     "over": "kitchen_cabinets_7"
+    },
+    {
+     "kind": "no_support",
+     "id": "porter_a",
+     "y": 0.931
+    },
+    {
+     "kind": "no_support",
+     "id": "porter_b",
+     "y": 0.931
+    },
+    {
+     "kind": "sunk",
+     "id": "plater",
+     "y": 0.92,
+     "surface": 0.95,
+     "into": "props_dressing_merged"
+    },
+    {
+     "kind": "sunk",
+     "id": "napper",
+     "y": 1,
+     "surface": 1.024,
+     "into": "props_dressing_merged"
+    }
+   ]
+  },
+  {
+   "t": 200,
+   "rats": 25,
+   "issues": [
+    {
+     "kind": "float",
+     "id": "blancher",
+     "y": 0.955,
+     "surface": 0.92,
+     "over": "kitchen_cabinets_4"
+    },
+    {
+     "kind": "sunk",
+     "id": "peeler_1",
+     "y": 0.92,
+     "surface": 0.976,
+     "into": "tom_halved_1_2"
+    },
+    {
+     "kind": "float",
+     "id": "chopper",
+     "y": 0.979,
+     "surface": 0.919,
+     "over": "kitchen_cabinets_4"
+    },
+    {
+     "kind": "float",
+     "id": "scallion_wash",
+     "y": 0.92,
+     "surface": 0.878,
+     "over": "kitchen_counter_8"
+    },
+    {
+     "kind": "float",
+     "id": "noodle_cook",
+     "y": 0.955,
+     "surface": 0.921,
+     "over": "kitchen_cabinets_7"
+    },
+    {
+     "kind": "sunk",
+     "id": "plater",
+     "y": 0.92,
+     "surface": 0.95,
+     "into": "props_dressing_merged"
+    },
+    {
+     "kind": "sunk",
+     "id": "napper",
+     "y": 1,
+     "surface": 1.024,
+     "into": "props_dressing_merged"
+    }
+   ]
+  },
+  {
+   "t": 420,
+   "rats": 25,
+   "issues": [
+    {
+     "kind": "float",
+     "id": "blancher",
+     "y": 0.955,
+     "surface": 0.92,
+     "over": "kitchen_counter_2"
+    },
+    {
+     "kind": "float",
+     "id": "scallion_wash",
+     "y": 0.92,
+     "surface": 0.878,
+     "over": "kitchen_counter_8"
+    },
+    {
+     "kind": "sunk",
+     "id": "scallion_cut",
+     "y": 0.92,
+     "surface": 0.936,
+     "into": "fill"
+    },
+    {
+     "kind": "sunk",
+     "id": "noodle_cook",
+     "y": 0.92,
+     "surface": 0.953,
+     "into": "fill"
+    },
+    {
+     "kind": "sunk",
+     "id": "plater",
+     "y": 0.92,
+     "surface": 0.953,
+     "into": "fill"
+    },
+    {
+     "kind": "sunk",
+     "id": "napper",
+     "y": 1,
+     "surface": 1.024,
+     "into": "props_dressing_merged"
+    },
+    {
+     "kind": "stacked",
+     "a": "taster",
+     "b": "whisker",
+     "dist": 0.025,
+     "dy": 0.067
+    }
+   ]
+  }
+ ]
+}
