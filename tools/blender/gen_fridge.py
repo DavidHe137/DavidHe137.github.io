@@ -41,11 +41,11 @@ T = dict(
     liner_r=0.024,         # coved liner corner radius
     shelves=[1.005, 1.245, 1.485],   # shelf TOP heights; 0 is the crisper cover
     shelf_front=-0.105,    # glass shelf front edge z (clears the door bins)
-    handle=dict(y0=0.875, y1=1.645, r=0.0125, standoff=0.046, inset=0.052, low=1.0),
+    handle=dict(y0=0.875, y1=1.645, r=0.014, standoff=0.05, inset=0.052, low=1.0),
     drawer_handle=dict(y=0.672, inset=0.115),
     bins_y=[0.835, 1.125, 1.415],    # door bin floors
     bin_depth=0.092,
-    led=dict(w=0.42, d=0.05, z=-0.21, kelvin=4500, watts=7.0),
+    led=dict(w=0.42, d=0.05, z=-0.21, kelvin=4500, watts=11.0),
     swing_max_deg=dict(l=105, r=90),
     panel_gap=0.016,       # end panel to door edge (lets the left door swing past 100 deg)
 )
@@ -56,17 +56,17 @@ STEEL_H = dict(size=0.6, grain="x")
 
 def materials():
     d = K.define
-    d("fridge_steel", col="fridge_steel_col.jpg", orm="fridge_steel_orm.jpg", nrm="fridge_steel_nrm.jpg", nrm_strength=0.25, ao=False, aniso=0.5)
-    d("fridge_liner", base=(0.80, 0.805, 0.80, 1), orm="fridge_liner_orm.jpg", nrm="fridge_liner_nrm.jpg", nrm_strength=0.15, ao=False)
-    d("fridge_frost", base=(0.80, 0.83, 0.84, 1), rough=0.42, transmission=0.15, ior=1.49)
-    d("fridge_glass", base=(0.86, 0.95, 0.92, 1), rough=0.04, transmission=1.0, ior=1.5)
+    d("fridge_steel", col="fridge_steel_col.jpg", orm="fridge_steel_orm.jpg", nrm="fridge_steel_nrm.jpg", nrm_strength=0.3, ao=False, aniso=0.7)
+    d("fridge_liner", base=(0.86, 0.865, 0.86, 1), orm="fridge_liner_orm.jpg", nrm="fridge_liner_nrm.jpg", nrm_strength=0.15, ao=False)
+    d("fridge_frost", base=(0.86, 0.89, 0.90, 1), rough=0.35, transmission=0.55, ior=1.49)
+    d("fridge_glass", base=(0.80, 0.93, 0.88, 1), rough=0.03, transmission=1.0, ior=1.5)
     d("fridge_frit", base=(0.70, 0.71, 0.70, 1), rough=0.6)
     d("fridge_bin", base=(0.93, 0.96, 0.97, 1), rough=0.07, transmission=1.0, ior=1.49)
     d("fridge_trim", base=(0.62, 0.63, 0.64, 1), rough=0.32, metal=1.0, orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.1, ao=False)
-    d("fridge_plastic_grey", base=(0.42, 0.43, 0.44, 1), rough=0.45)
-    d("fridge_gasket", base=(0.035, 0.035, 0.037, 1), rough=0.62, sheen=0.2)
+    d("fridge_plastic_grey", base=(0.55, 0.56, 0.57, 1), rough=0.42)
+    d("fridge_gasket", base=(0.30, 0.31, 0.31, 1), rough=0.6, sheen=0.3)
     d("fridge_black", base=(0.012, 0.012, 0.013, 1), rough=0.48, orm="black_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.2, ao=False)
-    d("EMIT_fridge", base=(1, 1, 1, 1), emit=(1.0, 0.86, 0.73, 1), emit_strength=6.0)  # ~4500K
+    d("EMIT_fridge", base=(1, 1, 1, 1), emit=(1.0, 0.86, 0.73, 1), emit_strength=10.0)  # ~4500K
 
 
 # ===================================================================================== helpers
@@ -109,8 +109,9 @@ def _end_radii(st, a, b, r):
     return lambda t: rs[round(t * (len(rs) - 1))]
 
 
-def standoff(name, x, y, zf, L, mat, G, r=0.0085):
-    prof = [(0.0, 0.0), (r + 0.003, 0.0), (r + 0.003, 0.0015), (r + 0.0005, 0.005), (r - 0.0012, 0.012),
+def standoff(name, x, y, zf, L, mat, G, r=0.0105, esc=0.016):
+    """Turned standoff on a round escutcheon (esc = escutcheon radius) flush to the door."""
+    prof = [(0.0, 0.0), (esc, 0.0), (esc, 0.0012), (esc - 0.0015, 0.0032), (r + 0.002, 0.0045), (r + 0.0005, 0.007), (r - 0.0008, 0.013),
             (r - 0.0015, L - 0.004), (r - 0.0005, L), (0.0, L + 0.0005)]
     place(lathe(name, prof, mat, G, segs=32), x, y, zf, rot_x_to_z())
 
@@ -320,9 +321,9 @@ def case(P, G):
     box("fridge_freezer_body", x0 + w, x1 - w, T["toe_h"], T["cav_y0"], zb, zcf - 0.002, "fridge_black", G, bevel=0.002, segs=1, cull="-z,+y")
     xm = P["xm"]
     flange = [("l", x0 + 0.001, x0 + w, T["toe_h"], h - 0.001), ("r", x1 - w, x1 - 0.001, T["toe_h"], h - 0.001),
-              ("t", x0 + w - 0.004, x1 - w + 0.004, h - T["cav_top"], h - 0.001), ("m", x0 + w - 0.004, x1 - w + 0.004, P["split"] - 0.03, T["cav_y0"])]
-    for nm, a, b, ya, yb in flange:
-        box(f"fridge_flange_{nm}", a, b, ya, yb, zcf - 0.004, zcf, "fridge_black", G, bevel=0.0015, segs=1, cull="-z")
+              ("t", x0 + w - 0.004, x1 - w + 0.004, h - T["cav_top"], h - 0.001), ("m", x0 + w - 0.004, x1 - w + 0.004, P["split"] - 0.03, T["cav_y0"], "fridge_plastic_grey")]
+    for nm, a, b, ya, yb, *mt in flange:
+        box(f"fridge_flange_{nm}", a, b, ya, yb, zcf - 0.004, zcf, (mt or ["fridge_black"])[0], G, bevel=0.0015, segs=1, cull="-z")
     # hinge caps on top of the case over each outer corner
     for nm, xc in (("l", x0 + 0.04), ("r", x1 - 0.04)):
         box(f"fridge_hinge_cap_{nm}", xc - 0.03, xc + 0.03, h, h + 0.024, zf - 0.075, zf - 0.006, "fridge_steel", G, bevel=0.006, segs=3, uv=STEEL_H, cull="-y")
