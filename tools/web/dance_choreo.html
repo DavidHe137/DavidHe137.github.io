@@ -169,8 +169,8 @@ if (view === "all" || view === "persp") {
 	renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 	scene = new THREE.Scene();
 	scene.background = new THREE.Color("#1d1814");
-	camera = new THREE.PerspectiveCamera(Number(Q.get("fov") || (view === "persp" ? 48 : 36)), PW / PH, 0.05, 20);
-	const cp = (Q.get("cam") || (view === "persp" ? "0.0,2.05,1.0" : "0.0,2.2,1.35")).split(",").map(Number), ct = (Q.get("look") || "0.0,0.92,-0.3").split(",").map(Number);
+	camera = new THREE.PerspectiveCamera(Number(Q.get("fov") || (view === "persp" ? 44 : 36)), PW / PH, 0.05, 20);
+	const cp = (Q.get("cam") || (view === "persp" ? "0.0,2.05,1.0" : "0.0,2.2,1.35")).split(",").map(Number), ct = (Q.get("look") || (view === "persp" ? "0.12,1.0,-0.32" : "0.0,0.92,-0.3")).split(",").map(Number);
 	camera.position.set(...cp); camera.lookAt(...ct);
 	scene.add(new THREE.HemisphereLight("#ffe7c7", "#2a2018", 1.1));
 	const key = new THREE.DirectionalLight("#ffd9a8", 2.2); key.position.set(0.6, 2.4, 1.2); key.castShadow = true;

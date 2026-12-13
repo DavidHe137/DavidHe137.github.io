@@ -76,7 +76,7 @@ export const PLACEHOLDER_META = {
 	dance_tableau: C(4, { energy: "low", kind: "transition", loop: false, accents: [0], downbeat: [0], role: "tableau", amp: 0.5, space: 0.045, job: "final pose, held" }),
 	dance_shake_off: C(4, { energy: "low", kind: "transition", loop: false, accents: [0, 1], role: "shake", amp: 0.4, space: 0.045, job: "shake it off, back to work" }),
 	dance_line_spin: C(4, { energy: "high", kind: "unison", role: "line_spin", accents: [0, 3], downbeat: [0], turn: Math.PI * 2, amp: 0.7, space: 0.038, contacts: { L: [[0, 4]], R: [[0, 0.5], [2.5, 4]] } }),
-	dance_hop: C(2, { energy: "mid", kind: "transition", loop: false, role: "hop", accents: [1], amp: 0.5, space: 0.045, contacts: { L: [[0, 0.4], [1.6, 2]], R: [[0, 0.4], [1.6, 2]] }, job: "two-footed hop down / up a step" }),
+	dance_hop: C(2, { energy: "mid", kind: "transition", loop: false, role: "hop", accents: [1], amp: 0.5, space: 0.036, contacts: { L: [[0, 0.4], [1.6, 2]], R: [[0, 0.4], [1.6, 2]] }, job: "two-footed hop down / up a step" }),
 	dance_make_way: C(2, { energy: "low", kind: "groove", role: "tuck", accents: [0, 1], amp: 0.2, space: 0.03, job: "tucks arms and tail in, small bounce, lets someone pass" }),
 	// ---------- transitions / late joiners ----------
 	dance_wake_stretch: C(8, { energy: "low", kind: "wake", loop: false, accents: [4, 6], downbeat: [4], personality: ["sleepy"], amp: 0.5, space: 0.05 }),

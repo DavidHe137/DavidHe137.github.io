@@ -103,7 +103,7 @@ export function buildPlan(opts) {
 	const list = ids.map((id) => R[id]);
 
 	// ---------- home dance spots (spread so moves have room; perchers stay put) ----------
-	const SEP = 0.122, FRONT = 0.17;
+	const SEP = 0.122, FRONT = 0.185;
 	for (const r of list) r.spot = [r.lay.pos[0], r.lay.pos[2]];
 	for (let it = 0; it < 60; it++) {
 		for (const a of list) {
@@ -292,8 +292,8 @@ export function buildPlan(opts) {
 	}
 	// roll call: every rat's signature in turn, a beat apart, rolling from the record player outward
 	function rollCall(b0, label) {
-		const rs = joinedRats(b0).filter((r) => r.rep.sig).sort((a, b) => dist2(pos(a, b0), [record[0], record[2]]) - dist2(pos(b, b0), [record[0], record[2]]));
-		rs.forEach((r, i) => { const b = b0 + i; addMove(r, b, b + 4, r.rep.sig, { label: "ROLL CALL signature " + r.rep.sig.name.replace(/^dance_sig_/, "") }); r.events.push({ b, type: "rollcall" }); });
+		const rs = joinedRats(b0).filter((r) => r.rep.sig).sort((a, b) => (a.home ?? 0) - (b.home ?? 0)).filter((r, i, arr) => true).sort((a, b) => dist2(pos(a, b0), [record[0], record[2]]) - dist2(pos(b, b0), [record[0], record[2]]));
+		rs.forEach((r, i) => { const b = Math.max(b0 + i, Math.ceil(r.home ?? 0)); addMove(r, b, b + 4, r.rep.sig, { label: "ROLL CALL signature " + r.rep.sig.name.replace(/^dance_sig_/, "") }); r.events.push({ b, type: "rollcall" }); });
 		mark(b0, b0 + rs.length + 4, "feature", label, rs.map((r) => r.id));
 		return b0 + rs.length + 4;
 	}
@@ -527,6 +527,7 @@ export function buildPlan(opts) {
 			members = members.filter((r) => r !== worst);
 		}
 		if (centreSlot) members = members.filter((r) => r !== stage);
+		if (opts_.debug) console.log("formation", label, "cand", cand.length, "slots0", all0.length, "members", members.length, "rest", rest.length, all0.map((x) => x.at[0].toFixed(2)).join(","));
 		// assign by greedy nearest pairs (rats already standing near a slot take it → short, uncrossed walks)
 		const src = (r) => (from ? from(r) : outPos(r));
 		const pairsD = [];
@@ -540,8 +541,9 @@ export function buildPlan(opts) {
 		let st = staticsFor(all);
 		plan2(items, { mode: "in", fixed: arrive, until: gatherFrom + 2, standIn: FS, statics: st });
 		// anyone who cannot get in without brushing someone stays home this time (and retry once)
-		for (let k = 0; k < 2 && items.some((p) => p.bad > 0.05); k++) {
-			const drop = items.filter((p) => p.bad > 0.05 && p.r !== stage).sort((a, b) => b.bad - a.bad).slice(0, 2);
+		for (let k = 0; k < 4 && items.some((p) => p.bad > 0.25); k++) {
+			const drop = items.filter((p) => p.bad > 0.25 && p.r !== stage).sort((a, b) => b.bad - a.bad).slice(0, 1);
+			if (opts_.debug) console.log("formation drop", drop.map((d) => d.r.id + ":" + d.bad.toFixed(2)).join(" "));
 			if (!drop.length) break;
 			for (const d of drop) items.splice(items.indexOf(d), 1);
 			all = items.map((p) => p.r);
@@ -568,18 +570,19 @@ export function buildPlan(opts) {
 			addMove(p.r, p.h0, p.h1, V.walk[0], { label: "back home" });
 			p.r.home = hopUp(p.r, p.h1);
 		}
-		mark(Math.min(...items.map((p) => p.g0)), arrive, "formation", `${label}: ${items.length} rats travel into two rows facing camera`, all.map((r) => r.id));
+		mark(Math.min(...items.map((p) => p.g0)), arrive, "formation", `${label}: ${items.length} rats travel into a front line facing camera`, all.map((r) => r.id));
 		mark(leave, Math.max(...back.map((p) => p.h1)), "formation", "formation breaks: everyone home", all.map((r) => r.id));
 		return items;
 	}
 	// perched rats on low perches (stands, the sill) hop down to the counter for the travel beats
 	for (const r of list) {
 		if (!counter || r.floor || r.surf.top - counter.top > 0.1 || /ledge/.test(r.surf.id)) continue;
-		const avoid = list.filter((o) => o !== r && o.surf === counter).map((o) => [o.spot[0], o.spot[1], 0.11]);
+		const avoid = list.filter((o) => o !== r && o.surf === counter).flatMap((o) => [[o.spot[0], o.spot[1], 0.11], [o.lay.pos[0], o.lay.pos[2], 0.1]]);
 		let best = null;
 		for (const [dx, dz] of [[0, 0.11], [-0.11, 0.04], [0.11, 0.04], [-0.12, 0], [0.12, 0], [0, -0.11], [0, 0.17], [0, 0.22]]) {
 			const q = space.settle(counter, r.spot[0] + dx, Math.min(counter.z[1] - 0.05, Math.max(counter.z[0] + 0.05, r.spot[1] + dz)), 0.05, avoid);
-			if (space.clearance(counter, q[0], q[1]) >= 0.049 && avoid.every(([ax, az, ar]) => Math.hypot(q[0] - ax, q[1] - az) >= ar - 1e-3) && dist2(q, r.spot) < 0.26) { best = q; break; }
+			const segClear = list.filter((o) => o !== r && o.surf === counter).every((o) => { for (let f = 0; f <= 1; f += 0.1) if (dist2([r.spot[0] + (q[0] - r.spot[0]) * f, r.spot[1] + (q[1] - r.spot[1]) * f], o.spot) < 0.085) return false; return true; });
+			if (segClear && space.clearance(counter, q[0], q[1]) >= 0.049 && avoid.every(([ax, az, ar]) => Math.hypot(q[0] - ax, q[1] - az) >= ar - 1e-3) && dist2(q, r.spot) < 0.26) { best = q; break; }
 		}
 		if (best) { r.entry = best; r.hopper = true; }
 	}
@@ -710,7 +713,7 @@ export function buildPlan(opts) {
 			const its = [];
 			for (const p of ff) its.push({ r: p.r, at: p.at, out: p.r.hopper ? p.r.entry : lp(p.r), outSpace: 0.04, ord: p.ord });
 			for (const r of list) if (r.floor && !inF.has(r) && dist2(r.spot, lp(r)) > 0.004) its.push({ r, at: r.spot, out: lp(r), outSpace: 0.04, ord: 1000 });
-			if (its.length) plan2(its, { mode: "out", fixed: t0, until: t0 + 16, standIn: 0.045, statics: staticsFor(its.map((p) => p.r)) });
+			if (its.length) plan2(its, { mode: "out", fixed: t0, until: t0 + 26, standIn: 0.045, statics: staticsFor(its.map((p) => p.r)) });
 			let tEnd = t0;
 			for (const p of its) {
 				const r = p.r;
@@ -801,8 +804,8 @@ export function buildPlan(opts) {
 			p.r.home = hopUp(p.r, p.h1);
 		}
 		mark(fin + 12, Math.max(...back.map((p) => p.h1)), "formation", "the line peels off home", members.map((r) => r.id));
-		const homeAll = Math.max(...back.map((p) => p.r.home ?? p.h1));
-		const rc = s.b0 + Math.ceil((homeAll + 1 - s.b0) / 4) * 4;
+		const homeMid = back.map((p) => p.r.home ?? p.h1).sort((a, b) => a - b)[Math.floor(back.length * 0.6)] ?? fin + 24;
+		const rc = s.b0 + Math.ceil((homeMid + 1 - s.b0) / 4) * 4;
 		if (rc + 12 <= s.b1) { const e = rollCall(rc, "signature roll call: every rat's job-move, one beat apart, out from the record"); if (e + 4 <= s.b1) unisonHit(s.b0 + Math.floor((s.b1 - 4 - s.b0) / 4) * 4, "peak out"); }
 		return true;
 	}
