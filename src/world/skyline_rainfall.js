@@ -91,7 +91,7 @@ void main() {
 	float hz = hazeAmount(dist, p.y);
 	// per-drop variety (drop size, how squarely it catches the light) and near drops fade: they're bokeh-soft at 5-15 m
 	float var = 0.25 + 0.75 * fract(aSeed.w * 37.1 + aSeed.x * 11.3);
-	float amp = 0.05 * var * sqrt(cover) * (1.0 - hz) * smoothstep(5.0, 12.0, dist) * (1.0 - smoothstep(110.0, 200.0, r)) * mix(1.0, 0.45, smoothstep(30.0, 150.0, dist));
+	float amp = 0.05 * var * sqrt(cover) * (1.0 - hz) * smoothstep(5.0, 12.0, dist) * (1.0 - smoothstep(110.0, 200.0, r)) * mix(1.0, 0.75, smoothstep(30.0, 150.0, dist));
 	// shorter-than-blur streaks: energy spread over lenPx
 	amp *= min(len / lenPx + 0.25, 1.0);
 	// weather: light rain shows a fraction of the drops; heavier rain shows all of them, brighter
