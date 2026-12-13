@@ -253,8 +253,14 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 		if (lampMat) lampMat.emissiveIntensity = 7.0 * clamp01(p.lamp); // reads (with bloom) from the default camera
 	}
 
+	// music.js states are accepted as aliases, so music.onState can feed setState directly
+	const ALIAS = { loading: "cueing", paused: "stopping", blocked: "skipping", stopped: "stopping" };
 	function setState(state, t = lastT) {
-		if (!STATES.includes(state)) throw new Error(`record_player: unknown state ${state}`);
+		if (state === "loading" && cur.state === "playing") return api; // buffering mid-song: keep the needle down
+		if (ALIAS[state]) state = ALIAS[state];
+		if (state === "off" && cur.state !== "off" && cur.state !== "stopping") state = "stopping"; // music "off" while playing → lift the arm
+		if (!STATES.includes(state)) { console.warn(`record_player: unknown state ${state}, ignored`); return api; }
+		if (state === cur.state) return api; // repeated notifications (e.g. buffering → playing) keep the current motion
 		const p = poseAt(cur, t);
 		cur = { state, t0: t, from: { yaw: p.yaw, lift: Math.min(0, p.lift), ang: p.ang, w: p.w, lamp: p.lamp } };
 		return api;

@@ -193,29 +193,29 @@ def anatomy(v="chef"):
     A["head"] = (0.0, -0.046, 0.050)
     A["head_top"] = (0.0, -0.080, 0.047)  # head bone points forward along the skull
     A["jaw"] = (0.0, -0.060, 0.0395)
-    A["jaw_tip"] = (0.0, -0.0785, 0.0375)
-    A["nose"] = (0.0, -0.0740, 0.0455)
-    A["nose_tip"] = (0.0, -0.0858, 0.0450)
+    A["jaw_tip"] = (0.0, -0.0740, 0.0382)
+    A["nose"] = (0.0, -0.0698, 0.0462)
+    A["nose_tip"] = (0.0, -0.0808, 0.0458)
     A["eye.L"] = (0.0128, -0.0655, 0.0560)
     A["eye_r"] = 0.0023
     A["ear.L"] = (0.0148, -0.0450, 0.0668)
     A["brow.L"] = (0.0110, -0.0640, 0.0600)
-    A["whiskers.L"] = (0.0054, -0.0790, 0.0428)
+    A["whiskers.L"] = (0.0058, -0.0745, 0.0436)
     # front leg (paw), standing
-    A["shoulder.L"] = (0.0060, -0.0220, 0.0400)
-    A["upper_arm.L"] = (0.0150, -0.0280, 0.0330)
-    A["forearm.L"] = (0.0170, -0.0215, 0.0175)
-    A["hand.L"] = (0.0160, -0.0300, 0.0065)
-    A["hand_end.L"] = (0.0160, -0.0395, 0.0030)
+    A["shoulder.L"] = (0.0060, -0.0240, 0.0400)
+    A["upper_arm.L"] = (0.0168, -0.0320, 0.0315)
+    A["forearm.L"] = (0.0190, -0.0225, 0.0160)
+    A["hand.L"] = (0.0172, -0.0365, 0.0055)
+    A["hand_end.L"] = (0.0172, -0.0465, 0.0028)
     fingers = {}
     for i, (dx, ang) in enumerate([(-0.0026, -28), (-0.0009, -9), (0.0009, 9), (0.0026, 28)]):
         a = math.radians(ang)
         d = np.array([math.sin(a), -math.cos(a), -0.12])
         d /= np.linalg.norm(d)
-        b = np.array([0.0160 + dx, -0.0375, 0.0034])
+        b = np.array([0.0172 + dx, -0.0445, 0.0032])
         fingers[i + 1] = (tuple(b), tuple(b + d * 0.0022), tuple(b + d * 0.0042))
     A["fingers.L"] = fingers
-    A["prop.L"] = (0.0160, -0.0345, 0.0028)
+    A["prop.L"] = (0.0172, -0.0410, 0.0026)
     # hind leg: haunch, knee forward, heel down, long plantigrade foot
     A["thigh.L"] = (0.0160, 0.0300, 0.0330)
     A["shin.L"] = (0.0205, 0.0170, 0.0200)
@@ -256,7 +256,7 @@ def snout_offset(sn, droop=0.0):
 def lip_curve(A, sn=1.0, droop=0.0, n=7):
     """Small mouth under the nose: right corner -> centre -> left corner."""
     off = snout_offset(sn, droop)
-    half = [np.array([0.0, -0.0826, 0.0398]), np.array([0.0026, -0.0810, 0.0394]), np.array([0.0046, -0.0785, 0.0391]), np.array([0.0058, -0.0758, 0.0395])]
+    half = [np.array([0.0, -0.0782, 0.0404]), np.array([0.0026, -0.0766, 0.0400]), np.array([0.0046, -0.0742, 0.0397]), np.array([0.0058, -0.0716, 0.0401])]
     pts = [p * np.array([-1, 1, 1]) for p in half[::-1]] + half[1:]
     return np.array([p + off * (1 - abs(p[0]) / 0.0058) for p in pts])
 
@@ -279,23 +279,23 @@ def build_ops(variant="chef", detail=True):
     wz = 1 + 0.12 * c
     # ---------------- body: a soft bean, widest at the rump, no neck
     # v2.1 (user: "a bit too chubby"): ~17% slimmer, slightly longer torso, soft waist between ribcage and rump
-    add(Ell((0, 0.034, 0.0420 - 0.002 * c), (0.0292 * wx, 0.0345 * (1 + 0.06 * c), 0.0305 * wz)), 0.0, "hips")
-    add(Ell((0, 0.006, 0.0420 - 0.002 * c), (0.0222 * (1 + 0.26 * c), 0.0280, 0.0252 * wz)), 0.018, "spine_01")
-    add(Ell((0, -0.020, 0.0410), (0.0190 * (1 + 0.14 * c), 0.0230, 0.0222 * (1 + 0.06 * c))), 0.016, "chest")
+    add(Ell((0, 0.031, 0.0415 - 0.002 * c), (0.0298 * wx, 0.0335 * (1 + 0.06 * c), 0.0335 * wz)), 0.0, "hips")
+    add(Ell((0, 0.004, 0.0385 - 0.002 * c), (0.0226 * (1 + 0.26 * c), 0.0280, 0.0268 * wz)), 0.020, "spine_01")
+    add(Ell((0, -0.019, 0.0380), (0.0170 * (1 + 0.14 * c), 0.0205, 0.0215 * (1 + 0.06 * c))), 0.016, "chest")
     # ---------------- head: rounded cone with a short blunt muzzle
     hs, sn = P["head"], P["snout"]
     hp = HEAD_PIVOT
     hd = lambda q: tuple(hp + (np.asarray(q, float) - hp) * hs)
-    add(Ell(hd((0, -0.0530, 0.0490)), (0.0188 * hs, 0.0225 * hs, 0.0178 * hs), rot=(8, 0, 0)), 0.020, "head")
+    add(Ell(hd((0, -0.0510, 0.0520)), (0.0200 * hs, 0.0205 * hs, 0.0198 * hs), rot=(8, 0, 0)), 0.020, "head")
     nose_c = np.array(hd(A["nose_tip"])) + snout_offset(sn) * hs
     mroot = np.array(hd((0, -0.0600, 0.0465)))
-    add(Squash(Cone(mroot, nose_c + np.array([0, 0.0030, -0.0002]), 0.0142 * hs, 0.0066 * hs), mroot, (0.94, 1, 1)), 0.010, "head")
+    add(Squash(Cone(mroot, nose_c + np.array([0, 0.0034, -0.0004]), 0.0145 * hs, 0.0072 * hs), mroot, (0.96, 1, 1)), 0.011, "head")
     for s in (1, -1):
-        add(Ell(np.array(hd((s * 0.0105, -0.0665, 0.0432))) + snout_offset(sn) * 0.5, (0.0088 * hs, 0.0098 * hs, 0.0082 * hs), rot=(0, 0, s * 15)), 0.0075, "head", "muzzle")
+        add(Ell(np.array(hd((s * 0.0105, -0.0665, 0.0435))) + snout_offset(sn) * 0.5, (0.0090 * hs, 0.0098 * hs, 0.0084 * hs), rot=(0, 0, s * 15)), 0.0075, "head", "muzzle")
         # soft root under each ear so the ears grow out of the skull
         add(Ell(np.array(hd(np.array(A["ear.L"]) * np.array([s, 1, 1]) + np.array([-s * 0.0012, 0.0010, -0.0030]))), (0.0052, 0.0048, 0.0040)), 0.0045, "head")
     jt = np.array(hd(A["jaw_tip"])) + snout_offset(sn) * 0.85
-    add(Cone(np.array(hd(A["jaw"])), jt, 0.0070 * hs, 0.0030 * hs), 0.0050, "jaw", "muzzle")
+    add(Cone(np.array(hd(A["jaw"])) + np.array([0, 0, 0.0008]), jt + np.array([0, 0.0015, 0.0012]), 0.0052 * hs, 0.0024 * hs), 0.0055, "jaw", "muzzle")
     lc = np.array([np.array(hd(q)) for q in lip_curve(A, 1.0)]) + 0 * snout_offset(sn)
     lc = lc + np.array([snout_offset(sn) * hs * (1 - abs(q[0]) / 0.0058) for q in lip_curve(A)])
     for i in range(len(lc) - 1):
@@ -308,22 +308,22 @@ def build_ops(variant="chef", detail=True):
     for s in (1, -1):
         m = lambda q: np.array((s * q[0], q[1], q[2]))
         S = ".L" if s > 0 else ".R"
-        add(Ell(m((0.0140, -0.0270, 0.0320)), (0.0080 * wx ** 0.5, 0.0090, 0.0110)), 0.008, "shoulder" + S)
-        add(Cone(m(A["upper_arm.L"]), m(A["forearm.L"]), 0.0058, 0.0042), 0.006, "upper_arm" + S)
-        add(Cone(m(A["forearm.L"]), m(A["hand.L"]), 0.0040, 0.0026), 0.004, "forearm" + S)
-        add(Ell(m((0.0160, -0.0330, 0.0032)), (0.0040, 0.0058, 0.0024)), 0.0025, "hand" + S, "skin")
+        add(Ell(m((0.0155, -0.0310, 0.0300)), (0.0075 * wx ** 0.5, 0.0085, 0.0105)), 0.008, "shoulder" + S)
+        add(Cone(m(A["upper_arm.L"]), m(A["forearm.L"]), 0.0070, 0.0056), 0.007, "upper_arm" + S)
+        add(Cone(m(A["forearm.L"]), m(A["hand.L"]), 0.0054, 0.0036), 0.005, "forearm" + S)
+        add(Ell(m((0.0172, -0.0405, 0.0030)), (0.0042, 0.0060, 0.0024)), 0.0025, "hand" + S, "skin")
         for i in range(1, 5):
             b, mid, t = A["fingers.L"][i]
-            add(Sweep([m(b), m(mid), m(t)], [0.0011, 0.0010, 0.00085]), 0.0012, "finger_%d_01%s" % (i, S), "skin")
+            add(Sweep([m(b), m(np.array(b) + (np.array(mid) - np.array(b)) * 0.7), m(np.array(b) + (np.array(t) - np.array(b)) * 0.65)], [0.0012, 0.0011, 0.0010]), 0.0014, "finger_%d_01%s" % (i, S), "skin")
     # ---------------- hind legs: haunch is part of the rump, long flat foot
     for s in (1, -1):
         m = lambda q: np.array((s * q[0], q[1], q[2]))
         S = ".L" if s > 0 else ".R"
         add(Ell(m((0.0170 * (1 + 0.1 * c), 0.0290, 0.0280)), (0.0118, 0.0185, 0.0185), rot=(25, 0, 0)), 0.012, "thigh" + S)
-        add(Cone(m(A["shin.L"]), m((0.0195, 0.0390, 0.0075)), 0.0052, 0.0030), 0.005, "shin" + S)
+        add(Cone(m(A["shin.L"]), m((0.0195, 0.0390, 0.0075)), 0.0064, 0.0040), 0.006, "shin" + S)
         add(Cone(m((0.0193, 0.0400, 0.0032)), m((0.0196, 0.0160, 0.0034)), 0.0030, 0.0036), 0.0030, "foot" + S, "skin")
         add(Ell(m((0.0195, 0.0260, 0.0030)), (0.0038, 0.0110, 0.0028)), 0.0030, "foot" + S, "skin")
-        for j, (ang, ln) in enumerate([(-28, 0.0055), (-11, 0.0080), (0, 0.0088), (11, 0.0080), (26, 0.0062)]):
+        for j, (ang, ln) in enumerate([(-28, 0.0038), (-11, 0.0055), (0, 0.0060), (11, 0.0055), (26, 0.0042)]):
             d = np.array([math.sin(math.radians(ang)) * s, -math.cos(math.radians(ang)), 0.0])
             base = m((0.0196, 0.0165, 0.0028)) + np.array([s * (j - 2) * 0.0016, 0, 0])
             tip = base + d * ln + np.array([0, 0, -0.0009])

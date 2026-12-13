@@ -114,6 +114,7 @@ Changes go through the orchestrator. We add before we remove, and old names stay
   - States: `off | cueing` (1.6 s) `| playing | stopping` (about 2.6 s, then `off`) `| skipping` (a 5 mm hop every 0.8 s, platter at 32%).
   - Deterministic in t and the setState history.
   - If present, snaps y to the kitchen's `socket_window_sill`.
+- **`setState` also accepts music.js states** (loading→cueing, but ignored while playing, i.e. buffering; paused→stopping; off→stopping; blocked→skipping), so `music.onState` can feed it directly. Unknown states warn instead of throwing.
 - **Engine wiring:** raycast `hitMeshes`, then call `music.toggle()` + `player.click()` inside the handler. Map music state to player state: loading→cueing, playing→playing, paused/off→stopping, skipping→skipping. Call `setProgress(clock.t/clock.duration)` each frame.
 - **Builder:** `blender -b -P tools/blender/music_record_player.py -- --out assets/build/record_player.glb [--params x.json]`, with a PARAMS block at the top.
 
