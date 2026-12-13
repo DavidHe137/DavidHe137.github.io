@@ -50,17 +50,17 @@ def rig():
     from kitchen_build import CEIL, DOWNLIGHTS, L, PENDANT_Y, PENDANTS, WALL_Z
     R = []
     for i, (x, z) in enumerate(PENDANTS):
-        R.append(dict(name=f"pendant_{i}", type="spot", pos=(x, PENDANT_Y + 0.10, z), target=(x, 0.0, z), power=80.0,
-                      kelvin=2900, radius=0.035, spot=math.radians(110), blend=0.3, realtime=True, castShadow=True))
+        R.append(dict(name=f"pendant_{i}", type="spot", pos=(x, PENDANT_Y + 0.10, z), target=(x, 0.0, z), power=170.0,
+                      kelvin=2800, radius=0.035, spot=math.radians(84), blend=0.35, realtime=True, castShadow=True))
     for i, (x, z) in enumerate(DOWNLIGHTS):
-        R.append(dict(name=f"downlight_{i}", type="spot", pos=(x, CEIL - 0.045, z), target=(x, 0.0, z), power=14.0 if z < 0.5 else 32.0,
+        R.append(dict(name=f"downlight_{i}", type="spot", pos=(x, CEIL - 0.045, z), target=(x, 0.0, z), power=7.0 if z < 0.5 else 18.0,
                       kelvin=3200, radius=0.03, spot=math.radians(80), blend=0.55, realtime=False))
     for k, s in enumerate(L["shelves"]):
         if not s.get("led"):
             continue
         a, b = s["x0"] + 0.02, s["x1"] - 0.02
         R.append(dict(name=f"shelf_led_{k}", type="area", pos=((a + b) / 2, s["top"] - 0.045 - 0.01, WALL_Z + s["depth"] - 0.04),
-                      size=(b - a, 0.014), power=10.0 * (b - a), kelvin=2900, realtime=False))
+                      size=(b - a, 0.014), power=4.5 * (b - a), kelvin=2900, realtime=False))
     h = L["hood"]
     for i, lx in enumerate((h["x0"] + 0.12, h["x1"] - 0.12)):
         R.append(dict(name=f"hood_lamp_{i}", type="spot", pos=(lx, h["y0"] - 0.006, WALL_Z + h["depth"] - 0.07),
@@ -68,7 +68,7 @@ def rig():
     # cool night fill through the glazing: the rain-dimmed city sky (soft, baked; carried by the probe for the rats)
     W = L["window"]
     R.append(dict(name="window_fill", type="area", pos=((W["x0"] + W["x1"]) / 2, (W["y0"] + W["y1"]) / 2, W["glass_z"] - 0.05),
-                  target=((W["x0"] + W["x1"]) / 2, 1.0, 2.0), size=(W["x1"] - W["x0"], W["y1"] - W["y0"]), power=60.0, kelvin=9000,
+                  target=((W["x0"] + W["x1"]) / 2, 1.0, 2.0), size=(W["x1"] - W["x0"], W["y1"] - W["y0"]), power=45.0, kelvin=11000,
                   realtime=False))
     # a dim warm lamp somewhere down the hallway, so the doorway reads as the rest of the apartment
     dw = L["room"].get("doorway")
@@ -80,7 +80,7 @@ def rig():
     return R
 
 
-SKY = dict(zenith=(0.012, 0.016, 0.030), mid=(0.040, 0.042, 0.055), horizon=(0.115, 0.085, 0.070), glow=(0.30, 0.17, 0.09), ground=(0.010, 0.010, 0.014), strength=3.0)
+SKY = dict(zenith=(0.008, 0.013, 0.032), mid=(0.022, 0.034, 0.065), horizon=(0.085, 0.075, 0.085), glow=(0.26, 0.15, 0.08), ground=(0.008, 0.009, 0.014), strength=3.0)
 
 
 def build_world(strength=1.0):
