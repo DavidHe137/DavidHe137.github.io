@@ -494,7 +494,8 @@ void main() {
 	// ambient light on facades: sky dome seen by the surface + warm street glow from below
 	vec3 skyN = skyColor(normalize(vec3(N.x, max(N.y, 0.0) + 0.35, N.z)));
 	vec3 street = vec3(1.0, 0.55, 0.24) * 0.03 * exp(-hgt / 18.0);
-	vec3 amb = skyN * 0.55 + street + vec3(0.002, 0.0016, 0.0013);
+	// cool overcast + warm city glow for this normal (water/sky unit), plus warm street light that fades up the building
+	vec3 amb = skyAmbient(N) * 1.4 + street * 1.3 + vec3(0.0012, 0.001, 0.0008);
 	vec3 col = vec3(0.0);
 	// glTF export flips TEXCOORD_0.v (v' = 1 - v); facade height is taken from the world position instead
 	vec2 fuv = vec2(vUv.x, hgt);
