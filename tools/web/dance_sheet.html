@@ -142,10 +142,29 @@ async function makeRat(furHex, bellyHex, variant) {
 		morphSets.push(r);
 		return r.object;
 	}
-	const g = await loader.loadAsync(modelUrl);
+	let g;
+	try { g = await loader.loadAsync(modelUrl); }
+	catch (e) { console.warn("dance_sheet: " + modelUrl + " missing, using a capsule stand-in built from the clip skeleton", e); return standIn(furHex); }
 	paintRat(g.scene, furHex, bellyHex);
 	scene.add(g.scene);
 	return g.scene;
+}
+// stand-in: the moves.glb skeleton itself with a capsule per bone (names bind the clips)
+function standIn(hex) {
+	const s = movesG.scene.clone(true);
+	const mat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.6 });
+	const pink = new THREE.MeshStandardMaterial({ color: "#e9a3a0", roughness: 0.6 });
+	const v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+	s.traverse((o) => {
+		if (!o.parent || o === s || !o.parent.parent) return;
+		v.copy(o.position); const len = v.length(); if (len < 1e-4) return;
+		const thick = /tail/.test(o.name) ? 0.0035 : /finger|whisk|lid|brow|eye/.test(o.name) ? 0.0012 : /head|neck/.test(o.name) ? 0.012 : /spine|chest|hips/.test(o.name) ? 0.016 : 0.004;
+		const m = new THREE.Mesh(new THREE.CapsuleGeometry(thick, Math.max(len - thick, 1e-4), 4, 10), /tail|hand|finger|foot|toe|ear/.test(o.name) ? pink : mat);
+		m.position.copy(v).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(up, v.clone().normalize());
+		m.castShadow = true; o.parent.add(m);
+	});
+	scene.add(s);
+	return s;
 }
 const rat = await makeRat(q.get("fur") || "#7c8594", "#cfc8be", q.get("variant") || "chef");
 const clip = THREE.AnimationClip.findByName(movesG.animations, clipName);

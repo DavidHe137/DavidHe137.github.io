@@ -78,6 +78,29 @@ def wristR(x, y, z):
     return MX(wrist(x, y, z))
 
 
+# Reference landmarks: clips are authored against rat v0 (shoulder 0.095 m, hip joint
+# 0.046 m). At bake time set_rig() reads the real rig and every metric channel is mapped
+# onto it (see DanceClip.get), so a re-proportioned rat.glb only needs a re-run.
+REF = dict(shoulder_z=0.095, thigh_z=0.046, hand=Vector((0.0545, 0.002, 0.095)))
+RIG = dict(s_arm=1.0, s_leg=1.0, hand=REF["hand"].copy())
+
+
+def set_rig(rest):
+    RIG["s_arm"] = rest.head("upper_arm.L").z / REF["shoulder_z"]
+    RIG["s_leg"] = rest.head("thigh.L").z / REF["thigh_z"]
+    RIG["hand"] = rest.head("hand.L")
+    return dict(RIG)
+
+
+def _map_arm(v, side):
+    """arm.* offsets are authored as (point - v0 rest hand); re-express for this rig."""
+    sg = 1 if side == "L" else -1
+    href = Vector((REF["hand"].x * sg, REF["hand"].y, REF["hand"].z))
+    hact = Vector((RIG["hand"].x * sg, RIG["hand"].y, RIG["hand"].z))
+    p = (Vector(v[:3]) + href) * RIG["s_arm"]
+    return tuple(p - hact)
+
+
 CROUCH = -0.0055
 NEUTRAL_FEET = {"foot.L": (0.0, 0.0, 0, 9, 0, 0), "foot.R": MF((0.0, 0.004, 0, 9, 0, 0))}
 ARM_HANG = (-0.034, -0.004, -0.031)
@@ -135,6 +158,21 @@ class DanceClip(Clip):
             beats=beats, loop=loop, accents=[], downbeat=[], energy="mid", kind=kind,
             travel=[0.0, 0.0], turn=0.0, space=0.06, personality=[], source="rat", credit="original",
         )
+
+    def get(self, c, fr, default=None):
+        v = super().get(c, fr, default)
+        if v is None or (RIG["s_arm"] == 1.0 and RIG["s_leg"] == 1.0 and (RIG["hand"] - REF["hand"]).length < 1e-6):
+            return v
+        if c in ("arm.L", "arm.R") and self.arm_space.get(c[-1]) == "chest":
+            return _map_arm(v, c[-1])
+        if c in ("arm.L", "arm.R"):  # root-space targets: scale about the ground origin
+            return _map_arm(v, c[-1])
+        if c == "hips.loc":
+            return tuple(x * RIG["s_leg"] for x in v)
+        if c in ("foot.L", "foot.R"):
+            v = tuple(v)
+            return tuple(x * RIG["s_leg"] for x in v[:3]) + v[3:]
+        return v
 
     # key() replaces a channel; poses() merges keys into it (same beat -> later wins)
     def key(self, channel, keys):
@@ -381,6 +419,7 @@ FACE_BONES = ("eye.", "lid_", "brow.", "jaw", "nose")
 
 def bake(clip, arm_obj):
     rest = L.Rest(arm_obj)
+    set_rig(rest)
     times = sample_times(clip)
     M = len(times) - 1
     dt = SEC_PER_BEAT / SPB
@@ -469,7 +508,7 @@ def contacts(clip):
     rest, poses = clip._rest, clip._poses
     tr = clip.meta.get("travel", [0.0, 0.0])
     # root travel (three.js x, z-forward) -> expected backward drift of a planted foot per sample
-    drift = Vector((-tr[0], tr[1], 0.0)) / (clip.beats * SPB)
+    drift = Vector((-tr[0], tr[1], 0.0)) * RIG["s_leg"] / (clip.beats * SPB)
     out = {}
     for s in ("L", "R"):
         if not rest.has(f"toe.{s}"):
@@ -515,6 +554,16 @@ def build_meta(clip):
     m["loop"] = clip.loop
     m["duration"] = round(clip.beats * SEC_PER_BEAT, 6)
     m["samples_per_beat"] = SPB
+    # metric fields follow the rig the clip was baked on (authored on rat v0)
+    k = RIG["s_leg"]
+    m["travel"] = [round(x * k, 5) for x in m.get("travel", [0, 0])]
+    m["space"] = round(m.get("space", 0.06) * k, 5)
+    for key in ("line_spacing",):
+        if key in m:
+            m[key] = round(m[key] * k, 5)
+    if "partner_offset" in m:
+        m["partner_offset"] = dict(m["partner_offset"], pos=[round(x * k, 5) for x in m["partner_offset"]["pos"]])
+    m["rig_scale"] = {"arm": round(RIG["s_arm"], 4), "leg": round(RIG["s_leg"], 4)}
     m.setdefault("contacts", None)
     if not m.get("contacts"):
         m["contacts"] = contacts(clip)
