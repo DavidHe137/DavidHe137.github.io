@@ -85,9 +85,9 @@ STYLES = {
     "suitcase": {},
     "mcm": {
         "WORLD": (-0.58, 1.00, -0.723),   # front edge 3 mm inside the sill nosing (z -0.63), cover clears the glass
-        "CW": 0.340, "CD": 0.180, "RC": 0.006,
-        "ZB": 0.010,                      # feet height
-        "ZT": 0.082, "ZD": 0.082,         # plinth top = deck top (low and wide)
+        "CW": 0.340, "CD": 0.180, "RC": 0.003,
+        "ZB": 0.016,                      # tapered legs (visible: the plinth floats)
+        "ZT": 0.070, "ZD": 0.070,         # plinth top = deck top (54 mm body: low and wide)
         "LH": 0.045,                      # dust-cover height (clears the counterweight by ~4 mm when closed)
         "LID_OPEN": math.radians(-88.0),
         "C": Vector((-0.062, 0.000)), "HOLE_R": 0.00362, "LABEL_R": 0.045,
@@ -99,14 +99,15 @@ STYLES = {
 }
 MCM = {   # mid-century specifics (sizes in metres, colours sRGB hex)
     "frame_depth": 0.012,                 # aluminium front band depth
-    "frame_margin": 0.011,                # band width around the grille window
+    "frame_margin": 0.0055,               # band lip around the grille window
+    "band": (0.012, 0.024),               # band bottom (above the plinth underside) and height: ~44 % of the front
     "grille_cell": 0.006,                 # diamond lattice pitch
     "glow": "#ff8a2a",                    # warm amber backlight
     "glow_on": 1.6, "glow_idle": 0.07,    # emissive strength playing / standby (runtime reads these)
-    "walnut": ["#3b2616", "#563720", "#6c4729", "#7f5735"],
+    "walnut": ["#2a190e", "#3f2616", "#55351f", "#6a442a"],   # dark chocolate walnut
     "label": "#2e5a5c",                   # plain label (no text, no marks)
-    "cover_t": 0.003, "cover_alpha": 0.24, "cover_tint": "#2a2420",
-    "foot_r": 0.0095,
+    "cover_t": 0.003, "cover_alpha": 0.16, "cover_tint": "#6a625a",
+    "foot_r": 0.0080, "foot_inset": (0.034, 0.030),   # tapered aluminium legs
     "knobs": [(0.118, -0.064), (0.146, -0.064)], "knob_r": 0.0075,
     "cue": (0.150, 0.022),
     "hinge_x": 0.115,

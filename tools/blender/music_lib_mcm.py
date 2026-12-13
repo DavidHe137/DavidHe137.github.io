@@ -30,10 +30,12 @@ def _walnut(B, name, Um, Vm, px_per_m=2048, seed=201, along="u"):
     x, y = u * Um, v * Vm
     warp = T.fbm(u, v, max(1, Um / 0.25), max(1, Vm / 0.05), 4, seed)
     lines = np.sin(2 * np.pi * (y / 0.0011 + 2.2 * warp))
-    figure = np.sin(2 * np.pi * (y / 0.035 + 0.45 * np.sin(x / 0.09 + 1.3) + 0.8 * warp))
+    # cathedral figure: nested arches along the board
+    arch = 0.5 * np.abs(np.sin(np.pi * (x / 0.42 + 0.2 * warp)))
+    figure = np.sin(2 * np.pi * (y / 0.03 + arch + 0.9 * warp))
     pores = T.smoothstep(0.62, 0.9, T.vnoise(u, v, max(2, Um / 0.004), max(2, Vm / 0.0004), seed + 1) * 0.5 + 0.5)
     mott = T.fbm(u, v, max(1, Um / 0.06), max(1, Vm / 0.06), 4, seed + 2)
-    t = np.clip(0.5 + 0.14 * lines + 0.11 * figure + 0.16 * mott, 0, 1)
+    t = np.clip(0.5 + 0.12 * lines + 0.11 * figure + 0.16 * mott, 0, 1)
     W = B.MCM["walnut"]
     base = T.ramp(t, [(0.0, W[0]), (0.35, W[1]), (0.7, W[2]), (1.0, W[3])])
     base = base * (1 - 0.22 * pores[..., None])
@@ -90,10 +92,35 @@ def _plain_label(B, name, R):
     base = np.broadcast_to(T.srgb(B.MCM["label"]), (N, N, 3)) * (0.92 + 0.08 * fib[..., None])
     ring = np.exp(-((r - B.HOLE_R - 0.004) / 0.002) ** 2) * (0.5 + 0.5 * T.vnoise(u, v, 60, 60, 222))
     base = T.lerp(base, base * 0.75, ring * 0.5)
-    edge = np.exp(-((r - (R - 0.0015)) / 0.0004) ** 2)            # a single pressed rim line, uninked
+    edge = np.exp(-((r - (R - 0.0015)) / 0.0004) ** 2) + np.exp(-((r - 0.0165) / 0.0004) ** 2)   # pressed rings, uninked
+    halo = np.exp(-((r - B.HOLE_R) / 0.0025) ** 2)
+    base = T.lerp(base, base * 0.6, halo * 0.6)
     h = (fib * 0.000004 - edge * 0.00001).astype(np.float32)
     return T.pbr(name, base=base, rough=np.clip(0.7 + 0.08 * fib, 0.5, 0.9).astype(np.float32),
                  normal=T.height_to_normal(h, 2 * R / N, 2 * R / N))
+
+
+def _brushed_alu(B, name, tile_m=0.1):
+    """Clean brushed aluminium: fine linear brushing along u, no scratch decals."""
+    T = B.T
+    N = T.res(512)
+    u, v = T.grid(N, N)
+    b = T.vnoise(u, v, 2, 700, 231) * 0.6 + T.vnoise(u, v, 3, 1800, 232) * 0.4
+    soft = T.fbm(u, v, 3, 3, 3, 233)
+    base = np.broadcast_to(T.srgb("#cfd1d3"), (N, N, 3)) * (0.96 + 0.04 * b[..., None])
+    rough = np.clip(0.24 + 0.06 * b + 0.03 * soft, 0.12, 0.5).astype(np.float32)
+    nrm = T.height_to_normal((b * 0.0000015).astype(np.float32), tile_m / N, tile_m / N)
+    return T.pbr(name, base=base, rough=rough, metal=1.0, normal=nrm)
+
+
+def _satin_black(B, name):
+    """Neutral satin black (anodised / lacquer), no warm cast."""
+    T = B.T
+    N = T.res(256)
+    u, v = T.grid(N, N)
+    f = T.fbm(u, v, 4, 4, 4, 241)
+    base = np.broadcast_to(T.srgb("#0b0b0c"), (N, N, 3)).copy()
+    return T.pbr(name, base=base, rough=np.clip(0.42 + 0.06 * f, 0.3, 0.6).astype(np.float32), spec=0.5)
 
 
 def build_mcm(B):
@@ -105,25 +132,26 @@ def build_mcm(B):
     root = G.empty("record_player", G.W(*B.WORLD), size=0.05)
 
     # ---------------- materials
-    M["alu"] = B.metal_tile("MAT_alu_brushed", "#d6d7d8", 0.22, 0.05, 61, brushed=True)
+    M["alu"] = _brushed_alu(B, "MAT_alu_brushed")
     M["chrome"] = B.metal_tile("MAT_chrome", "#e4e6e9", 0.10, 0.16, 21)
-    M["black"] = B.bakelite("MAT_black", ("#0d0c0b", "#181614"), 32, rough=0.38)
+    M["black"] = _satin_black(B, "MAT_black")
     M["rubber"] = M["black"]
     M["vinyl"] = B.vinyl_material()
     M["label"] = _plain_label(B, "PAPER_label", B.LABEL_R)
     M["lattice"] = _lattice(B, "MAT_grille_lattice", B.MCM["grille_cell"])
     M["lamp"] = _glow(B, "LAMP_pilot")
-    M["acrylic"] = T.pbr("MAT_acrylic_smoke", base=B.MCM["cover_tint"], rough=0.04, alpha=B.MCM["cover_alpha"],
-                         alpha_blend=True, spec=0.6, extras={"acrylic": True})
+    M["acrylic"] = T.pbr("MAT_acrylic_smoke", base=B.MCM["cover_tint"], rough=0.03, alpha=B.MCM["cover_alpha"],
+                         alpha_blend=True, spec=0.7, double_sided=True, extras={"acrylic": True})
 
     # ---------------- feet: brushed aluminium pucks with a rubber pad
     for i, (sx, sy) in enumerate(((1, 1), (-1, 1), (1, -1), (-1, -1))):
         rf = B.MCM["foot_r"]
-        f = G.lathe(f"foot_{i}", G.fillet([(0, ZB), (rf - 0.001, ZB), (rf, ZB - 0.0012), (rf, 0.0022), (rf - 0.0015, 0.0012), (0, 0.0012)],
-                                          [0, 0.0006, 0, 0.0008, 0, 0], 3), seg=32, parent=root)
-        pad = G.lathe(f"foot_pad_{i}", [(0, 0.0012), (rf - 0.0016, 0.0012), (rf - 0.0018, 0.0), (0, 0.0)], seg=24, parent=root)
+        # tapered leg: wide at the plinth, narrow at the foot, with a small collar
+        f = G.lathe(f"foot_{i}", G.fillet([(0, ZB), (rf, ZB), (rf, ZB - 0.002), (rf - 0.0008, ZB - 0.0026), (rf * 0.62, 0.0022), (rf * 0.62 - 0.0008, 0.0012), (0, 0.0012)],
+                                          [0, 0.0004, 0.0004, 0, 0.0006, 0, 0], 3), seg=28, parent=root)
+        pad = G.lathe(f"foot_pad_{i}", [(0, 0.0012), (rf * 0.62 - 0.0009, 0.0012), (rf * 0.62 - 0.0011, 0.0), (0, 0.0)], seg=20, parent=root)
         for o in (f, pad):
-            o.location = (sx * (CW / 2 - 0.032), sy * (CD / 2 - 0.028), 0)
+            o.location = (sx * (CW / 2 - B.MCM["foot_inset"][0]), sy * (CD / 2 - B.MCM["foot_inset"][1]), 0)
         G.set_mat(f, M["alu"])
         G.set_mat(pad, M["rubber"])
 
@@ -145,25 +173,37 @@ def build_mcm(B):
     bot.data.transform(Matrix.Translation((0, yb, 0)))
     G.set_mat(bot, M["black"])
 
-    # ---------------- brushed aluminium front band with a grille window, lattice + amber glow behind
+    # ---------------- front: walnut fascia above and below a slim brushed-aluminium band that holds
+    # the bronze lattice grille, backlit amber from a glow card in the band's pocket
     H = ZT - ZB
-    band = G.rbox("front_band", CW, FD, H, bevel=0.0025, segs=3, parent=root, loc=(0, -CD / 2 + FD / 2, ZB + H / 2))
+    b0, bh = B.MCM["band"]
+    zb0, zb1 = ZB + b0, ZB + b0 + bh
+    wal_side = shell.data.materials[0]
+    for nm, z0_, z1_ in (("front_fascia_low", ZB, zb0), ("front_fascia_high", zb1, ZT)):
+        fs_ = G.rbox(nm, CW, FD, z1_ - z0_, bevel=0.0015, segs=2, parent=root, loc=(0, -CD / 2 + FD / 2, (z0_ + z1_) / 2))
+        G.planar_uv(fs_, 1.0, axes=(0, 2))
+        G.uv_transform(fs_, 1 / Ut, 1 / Vt, 0.5, 0.0)
+        G.set_mat(fs_, wal_side)
+    band = G.rbox("front_band", CW + 0.002, FD + 0.002, bh, bevel=0.0018, segs=3, parent=root, loc=(0, -CD / 2 + FD / 2 - 0.001, (zb0 + zb1) / 2))
     mg = B.MCM["frame_margin"]
-    ww, wh = CW - 2 * mg, H - 2 * mg
-    cut = G.rbox("front_band_cut", ww, FD * 2, wh, bevel=0.002, segs=2, parent=root, loc=(0, -CD / 2 - FD + 0.009, ZB + H / 2))
+    ww, wh = CW - 2 * mg, bh - 2 * mg
+    cut = G.rbox("front_band_cut", ww, FD * 2, wh, bevel=0.0012, segs=2, parent=root, loc=(0, -CD / 2 - FD + 0.008, (zb0 + zb1) / 2))
     G.boolean(band, cut)
     G.smooth_by_angle(band, 35)
-    G.planar_uv(band, 1 / 0.05, axes=(0, 2))
+    G.planar_uv(band, 1 / 0.1, axes=(0, 2))
     G.set_mat(band, M["alu"])
-    gy = -CD / 2 + 0.0035
-    grille = G.mesh_obj("front_grille", [(-ww / 2, gy, ZB + mg), (ww / 2, gy, ZB + mg), (ww / 2, gy, ZB + mg + wh), (-ww / 2, gy, ZB + mg + wh)],
-                        [(0, 1, 2, 3)], uvs=[(0, 0), (ww / (2 * B.MCM["grille_cell"]), 0), (ww / (2 * B.MCM["grille_cell"]), wh / (2 * B.MCM["grille_cell"])), (0, wh / (2 * B.MCM["grille_cell"]))],
+    gy = -CD / 2 + 0.0030
+    ov = 0.003                                     # grille tucked 3 mm behind the band lip on every side
+    gx0, gx1, gz0, gz1 = -ww / 2 - ov, ww / 2 + ov, zb0 + mg - ov, zb0 + mg + wh + ov
+    cell2 = 2 * B.MCM["grille_cell"]
+    grille = G.mesh_obj("front_grille", [(gx0, gy, gz0), (gx1, gy, gz0), (gx1, gy, gz1), (gx0, gy, gz1)],
+                        [(0, 1, 2, 3)], uvs=[(gx0 / cell2, (gz0 - zb0) / cell2), (gx1 / cell2, (gz0 - zb0) / cell2), (gx1 / cell2, (gz1 - zb0) / cell2), (gx0 / cell2, (gz1 - zb0) / cell2)],
                         parent=root, smooth=False)
     if sum(p.normal.y for p in grille.data.polygons) > 0:
         G.flip(grille)
     G.set_mat(grille, M["lattice"])
-    glow_y = -CD / 2 + 0.0087   # just in front of the pocket back (no z-fight)
-    glow = G.mesh_obj("pilot_jewel", [(-ww / 2, glow_y, ZB + mg), (ww / 2, glow_y, ZB + mg), (ww / 2, glow_y, ZB + mg + wh), (-ww / 2, glow_y, ZB + mg + wh)],
+    glow_y = -CD / 2 + 0.0077   # just in front of the pocket back (no z-fight)
+    glow = G.mesh_obj("pilot_jewel", [(gx0, glow_y, gz0), (gx1, glow_y, gz0), (gx1, glow_y, gz1), (gx0, glow_y, gz1)],
                       [(0, 1, 2, 3)], uvs=[(0, 0), (1, 0), (1, 1), (0, 1)], parent=root, smooth=False)
     if sum(p.normal.y for p in glow.data.polygons) > 0:
         G.flip(glow)
@@ -175,11 +215,12 @@ def build_mcm(B):
     boss = G.lathe("platter_boss", G.fillet([(0, 0.003), (0.018, 0.003), (0.020, 0.0), (0, 0)], [0, 0.001, 0, 0], 3), seg=32, parent=root)
     boss.location = (C.x, C.y, ZD)
     G.set_mat(boss, M["black"])
-    pr = [(0.0, 0.0035), (0.078, 0.0035), (0.0835, 0.0050), (0.0840, 0.0062), (0.0836, 0.0066), (0.0840, 0.0070),
-          (0.0840, 0.0082), (0.0836, 0.0086), (0.0840, 0.0090), (0.0840, 0.0132), (0.0825, 0.0145), (0.0, 0.0145)]
-    plat = G.lathe("platter", G.fillet(pr, [0] * 2 + [0.001] + [0] * 6 + [0.0006, 0.0006, 0], 3), seg=B.SEG["platter"], parent=rp_platter)
+    pr = [(0.0, 0.0035), (0.079, 0.0035), (0.0838, 0.0060), (0.0838, 0.0136), (0.0826, 0.0145), (0.0, 0.0145)]
+    plat = G.lathe("platter", G.fillet(pr, [0, 0, 0.0015, 0.0006, 0, 0], 3), seg=B.SEG["platter"], parent=rp_platter,
+                   radial_fn=lambda th, r, z: r - (0.00012 if (r > 0.0837 and 0.0065 < z < 0.0132 and int(z / 0.0006) % 2) else 0))  # fine machined rings
+    M["platter"] = B.metal_tile("MAT_alu_platter", "#c9cbcd", 0.26, 0.06, 62, brushed=True)
     G.uv_transform(plat, 1.0, 1 / 0.03)
-    G.set_mat(plat, M["alu"])
+    G.set_mat(plat, M["platter"])
     mprof = [(0.006, 0.0145), (0.0795, 0.0145), (0.0800, ZM - 0.0003), (0.0060, ZM), (0.006, 0.0145)]
     G.set_mat(G.lathe("platter_mat", mprof, seg=48, parent=rp_platter), M["rubber"])
     rprof = G.fillet([
@@ -197,7 +238,7 @@ def build_mcm(B):
     if sum(p.normal.z for p in lab.data.polygons) < 0:
         G.flip(lab)
     G.set_mat(lab, M["label"])
-    sp = G.lathe("platter_spindle", G.fillet([(0, ZM + 0.0125), (0.0026, ZM + 0.0118), (0.0033, ZM + 0.0095), (0.0034, ZM - 0.002), (0, ZM - 0.002)],
+    sp = G.lathe("platter_spindle", G.fillet([(0, ZM + 0.0080), (0.0022, ZM + 0.0074), (0.0034, ZM + 0.0055), (0.0035, ZM - 0.002), (0, ZM - 0.002)],
                                              [0, 0.0018, 0.0006, 0, 0], 4), seg=20, parent=rp_platter)
     G.set_mat(sp, M["chrome"])
 
@@ -325,6 +366,12 @@ def build_mcm(B):
     G.boolean(outer, inner)
     G.smooth_by_angle(outer, 35)
     G.set_mat(outer, M["acrylic"])
+    # polished edges: the bevel faces get a brighter, more opaque acrylic so the cover reads as a sheet
+    rim = T.pbr("MAT_acrylic_edge", base="#b8b0a6", rough=0.05, alpha=0.55, alpha_blend=True, spec=0.8, double_sided=True, extras={"acrylic": True})
+    outer.data.materials.append(rim)
+    for pz in outer.data.polygons:
+        if max(abs(pz.normal.x), abs(pz.normal.y), abs(pz.normal.z)) < 0.97:
+            pz.material_index = 1
     for i, sx in enumerate((-1, 1)):
         x = sx * B.MCM["hinge_x"]
         lp = G.rbox(f"hinge_plinth_{i}", 0.020, 0.0016, 0.016, bevel=0.0005, segs=2, parent=root, loc=(x, CD / 2 + 0.0008, ZT - 0.007))
