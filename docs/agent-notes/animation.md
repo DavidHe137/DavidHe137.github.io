@@ -46,3 +46,11 @@
 - **Retarget bug** (rig.js): retargetClips returned the raw clips when every ANIMATED bone matched in armature space. An unanimated root carrying the Y-up −90° X correction on one rig but not the other then rotated the whole rat upright. The check now compares the local rest of each bone and its parent. Before this, the retarget path had probably never run: rat_anims was always baked on the identical rig.
 - Director QUAD mode switches on when `quad_walk` is in the library. Gait comes from distance (`cfg.gaits`, default walk ≤ 0.25 m, trot ≤ 0.7 m, else scurry). Postures come from clip meta (acts default to reared); `rear_up`/`settle` are inserted automatically and idles follow the posture. Carried loads ride on the back (spine_02 + `cfg.backLoadY`), and small held items go to the mouth while on all fours.
 - rat_anims.glb is NOT yet rebuilt with the quad clips: on the old upright-walking mesh QUAD mode looks wrong. It waits for character's §20b rig.
+- **rat v2 (character af232c7) baked:** rest pose on all fours, +Z forward. The quad clips baked unchanged except for these fixes:
+  - (a) aims are measured joint → child (`AIM_REF`: hips→spine_01 … head→nose, tail_i→tail_i+1), because v2's hips bone points BACKWARD;
+  - (b) aims now apply after the legacy `tail` channel, so it no longer overwrites aim.tail_01 (both reported by the eggs unit);
+  - (c) a `handaim.<s>` channel gives a rest-agnostic paw direction, instead of hand eulers tuned to the T-pose;
+  - (d) the reared pelvis pitches 62° (the character's rear test pose), with the spine taking the rest; 78° tore the rump skin;
+  - (e) reared hips at 0.58 × hind leg and feet 0.15 × leg forward of the hip. A lower 0.42 crushed the thighs into the rump (mesh flaps).
+- rat v2 ships `body` AND `body_lowpoly` (createRat hides one). Raw-glb previews must hide `/lowpoly/` meshes (done in anim_sheet/anim_director).
+- The legacy upright core/station clips still bake on v2 but look wrong; the units are replacing them with reared/cooperative clips.

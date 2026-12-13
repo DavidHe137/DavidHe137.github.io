@@ -27,6 +27,15 @@
 
 `install(root, ctx)` follows §11. The engine must set `renderer.localClippingEnabled = true`.
 
+### Held objects and parts
+- A held object follows its clip's tool frame when `meta.tool.name === object.type` (any hand). When a clip with its own tool frame crossfades in or out, the held transform is blended across the fade.
+- `move` from a held object starts at the releasing hand. It takes an optional `arc` (default 0.03 m).
+- Objects may give `show: {state: childStateName}` to alias adopted `state_*` children (e.g. raw1..raw4 → state_raw, plus `levels`). Non-adopted dyn clones with `state_*` children also toggle them.
+- Clip `extras.parts = {name: {node, bone, from, to, local:[x,y,z,qx,qy,qz,qw], offset:[...]}}`: between the `from` and `to` events the part rides `bone` at `local`; otherwise it follows the object at `offset`.
+- A tool at rest (`at` a place) lies flat: tip along the place yaw, spine sideways, lifted by `restLift` (3 mm). Objects with `restUpright: true` (a utensil in a crock) stay upright.
+- A release event may carry `at: [x, y, z]`, the object's position in rat-local axes (x left, y up, z forward). The following `move` starts exactly there.
+- PROP_AXES also covers egg, egg_shell and salt_cellar (dyn +Z tip / +Y top → clip +Y / +Z).
+
 ### Cooperative jobs (§20b)
 - Step: `{crew: [lead, ...partners], do: {lead: clip, partner: clip} | {<rat>: clip}, tool: obj, grips: [g0, g1, ...], for?|loops?, at?, to?, dist?}`.
 - The lead walks to the tool, and its clip drives the tool through the clip's tool frame (`wield`). Partners line up along the tool on alternating sides and act in sync, offset by 0.11 s each. Both of a partner's paws are IK'd onto `socket_grip_<g>` (or `socket_<name>`, e.g. `brace_spine`) of the moving tool, blended in and out over 0.3 s.
