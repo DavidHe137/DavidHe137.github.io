@@ -61,6 +61,7 @@ def materials():
     d("steel_dark", base=(0.10, 0.10, 0.10, 1), orm="steel_orm.jpg", nrm="steel_nrm.jpg", nrm_strength=0.3, ao=False)
     # satin #4 stainless without the long albedo streaks of the room-scale steel: brushing lives in the normal/roughness only
     d("steel_satin", base=(0.70, 0.70, 0.69, 1), orm="steel_orm.jpg", nrm="steel_nrm.jpg", nrm_strength=0.12, ao=False, aniso=0.5)
+    d("steel_plain", base=(0.66, 0.66, 0.65, 1), rough=0.32, metal=1.0, nrm="grunge_nrm.jpg", nrm_strength=0.04)
     d("brass_satin", base=(0.80, 0.58, 0.30, 1), rough=0.26, metal=1.0, nrm="grunge_nrm.jpg", nrm_strength=0.05)
     d("brass_heat", base=(0.55, 0.34, 0.18, 1), rough=0.42, metal=1.0, nrm="grunge_nrm.jpg", nrm_strength=0.3)
     d("EMIT_amber", base=(1, 0.6, 0.2, 1), emit=(1.0, 0.45, 0.08, 1), emit_strength=8.0)
@@ -299,7 +300,7 @@ def _burners(P, r, cy, G):
         npt = P["burner_ports"][i]
         # pressed spill boss in the cooktop (a shallow raised dish around the head)
         lathe(f"burner_boss_{i}", [(rr + 0.045, yt + 0.0002), (rr + 0.032, yt + 0.0012), (rr + 0.022, yt + 0.0035), (rr + 0.012, yt + 0.0042),
-                                   (rr + 0.006, yt + 0.0036), (0.0, yt + 0.0036)], "steel_satin", G, segs=64, cx=bx, cz=bz)
+                                   (rr + 0.006, yt + 0.0036), (0.0, yt + 0.0036)], "steel_plain", G, segs=64, cx=bx, cz=bz)
         # brass burner head: flared base, port band (crenellated), top flange
         prof = [(rr + 0.009, yt + 0.0036), (rr + 0.007, yt + 0.0062), (rr + 0.002, yt + 0.0078), (rr, yt + 0.0092),
                 (rr, yt + 0.0115), (rr, yt + 0.0175), (rr - 0.0015, yt + 0.0190), (rr - 0.006, yt + 0.0192), (0.0, yt + 0.0192)]
