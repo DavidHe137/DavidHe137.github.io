@@ -9,9 +9,9 @@
     -0.135
    ],
    "offset": [
-    0.015,
+    0.0268,
     0,
-    0.035
+    0.0328
    ],
    "inside": true
   },
@@ -23,9 +23,9 @@
     -0.205
    ],
    "offset": [
-    0.015,
+    0.0268,
     0,
-    -0.035
+    -0.0372
    ],
    "inside": true
   },
@@ -106,27 +106,26 @@
     0.0
    ]
   },
-  "sugar_take_face": {
-   "ref": "sugar_landing",
+  "sugar_take": {
    "at": [
-    0.85,
+    1.0,
     0.92,
-    -0.45
+    -0.345
    ]
   },
-  "sugar_take": {
-   "ref": "sugar_landing",
+  "salt_take": {
    "at": [
-    0.85,
+    0.945,
     0.92,
-    -0.38
-   ],
-   "offset": [
-    0.0,
-    0,
-    0.075
-   ],
-   "y": 0.92
+    -0.478
+   ]
+  },
+  "sugar_landing": {
+   "at": [
+    1.0,
+    0.92,
+    -0.42
+   ]
   }
  },
  "objects": [
@@ -532,7 +531,7 @@
     {
      "rat": "seasoner",
      "do": "pinch_take_cellar",
-     "at": "season_spot",
+     "at": "salt_take",
      "face": "salt"
     },
     {
