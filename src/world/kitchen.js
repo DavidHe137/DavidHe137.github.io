@@ -47,12 +47,20 @@ export function collectSockets(root) {
 }
 
 // Material conventions by name prefix (SPEC §5).
+const _bb = new THREE.Box3();
 export function prepare(root, quality = { anisotropy: 8 }) {
+	root.updateMatrixWorld(true);
 	root.traverse((o) => {
 		if (!o.isMesh) return;
+		// Shadow-caster cull (perf): the pendants hang above the counter, so geometry entirely below the
+		// counter top (cabinets, floor, toe kick) or above the pendants can never cast a visible shadow.
+		if (!o.isSkinnedMesh) {
+			_bb.setFromObject(o);
+			if (_bb.max.y < 0.9 || _bb.min.y > 2.0) { o.castShadow = false; o.userData.noShadowCast = true; }
+		}
 		const mats = Array.isArray(o.material) ? o.material : [o.material];
 		const isGlass = mats.some((m) => /^GLASS_/.test(m.name) || /^GLASS_/.test(o.name));
-		o.castShadow = !isGlass && o.castShadow !== false;
+		o.castShadow = !isGlass && o.castShadow !== false && !o.userData.noShadowCast;
 		o.receiveShadow = true;
 		for (const m of mats) {
 			for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap"]) if (m[k]) m[k].anisotropy = quality.anisotropy;
