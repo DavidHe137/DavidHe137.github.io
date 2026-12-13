@@ -39,6 +39,32 @@ Run order: `python3 tools/blender/tex_sink.py` (after kitchen_textures.py) → `
 - Blender's bundled python ignores `PYTHONDONTWRITEBYTECODE`, and `tools/blender/__pycache__/*.pyc` are TRACKED in git → always
   `git checkout -- tools/blender/__pycache__` before committing.
 
+- **Critics read warm-lit stainless as bronze/copper** whenever the albedo carries streaks or a warm tint. → Streaks only in
+  roughness (±0.035) and a faint normal, albedo flat and slightly cool (×(1.0, 1.02, 1.06)), Cycles anisotropy 0.5 via a UV
+  Tangent node (`_aniso`). Floor: concentric "orbital" polish about the drain instead of linear grain.
+- **Spots read as dust/bokeh** when they are filled discs spread evenly. → Ring-edged (rim 0.09, fill ≤ 0.06), 2–8 mm on walls,
+  3–15 mm on the floor, 85 % in the lower third + a dried waterline band at ~v 0.82, half the drip runs under the faucet,
+  deposits mostly roughness (+0.42) with a small albedo lift (35 %).
+- **Uniform procedural brass patina breaks rule 4 ("noise").** → Use-driven zones by geometry (`_brass_zones`): darker
+  `brass_tarnish` in the lowest 30 mm (escutcheon / foot / splash zone), `brass_polished` on the lever, nozzle, pump head and the
+  front of the collar band; patina roughness ~0.3 so the window still streaks in it; no normal map on brass.
+- **Wet-wood overlay bands round the cut-out** (opaque rings 0.3 mm above the top, same texture + counter UVs, stepped tints)
+  → a hairline shadow outline in Cycles, z-fight risk in WebGL. Kept behind `sink.wet_bands` (default off). A real fix needs a
+  counter-top mask (vertex colour on the counter mesh, lead-owned) — don't add COLOR_0 to only some parts of a joined group
+  (the join fills the others with black).
+- **Thin tubes with a streaked texture look lumpy/noisy** (grid wires). → Plain `steel_wire` material, 10–12 segments.
+- **Under the 2900 K rig (no white balance in Cycles/three), steel and brass render the SAME copper hue** — every critic in
+  R3 flagged it. → `STEEL_LOOKDEV_TINT = (0.94, 0.99, 1.08)` on all sink steels (texture + plain materials) and brass shifted
+  yellow-olive (bright (0.80, 0.63, 0.33), patina (0.42, 0.33, 0.15)). It's a documented lookdev compensation, i.e. what a
+  photographer's white balance does; set the tint to (1, 1, 1) if the engine grade white-balances.
+- **Dried-ring stamps with one break pattern read as repeated "C" crescents.** → Random break harmonics per ring
+  (k1 ∈ 1..3, k2 ∈ 3..6, random base 0.3–1).
+- **Water beads (transmissive, IOR 1.33) on a dark steel floor read as dark holes** when domed (h/r 0.5–0.7). → Flat beads
+  (h/r 0.28–0.42), only ~16, own node `sink_water` (LIQUID_*), so the engine can fade them.
+- **Lever clusters read as a "blob"** if the cap, hub and arm all have similar radii. → Stack clear steps: valve boss Ø32,
+  chamfered cap Ø32 × 6, hub Ø17 × 10, straight blade 6 × 9→6.5 mm, a turned knob Ø12.
+- Critic round scores: R1 4/4 → R2 5/5 → R3 5/5 → R4 (see shots).
+
 ## Tuned values
 - Bowl: gauge 1.2 mm, reveal 3 mm, corner R16 + cove R16, rim bend R2.5, flange 20 mm, draft 1.5°, floor pitch 6 mm + 3 mm dimple,
   drain rear-centre 110 mm from the back. Strainer flange Ø117, basket Ø76×47.

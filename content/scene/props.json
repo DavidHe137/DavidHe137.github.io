@@ -59,15 +59,15 @@
   "stand_chef": {
    "builder": "crate",
    "pos": [
-    1.03,
+    0.985,
     0.92,
     -0.17
    ],
    "yaw": 0,
    "params": {
     "wok_rim_y": 1.032,
-    "paw_over_rim": 0.095,
-    "note": "top = wok rim - (reared paw height 0.085 + 0.010) per character v0.1; tune paw_over_rim with animation"
+    "paw_over_rim": 0.045,
+    "note": "top = wok rim 1.032 - 0.045 = 0.987 (animation r3); x 0.985 keeps the whole crate on the counter (counter ends x~1.045, grate bar at 1.07)"
    }
   },
   "stand_reader": {
@@ -82,20 +82,23 @@
   "prop_letterboard": {
    "builder": "letterboard",
    "pos": [
-    0.6,
+    0.02,
     0.92,
-    -0.54
+    -0.592
    ],
    "yaw": 0,
    "params": {
-    "lean_deg": 8
+    "lean_deg": 14,
+    "width": 0.22,
+    "height": 0.17,
+    "note": "env socket_letterboard (bottom-centre), left of the poster pier"
    }
   },
   "prop_board": {
    "builder": "board",
    "pos": [
     -0.35,
-    0.92,
+    0.916,
     -0.3
    ],
    "yaw": -6
@@ -112,11 +115,12 @@
   "prop_compost": {
    "builder": "compost",
    "pos": [
-    0.06,
+    -0.205,
     0.92,
-    -0.5
+    -0.555
    ],
-   "yaw": 0
+   "yaw": 0,
+   "note": "moved out of the letterboard zone (env r3)"
   },
   "prop_bowls": {
    "builder": "bowls",
@@ -134,10 +138,11 @@
    "builder": "colander",
    "pos": [
     -1.58,
-    0.67,
-    -0.31
+    0.689,
+    -0.29
    ],
-   "yaw": 0
+   "yaw": 0,
+   "note": "env socket_sink_basin (top of the bottom grid)"
   },
   "prop_sugar_jar": {
    "builder": "sugar",
@@ -151,9 +156,9 @@
   "prop_salt": {
    "builder": "salt",
    "pos": [
+    0.922,
     0.92,
-    0.92,
-    -0.55
+    -0.6
    ],
    "yaw": 0
   },
@@ -184,46 +189,68 @@
    ],
    "yaw": 0,
    "params": {
-    "spider": [
-     0.78,
-     0.92,
-     -0.16
-    ],
-    "ladle": [
-     1.92,
-     0.92,
-     -0.45
-    ],
-    "chopsticks_long": [
-     0.7,
-     0.92,
-     -0.1
-    ],
-    "knife": [
-     -0.27,
-     0.958,
-     -0.36
-    ],
-    "spoon": [
-     0.75,
-     0.92,
-     -0.08
-    ]
+    "note": "rest poses for loose dyn tools: tool origin (grip) at pos, long axis (+Z) along world +x for yaw 90; pitch/roll make it rest on its two lowest points (computed from the meshes, see props_check.mjs DYN)",
+    "spider": {
+     "pos": [
+      0.4,
+      0.9322,
+      -0.07
+     ],
+     "yaw": 90,
+     "pitch": -4.75
+    },
+    "ladle": {
+     "pos": [
+      1.975,
+      0.9342,
+      -0.4
+     ],
+     "yaw": 180,
+     "pitch": -20.75
+    },
+    "chopsticks_long": {
+     "pos": [
+      0.26,
+      0.9312,
+      -0.16
+     ],
+     "yaw": 90,
+     "pitch": 2.25
+    },
+    "spoon": {
+     "pos": [
+      0.18,
+      0.9236,
+      -0.07
+     ],
+     "yaw": 90,
+     "pitch": -3.5
+    },
+    "knife": {
+     "pos": [
+      -0.27,
+      0.963,
+      -0.36
+     ],
+     "yaw": 90,
+     "roll": 90
+    }
    }
   },
   "prop_oil": {
    "builder": "oil",
    "pos": [
-    0.075,
+    1.012,
     0.92,
-    -0.575
+    -0.6
    ],
-   "yaw": 0
+   "yaw": 0,
+   "note": "cooking oil by the stove"
   },
   "prop_crock": {
    "builder": "crock",
    "pos": [
-    0.17,
+    -0.37,
     0.92,
     -0.565
    ],
@@ -232,11 +259,12 @@
   "prop_wine": {
    "builder": "wine",
    "pos": [
-    -0.06,
+    -0.545,
     0.92,
     -0.585
    ],
-   "yaw": 0
+   "yaw": 0,
+   "note": "tall dressing kept left of x -0.10, clear of the clickable posters"
   },
   "prop_mug": {
    "builder": "mug",
@@ -260,7 +288,7 @@
    "builder": "garlic",
    "pos": [
     -0.1,
-    0.92,
+    0.926,
     -0.22
    ],
    "yaw": 0
@@ -268,16 +296,16 @@
   "prop_pepper": {
    "builder": "pepper",
    "pos": [
-    1.885,
+    1.855,
     0.92,
-    -0.5
+    -0.6
    ],
    "yaw": 0
   },
   "prop_cookbooks": {
    "builder": "books",
    "pos": [
-    1.905,
+    1.935,
     0.92,
     -0.1
    ],
@@ -322,7 +350,7 @@
   "prop_egg_bowl": {
    "builder": "egg_bowl",
    "pos": [
-    0.66,
+    0.6,
     0.92,
     -0.2
    ],
@@ -335,11 +363,12 @@
     0.955,
     -0.392
    ],
-   "yaw": 120,
+   "yaw": 60,
    "params": {
-    "radius": 0.042,
-    "top_y": 1.062,
-    "note": "upturned tin can on the range deck, 3 mm clear of the copper pot (pot R 0.112 at (1.62,-0.47))"
+    "sx": 0.1,
+    "sy": 0.07,
+    "top_y": 1.06,
+    "note": "two-rat tea-tin platform resting on the grate (bars + diagonal finger at y 0.955); long side faces the pot"
    }
   },
   "stand_noodle_cook": {
@@ -352,7 +381,8 @@
    "yaw": 0,
    "params": {
     "radius": 0.038,
-    "top_y": 1.04
+    "top_y": 1.04,
+    "note": "tin can resting on the grate bar z -0.32 and the finger x 1.62 (y 0.955)"
    }
   },
   "stand_porter_a": {
@@ -376,9 +406,9 @@
   "prop_serving_plate": {
    "builder": "serving_plate",
    "pos": [
-    0.88,
+    0.815,
     0.92,
-    -0.12
+    -0.115
    ],
    "yaw": 0,
    "note": "plate the eggs slide onto (animation)"
@@ -412,6 +442,44 @@
    ],
    "yaw": 0,
    "note": "on env socket_napper_towel (window sill)"
+  },
+  "stand_ladle": {
+   "builder": "stand_ladle",
+   "pos": [
+    1.345,
+    0.955,
+    -0.008
+   ],
+   "yaw": 0,
+   "params": {
+    "sx": 0.1,
+    "sy": 0.07,
+    "top_y": 1.001,
+    "note": "sits on the front grate bar (z -0.02, y 0.955), front edge over the range lip; corner 2 mm clear of the wok rim circle"
+   }
+  },
+  "prop_egg_carton": {
+   "pos": [
+    2.295,
+    1.005,
+    -0.205
+   ],
+   "yaw": 0,
+   "builder": "egg_carton",
+   "note": "env socket_egg_carton (fridge shelf)",
+   "params": {
+    "scale": 0.92,
+    "note": "env socket_egg_carton on the crisper shelf; scaled to the 0.30 x 0.11 footprint"
+   }
+  },
+  "prop_scallion_dishes": {
+   "pos": [
+    -0.62,
+    0.923,
+    -0.12
+   ],
+   "yaw": 0,
+   "builder": "scallion_dishes"
   }
  }
 }

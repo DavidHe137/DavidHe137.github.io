@@ -63,3 +63,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0907; col
 .ambience.on .w { opacity: 1; }
 body.reading .ambience { opacity: 0.4; }
 .yt-hidden { position: fixed; width: 1px; height: 1px; left: -10px; top: -10px; overflow: hidden; opacity: 0; pointer-events: none; }
+
+/* ------------------------------------------------------------------ text version (no WebGL2 / ?lofi=1 / boot failure) */
+body.lofi { overflow: auto; background: #f6efe1; color: var(--ink); }
+body.lofi .stage, body.lofi .ambience, body.lofi #loader { display: none; }
+body.lofi #content { position: static; width: auto; height: auto; margin: 0 auto; padding: 3rem 1.5rem 4rem; max-width: 680px; overflow: visible; clip-path: none; white-space: normal; background: none; }
+body.lofi #content h1 { font: italic 700 2.4rem var(--title-font); margin: 0 0 0.2rem; }
+body.lofi #content h2 { font: 600 0.75rem var(--ui-font); letter-spacing: 0.2em; text-transform: uppercase; color: var(--wine); margin: 2.4rem 0 0.8rem; }
+body.lofi #content h3 { font: 700 1.15rem/1.25 var(--title-font); margin: 1.2rem 0 0.3rem; }
+body.lofi #content a { color: var(--wine); }
+body.lofi #content p { margin: 0.3rem 0; line-height: 1.45; }

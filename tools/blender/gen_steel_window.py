@@ -21,26 +21,29 @@ from kitchen_lib import box, tube
 STEEL_UV = 0.5   # window_steel_* tile size (m)
 SECTIONS = {
     # name: (flange half-width, web half-width, nose half-width, depth into the room from the glass, nose length)
-    "frame": dict(face=0.046, depth=0.042, rebate=0.058, back=0.040),
-    "mullion": dict(flange=0.026, web=0.007, nose=0.0105, depth=0.068, nose_len=0.014),
+    "frame": dict(face=0.050, depth=0.044, rebate=0.062, back=0.040),
+    "mullion": dict(flange=0.028, web=0.011, nose=0.013, depth=0.072, nose_len=0.016),
     "transom": dict(flange=0.024, web=0.006, nose=0.009, depth=0.058, nose_len=0.013),
-    "muntin": dict(flange=0.013, web=0.0032, nose=0.005, depth=0.030, nose_len=0.008),
+    "muntin": dict(flange=0.012, web=0.0025, nose=0.0042, depth=0.026, nose_len=0.007),
     "sash": dict(face=0.032, depth=0.054, gap=0.0025),
-    "bead": dict(w=0.011, h=0.013, chamfer=0.008),
+    "bead": dict(w=0.008, h=0.011, chamfer=0.006),
 }
 
 
 def materials():
     d = K.define
-    d("steel_window", col="window_steel_col.jpg", orm="window_steel_orm.jpg", nrm="window_steel_nrm.jpg", nrm_strength=0.6, ao=False)
-    d("bronze_hw", base=(0.36, 0.22, 0.11, 1), orm="brass_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.15, ao=False)
+    d("steel_window", col="window_steel_col.jpg", orm="window_steel_orm.jpg", nrm="window_steel_nrm.jpg", nrm_strength=0.6, ao=False, spec=0.35)
+    d("bronze_hw", base=(0.13, 0.085, 0.05, 1),   # oil-rubbed bronze: dark, polished only where gripped
+      orm="brass_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.15, ao=False)
     d("iron_hw", base=(0.028, 0.026, 0.024, 1), orm="black_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.5, ao=False)
     d("iron_worn", base=(0.30, 0.29, 0.27, 1), rough=0.28, metal=1.0, orm=None, nrm="grunge_nrm.jpg", nrm_strength=0.3, ao=False)
+    d("putty_ext", base=(0.36, 0.35, 0.32, 1), rough=0.85, orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.8, ao=False)
+    d("walnut_stool", col="walnut_col.jpg", orm="walnut_orm.jpg", nrm="walnut_nrm.jpg", ao=False, tint=(0.60, 0.64, 0.72, 1))
     d("glazing_putty", base=(0.035, 0.034, 0.032, 1), rough=0.75, orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.4, ao=False)
 
 
 # ------------------------------------------------------------------------------------------ helpers
-def prism(name, outline, axis, a0, a1, material, group, bevel=0.0015, segs=2, uv_size=STEEL_UV, grain=None, smooth=True):
+def prism(name, outline, axis, a0, a1, material, group, bevel=0.0008, segs=1, uv_size=STEEL_UV, grain=None, smooth=True):
     """Extrude a closed 2-D outline along a world axis from a0 to a1.
     axis 'y': outline in (x, z); axis 'x': outline in (y, z); axis 'z': outline in (x, y). glTF space."""
     def P(p, q, a):
@@ -97,6 +100,14 @@ def lite(name, xa, xb, ya, yb, gz, G, sash=False):
     prism(name + "_br", bead_outline(S, gz, xb, -1), "y", ya, yb, m, G, bevel=0.0012)
     prism(name + "_bb", bead_outline(S, gz, ya, +1), "x", xa, xb, m, G, bevel=0.0012)
     prism(name + "_bt", bead_outline(S, gz, yb, -1), "x", xa, xb, m, G, bevel=0.0012)
+    # exterior face putty: a 45-degree fillet of old linseed putty bedding each lite on the outside (seen through the glass)
+    pz = gz - 0.003
+    def fil(e, sg):
+        return [(e, pz), (e + sg * 0.011, pz), (e, pz - 0.011)]
+    prism(name + "_px_l", [(p_, q) for p_, q in fil(xa, +1)], "y", ya, yb, "putty_ext", G, bevel=0.0)
+    prism(name + "_px_r", [(p_, q) for p_, q in fil(xb, -1)], "y", ya, yb, "putty_ext", G, bevel=0.0)
+    prism(name + "_px_b", [(p_, q) for p_, q in fil(ya, +1)], "x", xa, xb, "putty_ext", G, bevel=0.0)
+    prism(name + "_px_t", [(p_, q) for p_, q in fil(yb, -1)], "x", xa, xb, "putty_ext", G, bevel=0.0)
     # a thin bed of old glazing putty along the bottom bead, where condensation collects
     box(name + "_putty", xa + 0.012, xb - 0.012, ya + 0.0, ya + 0.004, gz + 0.003, gz + 0.008, "glazing_putty", G, bevel=0.001)
 
@@ -263,7 +274,7 @@ def stool(w, wall_z):
     t = s["thickness"]
     zb = gz - SECTIONS["frame"]["back"]
     outline = [(x0, zb), (x1, zb), (x1, wall_z), (x1 + horn, wall_z), (x1 + horn, zs), (x0 - horn, zs), (x0 - horn, wall_z), (x0, wall_z)]
-    o = prism("sill", outline, "y", y0 - t, y0, "walnut", "counter", bevel=0.010, segs=5, uv_size=1.8, grain="x")
+    o = prism("sill", outline, "y", y0 - t, y0, "walnut_stool", "counter", bevel=0.010, segs=5, uv_size=1.8, grain="x")
     K.world_uv(o, size=1.8, grain="x", offset=(0.3, 0.1))
     if s.get("apron"):
         a0 = x0 - horn + 0.015

@@ -1,0 +1,1168 @@
+{
+ "base": {
+  "ms": 5556,
+  "calls": 437,
+  "tris": 1175641
+ },
+ "areas": [
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "Scene",
+   "meshes": 76,
+   "tris": 203880,
+   "materials": 64,
+   "savedMs": 718.8,
+   "savedCalls": 82,
+   "savedTris": 285088
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "letterboard",
+   "meshes": 2,
+   "tris": 590,
+   "materials": 2,
+   "savedMs": -1.4,
+   "savedCalls": 4,
+   "savedTris": 1180
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "posters",
+   "meshes": 10,
+   "tris": 356,
+   "materials": 10,
+   "savedMs": 99,
+   "savedCalls": 16,
+   "savedTris": 704
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "props",
+   "meshes": 325,
+   "tris": 407392,
+   "materials": 188,
+   "savedMs": 202.6,
+   "savedCalls": 144,
+   "savedTris": 196806
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "rat_reader",
+   "meshes": 1,
+   "tris": 4711,
+   "materials": 1,
+   "savedMs": -176.4,
+   "savedCalls": 2,
+   "savedTris": 9422
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "rat_chef",
+   "meshes": 1,
+   "tris": 4711,
+   "materials": 1,
+   "savedMs": -81.2,
+   "savedCalls": 2,
+   "savedTris": 9422
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "rat_taster",
+   "meshes": 1,
+   "tris": 4711,
+   "materials": 1,
+   "savedMs": -160.5,
+   "savedCalls": 2,
+   "savedTris": 9422
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "rat_seasoner",
+   "meshes": 1,
+   "tris": 4711,
+   "materials": 1,
+   "savedMs": -52.2,
+   "savedCalls": 2,
+   "savedTris": 9422
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "rat_cracker_1",
+   "meshes": 1,
+   "tris": 4711,
+   "materials": 1,
+   "savedMs": -397.4,
+   "savedCalls": 2,
+   "savedTris": 9422
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "rat_cracker_2",
+   "meshes": 1,
+   "tris": 4711,
+   "materials": 1,
+   "savedMs": -156.3,
+   "savedCalls": 2,
+   "savedTris": 9422
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "rat_whisker",
+   "meshes": 1,
+   "tris": 4711,
+   "materials": 1,
+   "savedMs": 125.2,
+   "savedCalls": 2,
+   "savedTris": 9422
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "rat_scorer",
+   "meshes": 1,
+   "tris": 4711,
+   "materials": 1,
+   "savedMs": 80.5,
+   "savedCalls": 2,
+   "savedTris": 9422
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "rat_blancher",
+   "meshes": 1,
+   "tris": 4711,
+   "materials": 1,
+   "savedMs": -200.9,
+   "savedCalls": 2,
+   "savedTris": 9422
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "rat_peeler_1",
+   "meshes": 1,
+   "tris": 4711,
+   "materials": 1,
+   "savedMs": -77.3,
+   "savedCalls": 2,
+   "savedTris": 9422
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_recipe_card",
+   "meshes": 1,
+   "tris": 1496,
+   "materials": 1,
+   "savedMs": 75.2,
+   "savedCalls": 2,
+   "savedTris": 2992
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_pot",
+   "meshes": 7,
+   "tris": 22857,
+   "materials": 7,
+   "savedMs": -73.8,
+   "savedCalls": 3,
+   "savedTris": 2036
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_carton",
+   "meshes": 1,
+   "tris": 12,
+   "materials": 1,
+   "savedMs": -259.4,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_egg_1",
+   "meshes": 4,
+   "tris": 11616,
+   "materials": 2,
+   "savedMs": 94.5,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_egg_2",
+   "meshes": 4,
+   "tris": 11616,
+   "materials": 2,
+   "savedMs": 69.3,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_egg_3",
+   "meshes": 4,
+   "tris": 11616,
+   "materials": 2,
+   "savedMs": 134.8,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_egg_4",
+   "meshes": 4,
+   "tris": 11616,
+   "materials": 2,
+   "savedMs": -302.9,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_egg_bowl",
+   "meshes": 8,
+   "tris": 11844,
+   "materials": 5,
+   "savedMs": -265.8,
+   "savedCalls": 2,
+   "savedTris": 10752
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_chopsticks",
+   "meshes": 2,
+   "tris": 1624,
+   "materials": 1,
+   "savedMs": 34.1,
+   "savedCalls": 4,
+   "savedTris": 3248
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_salt",
+   "meshes": 4,
+   "tris": 7820,
+   "materials": 3,
+   "savedMs": 576.2,
+   "savedCalls": 8,
+   "savedTris": 15640
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_tomato_1",
+   "meshes": 96,
+   "tris": 66912,
+   "materials": 10,
+   "savedMs": -104,
+   "savedCalls": 8,
+   "savedTris": 5424
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_tomato_2",
+   "meshes": 96,
+   "tris": 66912,
+   "materials": 10,
+   "savedMs": 30.8,
+   "savedCalls": 8,
+   "savedTris": 5424
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_tomato_3",
+   "meshes": 96,
+   "tris": 66912,
+   "materials": 10,
+   "savedMs": -111.9,
+   "savedCalls": 8,
+   "savedTris": 5424
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_paring_knife",
+   "meshes": 4,
+   "tris": 7901,
+   "materials": 4,
+   "savedMs": -90.9,
+   "savedCalls": 8,
+   "savedTris": 15802
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_spider",
+   "meshes": 4,
+   "tris": 1184,
+   "materials": 3,
+   "savedMs": -275,
+   "savedCalls": 8,
+   "savedTris": 2368
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_ice_bath",
+   "meshes": 3,
+   "tris": 9044,
+   "materials": 3,
+   "savedMs": 508.7,
+   "savedCalls": 198,
+   "savedTris": 372873
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_compost",
+   "meshes": 2,
+   "tris": 3216,
+   "materials": 2,
+   "savedMs": -47.6,
+   "savedCalls": 4,
+   "savedTris": 6432
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_knife",
+   "meshes": 4,
+   "tris": 7901,
+   "materials": 4,
+   "savedMs": -110,
+   "savedCalls": 8,
+   "savedTris": 15802
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_scallions",
+   "meshes": 11,
+   "tris": 16608,
+   "materials": 7,
+   "savedMs": -281.6,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_dish_whites",
+   "meshes": 1,
+   "tris": 480,
+   "materials": 1,
+   "savedMs": 55,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_dish_greens",
+   "meshes": 1,
+   "tris": 480,
+   "materials": 1,
+   "savedMs": 136.8,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_noodles",
+   "meshes": 1,
+   "tris": 40,
+   "materials": 1,
+   "savedMs": -44.8,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_long_chopsticks",
+   "meshes": 3,
+   "tris": 1924,
+   "materials": 2,
+   "savedMs": 3.8,
+   "savedCalls": 6,
+   "savedTris": 3848
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_colander",
+   "meshes": 4,
+   "tris": 7152,
+   "materials": 2,
+   "savedMs": -77.4,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_wok",
+   "meshes": 16,
+   "tris": 60510,
+   "materials": 10,
+   "savedMs": 66.2,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_plate_egg",
+   "meshes": 1,
+   "tris": 112,
+   "materials": 1,
+   "savedMs": -261.5,
+   "savedCalls": 2,
+   "savedTris": 224
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_bowl_1",
+   "meshes": 1,
+   "tris": 480,
+   "materials": 1,
+   "savedMs": -308.4,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_bowl_2",
+   "meshes": 1,
+   "tris": 480,
+   "materials": 1,
+   "savedMs": -110.9,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_bowl_3",
+   "meshes": 1,
+   "tris": 480,
+   "materials": 1,
+   "savedMs": 107.6,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_ladle",
+   "meshes": 2,
+   "tris": 1632,
+   "materials": 1,
+   "savedMs": 220.1,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_sugar_jar",
+   "meshes": 5,
+   "tris": 4452,
+   "materials": 4,
+   "savedMs": -289.1,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_tasting_spoon",
+   "meshes": 2,
+   "tris": 168,
+   "materials": 2,
+   "savedMs": -291.4,
+   "savedCalls": 2,
+   "savedTris": 48
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_brush",
+   "meshes": 2,
+   "tris": 44,
+   "materials": 2,
+   "savedMs": -288.9,
+   "savedCalls": 4,
+   "savedTris": 88
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_towel",
+   "meshes": 2,
+   "tris": 152,
+   "materials": 1,
+   "savedMs": -230.2,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_sponge",
+   "meshes": 2,
+   "tris": 296,
+   "materials": 2,
+   "savedMs": -90.1,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_egg_1b",
+   "meshes": 1,
+   "tris": 12,
+   "materials": 1,
+   "savedMs": -40.8,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_egg_2b",
+   "meshes": 1,
+   "tris": 12,
+   "materials": 1,
+   "savedMs": -46.1,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_egg_3b",
+   "meshes": 1,
+   "tris": 12,
+   "materials": 1,
+   "savedMs": -101.1,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_egg_4b",
+   "meshes": 1,
+   "tris": 12,
+   "materials": 1,
+   "savedMs": -344.4,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_skins_1",
+   "meshes": 2,
+   "tris": 1536,
+   "materials": 2,
+   "savedMs": -367.5,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_skins_2",
+   "meshes": 2,
+   "tris": 1536,
+   "materials": 2,
+   "savedMs": -200.1,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_skins_3",
+   "meshes": 2,
+   "tris": 1536,
+   "materials": 2,
+   "savedMs": 17.6,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_scallion_knife",
+   "meshes": 4,
+   "tris": 7901,
+   "materials": 4,
+   "savedMs": 2.7,
+   "savedCalls": 6,
+   "savedTris": 15098
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_noodle_clump_1",
+   "meshes": 1,
+   "tris": 40,
+   "materials": 1,
+   "savedMs": 134.5,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_noodle_clump_2",
+   "meshes": 1,
+   "tris": 40,
+   "materials": 1,
+   "savedMs": -115.7,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_noodle_clump_3",
+   "meshes": 1,
+   "tris": 40,
+   "materials": 1,
+   "savedMs": -113.3,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_oil_dish",
+   "meshes": 3,
+   "tris": 984,
+   "materials": 2,
+   "savedMs": -390.6,
+   "savedCalls": 4,
+   "savedTris": 1008
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_wok_spoon",
+   "meshes": 1,
+   "tris": 7674,
+   "materials": 1,
+   "savedMs": -108.8,
+   "savedCalls": 2,
+   "savedTris": 15348
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "obj_wok_eggs",
+   "meshes": 1,
+   "tris": 13056,
+   "materials": 1,
+   "savedMs": -8.7,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "scene",
+   "parent": null,
+   "name": "record_player",
+   "meshes": 23,
+   "tris": 16472,
+   "materials": 13,
+   "savedMs": 267.2,
+   "savedCalls": 45,
+   "savedTris": 32942
+  },
+  {
+   "where": "sky",
+   "parent": null,
+   "name": "skyline",
+   "meshes": 10,
+   "tris": 423870,
+   "materials": 9,
+   "savedMs": 3752.8,
+   "savedCalls": 10,
+   "savedTris": 422409
+  },
+  {
+   "where": "sub",
+   "parent": "props",
+   "name": "prop_jars",
+   "meshes": 18,
+   "tris": 62200,
+   "materials": 14,
+   "savedMs": 129.8,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "sub",
+   "parent": "props",
+   "name": "prop_shelf_dressing",
+   "meshes": 34,
+   "tris": 33700,
+   "materials": 23,
+   "savedMs": 69,
+   "savedCalls": 2,
+   "savedTris": 20800
+  },
+  {
+   "where": "sub",
+   "parent": "props",
+   "name": "dyn_tomato",
+   "meshes": 32,
+   "tris": 22304,
+   "materials": 10,
+   "savedMs": 28,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "sub",
+   "parent": "props",
+   "name": "prop_crock",
+   "meshes": 7,
+   "tris": 20096,
+   "materials": 5,
+   "savedMs": 59.2,
+   "savedCalls": 14,
+   "savedTris": 40192
+  },
+  {
+   "where": "sub",
+   "parent": "props",
+   "name": "prop_fruit_bowl",
+   "meshes": 21,
+   "tris": 16788,
+   "materials": 5,
+   "savedMs": -27.3,
+   "savedCalls": 42,
+   "savedTris": 33576
+  },
+  {
+   "where": "sub",
+   "parent": "props",
+   "name": "dyn_scallion_bunch",
+   "meshes": 11,
+   "tris": 16608,
+   "materials": 7,
+   "savedMs": -27,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "sub",
+   "parent": "props",
+   "name": "prop_basil",
+   "meshes": 12,
+   "tris": 15104,
+   "materials": 4,
+   "savedMs": -22.5,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "sub",
+   "parent": "props",
+   "name": "prop_wine",
+   "meshes": 6,
+   "tris": 14904,
+   "materials": 5,
+   "savedMs": 76.2,
+   "savedCalls": 10,
+   "savedTris": 19448
+  },
+  {
+   "where": "sub",
+   "parent": "props",
+   "name": "prop_bowls",
+   "meshes": 12,
+   "tris": 14112,
+   "materials": 3,
+   "savedMs": 43.9,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "sub",
+   "parent": "props",
+   "name": "dyn_scrambled_egg",
+   "meshes": 1,
+   "tris": 13056,
+   "materials": 1,
+   "savedMs": 192.4,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "sub",
+   "parent": "obj_tomato_1",
+   "name": "dyn_tomato",
+   "meshes": 32,
+   "tris": 22304,
+   "materials": 10,
+   "savedMs": 82.5,
+   "savedCalls": 0,
+   "savedTris": 0
+  },
+  {
+   "where": "sub",
+   "parent": "obj_tomato_1",
+   "name": "dyn_tomato",
+   "meshes": 32,
+   "tris": 22304,
+   "materials": 10,
+   "savedMs": -12.3,
+   "savedCalls": -10,
+   "savedTris": -6464
+  },
+  {
+   "where": "sub",
+   "parent": "obj_tomato_1",
+   "name": "dyn_tomato",
+   "meshes": 32,
+   "tris": 22304,
+   "materials": 10,
+   "savedMs": 9,
+   "savedCalls": -10,
+   "savedTris": -6464
+  },
+  {
+   "where": "sub",
+   "parent": "obj_tomato_2",
+   "name": "dyn_tomato",
+   "meshes": 32,
+   "tris": 22304,
+   "materials": 10,
+   "savedMs": -1.5,
+   "savedCalls": -18,
+   "savedTris": -11888
+  },
+  {
+   "where": "sub",
+   "parent": "obj_tomato_2",
+   "name": "dyn_tomato",
+   "meshes": 32,
+   "tris": 22304,
+   "materials": 10,
+   "savedMs": -37.9,
+   "savedCalls": -28,
+   "savedTris": -18352
+  },
+  {
+   "where": "sub",
+   "parent": "obj_tomato_2",
+   "name": "dyn_tomato",
+   "meshes": 32,
+   "tris": 22304,
+   "materials": 10,
+   "savedMs": 550,
+   "savedCalls": -28,
+   "savedTris": -18352
+  },
+  {
+   "where": "sub",
+   "parent": "obj_tomato_3",
+   "name": "dyn_tomato",
+   "meshes": 32,
+   "tris": 22304,
+   "materials": 10,
+   "savedMs": -13.7,
+   "savedCalls": -36,
+   "savedTris": -23776
+  },
+  {
+   "where": "sub",
+   "parent": "obj_tomato_3",
+   "name": "dyn_tomato",
+   "meshes": 32,
+   "tris": 22304,
+   "materials": 10,
+   "savedMs": -77.9,
+   "savedCalls": -46,
+   "savedTris": -30240
+  },
+  {
+   "where": "sub",
+   "parent": "obj_tomato_3",
+   "name": "dyn_tomato",
+   "meshes": 32,
+   "tris": 22304,
+   "materials": 10,
+   "savedMs": -120.1,
+   "savedCalls": -46,
+   "savedTris": -30240
+  },
+  {
+   "where": "sub",
+   "parent": "skyline",
+   "name": "bridge",
+   "meshes": 1,
+   "tris": 166080,
+   "materials": 1,
+   "savedMs": -183.3,
+   "savedCalls": -53,
+   "savedTris": 130416
+  },
+  {
+   "where": "sub",
+   "parent": "skyline",
+   "name": "near",
+   "meshes": 1,
+   "tris": 137560,
+   "materials": 1,
+   "savedMs": 3146.3,
+   "savedCalls": -53,
+   "savedTris": 101896
+  },
+  {
+   "where": "sub",
+   "parent": "skyline",
+   "name": "city",
+   "meshes": 1,
+   "tris": 54952,
+   "materials": 1,
+   "savedMs": 353.1,
+   "savedCalls": -53,
+   "savedTris": 19288
+  },
+  {
+   "where": "sub",
+   "parent": "skyline",
+   "name": "lines",
+   "meshes": 1,
+   "tris": 51656,
+   "materials": 1,
+   "savedMs": -222.9,
+   "savedCalls": -53,
+   "savedTris": 15992
+  },
+  {
+   "where": "sub",
+   "parent": "skyline",
+   "name": "water",
+   "meshes": 1,
+   "tris": 8192,
+   "materials": 1,
+   "savedMs": -314.1,
+   "savedCalls": -53,
+   "savedTris": -27472
+  },
+  {
+   "where": "sub",
+   "parent": "skyline",
+   "name": "sky",
+   "meshes": 1,
+   "tris": 3968,
+   "materials": 1,
+   "savedMs": -164.2,
+   "savedCalls": -53,
+   "savedTris": -31696
+  },
+  {
+   "where": "sub",
+   "parent": "skyline",
+   "name": "lights",
+   "meshes": 1,
+   "tris": 1240,
+   "materials": 1,
+   "savedMs": -24.2,
+   "savedCalls": -53,
+   "savedTris": -35664
+  },
+  {
+   "where": "sub",
+   "parent": "skyline",
+   "name": "traffic",
+   "meshes": 1,
+   "tris": 220,
+   "materials": 1,
+   "savedMs": -233.5,
+   "savedCalls": -53,
+   "savedTris": -35664
+  },
+  {
+   "where": "sub",
+   "parent": "skyline",
+   "name": "plane",
+   "meshes": 1,
+   "tris": 2,
+   "materials": 1,
+   "savedMs": -336.9,
+   "savedCalls": -53,
+   "savedTris": -35664
+  },
+  {
+   "where": "sub",
+   "parent": "skyline",
+   "name": "skyline_pre",
+   "meshes": 1,
+   "tris": 1,
+   "materials": 1,
+   "savedMs": -488.3,
+   "savedCalls": -53,
+   "savedTris": -35663
+  }
+ ],
+ "plainSceneMs": 1387.1,
+ "postMs": 4168.9,
+ "stats": {
+  "phase": "ready",
+  "quality": "low",
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "rats": 10,
+  "standins": [],
+  "fps": 31,
+  "frameMs": 32.2,
+  "scale": 1,
+  "calls": 579,
+  "tris": 1679581,
+  "textures": 229,
+  "geometries": 244,
+  "sceneTris": 1550189,
+  "internal": [
+   1280,
+   800
+  ]
+ },
+ "loadMs": 177260,
+ "downloads": [
+  [
+   "/assets/models/kitchen.glb",
+   20.55
+  ],
+  [
+   "/assets/models/rat_anims.glb",
+   11.99
+  ],
+  [
+   "/assets/models/props.glb",
+   7.67
+  ],
+  [
+   "/assets/models/skyline.glb",
+   5.66
+  ],
+  [
+   "/assets/textures/rat/fur_skin.png",
+   1.99
+  ],
+  [
+   "/assets/textures/rat/fur_flow.png",
+   1.64
+  ],
+  [
+   "/assets/papers/cdgs.png",
+   1.5
+  ],
+  [
+   "/assets/models/rat.glb",
+   1.4
+  ],
+  [
+   "/assets/textures/lightmaps/lm_wall.exr",
+   1.08
+  ],
+  [
+   "/assets/textures/lightmaps/lm_room.exr",
+   1.02
+  ],
+  [
+   "/assets/textures/rat/fur_b.png",
+   0.96
+  ],
+  [
+   "/assets/textures/lightmaps/lm_counter.exr",
+   0.95
+  ],
+  [
+   "/assets/textures/rat/fur_a.png",
+   0.9
+  ],
+  [
+   "/assets/textures/lightmaps/lm_cabinets.exr",
+   0.89
+  ],
+  [
+   "/assets/models/record_player.glb",
+   0.45
+  ],
+  [
+   "/assets/hdri/kitchen_probe.hdr",
+   0.4
+  ],
+  [
+   "/src/characters/director.js",
+   0.09
+  ],
+  [
+   "/assets/papers/acs.png",
+   0.05
+  ],
+  [
+   "/src/world/skyline_near.js",
+   0.04
+  ],
+  [
+   "/content/scene/animation.json",
+   0.04
+  ],
+  [
+   "/src/world/rain.js",
+   0.04
+  ],
+  [
+   "/src/world/skyline_facade.js",
+   0.04
+  ],
+  [
+   "/src/world/props.js",
+   0.04
+  ],
+  [
+   "/src/characters/fur.js",
+   0.03
+  ],
+  [
+   "/src/engine/post.js",
+   0.03
+  ]
+ ],
+ "downloadTotalMB": 59.9
+}

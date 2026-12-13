@@ -1,0 +1,444 @@
+{
+ "song": 250,
+ "dancing": true,
+ "roster": 25,
+ "danceDataRats": 25,
+ "plan": {
+  "ms": 2318,
+  "rats": 25,
+  "roster": 25,
+  "duration": 337.828,
+  "choreo": true,
+  "character": true,
+  "meta": true
+ },
+ "rows": [
+  {
+   "id": "reader",
+   "label": "hop_bounce",
+   "clip": "dance_hop_bounce",
+   "root": [
+    0.52,
+    0.954,
+    -0.42
+   ],
+   "at": [
+    0.52,
+    0.954,
+    -0.42
+   ],
+   "playing": "dance_hop_bounce",
+   "err": 0
+  },
+  {
+   "id": "chef",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    1.012,
+    0.987,
+    -0.137
+   ],
+   "at": [
+    1.012,
+    0.987,
+    -0.137
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "taster",
+   "label": "butt_wiggle",
+   "clip": "dance_butt_wiggle",
+   "root": [
+    0.99,
+    0.92,
+    -0.325
+   ],
+   "at": [
+    0.99,
+    0.92,
+    -0.325
+   ],
+   "playing": "dance_butt_wiggle",
+   "err": 0
+  },
+  {
+   "id": "seasoner",
+   "label": "hop_bounce",
+   "clip": "dance_hop_bounce",
+   "root": [
+    0.99,
+    0.92,
+    -0.501
+   ],
+   "at": [
+    0.99,
+    0.92,
+    -0.501
+   ],
+   "playing": "dance_hop_bounce",
+   "err": 0
+  },
+  {
+   "id": "cracker_1",
+   "label": "rear_sway_2",
+   "clip": "dance_rear_sway_2",
+   "root": [
+    0.286,
+    0.92,
+    -0.27
+   ],
+   "at": [
+    0.286,
+    0.92,
+    -0.27
+   ],
+   "playing": "dance_rear_sway_2",
+   "err": 0
+  },
+  {
+   "id": "cracker_2",
+   "label": "ear_flop",
+   "clip": "dance_ear_flop",
+   "root": [
+    0.215,
+    0.92,
+    -0.446
+   ],
+   "at": [
+    0.215,
+    0.92,
+    -0.446
+   ],
+   "playing": "dance_ear_flop",
+   "err": 0
+  },
+  {
+   "id": "whisker",
+   "label": "hop_bounce",
+   "clip": "dance_hop_bounce",
+   "root": [
+    -0.056,
+    0.92,
+    -0.508
+   ],
+   "at": [
+    -0.056,
+    0.92,
+    -0.508
+   ],
+   "playing": "dance_hop_bounce",
+   "err": 0
+  },
+  {
+   "id": "scorer",
+   "label": "butt_wiggle",
+   "clip": "dance_butt_wiggle",
+   "root": [
+    -0.004,
+    0.92,
+    -0.319
+   ],
+   "at": [
+    -0.004,
+    0.92,
+    -0.319
+   ],
+   "playing": "dance_butt_wiggle",
+   "err": 0
+  },
+  {
+   "id": "blancher",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    1.48,
+    0.955,
+    -0.553
+   ],
+   "at": [
+    1.48,
+    0.955,
+    -0.553
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "peeler_1",
+   "label": "ear_flop",
+   "clip": "dance_ear_flop",
+   "root": [
+    0.74,
+    0.92,
+    -0.291
+   ],
+   "at": [
+    0.74,
+    0.92,
+    -0.291
+   ],
+   "playing": "dance_ear_flop",
+   "err": 0
+  },
+  {
+   "id": "peeler_2",
+   "label": "butt_wiggle",
+   "clip": "dance_butt_wiggle",
+   "root": [
+    0.367,
+    0.92,
+    -0.45
+   ],
+   "at": [
+    0.367,
+    0.92,
+    -0.45
+   ],
+   "playing": "dance_butt_wiggle",
+   "err": 0
+  },
+  {
+   "id": "chopper",
+   "label": "rear_sway_2",
+   "clip": "dance_rear_sway_2",
+   "root": [
+    0.09,
+    0.92,
+    -0.553
+   ],
+   "at": [
+    0.09,
+    0.92,
+    -0.553
+   ],
+   "playing": "dance_rear_sway_2",
+   "err": 0
+  },
+  {
+   "id": "scallion_wash",
+   "label": "hop_bounce",
+   "clip": "dance_hop_bounce",
+   "root": [
+    -1.446,
+    0.92,
+    -0.27
+   ],
+   "at": [
+    -1.446,
+    0.92,
+    -0.27
+   ],
+   "playing": "dance_hop_bounce",
+   "err": 0
+  },
+  {
+   "id": "scallion_cut",
+   "label": "rear_sway_2",
+   "clip": "dance_rear_sway_2",
+   "root": [
+    -0.85,
+    0.932,
+    -0.2
+   ],
+   "at": [
+    -0.85,
+    0.932,
+    -0.2
+   ],
+   "playing": "dance_rear_sway_2",
+   "err": 0
+  },
+  {
+   "id": "noodle_cook",
+   "label": "hop_bounce",
+   "clip": "dance_hop_bounce",
+   "root": [
+    1.64,
+    0.955,
+    -0.24
+   ],
+   "at": [
+    1.64,
+    0.955,
+    -0.24
+   ],
+   "playing": "dance_hop_bounce",
+   "err": 0
+  },
+  {
+   "id": "porter_a",
+   "label": "hop_bounce",
+   "clip": "dance_hop_bounce",
+   "root": [
+    -1.218,
+    0.92,
+    -1.34
+   ],
+   "at": [
+    -1.218,
+    0.92,
+    -1.34
+   ],
+   "playing": "dance_hop_bounce",
+   "err": 0
+  },
+  {
+   "id": "porter_b",
+   "label": "hop_bounce",
+   "clip": "dance_hop_bounce",
+   "root": [
+    -1.101,
+    0.92,
+    0.716
+   ],
+   "at": [
+    -1.101,
+    0.92,
+    0.716
+   ],
+   "playing": "dance_hop_bounce",
+   "err": 0
+  },
+  {
+   "id": "plater",
+   "label": "ear_flop",
+   "clip": "dance_ear_flop",
+   "root": [
+    1.9,
+    0.92,
+    -0.16
+   ],
+   "at": [
+    1.9,
+    0.92,
+    -0.16
+   ],
+   "playing": "dance_ear_flop",
+   "err": 0
+  },
+  {
+   "id": "washer",
+   "label": "ear_flop",
+   "clip": "dance_ear_flop",
+   "root": [
+    -1.296,
+    0.92,
+    -0.27
+   ],
+   "at": [
+    -1.296,
+    0.92,
+    -0.27
+   ],
+   "playing": "dance_ear_flop",
+   "err": 0
+  },
+  {
+   "id": "dryer",
+   "label": "butt_wiggle",
+   "clip": "dance_butt_wiggle",
+   "root": [
+    -1.3,
+    0.92,
+    -0.47
+   ],
+   "at": [
+    -1.3,
+    0.92,
+    -0.47
+   ],
+   "playing": "dance_butt_wiggle",
+   "err": 0
+  },
+  {
+   "id": "rope_1",
+   "label": "hop_bounce",
+   "clip": "dance_hop_bounce",
+   "root": [
+    0.342,
+    1.72,
+    -0.487
+   ],
+   "at": [
+    0.342,
+    1.72,
+    -0.487
+   ],
+   "playing": "dance_hop_bounce",
+   "err": 0
+  },
+  {
+   "id": "rope_2",
+   "label": "rear_sway_2",
+   "clip": "dance_rear_sway_2",
+   "root": [
+    0.212,
+    1.72,
+    -0.487
+   ],
+   "at": [
+    0.212,
+    1.72,
+    -0.487
+   ],
+   "playing": "dance_rear_sway_2",
+   "err": 0
+  },
+  {
+   "id": "sweeper",
+   "label": "hop_bounce",
+   "clip": "dance_hop_bounce",
+   "root": [
+    -0.583,
+    0.92,
+    -0.27
+   ],
+   "at": [
+    -0.583,
+    0.92,
+    -0.27
+   ],
+   "playing": "dance_hop_bounce",
+   "err": 0
+  },
+  {
+   "id": "lookout",
+   "label": "glance at the rain",
+   "clip": "dance_ear_flop",
+   "root": [
+    -1.293,
+    1,
+    -0.72
+   ],
+   "at": [
+    -1.293,
+    1,
+    -0.72
+   ],
+   "playing": "dance_ear_flop",
+   "err": 0
+  },
+  {
+   "id": "napper",
+   "label": "ear_flop",
+   "clip": "dance_ear_flop",
+   "root": [
+    -1.668,
+    1,
+    -0.72
+   ],
+   "at": [
+    -1.668,
+    1,
+    -0.72
+   ],
+   "playing": "dance_ear_flop",
+   "err": 0
+  }
+ ],
+ "warnings": [],
+ "errors": []
+}
