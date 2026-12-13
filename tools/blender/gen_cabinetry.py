@@ -24,7 +24,7 @@ FRONT = dict(
     frame_drawer=0.046, # narrower frame on every drawer front
     slab_below=0.15,   # drawer fronts lower than this are slabs (edge-profiled, no frame)
     edge=0.0028,        # outer edge round-over radius
-    recess=0.015,       # depth from the frame face to the panel face
+    recess=0.011,       # depth from the frame face to the panel face
     top_drawer=0.165,   # height of every top drawer band, so the drawer line runs level along the run
     split3=(0.22, 0.33, 0.45),  # graduated 3-drawer stack, top to bottom (fractions of the opening)
     walnut_size=1.8,    # metres per walnut texture tile
@@ -32,11 +32,13 @@ FRONT = dict(
 # ovolo (r 4 mm) + 1 mm quirk + wall down to the panel: (inset from the frame face edge, depth below the face)
 STICK = [(0.006 * math.sin(a), 0.006 - 0.006 * math.cos(a)) for a in [i * math.pi / 2 / 8 for i in range(9)]] + \
         [(0.006, 0.0075), (0.0080, 0.0075), (0.0080, None)]   # ovolo r 6 mm, 1.5 mm quirk, 2 mm shoulder
-HW = dict(bar_short=0.128, bar_long=0.224, bar_wide_from=0.5, bar_proj=0.032, bar_r=0.0063, bar_over=0.024,
+HW = dict(bar_short=0.128, bar_long=0.224, bar_wide_from=0.5, bar_proj=0.032, bar_r=0.005, bar_over=0.022, door_bar=0.128,
           knob_from_top=0.075, vbar=0.192)
 
 K.define("carcass", base=(0.030, 0.022, 0.017, 1), rough=0.75)  # cabinet box: dark, so reveals read as crisp lines
-K.define("brass_handled", col="brass_handled_col.jpg", orm="brass_handled_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.15, ao=False)
+K.define("brass_handled", col="brass_handled_col.jpg", orm="brass_handled_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.15, ao=False, aniso=0.5)
+# open shelves / ledge sit in strong pendant + LED light: a darker tint keeps them reading as the same walnut as the fronts
+K.define("walnut_shelf", col="walnut_col.jpg", orm="walnut_orm.jpg", nrm="walnut_nrm.jpg", ao=False, tint=(0.66, 0.62, 0.60, 1))
 K.define("walnut_end", col="walnut_end_col.jpg", orm="walnut_end_orm.jpg", nrm="walnut_end_nrm.jpg", ao=False)
 WALNUT = dict(size=FRONT["walnut_size"])
 _rnd = random.Random(7)
@@ -73,7 +75,7 @@ def bar_pull(name, cx, cy, zf, length, G):
     half = length / 2 + ov
     for s in (-1, 1):
         o = lathe(f"{name}_post{s}", [(0.0, 0.0), (0.0068, 0.0), (0.0068, 0.0015), (0.0058, 0.003), (0.0042, 0.007),
-                                     (0.0052, p - 0.006), (0.0062, p - 0.001), (0.0, p)], "brass_handled", G, segs=20)
+                                     (0.006, p - 0.008), (0.006, p - 0.001), (0.0, p)], "brass_handled", G, segs=20)
         place(o, cx + s * length / 2, cy, zf, rot_x_to_z())
         set_uv(o, lambda x, y, z: (0.05 + 0.25 * (z - zf) / p, v0 + 0.1 * s))
     o = tube(f"{name}_bar", [(cx - half + 0.002 + i * (2 * half - 0.004) / 24, cy, zf + p) for i in range(25)], r, "brass_handled", G, segs=20, caps=False)
@@ -90,7 +92,7 @@ def vbar_pull(name, cx, cy, zf, length, G):
     half = length / 2 + ov
     for s in (-1, 1):
         o = lathe(f"{name}_vpost{s}", [(0.0, 0.0), (0.0068, 0.0), (0.0068, 0.0015), (0.0058, 0.003), (0.0042, 0.007),
-                                      (0.0040, p - 0.004), (0.0048, p - 0.001), (0.0, p)], "brass_handled", G, segs=20)
+                                      (0.006, p - 0.008), (0.006, p - 0.001), (0.0, p)], "brass_handled", G, segs=20)
         place(o, cx, cy + s * length / 2, zf, rot_x_to_z())
         set_uv(o, lambda x, y, z: (0.05 + 0.25 * (z - zf) / p, v0))
     o = tube(f"{name}_vbar", [(cx, cy - half + i * 2 * half / 24, zf + p) for i in range(25)], r, "brass_handled", G, segs=20)
@@ -107,7 +109,7 @@ def knob(name, cx, cy, zf, G):
 
 
 # ------------------------------------------------------------------------------------------ fronts
-def frame_panel(name, u0, u1, v0, v1, G, to_world, panel_grain="v", fw=None, t=None, mat="walnut"):
+def frame_panel(name, u0, u1, v0, v1, G, to_world, panel_grain="v", fw=None, t=None, mat="walnut", fwr=None):
     """Five-piece shaker front in a local frame (u right, v up, w out of the face; face plane w = 0, back w = -t).
     to_world(u, v, w) -> glTF xyz must be right-handed (u x v = w). One mesh: outer round-over and side walls,
     butt-jointed frame faces, mitred sticking profile, recessed panel. Per-piece grain via UV."""
@@ -115,8 +117,9 @@ def frame_panel(name, u0, u1, v0, v1, G, to_world, panel_grain="v", fw=None, t=N
     e, rec = FRONT["edge"], FRONT["recess"]
     fw = fw or FRONT["frame"]
     s = STICK[-2][0]
+    fwr = fwr or fw                             # rail width (drawers: narrower rails, stiles stay aligned with the doors)
     sl, sr = u0 + fw - s, u1 - fw + s          # inner edge of the flat frame face
-    vi0, vi1 = v0 + fw - s, v1 - fw + s
+    vi0, vi1 = v0 + fwr - s, v1 - fwr + s
     bm = bmesh.new()
     cache, tags = {}, []
 
@@ -196,18 +199,19 @@ def shaker_front(name, x0, x1, y0, y1, G, kind="door", pull="bar", zf=-0.02, hin
         slab(name, x0, x1, y0, y1, G, tw)
         fw = 0.0
     else:
-        fw = min(FRONT["frame_drawer"] if kind == "drawer" else FRONT["frame"], w * 0.2)
-        frame_panel(name, x0, x1, y0, y1, G, tw, panel_grain="u" if kind == "drawer" else "v", fw=fw)
+        fw = min(FRONT["frame"], w * 0.2)
+        fwr = FRONT["frame_drawer"] if kind == "drawer" else fw
+        frame_panel(name, x0, x1, y0, y1, G, tw, panel_grain="u" if kind == "drawer" else "v", fw=fw, fwr=fwr)
     if pull == "bar":
         L = HW["bar_long"] if w >= HW["bar_wide_from"] else HW["bar_short"]
         cy = (y0 + y1) / 2 if kind == "drawer" else y1 - max(fw, 0.06) / 2 - 0.004
         bar_pull(f"{name}_pull", (x0 + x1) / 2, cy, zf, L, G)
-    elif pull == "knob":
+    elif pull == "knob":   # one hardware language along the run: short vertical bars on door stiles
         cx = x1 - fw / 2 if hinge == "l" else x0 + fw / 2
-        knob(name, cx, y1 - HW["knob_from_top"], zf, G)
+        vbar_pull(name, cx, y1 - 0.05 - HW["door_bar"] / 2, zf, HW["door_bar"], G)
     elif pull == "vbar":
         cx = x1 - fw / 2 if hinge == "l" else x0 + fw / 2
-        vbar_pull(name, cx, y1 - 0.06 - HW["vbar"] / 2, zf, HW["vbar"], G)
+        vbar_pull(name, cx, y1 - 0.05 - HW["vbar"] / 2, zf, HW["vbar"], G)
 
 
 def drawer_stack(nm, a, b, y0, y1, g, G, zf, split):
@@ -263,7 +267,10 @@ def end_panel(x, z0, z1, y1, toe, G):
     """Finished walnut end panel (left end of the run): a shaker frame-and-panel facing -x, flush with the fronts,
     running down to the floor with a scribed toe."""
     t = 0.020
-    frame_panel("end_panel", z0 + 0.004, z1, 0.0, y1, G, lambda u, v, w: (x - t - w, v, u), panel_grain="v", fw=0.07, t=t)
+    frame_panel("end_panel", z0 + 0.004, z1, toe, y1, G, lambda u, v, w: (x - t - w, v, u), panel_grain="v", fw=0.07, t=t)
+    # recessed side plinth (the toe kick returns round the end)
+    box("end_toe", x - t + 0.0, x + 0.02, 0.0, toe + 0.002, z0 + 0.004, z1 - 0.075, "walnut", G, bevel=0.0015, cull="-y,+y",
+        uv=dict(size=FRONT["walnut_size"], grain="z"))
 
 
 # ------------------------------------------------------------------------------------------ counter
@@ -334,7 +341,7 @@ def counter_uv(o, c, xmap):
 # ------------------------------------------------------------------------------------------ shelves
 def walnut_board(name, x0, x1, y0, y1, z0, z1, G, bevel=0.003, segs=3, cull="-z"):
     """Walnut board with long grain along x and real end grain (walnut_end) on the x ends."""
-    o = box(name, x0, x1, y0, y1, z0, z1, "walnut", G, bevel=bevel, segs=segs, uv=dict(size=FRONT["walnut_size"], grain="x"), cull=cull)
+    o = box(name, x0, x1, y0, y1, z0, z1, "walnut_shelf", G, bevel=bevel, segs=segs, uv=dict(size=FRONT["walnut_size"], grain="x"), cull=cull)
     o.data.materials.append(K.mat("walnut_end"))
     uvl = o.data.uv_layers["UVMap"]
     for p in o.data.polygons:
@@ -346,15 +353,14 @@ def walnut_board(name, x0, x1, y0, y1, z0, z1, G, bevel=0.003, segs=3, cull="-z"
     return o
 
 
-def shelf_bracket(name, x, y_under, wall_z, arm, G):
+def shelf_bracket(name, x, y_under, wall_z, arm, G, leg=0.15, wdt=0.025, t=0.006):
     """Brass shelf bracket: 25 x 5 mm flat-bar L screwed to the brick, with a 6 mm rod gusset on a quarter arc."""
-    t, wdt, leg = 0.006, 0.025, 0.15
     box(f"{name}_leg", x - wdt / 2, x + wdt / 2, y_under - leg, y_under, wall_z, wall_z + t, "brass_handled", G, bevel=0.0012, segs=2, cull="-z")
     box(f"{name}_arm", x - wdt / 2, x + wdt / 2, y_under - t, y_under, wall_z, wall_z + arm, "brass_handled", G, bevel=0.0012, segs=2, cull="-z")
     rr = min(leg, arm) - 0.03
     tube(f"{name}_gusset", [(x, y_under - t - rr * math.cos(a), wall_z + t + rr * math.sin(a)) for a in [i * math.pi / 2 / 14 for i in range(15)]],
          0.003, "brass_handled", G, segs=12)
-    for sy in (y_under - leg + 0.025, y_under - 0.04):   # screw heads
+    for sy in (y_under - leg + 0.6 * wdt + 0.01, y_under - min(0.04, leg * 0.45)):   # screw heads
         o = lathe(f"{name}_screw{sy:.3f}", [(0.0, 0.0), (0.0042, 0.0), (0.0040, 0.0012), (0.0025, 0.0022), (0.0, 0.0026)], "brass_handled", G, segs=12)
         place(o, x, sy, wall_z + t, rot_x_to_z())
     for o in [q for q in K.PARTS if q.name.startswith(name)]:
@@ -388,7 +394,9 @@ def picture_ledge(L, wall_z, G="cabinets"):
     walnut_board("ledge_back", L["x0"], L["x1"], y - th, y, z0, zt0, G, bevel=0.0015, segs=2)
     walnut_board("ledge_tray", L["x0"], L["x1"], y - th, y - 0.004, zt0 - 0.001, zt1 + 0.001, G, bevel=0.0, cull="-z,+z")
     walnut_board("ledge_front", L["x0"], L["x1"], y - th, y, zt1, z1, G, bevel=0.0045, segs=4)
-    lip = L.get("lip", 0.008)   # low rounded lip: reads as a picture ledge, rats step over it
+    lip = L.get("lip", 0.014)   # low rounded lip: reads as a picture ledge, rats step over it
     if lip:
         walnut_board("ledge_lip", L["x0"], L["x1"], y - 0.002, y + lip, z1 - 0.012, z1, G, bevel=0.004, segs=4)
     walnut_board("ledge_cleat", L["x0"] + 0.02, L["x1"] - 0.02, y - th - 0.045, y - th, z0, z0 + 0.016, G, bevel=0.002, segs=2)
+    for k, bx in enumerate((L["x0"] + 0.09, L["x1"] - 0.09)):   # small brass brackets: the ledge visibly hangs on the brick
+        shelf_bracket(f"ledge_br{k}", bx, y - th, wall_z, L["depth"] - 0.04, G, leg=0.075, wdt=0.016, t=0.004)
