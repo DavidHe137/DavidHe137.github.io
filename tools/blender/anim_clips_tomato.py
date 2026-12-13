@@ -34,8 +34,10 @@ to TOOL_F0; a dyn point at z = g lies at tool_pos + q @ (0, -g, 0).
 import sys, os, math
 
 
-def _fragment(meta_path, frag_path=None):
-    """recompute the station-dependent places of tomato.json from the build meta (plain python)"""
+def _fragment(meta_path, frag_path=None, obs_path=None):
+    """recompute the station-dependent places of tomato.json from the build meta (plain python).
+    obs_path: the director's obstacle boxes (danceData().obstacles as JSON, {obs: [...]}) -- crew
+    spots then pick the yaw at which the lead AND the partner stand clear of every col_* proxy."""
     import json
     here = os.path.dirname(os.path.abspath(__file__))
     frag_path = frag_path or os.path.join(here, "..", "..", "content", "scene", "animation", "tomato.json")
@@ -44,6 +46,19 @@ def _fragment(meta_path, frag_path=None):
     d = json.load(open(frag_path))
     P = d["places"]
     r4 = lambda v: [round(x, 4) for x in v]
+    obs = []
+    if obs_path:
+        raw = json.load(open(obs_path))
+        obs = [(b["min"], b["max"], b["name"]) for b in raw.get("obs", raw)]
+    RAT_R = 0.032                      # chubby reared rat footprint (+ a little air)
+
+    def clear(x, z, y, r=RAT_R):
+        for mn, mx, _ in obs:
+            if mx[1] < y + 0.005 or mn[1] > y + 0.12:          # not at this rat's height band
+                continue
+            if mn[0] - r < x < mx[0] + r and mn[2] - r < z < mx[2] + r:
+                return False
+        return True
 
     def rot(yaw, xl, fwd):            # rat-local (left, forward) -> world (dx, dz)
         a = math.radians(yaw)
@@ -53,36 +68,42 @@ def _fragment(meta_path, frag_path=None):
         dx, dz = rot(yaw, local_bl[0], -local_bl[1])
         return (T[0] - dx, T[1] - dz)
 
-    CT = 0.92
-    # the score/scoop tomatoes: base fetch slots (score_station + (-0.07/0/0.07, -0.06))
+    PARTNER = (0.070, 0.020)           # meta crew.partnerAt (left, forward)
+
+    def crew_spot(T, local_bl, y, prefer, partner=True, others=()):
+        """yaw nearest `prefer` (15 deg steps) with lead + partner clear of props and of `others`"""
+        for dy in sorted(range(-180, 180, 15), key=lambda v: abs(v)):
+            yaw = (prefer + dy) % 360
+            a = place_for(T, yaw, local_bl)
+            pts = [a] + ([(a[0] + rot(yaw, *PARTNER)[0], a[1] + rot(yaw, *PARTNER)[1])] if partner else [])
+            tails = [(p_[0] + rot(yaw, 0, -back)[0], p_[1] + rot(yaw, 0, -back)[1]) for p_ in pts for back in (0.07, 0.12)]   # tails lie behind
+            if all(clear(px, pz, y) for px, pz in pts) and all(clear(px, pz, y, 0.008) for px, pz in tails) and all(math.hypot(px - ox, pz - oz) > 0.06 for px, pz in pts for ox, oz in others):
+                return a, yaw
+        return place_for(T, prefer, local_bl), prefer
+
+    CT, RD = 0.92, 0.955
+    # the score tomatoes: base fetch slots (score_station + (-0.07/0/0.07, -0.06))
     SS = (0.02, -0.32)
-    RD = 0.955                         # range deck
-    for k, dx in ((1, -0.07), (2, 0.0), (3, 0.07)):
-        T = (SS[0] + dx, SS[1] - 0.06)
-        a = place_for(T, 90, st["score_lead"]["tomato"])
-        P[f"score_{k}"] = {"at": r4([a[0], CT, a[1]]), "yaw": 90, "inside": True}
-        # scored tomatoes are pair-carried (scorer + chopper) to a staging row on the range deck
-        # beside the pot, so the spider crew scoops next to the pot (no long spider carries)
-        S_ = (1.22 + 0.07 * (k - 1), -0.40)
-        P[f"stage_{k}"] = {"at": r4([S_[0], RD, S_[1]]), "note": "scored tomato waits here for the spider (range deck, left of the pot)"}
-        b = place_for(S_, 180, st["scoop_lead"]["tomato"])
-        P[f"scoop_{k}"] = {"at": r4([b[0], RD, b[1]]), "yaw": 180, "inside": True}
-    # ice bath (world bowl centre fixed by the props) -> the lead's spot, and where the tomato lands
-    BOWL = (0.80, -0.40)               # props ice_bath centre (world x, z)
-    yi = P["ice_spot"]["yaw"]
-    ice = st["ice_lead"]
-    hb = math.radians(ice["bowlHeading"])
-    bl = (math.sin(hb) * ice["bowlDist"], -math.cos(hb) * ice["bowlDist"])
-    a = place_for(BOWL, yi, bl)
-    P["ice_spot"] = {"at": r4([a[0], CT, a[1]]), "yaw": yi, "inside": True}
-    tx, tz = rot(yi, ice["tipAt"][0], -ice["tipAt"][1])
-    drop = (a[0] + tx, a[1] + tz)
-    P["ice_drop"] = {"at": r4([drop[0], CT, drop[1]])}
-    # the two peelers face the dropped tomato from two sides
+    toms = [(SS[0] + dx, SS[1] - 0.06) for dx in (-0.07, 0.0, 0.07)]
+    for k, T in enumerate(toms, 1):
+        a, yw = crew_spot(T, st["score_lead"]["tomato"], CT, 90, others=[t for t in toms if t != T])
+        P[f"score_{k}"] = {"at": r4([a[0], CT, a[1]]), "yaw": yw, "inside": True}
+    # staging row on the range deck BEHIND the wok (wok col hull covers the deck front), left of the pot
+    stages = [(1.27 + 0.07 * (k - 1), -0.53) for k in (1, 2, 3)]
+    for k, S_ in enumerate(stages, 1):
+        P[f"stage_{k}"] = {"at": r4([S_[0], RD, S_[1]]), "note": "scored tomato waits here for the spider (range deck behind the wok)"}
+        b, yw = crew_spot(S_, st["scoop_lead"]["tomato"], RD, 90, partner=False, others=[t for t in stages if t != S_])
+        P[f"scoop_{k}"] = {"at": r4([b[0], RD, b[1]]), "yaw": yw, "inside": True}
+    # peel on open counter in front of the score area (the ice bath is boxed in by the kettle + plate)
+    drop = (0.15, -0.14)
+    P["ice_drop"] = {"at": r4([drop[0], CT, drop[1]]), "note": "the iced tomato is set down here for peeling (open counter)"}
     pt = st["peel_tug"]["tomato"]
-    for nm, yw in (("peel_a", 230), ("peel_b", 130)):     # both from the open front: the tumbles land on clear counter
-        a = place_for(drop, yw, pt)
+    used = []
+    for nm, yw0 in (("peel_a", 230), ("peel_b", 130)):
+        a, yw = crew_spot(drop, pt, CT, yw0, partner=False, others=used + [drop])
+        used.append(a)
         P[nm] = {"at": r4([a[0], CT, a[1]]), "yaw": yw, "inside": True}
+    P["skin_pile"] = {"at": r4([drop[0] - 0.08, CT, drop[1] + 0.05]), "note": "torn skins wait here; one trip to the compost at the end"}
     # board: the chopper stands so the tomato sits under the blade's middle; wedges slide +x
     w = st["wedge_lead"]
     for k in (1, 2, 3):
@@ -91,11 +112,15 @@ def _fragment(meta_path, frag_path=None):
         P[f"cut_stand_{k}"] = {"at": r4([a[0], CT, a[1]]), "yaw": 0, "inside": True}
         P[f"slide_{k}"] = {"at": r4([c[0] + (w["slideTo"][0] - w["tomato"][0]), c[1], c[2]])}
     json.dump(d, open(frag_path, "w"), indent=1)
+    for k in sorted(P):
+        if any(k.startswith(p_) for p_ in ("score_", "scoop_", "stage_", "peel_", "ice_drop", "skin_pile")):
+            v = P[k]
+            print(f"  {k:10s} at={v['at']} yaw={v.get('yaw', '-')} clear={clear(v['at'][0], v['at'][2], v['at'][1]) if obs else '?'}")
     print("fragment places updated:", frag_path)
 
 
 if __name__ == "__main__" and "--fragment" in sys.argv:
-    _fragment(sys.argv[sys.argv.index("--fragment") + 1])
+    _fragment(sys.argv[sys.argv.index("--fragment") + 1], obs_path=sys.argv[sys.argv.index("--obs") + 1] if "--obs" in sys.argv else None)
     sys.exit(0)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -478,8 +503,8 @@ def clip_dip_lead():
     """SOLO dip (the blancher's tin-can stand holds one rat): over the rim, into the boil, steam
     flinches, a swirl, lift and drip. The partner waits on the deck (dip_partner: reactions only)."""
     N = 180
-    H = TOOL_HEAD
-    W = POT_WATER - STEP_H          # water surface, rat-root relative (rat on the step)
+    H = -TOOL_HEAD          # MIRRORED (tool to the rat's right): on the tin can the rat then faces so its tail
+    W = POT_WATER - STEP_H  # hangs clear of the bowl stack behind the step (contact audit, SPEC 23a)          # water surface, rat-root relative (rat on the step)
     body = [(0, N0, EASE), (10, dict(lean=6, head=-6, dy=0.003), EASE), (22, dict(lean=14, head=-14), EASE), (30, dict(lean=26, curl=3, head=-24, dz=-0.004), EASE),
             (40, dict(lean=22, head=-18), None), (45, dict(lean=28, curl=4, head=-26, dz=-0.006), None), (48, dict(lean=-22, curl=-8, head=24, head_yaw=-45, yaw=-14, dy=0.016, tail=dict(lift=0.5, sway=-0.4)), FAST),   # steam! recoil
             (60, dict(lean=0, curl=-2, head=4, head_yaw=-20, yaw=-6, dy=0.006), EASE), (76, dict(lean=6, head=-4, head_yaw=-10, side=6, dy=0.004, tail=dict(sway=0.3)), EASE),
@@ -488,10 +513,21 @@ def clip_dip_lead():
             (120, dict(lean=2, head=0, head_yaw=-16, dy=0.005), EASE), (140, dict(lean=26, curl=3, head=-22, dz=-0.008), EASE),
             (150, dict(lean=-12, curl=-6, head=6, dy=0.012, tail=dict(lift=0.5)), FAST), (162, dict(lean=0, head=-16, dy=0.006, tail=dict(lift=0.2)), EASE), (172, dict(lean=2, head=-14, head_roll=-12, dy=0.005), EASE), (180, N0, EASE)]
     fr = [(0, CARRY, H, 0, EASE), (10, ("rel", -0.004), H, 0, EASE), (22, ("rel", -0.006), H, 0), (30, W + 0.020, H, 0), (34, W - 0.004, H, 0, FAST),
-          (42, W - 0.012, H, 0, EASE), (48, W + 0.004, H, 0, FAST), (60, W - 0.010, H, 0, EASE), (76, W - 0.012, H + 6, 0, EASE), (92, W - 0.010, H - 6, 0, EASE),
+          (42, W - 0.012, H, 0, EASE), (48, W + 0.004, H, 0, FAST), (60, W - 0.010, H, 0, EASE), (76, W - 0.012, H - 6, 0, EASE), (92, W - 0.010, H + 6, 0, EASE),
           (108, W + 0.006, H, 0, FAST), (118, W - 0.010, H, 0, EASE), (132, W - 0.014, H, 0, EASE), (140, W - 0.014, H, 0, EASE),
           (150, W + 0.050, H, 0, FAST), (158, ("rel", 0.004), H, 0), (162, ("rel", 0.012), H, 0, FAST), (166, ("rel", 0.002), H, 0), (169, ("rel", 0.010), H, 0, FAST),
           (180, CARRY, H, 0, EASE)]
+    curl_tail = lambda kw: dict(kw, tail=dict(kw.get("tail", {}), curl=max(kw.get("tail", {}).get("curl", 0.0), 0.9), lift=kw.get("tail", {}).get("lift", 0.0) + 0.15))
+    body = [(f, curl_tail(kw), m) for f, kw, m in body]   # the step is narrow: the tail stays curled round the can (copies: N0 is shared)
+    def mirror(kw):
+        kw = dict(kw)
+        for k_ in ("yaw", "head_yaw", "side", "head_roll"):
+            if k_ in kw:
+                kw[k_] = -kw[k_]
+        if "tail" in kw and "sway" in kw["tail"]:
+            kw["tail"] = dict(kw["tail"], sway=-kw["tail"]["sway"])
+        return kw
+    body = [(f, mirror(kw), m) for f, kw, m in body]
     keys, rc = tool_keys_for(body, fr, SPIDER_BASKET, SG)
     tc = Curve(keys, None)
     bk = along(tc(132), SPIDER_BASKET)
@@ -505,7 +541,7 @@ def clip_dip_lead():
     c.poses([(0, {"face.blink_L": 0.0}), (46, {"face.blink_L": 0.0}), (49, {"face.blink_L": 0.85, "face.blink_R": 0.85}, FAST), (70, {"face.blink_L": 0.4, "face.blink_R": 0.4}), (140, {"face.blink_L": 0.0, "face.blink_R": 0.0})])
     c.extras["scene"] = [dict(kind="pot", at=tuple(_hz(H, pot_d) + Vector((0, 0, -STEP_H))), r=POT_R, h=POT_HT, water=POT_WATER),
                          dict(kind="can", at=(0, 0.004, -STEP_H), r=0.042, h=STEP_H), dict(kind="tomato", at=(0, 0, 0), states=[[0, "scored"], [148 / FPS, "blanched"]], path=[[0, 99, "tool", SPIDER_SLOT]])]
-    c.extras.update(ground=-STEP_H, feet=0.0, zoom=0.85, focus=F(0.0, 0.05, 0.06))
+    c.extras.update(ground=-STEP_H, feet=0.0, zoom=0.85, focus=F(0.0, 0.05, 0.06), mirrored=True)
     return c
 
 
@@ -576,12 +612,12 @@ def clip_peel_tug():
          (26, dict(lean=6, curl=-5, head=-12, dy=0.006, dz=-0.006, tail=dict(lift=0.3), feet={"L": (0, 8), "R": (0, 8)}), EASE),   # heave back
          (30, dict(lean=16, curl=0, head=-18, dy=0.003, dz=-0.007), FAST), (38, dict(lean=-2, curl=-6, head=-8, dy=0.008, dz=-0.006, tail=dict(lift=0.4)), None),
          (42, dict(lean=12, head=-16, dy=0.005, dz=-0.007), FAST),
-         (46, dict(lean=-24, curl=-7, head=14, dy=0.018, dz=-0.014, tail=dict(lift=0.6, curl=0.4), feet=up(-24, 0.008)), FAST),   # it tears free
-         (52, dict(lean=-38, curl=-9, head=20, dy=0.026, dz=-0.024, tail=dict(lift=0.8, sway=0.4), feet=up(-46, 0.024)), FAST),   # on the rump, feet up
-         (56, dict(lean=-33, curl=-6, head=12, dy=0.026, dz=-0.028, tail=dict(lift=0.5, sway=-0.2), feet=up(-40, 0.016)), EASE),   # squash
-         (64, dict(lean=-31, curl=-6, head=14, head_roll=18, dy=0.025, dz=-0.025, tail=dict(sway=0.3), feet=up(-32, 0.012)), EASE),   # dazed
-         (76, dict(lean=-30, curl=-6, head=12, head_roll=-16, dy=0.025, dz=-0.025, tail=dict(sway=-0.3), feet=up(-30, 0.010)), EASE),
-         (88, dict(lean=-8, side=14, yaw=20, curl=-2, head=-4, dy=0.016, dz=-0.016, tail=dict(sway=0.5), feet={"L": (-10, 6, 0.004), "R": (-6, 4, 0.0)}), EASE),   # rolls to a hip
+         (46, dict(lean=-20, curl=-7, head=14, dy=0.018, dz=-0.004, tail=dict(lift=0.8, curl=0.4), feet=up(-24, 0.008)), FAST),   # it tears free
+         (52, dict(lean=-31, curl=-9, head=20, dy=0.026, dz=-0.004, tail=dict(lift=1.0, sway=0.4), feet=up(-46, 0.024)), FAST),   # on the rump, feet up
+         (56, dict(lean=-27, curl=-6, head=12, dy=0.026, dz=-0.008, tail=dict(lift=0.8, sway=-0.2), feet=up(-40, 0.016)), EASE),   # squash
+         (64, dict(lean=-25, curl=-6, head=14, head_roll=18, dy=0.025, dz=-0.004, tail=dict(sway=0.3, lift=0.6), feet=up(-32, 0.012)), EASE),   # dazed
+         (76, dict(lean=-24, curl=-6, head=12, head_roll=-16, dy=0.025, dz=-0.004, tail=dict(sway=-0.3, lift=0.6), feet=up(-30, 0.010)), EASE),
+         (88, dict(lean=-8, side=14, yaw=20, curl=-2, head=-4, dy=0.016, dz=-0.012, tail=dict(sway=0.5, lift=0.4), feet={"L": (-10, 6, 0.004), "R": (-6, 4, 0.0)}), EASE),   # rolls to a hip
          (98, dict(lean=22, curl=6, side=6, head=-14, dy=0.006, dz=-0.008), EASE),   # pushes up
          (106, dict(lean=6, side=-8, head=-2, head_roll=14, tail=dict(sway=-0.4)), FAST), (112, dict(lean=10, side=6, head_roll=-10, tail=dict(sway=0.3)), FAST),   # shake it off
          (120, N0, EASE)]
