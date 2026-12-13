@@ -10,3 +10,49 @@
 - **`tools/optimize.mjs` on a skeleton-only glb keeps the animations (0.36 MB) but prunes the skin** (no meshes reference it), so Blender re-imports the bones as loose empties. → Ship the skeleton-only part un-meshopted so the lead's Blender `dance_assemble.py` can merge it; optimise the final merged `rat_dances.glb` instead. → mocap/moves parts.
 - **Contact detection on the ankle alone misses ball-of-foot pivots** (Charleston swivel, twist): the ankle moves ~1 m/s while the ball is planted. → Use the min speed of ankle and toe-ball points. → Any foot-plant detection on dance mocap.
 - **Some AIST++ `sBM` sequences are upper-body only** (street jazz, some pop/lock/waack: feet planted for all 8 beats → "dead legs"). → Survey every `sBM` file's best 8-beat loop for contact changes + hips bounce and pick lively ones (scratch survey in the notes of this unit; e.g. gPO d12 ch02, gKR d30 ch01, gWA d27 ch01).
+
+## Learnings (techniques, tuned values, critic loop) — milestone 55ba97d
+
+**Pipeline that works.** Canonical human motion in rat armature axes (CANON joints = §9 names),
+D-space deltas `D = G · RT⁻¹` where `RT` = source rest swung onto the rat's rest bone direction
+(hips: no swing). Beat grid = comb fit of an onset signal (hips vertical acceleration peaks +
+foot decelerations near the floor + hand decelerations) with a tempo prior, each beat nudged
+halfway to the local onset centroid; segment = N-beat window with the best start/end pose match
+(`loop_score`); piecewise-linear warp so source beat k lands on k·60/123 s; 1-beat cosine
+cross-fade into the motion *preceding* the start (so frame N == frame 0 exactly).
+
+**What moved the critics (r1 4.3 → r2 4.0 → r3 ?):** incremental fixes on copied joint angles
+did nothing. What changed the read:
+1. *Arms by intent, not angles*: source wrist position in the source chest frame ÷ source arm
+   length → × rat arm length from the rat shoulder, clamped to 0.93 reach (elbows never lock),
+   2-bone IK with an elbow pole 55% source / 45% "out-back-down" (`(±0.5, 0.35, -1)` chest-local).
+   Then push hand/forearm points out of fitted sphere proxies (head 3 spheres along the muzzle,
+   body 3 spheres, +11 mm face margin) and the elbow pole away from them. Human hand-to-face
+   poses must be pushed out: the rat muzzle is where a human's hands go.
+2. *Head led by the body*: only 35% of the captured head-vs-chest rotation, soft-clamped to
+   0.35 rad (tanh), 2-frame lag + spring; head rides a 3-frame-lagged chest (drag) and nods
+   0.16 rad two frames after each beat. Copying human head rotation onto a 40%-of-height head
+   reads as a broken neck.
+3. *Beat-locked weight*: pelvis dip 7.5 mm (≈15% hip height) on every beat (even beats ×1,
+   odd ×0.7, cos-shaped over 0.55 beat, small anticipation rise before), +3 mm crouch, plus
+   1.5× the source bounce scaled by rat-leg/human-leg (≈0.05). Chest bows 0.12 rad on the dip.
+4. *Pose-to-pose accents*: `snap` retime (hold 12% of the beat, then ease-in power 1.7 into the
+   next beat; 0.8 for pop/lock/waack/krump, 0.35 otherwise) and an accent pulse that pushes the
+   hand targets 45% further from their mean, deepens the dip and settles with a small rebound.
+5. *Rat anatomy*: tail = base S-curve (+14°…−3° per bone), sway counter to hips x/roll/yaw
+   with 1.9 frames delay per bone, always-on 2-beat S-wave (2°→7° per bone toward the tip),
+   flick up on dips; ears = spring on head angular velocity/vertical accel + droop outward
+   0.3 rad, 2.5 frames after each beat.
+6. *Source choice beats cleverness*: AIST++ `sBM` at music index 4 (120 BPM) only needs 2.5%
+   warp. CMU salsa (183 BPM) / Charleston (100) warped to 123 read sluggish or dead → dropped.
+   Reject sources > ~15% off tempo, and survey sBM files for steps/bounce (many are upper-body
+   only).
+
+**Critic prompt that worked:** give the critic only SPEC §1–4, §19 and the sheets; say what the
+timeline marks mean, that mesh/face are out of scope, the rat's size, that each clip is one
+move in a larger number; ask for a 1–10 per clip with beat numbers, one fix each, an average
+and top-5 systemic issues, < 700 words. Critics converge on the same systemic issues — fix
+those, not per-clip nits.
+
+**Perf:** full rebuild (11 clips, numpy solve, bake, export, prune) ≈ 25 s; Workbench renders
+of 16 half-beats × 2 views × 11 clips ≈ 90 s; glb 0.96 MB (≈41 channels × 148 keys per clip).
