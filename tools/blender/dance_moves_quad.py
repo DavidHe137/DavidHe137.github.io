@@ -75,8 +75,8 @@ def quad():
     }
 
 
-PAWC_L = (0.006, -0.032, 0.002)     # paws together in front of the chest, clear of the belly (upright-chest axes, m)
-PAWC_CHIN = (0.006, -0.033, 0.018)  # paws together up at the chin
+PAWC_L = (0.006, -0.040, 0.008)     # paws together pushed out in front of the chest (upright-chest axes, m; clamps at arm reach)
+PAWC_CHIN = (0.006, -0.040, 0.020)  # paws together up under the chin (the head bows down to meet them, like a rat eating)
 PAWC_UP = (0.010, -0.028, 0.030)    # as high as a rat's short arms go (about ear height)
 PAWH_L = (-40, 0, -14)
 
@@ -87,8 +87,8 @@ def rear():
     head forward and a touch down, paws together tucked at the chest."""
     d = quad()
     d.update({
-        "hips.loc": (0.0, 0.006, 0.002), "hips": (-66, 0, 0), "spine_01": (-4, 0, 0), "spine_02": (2, 0, 0), "chest": (8, 0, 0),
-        "neck": (24, 0, 0), "head": (32, 0, 0),
+        "hips.loc": (0.0, 0.006, 0.002), "hips": (-70, 0, 0), "spine_01": (-2, 0, 0), "spine_02": (6, 0, 0), "chest": (14, 0, 0),
+        "neck": (26, 0, 0), "head": (40, 0, 0),
         "foot.L": (0.001, -0.007, 0, 8, 0, 0), "foot.R": (-0.001, -0.007, 0, -8, 0, 0), "knee.L": (0.6, -1, 0.3), "knee.R": (-0.6, -1, 0.3),
         "pawr.L": 1.0, "pawr.R": 1.0, "pawc.L": PAWC_L, "pawc.R": MX(PAWC_L), "pawh.L": PAWH_L, "pawh.R": ME(PAWH_L),
         "elbow.L": (0.7, 0.6, -0.5), "elbow.R": (-0.7, 0.6, -0.5), "curl.L": CURL_HOLD, "curl.R": CURL_HOLD,

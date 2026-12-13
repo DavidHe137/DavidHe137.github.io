@@ -214,7 +214,7 @@ def apply_tail(clip, rest, pose, t):
     Dc, P = pose.fk()
     n = len(tails)
     hips_q = Quaternion().slerp(Dc["hips"], getattr(clip, "tail_follow", 1.0))
-    gz = 0.0028
+    gz = 0.0055  # tail bone tips stay this far above the floor (the tail mesh has thickness)
     lens, dirs = [], []
     for i, tn in enumerate(tails):
         s = i / (n - 1)
