@@ -494,7 +494,10 @@ export class Post {
 		let bw = this.hw, bh = this.hh;
 		for (let i = 0; i < this.q.bloomMips; i++) { this.bloomRT.push(rt(Math.max(1, bw), Math.max(1, bh))); bw >>= 1; bh >>= 1; }
 		this.bloomUpRT = this.bloomRT.map((r) => rt(r.width, r.height));
-		const aw = this.q.aoHalf ? this.hw : w, ah = this.q.aoHalf ? this.hh : h;
+		// GTAO at half res on aoHalf tiers, and on any tier once the internal frame exceeds aoFullMaxPx
+		// (an M1 at 1600x1000 css x dpr 2 is 6.4 MP: full-res GTAO + its denoise alone would eat the budget)
+		this.aoHalf = this.q.aoHalf || w * h > (this.q.aoFullMaxPx ?? Infinity);
+		const aw = this.aoHalf ? this.hw : w, ah = this.aoHalf ? this.hh : h;
 		if (!this.gtao) {
 			this.gtao = new GTAOPass(this.scene, this.camera, aw, ah, { depthTexture });
 			this.gtao.output = GTAOPass.OUTPUT.Off;
@@ -502,7 +505,7 @@ export class Post {
 			this.gtao.setGBuffer(depthTexture);
 			this.gtao.setSize(aw, ah);
 		}
-		this.gtao.updateGtaoMaterial({ radius: this.params.aoRadius, distanceExponent: 1.6, thickness: 0.06, scale: 1.1, samples: this.q.aoHalf ? 12 : 16, distanceFallOff: 1.0, screenSpaceRadius: false });
+		this.gtao.updateGtaoMaterial({ radius: this.params.aoRadius, distanceExponent: 1.6, thickness: 0.06, scale: 1.1, samples: this.aoHalf ? 12 : 16, distanceFallOff: 1.0, screenSpaceRadius: false });
 		this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
 		this.resetHistory = true;
 	}
@@ -635,14 +638,16 @@ export class Post {
 			np++;
 		}
 		c.nPoints.value = np;
-		this._pass(m.combine, this.combineRT);
+		// the combine pass is an identity when AO, haze and contact shadows are all off (low tier): skip it
+		const combineIdentity = !P.enabled.ao && !(P.enabled.haze && P.haze > 0) && !(c.contact.value > 0);
+		if (!combineIdentity) this._pass(m.combine, this.combineRT);
 
 		// --- TAA
-		let current = this.combineRT;
+		let current = combineIdentity ? this.sceneRT : this.combineRT;
 		if (P.enabled.taa) {
 			const t = m.taa.uniforms;
 			const read = this.taaRT[f % 2], write = this.taaRT[(f + 1) % 2];
-			t.tCurrent.value = this.combineRT.texture;
+			t.tCurrent.value = current.texture;
 			t.tHistory.value = read.texture;
 			t.tDepth.value = this.sceneRT.depthTexture;
 			t.reproj.value.copy(this._prevVP).multiply(new THREE.Matrix4().copy(this._curVP).invert());
