@@ -368,7 +368,7 @@ void main() {
 		}
 		vec3 bgB = bgLod(uv, clamp(lodBase + 3.5, 0., 9.));
 		// inside: a horizontally flipped, magnified, defocused strip of the background (it is a lens)
-		vec2 dirPix = normalize(Jmp * vec2(1., 0.));
+		vec2 dirPix = Jmp * vec2(1., 0.); dirPix = dot(dirPix, dirPix) > 1e-12 ? normalize(dirPix) : vec2(1., 0.); // normalize(0) is NaN on some GPUs
 		vec3 inner = bgLod(uv - dirPix * sl * max(gWetW / gPx, 1.) * .8 / uRes, clamp(lodBase + 5., 0., 9.)) * 1.18 + uRoom * .02;
 		float fsoft = 1. / (1. + uDropCoc * .25);              // defocused film: edges and glint spread out
 		col = mix(col, inner, smoothstep(.0, .4, wet.x) * (1. - edge) * mix(.3, 1., fsoft));
@@ -477,7 +477,9 @@ void main() {
 
 	float a = 1.;
 	if (uHasBg < .5) a = clamp(best.m * .92 + fog * .85 + haze * .6 + wet.x * .35 + dot(refl, vec3(.3)) , 0., 1.);
-	gl_FragColor = vec4(col, a);
+	// glints can exceed half-float range (65504 -> Inf in the HDR target, which the post NaN guard used to turn black)
+	col = (any(isnan(col)) ? vec3(0.) : min(max(col, vec3(0.)), vec3(2000.)));
+	gl_FragColor = vec4(col, (isnan(a) ? 0. : clamp(a, 0., 1.)));
 	if (uDebug > .5) gl_FragColor = vec4(wet.x, clear, best.m, 1.);
 	// depth: the glass's own depth only under drops and fresh film, so the engine's DOF blurs the city behind
 	// the clear glass as far away, and the drops as being on the glass.

@@ -19,7 +19,8 @@ layout(location = 0) out vec4 outColor;
 float luma(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float ign(vec2 p, float f){ p += 5.588238 * f; return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y)); }
 // NaN/Inf guard: one bad pixel from any material otherwise becomes a black DoF/bloom disc, and TAA keeps it forever
-vec3 safe(vec3 c){ return (any(isnan(c)) || any(isinf(c))) ? vec3(0.0) : clamp(c, 0.0, 64.0); }
+// Inf (half-float overflow from a bright glint) maps to the clamp, not black: min(Inf, 64) = 64
+vec3 safe(vec3 c){ return any(isnan(c)) ? vec3(0.0) : min(max(c, vec3(0.0)), vec3(64.0)); }
 `;
 const rt = (w, h, opts = {}) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false, ...opts });
 
