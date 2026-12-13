@@ -72,6 +72,8 @@ def main():
             assert row["beats"] == c.beats and row["loop"] == c.loop, (c.short, "beats/loop differ from the clip")
             c.meta.update({k: v for k, v in row.items() if k not in ("beats", "loop")})
         D.bake(c, arm)
+        if getattr(c, "meta_fn", None):
+            c.meta_fn(c)  # meta measured on the solved poses (e.g. where the noses meet)
         meta[c.name] = D.build_meta(c)
         print("BAKED", c.name, c.beats, "beats")
     for o in list(bpy.data.objects):
