@@ -1,1 +1,10 @@
-{"note": "wok unit fragment: places, objects and tasks here replace/extend content/scene/animation.json by id.", "places": {}, "objects": [], "tasks": []}
+{
+ "note": "wok unit fragment (animation-wok). Places, objects and tasks here replace/extend content/scene/animation.json by id. Station geometry matches the constants at the top of tools/blender/anim_clips_wok.py.",
+ "places": {
+  "wok_crate": {"stand": "chef", "at": [1.03, 0.962, -0.17], "offset": [0.01, 0, 0.025]},
+  "crate_taster": {"stand": "chef", "at": [1.03, 0.962, -0.17], "offset": [-0.005, 0, -0.045]}
+ },
+ "surfaces": [{"x": [0.975, 1.085], "z": [-0.246, -0.094], "top": 0.962}],
+ "objects": [],
+ "tasks": []
+}
