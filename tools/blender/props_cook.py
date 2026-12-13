@@ -627,6 +627,7 @@ def build_tool_rests():
             e = L.empty(f"socket_rest_{k}", W(*p["pos"]), root)
             e.rotation_mode = "XYZ"
             e.rotation_euler = (math.radians(p.get("pitch", 0.0)), math.radians(p.get("roll", 0.0)), math.radians(p.get("yaw", 0.0)))
+            e["tool"] = p.get("tool", k)  # which dyn_<tool> this pose is computed for
         else:
             L.empty(f"socket_rest_{k}", W(*p), root)
     root["note"] = "socket_rest_<tool>: full rest transform for dyn_<tool> (parent the tool to the socket with identity local transform)"

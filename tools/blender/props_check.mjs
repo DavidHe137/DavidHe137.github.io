@@ -180,8 +180,9 @@ for (const p of info) {
 const byName = Object.fromEntries(info.map((p) => [p.nm, p]));
 for (const sock of pdoc.getRoot().listNodes().filter((n) => /^socket_rest_/.test(n.getName()))) {
 	const k = sock.getName().slice("socket_rest_".length);
-	const tool = byName["dyn_" + k];
-	if (!tool) { warns.push(`DYN ${sock.getName()}: no dyn_${k}`); continue; }
+	const toolName = (sock.getExtras() || {}).tool || k;
+	const tool = byName["dyn_" + toolName];
+	if (!tool) { warns.push(`DYN ${sock.getName()}: no dyn_${toolName}`); continue; }
 	const M = worldOf(sock);
 	const occ = new Map(); let ymin = Infinity;
 	for (const c of tool.node.listChildren()) walk(c, M, (prim, m) => { for (const q of primTris(prim, m, [])) { ymin = Math.min(ymin, q[1]); const key = Math.floor(q[0] / 0.01) + "," + Math.floor(q[2] / 0.01); const o = occ.get(key); if (o) { o[0] = Math.min(o[0], q[1]); o[1] = Math.max(o[1], q[1]); } else occ.set(key, [q[1], q[1]]); } });
