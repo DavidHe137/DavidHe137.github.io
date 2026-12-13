@@ -23,7 +23,7 @@
 - **Perf**: a full bake of 18 clips takes about 6 s in Blender, mostly spring simulation. moves.glb is about 2.6 MB uncompressed (the lead's assembler compresses). A filmstrip shot with fur under SwiftShader takes 20–60 s.
 
 ## Critic prompt that worked
-See "Blind critic" below (filled in after rounds).
+A general-purpose subagent gets only the JPEG sheet paths plus SPEC §1/§2/§20b, with "judge only what you see, do not read code/git/notes". It must explain how to read the sheet (rows are views, columns are beats, a highlighted dot is an accent) and use the rubric "cute rat behaviour on the beat, animal-first, not a human in a rat suit". It returns, per clip, a score /10, one line on what works and up to three fixes in posing terms. Split the clips across two critics (reared-paw vs all-fours) so each sees no more than about 15 sheets. Different critic instances drift by ±1, so compare relative scores within a round.
 
 ## Quadruped pivot (SPEC §20b): learnings
 
@@ -38,3 +38,13 @@ See "Blind critic" below (filled in after rounds).
 - **Nose boop geometry**: on all fours the nose is about 7 cm ahead of the root; reared, only about 2 cm. Rats spaced so their noses meet when reared would interpenetrate on all fours. → Space them 0.147 m apart (measured from the solved reared pose by `meta_fn` and written to `partner_offset`), and hop each rat 26 mm in for the boop and back out on the drop.
 - **Gait generator** (`gait()` in dance_moves_quad_social.py): planted limbs slide back at exactly the travel speed v (m/beat). Swing is lift 85% → apex → reach 102% with paw roll 26°→8°→−6°. Trot pairs are LF+RH and RF+LH. Scurry uses a 0.5-beat cycle, 0.55 duty, v = 0.05 m/beat. Conga uses a 2-beat cycle, 0.62 duty, v = 0.028 m/beat, with an additive hop curve on the 4.
 - **Belly squash** is a scale track on spine_01 with the inverse on spine_02, driven by a 3 Hz, ζ 0.3 spring on hips vertical acceleration (gain 60, clamped to ±1). It reads as weight on landings; wild clips use belly 0.5.
+
+## Real-rig rounds 3–7 (character v0.2 → v0.5): learnings
+
+- **Arm reach was the blocker for every reared-paw clip.** The v2.x rig's upper arm + forearm reached only 0.031 m, so paws held at the chest sank into the belly (evidence: `docs/shots/dance/moves/rig_issue_paw_reach.jpg`). → Reported to the character lead with a shot, not worked around in the clip. v0.5 reaches 0.041 m with the shoulders moved out. Lesson: when a pose fails for geometric reasons, measure the rig first (`rest.head()` distances) before re-keying.
+- **Measured meta must not be rig-scaled twice.** `build_meta` scales `travel`/`space` by s_leg, but `partner_offset` and `line_spacing` are measured from the solved pose by `meta_fn`, so they are already on-rig. Scaling them again made boop partners clip. → Measured fields are exempt. v0.5 values: boop 0.176 m, conga line 0.171 m.
+- **`--only` without `--out` overwrites moves.glb with a subset.** → Always pass `--out assets/build/t.glb` for single-clip tests and preview them with `dance_sheet.html?...&moves=/assets/build/t.glb`.
+- **A backward elbow pole folds a raised arm behind the head** (huge skin flap, paws invisible). → `solve_front_legs` now blends the keyed pole (ground default: back) toward a held pole by `pawr`: out/down-back for paws at the chest, swinging out and down-forward as `pawc.z` rises from 10 to 24 mm (smoothstep). Raised paws must also be well forward (y ≈ −0.044) and outboard (x ≈ 0.022), or they cover the eyes. `PAWC_UP = (0.022, −0.044, 0.026)`.
+- **Framing**: at zoom 1.45 the reared clips lose the head. → The sheet script frames reared clips at zoom 1.2, cy 0.06, and all-fours clips at 1.45 / 0.045. Critics scored "small amplitude" lower when the rat filled less of the cell.
+- **Secondary**: critics repeatedly called the tail a "stiff rod". → Spring chain from tail_03 (not tail_06), 1.6 Hz / ζ 0.35, full base inertia, per-segment lag 0.05 beat; ears 1.9 Hz / ζ 0.22. Ground clamp at 5.5 mm keeps the floppier tail off the floor.
+- **Read proportions from the rig, not from character.json copies**: `set_rig(L.Rest(arm))` derives s_arm/s_leg from shoulder/thigh heights, so a rebake on a new character tip is one command.
