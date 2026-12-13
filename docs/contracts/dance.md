@@ -43,6 +43,14 @@ Changes go through the orchestrator. We add before we remove, and old names stay
 - Surfaces and obstacles: props and kitchen collision nodes and sockets, resolved at runtime and never copied as coordinates.
 - Engine: a pointer click on `hitMeshes` → `music.toggle()` inside the gesture, then `clock = music.clock(now)` each frame, plus `?song=<s>` for deterministic shots.
 
+## Quality bar (SPEC §23a, user direction)
+
+Cuteness and no sloppiness come first; photorealism doesn't matter. Any visible clipping, overlap, foot sliding, floating or teleporting caps a critic score at 5. Each item has an automated check:
+- `tools/dance_test.mjs`: rat-rat capsules, rat-prop clearance, support, and root continuity at enter and exit.
+- The moves unit's per-clip body, floor and foot-slide check.
+- The engine bridge's enter/exit continuity test.
+- The director's test that parked items rest on a surface.
+
 ## Degradation
 
 - No YouTube (blocked or unembeddable) → the record player shows `skipping`, `clock.playing` is false, and nobody dances.
