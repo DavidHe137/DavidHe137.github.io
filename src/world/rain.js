@@ -147,10 +147,10 @@ void rivulets(inout Drop best, vec2 p, float colW, float lseed, bool full, inout
 		float dx = p.x - x0 - pathX(p.y, ps, colW);
 		float age = (p.y - yh) * runFrac * P / max(L, 1e-3) + max(u - runFrac, 0.) * P;
 		float fresh = exp(-age / 25.);
-		float band = 1. - smoothstep(R * 1.2, R * 2.6, abs(dx));
+		float band = 1. - smoothstep(R * 1.6, R * 3.4, abs(dx));
 		clear = max(clear, band * (1. - smoothstep(40., 200., age)) * life);
 		if (!full) return;
-		float w = R * mix(.55, .95, fresh) * life * (.5 + 1. * vnoise(vec2(p.y * 22., id)));
+		float w = R * mix(.55, 1., fresh) * life * (.3 + 1.4 * vnoise(vec2(p.y * 18., id)));
 		w *= 1. - .55 * smoothstep(y0 - R * 4., y0, p.y);
 		dx += R * .25 * (vnoise(vec2(p.y * 140., id + 9.)) - .5);
 		float film = 1. - smoothstep(w * .75, w, abs(dx));
@@ -162,9 +162,9 @@ void rivulets(inout Drop best, vec2 p, float colW, float lseed, bool full, inout
 		float j = floor(p.y / seg);
 		vec3 hb = hash32(vec2(id * 3.1 + j * .173, k + lseed));
 		float by = (j + .5 + (hb.y - .5) * .45) * seg;
-		if (hb.x < .85 && by > yh + R * 1.8 && by < y0) {
+		if (hb.x < .92 && by > yh + R * 1.8 && by < y0) {
 			float bage = (by - yh) * runFrac * P / max(L, 1e-3) + max(u - runFrac, 0.) * P;
-			float br = R * mix(.3, .6, hb.z * hb.z) * mix(.65, 1., exp(-bage / 80.)) * life;
+			float br = R * mix(.3, .7, hb.z * hb.z) * mix(.65, 1., exp(-bage / 80.)) * life;
 			consider(best, p, vec2(x0 + pathX(by, ps, colW) + (hb.y - .5) * R * 1.7, by), br, vec2(.9, 1.12), .06, hb.z, vec3(0.));
 		}
 	}
@@ -205,6 +205,8 @@ void bigBeads(inout Drop best, vec2 p) {
 		vec3 lobe; float ph;
 		vec4 b = bigDrop(id, lobe, ph);
 		if (b.w < .5 || length(p - b.xy) > b.z * 2.4) continue;
+		vec2 eb = min(b.xy, gWH - b.xy);
+		if (min(eb.x, eb.y) < b.z * 1.6) continue;
 		if (hash12(id + 3.3) < clearAt(b.xy) * 1.05) continue;
 		consider(best, p, b.xy, b.z, vec2(.9, 1.2), .05, ph, lobe);
 	}
@@ -418,14 +420,14 @@ void main() {
 		float cres = smoothstep(.2, .8, dot(best.q, -lp)) * smoothstep(.95, .72, lq);
 		vec3 lampC = uLightCol[0] / max(dot(uLightPos[0] - vWorld, uLightPos[0] - vWorld), .3);
 		dropCol += refr * .35 * smoothstep(.25, .85, -best.q.y) * smoothstep(.97, .7, lq);   // the bright sky, flipped to the bottom
-		dropCol += lampC * (hot * mix(.3, .45, smoothstep(3., 14., rPix)) * mix(step(.55, hr), 1., smoothstep(4., 12., rPix)) * (.4 + .6 * hr) + cres * .09) * uSpec;
+		dropCol += lampC * (hot * mix(.18, .3, smoothstep(3., 14., rPix)) * mix(step(.55, hr), 1., smoothstep(4., 12., rPix)) * (.4 + .6 * hr) + cres * .09) * uSpec;
 		dropCol += spec * uSpec * mix(.2, 1., smoothstep(2., 12., rPix)) + uRoom * fres * .1;
 		col = mix(col, dropCol, best.m);
 	}
 
 	// flat-glass reflection of the lamps (soft, 4 %) and a faint room sheen
 	vec3 Rv = reflect(-V, uNormal);
-	vec3 refl = uRoom * mix(.003, .014, smoothstep(.2, 1., p.y / gWH.y)) * (.8 + .4 * vnoise(p * 3.));
+	vec3 refl = uRoom * mix(.006, .02, smoothstep(.2, 1., p.y / gWH.y)) * (.8 + .4 * vnoise(p * 3.));
 	for (int i = 0; i < ${MAX_LIGHTS}; i++) {
 		// the lamp mirrored in the pane: a small, warm, slightly stretched shade opening (bright below, shade above),
 		// only noticeable against dark parts of the view
@@ -434,9 +436,9 @@ void main() {
 		vec2 e = vec2(dot(dl, uAxisU), dot(dl, uAxisV)) / .032;
 		e.y *= .55;                                             // glass ripple stretches it vertically
 		float disc = smoothstep(1., .55, length(e)) * mix(1., .25, smoothstep(-.2, .5, e.y));
-		refl += uLightCol[i] * disc * .012;
+		refl += uLightCol[i] * disc * .005;
 	}
-	col += refl * uGlassRefl * mix(1., .25, smoothstep(.03, .2, dot(back, vec3(.3, .6, .1))));
+	col += refl * uGlassRefl * mix(1., .1, smoothstep(.01, .08, dot(back, vec3(.3, .6, .1))));
 
 	// condensation on the inside: milky, lifts and blurs what is behind, catches the warm interior light;
 	// thinner where water has run down the outside (the cold film), and beside the bigger drops.
