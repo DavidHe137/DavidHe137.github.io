@@ -44,4 +44,4 @@ Format: Problem → Workaround → Where it applies.
   the East River; DUMBO lofts and parked streets to the left", and say which layers belong to other units.
 
 ## Critic log
-r2 3.5 · r3 4/3.5 · r4 4.5 (left facade 6) · r5 pending. Recurring asks: wet ground pools, tree quality, car quality, colour split.
+r2 3.5 · r3 4/3.5 · r4 4.5 (left facade 6) · r5 4 (ground "reads as frost": grazing sky mirror too strong on rough ground → only glossy film mirrors the sky) · r6 pending. Recurring asks: wet ground pools, tree quality, car quality, colour split.
