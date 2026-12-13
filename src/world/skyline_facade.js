@@ -30,7 +30,7 @@ export const FACADE_PARAMS = {
 	officeGain: 0.72,    // office ceilings relative to emitGain
 	homeGain: 0.6,       // homes: lamps behind shades
 	glassGain: 1.6,      // curtain-wall reflectance multiplier (coated glass)
-	crownGain: 1.1,      // floodlit masonry crowns
+	crownGain: 1.5,      // floodlit masonry crowns
 	spireGain: 4.0,      // LED-lit spires and masts
 };
 const fpDefines = () => Object.entries({ FP_DARK_FRAC: "darkFrac", FP_SPARSE_FRAC: "sparseFrac", FP_OFFICE_LIT: "officeLit", FP_HOME_LIT: "homeLit",
@@ -63,7 +63,7 @@ BP bparams(int ty, float bid) {
 	BP p;
 	float a = h11(bid * 0.731 + 0.17), b = h11(bid * 1.913 + 0.51), c = h11(bid * 3.37 + 0.29), d = h11(bid * 5.11 + 0.83);
 	p.sill = 0.22; p.glass = 0.0; p.R0 = 0.06; p.office = 0.0; p.lit = 0.5; p.lobbyH = 4.2;
-	p.mechN = floor(mix(16., 26., c)); p.zoneLen = mix(9., 28., d); p.stackN = floor(mix(1., 6.99, b));
+	p.mechN = floor(mix(16., 26., c)); p.zoneLen = mix(3.5, 8.0, d);   // office-sized segments: 2-5 bays p.stackN = floor(mix(1., 6.99, b));
 	// masonry palettes: red/brown brick, buff brick, limestone, brownstone, painted
 	vec3 brick = mix(vec3(0.20, 0.085, 0.055), vec3(0.27, 0.15, 0.10), b);
 	vec3 buff = mix(vec3(0.34, 0.27, 0.19), vec3(0.42, 0.36, 0.28), b);
@@ -118,7 +118,7 @@ BP bparams(int ty, float bid) {
 }
 vec3 officeColour(float kind, float r) {
 	// tenant fit-outs vary: mostly the building's own type, some others
-	if (r > 0.93) kind = floor(fract(r * 13.1) * 4.0);   // a building mostly keeps one fit-out
+	if (r > 0.7) kind = floor(fract(r * 13.1) * 4.0);    // tenants' fit-outs: 3000 K, 3500 K, 4000 K, cool fluorescent
 	vec3 c = kind < 0.5 ? kelvin(4000.) : kind < 1.5 ? kelvin(3500.) : kind < 2.5 ? kelvin(4100.) * vec3(0.9, 1.04, 0.94) : kelvin(3000.);
 	if (fract(r * 71.3) < 0.008) c = vec3(0.4, 0.9, 0.85);         // the odd teal LED
 	return c;
@@ -139,7 +139,7 @@ float officeFloor(BP p, float bid, float fi, float zx, float floors, out vec3 co
 	float fr = h21(vec2(bid, fi + 0.5));
 	float zr = h31(vec3(bid, fi, zx));
 	float zone;
-	if (on > 0.5) zone = (fr < 0.1 ? 0.12 : 1.0) * step(fr < 0.35 ? 0.45 : 0.2, zr) * mix(0.55, 1.2, fract(zr * 7.3));
+	if (on > 0.5) zone = (fr < 0.1 ? 0.12 : 1.0) * step(fr < 0.3 ? 0.5 : 0.27, zr) * mix(0.5, 1.25, fract(zr * 7.3));
 	else {
 		// dark stack: egress lights, and a cleaning crew working one zone at a time
 		float crew = step(fract(zr * 3.7), 0.10) * step(mod(zx + floor(uTime / 140. + zr * 6.), 5.), 0.5);
@@ -177,7 +177,7 @@ float isWinFrac(BP p) { return p.winW * p.winH; }
 // uv = (u along wall, v above ground) m; hgtTop = building top above ground; refH = crown/reference height above ground
 vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTop, float refH, vec3 amb, float s2) {
 	BP p = bparams(ty, bid);
-	if (s2 > 1.0) { p.lit = 0.78; p.kOff = 0.0; p.dark = 0.0; p.stackN = 2.0; }   // hero-lit landmark (One WTC)
+	if (s2 > 1.0) { p.lit = 0.8; p.kOff = 0.0; p.dark = 0.0; p.stackN = 2.0; p.zoneLen = 12.0; }   // hero-lit landmark (One WTC)
 	float v = uv.y;
 	float wet = FACADE_WET;
 	vec3 up = vec3(0, 1, 0);
@@ -261,6 +261,7 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 	}
 	float bright = mix(0.7, 1.5, h11(bid * 7.71));     // per-building dimmer / glass tint
 	emit *= bright * FP_EMIT_GAIN;
+	if (s2 > 1.0) emit *= 1.35;   // One WTC is notably bright at night
 	// distant facades: lit floors under ~1.5 px soften and bleed a little into the wall around them (rain on glass, lens)
 	float far_ = max(lodX, lodY);
 	emit = mix(emit, emit * 0.78 + emit / max(isWinFrac(p), 0.05) * 0.05, far_);   // lit interiors are hundreds of times brighter than the night sky: let them clip and bloom
