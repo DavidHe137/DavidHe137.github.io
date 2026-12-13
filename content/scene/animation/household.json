@@ -292,10 +292,10 @@
    ]
   },
   "hh_napper_bed": {
-   "socket": "socket_napper_towel",
+   "socket": "socket_napper_bed",
    "at": [
     -1.8,
-    1.0,
+    1.019,
     -0.74
    ],
    "inside": true
@@ -537,6 +537,15 @@
     0,
     0
    ]
+  },
+  "hh_dish_rack": {
+   "socket": "socket_dish_rack",
+   "at": [
+    -1.1,
+    0.946,
+    -0.3
+   ],
+   "inside": true
   }
  },
  "objects": [],
@@ -688,21 +697,20 @@
     {
      "rat": "rope_1",
      "do": "rope_lower",
-     "loops": 10,
+     "loops": 5,
      "face": "hh_rope_face"
     },
     {
      "rat": "rope_2",
      "do": "rope_lower_b",
-     "loops": 10,
-     "face": "hh_rope_face",
-     "offset": 0.6
+     "loops": 5,
+     "face": "hh_rope_face"
     },
     {
      "move": "sugar_jar",
      "to": "sugar_landing",
      "rat": "rope_1",
-     "on": "pull",
+     "on": "slip",
      "dur": 15.4,
      "arc": 0
     }
@@ -731,15 +739,14 @@
     {
      "rat": "rope_1",
      "do": "rope_haul",
-     "loops": 10,
+     "loops": 5,
      "face": "hh_rope_face"
     },
     {
      "rat": "rope_2",
      "do": "rope_haul_b",
-     "loops": 10,
-     "face": "hh_rope_face",
-     "offset": 0.6
+     "loops": 5,
+     "face": "hh_rope_face"
     },
     {
      "move": "sugar_jar",
@@ -1142,7 +1149,8 @@
       "dryer"
      ],
      "to": "hh_wash_bowl",
-     "stepOut": true
+     "stepOut": true,
+     "speed": 1.8
     },
     {
      "rat": "washer",
@@ -1170,8 +1178,9 @@
       "washer",
       "dryer"
      ],
-     "to": "hh_bowl1_home",
-     "stepOut": true
+     "to": "hh_dish_rack",
+     "stepOut": true,
+     "speed": 1.8
     }
    ]
   },
@@ -1299,7 +1308,8 @@
       "chopper"
      ],
      "to": "plates",
-     "stepOut": true
+     "stepOut": true,
+     "speed": 1.5
     }
    ]
   },
@@ -1330,7 +1340,8 @@
       "blancher"
      ],
      "to": "hh_bowl3_home",
-     "stepOut": true
+     "stepOut": true,
+     "speed": 1.5
     }
    ]
   }
