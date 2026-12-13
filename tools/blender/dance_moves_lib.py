@@ -257,11 +257,12 @@ def apply_tail(clip, rest, pose, t):
     pose._cache = None
 
 
-def apply_spin(c, keys):
+def apply_spin(c, keys, steps=None):
     """Whole-body turn (degrees, + = turn to the rat's left) about the body centre: hips yaw
     (pivoting at the rump) plus a hips.loc correction, and all four keyed limbs carried round.
     Call after keying hips/hips.loc/foot.*/paw.*."""
-    sc = Curve(keys, c.length if c.loop else None)
+    # never a looping curve: a full turn ends at -360 == 0, and a looping curve would unwind it
+    sc = Curve(keys, None)
     hb, hl = c.ch.pop("hips"), c.ch.pop("hips.loc")
     rump, C = RIG["rump"], RIG["center"]
     off = Vector((rump.x - C.x, rump.y - C.y, 0.0))
@@ -272,10 +273,29 @@ def apply_spin(c, keys):
 
     c.ch["hips"] = lambda t: add(hb(t), (0, 0, sc(t)))
     c.ch["hips.loc"] = hloc
+    def stepped(windows):
+        """Limb yaw that holds while planted (no skating) and catches up to the body's spin
+        angle only during the limb's swing windows [(lift, land), ...]."""
+        windows = sorted(windows)
+
+        def ang(t):
+            prev = sc(0.0)
+            for a, b_ in windows:
+                if t < a:
+                    return prev
+                if t < b_:
+                    u = (t - a) / (b_ - a)
+                    u = u * u * (3 - 2 * u)
+                    return prev + (sc(b_) - prev) * u
+                prev = sc(b_)
+            return prev
+        return ang
+
     for ch, side, kind in (("foot.L", "L", "foot"), ("foot.R", "R", "foot"), ("paw.L", "L", "paw"), ("paw.R", "R", "paw")):
         if ch in c.ch:
             f = c.ch.pop(ch)
-            c.ch[ch] = (lambda f, side, kind: lambda t: foot_spin(f(t), sc(t), side, kind))(f, side, kind)
+            la = stepped(steps[ch]) if steps and ch in steps else sc
+            c.ch[ch] = (lambda f, side, kind, la: lambda t: foot_spin(f(t), la(t), side, kind))(f, side, kind, la)
     c.spin = sc
     return sc
 
@@ -318,7 +338,15 @@ def solve_front_legs(clip, rest, pose, t):
             wq = gq.slerp(cq, w)
         else:
             wpos, wq = gw, gq
+        # elbow pole: keyed 'elbow.<s>' (ground default: back) blended by the rear weight toward
+        # the held pole -- out/down-back for paws at the chest, out and down-forward as the paw
+        # rises past the chin (a backward pole folds a raised arm behind the head)
         pole = Vector(tuple(clip.get(f"elbow.{s}", t, (0.3 * sg, 1.0, 0.1)))[:3])
+        if w > 1e-4:
+            up = min(1.0, max(0.0, (cv.z - 0.010) / 0.014))
+            up = up * up * (3 - 2 * up)
+            held = Vector((0.7 * sg, 0.6, -0.5)).lerp(Vector((1.0 * sg, -0.2, -0.8)), up)
+            pole = pole.lerp(held, w)
         pose.solve_chain(f"upper_arm.{s}", f"forearm.{s}", f"hand.{s}", wpos, pole, Dc, P)
         pose.set_total(f"hand.{s}", wq, Dc)
         Dc, P = pose.fk()
@@ -336,9 +364,12 @@ def solve(clip, rest, t):
 # secondary springs (baked follow-through)
 # ---------------------------------------------------------------------------------
 SPRING_CHAINS = {
-    "ears": ([["ear_01.L", "ear_02.L"], ["ear_01.R", "ear_02.R"]], 2 * math.pi * 1.9, 0.22),
-    "whiskers": ([["whiskers.L"], ["whiskers.R"]], 2 * math.pi * 4.5, 0.28),
-    "tail": ([[f"tail_{i:02d}" for i in range(3, 15)]], 2 * math.pi * 1.6, 0.35),
+    # chains, omega, zeta, max deviation per segment (deg), base inertia
+    # (per-segment deviations compose down the chain: 12 tail segments x 10 deg = a 120 deg pole,
+    # so the tail clamp is small per segment)
+    "ears": ([["ear_01.L", "ear_02.L"], ["ear_01.R", "ear_02.R"]], 2 * math.pi * 1.9, 0.22, 35.0, 1.0),
+    "whiskers": ([["whiskers.L"], ["whiskers.R"]], 2 * math.pi * 4.5, 0.28, 20.0, 1.0),
+    "tail": ([[f"tail_{i:02d}" for i in range(3, 15)]], 2 * math.pi * 1.6, 0.45, 4.5, 0.55),
 }
 
 
@@ -353,7 +384,7 @@ def apply_springs(clip, rest, poses, dt):
     fks = [p.fk() for p in poses]
     sub = 4
     h = dt / sub
-    for key, (chains, w, z) in SPRING_CHAINS.items():
+    for key, (chains, w, z, maxdeg, inertia) in SPRING_CHAINS.items():
         amt = clip.springs.get(key, 1.0)
         if amt <= 0:
             continue
@@ -388,7 +419,7 @@ def apply_springs(clip, rest, poses, dt):
                     ph, pt = prev_tgt[j]
                     base_move = hp - ph
                     x, v = state[j]
-                    x = (x - base_move * 1.0 * amt)
+                    x = (x - base_move * inertia * amt)
                     x = x.normalized() * (tp - hp).length
                     state[j] = [x, v]
                 prev_tgt = tgt
@@ -398,7 +429,10 @@ def apply_springs(clip, rest, poses, dt):
                     hp, tp = tgt[j]
                     des = (tp - hp).normalized()
                     dyn = state[j][0].normalized()
-                    corr = Quaternion().slerp(des.rotation_difference(dyn), min(1.0, amt))
+                    rd = des.rotation_difference(dyn)
+                    if rd.angle > math.radians(maxdeg):
+                        rd = Quaternion(rd.axis, math.radians(maxdeg))
+                    corr = Quaternion().slerp(rd, min(1.0, amt))
                     newtot = corr @ Dc[c]
                     par = rest.bones[c]["parent"]
                     ptot = parent_total if parent_total is not None else Dc[par]
