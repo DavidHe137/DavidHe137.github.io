@@ -23,7 +23,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { createDirector } from "/src/characters/director.js";
-import { createDance, readDanceMeta } from "/src/characters/dance.js";
+import { createDance, readDanceMeta, propNodesFromGlb, recordPlayerFrom } from "/src/characters/dance.js";
 import { clockAt } from "/src/world/music.js";
 
 const q = new URLSearchParams(location.search);
@@ -143,7 +143,12 @@ function visibleFix(dd) {
 	window.__colFixed = fixed;
 	return dd;
 }
-dance = createDance({ danceData: visibleFix(director.danceData()), beatMap, choreo, meta: danceMeta || undefined, seed: 7 });
+// record player and body footprint read at runtime (SPEC §21): col_record_player / socket_record_center
+// from record_player.glb, rest + reared measurements from the character contract
+let recordPlayer = null, character = null;
+try { const r = await fetch(q.get("recordglb") || "/assets/models/record_player.glb"); if (r.ok) recordPlayer = recordPlayerFrom(propNodesFromGlb(new Uint8Array(await r.arrayBuffer()))); } catch {}
+try { const r = await fetch(q.get("character") || "/docs/contracts/character.json"); if (r.ok) character = await r.json(); } catch {}
+dance = createDance({ danceData: visibleFix(director.danceData()), beatMap, choreo, meta: danceMeta || undefined, seed: 7, recordPlayer, character });
 window.__dance = dance;
 const cams = {
 	default: [[0.05, 1.06, 0.62], [0.05, 0.99, -0.35], 30],
