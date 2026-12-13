@@ -38,6 +38,10 @@
 //   {give: obj, from: rat, to: rat, at?: place}  meet, give/take, transfer at 'release'
 //   {carry: obj, rats: [a, b], to: place}        two-rat carry (carry_walk), shared load
 //   pick/put also take clip (its grab/release event), dist (standoff), walkClip; walk takes clip, speed
+//   {crew: [lead, ...], do: {lead: clip, partner: clip} | {<rat>: clip}, tool: obj, grips: [g, g...],
+//    for?|loops?, at?, to?}   cooperative job (§20b): the lead's clip drives the tool (its tool frame);
+//                             partners line up along it and their paws are IK'd onto socket_grip_<g>
+//                             (or 'brace_spine') of the moving tool
 //   {rat, do: clip, wield: obj, to?: place}     the object follows the clip's tool frame for the act
 //                                               (full rotation, adopted nodes too), then rests at `to`
 //                                               or where it was. state/move anchor to the rat's last
@@ -346,6 +350,27 @@ export async function createDirector(opts) {
 		return (obj.states[key] = v);
 	}
 
+	// multi-rat grips (§20b): socket_grip_<i> / socket_brace_spine on dyn_<type>, in holder frame
+	const gripCache = {};
+	function gripLocal(type, g) {
+		const key = type + ":" + g;
+		if (gripCache[key]) return gripCache[key];
+		const name = typeof g === "number" ? `socket_grip_${g}` : `socket_${g}`;
+		const dyn = (props.dyn || props)[type];
+		let v = null;
+		const sock = dyn?.getObjectByName?.(name);
+		if (sock) {
+			dyn.updateWorldMatrix(true, true);
+			v = dyn.worldToLocal(sock.getWorldPosition(new THREE.Vector3()));
+			if (PROP_AXES[type]) v.applyQuaternion(PROP_AXES[type]);
+		} else {
+			if (dyn) warn(`${type}: ${name} missing, spacing grips along the tool`);
+			v = new THREE.Vector3(0, typeof g === "number" ? -0.01 + g * 0.035 : 0.05, 0); // holder +Y = toward the tip
+		}
+		return (gripCache[key] = v);
+	}
+	const CREW = []; // {rat, t0, t1, tool, grip}: paws IK'd onto the moving tool
+
 	// =================================================================================
 	// compile: tasks -> rat segments + object intervals (+ state timelines, look-ats)
 	// =================================================================================
@@ -585,6 +610,46 @@ export async function createDirector(opts) {
 				const tr = evTime(seg, "release");
 				objPush(st.put, inObj ? { t0: tr, mode: "in", in: inObj, slot } : { t0: tr, mode: "at", p: tgt.clone().add(V3(slot)), yaw: S.yaw });
 				if (S.holding === st.put) S.holding = null;
+			} else if (st.crew) {
+				// {crew:[lead, ...], do:{lead: clip, partner: clip} | {<rat>: clip}, tool: obj, grips:[g|[g..]],
+				//  for?|loops?, at?: place (for the lead), to?: place (tool rest), dist?}
+				const crew = st.crew.filter((r) => rs[r]);
+				if (crew.length < st.crew.length) warn(`crew: missing rats in ${st.crew.join(",")}`);
+				if (!crew.length) continue;
+				const [lead, ...partners] = crew;
+				const clipOf = (r, i) => (typeof st.do === "string" ? st.do : st.do?.[r] || (i === 0 ? st.do?.lead : st.do?.partner) || "work");
+				for (const r of crew) { touched.add(r); rs[r].t = Math.max(rs[r].t, start); }
+				const tool = st.tool && objects[st.tool] ? st.tool : null;
+				const toolP = tool ? objPosAt(tool, rs[lead].t) : st.at ? place(st.at).p.clone() : rs[lead].p.clone();
+				if (st.at) walk(lead, place(st.at).p, { start });
+				else walk(lead, standoff(lead, toolP, st.dist ?? 0.06).p, { start });
+				// partners line up along the tool, alternating sides, facing it
+				const leadP = rs[lead].p.clone();
+				const axis = toolP.clone().sub(leadP).setY(0);
+				if (axis.lengthSq() < 1e-8) axis.set(Math.sin(rs[lead].yaw), 0, Math.cos(rs[lead].yaw));
+				axis.normalize();
+				const side = new THREE.Vector3(axis.z, 0, -axis.x);
+				partners.forEach((r, i) => {
+					const g = [].concat(st.grips?.[i + 1] ?? i + 1)[0];
+					const along = tool ? gripLocal(objects[tool].type, g).y : 0.04 * (i + 1);
+					const spot = leadP.clone().addScaledVector(axis, Math.max(0.02, along * 0.7)).addScaledVector(side, (i % 2 ? -1 : 1) * 0.05);
+					const gy = ground(spot.x, spot.z, rs[r].p.y);
+					spot.y = gy > 0 ? gy : leadP.y;
+					walk(r, spot, { start });
+				});
+				const t0 = Math.max(...crew.map((r) => rs[r].t));
+				for (const r of crew) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
+				const lc = clipOf(lead, 0);
+				const dur = st.for ?? (st.loops ? st.loops * clipLen(lc) : clipLen(lc));
+				const lseg = act(lead, lc, { for: dur, face: tool ? toolP : st.face, look: st.look ? lookTarget(st.look) : null });
+				partners.forEach((r, i) => act(r, clipOf(r, i + 1), { for: dur, face: tool ? toolP : leadP, offset: (i + 1) * 0.11 }));
+				if (tool) {
+					const before = ivAt(tool, lseg.t0);
+					const rest = st.to ? { mode: "at", p: place(st.to).p.clone().add(V3(st.slot)), yaw: place(st.to).yaw } : { ...before };
+					objPush(tool, { t0: lseg.t0, mode: "held", rat: lead, hand: meta[lc]?.tool?.side || "R", wield: true });
+					objPush(tool, { ...rest, t0: lseg.t1 });
+					partners.forEach((r, i) => CREW.push({ rat: r, t0: lseg.t0 + 0.25, t1: lseg.t1 - 0.2, tool, grip: [].concat(st.grips?.[i + 1] ?? i + 1)[0] }));
+				}
 			} else if (st.give) {
 				const A = rs[st.from], B = rs[st.to];
 				if (!A || !B) { warn(`give: missing rat ${st.from}/${st.to}`); continue; }
@@ -783,6 +848,16 @@ export async function createDirector(opts) {
 		if (userLook && rigs.reader) rigs.reader.lookAt(userLook);
 		for (const id of ids) rigs[id].mixer.update(0);
 		for (const id of ids) ratObjects[id].updateMatrixWorld(true);
+		const crewNow = CREW.filter((c) => tt >= c.t0 - 0.3 && tt < c.t1 + 0.3);
+		if (crewNow.length) placeObjects(tt); // tools first, so partner paws can land on them
+		for (const id of ids) { rigs[id].setHandTarget("L", null); rigs[id].setHandTarget("R", null); }
+		for (const c of crewNow) {
+			const o = objects[c.tool], rig = rigs[c.rat];
+			if (!o || !rig) continue;
+			const w = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.3), 1 - smooth((tt - c.t1) / 0.3));
+			const g = gripLocal(o.type, c.grip);
+			for (const [hs, dx] of [["L", -0.007], ["R", 0.007]]) rig.setHandTarget(hs, tmpA.set(g.x + dx, g.y, g.z).applyMatrix4(o.holder.matrixWorld), w); // both paws together
+		}
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
 		placeObjects(tt);
 	}
