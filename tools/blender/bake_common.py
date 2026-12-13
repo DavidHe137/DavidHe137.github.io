@@ -79,7 +79,13 @@ def rig():
         R.append(dict(name="hall_glow", type="point", pos=(L["room"]["x0"] - 1.2, 1.9, (dw["z0"] + dw["z1"]) / 2), power=30.0, kelvin=2600,
                       radius=0.1, realtime=False))
     bx, bz = L["range"]["burners"][2]   # the chef's pot, front-left burner
-    R.append(dict(name="burner_glow", type="point", pos=(bx, 0.95, bz), power=3.0, kelvin=1700, radius=0.05, realtime=True, castShadow=False))
+    R.append(dict(name="burner_glow", type="point", pos=(bx, 0.968, bz), power=2.0, kelvin=1700, radius=0.03, realtime=True, castShadow=False))
+    # fridge interior LED (fridge unit): realtime spot, OFF until a door opens (engine ramps 0->1 over 0.15 s)
+    fr = L["fridge"]
+    fxm = (fr["x0"] + fr["x1"]) / 2
+    R.append(dict(name="light_fridge", type="spot", pos=(fxm, 1.738, -0.21), target=(fxm, 0.75, 0.55), power=18.0, kelvin=5000,
+                  radius=0.03, spot=2.3, blend=0.8, realtime=True, castShadow=True, enabled=False,
+                  trigger="fridge_door_l|fridge_door_r angle > 3 deg", emissive="EMIT_fridge"))
     return R
 
 
@@ -124,6 +130,8 @@ def build_lights(rig_list, only=None, scale=1.0):
     for L in rig_list:
         if only is not None and not only(L):
             continue
+        if L.get("enabled") is False:
+            continue  # e.g. light_fridge: off in the baked/ground-truth state
         t = {"spot": "SPOT", "point": "POINT", "area": "AREA", "sun": "SUN"}[L["type"]]
         ld = bpy.data.lights.new(L["name"], t)
         ld.color = kelvin(L["kelvin"])
@@ -297,6 +305,9 @@ def three_lights(rig_list):
         c = kelvin(L["kelvin"])
         d = dict(name=L["name"], type=L["type"], position=list(L["pos"]), color=[round(v, 4) for v in c],
                  realtime=L["realtime"], castShadow=L.get("castShadow", False))
+        for k in ("enabled", "trigger", "emissive"):
+            if k in L:
+                d[k] = L[k]
         if L.get("flicker"):
             d["flicker"] = L["flicker"]
         if L["type"] in ("spot", "point"):

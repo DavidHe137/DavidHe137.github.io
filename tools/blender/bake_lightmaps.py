@@ -29,7 +29,7 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 QUICK = "--quick" in argv
 SIZES = {"room": 2048, "wall": 2048, "counter": 2048, "cabinets": 2048}
 MID = "--mid" in argv
-SAMPLES = 48 if QUICK else 128 if MID else 384
+SAMPLES = 48 if QUICK else 128 if MID else 160
 if QUICK or MID:
     SIZES = {k: v // (4 if QUICK else 2) for k, v in SIZES.items()}
 GROUPS = argv[argv.index("--groups") + 1].split(",") if "--groups" in argv else list(SIZES)

@@ -1,11 +1,11 @@
 {
 	"rats": {
-		"_doc": "Owned by the engine brigade unit (src/engine/brigade.js). SPEC §17/§23a: >=20 rats on every tier; cost is fitted by LOD, not by dropping rats. maxRats in roster (importance) order; screen-size LOD: up to heroMax rats >= heroPx tall get setLOD hero, >= farPx mid, else far; only the shadowMax largest on-screen rats cast shadows; off-screen rats are hidden. ?rats=N, ?ratlook= override.",
+		"_doc": "Owned by the engine brigade unit (src/engine/brigade.js). SPEC §17/§23a: >=20 rats on every tier; cost is fitted by LOD, not by dropping rats. maxRats in roster (importance) order; screen-size LOD: up to heroMax rats >= heroPx tall get setLOD hero, >= farPx mid, else far; Culling and rat shadows: src/engine/lod.js (PERF), tiers in quality.js. ?rats=N, ?ratlook= override.",
 		"look": "lowpoly",
 		"tiers": {
-			"high": { "maxRats": 99, "heroMax": 6, "heroPx": 110, "farPx": 45, "shadowMax": 25 },
-			"medium": { "maxRats": 99, "heroMax": 5, "heroPx": 130, "farPx": 55, "shadowMax": 14 },
-			"low": { "maxRats": 99, "heroMax": 3, "heroPx": 160, "farPx": 70, "shadowMax": 8 }
+			"high": { "maxRats": 99, "heroMax": 6, "heroPx": 110, "farPx": 45 },
+			"medium": { "maxRats": 99, "heroMax": 5, "heroPx": 130, "farPx": 55 },
+			"low": { "maxRats": 99, "heroMax": 3, "heroPx": 160, "farPx": 70 }
 		}
 	},
 	"_doc": "Engine look and camera data (SPEC \u00a721). Units: metres, degrees. Edit here, not in code. Missing keys fall back to src/engine defaults.",

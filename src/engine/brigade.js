@@ -8,8 +8,8 @@ import { prepareDirectorDance } from "./dance_bridge.js";
 //   maxRats    rats built, in roster (importance) order. >=20 on every tier (SPEC §17); ?rats=N overrides.
 //   look       "lowpoly" (§20b default: one SkinnedMesh + one material per rat) | "matte" | "fur"; ?ratlook=.
 //   Screen-size LOD every frame (low-poly): the up-to-heroMax largest rats >= heroPx tall get rat.setLOD("hero"),
-//   rats >= farPx "mid", the rest "far". Only the shadowMax largest on-screen rats cast shadows. The merged
-//   rat mesh has frustumCulled=false (skinning bounds), so rats whose root sphere is off-screen are hidden here.
+//   rats >= farPx "mid", the rest "far" (rat.lodOwner = "brigade"). Culling and shadow casting are the PERF
+//   unit's (src/engine/lod.js, every rat is furLod.add-ed): per-pass root-bone spheres, tiny rats stop casting.
 //   Support guard (SPEC §23a, no floating rats): a rat with no director support surface under it
 //   (director.ground(x, z) == 0: off the counter in mid-air, inside a wall) is hidden and listed in
 //   __stats.ratsUnsupported. It uses the director's own surface data, so it never disagrees with its feet.
@@ -19,9 +19,9 @@ import { prepareDirectorDance } from "./dance_bridge.js";
 const DEFAULTS = {
 	look: "lowpoly",
 	tiers: {
-		high: { maxRats: 99, heroMax: 6, heroPx: 110, farPx: 45, shadowMax: 25 },
-		medium: { maxRats: 99, heroMax: 5, heroPx: 130, farPx: 55, shadowMax: 14 },
-		low: { maxRats: 99, heroMax: 3, heroPx: 160, farPx: 70, shadowMax: 8 },
+		high: { maxRats: 99, heroMax: 6, heroPx: 110, farPx: 45 },
+		medium: { maxRats: 99, heroMax: 5, heroPx: 130, farPx: 55 },
+		low: { maxRats: 99, heroMax: 3, heroPx: 160, farPx: 70 },
 	},
 };
 
@@ -66,7 +66,7 @@ export async function loadBrigade(env) {
 					const rat = await makeRat(ratMod, id, ratOpts(k++));
 					rat.object.name = "rat_" + id;
 					ratObjs.push(rat);
-					if (rat.look !== "lowpoly") furLod.add(rat);
+					furLod.add(rat); // PERF unit: per-pass culling (root-bone sphere), tiny-rat shadows, fur shells
 					return rat.object;
 				};
 				renderer.localClippingEnabled = true; // director contract
@@ -96,7 +96,7 @@ export async function loadBrigade(env) {
 					if (idle) rat.mixer.clipAction(idle).play();
 					group.add(rat.object);
 					ratObjs.push(rat);
-					if (rat.look !== "lowpoly") furLod.add(rat);
+					furLod.add(rat); // PERF unit: per-pass culling (root-bone sphere), tiny-rat shadows, fur shells
 					updaters.push({ update: (dt, t) => { if (idle) rat.mixer.setTime(t + st.pos[0] * 3); rat.update(dt, t); } });
 				}
 				scene.add(group);
@@ -108,7 +108,10 @@ export async function loadBrigade(env) {
 		const extra = { gltf: ratGltf, clips, animGltf, props: propsRoot, modules: { rat: ratMod, fur: furMod, rig: rigMod, director: dirMod } };
 		if (ratGltf) charactersReal = await runHook(ratMod, ratGltf.scene, "rat", extra);
 	}
-	if (charactersReal && ratObjs.some((r) => r.setLOD && r.look === "lowpoly")) updaters.push(screenLOD(THREE, camera, renderer, ratObjs, tier, stats, supportGuard(ctx.director)));
+	if (charactersReal && ratObjs.some((r) => r.setLOD && r.look === "lowpoly")) {
+		for (const r of ratObjs) r.lodOwner = "brigade"; // lod.js: culling + shadows only, brigade picks setLOD
+		updaters.push(screenLOD(THREE, camera, renderer, ratObjs, tier, stats, supportGuard(ctx.director)));
+	}
 	if (!charactersReal) {
 		standins.push("characters");
 		const rats = new THREE.Group();
@@ -129,22 +132,26 @@ export async function loadBrigade(env) {
 // ?t= shots are deterministic. A 15% hysteresis band keeps rats from flickering between levels.
 function screenLOD(THREE, camera, renderer, rats, tier, stats, supported = () => true) {
 	const sph = new THREE.Sphere(), fr = new THREE.Frustum(), m = new THREE.Matrix4(), p = new THREE.Vector3(), size = new THREE.Vector2();
-	const items = rats.filter((r) => r.setLOD).map((r) => ({ r, meshes: r.meshes.slice(), casters: r.meshes.filter((o) => o.castShadow), lod: r.lod ?? 0, px: 0, shown: true }));
+	const items = rats.filter((r) => r.setLOD).map((r) => ({ r, lod: r.lod ?? 0, px: 0, shown: true }));
 	return { update() {
 		renderer.getDrawingBufferSize(size);
 		camera.updateMatrixWorld();
 		m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 		fr.setFromProjectionMatrix(m);
 		const kpx = size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2));
+		const unsupported = [];
 		for (const it of items) {
 			const o = it.r.object, s = o.scale.y || 1, h = 0.14 * s; // reared head height ~0.136 m (character.json)
 			o.getWorldPosition(p);
 			// body length + tail ~0.29 m: a 0.2 m sphere around the root covers any pose
 			sph.set(p.setY(p.y + h * 0.5), 0.2 * s);
-			it.px = fr.intersectsSphere(sph) ? (h / Math.max(0.05, sph.center.distanceTo(camera.position))) * kpx : 0;
+			const ok = supported(it.r);
+			if (ok !== it.shown) { it.shown = ok; o.visible = ok; }
+			it.px = ok && fr.intersectsSphere(sph) ? (h / Math.max(0.05, sph.center.distanceTo(camera.position))) * kpx : 0;
+			if (!ok) unsupported.push(it.r.id);
 		}
 		const order = items.slice().sort((a, b) => b.px - a.px);
-		let heroes = 0, casters = 0, inView = 0, tris = 0;
+		let heroes = 0, inView = 0, tris = 0;
 		const n = [0, 0, 0];
 		for (const it of order) {
 			const up = (lv) => (it.lod <= lv ? 0.85 : 1); // already at or above this level: lower threshold
@@ -152,19 +159,13 @@ function screenLOD(THREE, camera, renderer, rats, tier, stats, supported = () =>
 			if (heroes < tier.heroMax && it.px >= tier.heroPx * up(0)) { lod = 0; heroes++; }
 			else if (it.px >= tier.farPx * up(1)) lod = 1;
 			if (lod !== it.lod) { it.lod = lod; it.r.setLOD(lod); }
-			const shown = it.px > 0 && supported(it.r);
-			if (shown !== it.shown) { it.shown = shown; for (const o of it.meshes) o.visible = shown; }
-			const shadow = shown && casters < (tier.shadowMax ?? 99);
-			if (shadow) casters++;
-			for (const c of it.casters) c.castShadow = shadow;
-			if (!shown) continue;
+			if (it.px === 0) continue;
 			n[lod]++; inView++;
 			tris += it.r.stats?.tris || 0;
 		}
-		stats.ratsUnsupported = order.filter((it) => it.px > 0 && !it.shown).map((it) => it.r.id);
+		stats.ratsUnsupported = unsupported;
 		stats.ratLOD = n; // [hero, mid, far] among on-screen rats
 		stats.ratsInView = inView;
-		stats.ratShadows = casters;
 		stats.ratTris = Math.round(tris);
 	} };
 }

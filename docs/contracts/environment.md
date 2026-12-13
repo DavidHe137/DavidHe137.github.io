@@ -48,3 +48,11 @@ See `lights.json`. Realtime: `pendant_0/1` (spots with shadows), `burner_glow`, 
 
 ## Versioning
 Contract v2 (layout §14/§15). Renames keep an alias empty with the old name for one version.
+
+## Delivery (files and graceful degradation)
+| File | Use |
+|---|---|
+| `assets/models/kitchen.glb` | **Default.** WebP textures (768 px, 2K for the butcher block and window brick), meshopt + quantised, about 6.5 MB. Needs `EXT_texture_webp` (all WebGL2 browsers) and MeshoptDecoder. |
+| `assets/models/kitchen.ktx2.glb` | **Low-VRAM tier.** KTX2/Basis ETC1S (colour, ORM and normals at high quality), meshopt + quantised, about 8.9 MB to download but about 6× less GPU memory. Needs `KTX2Loader` + transcoder (engine: `src/engine/assets.js`). If KTX2 init fails, fall back to `kitchen.glb`. Node and socket names are identical. |
+| `assets/textures/lightmaps/lm_<g>.webp` | 8-bit sqrt-encoded lightmaps (default). `lm_<g>.exr` is the linear reference. See the lightmap README. |
+Rebuild: `bash tools/blender/kitchen_make.sh --bake full`, then `bash tools/blender/kitchen_compress.sh`.

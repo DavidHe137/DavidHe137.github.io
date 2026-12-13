@@ -483,3 +483,11 @@ Each rat gets a size and chubbiness variant. Accessories are minimal and optiona
 4. **Engine:** framing, perf on weak hardware, interaction (posters, record player).
 5. **The dance break (§19).**
 6. **Skyline:** frozen after its final grade and perf pass; integration bug fixes only.
+
+### 23a. Polish over photorealism (user, 2026-12-13 ~02:10 UTC)
+> "photorealism isn't the most important thing if that's adding to the overhead … Important things are getting the overall thing right, the cuteness, and not having the rats do anything stupid or have things clip around or look sloppy."
+
+- **Photorealism is not a goal in itself.** Drop or simplify any realism detail (micro-geometry, texture resolution, extra post passes, physically exact glass/SSS, hidden interiors) that costs load time or frame time and does not visibly help the overall read or the cuteness. Stylised is fine; consistent is required.
+- **The bar is "no sloppiness":** no clipping or interpenetration (rats through props, props through counters, paws through handles), no floating or sunk objects, no rats stacked on each other or walking through obstacles, no popping, no rats doing nonsensical things (idling inside a pot, carrying nothing, looping one action forever, facing away from their task). Every track adds an automated check for its share (collision-proxy vs. visual overlap, contact/penetration tests on clips, director "no free spot"/missing-rat warnings must be zero) and treats a failure as a bug, ahead of new detail.
+- **Critics:** score "sloppiness" (clipping, floating, nonsense behaviour) as a hard gate: any visible instance caps the score at 5 regardless of beauty.
+

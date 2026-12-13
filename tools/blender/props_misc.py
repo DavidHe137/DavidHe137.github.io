@@ -141,8 +141,8 @@ def fill_pasta(g, ri, fill, rnd):
         v.co.z += v.co.x * 0.7
     L.set_mat(proto, mat)
     pieces = []
-    for k in range(420):
-        shell = k < 320
+    for k in range(320):
+        shell = k < 250
         r = (ri - 0.0058) if shell else (ri - 0.012) * math.sqrt(rnd.random())
         a = rnd.random() * 2 * math.pi
         z = 0.012 + rnd.random() * (fill - 0.02)
@@ -180,7 +180,7 @@ def fill_beans(g, ri, fill, rnd):
         L.set_mat(b, mats[k])
         protos.append(b)
     pieces = []
-    for k in range(230):
+    for k in range(170):
         shell = k < 190
         a = rnd.random() * 2 * math.pi
         r = ri - 0.0068 if shell else (ri - 0.008) * math.sqrt(rnd.random())
