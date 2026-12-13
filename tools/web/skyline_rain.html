@@ -19,7 +19,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { createRainPane } from "/src/world/rain.js";
+import { createRainPane, install as installRain } from "/src/world/rain.js";
 
 const q = new URLSearchParams(location.search);
 const W = innerWidth, H = innerHeight;
@@ -31,13 +31,14 @@ renderer.toneMappingExposure = Number(q.get("exp") || 1);
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
+const farScene = new THREE.Scene();   // engine contract: far scene first, depth cleared, then the interior
 const glassScene = new THREE.Scene();
 const CAMS = {
 	default: { p: [0.3, 1.06, 0.66], t: [0.3, 1.0, -0.35], fov: 34, focus: 0.9 },
 	window: { p: [-0.75, 1.42, 0.35], t: [-0.7, 1.52, -3], fov: 38, focus: 1.22 },
 	far: { p: [-0.75, 1.42, 0.35], t: [-0.7, 1.52, -3], fov: 38, focus: 2000 },
 	close: { p: [-0.62, 1.5, -0.5], t: [-0.66, 1.47, -0.87], fov: 40, focus: 0.37 },
-	macro: { p: [-0.95, 1.6, -0.72], t: [-0.97, 1.59, -0.87], fov: 40, focus: 0.15 },
+	macro: { p: [-0.95, 1.6, -0.72], t: [-0.95, 1.6, -0.87], fov: 40, focus: 0.15 },
 	corner: { p: [-1.55, 1.25, -0.45], t: [-1.68, 1.12, -0.87], fov: 42, focus: 0.45 },
 };
 const camName = q.get("cam") || "default";
@@ -76,22 +77,33 @@ scene.add(new THREE.HemisphereLight("#3c4458", "#2a1a10", 0.25));
 const time = { value: 0 };
 const panes = [];
 const rainOpts = { quality: q.get("q") || "high", time };
-for (const k of ["lens", "density", "rivulets", "fog", "spec", "glassRefl"]) if (q.has(k)) rainOpts[k] = Number(q.get(k));
+for (const k of ["lens", "density", "rivulets", "fog", "spec", "glassRefl", "debug"]) if (q.has(k)) rainOpts[k] = Number(q.get(k));
 for (let r = 0; r < 2; r++) for (let c = 0; c < cols; c++) {
 	const x0 = mx[c] + fw / 2, x1 = mx[c + 1] - fw / 2, y0 = rowsY[r] + fw / 2, y1 = rowsY[r + 1] - fw / 2;
+	if (q.get("install") === "1") {      // exercise install(): environment-style GLASS_window meshes (MeshPhysical)
+		const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), new THREE.MeshPhysicalMaterial({ name: "GLASS_window", transmission: 1, roughness: 0 }));
+		m.position.set((x0 + x1) / 2, (y0 + y1) / 2, ZG);
+		glassScene.add(m);
+		continue;
+	}
 	const pane = createRainPane({ ...rainOpts, width: x1 - x0, height: y1 - y0, seed: r * 11.3 + c * 3.7 });
 	pane.mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, ZG);
 	glassScene.add(pane.mesh);
 	panes.push(pane);
+}
+let rainSys = null;
+if (q.get("install") === "1") {
+	rainSys = await installRain(glassScene, { THREE, scene: glassScene, renderer, camera, quality: q.get("q") || "high", t: 0 });
+	for (const h of rainSys.handles) { h.uniforms.uTime = time; panes.push({ handle: h }); }
 }
 
 let sky = null;
 if (q.get("skyline") !== "0") {
 	const { createSkyline } = await import("/src/world/skyline.js");
 	sky = await createSkyline({ quality: q.get("q") || "high", url: q.get("glb") || "/assets/models/skyline.glb" });
-	scene.add(sky.object);
+	farScene.add(sky.object);
 } else {
-	scene.background = new THREE.Color(0x05060a);
+	farScene.background = new THREE.Color(0x05060a);
 }
 
 // ---- render targets: scene (color+depth), mipmapped background copy
@@ -107,11 +119,13 @@ const glassDist = Math.abs(camera.position.z - ZG) / Math.max(1e-3, -camera.getW
 const cocGlass = cocInf * Math.abs(1 - focus / glassDist);
 const bgCoc = q.has("bgcoc") ? Number(q.get("bgcoc")) : 0;
 const useBg = q.get("bg") !== "0";
-for (const p of panes) p.handle.setBackground(useBg ? rtBg.texture : null, { coc: bgCoc, width: W, height: H });
+// background seen around drops (which carry the glass depth) gets the defocus the DOF would have given it
+const glassBackLod = Math.max(0, Math.log2(Math.max(cocInf, 1) * 0.6));
+for (const p of panes) p.handle.setBackground(useBg ? rtBg.texture : null, { coc: bgCoc, width: W, height: H, glassBackLod });
 
 // ---- DOF (same gather as skyline_preview), reading the scene+glass colour and depth
 const DS = 3, w4 = Math.ceil(W / DS), h4 = Math.ceil(H / DS);
-const rtSmall = new THREE.WebGLRenderTarget(w4, h4, { type: THREE.HalfFloatType });
+const rtSmall = new THREE.WebGLRenderTarget(w4, h4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 const rtBlur = new THREE.WebGLRenderTarget(w4, h4, { type: THREE.HalfFloatType });
 const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
 const LIN = `uniform float uNear, uFar, uFocus, uCoc; float lin(float d){ float z = d * 2. - 1.; return 2. * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
@@ -128,7 +142,7 @@ class FramePass extends Pass {
 			fragmentShader: `uniform sampler2D tSmall; uniform vec2 uRes; uniform float uR; varying vec2 vUv;
 			void main(){ vec3 acc = vec3(0.); float ws = 0.; const int N = 200;
 				for (int i = 0; i < N; i++) { float fi = float(i) + 0.5; float r = sqrt(fi / float(N)) * uR; float a = fi * 2.39996323;
-					vec2 o = vec2(cos(a), sin(a)) * r; vec4 s = texture2D(tSmall, vUv + o / uRes);
+					vec2 o = vec2(cos(a), sin(a)) * r; vec4 s = textureLod(tSmall, vUv + o / uRes, log2(max(uR * 1.8 / sqrt(float(N)), 1.)));
 					float cs = s.a * 0.5 / ${DS}.; float w = clamp(cs - r + 1.0, 0., 1.) / max(cs * cs, 1.0);
 					acc += s.rgb * w; ws += w; }
 				gl_FragColor = vec4(acc / max(ws, 1e-5), 1.); }` }));
@@ -138,7 +152,8 @@ class FramePass extends Pass {
 	}
 	render(renderer, writeBuffer) {
 		// 1) far scene + interior opaques
-		renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(scene, camera);
+		renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(farScene, camera);
+		const ac0 = renderer.autoClear; renderer.autoClear = false; renderer.clearDepth(); renderer.render(scene, camera); renderer.autoClear = ac0;
 		// 2) mipmapped copy for the glass to refract
 		renderer.setRenderTarget(rtBg); copyQ.render(renderer);
 		// 3) glass on top (depth-tested against the frames, writes depth)
