@@ -692,7 +692,7 @@ def butcher():
     lin *= (1 - 0.18 * dent[..., None])
     lin *= (1 - 0.12 * gloss[..., None])
     # ---------------------------------------------------------------- roughness
-    r = (0.21 + 0.20 * (1 - oil) + 0.16 * use + 0.10 * front + 0.15 * back - 0.10 * heat * (1 - use) - 0.06 * wet
+    r = (0.15 + 0.22 * (1 - oil) + 0.16 * use + 0.10 * front + 0.15 * back - 0.10 * heat * (1 - use) - 0.06 * wet
          + rgh_g + 0.06 * (fib - 0.5) + 0.28 * cutv * fresh + 0.10 * cutv + 0.10 * stain - 0.12 * oilsp + 0.1 * glue)
     r = r * (1 - gloss) + 0.06 * gloss
     r = np.clip(r, 0.05, 0.85)
