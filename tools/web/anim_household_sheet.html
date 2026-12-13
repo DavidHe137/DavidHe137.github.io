@@ -176,7 +176,7 @@ if (q.get("props") !== "0") {
 	if (/carry/.test(clipName)) { cheeseObj = dyn("cheese"); scene.add(cheeseObj); }
 }
 // ---- household stations (meta.station, Blender root coords -> glTF: (x, z, -y)) ----
-let stationGround = 0, ropeLine = null, doorObj = null, loadObj = null;
+let stationGround = 0, ropeLine = null, doorObj = null, loadObj = null, noodleObj = null;
 const B2G = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
 const st = cm.station;
 if (st && q.get("props") !== "0") {
@@ -186,7 +186,12 @@ if (st && q.get("props") !== "0") {
 		const pts = []; for (let i = 0; i <= 14; i++) { const u = i / 14; pts.push(new THREE.Vector2(st.r * (0.62 + 0.38 * Math.sin(u * Math.PI / 2)), st.h * u)); }
 		const b = add(new THREE.Mesh(new THREE.LatheGeometry(pts, 48), M("#3d5f8f", { side: THREE.DoubleSide, roughness: 0.35 })));
 		b.position.copy(B2G(st.center));
-		if (st.sit) { const n = add(new THREE.Mesh(new THREE.CircleGeometry(st.r * 0.9, 32).rotateX(-Math.PI / 2), M("#e8d39a"))); n.position.copy(B2G(st.center)); n.position.y = st.h * 0.62; }
+		if (st.sit) {
+			const n = add(new THREE.Mesh(new THREE.CircleGeometry(st.r * 0.9, 32).rotateX(-Math.PI / 2), M("#e8d39a"))); n.position.copy(B2G(st.center)); n.position.y = st.h * 0.62;
+			// a noodle strand: broth -> between the paws -> mouth (rebuilt per frame)
+			noodleObj = add(new THREE.Mesh(new THREE.BufferGeometry(), M("#f4d58a", { roughness: 0.6 })));
+			noodleObj.userData.bowl = B2G(st.center).setY(st.h * 0.62);
+		}
 	}
 	if (st.kind === "tub" || st.kind === "pushload") {
 		const r = st.r, hh = st.h; const pts = []; for (let i = 0; i <= 14; i++) { const u = i / 14; pts.push(new THREE.Vector2(r * (0.62 + 0.38 * Math.sin(u * Math.PI / 2)), hh * u)); }
@@ -253,7 +258,7 @@ function placeTool(t) {
 		const m = a.clone().add(b).multiplyScalar(0.5), e = ropeLine.userData.edge;
 		const rear = (a.z < b.z ? a : b).clone();   // the rear fist; the slack leaves from it
 		// slack: out past the right hip and down to the floor behind (never through the body)
-		const s1 = rear.clone().add(new THREE.Vector3(-0.03, -0.025, -0.02)), s2 = new THREE.Vector3(rear.x - 0.04, 0.002, rear.z - 0.07), s3 = new THREE.Vector3(rear.x - 0.05, 0.001, rear.z - 0.16);
+		const s1 = rear.clone().add(new THREE.Vector3(-0.05, -0.004, 0.004)), s2 = new THREE.Vector3(rear.x - 0.065, 0.004, rear.z - 0.02), s3 = new THREE.Vector3(rear.x - 0.07, 0.001, rear.z - 0.14);   // out sideways first, clear of a leaning-back body
 		const front = (a.z < b.z ? b : a).clone();
 		let far = e.clone();
 		if (ropeLine.userData.cord) {
@@ -277,6 +282,16 @@ function placeTool(t) {
 }
 // pushload: meta.loadPush [[t, m]] (lead over steady root motion) and loadRock [[t, rad]] (tip away)
 const sampleKeys = (k, t) => { let v = 0; if (Array.isArray(k)) for (const [tt, a] of k) if (tt <= t) v = a; return v; };
+function placeNoodle() {
+	if (!noodleObj) return;
+	const a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());
+	const paws = a.add(b).multiplyScalar(0.5), mouth = bone("jaw").getWorldPosition(new THREE.Vector3());
+	const bowl = noodleObj.userData.bowl.clone().lerp(paws, 0.05);
+	const mid = bowl.clone().lerp(paws, 0.5); mid.y = Math.min(bowl.y, paws.y) - 0.004;   // sags between broth and paws
+	const curve = new THREE.CatmullRomCurve3([bowl, mid, paws, mouth]);
+	noodleObj.geometry.dispose();
+	noodleObj.geometry = new THREE.TubeGeometry(curve, 24, 0.0016, 6, false);
+}
 function placeLoad(t) {
 	if (!loadObj) return;
 	const tl = cm.loop === false ? t : t % len;
@@ -292,6 +307,7 @@ function poseAt(t) {
 	rat.updateMatrixWorld(true);
 	placeTool(t);
 	placeLoad(t);
+	placeNoodle();
 }
 
 // trails (arcs): sampled world positions of chosen bones over the clip

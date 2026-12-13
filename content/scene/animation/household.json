@@ -466,16 +466,12 @@
   },
   "eat_sweeper": {
    "ref": "eat_center",
-   "at": [
-    0.5116,
-    0.92,
-    -0.4114
-   ],
    "offset": [
-    0.2616,
+    0.22,
     0,
-    -0.1414
-   ]
+    -0.06
+   ],
+   "note": "moved off the raised object at (0.52,-0.42)"
   },
   "eat_porter_a": {
    "ref": "eat_center",
@@ -541,6 +537,15 @@
     0.6
    ],
    "note": "the anchor stands side-on (body ~35 deg right of the twine; the clip twists its chest back)"
+  },
+  "hh_rack_front": {
+   "ref": "hh_dish_rack",
+   "offset": [
+    0,
+    0,
+    0.1
+   ],
+   "note": "the pair stands in front of the rack and slides the bowl in"
   }
  },
  "objects": [],
@@ -585,6 +590,21 @@
   }
  ],
  "tasks": [
+  {
+   "id": "hh_sweeper_rest",
+   "at": 0,
+   "steps": [
+    {
+     "rat": "sweeper",
+     "walk": "hh_brush_sweep"
+    },
+    {
+     "rat": "sweeper",
+     "do": "fours_idle",
+     "for": 1
+    }
+   ]
+  },
   {
    "id": "lookout",
    "at": 0,
@@ -1178,9 +1198,23 @@
       "washer",
       "dryer"
      ],
-     "to": "hh_dish_rack",
+     "to": "hh_rack_front",
      "stepOut": true,
      "speed": 1.8
+    },
+    {
+     "move": "bowl_1",
+     "to": "hh_dish_rack",
+     "dur": 0.8,
+     "arc": 0.03
+    },
+    {
+     "rat": "washer",
+     "home": true
+    },
+    {
+     "rat": "dryer",
+     "home": true
     }
    ]
   },
@@ -1278,6 +1312,14 @@
      ],
      "to": "compost",
      "clip": "tip_bin"
+    },
+    {
+     "rat": "sweeper",
+     "home": true
+    },
+    {
+     "rat": "porter_a",
+     "home": true
     }
    ]
   },
@@ -1310,6 +1352,14 @@
      "to": "plates",
      "stepOut": true,
      "speed": 1.5
+    },
+    {
+     "rat": "porter_b",
+     "home": true
+    },
+    {
+     "rat": "chopper",
+     "home": true
     }
    ]
   },
@@ -1342,6 +1392,14 @@
      "to": "hh_bowl3_home",
      "stepOut": true,
      "speed": 1.5
+    },
+    {
+     "rat": "whisker",
+     "home": true
+    },
+    {
+     "rat": "blancher",
+     "home": true
     }
    ]
   }

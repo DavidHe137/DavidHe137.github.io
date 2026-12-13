@@ -347,11 +347,11 @@ def clip_dry():
         a, ck = ph(fr % N), check(fr)
         u = math.cos(a)
         press = 0.5 + 0.5 * math.sin(a)
-        p = reared(R, m, lean=30 + 7 * press - 26 * ck, curl=0.4 * press, head_pitch=-26 + 18 * ck - 4 * press, head_yaw=10 * u * (1 - ck) + 18 * ck, side=-9 * u * (1 - ck), twist=-14 * u * (1 - ck), dy=-0.004 - 0.003 * press, dz=0.001 * press)
+        p = reared(R, m, lean=30 + 7 * press - 18 * ck, curl=0.4 * press, head_pitch=-26 + 8 * ck - 4 * press, head_yaw=10 * u * (1 - ck) + 18 * ck, side=-9 * u * (1 - ck), twist=-14 * u * (1 - ck), dy=-0.004 - 0.003 * press, dz=0.001 * press)
         ang = math.radians(24 * u)
         cx, cy = math.sin(ang) * (BOWL_R + 0.004), -DRY_D + math.cos(ang) * (BOWL_R + 0.004)
-        z = BOWL_H + 0.016 - 0.004 * press + 0.03 * ck
-        cy = cy * (1 - ck) - 0.040 * ck
+        z = BOWL_H + 0.016 - 0.004 * press + 0.006 * ck
+        cy = cy * (1 - ck) - 0.050 * ck
         cx = cx * (1 - ck)   # the inspect beat: the wad held up centred in both paws
         p["arm.L"], p["arm.R"] = arm_to(R, "L", (cx + 0.010, cy, z)), arm_to(R, "R", (cx - 0.010, cy, z))
         p["handaim.L"], p["handaim.R"] = (-0.2, -0.85, -0.45), (0.2, -0.85, -0.45)
@@ -494,8 +494,8 @@ def rope_clip(name, mode, back):
         ch = chest_point(R, p)
         if mode == "haul":
             # haul: hl/hr = 1 pulled in to the belly, 0 reaching out along the twine
-            yl, yr = ch.y - 0.040 + 0.030 * hl, ch.y - 0.034 + 0.030 * hr
-            zl, zr = ch.z - 0.010 - 0.012 * hl, ch.z - 0.016 - 0.012 * hr
+            yl, yr = ch.y - 0.042 + 0.024 * hl, ch.y - 0.036 + 0.024 * hr
+            zl, zr = ch.z - 0.006 - 0.004 * hl, ch.z - 0.010 - 0.004 * hr   # pulled-in fists stay in front of the chest
         else:
             # lower: hl/hr = 1 the paw slid out along the twine (paying out), 0 back at the chest
             yl, yr = ch.y - 0.022 - 0.024 * hl, ch.y - 0.016 - 0.024 * hr
@@ -519,7 +519,7 @@ def rope_clip(name, mode, back):
         p.update(ears_d(-26 - 12 * strain, 10, -26 - 12 * strain, -10))
         p.update(face(blink=0.85 * strain, mouth=0.2 * (1 - k) + 0.4 * max(0.0, 1 - abs(t - 41) / 4) * (mode != "haul"), twitch=0.0))
         p["face.cheek_puff"] = 0.7 * strain
-        p.update(tail_ch(26 + 8 * k, 20 * back, 6, 4 * math.sin(fr * 0.13) + 20 * back, 4, 6))   # tail braced flat on the counter
+        p.update(tail_ch(12 + 4 * k, 20 * back, 2, 4 * math.sin(fr * 0.13) + 20 * back, 0, 6))   # tail laid back along the counter (not into it)
         return p
 
     drive(c, f)
@@ -702,7 +702,7 @@ COMPOST_R, COMPOST_H = 0.087, 0.065   # compost bowl stand-in (sheet + station):
 TIP_N, TIP_STRIDE = 60, 0.080         # tip_bin: frames per heave, root advance per heave
 TIP_SKINS = {"nose": 0.005, "head": 0.016, "neck": 0.018, "ear_01.L": 0.004, "ear_01.R": 0.004, "upper_arm.L": 0.014, "upper_arm.R": 0.014, "hand.L": 0.005, "hand.R": 0.005, "chest": 0.022}   # mesh radius round each bone point
 TIP_SKIN = 0.009                      # tip_bin: bone points -> bowl wall clearance (the head mesh is ~6 mm round the bones)
-TIP_HEAD_YAW = 34.0                   # tip_bin: head turned aside, cheek and shoulder to the wall (stays under the rim)
+TIP_HEAD_YAW = 46.0                   # tip_bin: head turned aside, cheek and shoulder to the wall (stays under the rim)
 
 
 def compost_wall(z):
@@ -735,7 +735,7 @@ def clip_tip_bin():
     def f(fr):
         ld, h, tr = load(fr), heave(fr), trem(fr)
         sw = math.sin(fr * 2 * math.pi / N)
-        p = fours(R, m, flex=-4 + 6 * ld - 3 * h, head_pitch=-30 - 8 * ld + 4 * h + 1.5 * tr, head_yaw=TIP_HEAD_YAW + 6 * ld + 3 * tr, dy=0.006 * ld - 0.008 * h, dz=0.001 + 0.002 * ld, sway=0.15 * sw)
+        p = fours(R, m, flex=-4 + 6 * ld - 3 * h, head_pitch=-44 - 6 * ld + 2 * h + 1.5 * tr, head_yaw=TIP_HEAD_YAW + 6 * ld + 3 * tr, dy=0.006 * ld - 0.008 * h, dz=0.001 + 0.002 * ld, sway=0.15 * sw)
         for sd, sg, fs in (("L", 1, fsL), ("R", -1, fsR)):
             v = fs(fr)
             # hind legs driving: planted well back, heel up (toes gripping) through the heave
@@ -809,7 +809,7 @@ def door_clip(name, back):
 
     def f(fr):
         h, tv, st, rl, sc = heave(fr), travel(fr) * T, sit(fr), roll(fr), scrab(fr)
-        p = fours(R, m, flex=8 * h - 10 * st + 6 * back, head_pitch=-6 + 16 * h + 8 * st - 10 * back, head_yaw=4 * sc + 8 * rl + 22 * back * (1 - rl), dy=tv + 0.004 * h, dz=0.002 - 0.007 * st, sway=0.25 * sc + 1.3 * rl)
+        p = fours(R, m, flex=8 * h - 10 * st + 6 * back, head_pitch=-6 + 16 * h + 8 * st - 10 * back, head_yaw=4 * sc + 8 * rl + 22 * back * (1 - rl), dy=tv + 0.004 * h, dz=0.002 - 0.007 * st, sway=0.25 * sc + 0.9 * rl)
         for s_, sg in (("L", 1), ("R", -1)):
             ph = sc * sg
             fo = p[f"foot.{s_}"]
@@ -907,10 +907,10 @@ def clip_door_hold_b():
 # wrapped round the front. Slow breaths, an ear twitch, a dream (nose and whiskers), a kick.
 # =================================================================================
 SLEEP_YAWS = [-80, -38, 12, 66, 124]   # curl: spine segment headings (hips, spine_01, spine_02, chest, neck; deg, left = +)
-SLEEP_DZ = 0.002                       # hips drop into the curl (audited: deeper sinks the belly through the towel)
+SLEEP_DZ = -0.015                       # hips drop into the curl (audited: deeper sinks the belly through the towel)
 SLEEP_HEAD_YAW = 172.0                  # the nose tucks round to the haunch
-SLEEP_TAIL = (0, 0, 0, 120, 0, 50)  # tail curve: wraps round the front of the ball (turning right)
-SLEEP_TAIL_DIR = (0.30, -0.90, -0.12)    # tail root heads forward along the left flank
+SLEEP_TAIL = (0, 0, 0, -70, 0, -30)  # tail curve: wraps round the front of the ball (turning right)
+SLEEP_TAIL_DIR = (0.45, 0.85, -0.28)    # tail root heads forward along the left flank
 
 
 def sleep_pose(R, m, br=0.0, dream=0.0, kick=0.0, uncurl=0.0):
@@ -920,14 +920,14 @@ def sleep_pose(R, m, br=0.0, dream=0.0, kick=0.0, uncurl=0.0):
     yaws = SLEEP_YAWS
     for i, (n, yw) in enumerate(zip(Q.SPINE + ["neck"], yaws)):
         out["aim." + n] = rotz(head_dir(-8 * k + (5 * br if i in (2, 3) else 0), 0), yw * k) if k > 0 else F["aim." + n]
-    out["aim.head"] = rotz(head_dir(-34 * k + 4 * dream, 0), SLEEP_HEAD_YAW * k + 4 * br)
+    out["aim.head"] = rotz(head_dir(8 * k + 4 * dream, 0), SLEEP_HEAD_YAW * k + 4 * br)
     t0 = F["aim.tail_01"]
     out["aim.tail_01"] = tuple(a + (b - a) * k for a, b in zip(t0, SLEEP_TAIL_DIR))
     hz = F["hips.loc"]
     out["hips.loc"] = (hz[0] + 0.010 * k, hz[1] + 0.010 * k, hz[2] + SLEEP_DZ * k + 0.0024 * br)
     for s, sg in (("L", 1), ("R", -1)):
         w = R.head(f"hand.{s}")
-        tgt = Vector((0.030 + 0.006 * sg, 0.004 + 0.004 * sg, 0.010))
+        tgt = Vector((0.030 + 0.006 * sg, 0.004 + 0.004 * sg, 0.016))
         out[f"arm.{s}"] = tuple(Vector(F[f"arm.{s}"]) * (1 - k) + (tgt - w) * k)
         out[f"handaim.{s}"] = (0.4, 0.3, -0.5) if k > 0.5 else F[f"handaim.{s}"]
         fo = F[f"foot.{s}"]
@@ -950,7 +950,7 @@ def clip_sleep():
     def f(fr):
         b, dr, kk = br(fr), dream(fr), kick(fr)
         p = sleep_pose(R, m, br=b, dream=dr, kick=kk)
-        p.update(ears_d(-30 + 26 * ear(fr % N), 18, -30, -18))
+        p.update(ears_d(-24 + 20 * ear(fr % N), 18, -24, -18))   # ears laid back but not folded into the towel (audited)
         p.update(face(blink=1.0, mouth=0.04 + 0.04 * b, twitch=0.8 * dr * max(0.0, math.sin(fr * 1.3))))
         tb = SLEEP_TAIL
         p.update(tail_ch(tb[0], tb[1], tb[2], tb[3] + 10 * dr * math.sin(fr * 0.5), tb[4], tb[5] + 6 * b))
@@ -996,7 +996,7 @@ def clip_wake():
         if u < 1:
             p = sleep_pose(R, m, uncurl=max(0.0, u), br=0.6 + 0.4 * math.sin(fr * 0.12) if fr < 24 else 0.0)
             k = 1 - max(0.0, u)
-            p["aim.head"] = rotz(head_dir(-34 * k + 40 * lf * k, 0), SLEEP_HEAD_YAW * k - 30 * lf * k)
+            p["aim.head"] = rotz(head_dir(-4 * k + 34 * lf * k, 0), SLEEP_HEAD_YAW * k - 30 * lf * k)
         else:
             p = fours(R, m, flex=-12 * st, head_pitch=-14 + 48 * yw + 14 * st + 6 * sh, head_yaw=40 * sh + 30 * lk, sway=2.0 * sh, dz=0.004 * st)
             if st > 0:
@@ -1011,7 +1011,7 @@ def clip_wake():
                 p["aim.spine_02"] = (0.0, -0.95, -0.25 * st)
             if hd > 0:
                 fo = p["foot.R"]
-                p["foot.R"] = (fo[0] - 0.004 * hd, fo[1] + 0.042 * hd, 0.016 * hd, fo[3], -40 * hd, -24 * hd)
+                p["foot.R"] = (fo[0], fo[1] + 0.026 * hd, 0.010 * hd, fo[3], -34 * hd, -20 * hd)
                 hz = p["hips.loc"]
                 p["hips.loc"] = (hz[0] + 0.003 * hd, hz[1] - 0.004 * hd, hz[2])
         p.update(ears_d(-30 * (1 - min(u, 1.0)) + 34 * sh - 28 * yw + 30 * flick(fr) + 10 * lf, 14, -30 * (1 - min(u, 1.0)) - 34 * sh - 28 * yw + 10 * lf, -14))
