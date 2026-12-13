@@ -999,8 +999,52 @@ def wok_pinch():
     return c
 
 
+
+# =================================================================================
+# wok_pick_low / wok_pick_high: a counter rat takes a vessel off the counter without dropping onto all fours
+# or putting its head through the counter (the generic pick_up is an upright bend). Reared: a lean in from
+# the hips, both paws to the near rim (low: plate/dish rim ~2 cm; high: the egg bowl's near wall ~5 cm),
+# grab at f16, draw it in to the chest and settle up. Use with pick dist = 0.036 + the vessel's radius.
+# =================================================================================
+def _pick(name, z):
+    rig = Rig()
+    N = 36
+    c = Clip(name, N, loop=False)
+    setup(c, "reared")
+    reach = Curve([(0, 0.0, EASE), (4, -0.15, EASE), (14, 1.0, "auto"), (18, 1.0, EASE), (30, 0.0, "auto"), (N, 0.0, EASE)])
+    low = z < 0.04
+
+    def body(fr):
+        r = reach(fr)
+        rr, back = max(r, 0.0), max(-r, 0.0)
+        return rig.rear(lean=14 + (54 if low else 20) * rr - 6 * back, curl=1 + 4 * rr, pelvis=22 + (26 if low else 10) * rr, head=-2 + (14 if low else 20) * rr, dz=-0.006 * rr,
+                        dy=-0.003 * rr, tail=dict(lift=0.35 * rr), feet={"L": (3 * rr, 0), "R": (3 * rr, 0)})
+
+    def want(fr, P):
+        r = max(reach(fr), 0.0)
+        hold = R3(0.022, 0.0, 0.080)
+        rim = R3(0.036, 0.0, z)
+        return pair(hold.lerp(rim, r), 0.009)
+
+    Work(rig, body, want).install(c)
+    held_paws(c, hR=(-40, 0, 80), hL=(-40, 0, -80))
+    ears(c, [(0, (4, 0), (4, 0)), (14, (12, 0), (12, 0)), (22, (-6, 4), (-6, 4)), (N, (4, 0), (4, 0), EASE)])
+    twitch(c, [10, 12])
+    c.events += [(16, "grab", {"hands": "LR"}), (16, "contact", {})]
+    return c
+
+
+def wok_pick_low():
+    return _pick("wok_pick_low", 0.020)
+
+
+def wok_pick_high():
+    return _pick("wok_pick_high", 0.050)
+
+
 CLIPS = [wok_stir, wok_stir_partner, wok_fold, wok_fold_partner, wok_hold, wok_oil, wok_tip, pour, pour_help, plate_tip, plate_tip_partner, plate_catch, plate_catch_partner,
-         slide_out, slide_out_partner, wok_sniff, taste_lead, taste_partner, chef_react, pinch_take_cellar, pinch_take_jar, wok_pinch]
+         slide_out, slide_out_partner, wok_sniff, taste_lead, taste_partner, chef_react, pinch_take_cellar, pinch_take_jar, wok_pinch,
+         wok_pick_low, wok_pick_high]
 
 
 # =================================================================================
