@@ -132,6 +132,8 @@ def sockets():
     for i, (x, y) in enumerate(S["fridge_overflow"]):
         K.socket(f"socket_fridge_overflow_{i}", (x, y, zf + 0.001), w=0.20, h=0.26)
     K.socket("socket_window_sill", tuple(S["window_sill"]), note="lookout / herb zone on the sill (sill is 0.27 m deep, walkable)")
+    K.socket("socket_napper_towel", tuple(S["napper_towel"]), note="folded dish-towel bed for the napper (props own the towel)")
+    K.socket("socket_sink_rim", tuple(S["sink_rim"]), note="walkable counter strip in front of the sink bowl (6 cm)")
     K.socket("socket_record_player", tuple(S["record_player_zone"]), note="keep clear: dance track's record player sits here")
     K.socket("socket_rope_anchor", tuple(S["rope_anchor"]), note="front edge of the 1.72 shelf: the rope team ties off / lowers the sugar jar here")
     K.socket("socket_board_center", tuple(S["board_center"]), note="suggested cutting board centre (props own the board)")
@@ -187,6 +189,12 @@ def lightmap_uv(o, margin=0.004):
 def main():
     K.reset()
     materials()
+    # unit generators may define their own materials (sub-session contract): call every gen_*.materials()
+    import importlib
+    for mod in ("gen_room", "gen_steel_window", "gen_cabinetry", "gen_fixtures", "gen_range", "gen_sink", "gen_fridge"):
+        m = importlib.import_module(mod)
+        if hasattr(m, "materials"):
+            m.materials()
     scene()
     groups = join_groups()
     import gen_room as GR

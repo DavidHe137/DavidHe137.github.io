@@ -13,6 +13,8 @@ All values are in glTF space (metres, +Y up, the camera looks −Z, and the orig
 | `pendant_shade_*` (meshes merged into `kitchen_room`) | pendant positions also in `lights.json → realtime` |
 | `fridge_door_l`, `fridge_door_r` *(planned)* | hinged nodes. The origin is on the hinge axis, and rotating about local +Y opens them (left door: negative angle; right door: positive). |
 | `faucet_lever` *(planned)* | pivoted node at the valve. Rotating about local +X lifts it (0 = off, about 0.6 rad = full flow). |
+| `range_knob_0..4` | pivoted brass knobs. Rotating about local +Z turns them; `extras` give knob→burner mapping and angles |
+| `oven_window` | tinted oven-door glass (not lightmapped) |
 | `compost_bin` *(planned)* | node; the lid may be a child `compost_bin_lid` with its pivot at the hinge |
 
 ## Sockets (empties, local +Z out of the surface; sizes in `extras.w/h` in metres)
@@ -23,6 +25,10 @@ All values are in glTF space (metres, +Y up, the camera looks −Z, and the orig
 | `socket_letterboard` | (0.60, 0.92, −0.54), bottom-centre, on the counter in front of the ledge lip, leaning back 8° |
 | `socket_fridge_overflow_0..3` | fridge door faces (magnet prints) |
 | `socket_burner_0..3` | grate top y = 0.955 at (1.23,−0.47) (1.62,−0.47) (1.23,−0.17) (1.62,−0.17). Index 2 = the wok (front-left), index 1 = the pot (back-right). |
+| `socket_range_ledge` | walkable range back-guard top, y 1.01, z −0.656…−0.590 (6.6 cm); extras x0/x1/depth |
+| `socket_oven_handle` | oven handle axis (the props towel drapes here) |
+| `socket_napper_towel` | (−1.80, 1.00, −0.74) at the left end of the sill, the napper's dish-towel bed |
+| `socket_sink_rim` | (−1.58, 0.92, −0.05), the walkable counter strip in front of the sink bowl |
 | `socket_board_center` | suggested board spot (−0.35, 0.92, −0.30) |
 | `socket_window_sill` | the walkable walnut sill, top y = 1.00, depth z −0.88…−0.615 (0.27 m) |
 | `socket_record_player` | (−0.55, 1.00, −0.75), kept clear for the dance track |
