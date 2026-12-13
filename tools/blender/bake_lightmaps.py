@@ -328,6 +328,8 @@ def main():
         probe=dict(file=probe, position=list(PROBE_POS), intensity=1.0),
         exposure=dict(agx_exposure_stops=1.0, toneMappingExposure=2.0),
         neighbours=[n for n, _ in neigh],
+        windowReflection=dict({"file": "kitchen_window_reflection.hdr", "capture": [-0.6, 1.4, 1.0], "box_min": [-2.6, 0.0, -0.87],
+                               "box_max": [3.05, 3.0, 4.0], "intensity": 1.0, "surfaces": 2, "f0": 0.04}, **_L.get("window_reflection", {})),
         specularOcclusion=dict(reference=0.5, note="scale IBL specular by clamp(lum(lightMap*lightMapIntensity)/reference,0,1); see README"),
     )
     with open(manifest_path, "w") as f:

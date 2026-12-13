@@ -197,7 +197,7 @@ let frames = 0;
 renderer.setAnimationLoop(() => {
 	controls.update();
 	renderer.render(scene, camera);
-	if (++frames === 3) { window.__stats = { tris, calls: renderer.info.render.calls, info }; window.__ready = true; }
+	if (++frames === 3) { window.__stats = { tris, calls: renderer.info.render.calls, info, dbg: (q.get("dbg") || "").split(",").filter(Boolean).map((n) => { const o = kitchen.getObjectByName(n); if (!o) return n + " missing"; const v = new THREE.Vector3(); o.getWorldPosition(v); return n + " " + o.type + " " + v.toArray().map((x) => x.toFixed(3)) + " parent=" + o.parent?.name; }) }; window.__ready = true; }
 });
 </script>
 </body>
