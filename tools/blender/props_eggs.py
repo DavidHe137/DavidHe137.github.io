@@ -507,9 +507,9 @@ def pulp_mat():
     f1 = T.worley(u, v, 90, 90, seed=64)
     flecks = T.smoothstep(0.14, 0.05, f1[0])
     fleck_col = np.where((f1[2] > 0.5)[..., None], T.srgb("#5a5048")[None, None], T.srgb("#d8d2c4")[None, None])
-    col = T.ramp(0.5 + 0.45 * n + 0.25 * fib, [(0, "#8f887b"), (0.5, "#a59d8e"), (1, "#b9b2a3")])
+    col = T.ramp(0.5 + 0.45 * n + 0.25 * fib, [(0, "#857b6a"), (0.5, "#9c917e"), (1, "#b0a691")])
     col = T.lerp(col, fleck_col, flecks * (f1[2] % 0.25 < 0.08) * 0.8)
-    hgt = (fib * 2.5e-5 + n * 6e-5 + flecks * 1e-5)
+    hgt = (fib * 6e-5 + n * 1.2e-4 + flecks * 2e-5)
     nrm = T.height_to_normal(hgt, span / Wt, span / Wt)
     m = L.pbr("PULP_egg_carton", base=col, rough=np.clip(0.88 + 0.06 * fib, 0.7, 1.0), normal=nrm,
               sheen=0.5, sheen_tint=(0.95, 0.92, 0.85), sheen_rough=0.7, spec=0.3, double_sided=True)
@@ -790,7 +790,7 @@ def raw_mats():
     n = T.fbm(u, v, 6, 6, 4, seed=81)
     # yolk uv: planar over the yolk (0.05 m); centre (0.5,0.5) = the top of the dome
     rr = np.hypot(u - 0.5, v - 0.5) / 0.31
-    col = T.ramp(0.5 + 0.3 * n - 0.35 * rr, [(0, "#d9700a"), (0.5, "#f09a0c"), (1, "#f8b422")])
+    col = T.ramp(0.5 + 0.3 * n - 0.35 * rr, [(0, "#c85a00"), (0.5, "#e47e00"), (1, "#f09a08")])
     yolk = L.pbr("FOOD_yolk", base=col, rough=np.clip(0.06 + 0.03 * n, 0.03, 0.2), coat=1.0, coat_rough=0.03, spec=0.6,
                  normal=T.height_to_normal(n * 3e-6, 0.05 / Wt, 0.05 / Wt),
                  extras=dict(sss=list(T.srgb("#ff9a18")), sss_strength=0.9))
@@ -820,7 +820,7 @@ def beaten_mat():
     rr = np.hypot(X, Y)
     n = T.fbm(u, v, 6, 6, 4, seed=91)
     swirl = np.sin(np.arctan2(Y, X) * 3 + rr * 260 + n * 3) * 0.5 + 0.5
-    col = T.ramp(0.5 + 0.35 * n + 0.15 * swirl, [(0, "#eaa800"), (0.5, "#f2bc00"), (1, "#f6cc2a")])
+    col = T.ramp(0.5 + 0.35 * n + 0.15 * swirl, [(0, "#d88a00"), (0.5, "#e29e00"), (1, "#eab012")])
     # froth: dense tiny bubbles at the rim and in drifting islands
     rim = T.smoothstep(0.043, 0.054, rr)
     isl = T.smoothstep(0.35, 0.6, T.fbm(u, v, 14, 14, 3, seed=92))
@@ -834,10 +834,10 @@ def beaten_mat():
         ring = T.smoothstep(rad * 0.55, rad * 0.9, f1) * inside
         hgt += inside * amp * 3e-5 * np.sqrt(np.clip(1 - (f1 / rad) ** 2, 0, 1))
         bub_col = np.maximum(bub_col, ring)
-    col = T.lerp(col, T.srgb("#f8d878"), np.clip(foam * 0.45 + bub_col * 0.45, 0, 1))
-    rough = np.clip(0.24 + 0.14 * foam - 0.1 * bub_col, 0.08, 0.6)
+    col = T.lerp(col, T.srgb("#f0c860"), np.clip(foam * 0.4 + bub_col * 0.4, 0, 1))
+    rough = np.clip(0.30 + 0.16 * foam - 0.12 * bub_col, 0.08, 0.7)
     m = L.pbr("FOOD_beaten_egg", base=col, rough=rough, normal=T.height_to_normal(hgt + n * 4e-6, 0.14 / Wt, 0.14 / Wt),
-              coat=0.4, coat_rough=0.1, spec=0.5, extras=dict(sss=list(T.srgb("#ffb820")), sss_strength=0.7))
+              coat=0.25, coat_rough=0.12, spec=0.45, extras=dict(sss=list(T.srgb("#ffa010")), sss_strength=0.7))
     _mc["beaten"] = m
     return m
 
@@ -1081,12 +1081,12 @@ def scramble_mats():
     n = T.fbm(u, v, 8, 8, 5, seed=121)
     f1 = T.worley(u, v, 40, 40, seed=122)
     lumps = T.smoothstep(0.6, 0.0, f1[0]) * 0.6 + T.fbm(u, v, 30, 30, 3, seed=123) * 0.4
-    col = T.ramp(0.5 + 0.3 * n + 0.2 * lumps, [(0, "#efe2b8"), (1, "#fffaea")])   # multiplied by vertex colour
+    col = T.ramp(0.5 + 0.3 * n + 0.2 * lumps, [(0, "#e6d6a6"), (1, "#fbf3dc")])   # multiplied by vertex colour
     hgt = lumps * 6e-5 + n * 4e-5
     m = L.pbr("FOOD_scrambled_egg", base=col, rough=np.clip(0.34 + 0.15 * n - 0.12 * lumps, 0.15, 0.7),
               normal=T.height_to_normal(hgt, 0.05 / Wt, 0.05 / Wt), coat=0.15, coat_rough=0.15, spec=0.4,
               vertex_color=True, extras=dict(sss=list(T.srgb("#ffb030")), sss_strength=0.9))
-    runny = L.pbr("FOOD_egg_runny", base=T.srgb("#f6c62a"), rough=0.12, coat=0.6, coat_rough=0.03, spec=0.6,
+    runny = L.pbr("FOOD_egg_runny", base=T.srgb("#e9a400"), rough=0.12, coat=0.6, coat_rough=0.03, spec=0.6,
                   extras=dict(sss=list(T.srgb("#ff9a20")), sss_strength=0.8))
     _mc["scr"] = (m, runny)
     return _mc["scr"]
@@ -1201,8 +1201,8 @@ def build_scrambled_egg():
     for li, lp in enumerate(me.loops):
         uvl.data[li].uv = allu[lp.vertex_index]
     me.shade_smooth()
-    gold = T.srgb("#fac81c")
-    pale = T.srgb("#fde68a")
+    gold = T.srgb("#eba800")
+    pale = T.srgb("#f6d460")
     attr = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
     cols = []
     for i, v in enumerate(me.vertices):
