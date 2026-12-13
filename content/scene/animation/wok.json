@@ -103,6 +103,14 @@
     0,
     0.0
    ]
+  },
+  "sugar_take_face": {
+   "ref": "sugar_landing",
+   "at": [
+    0.85,
+    0.92,
+    -0.45
+   ]
   }
  },
  "surfaces": [
