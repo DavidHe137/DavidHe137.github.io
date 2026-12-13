@@ -474,3 +474,12 @@ Each rat gets a size and chubbiness variant. Accessories are minimal and optiona
   - whiskers are thin and minimal
   - the facet density is consistent across the rats
 - **Consistency:** consider a matching low-poly treatment for the food and props hero items only if it suits them. The kitchen itself stays as is unless the user asks.
+
+## 23. Priorities (user, 2026-12-13 ~01:05 UTC)
+**The scene is the product. The skyline is background.** Spend effort in this order:
+1. **The rats:** low-poly (§20b), appeal, the 25-rat crew visible and working.
+2. **Coherent cooking (§18):** believable food and object permanence, cooperative tool use.
+3. **The kitchen and props** in the default view, plus the posters.
+4. **Engine:** framing, perf on weak hardware, interaction (posters, record player).
+5. **The dance break (§19).**
+6. **Skyline:** frozen after its final grade and perf pass; integration bug fixes only.
