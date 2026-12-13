@@ -23,3 +23,7 @@
 - **§23b fridge simplification:** `gen_fridge.T.simple_interior` drops bins, crispers, duct, controls and ledges (interior 6.9k → 1.5k tris, doors 22k → 16k). The toe grille stays, because it's in the lightmapped room atlas and removing it would force a re-bake.
 - **Metallic surfaces get ~0 in a Cycles DIFFUSE bake.** The range and hood stainless had black lightmap texels, so lightmap specular occlusion turned them black in WebGL, while Cycles looked fine. → Interim fix: `lmSpecOcc = mix(occ, 1, metalnessFactor)`, so metals keep full reflections. Proper fix from the next bake: `bake_lightmaps.neutralize_metal()` bakes irradiance with metallic forced to 0.
 - **Draw-call atlas/join (engine ask, 46 → ~12 calls) is not done.** Any change to UV1 or the join invalidates every lightmap, so batch it with the next unavoidable full bake rather than doing it alone. See the contract's "Known limitation" section for the plan.
+- **Final critic (release 3): Cycles 5/10, WebGL 3/10.** Triage of the "bugs" it flagged:
+  - Not geometry bugs: the orphaned coat shadow, the dark sill rectangle and the black back-right burner cap are baked shadows of static props (coat, planters, kettle) that the bare preview doesn't load.
+  - Buff vs white brick is the 3600K white balance, which is only in the ground-truth grade (README "Grade note").
+  - Still open art feedback for a future pass: pendant pools are too weak (needs a darker ambient and bounce), the butcher block is too pale, the brick paint chips repeat, and the walnut end panel by the fridge is plain.
