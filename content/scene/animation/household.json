@@ -1,1 +1,1347 @@
-{"note": "household unit fragment: places, objects and tasks here replace/extend content/scene/animation.json by id.", "places": {}, "objects": [], "tasks": []}
+{
+ "note": "household unit fragment (animation-household): places/objects/tasks replace or extend content/scene/animation.json by id. Seats eat_<rat> are offsets from eat_center (computed 10 inner seats at EAT_D=0.11 from the nearest bowl, 12 outer eat_b seats; see docs/agent-notes/animation-household.md). Steps marked hold:true / door_pull clips / tip_bin drive requests are pending lead features and degrade gracefully.",
+ "places": {
+  "eat_center": {
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "note": "meal centre; the plate task puts bowls at \u00b10.12 x; every eat_<rat> seat is an offset from here"
+  },
+  "hh_wash_bowl": {
+   "at": [
+    -1.15,
+    0.92,
+    -0.075
+   ],
+   "note": "bowl stack on the counter right of the sink, in front of the bread (no sink socket yet)"
+  },
+  "hh_washer": {
+   "ref": "hh_wash_bowl",
+   "at": [
+    -1.253,
+    0.92,
+    -0.075
+   ],
+   "offset": [
+    -0.103,
+    0,
+    0
+   ]
+  },
+  "hh_dryer": {
+   "ref": "hh_wash_bowl",
+   "at": [
+    -1.047,
+    0.92,
+    -0.075
+   ],
+   "offset": [
+    0.103,
+    0,
+    0
+   ]
+  },
+  "hh_towel_bed": {
+   "at": [
+    -0.25,
+    0.92,
+    -0.56
+   ],
+   "socket": "socket_napper_towel"
+  },
+  "hh_napper_bed": {
+   "ref": "hh_towel_bed",
+   "at": [
+    -0.25,
+    0.93,
+    -0.56
+   ],
+   "offset": [
+    0,
+    0.012,
+    0
+   ]
+  },
+  "hh_lookout": {
+   "ref": "lookout_spot",
+   "at": [
+    -0.3,
+    1.0,
+    -0.79
+   ],
+   "offset": [
+    0,
+    0,
+    -0.04
+   ],
+   "yaw": 180
+  },
+  "hh_jar_edge": {
+   "ref": "shelf_jar",
+   "at": [
+    0.85,
+    1.72,
+    -0.43
+   ],
+   "offset": [
+    0,
+    0,
+    0.12
+   ]
+  },
+  "hh_jar_hang": {
+   "ref": "shelf_jar",
+   "at": [
+    0.85,
+    1.52,
+    -0.35
+   ],
+   "offset": [
+    0,
+    -0.2,
+    0.2
+   ]
+  },
+  "sugar_landing": {
+   "ref": "shelf_jar",
+   "at": [
+    0.85,
+    0.92,
+    -0.35
+   ],
+   "offset": [
+    0,
+    0,
+    0.2
+   ],
+   "y": 0.92
+  },
+  "hh_rope_1": {
+   "ref": "shelf_jar",
+   "at": [
+    0.85,
+    1.72,
+    -0.52
+   ],
+   "offset": [
+    0,
+    0,
+    0.03
+   ]
+  },
+  "hh_rope_2": {
+   "ref": "shelf_jar",
+   "at": [
+    0.85,
+    1.72,
+    -0.595
+   ],
+   "offset": [
+    0,
+    0,
+    -0.045
+   ]
+  },
+  "hh_rope_face": {
+   "ref": "shelf_jar",
+   "at": [
+    0.85,
+    1.72,
+    -0.2
+   ],
+   "offset": [
+    0,
+    0,
+    0.4
+   ]
+  },
+  "hh_compost_stage": {
+   "at": [
+    0.0,
+    0.92,
+    -0.17
+   ]
+  },
+  "hh_compost_tip": {
+   "at": [
+    0.0,
+    0.92,
+    -0.02
+   ],
+   "note": "compost bowl centre 2 cm inside the counter front edge (TIP_IN)"
+  },
+  "hh_tip_a": {
+   "ref": "hh_compost_tip",
+   "at": [
+    0.04,
+    0.92,
+    -0.123
+   ],
+   "offset": [
+    0.04,
+    0,
+    -0.103
+   ]
+  },
+  "hh_tip_b": {
+   "ref": "hh_compost_tip",
+   "at": [
+    -0.04,
+    0.92,
+    -0.123
+   ],
+   "offset": [
+    -0.04,
+    0,
+    -0.103
+   ]
+  },
+  "hh_bowl1_home": {
+   "ref": "plates",
+   "at": [
+    1.77,
+    0.92,
+    -0.28
+   ],
+   "offset": [
+    -0.13,
+    0,
+    0
+   ]
+  },
+  "hh_door_a": {
+   "ref": "fridge_handle",
+   "at": [
+    1.76,
+    0.92,
+    -0.05
+   ],
+   "offset": [
+    -0.3,
+    0,
+    -0.07
+   ]
+  },
+  "hh_door_b": {
+   "ref": "fridge_handle",
+   "at": [
+    1.68,
+    0.92,
+    -0.05
+   ],
+   "offset": [
+    -0.38,
+    0,
+    -0.07
+   ]
+  },
+  "eat_washer": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    -0.12,
+    0,
+    -0.11
+   ]
+  },
+  "eat_whisker": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    0.0,
+    0,
+    -0.11
+   ]
+  },
+  "eat_taster": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    0.12,
+    0,
+    -0.11
+   ]
+  },
+  "eat_scallion_wash": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    -0.12,
+    0,
+    0.11
+   ]
+  },
+  "eat_cracker_2": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    0.0,
+    0,
+    0.11
+   ]
+  },
+  "eat_seasoner": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    0.12,
+    0,
+    0.11
+   ]
+  },
+  "eat_scorer": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    -0.2153,
+    0,
+    0.055
+   ]
+  },
+  "eat_peeler_1": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    -0.2153,
+    0,
+    -0.055
+   ]
+  },
+  "eat_chef": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    0.2153,
+    0,
+    0.055
+   ]
+  },
+  "eat_plater": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    0.2153,
+    0,
+    -0.055
+   ]
+  },
+  "eat_napper": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    -0.18,
+    0,
+    -0.185
+   ]
+  },
+  "eat_cracker_1": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    -0.06,
+    0,
+    -0.2
+   ]
+  },
+  "eat_noodle_cook": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    0.06,
+    0,
+    -0.2
+   ]
+  },
+  "eat_porter_b": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    0.18,
+    0,
+    -0.185
+   ]
+  },
+  "eat_peeler_2": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    -0.29,
+    0,
+    -0.15
+   ]
+  },
+  "eat_reader": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    0.29,
+    0,
+    -0.15
+   ]
+  },
+  "eat_chopper": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    -0.33,
+    0,
+    -0.04
+   ]
+  },
+  "eat_blancher": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    0.33,
+    0,
+    -0.04
+   ]
+  },
+  "eat_scallion_cut": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    -0.33,
+    0,
+    0.075
+   ]
+  },
+  "eat_dryer": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    0.33,
+    0,
+    0.075
+   ]
+  },
+  "eat_sweeper": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    -0.25,
+    0,
+    0.15
+   ]
+  },
+  "eat_porter_a": {
+   "ref": "eat_center",
+   "at": [
+    0.3,
+    0.92,
+    -0.21
+   ],
+   "offset": [
+    0.25,
+    0,
+    0.15
+   ]
+  },
+  "hh_bin_drop": {
+   "ref": "hh_compost_tip",
+   "at": [
+    0.0,
+    0.8,
+    0.06
+   ],
+   "offset": [
+    0,
+    -0.12,
+    0.08
+   ],
+   "note": "just below the counter lip on the way into the bin (props: no bin yet)"
+  }
+ },
+ "objects": [
+  {
+   "id": "napper_towel",
+   "type": "towel",
+   "state": "_",
+   "at": "hh_towel_bed"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "lookout",
+   "at": 0,
+   "steps": [
+    {
+     "rat": "lookout",
+     "walk": "hh_lookout"
+    },
+    {
+     "rat": "lookout",
+     "do": "lookout",
+     "for": 630,
+     "face": "hh_lookout"
+    }
+   ]
+  },
+  {
+   "id": "open_fridge",
+   "after": [
+    "pot_to_burner"
+   ],
+   "steps": [
+    {
+     "rat": "porter_a",
+     "walk": "hh_door_a"
+    },
+    {
+     "rat": "porter_b",
+     "walk": "hh_door_b"
+    },
+    {
+     "sync": [
+      "porter_a",
+      "porter_b"
+     ]
+    },
+    {
+     "rat": "porter_a",
+     "do": "door_pull",
+     "face": "fridge_handle"
+    },
+    {
+     "rat": "porter_b",
+     "do": "door_pull_b",
+     "face": "fridge_handle",
+     "offset": -0.1
+    },
+    {
+     "rat": "porter_a",
+     "do": "door_hold",
+     "for": 1.5
+    },
+    {
+     "rat": "porter_b",
+     "do": "door_hold_b",
+     "for": 1.5,
+     "offset": 0.7
+    }
+   ]
+  },
+  {
+   "id": "sugar",
+   "after": [
+    "wedges"
+   ],
+   "steps": [
+    {
+     "rat": "rope_1",
+     "walk": "hh_jar_edge"
+    },
+    {
+     "rat": "rope_1",
+     "do": "push",
+     "for": 1.6,
+     "face": "hh_rope_face"
+    },
+    {
+     "move": "sugar_jar",
+     "to": "hh_jar_edge",
+     "rat": "rope_1",
+     "dur": 1.2
+    },
+    {
+     "move": "sugar_jar",
+     "to": "hh_jar_hang",
+     "rat": "rope_1",
+     "dur": 0.6,
+     "frac": 0.95
+    },
+    {
+     "rat": "rope_1",
+     "walk": "hh_rope_1"
+    },
+    {
+     "rat": "rope_2",
+     "walk": "hh_rope_2"
+    },
+    {
+     "sync": [
+      "rope_1",
+      "rope_2"
+     ]
+    },
+    {
+     "rat": "rope_1",
+     "do": "rope_lower",
+     "loops": 9,
+     "face": "hh_rope_face"
+    },
+    {
+     "rat": "rope_2",
+     "do": "rope_lower_b",
+     "loops": 9,
+     "face": "hh_rope_face",
+     "offset": 0.8
+    },
+    {
+     "move": "sugar_jar",
+     "to": "sugar_landing",
+     "rat": "rope_1",
+     "on": "pull",
+     "dur": 13.6
+    }
+   ]
+  },
+  {
+   "id": "sugar_return",
+   "after": [
+    "season_taste"
+   ],
+   "steps": [
+    {
+     "rat": "rope_1",
+     "walk": "hh_rope_1"
+    },
+    {
+     "rat": "rope_2",
+     "walk": "hh_rope_2"
+    },
+    {
+     "sync": [
+      "rope_1",
+      "rope_2"
+     ]
+    },
+    {
+     "rat": "rope_1",
+     "do": "rope_haul",
+     "loops": 9,
+     "face": "hh_rope_face"
+    },
+    {
+     "rat": "rope_2",
+     "do": "rope_haul_b",
+     "loops": 9,
+     "face": "hh_rope_face",
+     "offset": 0.8
+    },
+    {
+     "move": "sugar_jar",
+     "to": "hh_jar_hang",
+     "rat": "rope_1",
+     "on": "pull",
+     "dur": 13.6
+    },
+    {
+     "rat": "rope_1",
+     "walk": "hh_jar_edge"
+    },
+    {
+     "rat": "rope_1",
+     "do": "haul",
+     "for": 1.3,
+     "face": "hh_rope_face"
+    },
+    {
+     "move": "sugar_jar",
+     "to": "shelf_jar",
+     "rat": "rope_1",
+     "dur": 1.0
+    },
+    {
+     "rat": "rope_1",
+     "home": true
+    },
+    {
+     "rat": "rope_2",
+     "home": true
+    }
+   ]
+  },
+  {
+   "id": "gather",
+   "after": [
+    "plate"
+   ],
+   "steps": [
+    {
+     "rat": "napper",
+     "do": "wake",
+     "at": "hh_napper_bed"
+    },
+    {
+     "rat": "washer",
+     "walk": "eat_washer"
+    },
+    {
+     "rat": "whisker",
+     "walk": "eat_whisker"
+    },
+    {
+     "rat": "taster",
+     "walk": "eat_taster"
+    },
+    {
+     "rat": "scallion_wash",
+     "walk": "eat_scallion_wash"
+    },
+    {
+     "rat": "cracker_2",
+     "walk": "eat_cracker_2"
+    },
+    {
+     "rat": "seasoner",
+     "walk": "eat_seasoner"
+    },
+    {
+     "rat": "scorer",
+     "walk": "eat_scorer"
+    },
+    {
+     "rat": "peeler_1",
+     "walk": "eat_peeler_1"
+    },
+    {
+     "rat": "chef",
+     "walk": "eat_chef"
+    },
+    {
+     "rat": "plater",
+     "walk": "eat_plater"
+    },
+    {
+     "rat": "napper",
+     "walk": "eat_napper"
+    },
+    {
+     "rat": "cracker_1",
+     "walk": "eat_cracker_1"
+    },
+    {
+     "rat": "noodle_cook",
+     "walk": "eat_noodle_cook"
+    },
+    {
+     "rat": "porter_b",
+     "walk": "eat_porter_b"
+    },
+    {
+     "rat": "peeler_2",
+     "walk": "eat_peeler_2"
+    },
+    {
+     "rat": "reader",
+     "walk": "eat_reader"
+    },
+    {
+     "rat": "chopper",
+     "walk": "eat_chopper"
+    },
+    {
+     "rat": "blancher",
+     "walk": "eat_blancher"
+    },
+    {
+     "rat": "scallion_cut",
+     "walk": "eat_scallion_cut"
+    },
+    {
+     "rat": "dryer",
+     "walk": "eat_dryer"
+    },
+    {
+     "rat": "sweeper",
+     "walk": "eat_sweeper"
+    },
+    {
+     "rat": "porter_a",
+     "walk": "eat_porter_a"
+    },
+    {
+     "sync": [
+      "washer",
+      "whisker",
+      "taster",
+      "scallion_wash",
+      "cracker_2",
+      "seasoner",
+      "scorer",
+      "peeler_1",
+      "chef",
+      "plater",
+      "napper",
+      "cracker_1",
+      "noodle_cook",
+      "porter_b",
+      "peeler_2",
+      "reader",
+      "chopper",
+      "blancher",
+      "scallion_cut",
+      "dryer",
+      "sweeper",
+      "porter_a"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "eat",
+   "after": [
+    "gather"
+   ],
+   "steps": [
+    {
+     "rat": "washer",
+     "do": "eat",
+     "for": 30,
+     "face": "bowl_1",
+     "offset": 0.0
+    },
+    {
+     "rat": "whisker",
+     "do": "eat_c",
+     "for": 30,
+     "face": "bowl_2",
+     "offset": 0.37
+    },
+    {
+     "rat": "taster",
+     "do": "eat",
+     "for": 30,
+     "face": "bowl_3",
+     "offset": 0.74
+    },
+    {
+     "rat": "scallion_wash",
+     "do": "eat_c",
+     "for": 30,
+     "face": "bowl_1",
+     "offset": 1.11
+    },
+    {
+     "rat": "cracker_2",
+     "do": "eat",
+     "for": 30,
+     "face": "bowl_2",
+     "offset": 1.48
+    },
+    {
+     "rat": "seasoner",
+     "do": "eat_c",
+     "for": 30,
+     "face": "bowl_3",
+     "offset": 1.85
+    },
+    {
+     "rat": "scorer",
+     "do": "eat",
+     "for": 30,
+     "face": "bowl_1",
+     "offset": 2.22
+    },
+    {
+     "rat": "peeler_1",
+     "do": "eat",
+     "for": 30,
+     "face": "bowl_1",
+     "offset": 2.59
+    },
+    {
+     "rat": "chef",
+     "do": "eat_c",
+     "for": 30,
+     "face": "bowl_3",
+     "offset": 2.96
+    },
+    {
+     "rat": "plater",
+     "do": "eat",
+     "for": 30,
+     "face": "bowl_3",
+     "offset": 3.33
+    },
+    {
+     "rat": "napper",
+     "do": "eat_b",
+     "for": 30,
+     "face": "bowl_1",
+     "offset": 0.9
+    },
+    {
+     "rat": "cracker_1",
+     "do": "eat_b",
+     "for": 30,
+     "face": "bowl_1",
+     "offset": 1.43
+    },
+    {
+     "rat": "noodle_cook",
+     "do": "eat_b",
+     "for": 30,
+     "face": "bowl_2",
+     "offset": 1.96
+    },
+    {
+     "rat": "porter_b",
+     "do": "eat_b",
+     "for": 30,
+     "face": "bowl_3",
+     "offset": 2.49
+    },
+    {
+     "rat": "peeler_2",
+     "do": "eat_b",
+     "for": 30,
+     "face": "bowl_1",
+     "offset": 3.02
+    },
+    {
+     "rat": "reader",
+     "do": "eat_b",
+     "for": 30,
+     "face": "bowl_3",
+     "offset": 3.55
+    },
+    {
+     "rat": "chopper",
+     "do": "eat_b",
+     "for": 30,
+     "face": "bowl_1",
+     "offset": 4.08
+    },
+    {
+     "rat": "blancher",
+     "do": "eat_b",
+     "for": 30,
+     "face": "bowl_3",
+     "offset": 0.21
+    },
+    {
+     "rat": "scallion_cut",
+     "do": "eat_b",
+     "for": 30,
+     "face": "bowl_1",
+     "offset": 0.74
+    },
+    {
+     "rat": "dryer",
+     "do": "eat_b",
+     "for": 30,
+     "face": "bowl_3",
+     "offset": 1.27
+    },
+    {
+     "rat": "sweeper",
+     "do": "eat_b",
+     "for": 30,
+     "face": "bowl_1",
+     "offset": 1.8
+    },
+    {
+     "rat": "porter_a",
+     "do": "eat_b",
+     "for": 30,
+     "face": "bowl_3",
+     "offset": 2.33
+    },
+    {
+     "state": "bowl_1",
+     "to": "empty",
+     "rat": "chef",
+     "on": "chew"
+    },
+    {
+     "state": "bowl_2",
+     "to": "empty",
+     "rat": "chef",
+     "on": "chew"
+    },
+    {
+     "state": "bowl_3",
+     "to": "empty",
+     "rat": "chef",
+     "on": "chew"
+    }
+   ]
+  },
+  {
+   "id": "clean",
+   "after": [
+    "eat"
+   ],
+   "steps": [
+    {
+     "rat": "washer",
+     "pick": "bowl_2"
+    },
+    {
+     "rat": "washer",
+     "put": "bowl_2",
+     "at": {
+      "in": "bowl_1",
+      "slot": [
+       0,
+       0.018,
+       0
+      ]
+     }
+    },
+    {
+     "rat": "dryer",
+     "pick": "bowl_3"
+    },
+    {
+     "rat": "dryer",
+     "put": "bowl_3",
+     "at": {
+      "in": "bowl_2",
+      "slot": [
+       0,
+       0.018,
+       0
+      ]
+     }
+    },
+    {
+     "carry": "bowl_1",
+     "rats": [
+      "washer",
+      "dryer"
+     ],
+     "to": "hh_wash_bowl"
+    },
+    {
+     "rat": "washer",
+     "walk": "hh_washer"
+    },
+    {
+     "rat": "dryer",
+     "walk": "hh_dryer"
+    },
+    {
+     "rat": "washer",
+     "pick": "sponge",
+     "hand": "R"
+    },
+    {
+     "rat": "washer",
+     "walk": "hh_washer"
+    },
+    {
+     "rat": "washer",
+     "do": "scrub",
+     "loops": 3,
+     "face": "hh_wash_bowl"
+    },
+    {
+     "rat": "dryer",
+     "pick": "towel",
+     "hand": "R"
+    },
+    {
+     "rat": "dryer",
+     "walk": "hh_dryer"
+    },
+    {
+     "rat": "dryer",
+     "wait": 4
+    },
+    {
+     "rat": "dryer",
+     "do": "dry",
+     "loops": 3,
+     "face": "hh_wash_bowl"
+    },
+    {
+     "rat": "washer",
+     "put": "sponge",
+     "at": "sink_edge",
+     "slot": [
+      0.0,
+      0,
+      0.06
+     ]
+    },
+    {
+     "rat": "dryer",
+     "put": "towel",
+     "at": "dish_rack",
+     "slot": [
+      -0.06,
+      0,
+      0
+     ]
+    },
+    {
+     "rat": "sweeper",
+     "pick": "brush",
+     "hand": "R"
+    },
+    {
+     "rat": "sweeper",
+     "do": "sweep",
+     "loops": 3,
+     "at": "sweep_b"
+    },
+    {
+     "rat": "sweeper",
+     "do": "sweep",
+     "loops": 3,
+     "at": "compost"
+    },
+    {
+     "rat": "sweeper",
+     "put": "brush",
+     "at": "sweep_a",
+     "slot": [
+      0.04,
+      0,
+      0
+     ]
+    },
+    {
+     "carry": "compost",
+     "rats": [
+      "sweeper",
+      "washer"
+     ],
+     "to": "hh_compost_stage"
+    },
+    {
+     "rat": "sweeper",
+     "walk": "hh_tip_a"
+    },
+    {
+     "rat": "washer",
+     "walk": "hh_tip_b"
+    },
+    {
+     "sync": [
+      "sweeper",
+      "washer"
+     ]
+    },
+    {
+     "move": "compost",
+     "to": "hh_compost_tip",
+     "rat": "sweeper",
+     "dur": 0.8
+    },
+    {
+     "rat": "sweeper",
+     "do": "tip_bin",
+     "face": "hh_compost_tip"
+    },
+    {
+     "rat": "washer",
+     "do": "tip_bin_b",
+     "face": "hh_compost_tip",
+     "offset": -0.1
+    },
+    {
+     "move": "egg_1",
+     "to": "hh_bin_drop",
+     "rat": "sweeper",
+     "on": "pour",
+     "dur": 0.6
+    },
+    {
+     "move": "egg_2",
+     "to": "hh_bin_drop",
+     "rat": "sweeper",
+     "on": "pour",
+     "dur": 0.6
+    },
+    {
+     "move": "egg_3",
+     "to": "hh_bin_drop",
+     "rat": "sweeper",
+     "on": "pour",
+     "dur": 0.6
+    },
+    {
+     "move": "egg_4",
+     "to": "hh_bin_drop",
+     "rat": "sweeper",
+     "on": "pour",
+     "dur": 0.6
+    },
+    {
+     "state": "egg_1",
+     "to": "gone",
+     "rat": "sweeper",
+     "on": "settle"
+    },
+    {
+     "state": "egg_2",
+     "to": "gone",
+     "rat": "sweeper",
+     "on": "settle"
+    },
+    {
+     "state": "egg_3",
+     "to": "gone",
+     "rat": "sweeper",
+     "on": "settle"
+    },
+    {
+     "state": "egg_4",
+     "to": "gone",
+     "rat": "sweeper",
+     "on": "settle"
+    },
+    {
+     "carry": "compost",
+     "rats": [
+      "sweeper",
+      "washer"
+     ],
+     "to": "compost"
+    }
+   ]
+  },
+  {
+   "id": "restock",
+   "after": [
+    "clean"
+   ],
+   "steps": [
+    {
+     "carry": "bowl_1",
+     "rats": [
+      "porter_a",
+      "porter_b"
+     ],
+     "to": "hh_bowl1_home"
+    },
+    {
+     "rat": "porter_a",
+     "pick": "bowl_3"
+    },
+    {
+     "rat": "porter_a",
+     "put": "bowl_3",
+     "at": "plates",
+     "slot": [
+      0.13,
+      0,
+      0
+     ]
+    },
+    {
+     "rat": "porter_b",
+     "pick": "bowl_2"
+    },
+    {
+     "rat": "porter_b",
+     "put": "bowl_2",
+     "at": "plates",
+     "slot": [
+      0.0,
+      0,
+      0
+     ]
+    },
+    {
+     "rat": "porter_a",
+     "walk": "fridge_front"
+    },
+    {
+     "rat": "porter_a",
+     "do": "haul",
+     "for": 3
+    },
+    {
+     "rat": "porter_b",
+     "walk": "fruit_bowl"
+    },
+    {
+     "rat": "porter_b",
+     "do": "look_around",
+     "for": 4
+    }
+   ]
+  }
+ ]
+}
