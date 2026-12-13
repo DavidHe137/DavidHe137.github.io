@@ -32,7 +32,13 @@ export const boneKey = (n) => n.replace(/[\[\]\.:\/]/g, "").replace(/\s/g, "_");
 
 export function readAnimMeta(gltf) {
 	let meta = {};
-	gltf.scene.traverse((o) => { if (o.userData?.anim_meta) meta = typeof o.userData.anim_meta === "string" ? JSON.parse(o.userData.anim_meta) : o.userData.anim_meta; });
+	// rat_anims.glb carries 'anim_meta'; rat_dances.glb (dance track) carries 'dance_meta'. Both merge.
+	gltf.scene.traverse((o) => {
+		for (const k of ["anim_meta", "dance_meta"]) {
+			const v = o.userData?.[k];
+			if (v) Object.assign(meta, typeof v === "string" ? JSON.parse(v) : v);
+		}
+	});
 	return meta;
 }
 

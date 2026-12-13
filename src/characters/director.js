@@ -738,6 +738,8 @@ export async function createDirector(opts) {
 		rigs,
 		objects,
 		schedule: { segments: SEG, objects: OBJ, states: OST, tasks: taskEnd },
+		// world-space XZ boxes of the props at cycle time t (for dance paths, the engine, debugging)
+		obstacles: (t = 0) => obstacles.map((o) => { const c = o.obj ? objPosAt(o.obj, t) : o.anchor; return { name: o.name, obj: o.obj, min: c.clone().add(o.min), max: c.clone().add(o.max) }; }),
 		events: { tasks: taskEnd },
 		ground,
 		place,
