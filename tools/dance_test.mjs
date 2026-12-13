@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createDance, normalizeDanceInputs, readDanceMetaFromGlb } from "../src/characters/dance.js";
+import { createDance, normalizeDanceInputs, readDanceMetaFromGlb, propNodesFromGlb, recordPlayerFrom } from "../src/characters/dance.js";
 import { createSpace } from "../src/characters/dance_space.js";
 import { DANCE_DATA } from "./dance_test_fixture.mjs";
 
@@ -15,7 +15,11 @@ const glb = path.join(here, "../assets/models/rat_dances.glb");
 const meta = fs.existsSync(glb) ? readDanceMetaFromGlb(fs.readFileSync(glb)) : null;
 const fixT = process.argv.find((a) => a.startsWith("--fixture="))?.split("=")[1] || "120";
 const danceData = DANCE_DATA[fixT];
-const opts = { beatMap, seed: 7, choreo, meta, danceData };
+// the record player is read from its glb (SPEC §21), the footprint from choreo.json (synced from
+// docs/contracts/character.json by tools/dance_choreo_footprint.mjs)
+const rpGlb = path.join(here, "../assets/models/record_player.glb");
+const recordPlayer = fs.existsSync(rpGlb) ? recordPlayerFrom(propNodesFromGlb(fs.readFileSync(rpGlb))) : null;
+const opts = { beatMap, seed: 7, choreo, meta, danceData, recordPlayer };
 const t0 = Date.now();
 const dance = createDance(opts);
 const dance2 = createDance({ ...opts, beatMap: JSON.parse(JSON.stringify(beatMap)) });
@@ -65,6 +69,11 @@ for (let i = 0; i <= T * HZ; i++) {
 		if (nearStart) continue;
 		const edge = space.edgeDist(s, x, z), prop = space.propDist(s, x, z);
 		// floor rats keep their move's space from edges and props; perchers only stay on their perch
+		// oriented capsule (§20b): nose and rump must stay on the support too
+		const FP = choreo?.footprint || {}, rd = p.info.posture === "reared";
+		const nose = rd ? FP.reared_nose ?? 0.03 : FP.nose ?? 0.093, rump = rd ? FP.reared_rump ?? 0.03 : FP.rump ?? 0.068;
+		const sx = Math.sin(p.root.yaw), sz = Math.cos(p.root.yaw);
+		for (const [qx, qz] of [[x + sx * nose, z + sz * nose], [x - sx * rump, z - sz * rump]]) if (!space.surfaceAt(qx, qz, y)) { fail(`${id} body hangs off the support @${t.toFixed(2)} ${p.info.label}`); break; }
 		if (s.kind === "floor") {
 			if (edge < sp - 0.004) fail(`${id} too near the edge (${edge.toFixed(3)} < ${sp}) @${t.toFixed(2)} ${p.info.label}`);
 			if (prop < Math.min(sp, 0.045) - 0.004) fail(`${id} into a prop (${prop.toFixed(3)}) @${t.toFixed(2)} ${p.info.label} (${x.toFixed(3)},${z.toFixed(3)})`);
@@ -78,8 +87,14 @@ for (let i = 0; i <= T * HZ; i++) {
 		if (Math.abs(A.root.y - B.root.y) > 0.1 || A.joined < 0.01 || B.joined < 0.01) continue; // the director owns rats that are not dancing
 		const La = LAY[ids[a]].pos, Lb = LAY[ids[b]].pos;
 		if ((t < 40 || t > beatMap.duration - 4) && Math.hypot(A.root.x - La[0], A.root.z - La[2]) < 0.16 && Math.hypot(B.root.x - Lb[0], B.root.z - Lb[2]) < 0.16) continue; // both still in their task poses
-		const d = Math.hypot(A.root.x - B.root.x, A.root.z - B.root.z);
-		const need = A.info.space + B.info.space;
+		// oriented capsules (§20b): rump → nose along yaw; radius = body half-width, plus limb reach
+		// (move space beyond the body) for rats dancing in place; travelling rats are just bodies
+		const cap = (P) => { const FP = choreo?.footprint || {}, rd = P.info.posture === "reared", hw = FP.half_width ?? 0.03; const n = rd ? FP.reared_nose ?? 0.03 : FP.nose ?? 0.093, rm = rd ? FP.reared_rump ?? 0.03 : FP.rump ?? 0.068; const sx = Math.sin(P.root.yaw), sz = Math.cos(P.root.yaw); const r = /travel/.test(P.info.kind) || /scurry|walk|step in|line up|formation|back home|station|to partner|hop/.test(P.info.label) ? hw : Math.max(hw, P.info.space); const a = Math.max(0, n - hw), c = Math.max(0, rm - hw); return { p0: [P.root.x - sx * c, P.root.z - sz * c], p1: [P.root.x + sx * a, P.root.z + sz * a], r }; };
+		const segDist = (a0, a1, b0, b1) => { const clamp = (v) => Math.max(0, Math.min(1, v)); const ptSeg = (p, q0, q1) => { const dx = q1[0] - q0[0], dz = q1[1] - q0[1], L = dx * dx + dz * dz; const u = L > 1e-12 ? clamp(((p[0] - q0[0]) * dx + (p[1] - q0[1]) * dz) / L) : 0; return Math.hypot(p[0] - q0[0] - u * dx, p[1] - q0[1] - u * dz); }; return Math.min(ptSeg(a0, b0, b1), ptSeg(a1, b0, b1), ptSeg(b0, a0, a1), ptSeg(b1, a0, a1)); };
+		const ca = cap(A), cb = cap(B);
+		const d = segDist(ca.p0, ca.p1, cb.p0, cb.p1);
+		const need = ca.r + cb.r;
+		if (/PARTNER|boop/i.test(A.info.label + B.info.label) || (/CONGA|line/.test(A.info.label) && /CONGA|line/.test(B.info.label) && d >= 0.004)) continue; // nose-boops touch; conga noses ride rumps
 		worst.sep = Math.min(worst.sep, d - need);
 		// a rat that is tucked in to let someone pass ("makes way") may be brushed within 1 cm
 		const tol = /makes way/.test(A.info.label + B.info.label) ? 0.01 : 0.006;

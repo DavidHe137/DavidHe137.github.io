@@ -59,18 +59,6 @@
     -0.4
    ],
    "top": 1.72
-  },
-  {
-   "x": [
-    0.975,
-    1.085
-   ],
-   "z": [
-    -0.246,
-    -0.094
-   ],
-   "top": 0.962,
-   "name": "chef_crate"
   }
  ],
  "places": {
@@ -320,18 +308,12 @@
    "node": "prop_sugar_jar"
   },
   "sugar_landing": {
-   "ref": "shelf_jar",
    "at": [
-    0.85,
+    1.0,
     0.92,
-    -0.45
+    -0.42
    ],
-   "offset": [
-    0,
-    0,
-    0.1
-   ],
-   "y": 0.92
+   "note": "clear of the ice bath, salt and crate (wok unit)"
   },
   "lookout_spot": {
    "at": [
@@ -670,11 +652,11 @@
   "washer_spot": {
    "ref": "sink_edge",
    "offset": [
-    0.06,
+    0.24,
     0,
-    0.16
+    0.12
    ],
-   "note": "the pot is set down at sink_edge; the washer waits in front of it"
+   "note": "in front of the sink, clear of the porters' steps and the pot drop"
   }
  },
  "roster": [
@@ -3056,5 +3038,23 @@
   "prop_rainwear",
   "prop_cookbooks",
   "prop_letterboard"
- ]
+ ],
+ "obstacles": [
+  {
+   "name": "sink_basin",
+   "at": [
+    -1.58,
+    0.875,
+    -0.31
+   ],
+   "size": [
+    0.56,
+    0.15,
+    0.42
+   ],
+   "note": "the undermount sink is a hole: rats walk around it, never over it"
+  }
+ ],
+ "ratRadius": 0.034,
+ "homeGap": 0.11
 }

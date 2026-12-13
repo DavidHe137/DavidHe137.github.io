@@ -71,7 +71,8 @@ export class FurLOD {
 				o.boundingSphere.radius = _s.radius / Math.max(1e-6, o.matrixWorld.getMaxScaleOnAxis());
 			}
 			// mesh LOD with 15% hysteresis around the thresholds
-			if (r.rat.setLOD) {
+			// brigade.js owns mesh LOD selection when it drives screenLOD (per-tier data in brigade.json)
+			if (r.rat.setLOD && !r.rat.lodOwner) {
 				const [hp, mp] = this.lodPx, cur = r.lod;
 				const h = (t, lvl) => t * (cur > lvl ? 1.15 : cur === lvl ? 0.87 : 1); // harder to go finer, easier to stay
 				let l = px >= h(hp, 0) ? 0 : px >= h(mp, 1) ? 1 : 2;

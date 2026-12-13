@@ -1,4 +1,31 @@
 {
+	"rats": {
+		"_doc": "Owned by the engine brigade unit (src/engine/brigade.js). SPEC \u00a717/\u00a723a: >=20 rats on every tier; cost is fitted by LOD, not by dropping rats. maxRats in roster (importance) order; screen-size LOD: up to heroMax rats >= heroPx tall get setLOD hero, >= farPx mid, else far; only the shadowMax largest on-screen rats cast shadows; off-screen rats are hidden. ?rats=N, ?ratlook= override.",
+		"look": "lowpoly",
+		"tiers": {
+			"high": {
+				"maxRats": 99,
+				"heroMax": 6,
+				"heroPx": 110,
+				"farPx": 45,
+				"shadowMax": 25
+			},
+			"medium": {
+				"maxRats": 99,
+				"heroMax": 5,
+				"heroPx": 130,
+				"farPx": 55,
+				"shadowMax": 14
+			},
+			"low": {
+				"maxRats": 99,
+				"heroMax": 3,
+				"heroPx": 160,
+				"farPx": 70,
+				"shadowMax": 8
+			}
+		}
+	},
 	"_doc": "Engine look and camera data (SPEC \u00a721). Units: metres, degrees. Edit here, not in code. Missing keys fall back to src/engine defaults.",
 	"exposure": {
 		"baked": 1.45,
@@ -31,9 +58,9 @@
 			0.03
 		],
 		"gain": [
-			1.0,
+			0.985,
 			0.99,
-			0.97
+			1.0
 		],
 		"shadowTint": [
 			-0.025,
@@ -41,29 +68,54 @@
 			0.045
 		],
 		"highlightTint": [
-			0.03,
-			0.01,
-			-0.02
+			0.0,
+			0.004,
+			0.014
 		],
 		"contrast": 1.12,
 		"pivot": 0.42,
-		"saturation": 1.06,
-		"shadowDesat": 0.25
+		"saturation": 1.04,
+		"shadowDesat": 0.25,
+		"hueVibrance": {
+			"center": 44,
+			"width": 18,
+			"amount": 0.6,
+			"satGate": [
+				0.3,
+				0.45
+			],
+			"hueShift": 5
+		}
 	},
 	"bookmarks": {
 		"default": {
 			"pos": [
-				0.28,
-				1.28,
-				1.2
+				-0.33,
+				1.53,
+				0.86
 			],
 			"target": [
-				0.18,
-				1.0,
-				-0.4
+				0.37,
+				0.99,
+				-0.35
 			],
-			"fov": 38,
-			"fStop": 3.2
+			"fov": 46,
+			"fStop": 5.6,
+			"focus": 1.3,
+			"portrait": {
+				"pos": [
+					0.5,
+					1.8,
+					1.4
+				],
+				"target": [
+					0.4,
+					1.0,
+					-0.3
+				],
+				"fov": 44,
+				"focus": 1.85
+			}
 		},
 		"counter": {
 			"pos": [
@@ -191,65 +243,229 @@
 			"fov": 36,
 			"fStop": 2.8,
 			"focus": 600
+		},
+		"glass": {
+			"pos": [
+				-0.7,
+				1.3,
+				0.12
+			],
+			"target": [
+				-0.9,
+				1.62,
+				-0.87
+			],
+			"fov": 34,
+			"fStop": 2.8,
+			"focus": 1.05
+		},
+		"washer": {
+			"pos": [
+				0,
+				1.1,
+				0.3
+			],
+			"target": [
+				0,
+				0.97,
+				-0.3
+			],
+			"fov": 30,
+			"fStop": 5.6
+		},
+		"lookout": {
+			"pos": [
+				0,
+				1.1,
+				0.3
+			],
+			"target": [
+				0,
+				0.97,
+				-0.3
+			],
+			"fov": 30,
+			"fStop": 5.6
+		},
+		"napper": {
+			"pos": [
+				0,
+				1.1,
+				0.3
+			],
+			"target": [
+				0,
+				0.97,
+				-0.3
+			],
+			"fov": 30,
+			"fStop": 5.6
+		},
+		"noodle_cook": {
+			"pos": [
+				0,
+				1.1,
+				0.3
+			],
+			"target": [
+				0,
+				0.97,
+				-0.3
+			],
+			"fov": 30,
+			"fStop": 5.6
+		},
+		"scallion_cut": {
+			"pos": [
+				0,
+				1.1,
+				0.3
+			],
+			"target": [
+				0,
+				0.97,
+				-0.3
+			],
+			"fov": 30,
+			"fStop": 5.6
+		},
+		"diorama_front": {
+			"pos": [
+				0.28,
+				1.28,
+				1.2
+			],
+			"target": [
+				0.18,
+				1.0,
+				-0.4
+			],
+			"fov": 38,
+			"fStop": 3.2
 		}
 	},
 	"bookmarkTargets": {
-		"_doc": "Aim a bookmark at a live object (SPEC \u00a721). node = scene object name; offset = target offset (m, world); cam = camera offset in the object's local frame (+Z = the way it faces); omit cam to keep the bookmark's own offset.",
+		"_doc": "Aim a bookmark at a live object (SPEC \u00a721). node = scene object name; offset = target offset (m, world); cam = camera offset in the object's local frame (+Z = the way it faces); omit cam to keep the bookmark's own offset. Followed live (camera.js): the framing offset is fixed at load, the target tracks the rat.",
 		"chef": {
 			"node": "rat_chef",
 			"offset": [
 				0,
-				0.1,
+				0.045,
 				0
 			],
 			"cam": [
-				0.16,
-				0.09,
-				0.48
+				0.1,
+				0.07,
+				0.34
 			]
 		},
 		"reader": {
 			"node": "rat_reader",
 			"offset": [
 				0,
-				0.08,
+				0.045,
 				0
 			],
 			"cam": [
-				0.16,
-				0.09,
-				0.48
-			]
-		},
-		"herb": {
-			"node": "rat_herb",
-			"offset": [
-				0,
-				0.08,
-				0
-			],
-			"cam": [
-				0.16,
-				0.09,
-				0.48
+				0.1,
+				0.07,
+				0.34
 			]
 		},
 		"chopper": {
 			"node": "rat_chopper",
 			"offset": [
 				0,
-				0.08,
+				0.045,
 				0
 			],
 			"cam": [
-				0.16,
-				0.09,
-				0.48
+				0.1,
+				0.07,
+				0.34
+			]
+		},
+		"washer": {
+			"node": "rat_washer",
+			"offset": [
+				0,
+				0.045,
+				0
+			],
+			"cam": [
+				0.1,
+				0.07,
+				0.34
+			]
+		},
+		"lookout": {
+			"node": "rat_lookout",
+			"offset": [
+				0,
+				0.045,
+				0
+			],
+			"cam": [
+				0.1,
+				0.07,
+				0.34
+			]
+		},
+		"napper": {
+			"node": "rat_napper",
+			"offset": [
+				0,
+				0.045,
+				0
+			],
+			"cam": [
+				0.1,
+				0.07,
+				0.34
+			]
+		},
+		"noodle_cook": {
+			"node": "rat_noodle_cook",
+			"offset": [
+				0,
+				0.045,
+				0
+			],
+			"cam": [
+				0.1,
+				0.07,
+				0.34
+			]
+		},
+		"scallion_cut": {
+			"node": "rat_scallion_cut",
+			"offset": [
+				0,
+				0.045,
+				0
+			],
+			"cam": [
+				0.1,
+				0.07,
+				0.34
+			]
+		},
+		"herb": {
+			"node": "rat_scallion_wash",
+			"offset": [
+				0,
+				0.045,
+				0
+			],
+			"cam": [
+				0.1,
+				0.07,
+				0.34
 			]
 		}
 	},
 	"film": {
-		"_doc": "t, pos, target, fov, focus (m), fStop. Played by ?cam=film and tools/film.mjs.",
+		"_doc": "t, pos, target, fov, focus (m), fStop. Played by ?cam=film and tools/film.mjs. Window + city -> rack to the rain drops -> crane over the board crews -> settle on the crews at the range (wok).",
 		"keys": [
 			[
 				0.0,
@@ -297,39 +513,39 @@
 				],
 				32,
 				1.0,
-				2.0
+				2.8
 			],
 			[
 				6.5,
 				[
-					-0.05,
-					1.26,
-					0.95
+					-0.35,
+					1.5,
+					0.85
 				],
 				[
-					0.0,
-					1.03,
-					-0.4
+					0.25,
+					0.98,
+					-0.3
 				],
-				34,
-				1.4,
-				2.8
+				42,
+				1.3,
+				4.0
 			],
 			[
 				10.0,
 				[
-					0.2,
-					1.17,
-					0.9
+					0.12,
+					1.4,
+					0.78
 				],
 				[
-					0.12,
-					1.0,
-					-0.38
+					0.85,
+					0.97,
+					-0.3
 				],
-				36,
-				1.35,
-				3.2
+				40,
+				1.3,
+				4.0
 			]
 		]
 	}

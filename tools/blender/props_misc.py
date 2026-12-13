@@ -7,6 +7,7 @@ import bpy
 from mathutils import Vector, Matrix, Euler
 import props_lib as L
 import props_tex as T
+import props_layout as PL
 from props_lib import W
 from props_hero import COUNTER_Y, JARS_XZ, SILL, BASIL_X, MATCHBOX, LETTERBOARD, _mcache, wood_mat
 
@@ -141,8 +142,8 @@ def fill_pasta(g, ri, fill, rnd):
         v.co.z += v.co.x * 0.7
     L.set_mat(proto, mat)
     pieces = []
-    for k in range(420):
-        shell = k < 320
+    for k in range(210):
+        shell = k < 170
         r = (ri - 0.0058) if shell else (ri - 0.012) * math.sqrt(rnd.random())
         a = rnd.random() * 2 * math.pi
         z = 0.012 + rnd.random() * (fill - 0.02)
@@ -180,8 +181,8 @@ def fill_beans(g, ri, fill, rnd):
         L.set_mat(b, mats[k])
         protos.append(b)
     pieces = []
-    for k in range(330):
-        shell = k < 250
+    for k in range(115):
+        shell = k < 190
         a = rnd.random() * 2 * math.pi
         r = ri - 0.0068 if shell else (ri - 0.008) * math.sqrt(rnd.random())
         z = 0.011 + rnd.random() * (fill - 0.014) if shell else fill - 0.004 - rnd.random() * 0.006
@@ -231,7 +232,7 @@ def fill_flour(g, ri, fill):
 
 
 # ======================================================================== BASIL
-def leaf_geo(name, parent=None, length=0.045, width=0.026, cup=0.006, curl=0.004, seed=0, nu=8, nv=6):
+def leaf_geo(name, parent=None, length=0.045, width=0.026, cup=0.006, curl=0.004, seed=0, nu=6, nv=4):
     """Basil leaf along +X from petiole (origin) to tip, upper face +Z. UV: u along, v across."""
     rnd = random.Random(seed)
     verts, uvs, faces = [], [], []
@@ -570,9 +571,10 @@ def build_card():
 # ======================================================================== LETTERBOARD
 def build_letterboard():
     root = L.empty("prop_letterboard", W(LETTERBOARD["x"], LETTERBOARD["y"], LETTERBOARD["z"]))
-    fw, fh, fd = 0.30, 0.22, 0.018
-    lean = math.radians(LETTERBOARD["lean"])
-    g = L.empty("letterboard_tilt", (0, 0, 0), root)
+    prm = PL.params("prop_letterboard") if "prop_letterboard" in PL.PROPS else {}
+    fw, fh, fd = prm.get("width", 0.22), prm.get("height", 0.17), 0.018  # env socket_letterboard w 0.22 h 0.17
+    lean = math.radians(prm.get("lean_deg", LETTERBOARD["lean"]))
+    g = L.empty("letterboard_tilt", (0, 0, fd / 2 * math.sin(lean) + 0.0003), root)  # front-bottom edge kisses the counter
     g.rotation_euler = (-lean, 0, 0)  # top leans back against the backsplash (+Blender y = -world z)
     border = 0.016
     parts = []

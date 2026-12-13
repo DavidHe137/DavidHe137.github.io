@@ -6,7 +6,7 @@
 <style>
 html,body{margin:0;background:#1d1915;overflow:hidden;color:#eadcc8;font:13px/1.25 ui-monospace,Menlo,monospace}
 canvas{display:block}
-#hud{position:fixed;inset:0;pointer-events:none}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5}
 .lab{position:absolute;white-space:nowrap;text-shadow:0 1px 2px #000}
 .met{position:absolute;display:flex;gap:5px}
 .met i{width:10px;height:10px;border-radius:50%;background:#4a4036;display:block;border:1px solid #6d5e4e}
@@ -27,11 +27,17 @@ canvas{display:block}
 //   ?beat=2.5                freeze at this beat (deterministic single view); omit to play live
 //   ?mode=film&n=12          filmstrip: n frames across the clip (b0..b1), one row per view
 //   b0= b1=                  filmstrip beat range (default whole clip; loops omit the end frame)
+//   beats=0,0.5,0.75,1       explicit filmstrip frames (key poses / extremes) instead of n/b0/b1
 //   views=front,side,tq      camera rows (front, side, back, tq, tqb, top, other)
 //   model=/assets/models/rat.glb   moves=/assets/models/dance_parts/moves.glb
 //   partner=1                also play meta.partner on a second rat at meta.partner_offset
 //   travel=1                 move the rat by meta.travel per loop (conga)
 //   trail=head,handL,handR,tail_14   arcs over the filmstrip range; trails=0 hides
+//   ?mode=onion&beats=0,1,2,3 ONION-SKIN review sheet: one panel per listed beat b covering [b, b+span];
+//     ghosts=7 sub-frames fade in (faint -> stronger), the panel's END frame (b+span) is solid;
+//     arcs with a dot per sub-frame (spacing!) for hips, nose, paw and tail tip; span=1 (beats).
+//     Below the panels a timing chart over the whole clip: hips height and tail-tip elevation vs
+//     beat, accent ticks, panel spans shaded.  cell=500x420 views=side,tq by default.
 //   cell=200x260 zoom=1 ground=1
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -42,11 +48,13 @@ const q = new URLSearchParams(location.search);
 const BPM = 123, SPB = 60 / BPM;
 let clipName = q.get("clip") || "ear_bop";
 if (!clipName.startsWith("dance_")) clipName = "dance_" + clipName;
-const film = q.get("mode") === "film";
-const n = Number(q.get("n") || 12);
-const views = (q.get("views") || (film ? "front,side" : "tq")).split(",");
-const [cw, ch] = (q.get("cell") || (film ? "200x260" : `${innerWidth}x${innerHeight}`)).split("x").map(Number);
-const W = film ? cw * n : cw, H = film ? ch * views.length + 30 : ch;
+const onion = q.get("mode") === "onion";
+const film = q.get("mode") === "film" || onion;
+const n = q.get("beats") ? q.get("beats").split(",").length : Number(q.get("n") || 12);
+const views = (q.get("views") || (q.get("mode") === "onion" ? "side,tq" : q.get("mode") === "film" ? "front,side" : "tq")).split(",");
+const [cw, ch] = (q.get("cell") || (onion ? "500x420" : film ? "200x260" : `${innerWidth}x${innerHeight}`)).split("x").map(Number);
+const CHART_H = onion ? 230 : 0;
+const W = film ? cw * n : cw, H = film ? ch * views.length + 30 + CHART_H : ch;
 const zoom = Number(q.get("zoom") || 1);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -101,8 +109,13 @@ movesG.scene.traverse((o) => { if (o.userData?.dance_meta) meta = typeof o.userD
 // (pink hands/feet/tail/ears/nose, glossy eyes, lighter belly) so silhouettes and acting read
 function paintRat(root, furHex = "#7d8694", bellyHex = "#c9c3bb") {
 	root.traverse((o) => {
+		if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; }
 		if (!o.isSkinnedMesh) return;
-		o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+		if (o.geometry.attributes.color) { // already painted (e.g. the quadruped proxy): keep its colours
+			o.material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.7, sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color("#fff4e6"), side: q.get("dside") ? THREE.DoubleSide : THREE.FrontSide });
+			return;
+		}
+		if (o.material?.name) return; // meshes that bring their own material (proxy legs, tail) keep it
 		const g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, pos = g.attributes.position, nor = g.attributes.normal;
 		const names = o.skeleton.bones.map((b) => b.name);
 		const cat = names.map((nm) => /^(hand|finger|foot|toe|tail|nose)/.test(nm) ? "pink" : /^ear_02/.test(nm) ? "ear" : /^ear_01/.test(nm) ? "ear1" : /^eye/.test(nm) ? "eye" : /^(lid)/.test(nm) ? "fur" : "fur");
@@ -268,15 +281,113 @@ function metro(b, x, y) {
 }
 const summary = `${clipName}  ${beats} beats  ${cm.loop === false ? "one-shot" : "loop"}  ${cm.kind || ""} · ${cm.energy || ""}  accents [${(cm.accents || []).join(",")}]`;
 
+// ---------------------------------------------------------------- onion skin
+const SPAN = Number(q.get("span") || 1), GH = Number(q.get("ghosts") || 7);
+const arcBones = [["hips", "#ff6b9a"], ["nose", "#7fd1ff"], ["hand.L", "#ffb347"], ["tail_14", "#b6ff8a"]].map(([nm, c]) => [bone(rat, nm), c, nm]).filter((x) => x[0]);
+const ghostMats = [];
+for (let k = 0; k < GH; k++) {
+	const u = GH > 1 ? k / (GH - 1) : 1;
+	ghostMats.push(new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(0.6 - 0.52 * u, 0.55, 0.6), transparent: true, opacity: 0.07 + 0.16 * u, depthWrite: false }));
+}
+let onionHtml = "";
+function onionPanel(b, i) {
+	const be = b + SPAN;
+	// arcs for this panel: a line over [b, be] and a dot at every ghost sub-frame
+	const tmp = [];
+	for (const [bn, col] of arcBones) {
+		const pts = [];
+		for (let j = 0; j <= 40; j++) { poseAt(b + (SPAN * j) / 40); pts.push(bn.getWorldPosition(new THREE.Vector3())); }
+		const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: 0.9 }));
+		line.renderOrder = 20; tmp.push(line);
+		for (let k = 0; k < GH; k++) {
+			poseAt(b + (SPAN * k) / Math.max(GH - 1, 1));
+			const d = new THREE.Mesh(new THREE.SphereGeometry(k === GH - 1 ? 0.0016 : 0.0011, 10, 8), new THREE.MeshBasicMaterial({ color: col, depthTest: false }));
+			d.position.copy(bn.getWorldPosition(new THREE.Vector3())); d.renderOrder = 21; tmp.push(d);
+		}
+	}
+	const others = [...footMk.map((f) => f.m), ...trails.flatMap((t) => [t.line, t.dot])];
+	views.forEach((v, r) => {
+		const x = i * cw, y = H - 30 - (r + 1) * ch;
+		// 1. solid end frame (with ground, shadows, contact rings)
+		poseAt(be); updateMarkers(be);
+		shoot(v, x, y, cw, ch);
+		// 2. ghosts over it (no clear), ground and markers hidden
+		renderer.autoClear = false;
+		ground.visible = false; others.forEach((o) => (o.visible = false));
+		for (let k = 0; k < GH - 1; k++) {
+			poseAt(b + (SPAN * k) / Math.max(GH - 1, 1));
+			scene.overrideMaterial = ghostMats[k];
+			renderer.render(scene, cam);
+		}
+		scene.overrideMaterial = null;
+		// 2b. the solid end-frame rat again on top of the ghosts (ground stays hidden)
+		poseAt(be);
+		renderer.clearDepth();
+		renderer.render(scene, cam);
+		// 3. arcs + spacing dots on top
+		const vis = [];
+		scene.traverse((o) => { if (o.isMesh || o.isSkinnedMesh) { vis.push([o, o.visible]); o.visible = false; } });
+		tmp.forEach((o) => { scene.add(o); o.visible = true; });
+		renderer.clearDepth();
+		renderer.render(scene, cam);
+		tmp.forEach((o) => scene.remove(o));
+		vis.forEach(([o, v0]) => (o.visible = v0));
+		ground.visible = q.get("ground") !== "0"; others.forEach((o) => (o.visible = true));
+		renderer.autoClear = true;
+	});
+	const isAcc = [...acc].some((a) => a > b - 0.02 && a < be + 0.02);
+	onionHtml += `<div class="lab" style="left:${i * cw + 8}px;top:34px;color:${isAcc ? "#9be38b" : "#ffd9a0"}">beats ${(b + 1).toFixed(2)} → ${(be + 1).toFixed(2)}  (${GH} sub-frames, end solid)${isAcc ? " ● accent " + [...acc].filter((a) => a > b - 0.02 && a < be + 0.02).map((a) => (a + 1).toFixed(2)).join(",") : ""}</div>`;
+}
+function timingChart(panels) {
+	const cv = Object.assign(document.createElement("canvas"), { width: W, height: CHART_H });
+	Object.assign(cv.style, { position: "absolute", left: "0px", top: H - CHART_H + "px" });
+	document.body.appendChild(cv);
+	const g = cv.getContext("2d");
+	g.fillStyle = "#1c1814"; g.fillRect(0, 0, W, CHART_H);
+	const L = 70, R = W - 20, T = 26, B = CHART_H - 26;
+	const N = Math.max(60, Math.round(beats * 30)), end = cm.loop === false ? beats : beats;
+	const hb = bone(rat, "hips"), t1 = bone(rat, "tail_01"), t14 = bone(rat, "tail_14");
+	const hy = [], ta = [];
+	for (let j = 0; j <= N; j++) {
+		const b = (end * j) / N; poseAt(b);
+		hy.push(hb.getWorldPosition(new THREE.Vector3()).y);
+		if (t1 && t14) { const a = t1.getWorldPosition(new THREE.Vector3()), c = t14.getWorldPosition(new THREE.Vector3()); ta.push((Math.atan2(c.y - a.y, Math.hypot(c.x - a.x, c.z - a.z)) * 180) / Math.PI); }
+	}
+	const X = (b) => L + ((R - L) * b) / end;
+	// panel spans
+	g.fillStyle = "rgba(255,217,160,0.08)";
+	for (const b of panels) g.fillRect(X(b), T, X(Math.min(end, b + SPAN)) - X(b), B - T);
+	// beat grid + accents
+	for (let b = 0; b <= end; b++) {
+		g.strokeStyle = b % 4 === 0 ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.12)"; g.lineWidth = 1;
+		g.beginPath(); g.moveTo(X(b), T); g.lineTo(X(b), B); g.stroke();
+		g.fillStyle = "#bbb"; g.font = "13px monospace"; g.fillText(String(b + 1), X(b) - 4, B + 16);
+	}
+	for (const a of acc) { g.strokeStyle = "#9be38b"; g.lineWidth = 2; g.beginPath(); g.moveTo(X(a), T - 8); g.lineTo(X(a), T + 6); g.stroke(); }
+	const plot = (arr, col, lab, unit) => {
+		if (!arr.length) return;
+		const lo = Math.min(...arr), hi = Math.max(...arr), rng = Math.max(hi - lo, 1e-6);
+		g.strokeStyle = col; g.lineWidth = 2.2; g.beginPath();
+		arr.forEach((v, j) => { const x = X((end * j) / N), y = B - ((v - lo) / rng) * (B - T); j ? g.lineTo(x, y) : g.moveTo(x, y); });
+		g.stroke();
+		return `<span style="color:${col}">${lab} ${unit === "mm" ? ((hi - lo) * 1000).toFixed(1) + " mm range" : (lo.toFixed(0) + "°…" + hi.toFixed(0) + "°")}</span>`;
+	};
+	const l1 = plot(hy, "#ff6b9a", "hips height", "mm"), l2 = plot(ta, "#b6ff8a", "tail-tip elevation", "deg");
+	onionHtml += `<div class="lab" style="left:8px;top:${H - CHART_H + 4}px">timing chart (each curve normalised):  ${l1}   ${l2 || ""}   <span style="color:#9be38b">| accents</span>   shaded = panels</div>`;
+}
+
 if (film) {
-	let html = `<div class="lab" style="left:8px;top:7px">${summary}</div>`;
+	let html = `<div class="lab" style="left:8px;top:7px">${summary}${onion ? "  · ONION SKIN" : ""}</div>`;
+	const list = q.get("beats") ? q.get("beats").split(",").map(Number) : null; // explicit key-pose frames
 	for (let i = 0; i < n; i++) {
-		const b = b0 + ((b1 - b0) * i) / Math.max(n - 1, 1);
+		const b = list ? list[i] : b0 + ((b1 - b0) * i) / Math.max(n - 1, 1);
 		poseAt(b); updateMarkers(b);
+		if (onion) { onionPanel(b, i); continue; }
 		views.forEach((v, r) => shoot(v, i * cw, H - 30 - (r + 1) * ch, cw, ch));
 		const isAcc = [...acc].some((a) => Math.abs(a - b) < 0.02);
 		html += `<div class="lab" style="left:${i * cw + 6}px;top:34px;color:${isAcc ? "#9be38b" : "#ffd9a0"}">beat ${(b + 1).toFixed(2)}${isAcc ? " ●" : ""}</div>` + metro(b, i * cw + cw - 66, 37);
 	}
+	if (onion) { timingChart(list || []); html += onionHtml; }
 	hud.innerHTML = html;
 	window.__ready = true;
 } else if (q.has("beat")) {

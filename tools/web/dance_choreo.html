@@ -38,7 +38,7 @@
 <canvas id="tl"></canvas>
 <script type="module">
 import * as THREE from "three";
-import { createDance, normalizeDanceInputs, readDanceMetaFromGlb, LANDMARKS } from "../../src/characters/dance.js";
+import { createDance, normalizeDanceInputs, readDanceMetaFromGlb, propNodesFromGlb, recordPlayerFrom, LANDMARKS } from "../../src/characters/dance.js";
 import { DANCE_DATA } from "../dance_test_fixture.mjs";
 import { standinPose } from "../../src/characters/dance_standin.js";
 import { rngFor } from "../../src/characters/dance_plan.js";
@@ -54,10 +54,14 @@ const song = playlist.songs[Q.get("songid") || playlist.default];
 const choreo = Q.get("choreo") === "none" ? null : await (await fetch("../../" + song.choreo)).json();
 let glbMeta = null;
 try { const r = await fetch("../../assets/models/rat_dances.glb"); if (r.ok) glbMeta = readDanceMetaFromGlb(new Uint8Array(await r.arrayBuffer())); } catch {}
+let recordPlayer = null;
+try { const r = await fetch("../../assets/models/record_player.glb"); if (r.ok) recordPlayer = recordPlayerFrom(propNodesFromGlb(new Uint8Array(await r.arrayBuffer()))); } catch {}
 const fx = Q.get("fixture") || "120";
 const danceData = fx === "none" ? undefined : DANCE_DATA[fx];
-const dopts = { beatMap, seed: Number(Q.get("seed") || 7), choreo, meta: glbMeta, danceData };
+// ?vocab=v02 plans with the canonical quadruped vocabulary only (stand-ins), as the moves unit re-authors it
+const dopts = { beatMap, seed: Number(Q.get("seed") || 7), choreo, meta: Q.get("vocab") === "v02" ? undefined : glbMeta, danceData, recordPlayer };
 const dance = createDance(dopts);
+const REC = dance.plan?.landmarks?.record || LANDMARKS.record;
 const { surfaces: DEFAULT_SURFACES, obstacles: DEFAULT_OBSTACLES } = normalizeDanceInputs(dopts);
 const { plan } = dance; const meta = dance.meta;
 const prep = plan.prep;
@@ -104,7 +108,7 @@ function drawTop(t) {
 		else box(o.x, o.z, y, o.perchOnly ? "rgba(214,170,110,.55)" : "rgba(190,190,185,.32)", "rgba(230,230,225,.35)");
 	}
 	// record player
-	{ const [a, b] = P(LANDMARKS.record[0], LANDMARKS.record[2]); c.fillStyle = "#111"; c.beginPath(); c.arc(a, b, 0.07 * SC, 0, 7); c.fill(); c.strokeStyle = "#d8b25c"; c.stroke(); c.fillStyle = "#d8b25c"; c.fillText("♪ record", a - 22, b + 0.1 * SC); }
+	{ const [a, b] = P(REC[0], REC[2]); c.fillStyle = "#111"; c.beginPath(); c.arc(a, b, 0.07 * SC, 0, 7); c.fill(); c.strokeStyle = "#d8b25c"; c.stroke(); c.fillStyle = "#d8b25c"; c.fillText("♪ record", a - 22, b + 0.1 * SC); }
 	// conga loop
 	const cg = plan.conga;
 	const beat = dance.beatAt(t);
@@ -215,7 +219,7 @@ if (view === "all" || view === "persp") {
 		if (o.kind === "circle") add(new THREE.CylinderGeometry(o.r, o.r * 0.8, 0.05, 24), propMat, o.c[0], y + 0.025, o.c[1]);
 		else add(new THREE.BoxGeometry(o.x[1] - o.x[0], ht, o.z[1] - o.z[0]), propMat, (o.x[0] + o.x[1]) / 2, y + ht / 2, (o.z[0] + o.z[1]) / 2);
 	}
-	add(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 32), new THREE.MeshStandardMaterial({ color: "#5a2d1e" }), LANDMARKS.record[0], 1.025, LANDMARKS.record[2]);
+	add(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 32), new THREE.MeshStandardMaterial({ color: "#5a2d1e" }), REC[0], REC[1] - 0.06, REC[2]);
 	// stand-in rats
 	for (const id of ids) {
 		const r = plan.rats[id], g = new THREE.Group();

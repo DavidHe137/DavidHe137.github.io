@@ -29,7 +29,7 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 QUICK = "--quick" in argv
 SIZES = {"room": 2048, "wall": 2048, "counter": 2048, "cabinets": 2048}
 MID = "--mid" in argv
-SAMPLES = 48 if QUICK else 128 if MID else 384
+SAMPLES = 48 if QUICK else 128 if MID else 160
 if QUICK or MID:
     SIZES = {k: v // (4 if QUICK else 2) for k, v in SIZES.items()}
 GROUPS = argv[argv.index("--groups") + 1].split(",") if "--groups" in argv else list(SIZES)
@@ -46,6 +46,20 @@ def strip_normal_maps():
         for n in m.node_tree.nodes:
             if n.type == "BSDF_PRINCIPLED" and n.inputs["Normal"].is_linked:
                 m.node_tree.links.remove(n.inputs["Normal"].links[0])
+
+
+def neutralize_metal():
+    """Cycles' DIFFUSE light pass is ~0 on metallic surfaces, which left the stainless range/hood with black
+    lightmap texels (and specular occlusion then killed their reflections). Bake irradiance as if dielectric."""
+    for m in bpy.data.materials:
+        if not m.use_nodes:
+            continue
+        for n in m.node_tree.nodes:
+            if n.type == "BSDF_PRINCIPLED":
+                inp = n.inputs["Metallic"]
+                for l in list(inp.links):
+                    m.node_tree.links.remove(l)
+                inp.default_value = 0.0
 
 
 def bake_target(img):
@@ -289,6 +303,7 @@ def main():
     C.build_lights(R)
     C.window_portal()
     strip_normal_maps()
+    neutralize_metal()
     manifest_path = os.path.join(C.LM_DIR, "lightmaps.json")
     manifest = json.load(open(manifest_path)) if os.path.exists(manifest_path) else {"lightmaps": {}}
     if "--probe-only" not in argv:
@@ -328,6 +343,8 @@ def main():
         probe=dict(file=probe, position=list(PROBE_POS), intensity=1.0),
         exposure=dict(agx_exposure_stops=1.0, toneMappingExposure=2.0),
         neighbours=[n for n, _ in neigh],
+        windowReflection=dict({"file": "kitchen_window_reflection.hdr", "capture": [-0.6, 1.4, 1.0], "box_min": [-2.6, 0.0, -0.87],
+                               "box_max": [3.05, 3.0, 4.0], "intensity": 1.0, "surfaces": 2, "f0": 0.04}, **_L.get("window_reflection", {})),
         specularOcclusion=dict(reference=0.5, note="scale IBL specular by clamp(lum(lightMap*lightMapIntensity)/reference,0,1); see README"),
     )
     with open(manifest_path, "w") as f:

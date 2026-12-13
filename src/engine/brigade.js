@@ -1,14 +1,52 @@
-// The brigade: rats + director integration (SPEC §4, §17, §18). Owned by the engine "brigade" unit.
-// Builds the roster through the animation track's director (ratFactory -> character createRat), with fur LOD,
-// per-tier rat counts and graceful stand-ins. main.js calls loadBrigade(env) once; everything per-frame goes
-// through env.updaters.
+import { prepareDirectorDance } from "./dance_bridge.js";
+// The brigade: rats + director integration (SPEC §4, §17, §18, §20b). Owned by the engine "brigade" unit.
+// The animation track's director owns the roster (content/scene/animation.json) and asks us for each rat
+// through ratFactory -> character createRat. main.js calls loadBrigade(env) once; per-frame work goes through
+// env.updaters.
+//
+// Count and LOD (data: content/scene/engine.json -> rats, per tier; this unit owns that section):
+//   maxRats    rats built, in roster (importance) order. >=20 on every tier (SPEC §17); ?rats=N overrides.
+//   look       "lowpoly" (§20b default: one SkinnedMesh + one material per rat) | "matte" | "fur"; ?ratlook=.
+//   Screen-size LOD every frame (low-poly): the up-to-heroMax largest rats >= heroPx tall get rat.setLOD("hero"),
+//   rats >= farPx "mid", the rest "far". Only the shadowMax largest on-screen rats cast shadows. The merged
+//   rat mesh has frustumCulled=false (skinning bounds), so rats whose root sphere is off-screen are hidden here.
+//   Support guard (SPEC §23a, no floating rats): a rat with no director support surface under it
+//   (director.ground(x, z) == 0: off the counter in mid-air, inside a wall) is hidden and listed in
+//   __stats.ratsUnsupported. It uses the director's own surface data, so it never disagrees with its feet.
+//   Fur looks (?ratlook=fur|matte, not the §20b default): heroMax rats get the tier's fur, the rest none; the
+//   PERF unit's FurLOD (src/engine/lod.js) scales shells by screen size.
+// Degrades: no director -> STATIONS layout; no rat.js -> generic hook; nothing -> stand-ins.
+const DEFAULTS = {
+	look: "lowpoly",
+	tiers: {
+		high: { maxRats: 99, heroMax: 6, heroPx: 110, farPx: 45, shadowMax: 25 },
+		medium: { maxRats: 99, heroMax: 5, heroPx: 130, farPx: 55, shadowMax: 14 },
+		low: { maxRats: 99, heroMax: 3, heroPx: 160, farPx: 70, shadowMax: 8 },
+	},
+};
+
 export async function loadBrigade(env) {
 	const { THREE, ctx, scene, renderer, camera, time, updaters, furLod, stats, standins, json, tryGLTF, tryImport, STATIONS, buildRatStandin, runHook } = env;
 	const quality = env.quality, propsRoot = env.propsRoot;
-	async function makeRat(ratMod, id) {
-		try { return await ratMod.createRat(id, { quality: quality.name, fur: true }); }
-		catch (e) { console.warn(`[engine] createRat(${id}) with fur failed, retrying without`, e.message); return await ratMod.createRat(id, { quality: quality.name, fur: false }); }
+	const bcfg = (await json("/content/scene/engine.json").catch(() => null))?.rats;
+	const tier = { ...DEFAULTS.tiers[quality.name], ...(bcfg?.tiers?.[quality.name] || {}) };
+	const look = env.params.get("ratlook") || bcfg?.look || DEFAULTS.look;
+	const maxRats = env.params.has("rats") ? Math.max(0, Number(env.params.get("rats")) || 0) : tier.maxRats;
+
+	// rat options for the k-th rat in importance order
+	const ratOpts = (k) => {
+		if (look === "lowpoly") return { quality: quality.name, look, lod: k < tier.heroMax ? "hero" : "mid" };
+		return { quality: quality.name, look, fur: k < tier.heroMax };
+	};
+	async function makeRat(ratMod, id, opts) {
+		try { return await ratMod.createRat(id, opts); }
+		catch (e) {
+			if (opts.fur === false) throw e;
+			console.warn(`[brigade] createRat(${id}) failed, retrying without fur`, e.message);
+			return await ratMod.createRat(id, { ...opts, fur: false });
+		}
 	}
+
 	// Characters: rat.glb + rat_anims.glb through src/characters/{rat,fur,rig,director}.js
 	const [animGltf, ratMod, furMod, rigMod, dirMod] = await Promise.all([
 		tryGLTF("/assets/models/rat_anims.glb"),
@@ -16,33 +54,25 @@ export async function loadBrigade(env) {
 	]);
 	let charactersReal = false;
 	const clips = animGltf?.animations || [];
+	const ratObjs = [];
 	if (ratMod?.createRat) {
-		// Character track API: createRat(variant, { quality, fur }) -> { object, skeleton, root, morphs, sockets, mixer, update(t, camera) }
+		// Character API: createRat(id, {quality, look, lod, fur}) -> {object, setLOD, update(dt, t), stats, ...}
 		try {
 			if (dirMod?.createDirector && animGltf) {
-				// Director v2 (animation track) owns the roster (content/scene/animation.json) and asks us for rats.
-				// LOD by importance (roster order): the first `hero` rats get the tier's full fur, the rest a cheaper tier.
-				// Rat count per tier (SPEC §17): high all, medium 16, low 10; ?rats=N overrides.
 				const cfg = await json("/content/scene/animation.json").catch(() => null);
-				const maxRats = Number(env.params.get("rats")) || { high: 99, medium: 16, low: 10 }[env.quality.name];
-				const LOD = { high: ["high", "medium"], medium: ["medium", "low"], low: ["low", "low"] }[env.quality.name];
-				const heroN = env.quality.name === "low" ? 3 : 6;
 				let k = 0;
-				const ratObjs = [];
 				const ratFactory = async (id) => {
 					if (k >= maxRats) return null;
-					const q = k++ < heroN ? LOD[0] : LOD[1];
-					let rat;
-					try { rat = await ratMod.createRat(id, { quality: q, fur: true }); }
-					catch (e) { console.warn(`[engine] createRat(${id}) with fur failed, retrying without`, e.message); rat = await ratMod.createRat(id, { quality: q, fur: false }); }
+					const rat = await makeRat(ratMod, id, ratOpts(k++));
 					rat.object.name = "rat_" + id;
 					ratObjs.push(rat);
-					furLod.add(rat);
+					if (rat.look !== "lowpoly") furLod.add(rat);
 					return rat.object;
 				};
 				renderer.localClippingEnabled = true; // director contract
 				const pa = ctx.propsApi;
-				const director = await dirMod.createDirector({ scene, anims: animGltf, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: env.quality.name, seed: 7 });
+				const dh = await prepareDirectorDance(env, animGltf, rigMod); // dance-wiring unit: dance clips + late-bound driver
+				const director = await dirMod.createDirector({ ...dh.opts, scene, anims: dh.anims, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: env.quality.name, seed: 7 });
 				ctx.director = director;
 				stats.rats = director.count ?? ratObjs.length;
 				director.setTime(time.t);
@@ -51,29 +81,36 @@ export async function loadBrigade(env) {
 					if (time.frozen !== null) { if (t !== lastT) director.setTime(t); }
 					else director.update(dt);
 					lastT = t;
-					for (const r of ratObjs) r.update(t, camera);
+					for (const r of ratObjs) r.update(dt, t);
 				} });
 			} else {
 				const group = new THREE.Group();
 				group.name = "rats";
+				let k = 0;
 				for (const [id, st] of Object.entries(STATIONS)) {
-					const rat = await makeRat(ratMod, id);
+					const rat = await makeRat(ratMod, id, ratOpts(k++));
 					rat.object.position.set(...st.pos);
 					rat.object.rotation.y = st.rotY;
 					if (ratMod.applyPose) ratMod.applyPose(rat, "stand");
 					const idle = clips.find((c) => /^idle_breathe$|^idle$/.test(c.name));
 					if (idle) rat.mixer.clipAction(idle).play();
 					group.add(rat.object);
-					updaters.push({ update: (dt, t) => { if (idle) rat.mixer.setTime(t + st.pos[0] * 3); rat.update(t, camera); } });
+					ratObjs.push(rat);
+					if (rat.look !== "lowpoly") furLod.add(rat);
+					updaters.push({ update: (dt, t) => { if (idle) rat.mixer.setTime(t + st.pos[0] * 3); rat.update(dt, t); } });
 				}
 				scene.add(group);
 			}
 			charactersReal = true;
-		} catch (e) { console.error("[engine] characters failed, using stand-ins", e); }
+		} catch (e) { console.error("[brigade] characters failed, using stand-ins", e); }
 	} else if (ratMod) {
 		const ratGltf = await tryGLTF("/assets/models/rat.glb");
 		const extra = { gltf: ratGltf, clips, animGltf, props: propsRoot, modules: { rat: ratMod, fur: furMod, rig: rigMod, director: dirMod } };
 		if (ratGltf) charactersReal = await runHook(ratMod, ratGltf.scene, "rat", extra);
+	}
+	if (charactersReal && ratObjs.some((r) => r.setLOD && r.look === "lowpoly")) {
+		for (const r of ratObjs) r.lodOwner = "brigade"; // lod.js (perf) defers mesh LOD to brigade
+		updaters.push(screenLOD(THREE, camera, renderer, ratObjs, tier, stats, supportGuard(ctx.director)));
 	}
 	if (!charactersReal) {
 		standins.push("characters");
@@ -88,5 +125,66 @@ export async function loadBrigade(env) {
 		scene.add(rats);
 		updaters.push({ update: (dt, t) => rats.children.forEach((r, i) => { r.children[0].scale.y = 0.06 * (1 + 0.025 * Math.sin(t * 2.6 + i)); }) });
 	}
-	return { charactersReal };
+	return { charactersReal, rats: ratObjs };
+}
+
+// Screen-size LOD for low-poly rats. Pure function of the camera and the rats' poses (no time state), so
+// ?t= shots are deterministic. A 15% hysteresis band keeps rats from flickering between levels.
+function screenLOD(THREE, camera, renderer, rats, tier, stats, supported = () => true) {
+	const sph = new THREE.Sphere(), fr = new THREE.Frustum(), m = new THREE.Matrix4(), p = new THREE.Vector3(), size = new THREE.Vector2();
+	const items = rats.filter((r) => r.setLOD).map((r) => ({ r, meshes: r.meshes.slice(), casters: r.meshes.filter((o) => o.castShadow), lod: r.lod ?? 0, px: 0, shown: true }));
+	return { update() {
+		renderer.getDrawingBufferSize(size);
+		camera.updateMatrixWorld();
+		m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+		fr.setFromProjectionMatrix(m);
+		const kpx = size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2));
+		for (const it of items) {
+			const o = it.r.object, s = o.scale.y || 1, h = 0.14 * s; // reared head height ~0.136 m (character.json)
+			o.getWorldPosition(p);
+			// body length + tail ~0.29 m: a 0.2 m sphere around the root covers any pose
+			sph.set(p.setY(p.y + h * 0.5), 0.2 * s);
+			it.px = fr.intersectsSphere(sph) ? (h / Math.max(0.05, sph.center.distanceTo(camera.position))) * kpx : 0;
+		}
+		const order = items.slice().sort((a, b) => b.px - a.px);
+		let heroes = 0, casters = 0, inView = 0, tris = 0;
+		const n = [0, 0, 0];
+		for (const it of order) {
+			const up = (lv) => (it.lod <= lv ? 0.85 : 1); // already at or above this level: lower threshold
+			let lod = 2;
+			if (heroes < tier.heroMax && it.px >= tier.heroPx * up(0)) { lod = 0; heroes++; }
+			else if (it.px >= tier.farPx * up(1)) lod = 1;
+			if (lod !== it.lod) { it.lod = lod; it.r.setLOD(lod); }
+			const shown = it.px > 0 && supported(it.r);
+			if (shown !== it.shown) { it.shown = shown; for (const o of it.meshes) o.visible = shown; }
+			const shadow = shown && casters < (tier.shadowMax ?? 99);
+			if (shadow) casters++;
+			for (const c of it.casters) c.castShadow = shadow;
+			if (!shown) continue;
+			n[lod]++; inView++;
+			tris += it.r.stats?.tris || 0;
+		}
+		stats.ratsUnsupported = order.filter((it) => it.px > 0 && !it.shown).map((it) => it.r.id);
+		stats.ratLOD = n; // [hero, mid, far] among on-screen rats
+		stats.ratsInView = inView;
+		stats.ratShadows = casters;
+		stats.ratTris = Math.round(tris);
+	} };
+}
+
+// Rats the director left without support (see header). Walking rats are checked at their root; a 2 cm
+// reach covers hops between surfaces of slightly different heights.
+function supportGuard(director) {
+	if (!director?.ground) return undefined;
+	const warned = new Set();
+	const fn = (r) => {
+		if (director.dancing) return true;
+		const p = r.object.position; // director parents rats to the scene, so local == world
+		const ok = director.ground(p.x, p.z, p.y + 0.02, 0.2) > 0;
+		if (!ok) {
+			if (!warned.has(r.id)) { warned.add(r.id); console.info(`[brigade] ${r.id} has no support at (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}): hidden`); }
+		}
+		return ok;
+	};
+	return fn;
 }

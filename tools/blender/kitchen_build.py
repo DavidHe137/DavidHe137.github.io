@@ -95,6 +95,9 @@ def scene():
     GR.backsplash(L["backsplash"], COUNTER_Y, WALL_Z)
     GS.undermount_sink(L["sink"], COUNTER_Y, C["thickness"])
     GS.gooseneck_faucet(L["faucet"], COUNTER_Y)
+    GS.soap_dispenser(L.get("soap_dispenser"), COUNTER_Y)
+    if "compost_bin" in L:
+        GS.compost_bin(L["compost_bin"])
     GC.cabinet_run(L["cabinet_run"], C)
     GRG.pro_range(L["range"], COUNTER_Y, WALL_Z)
     GRG.slim_hood(L["hood"], WALL_Z, CEIL)
@@ -132,6 +135,7 @@ def sockets():
     for i, (x, y) in enumerate(S["fridge_overflow"]):
         K.socket(f"socket_fridge_overflow_{i}", (x, y, zf + 0.001), w=0.20, h=0.26)
     K.socket("socket_window_sill", tuple(S["window_sill"]), note="lookout / herb zone on the sill (sill is 0.27 m deep, walkable)")
+    K.socket("socket_dish_rack", tuple(S["dish_rack"]), note="drying-rack spot right of the sink (props own the rack)")
     K.socket("socket_napper_towel", tuple(S["napper_towel"]), note="folded dish-towel bed for the napper (props own the towel)")
     K.socket("socket_sink_rim", tuple(S["sink_rim"]), note="walkable counter strip in front of the sink bowl (6 cm)")
     K.socket("socket_record_player", tuple(S["record_player_zone"]), note="keep clear: dance track's record player sits here")
@@ -169,19 +173,51 @@ def join_groups():
     return out
 
 
+def _geom_key(me):
+    import hashlib
+
+    import numpy as np
+    h = hashlib.md5()
+    co = np.empty(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get("co", co)
+    h.update(np.round(co, 5).tobytes())
+    lv = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get("vertex_index", lv)
+    h.update(lv.tobytes())
+    return h.hexdigest()[:16]
+
+
+UV1_CACHE = os.path.join(K.ROOT, "assets", "build", "uv1_cache")
+
+
 def lightmap_uv(o, margin=0.004):
+    """UV1 lightmap atlas. Blender's smart_project/pack_islands is NOT deterministic run to run, so the result is cached
+    by a geometry hash: a rebuild with unchanged static geometry reuses the exact UV1 and stays valid against the
+    committed lightmaps (only node:* parts, e.g. the fridge interior, can then change without a re-bake)."""
+    import numpy as np
     me = o.data
     if "UV1" not in me.uv_layers:
         me.uv_layers.new(name="UV1")
-    me.uv_layers.active = me.uv_layers["UV1"]
-    bpy.context.view_layer.objects.active = o
-    for x in bpy.context.view_layer.objects:
-        x.select_set(x == o)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=margin, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-    bpy.ops.uv.pack_islands(rotate=True, margin=margin, shape_method="CONCAVE")
-    bpy.ops.object.mode_set(mode="OBJECT")
+    key = _geom_key(me)
+    cache = os.path.join(UV1_CACHE, f"{o.name}_{key}.npy")
+    if os.path.exists(cache):
+        me.uv_layers["UV1"].data.foreach_set("uv", np.load(cache).ravel())
+        print(f"UV1 {o.name}: reused cache {key}")
+    else:
+        me.uv_layers.active = me.uv_layers["UV1"]
+        bpy.context.view_layer.objects.active = o
+        for x in bpy.context.view_layer.objects:
+            x.select_set(x == o)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=margin, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+        bpy.ops.uv.pack_islands(rotate=True, margin=margin, shape_method="CONCAVE")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        uv = np.empty(len(me.loops) * 2, np.float32)
+        me.uv_layers["UV1"].data.foreach_get("uv", uv)
+        os.makedirs(UV1_CACHE, exist_ok=True)
+        np.save(cache, uv)
+        print(f"UV1 {o.name}: new atlas {key}")
     me.uv_layers.active = me.uv_layers["UVMap"]
     me.uv_layers["UVMap"].active_render = True
 
@@ -196,6 +232,8 @@ def main():
         if hasattr(m, "materials"):
             m.materials()
     scene()
+    import kitchen_placeholders
+    kitchen_placeholders.apply(L)
     groups = join_groups()
     import gen_room as GR
     GR.apply_wall_grime(groups["wall"], CEIL, L["hood"])
@@ -207,11 +245,45 @@ def main():
             lightmap_uv(o)
     for e in K.collection("sockets").objects:
         e.parent = root
+    # magnet prints ride on the fridge doors; fridge interior/handle sockets too
+    xm = (L["fridge"]["x0"] + L["fridge"]["x1"]) / 2
+    for e in K.collection("sockets").objects:
+        if "parent_node" in e:   # units ask for parenting; we record it instead (three loader bug, see agent notes)
+            e["rides_on"] = e["parent_node"]
+            continue
+        if e.name.startswith(("socket_fridge_overflow_", "socket_fridge_handle_low_")):
+            # NOT parented: three's GLTFLoader dropped the transform of a mesh node with child empties (door landed at
+            # the origin). The runtime attaches by extras.rides_on instead (contract).
+            e["rides_on"] = "fridge_door_l" if e.location.x < xm else "fridge_door_r"
+    snap_sockets(("socket_sink_basin",))
     os.makedirs(os.path.dirname(OUT_BLEND), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND, compress=True)
     export_glb(OUT_GLB)
     for g, o in groups.items():
         print(f"group {g:10} tris {sum(len(p.vertices) - 2 for p in o.data.polygons):8d} mats {[m.name for m in o.data.materials]}")
+
+
+def snap_sockets(names, max_drop=0.1):
+    """Drop resting sockets onto the geometry that is actually below them (graceful if a unit's surface changed)."""
+    from mathutils import Vector
+    dg = bpy.context.evaluated_depsgraph_get()
+    hidden = [o for o in bpy.data.objects if o.name in ("kitchen_glass", "kitchen_emissive")]
+    for o in hidden:
+        o.hide_viewport = True
+    dg.update()
+    for n in names:
+        e = bpy.data.objects.get(n)
+        if not e:
+            continue
+        p = e.matrix_world.translation.copy()
+        hit, loc, *_ = bpy.context.scene.ray_cast(dg, p + Vector((0, 0, 0.02)), Vector((0, 0, -1)), distance=max_drop)
+        if hit:
+            mw = e.matrix_world.copy()
+            mw.translation.z = loc.z
+            e.matrix_world = mw
+            print(f"snapped {n} by {loc.z - p.z:+.4f} m")
+    for o in hidden:
+        o.hide_viewport = False
 
 
 def export_glb(path):

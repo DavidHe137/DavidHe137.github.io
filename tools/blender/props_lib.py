@@ -14,7 +14,7 @@ import numpy as np
 from mathutils import Vector, Matrix, Euler
 
 TEX_SCALE = 1.0  # global multiplier on texture resolutions (--fast sets 0.25)
-SEG_K = 0.6      # global multiplier on lathe segment counts (budget: SPEC asks ~400k tris for props.glb)
+SEG_K = 0.38     # global multiplier on lathe segment counts (budget: SPEC asks ~400k tris for props.glb)
 PROF_MIN = 0.004 # lathe profiles drop points closer than this unless the profile turns > PROF_TURN degrees
 PROF_TURN = 14.0
 

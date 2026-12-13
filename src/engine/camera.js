@@ -17,6 +17,7 @@ export const BOOKMARKS = {
 	window: { pos: v(-0.75, 1.25, 0.55), target: v(-0.95, 1.75, -3.0), fov: 36, fStop: 2.8, focus: 600 },
 };
 
+const _fp = new THREE.Vector3();
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const easeOut = (x) => 1 - Math.pow(1 - x, 4);
 
@@ -35,6 +36,7 @@ export class CameraRig {
 		this.parallaxAmount = new THREE.Vector2(0.035, 0.018);
 		this.home = "default";
 		this.set(BOOKMARKS.default);
+		CameraRig.active = this; // tooling hook (multi-pose shoots): import camera.js in-page and call CameraRig.active.set(pose)
 		dom.addEventListener("pointermove", (e) => {
 			if (e.pointerType === "touch") return;
 			this.pointer.set((e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1));
@@ -44,19 +46,26 @@ export class CameraRig {
 			addEventListener("deviceorientation", (e) => { if (e.gamma != null) this.pointer.set(THREE.MathUtils.clamp(e.gamma / 25, -1, 1), THREE.MathUtils.clamp((e.beta - 45) / 25, -1, 1) * 0.5); });
 	}
 	poseOf(b) {
+		// portrait phones: a bookmark may carry its own portrait framing (engine.json bookmarks.<k>.portrait)
+		if (b.portrait && this.camera.aspect < 0.8) b = { ...b, ...b.portrait, portrait: null };
 		const focus = b.focus ?? b.pos.distanceTo(b.target);
 		return { pos: b.pos.clone(), target: b.target.clone(), fov: b.fov, focus, fStop: b.fStop ?? 2 };
 	}
 	set(b) {
+		this.last = b;
+		this.lastPortrait = this.camera.aspect < 0.8;
 		const p = this.poseOf(b);
 		this.pos.copy(p.pos); this.target.copy(p.target); this.fov = p.fov; this.focus = p.focus; this.fStop = p.fStop;
 		this.anim = null;
+		this.follow = b.follow || null;
 	}
 	current() { return { pos: this.pos.clone(), target: this.target.clone(), fov: this.fov, focus: this.focus, fStop: this.fStop }; }
 	// Animate to a pose. arc lifts the path slightly so dollies feel hand-operated.
 	goTo(b, duration = 1.6, { arc = 0.0, curve = ease } = {}) {
 		const to = this.poseOf(b);
 		const from = this.current();
+		this.follow = null;
+		if (b.follow) to.onDone = () => { this.follow = b.follow; };
 		return new Promise((resolve) => { this.anim = { from, to, t: 0, duration, arc, curve, resolve }; });
 	}
 	intro(b, duration = 3.6) {
@@ -66,6 +75,7 @@ export class CameraRig {
 		return this.goTo(b, duration, { curve: easeOut });
 	}
 	update(dt) {
+		if (this.last?.portrait && !this.anim && (this.camera.aspect < 0.8) !== this.lastPortrait) this.set(this.last);
 		if (this.anim) {
 			const a = this.anim;
 			a.t = Math.min(1, a.t + dt / a.duration);
@@ -77,7 +87,17 @@ export class CameraRig {
 			// focus pulls in log space (reads like a real follow-focus)
 			this.focus = Math.exp(THREE.MathUtils.lerp(Math.log(a.from.focus), Math.log(a.to.focus), k));
 			this.fStop = THREE.MathUtils.lerp(a.from.fStop, a.to.fStop, k);
-			if (a.t >= 1) { this.anim = null; a.resolve(); }
+			if (a.t >= 1) { this.anim = null; a.to.onDone?.(); a.resolve(); }
+		}
+		// bookmarks that follow a live object (bookmarkTargets): the framing offset stays fixed, the subject is
+		// tracked with a soft critically-damped follow (exact under ?t= / frozen, where dt is 0)
+		if (this.follow && !this.anim) {
+			const f = this.follow;
+			f.node.getWorldPosition(_fp).add(f.offset);
+			const k = this.frozen || dt === 0 ? 1 : 1 - Math.exp(-dt * 3.0);
+			this.target.lerp(_fp, k);
+			this.pos.copy(this.target).add(f.camOffset);
+			this.focus = f.camOffset.length();
 		}
 		// parallax: critically-damped follow of the pointer
 		if (!this.frozen) {
@@ -134,7 +154,8 @@ export function filmPose(t) {
 
 // Apply content/scene/engine.json (bookmarks + film keys). Keeps code defaults for anything missing.
 export function applyCameraData(data) {
-	for (const [k, b] of Object.entries(data?.bookmarks || {})) BOOKMARKS[k] = { pos: v(...b.pos), target: v(...b.target), fov: b.fov ?? 30, fStop: b.fStop ?? 2, ...(b.focus ? { focus: b.focus } : {}) };
+	const pose = (b) => ({ pos: v(...b.pos), target: v(...b.target), fov: b.fov ?? 30, fStop: b.fStop ?? 2, ...(b.focus ? { focus: b.focus } : {}) });
+	for (const [k, b] of Object.entries(data?.bookmarks || {})) BOOKMARKS[k] = { ...pose(b), ...(b.portrait ? { portrait: pose({ fov: b.fov, fStop: b.fStop, ...b.portrait }) } : {}) };
 	if (data?.film?.keys?.length > 1) FILM_KEYS = data.film.keys;
 }
 // Re-aim bookmarks at live scene objects (rats move with the director's layout).
@@ -155,5 +176,7 @@ export function resolveBookmarkTargets(data, scene) {
 			b.pos = p.clone().add(c);
 		} else b.pos = p.clone().add(b.pos.clone().sub(b.target));
 		b.target = p;
+		if (r.follow !== false) b.follow = { node: o, offset: new THREE.Vector3(...(r.offset || [0, 0, 0])), camOffset: b.pos.clone().sub(p) };
+		delete b.focus;
 	}
 }

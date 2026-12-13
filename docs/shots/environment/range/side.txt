@@ -1,0 +1,1 @@
+Three-quarter view of the range in the run (with props).

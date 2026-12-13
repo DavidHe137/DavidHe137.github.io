@@ -23,6 +23,7 @@ import kitchen_lib as K  # noqa: E402
 from kitchen_lib import B  # noqa: E402
 
 LM_DIR = os.path.join(K.ROOT, "assets", "textures", "lightmaps")
+WHITE_BALANCE_K = 3600.0  # ground-truth grade; engine should match (lightmaps.json -> grade.whiteBalanceK)
 HDRI_DIR = os.path.join(K.ROOT, "assets", "hdri")
 
 
@@ -70,13 +71,25 @@ def rig():
     R.append(dict(name="window_fill", type="area", pos=((W["x0"] + W["x1"]) / 2, (W["y0"] + W["y1"]) / 2, W["glass_z"] - 0.05),
                   target=((W["x0"] + W["x1"]) / 2, 1.0, 2.0), size=(W["x1"] - W["x0"], W["y1"] - W["y0"]), power=45.0, kelvin=11000,
                   realtime=True, castShadow=False))   # live: gives rats/props a cool window rim; its direct light is subtracted from the lightmaps
+    # soft bounce from the lit room behind the camera (out of frame): lifts the walnut fronts ~1 stop (critics)
+    R.append(dict(name="room_bounce", type="area", pos=(0.0, 1.7, 2.6), target=(0.0, 0.45, -0.66), size=(3.0, 1.0), power=32.0,
+                  kelvin=2700, realtime=False, hidden=True))
     # a dim warm lamp somewhere down the hallway, so the doorway reads as the rest of the apartment
     dw = L["room"].get("doorway")
     if dw:
         R.append(dict(name="hall_glow", type="point", pos=(L["room"]["x0"] - 1.2, 1.9, (dw["z0"] + dw["z1"]) / 2), power=30.0, kelvin=2600,
                       radius=0.1, realtime=False))
+    rg = L["range"]   # dim incandescent oven lamp (range unit): baked, lets the cavity read through the door window
+    R.append(dict(name="oven_lamp", type="point", pos=(rg["x0"] + 0.004 + 0.05 + 0.03, 0.635, L["back_wall"]["z"] + 0.17 + 0.12), power=4.0,
+                  kelvin=2600, radius=0.015, realtime=False))
     bx, bz = L["range"]["burners"][2]   # the chef's pot, front-left burner
-    R.append(dict(name="burner_glow", type="point", pos=(bx, 0.95, bz), power=3.0, kelvin=1700, radius=0.05, realtime=True, castShadow=False))
+    R.append(dict(name="burner_glow", type="point", pos=(bx, 0.968, bz), power=2.0, kelvin=1700, radius=0.03, realtime=True, castShadow=False))
+    # fridge interior LED (fridge unit): realtime spot, OFF until a door opens (engine ramps 0->1 over 0.15 s)
+    fr = L["fridge"]
+    fxm = (fr["x0"] + fr["x1"]) / 2
+    R.append(dict(name="light_fridge", type="spot", pos=(fxm, 1.738, -0.21), target=(fxm, 0.75, 0.55), power=18.0, kelvin=5000,
+                  radius=0.03, spot=2.3, blend=0.8, realtime=True, castShadow=True, enabled=False,
+                  trigger="fridge_door_l|fridge_door_r angle > 3 deg", emissive="EMIT_fridge"))
     return R
 
 
@@ -121,6 +134,8 @@ def build_lights(rig_list, only=None, scale=1.0):
     for L in rig_list:
         if only is not None and not only(L):
             continue
+        if L.get("enabled") is False:
+            continue  # e.g. light_fridge: off in the baked/ground-truth state
         t = {"spot": "SPOT", "point": "POINT", "area": "AREA", "sun": "SUN"}[L["type"]]
         ld = bpy.data.lights.new(L["name"], t)
         ld.color = kelvin(L["kelvin"])
@@ -135,7 +150,7 @@ def build_lights(rig_list, only=None, scale=1.0):
             ld.size, ld.size_y = L["size"]
         o = bpy.data.objects.new(L["name"], ld)
         o.location = B(*L["pos"])
-        if t == "AREA" and L["name"] == "window_fill":
+        if t == "AREA" and (L["name"] == "window_fill" or L.get("hidden")):
             ld.cycles.is_caustics_light = False
             o.visible_camera = False
             o.visible_glossy = False
@@ -184,6 +199,14 @@ def cycles(samples=128, denoise=True, threads=4):
     s.render.threads = threads
     s.view_settings.view_transform = "AgX"
     s.view_settings.look = "None"
+    # photographer's white balance: a 3600K white point keeps the 2900K practicals warm but lets whites read white
+    # and the night sky read blue (every unit critic called the uncorrected frames "salmon / one orange hue")
+    try:
+        s.view_settings.use_white_balance = True
+        s.view_settings.white_balance_temperature = WHITE_BALANCE_K
+        s.view_settings.white_balance_tint = 0.0
+    except AttributeError:
+        pass
 
 
 def prepare_objects(bake=False):
@@ -294,6 +317,9 @@ def three_lights(rig_list):
         c = kelvin(L["kelvin"])
         d = dict(name=L["name"], type=L["type"], position=list(L["pos"]), color=[round(v, 4) for v in c],
                  realtime=L["realtime"], castShadow=L.get("castShadow", False))
+        for k in ("enabled", "trigger", "emissive"):
+            if k in L:
+                d[k] = L[k]
         if L.get("flicker"):
             d["flicker"] = L["flicker"]
         if L["type"] in ("spot", "point"):

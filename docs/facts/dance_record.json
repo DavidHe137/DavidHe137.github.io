@@ -136,6 +136,22 @@
    "unit": "mm",
    "source": "stylisation: 3x real pitch so the 2K map resolves grooves; the anisotropic sheen does the rest",
    "confidence": "stylisation"
+  },
+  {
+   "item": "record player, style mcm (user direction 2026-12-13: simpler, mid-century modern)",
+   "fact": "walnut plinth 340 x 180 x 54 mm body on 16 mm tapered aluminium legs (deck top 70 mm), centred at (-0.58, 1.00, -0.723); slim 24 mm aluminium grille band; smoked acrylic dust cover 45 mm tall opened to 88 deg, 14 mm in front of the window glass; footprint fully on the 0.20 m sill (front band 3 mm inside the nosing)",
+   "value": "",
+   "unit": "",
+   "source": "stylisation: retail mid-century plinth turntables are ~420 x 330 x 120 mm; depth capped by the sill and the cover's swing radius (cover height + hinge must stay in front of the glass at z -0.867)",
+   "confidence": "stylisation"
+  },
+  {
+   "item": "record player, style mcm",
+   "fact": "tonearm 135 mm, pivot 174 mm right / 46 mm behind the spindle; rest yaw -0.25, lead-in -0.856, run-out -1.138 rad (35 deg swing)",
+   "value": "",
+   "unit": "",
+   "source": "builder geometry (rp_meta)",
+   "confidence": "high"
   }
  ]
 }

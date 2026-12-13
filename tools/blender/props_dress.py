@@ -900,6 +900,19 @@ def build_fridge():
         mg.rotation_euler = (math.pi / 2, 0, rnd.random())
         mg.location = (x, -0.001, y)
         L.set_mat(mg, simple(f"PLASTIC_magnet_{col}", col, 0.3, coat=0.6))
+    # ride the hinged doors (env fridge unit): split by world x (< 2.50 -> left door); the director parents
+    # nodes tagged extras.rides_on to that door node at load, keeping their world transform
+    bpy.context.view_layer.update()
+    groups = {}
+    for side, door in (("l", "fridge_door_l"), ("r", "fridge_door_r")):
+        g = L.empty(f"fridge_dressing_door_{side}", (0, 0, 0), root)
+        g["rides_on"] = door
+        groups[side] = g
+    for ch in [c for c in root.children if not c.name.startswith("fridge_dressing_door_")]:
+        mw = ch.matrix_world.copy()
+        ch.parent = groups["l" if mw.translation.x < 2.50 else "r"]
+        ch.matrix_world = mw
+    root["note"] = "children grouped per fridge door: fridge_dressing_door_l / _r carry extras.rides_on"
     return root
 
 
@@ -993,15 +1006,15 @@ def build_rainwear():
     # yellow rain jacket hanging from the left hook by its collar loop: body + sleeves + hood
     hx, hz0 = -0.14, 1.612
     rings, vs = [], []
-    for i in range(49):
-        t = i / 48
+    for i in range(31):
+        t = i / 30
         z = hz0 - 0.03 - t * 0.74
         sh = T.smoothstep(0.0, 0.14, t)
         hw = 0.045 + 0.13 * sh + 0.03 * t
         dep = 0.035 + 0.055 * sh
         ring = []
-        for j in range(40):
-            a = 2 * math.pi * j / 40
+        for j in range(28):
+            a = 2 * math.pi * j / 28
             fold = (0.01 * math.sin(a * 6 + t * 7) + 0.006 * math.sin(a * 11 - t * 13)) * T.smoothstep(0.15, 1.0, t)
             x = (hw + fold) * math.cos(a)
             y = (dep + fold * 0.6) * math.sin(a)

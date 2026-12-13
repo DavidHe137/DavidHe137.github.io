@@ -217,7 +217,7 @@ def _gltf_settings_group():
 def pbr(name, base=(0.8, 0.8, 0.8), rough=0.5, metal=0.0, normal=None, ao=None, alpha=None,
         normal_strength=1.0, normal_tile=None, emissive=None, emissive_strength=1.0, coat=0.0, coat_rough=0.1,
         sheen=0.0, sheen_tint=(1, 1, 1), sheen_rough=0.5, spec=0.5, double_sided=False, extras=None,
-        alpha_blend=False):
+        alpha_blend=False, alpha_clip=False):
     """Principled material that exports cleanly to glTF. Array args become packed images;
     rough/metal/ao arrays pack into one ORM image (R=ao, G=rough, B=metal)."""
     m = bpy.data.materials.new(name)
@@ -304,6 +304,14 @@ def pbr(name, base=(0.8, 0.8, 0.8), rough=0.5, metal=0.0, normal=None, ao=None, 
     bs.inputs["Specular IOR Level"].default_value = spec
     if alpha_blend:
         m.surface_render_method = "BLENDED"
+    if alpha_clip and bs.inputs["Alpha"].links:
+        # Round(alpha) -> Alpha exports as glTF alphaMode MASK (cutout lattice, cheap, no sorting)
+        src = bs.inputs["Alpha"].links[0].from_socket
+        rnd = nt.nodes.new("ShaderNodeMath")
+        rnd.operation = "ROUND"
+        L(src, rnd.inputs[0])
+        L(rnd.outputs[0], bs.inputs["Alpha"])
+        m.surface_render_method = "DITHERED"
     m.use_backface_culling = not double_sided
     if extras:
         for k, v in extras.items():

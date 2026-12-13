@@ -1,0 +1,1 @@
+Round 6 Cycles (64 spp) on the lead's integrated scene (c3358b6 + lighting fill): honey/brown/pale maple + rare walnut butt-jointed butcher block, square-shoulder shaker fronts, 12 mm brass bars, walnut shelves/ledge. Local kitchen.json: counter x0 -2.045, nosing r 12 mm, shelf/ledge x0 0.25.

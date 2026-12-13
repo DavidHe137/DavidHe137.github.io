@@ -264,9 +264,10 @@ def nose_sdf(nc, scale=1.0):
 
 def make_ear(A, side, scale=0.9, nr=14, nphi=40):
     S = ".L" if side > 0 else ".R"
-    base = np.array(A["ear.L"]) * np.array([side, 1, 1])
-    up = _norm((side * 0.45, 0.25, 0.86))
-    nrm = _norm((side * 0.60, -0.78, 0.05))  # concave side faces forward/out
+    base = np.array(A.get("ear_mesh.L", A["ear.L"])) * np.array([side, 1, 1])
+    # v2.6: tilted out and back so the near ear no longer covers the cheek/eye in a high 3/4 view
+    up = _norm((side * 0.50, 0.30, 0.81))
+    nrm = _norm((side * 0.66, -0.74, 0.10))  # concave side faces forward-out (~42 deg out)
     nrm = _norm(nrm - up * (nrm @ up))
     lat = np.cross(up, nrm)
     H = 0.0150 * scale  # half height
@@ -281,7 +282,7 @@ def make_ear(A, side, scale=0.9, nr=14, nphi=40):
         # slightly wider/rounder top, pinched base
         if y < 0:
             x *= 1 - 0.35 * (-y / H) ** 1.5
-        cup = -0.0062 * (1 - rho ** 2) * scale + 0.0006 * math.exp(-((rho - 0.62) / 0.12) ** 2) * max(0.0, -math.sin(ph) * 0.6 + 0.4)  # bowl + antihelix ridge
+        cup = -0.0085 * (1 - rho ** 2) * scale  # a bowl, not a disc
         fold = 0.0012 * max(0, -math.sin(ph)) * rho  # base folds forward a bit
         th = (0.00042 + 0.00045 * (1 - rho ** 2)) * scale
         p = cen + lat * x + up * y + nrm * (cup + fold) + nrm * th * sgn * 0.5

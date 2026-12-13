@@ -75,7 +75,7 @@ const LM_BASE = THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance +=
 const LM_END = LM_BASE.lastIndexOf("#endif"); // closes the RE_IndirectSpecular block
 const LM_CHUNK = LM_BASE.slice(0, LM_END) + `
 	#ifdef USE_LIGHTMAP
-		float lmSpecOcc = clamp( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) / ${SPEC_REF}, 0.0, 1.0 );
+		float lmSpecOcc = mix( clamp( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) / ${SPEC_REF}, 0.0, 1.0 ), 1.0, metalnessFactor );
 		radiance *= lmSpecOcc;
 		#ifdef USE_CLEARCOAT
 			clearcoatRadiance *= lmSpecOcc;
@@ -86,7 +86,9 @@ if (manifest && on("lm")) {
 	const exr = new EXRLoader().setDataType(THREE.HalfFloatType);
 	const maps = {};
 	await Promise.all(Object.entries(manifest.lightmaps).map(async ([node, m]) => {
-		const t = await exr.loadAsync(LM + m.file);
+		const file = q.get("lmexr") === "1" && m.file_exr ? m.file_exr : m.file;
+		const t = /\.exr$/.test(file) ? await exr.loadAsync((file === m.file_exr ? "/assets/build/lightmaps/" : LM) + file) : await new THREE.TextureLoader().loadAsync(LM + file);
+		m.__sqrt = !/\.exr$/.test(file) && m.encoding === "sqrt";
 		t.channel = 1; // UV1
 		t.flipY = false;
 		t.colorSpace = THREE.LinearSRGBColorSpace;
@@ -106,9 +108,10 @@ if (manifest && on("lm")) {
 		o.material.aoMapIntensity = 0.5;
 		// the lightmap already holds ALL diffuse indirect light: keep the probe for specular only
 		o.material.onBeforeCompile = (sh) => {
-			sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>", LM_CHUNK);
+			sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>", m.__sqrt
+				? LM_CHUNK.replace("lightMapTexel.rgb * lightMapIntensity", "lightMapTexel.rgb * lightMapTexel.rgb * 2.0 * lightMapIntensity") : LM_CHUNK);
 		};
-		o.material.customProgramCacheKey = () => "lm-noibl-specocc";
+		o.material.customProgramCacheKey = () => "lm-noibl-specocc" + (m.__sqrt ? "-sqrt" : "");
 		o.material.needsUpdate = true;
 	});
 	info.push(`lightmaps: ${Object.keys(maps).join(", ")}`);
@@ -197,7 +200,7 @@ let frames = 0;
 renderer.setAnimationLoop(() => {
 	controls.update();
 	renderer.render(scene, camera);
-	if (++frames === 3) { window.__stats = { tris, calls: renderer.info.render.calls, info }; window.__ready = true; }
+	if (++frames === 3) { window.__stats = { tris, calls: renderer.info.render.calls, info, dbg: (q.get("dbg") || "").split(",").filter(Boolean).map((n) => { const o = kitchen.getObjectByName(n); if (!o) return n + " missing"; const v = new THREE.Vector3(); o.getWorldPosition(v); return n + " " + o.type + " " + v.toArray().map((x) => x.toFixed(3)) + " parent=" + o.parent?.name; }) }; window.__ready = true; }
 });
 </script>
 </body>

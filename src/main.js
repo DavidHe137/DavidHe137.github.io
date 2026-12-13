@@ -4,11 +4,11 @@
 import * as THREE from "three";
 import { Time } from "./engine/time.js";
 import { detectQuality } from "./engine/quality.js";
-import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader } from "./engine/assets.js";
+import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader, batchStatic, batchRigid, capTextures } from "./engine/assets.js";
 import { Post } from "./engine/post.js";
 import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
-import { setupEnvironment, setupLights, tickShadowNoise } from "./engine/lighting.js";
+import { setupEnvironment, setupLights, tickShadowNoise, installWindowReflection } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
 import { loadKitchen, prepare } from "./world/kitchen.js";
 import { buildPosters, updatePosters, posterPose, buildLetterboard } from "./world/posters.js";
@@ -32,6 +32,22 @@ const [site, papers, engineData] = await Promise.all([json("/content/site.json")
 applyCameraData(engineData);
 renderContent(document.getElementById("content"), site, papers);
 const loader = new Loader(site.name);
+
+// Graceful floor: no WebGL2 (old/weak devices), ?lofi=1, or any boot failure before __ready -> the clean text page
+// generated from content/*.json (the same block that serves SEO / screen readers) becomes the site.
+function lofi(reason) {
+	if (document.body.classList.contains("lofi")) return;
+	console.warn("[engine] text version:", reason);
+	document.body.classList.add("lofi");
+	loader.done();
+	document.querySelector("canvas.stage")?.remove();
+	stats.phase = "lofi";
+	window.__ready = true;
+}
+const hasGL2 = (() => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } })();
+if (params.get("lofi") === "1" || !hasGL2) { lofi(hasGL2 ? "requested" : "no webgl2"); await new Promise(() => {}); }
+addEventListener("error", (e) => { if (!window.__ready) lofi(e.message); });
+addEventListener("unhandledrejection", (e) => { if (!window.__ready) lofi(String(e.reason?.message || e.reason)); });
 
 // ------------------------------------------------------------------ renderer
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false, preserveDrawingBuffer: false });
@@ -110,6 +126,7 @@ stats.phase = "environment";
 loader.progress(0.08);
 const kitchen = await loadKitchen(quality);
 const envMap = await setupEnvironment(renderer, scene, kitchen.manifest);
+stats.texCap = capTextures(kitchen.root, quality.texMax); // weak tiers: downscale big textures before first upload
 scene.add(kitchen.root);
 ctx.sockets = kitchen.sockets;
 if (kitchen.standin) standins.push("kitchen");
@@ -149,9 +166,30 @@ if (!skylineOk) {
 				post.glassLayer = 2;
 				post.onRebuild = (tex) => { rainCtx.backgroundTexture = tex; };
 				updaters.push(h);
+				// match rain.js's pre-blur of the background behind the drops to our DoF: CoC at infinity in full-res px
+				updaters.push({ update: () => {
+					const P = post.params;
+					const fl = (P.sensorHeight * 0.5) / Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) * 0.5);
+					const cocInf = Math.min(P.maxCocFrac * post.height, ((fl / P.fStop) * fl / Math.max(1e-3, P.focus - fl)) / P.sensorHeight * post.height * 0.5) * (P.enabled.dof ? 1 : 0);
+					const lod = Math.max(0, Math.log2(Math.max(1, 0.6 * cocInf)));
+					for (const u of h.uniforms || []) if (u.uGlassBackLod) u.uGlassBackLod.value = lod;
+				} });
+				ctx.rain = h;
 			}
 		} catch (e) { console.error("[engine] rain.js failed", e); }
 	}
+}
+
+// §12 night-glass interior reflection (environment's windowReflection hdr; lighting.js). Installed AFTER rain so the
+// overlay inherits the glass layer; then rain.js's own faint room sheen is switched off to avoid doubling it.
+if (params.get("winrefl") !== "0") {
+	try {
+		ctx.windowReflection = await installWindowReflection(scene);
+		if (ctx.windowReflection && ctx.rain?.setWeather) {
+			const w = await json("/content/scene/skyline_weather.json").catch(() => ({}));
+			ctx.rain.setWeather({ ...w, glass: { ...(w.glass || {}), glassRefl: 0 } });
+		}
+	} catch (e) { console.warn("[engine] window reflection failed", e); }
 }
 
 // letterboard + posters (data-driven)
@@ -175,6 +213,7 @@ if (propsMod?.createProps && (await head("/assets/models/props.glb"))) {
 		const props = await propsMod.createProps({ quality: quality.name, renderer });
 		propsRoot = props.object;
 		prepare(propsRoot, quality);
+		capTextures(propsRoot, quality.texMax);
 		scene.add(propsRoot);
 		ctx.propsApi = props;
 		updaters.push({ update: (dt, t) => props.update(t, camera) });
@@ -198,6 +237,20 @@ if (!film && !params.has("campos") && startCam !== "default" && !rig.anim) rig.s
 
 // ------------------------------------------------------------------ record player + music + dance (owned by the dance-wiring unit)
 const dance = await setupDance(env);
+// static batching + cached static shadows (engine perf unit: assets.js batchStatic, post.js ShadowCache). ?batch=0 for A/B
+capTextures(scene.getObjectByName("record_player"), quality.texMax);
+if (params.get("batch") !== "0") {
+	const batch = batchStatic([kitchen.root, propsRoot, scene.getObjectByName("record_player")], { scene, collapseTextures: quality.batchCollapse || 0 });
+	updaters.push(batch);
+	stats.batch = batch.stats;
+	// director objects (pots, tomatoes, tools) move as rigid units: merge each holder's parts in holder space
+	if (ctx.director?.objects) {
+		const rigid = batchRigid(() => Object.values(ctx.director.objects).map((o) => o.holder), { scene });
+		updaters.push(rigid);
+		stats.rigid = rigid.stats;
+	}
+}
+stats.shadowCache = post.shadowCache?.stats;
 
 // ------------------------------------------------------------------ interaction: posters
 const overlay = new Overlay(() => closePoster());
