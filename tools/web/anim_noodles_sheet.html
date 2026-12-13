@@ -79,7 +79,7 @@ const [model, anims] = await Promise.all([
 let rat = model.scene;
 if (q.get("ratjs")) { const { createRat } = await import(q.get("ratjs")); rat = (await createRat(q.get("variant") || "chef", { quality: "high", url: q.get("model"), fur: q.get("fur") === "1" })).object; }
 scene.add(rat);
-rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (/lowpoly/.test(o.name)) o.visible = false; } });
 let meta = {};
 anims.scene.traverse((o) => { if (o.userData?.anim_meta) meta = JSON.parse(o.userData.anim_meta); });
 const RIG = await import("/src/characters/rig.js");
@@ -127,27 +127,29 @@ const box = (w, h, d, col, x, y, z) => add(new THREE.Mesh(new THREE.BoxGeometry(
 let handsObj = null, potB = null, partner = null, stateObjs = null, stateEv = null, clumpObj = null;
 const ex = cm;
 if (q.get("props") !== "0") {
-	if (clipName === "rinse") {
+	if (/^rinse/.test(clipName)) {
+		ex.lip = ex.sink?.lip ?? 0.03; ex.stream = ex.sink?.stream ?? 0.07;
 		// counter ends at the sink lip; the basin drops away; the faucet stream ahead
 		ground.scale.set(1, 1, 1); ground.position.z = -0.5 + ex.lip; ground.position.y = 0;
 		box(0.6, 0.21, 0.42, "#b9bfc4", 0, -0.105 - 0.002, ex.lip + 0.21).material.side = THREE.BackSide;
 		const st = add(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, 0.44, 12), new THREE.MeshStandardMaterial({ color: "#cfe6f5", transparent: true, opacity: 0.55, roughness: 0.05 })), 0, 0.01, ex.stream);
 		add(new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.03, 12), new THREE.MeshStandardMaterial({ color: "#b58c4a", metalness: 1, roughness: 0.3 })), 0, 0.245, ex.stream);
 	}
-	if (clipName === "slice" || clipName === "slice_scrape") {
+	if (clipName === "slice_lead" || clipName === "slice_scrape") {
+		ex.bunchFwd = ex.board?.bunch ?? 0.05; ex.dishes = { x: 0.065, fwd: 0.012 };
 		const b = bunch(); b.rotation.z = -Math.PI / 2; add(b, 0.10, (ex.board || 0) + 0.008, ex.bunchFwd ?? 0.058); b.rotation.z = Math.PI / 2; b.position.x = 0.10; // greens to the left (+X)
 		const dx = ex.dishes?.x ?? 0.062, df = ex.dishes?.fwd ?? 0.05;
 		add(SI("dish", clipName === "slice_scrape" ? "_" : "_"), -dx, 0, df); add(SI("dish", "_"), dx, 0, df);
 	}
-	if (clipName === "drop_in" || clipName === "noodle_stir") {
-		const P = ex.pot, pot = pnode("prop_pot") || SI("pot", "full");
+	if (clipName === "drop_in" || clipName === "noodle_stir_lead") {
+		const P = ex.potStation, pot = pnode("prop_pot") || SI("pot", "full");
 		add(pot, 0, P.rim - 0.171, P.fwd);
-		box(0.09, P.rim - 0.171 + 0.171 - 0.085 + 0.0, 0.07, "#8a6a4a", 0, -(0.086) / 2, 0); // the requested stand
+		add(new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.171 - P.rim, 32), new THREE.MeshStandardMaterial({ color: "#b8402e", roughness: 0.4, metalness: 0.5 })), 0, -(0.171 - P.rim) / 2, 0); // stand_noodle_cook: red tin can, top = root
 		ground.position.y = P.rim - 0.171;
-		if (clipName === "drop_in") { handsObj = SI("noodles", "dry"); scene.add(handsObj); }
+		if (false) { handsObj = SI("noodles", "dry"); scene.add(handsObj); }
 	}
 	if (/^tip_pot/.test(clipName)) {
-		const P = ex.pot; ground.position.y = -P.step;
+		const P = ex.potStation; ground.position.y = -P.step;
 		box(0.13, P.step, 0.07, "#c9a35a", 0.01, -P.step / 2, 0); // the requested step
 		if (clipName === "tip_pot_b") { potB = pnode("prop_pot"); potB.matrixAutoUpdate = false; scene.add(potB); }
 		// the colander down in the sink beyond the pot's pivot edge (sink side = porter_a's left = +X)
@@ -157,15 +159,15 @@ if (q.get("props") !== "0") {
 		box(0.5, 0.004, 0.5, "#9aa0a6", pivotX + side * 0.25 + side * 0.002, -P.step - 0.21, P.dist).visible = true;
 		ground.scale.set(1, 1, 1);
 	}
-	if (clipName === "portion") {
+	if (clipName === "portion_lead") {
 		const c0 = pnode("prop_colander"); add(c0, ex.colander[0], 0, -ex.colander[1]);
 		const n = SI("noodles", "cooked"); add(n, ex.colander[0] + 0.03, 0.025, -ex.colander[1] + 0.03);
 		stateObjs = [add(SI("serving_bowl", "empty"), ex.bowl[0], 0, -ex.bowl[1]), add(SI("serving_bowl", "noodles"), ex.bowl[0], 0, -ex.bowl[1])]; stateEv = "contact";
 		clumpObj = SI("noodles", "cooked"); clumpObj.scale.set(0.35, 1.6, 1.6); scene.add(clumpObj);
 	}
-	if (clipName === "ladle") { const st = ex.wok.step || 0; const w = pnode("prop_wok"); add(w, 0, -st, ex.wok.fwd); if (st) { box(0.09, st, 0.07, "#c9a35a", 0, -st / 2, 0); ground.position.y = -st; } }
-	if (clipName === "ladle_pour") { stateObjs = [add(SI("serving_bowl", "noodles"), 0, 0, ex.bowl.fwd), add(SI("serving_bowl", "served"), 0, 0, ex.bowl.fwd)]; stateEv = "pour"; }
-	if (/sprinkle/.test(clipName)) add(SI("serving_bowl", "served"), 0, 0, ex.bowl.fwd);
+	if (clipName === "ladle_lead") { const st = ex.wok.step || 0; const w = pnode("prop_wok"); add(w, 0, -st, ex.wok.fwd); if (st) { box(0.09, st, 0.07, "#c9a35a", 0, -st / 2, 0); ground.position.y = -st; } }
+	if (clipName === "ladle_pour_lead") { stateObjs = [add(SI("serving_bowl", "noodles"), 0, 0, ex.bowl.fwd), add(SI("serving_bowl", "served"), 0, 0, ex.bowl.fwd)]; stateEv = "pour"; }
+	if (/sprinkle/.test(clipName)) { add(SI("serving_bowl", "served"), 0, 0, ex.bowl.fwd); if (ex.dish) add(SI("dish", "greens"), ex.dish[0], 0, -ex.dish[1]); }
 }
 const bone = (name) => rat.getObjectByName(name.replace(/\./g, "")) || rat.getObjectByName(name);
 const speed = cm.rootSpeed || (cm.rootSpeedCurve ? 1 : 0);
@@ -197,7 +199,7 @@ function placeTool(t) {
 		else { const u = Math.min(1, (t - r) / 0.5); handsObj.position.lerp(new THREE.Vector3(0, cm.pot.water - 0.006, cm.pot.fwd), u * u); }
 	}
 	if (potB && cm.potTilt) {
-		const P = cm.pot, th = cm.potTilt[Math.min(cm.potTilt.length - 1, Math.round(t * 30))] * Math.PI / 180;
+		const P = cm.potStation, th = cm.potTilt[Math.min(cm.potTilt.length - 1, Math.round(t * 30))] * Math.PI / 180;
 		const R = new THREE.Matrix4().makeRotationZ(-th), piv = new THREE.Vector3(P.radius - P.xoff, -P.step, P.dist);
 		const base = piv.clone().add(new THREE.Vector3(-P.radius, 0, 0).applyMatrix4(R));
 		const m = new THREE.Matrix4().makeTranslation(base.x, base.y, base.z).multiply(R).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2));

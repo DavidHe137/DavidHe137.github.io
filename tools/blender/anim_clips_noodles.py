@@ -565,7 +565,7 @@ ST_FR = [0, 6, 13, 19, 25, 31]
 
 def _stir_tip(f):
     ang = [0, 60, 120, 180, 240, 300]
-    pc = Vector((0.0, -STAND_POT[0] - 0.010, WATER - 0.030))
+    pc = Vector((0.045, -STAND_POT[0] - 0.005, WATER - 0.030))
     keys = [(fr, tuple(pc + Vector((0.035 * math.cos(math.radians(a)), -0.028 * math.sin(math.radians(a)), -0.004 * math.sin(math.radians(a))))), "auto") for fr, a in zip(ST_FR, ang)]
     t0 = keys[0][1]
     keys += [(37, t0, "auto"), (42, tuple(Vector(t0) + Vector((0, -0.004, -0.016))), EASE), (56, (0.0, pc.y + 0.010, WATER + 0.022)), (61, (0.0, pc.y + 0.012, WATER + 0.026), EASE), (64, (0.0, pc.y + 0.006, WATER - 0.012), HIT), (70, t0, EASE)]
@@ -574,7 +574,7 @@ def _stir_tip(f):
 
 def _stir_hand(f):
     ang = [0, 60, 120, 180, 240, 300]
-    h0 = Vector((-0.004, -0.020, 0.080))
+    h0 = Vector((-0.010, -0.020, 0.080))
     keys = [(fr, tuple(h0 + Vector((-0.006 * math.cos(math.radians(a)), 0.004 * math.sin(math.radians(a)), 0.003 * math.sin(math.radians(a))))), "auto") for fr, a in zip(ST_FR, ang)]
     keys += [(37, keys[0][1], "auto"), (42, tuple(h0 + Vector((0, 0.002, -0.004))), EASE), (56, tuple(h0 + Vector((0, 0.010, 0.012)))), (61, tuple(h0 + Vector((0, 0.011, 0.013))), EASE), (64, tuple(h0 + Vector((0, 0.0, 0.002))), HIT), (70, keys[0][1], EASE)]
     return Vector(Curve(keys, ST_N)(f))
@@ -890,7 +890,7 @@ def ladle_lead():
     blinks(c, [(0, 0.0, 0.0), (22, 0.3, 0.1), (44, 0.6, 0.3), (56, 0.2, 0.0), (64, 0.6, 0.0), (70, 0.0, 0.0)])
     c.events += [(22, "contact", {"what": "sauce"}), (34, "scoop", {}), (48, "lift", {})]
     c.extras["crew"] = dict(partnerAt=LADLE_PARTNER, grips=[3])
-    c.extras["wok"] = dict(fwd=WOK_FWD, rim=WOK_RIM)
+    c.extras["wok"] = dict(fwd=WOK_FWD, rim=WOK_RIM, step=round(0.121 - WOK_RIM, 3))
     return c
 
 
