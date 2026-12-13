@@ -197,7 +197,7 @@ def anatomy(v="chef"):
     A["nose"] = (0.0, -0.0698, 0.0462)
     A["nose_tip"] = (0.0, -0.0808, 0.0458)
     A["eye.L"] = (0.0128, -0.0655, 0.0560)
-    A["eye_r"] = 0.0023
+    A["eye_r"] = 0.0032  # v2.6: 1.4x bead, reads at ~10% frame height
     A["ear.L"] = (0.0148, -0.0450, 0.0668)
     A["brow.L"] = (0.0110, -0.0640, 0.0600)
     A["whiskers.L"] = (0.0058, -0.0745, 0.0436)
@@ -233,7 +233,8 @@ def _anatomy_unscaled(v="chef"):
 
 
 def tail_radius(t):
-    return 0.0040 * (1 - t) ** 0.9 + 0.00055
+    # v2.6: thicker tail (critics: the tail is what says 'rat' at gameplay distance)
+    return 0.0052 * (1 - t) ** 0.85 + 0.0007
 
 
 def tail_curve(A, n):

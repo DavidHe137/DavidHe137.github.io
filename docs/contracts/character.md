@@ -86,6 +86,7 @@ Joint head positions are given in glTF coordinates (x, y, z):
 - Not done: GPU instancing. three.js `InstancedMesh` cannot skin, so instanced background rats would need baked vertex-animation textures. All the coat inputs are already uniforms, so they can become per-instance attributes then.
 
 ## Changelog
+- v0.5.2 (mesh and shading only, bones unchanged): 1.4x eye beads, thicker tail, ears tilted out and back (0.92x, 9 sides), pale coats spread apart in value, seeded heads a little bigger.
 - v0.5.1 (rendering only, bones unchanged): the low-poly rat is one merged mesh and one material, with `rat.setLOD()`. See "Draw calls and LOD".
 - **v0.5 (arm reach; skeleton now frozen):** the front legs were too short and the shoulder was buried in the chest, so reared paws could only reach about 0.031 m. Changes:
   - the shoulder joint (`upper_arm.L`) moved out and forward to (0.0168, 0.0315, 0.032), clear of the chest;

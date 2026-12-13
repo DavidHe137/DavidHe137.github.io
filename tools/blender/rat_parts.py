@@ -265,8 +265,9 @@ def nose_sdf(nc, scale=1.0):
 def make_ear(A, side, scale=0.9, nr=14, nphi=40):
     S = ".L" if side > 0 else ".R"
     base = np.array(A["ear.L"]) * np.array([side, 1, 1])
-    up = _norm((side * 0.45, 0.25, 0.86))
-    nrm = _norm((side * 0.45, -0.88, 0.10))  # concave side faces forward (~30 deg out)
+    # v2.6: tilted out and back so the near ear no longer covers the cheek/eye in a high 3/4 view
+    up = _norm((side * 0.58, 0.32, 0.76))
+    nrm = _norm((side * 0.66, -0.74, 0.10))  # concave side faces forward-out (~42 deg out)
     nrm = _norm(nrm - up * (nrm @ up))
     lat = np.cross(up, nrm)
     H = 0.0150 * scale  # half height

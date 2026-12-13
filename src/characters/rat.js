@@ -33,11 +33,11 @@ export const COATS = {
 	hooded_fawn: { pattern: 2, main: "#a8714a", light: "#f3ede4", skin: "#f0aaa6" },
 	berkshire_black: { pattern: 1, main: "#2e2a28", light: "#efe9df", skin: "#eaa3a0" },
 	berkshire_cinnamon: { pattern: 1, main: "#8c5a3c", light: "#f1e9dc", skin: "#eda8a2" },
-	grey: { pattern: 0, main: "#8a8a8c", light: "#c9c6c2", skin: "#eaa5a3" },
-	agouti: { pattern: 4, main: "#7a5a3e", light: "#c9b49a", skin: "#e8a09a" },
-	cream: { pattern: 0, main: "#e3cfae", light: "#f4ead8", skin: "#f2aca8" },
+	grey: { pattern: 0, main: "#6f6d6b", light: "#bdb9b4", skin: "#eaa5a3" },
+	agouti: { pattern: 4, main: "#654631", light: "#bfa588", skin: "#e8a09a" },
+	cream: { pattern: 0, main: "#dcb788", light: "#f3e6cf", skin: "#f2aca8" },
 	black: { pattern: 0, main: "#262321", light: "#4a4441", skin: "#d99894" },
-	silver: { pattern: 0, main: "#b4b6ba", light: "#e2e2e2", skin: "#efaaa8" },
+	silver: { pattern: 0, main: "#a9abb0", light: "#e6e6e6", skin: "#efaaa8" },
 	patched: { pattern: 3, main: "#3d3530", light: "#f2ede6", skin: "#eea8a5" },
 	patched_ginger: { pattern: 3, main: "#b26b3a", light: "#f4ece2", skin: "#f0aaa4" },
 };
@@ -60,7 +60,7 @@ export function ratParams(id, opts = {}) {
 	const coats = Object.keys(COATS);
 	// average rat is "softly plump"; only ~1 in 9 is truly chubby (user direction)
 	const big = r() < 0.11;
-	const seeded = { coat: coats[Math.floor(r() * coats.length)], chub: big ? 0.75 + r() * 0.25 : r() * 0.6 - 0.3, head: r() * 0.6, size: 0.82 + r() * 0.3, seed: Math.floor(r() * 1000), ear: 0.88 + r() * 0.26 };
+	const seeded = { coat: coats[Math.floor(r() * coats.length)], chub: big ? 0.75 + r() * 0.25 : r() * 0.6 - 0.3, head: 0.2 + r() * 0.6, size: 0.82 + r() * 0.3, seed: Math.floor(r() * 1000), ear: 0.88 + r() * 0.26 };
 	return { ...seeded, ...(PRESETS[id] || {}), ...Object.fromEntries(Object.entries(opts).filter(([k, v]) => v !== undefined && k in seeded)) };
 }
 
@@ -198,8 +198,8 @@ function mergeLowpoly(list, skelMesh) {
 	const parts = list.map((mesh) => ({ mesh, pid: PART_ID[mesh.name.replace(/_\d+$/, "").replace(/[LR]$/, "")] })).filter((p) => p.pid !== undefined);
 	parts.sort((a, b) => MERGE_ORDER.indexOf(a.pid) - MERGE_ORDER.indexOf(b.pid));
 	const names = [...new Set(parts.flatMap((p) => Object.keys(p.mesh.morphTargetDictionary || {})))];
-	// ears and the mouth bag are single sheets: give them real back faces instead of a DoubleSide material
-	const copies = (p) => (p.pid === 1 || p.pid === 4 ? 2 : 1);
+	// the mouth bag is a single sheet: give it real back faces instead of a DoubleSide material (ears are closed shells)
+	const copies = (p) => (p.pid === 4 ? 2 : 1);
 	let nv = 0, ni = 0;
 	for (const p of parts) { const g = p.mesh.geometry; nv += g.attributes.position.count * copies(p); ni += (g.index ? g.index.count : g.attributes.position.count) * copies(p); }
 	const F = (k) => new Float32Array(nv * k);
