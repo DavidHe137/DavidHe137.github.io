@@ -12,13 +12,14 @@
 // Skyline track preview (not the engine). Query params:
 //   cam=default|window|wide|out|tele|left|right|top   t=<seconds, freezes clock>   q=high|medium|low
 //   dof=<CoC diameter in px at infinity per 1000px of height; default: 0 (sharp), "auto" = thin lens f/2 at focus>
-//   hide=<object names, comma-separated>  weather=<preset: rain-night|heavy-rain|drizzle-fog|dry-overcast|blue-hour>  fov=<deg>  tx,ty,tz=<look-at target>  px,py,pz=<camera position>  glb=<url of a skyline-layout glb, e.g. /assets/build/bridges.glb>  focus=<m>  exp=<exposure>  mask=0|1 (kitchen window wall)  bloom=<strength>  dx,dy,dz=<camera offset m>  info=0
+//   rain=0 (no rain on the glass)  hide=<object names, comma-separated>  weather=<preset: rain-night|heavy-rain|drizzle-fog|dry-overcast|blue-hour>  fov=<deg>  tx,ty,tz=<look-at target>  px,py,pz=<camera position>  glb=<url of a skyline-layout glb, e.g. /assets/build/bridges.glb>  focus=<m>  exp=<exposure>  mask=0|1 (kitchen window wall)  bloom=<strength>  dx,dy,dz=<camera offset m>  info=0
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { createSkyline } from "/src/world/skyline.js";
+import { install as installRain } from "/src/world/rain.js";
 
 const q = new URLSearchParams(location.search);
 const W = innerWidth, H = innerHeight;
@@ -58,6 +59,7 @@ camera.lookAt(...C.t);
 
 // ---- kitchen window wall mock (SPEC §14/§15): opening x [-1.9, 0.15], y [1.0, 2.85], wall z -0.66..-0.96, glass z -0.87
 const useMask = q.get("mask") !== "0" && !C.nomask;
+const glassRoot = new THREE.Group(); scene.add(glassRoot);
 if (useMask) {
 	const wallM = new THREE.MeshStandardMaterial({ color: "#d8cdbb", roughness: 0.9 });
 	const steel = new THREE.MeshStandardMaterial({ color: "#0b0b0c", roughness: 0.45, metalness: 0.6 });
@@ -76,6 +78,13 @@ if (useMask) {
 	const glassM = new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.05, transparent: true, opacity: 0.06, metalness: 0 });
 	const glass = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 1.85), glassM);
 
+	if (q.get("rain") !== "0") {   // rain on the glass (src/world/rain.js), on a GLASS_window pane like the environment's
+		const gm = new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.05, transmission: 0, transparent: true, opacity: 0.08 });
+		gm.name = "GLASS_window";
+		const pane = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0, 1.85), gm);
+		pane.position.set((X0 + X1) / 2, 1.925, -0.87); pane.name = "GLASS_window_pane"; pane.userData.panes = [4, 2];
+		glassRoot.add(pane);
+	}
 	const lamp = new THREE.PointLight("#ffb36b", 3, 6, 2); lamp.position.set(0.4, 1.9, 0.0); scene.add(lamp);
 	scene.add(new THREE.HemisphereLight("#6b7fa8", "#3a2618", 0.25));
 }
@@ -86,6 +95,8 @@ scene.add(sky.object);
 window.__dbg = { sky, renderer, camera, scene, THREE };
 for (const n of (q.get("hide") || "").split(",").filter(Boolean)) sky.object.traverse((o) => { if (o.name === n) o.visible = false; });
 sky.uniforms.uDebug.value = Number(q.get("dbg") || 0);
+const rain = glassRoot.children.length ? await installRain(glassRoot, { THREE, scene, renderer, camera, quality: q.get("q") || "high", t: 0 }) : null;
+const rtBg = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 
 // ---- post: thin-lens gather DOF -> bloom -> AgX
 const rtScene = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(W, H, THREE.FloatType) });
@@ -120,6 +131,12 @@ class DofPass extends Pass {
 			void main(){ float c = cocAt(tDepth, vUv); gl_FragColor = vec4(mix(texture2D(tColor, vUv).rgb, texture2D(tBlur, vUv).rgb, smoothstep(1.0, 4.0, c)), 1.); }` }));
 	}
 	render(renderer, writeBuffer) {
+		if (rain) {   // background behind the glass (far scene + interior), mipmapped, for the drops to refract
+			glassRoot.visible = false;
+			renderer.setRenderTarget(rtBg); renderer.render(scene, camera);
+			glassRoot.visible = true;
+			rain.setBackground(rtBg.texture, { glassBackLod: Math.log2(Math.max(1, 0.6 * cocInf)) || 0 });
+		}
 		renderer.setRenderTarget(rtScene);
 		renderer.render(scene, camera);
 		if (cocInf < 1) { renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer); this.comp.material.uniforms.uCoc.value = 0; this.comp.render(renderer); return; }
@@ -141,6 +158,7 @@ const tStart = performance.now();
 renderer.setAnimationLoop(() => {
 	const t = frozen !== null ? frozen : (performance.now() - tStart) / 1000;
 	sky.update(t);
+	if (rain) rain.update(1 / 60, t);
 	renderer.info.autoReset = false; renderer.info.reset();
 	composer.render();
 	if (q.get("showrefl")) {
