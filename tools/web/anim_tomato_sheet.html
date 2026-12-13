@@ -79,7 +79,7 @@ const [model, anims] = await Promise.all([
 let rat = model.scene;
 if (q.get("ratjs")) { const { createRat } = await import(q.get("ratjs")); rat = (await createRat(q.get("variant") || "chef", { quality: "high", url: q.get("model") })).object; }
 scene.add(rat);
-rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (/lowpoly/.test(o.name)) o.visible = false; } }); // rat v2 ships body + body_lowpoly
 let meta = {};
 anims.scene.traverse((o) => { if (o.userData?.anim_meta) meta = JSON.parse(o.userData.anim_meta); });
 const RIG = await import("/src/characters/rig.js");

@@ -261,8 +261,10 @@ def clip_score_lead():
             (74, dict(lean=6, head=0, head_roll=10, dy=0.004, tail=dict(sway=0.2)), EASE), (82, dict(lean=8, head=-4, head_roll=-6), EASE), (90, N0, EASE)]
     ek = [(0, (0, 0), (0, 0)), (20, (14, 4), (14, 4)), (25, (4, 0), (4, 0)), (50, (14, 4), (14, 4)), (55, (4, 0), (4, 0)), (74, (20, -4), (16, -4), FAST), (90, (0, 0), (0, 0), EASE)]
     ev = [(23, "contact", {"stroke": 1}), (53, "contact", {"stroke": 2}), (56, "scored", {})]
-    return tool_clip("score_lead", N, tk, (KNIFE_GRIPS[0], KNIFE_GRIPS[1]), body, ek, ev, "knife", twitches=(10, 45, 76), blink_at=(40, 86),
+    c = tool_clip("score_lead", N, tk, (KNIFE_GRIPS[0], KNIFE_GRIPS[1]), body, ek, ev, "knife", twitches=(10, 45, 76), blink_at=(40, 86),
                      extras=dict(station=dict(tomato=F(top.x, -top.y, 0), toolHeading=H)))
+    c.extras["scene"] = [dict(kind="tomato", at=c.extras["station"]["tomato"], states=[[0, "whole"], [56 / FPS, "scored"]])]
+    return c
 
 
 def clip_score_partner():
@@ -306,8 +308,10 @@ def clip_scoop_lead():
             (36, dict(lean=38, curl=4, head=-24, dz=-0.010, yaw=4), FAST), (44, dict(lean=30, curl=3, head=-20, dz=-0.012), EASE),
             (56, dict(lean=2, curl=-3, head=-4, dy=0.006, tail=dict(lift=0.2)), FAST), (64, dict(lean=8, head=-8, dy=0.003), EASE), (72, N0, EASE)]
     ek = [(0, (0, 0), (0, 0)), (26, (14, 4), (14, 4)), (40, (8, 0), (8, 0)), (56, (-12, 8), (-12, 8), FAST), (72, (0, 0), (0, 0), EASE)]
-    return tool_clip("scoop_lead", N, keys, (SPIDER_GRIPS[0], SPIDER_GRIPS[1]), body, ek, [(28, "contact", {}), (36, "scoop", {})], "spider", twitches=(6, 46), blink_at=(50,),
+    c = tool_clip("scoop_lead", N, keys, (SPIDER_GRIPS[0], SPIDER_GRIPS[1]), body, ek, [(28, "contact", {}), (36, "scoop", {})], "spider", twitches=(6, 46), blink_at=(50,),
                      extras=dict(station=dict(tomato=b(SCOOP_TOM, 0), basketSlot=SPIDER_SLOT)))
+    c.extras["scene"] = [dict(kind="tomato", at=c.extras["station"]["tomato"], states=[[0, "scored"]], path=[[36 / FPS, 99, "tool", SPIDER_SLOT]])]
+    return c
 
 
 def clip_scoop_partner():
@@ -345,6 +349,10 @@ def clip_dip_lead():
     c = tool_clip("dip_lead", N, keys, (SPIDER_GRIPS[0], SPIDER_GRIPS[1]), body, ek, ev, "spider", twitches=(14, 26, 62, 130, 174), blink_at=(48, 108, 176),
                   extras=dict(station=dict(stepH=STEP_H, potDist=POT_D, potHeading=H, basketSlot=SPIDER_SLOT)))
     c.poses([(0, {"face.blink_L": 0.0}), (46, {"face.blink_L": 0.0}), (49, {"face.blink_L": 0.85, "face.blink_R": 0.85}, FAST), (70, {"face.blink_L": 0.4, "face.blink_R": 0.4}), (140, {"face.blink_L": 0.0, "face.blink_R": 0.0})])
+    h = math.radians(TOOL_HEAD)
+    c.extras["scene"] = [dict(kind="pot", at=F(math.sin(h) * POT_D, math.cos(h) * POT_D, -STEP_H), r=POT_R, h=POT_HT, water=POT_WATER),
+                         dict(kind="can", at=(0, 0.004, -STEP_H), r=0.042, h=STEP_H), dict(kind="tomato", at=(0, 0, 0), states=[[0, "scored"], [148 / FPS, "blanched"]], path=[[0, 99, "tool", SPIDER_SLOT]])]
+    c.extras.update(ground=-STEP_H, feet=0.0, zoom=1.1, focus=F(0.03, 0.08, 0.04))
     return c
 
 
@@ -385,6 +393,11 @@ def clip_ice_lead():
     tip.z = 0.0
     c.events = [e if e[1] != "release" else (94, "release", {"at": _gl(b94)}) for e in c.events]
     c.extras["station"] = dict(bowlDist=ICE_D, bowlHeading=H, tipAt=tuple(round(v, 4) for v in tip), basketSlot=SPIDER_SLOT)
+    h = math.radians(TOOL_HEAD)
+    st = c.extras["station"]
+    c.extras["scene"] = [dict(kind="bowl", at=F(math.sin(h) * ICE_D, math.cos(h) * ICE_D, 0), r=ICE_R, h=ICE_RIM, water=ICE_WATER),
+                         dict(kind="tomato", at=st["tipAt"], states=[[0, "blanched"]], path=[[0, 94 / FPS, "tool", SPIDER_SLOT], [94 / FPS, 100 / FPS, "fly", tuple(b94), st["tipAt"], 0.02]])]
+    c.extras.update(zoom=1.0, focus=F(0.06, 0.08, 0.04))
     return c
 
 
@@ -431,7 +444,7 @@ def clip_peel_tug():
 
 
 # ======================================================================================= wedge
-WEDGE_TOM = 0.120   # tomato on the board: distance along the knife heading
+WEDGE_TOM = 0.092   # tomato on the board: distance along the knife heading (handle stays at reared paw height)
 
 
 def clip_wedge_lead():
@@ -442,7 +455,7 @@ def clip_wedge_lead():
     def rock(fr, heel_up, push=0.0, mode=None):
         """tip stays on the board just past the tomato; the heel lifts by `heel_up` deg"""
         tip = on_board(WEDGE_TOM + 0.030 + push)
-        p = -heel_up
+        p = heel_up                      # + = tip down (grip -> tip points down to the board)
         d = tdir(p, H)
         up = Vector((0, 0, 1))
         up = (up - d * up.dot(d)).normalized()
@@ -450,17 +463,20 @@ def clip_wedge_lead():
         return (fr, tool_pose(o, p, H)) + ((mode,) if mode else ())
 
     def flat(fr, dx, mode=None):
-        c0 = on_board(WEDGE_TOM) + Vector((dx, 0, 0.004))
-        return (fr, tool_pose(c0 - tdir(0, H + 90) * 0.06, 0, H + 90, 90)) + ((mode,) if mode else ())
+        """blade laid flat on the board (roll 90), handle still in the paws, swept sideways by dx"""
+        p = 14
+        d = tdir(p, H)
+        mid = on_board(WEDGE_TOM) + Vector((dx, 0, 0.006))     # the blade's middle skims the board
+        return (fr, tool_pose(mid - d * 0.045, p, H + dx * 300, 90)) + ((mode,) if mode else ())
 
-    tk = [rock(0, 34), rock(10, 40, mode=EASE)]
+    tk = [rock(0, 20), rock(10, 26, mode=EASE)]
     contacts = []
     f = 18
     for i in range(3):
-        tk += [rock(f, 4, mode=HIT), rock(f + 6, 0, 0.003), rock(f + 12, 14, mode=EASE), rock(f + 18, 0, 0.004, FAST), rock(f + 24, 30 + 6 * (i == 1), mode=EASE)]
+        tk += [rock(f, 4, mode=HIT), rock(f + 6, 0, 0.003), rock(f + 12, 10, mode=EASE), rock(f + 18, 0, 0.004, FAST), rock(f + 24, 18 + 5 * (i == 1), mode=EASE)]
         contacts.append(f)
         f += 30
-    tk += [flat(112, -0.020, EASE), flat(118, -0.016, HIT), flat(130, 0.030, EASE), rock(140, 30, mode=EASE), rock(150, 34, mode=EASE)]
+    tk += [flat(112, -0.020, EASE), flat(118, -0.016, HIT), flat(130, 0.030, EASE), rock(140, 18, mode=EASE), rock(150, 20, mode=EASE)]
     body = [(0, N0, EASE), (10, dict(lean=4, curl=-3, head=-4, dy=0.004, tail=dict(lift=0.2)), EASE)]
     f = 18
     for i in range(3):
@@ -471,8 +487,12 @@ def clip_wedge_lead():
              (140, dict(lean=8, head=-4, head_roll=8), EASE), (150, N0, EASE)]
     ek = [(0, (0, 0), (0, 0))] + [(c0 + d, a, a) for c0 in contacts for d, a in ((0, (20, -4)), (8, (4, 0)))] + [(130, (10, 0), (10, 0)), (150, (0, 0), (0, 0), EASE)]
     ev = [(fc, "contact", {}) for fc in contacts] + [(fc, f"cut{i + 1}", {}) for i, fc in enumerate(contacts)] + [(124, "slide", {})]
-    return tool_clip("wedge_lead", N, tk, (KNIFE_GRIPS[0], KNIFE_GRIPS[1]), body, ek, sorted(ev, key=lambda e: e[0]), "knife", twitches=(6, 44, 104, 136), blink_at=(30, 90, 144),
+    c = tool_clip("wedge_lead", N, tk, (KNIFE_GRIPS[0], KNIFE_GRIPS[1]), body, ek, sorted(ev, key=lambda e: e[0]), "knife", twitches=(6, 44, 104, 136), blink_at=(30, 90, 144),
                      extras=dict(station=dict(tomato=tuple(on_board(WEDGE_TOM)), board=BOARD_T, slideTo=tuple(on_board(WEDGE_TOM) + Vector((0.050, 0, 0))))))
+    st = c.extras["station"]
+    c.extras["scene"] = [dict(kind="board", at=(st["tomato"][0], st["tomato"][1] - 0.06, 0)),
+                         dict(kind="tomato", at=st["tomato"], states=[[0, "peeled"], [78 / FPS, "wedges"]], path=[[124 / FPS, 132 / FPS, "fly", st["tomato"], st["slideTo"], 0.0], [132 / FPS, 99, "at", st["slideTo"]]])]
+    return c
 
 
 def clip_wedge_rock():
