@@ -103,7 +103,7 @@ export function boxProjectEnv(m, box) {
 		sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vBPWorld;").replace("#include <project_vertex>", "#include <project_vertex>\nvBPWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
 		sh.fragmentShader = sh.fragmentShader
 			.replace("#include <common>", "#include <common>\nvarying vec3 vBPWorld; uniform vec3 boxMin, boxMax, probePos;\nvec3 boxProj(vec3 d){ vec3 a = (boxMax - vBPWorld) / d, b = (boxMin - vBPWorld) / d; vec3 m = mix(b, a, step(0.0, d)); float f = min(min(m.x, m.y), m.z); return normalize(vBPWorld + d * f - probePos); }")
-			.replace("#include <envmap_physical_pars_fragment>", THREE.ShaderChunk.envmap_physical_pars_fragment.replace("reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );", "reflectVec = boxProj( transformDirectionByInverseViewMatrix( reflectVec, viewMatrix ) );"));
+			.replace("#include <envmap_physical_pars_fragment>", THREE.ShaderChunk.envmap_physical_pars_fragment.replace("reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );", "reflectVec = boxProj( transformDirectionByInverseViewMatrix( reflectVec, viewMatrix ) );").replace("return envMapColor.rgb * envMapIntensity;", "return envMapColor.rgb * envMapIntensity / (1.0 + max(max(envMapColor.r, envMapColor.g), envMapColor.b) * 0.35);"));
 	};
 	m.customProgramCacheKey = () => "boxproj";
 }
