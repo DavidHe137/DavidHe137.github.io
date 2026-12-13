@@ -35,7 +35,7 @@ Facts: `docs/facts/environment-fridge.json`. Shots: `docs/shots/environment/frid
 - **Automated swing check** (do this after any door/bin change): load kitchen.blend, take each door node's world
   vertices, rotate them about the pivot in 5° steps (left 0…−105, right 0…+90) and count vertices inside the end
   panel (x < 2.034, z < 0.12), past the side wall (x > 3.05) or inside the other (closed) door's bounding box.
-  Script used: a 40-line bpy loop (see the hand-off); it reported clear for both doors at the final SHA.
+  `gen_fridge.swing_check()` (command in its docstring); it reports "SWING CHECK clear" at the final SHA.
 - Left door: the end panel (16 mm off the door edge, proud to z = 0.12) limits it to ~105°. Right door: the handle
   hits the room's side wall (x 3.05) past ~90°.
 

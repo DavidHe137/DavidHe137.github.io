@@ -387,3 +387,31 @@ def french_door_fridge(fr, wall_z, counter_x1, G="room"):
     box("fridge_panel", counter_x1 + 0.003, px1, 0.0, 2.47, zb, zfc, "walnut", G, bevel=0.003, uv=dict(size=1.8, grain="y"), cull="-z,-y")
     # dark scribe filler where the over-cabinet's underside meets the fridge top
     box("over_fridge_filler", px1, x1 + 0.02, h + 0.024, h + 0.04, zb, zfc - 0.025, "toe_kick", G, bevel=0.0015, segs=1, cull="-z")
+
+
+# ===================================================================================== QA
+def swing_check(step=5):
+    """Collision check of both door nodes through their swing (run on a built blend):
+        blender -b assets/build/kitchen.blend --python-expr "import sys; sys.path.insert(0,'tools/blender'); import gen_fridge; gen_fridge.swing_check()"
+    Counts door vertices inside the end panel, past the side wall, or inside the other (closed) door's bounds."""
+    import bpy
+    g = lambda v: (v.x, v.z, -v.y)
+    ok = True
+    for nm, lim, other in (("fridge_door_l", -T["swing_max_deg"]["l"], "fridge_door_r"), ("fridge_door_r", T["swing_max_deg"]["r"], "fridge_door_l")):
+        o, ob = bpy.data.objects[nm], bpy.data.objects[other]
+        vs = [o.matrix_world @ v.co for v in o.data.vertices]
+        piv = o.matrix_world.translation
+        ovs = [g(ob.matrix_world @ v.co) for v in ob.data.vertices]
+        ox0, ox1, oz0 = min(p[0] for p in ovs), max(p[0] for p in ovs), min(p[2] for p in ovs)
+        px1 = 2.05 - T["panel_gap"]
+        for a in range(0, int(lim) + (1 if lim > 0 else -1), step if lim > 0 else -step):
+            R = Matrix.Translation(piv) @ Matrix.Rotation(math.radians(a), 4, "Z") @ Matrix.Translation(-piv)
+            hits = 0
+            for v in vs:
+                x, y, z = g(R @ v)
+                hits += (x < px1 and -0.64 < z < 0.12) or x > 3.05 or (a != 0 and ox0 < x < ox1 and oz0 < z < 0.08 and 0.74 < y < 1.8)
+            if hits:
+                ok = False
+                print(f"SWING {nm} {a:+4d} deg: {hits} verts collide")
+    print("SWING CHECK", "clear" if ok else "FAILED")
+    return ok
