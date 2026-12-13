@@ -213,7 +213,7 @@ def egg_colours(rnd, V, N, rho, side, cool=False):
     return col
 
 
-EGG = dict(y0="#dcc000", y1="#f6e400", hi="#fff47c", white="#fffbe8", brown="#a86a0c", stain="#e85c08")
+EGG = dict(y0="#ecbc00", y1="#f8d800", hi="#fff070", white="#fffbe8", brown="#a86a0c", stain="#e85c08")
 
 
 # ---------------------------------------------------------------- tomato: rounded slumped wedge chunk
@@ -438,10 +438,10 @@ def egg_mat(name):
     if key not in _mcache:
         W = L.res(128)
         u, v = T.grid(W, W)
-        h = T.fbm(u, v, 7, 7, 4, seed=5201) + 0.6 * np.abs(T.fbm(u, v, 14, 14, 3, seed=5202))
+        h = T.fbm(u, v, 7, 7, 4, seed=5201) + 0.4 * T.fbm(u, v, 16, 16, 3, seed=5202)
         _mcache[key] = L.pbr(name, base=(1, 1, 1), rough=0.32, coat=0.45, coat_rough=0.08, vertex_color=True,
-                             normal=T.height_to_normal(h * 0.0011, 0.05 / W, 0.05 / W),
-                             extras=dict(sss=list(T.srgb("#ffd800")), sss_strength=0.25, food_sat=EGG_SAT))
+                             normal=T.height_to_normal(h * 0.0005, 0.05 / W, 0.05 / W),
+                             extras=dict(sss=list(T.srgb("#ffb000")), sss_strength=0.35, food_sat=EGG_SAT))
     return _mcache[key]
 
 
@@ -511,7 +511,8 @@ def build_contents(cont, oil, t, depth, R, fb):
         for ob in eggs + toms:  # cheap occlusion: darken surfaces tucked under another piece / a fold
             V = getV(ob)
             occ = np.clip((pile.at(V[:, 0], V[:, 1]) - V[:, 2] - 0.0015) / 0.006, 0, 1)[:, None]
-            set_col(ob, get_col(ob) * (1 - 0.4 * occ))
+            cl = get_col(ob)  # tint toward warm brown, not black (darkened yellow reads olive)
+            set_col(ob, cl * (1 - 0.45 * occ) + cl * C("#d07020") * 0.2 * occ)
         sauce = None
         if P["sauce"]:
             Rs, base, dome, cling = P["sauce"]

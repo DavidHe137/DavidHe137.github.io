@@ -78,8 +78,9 @@ def visual_aabb(root, frame):
 
 def auto_collider(root):
     """Collision proxies generated from the visuals (SPEC §23a, dance/orchestrator r3): every static prop_/stand_
-    gets exactly one col_box = default-state visible AABB + 2 mm, in the root's local frame (builder-made proxies
-    are replaced); dyn_ props keep their builder proxy (capsule/hull for physics) or get a box if they have none.
+    gets exactly one col_box = default-state visible AABB + 2 mm, in the root's local frame; builder-made proxies of any
+    shape (hull/capsule/sphere/cylinder) are replaced, for dyn_ props too (dance r4: hull/capsule semantics differed
+    between builders and consumers and produced metre-sized obstacles).
     extras.mass from the MASS table, else ~300 kg/m^3 of bounds. tools/blender/props_check.mjs validates."""
     import bpy
     bpy.context.view_layer.update()  # matrix_world must reflect the manifest placement before we invert it
@@ -96,8 +97,6 @@ def auto_collider(root):
             if o.name.startswith("col_"):
                 cols.append(o)
             stack.extend(o.children)
-        if tgt.name.startswith("dyn_") and any(c.get("shape", "box") != "box" for c in cols):
-            continue  # dyn physics proxies of other shapes (capsule/cylinder/hull/sphere) stay as authored
         for c in cols:
             bpy.data.objects.remove(c)
         lo, hi = visual_aabb(tgt, tgt)
