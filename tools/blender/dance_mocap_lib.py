@@ -505,9 +505,10 @@ def shift_periodic(x, frames):
 
 def solve_rat(clip, rest, opt):
     """clip: dict(q,P,T,nf) in source units, in place & looping. Returns dict(D, hips, contacts...)"""
-    o = dict(bounce=1.5, sway=1.0, spine=1.25, head_damp=0.6, head_lag=2.0, head_max=0.6, arm=1.0,
+    o = dict(bounce=1.5, sway=1.0, spine=1.25, head_damp=0.35, head_lag=2.0, head_max=0.35, nod=0.16,
              tail_amp=1.0, tail_lift=1.0, ear_amp=2.5, hip_tilt=0.85, accents=[], leg_lift=1.4,
-             beat_bounce=0.0045, elbow_min=0.45, wrist_break=0.22, hand_lag=1.5, nbeats=8)
+             beat_bounce=0.0075, crouch=0.003, reach_max=0.93, push=0.45, wrist_break=0.22,
+             hand_lag=1.5, nbeats=8)
     o.update(opt or {})
     nf = clip["nf"]
     q, P, T = clip["q"][:nf], clip["P"][:nf], clip["T"][:nf]
@@ -527,25 +528,33 @@ def solve_rat(clip, rest, opt):
         loc = np.swapaxes(Ds[:, J[mio.CANON[J[n] - 1]]], -1, -2) @ Ds[:, J[n]]
         Dt[n] = prev @ rot_scale(loc, o["spine"])
         prev = Dt[n]
-    # neck + head: damped, lagging (overlap), split 40/60
+    # beat clock helpers: dip (pelvis down on each beat) and accent pulse
+    tb = np.arange(nf) / FPS / BEAT
+    ph = tb - np.floor(tb)
+    amp = np.where(np.floor(tb) % 2 == 0, 1.0, 0.7)
+    dip = np.where(ph < 0.55, (np.cos(np.pi * ph / 0.55) * 0.5 + 0.5) ** 1.5, 0) * amp
+    pre = np.where(ph > 0.8, (np.sin(np.pi * (ph - 0.8) / 0.2)) * 0.15, 0) * amp  # anticipation rise
+    dip = gauss_smooth(dip - pre, 0.8, wrap=True)
+    pulse = np.zeros(nf)
+    fr = np.arange(nf)
+    for a in o.get("accents", []):
+        fa = a * BEAT * FPS
+        dd = (fr - fa + nf / 2) % nf - nf / 2
+        pulse += np.exp(-0.5 * (dd / 2.2) ** 2) - 0.25 * np.exp(-0.5 * ((dd - 5) / 2.5) ** 2)  # hit + settle
+    o["_dip"], o["_pulse"] = dip, pulse
+    # head: the body leads, the head follows (drag), only a little of the human head motion,
+    # clamped; it nods on the beat a couple of frames late
     hl = np.swapaxes(Ds[:, J["chest"]], -1, -2) @ Ds[:, J["head"]]
     v = rot_log(hl) * o["head_damp"]
     nv = np.linalg.norm(v, axis=-1, keepdims=True)
     v = v / np.maximum(nv, 1e-9) * (o["head_max"] * np.tanh(nv / o["head_max"]))
-    v = shift_periodic(v, o["head_lag"])
-    v = spring_periodic(v, k=0.45, damp=0.55)
-    Dt["neck"] = Dt["chest"] @ rot_exp(v * 0.4)
-    Dt["head"] = Dt["chest"] @ rot_exp(v)
-    # arms (shoulder/arm/forearm/hand): as captured, collision-fixed after FK below
+    v = spring_periodic(shift_periodic(v, o["head_lag"]), k=0.45, damp=0.55)
+    v[:, 0] += o["nod"] * shift_periodic(dip, 2.0)
+    o["_head_v"] = v
+    # shoulders (clavicles): damped shrugs; arms are solved by IK after the legs
     for sd in "LR":
-        for n in ("shoulder", "upper_arm", "forearm", "hand"):
-            nn = f"{n}.{sd}"
-            Dt[nn] = Ds[:, J[nn]]
-        if o["arm"] != 1.0:  # scale arm lift relative to chest
-            for n in ("upper_arm",):
-                nn = f"{n}.{sd}"
-                loc = np.swapaxes(Dt["chest"], -1, -2) @ Dt[nn]
-                Dt[nn] = Dt["chest"] @ rot_scale(loc, o["arm"])
+        loc = np.swapaxes(Ds[:, J["chest"]], -1, -2) @ Ds[:, J[f"shoulder.{sd}"]]
+        Dt[f"shoulder.{sd}"] = Dt["chest"] @ rot_scale(loc, 0.6)
 
     # --- hips position -------------------------------------------------------------
     ankle_h = np.median(np.minimum(P[:, J["foot.L"], 2], P[:, J["foot.R"], 2]))
@@ -554,18 +563,16 @@ def solve_rat(clip, rest, opt):
     hips = np.tile(rest.head["hips"], (nf, 1)).astype(float)
     hips[:, 2] += s * (hz - h0) * o["bounce"]
     hips[:, :2] += s * P[:, 0, :2] * o["sway"]
-    # beat-locked pelvis bounce (down on every beat, deeper on even beats; half-time feel)
-    tb = np.arange(nf) / FPS / BEAT
-    ph = tb - np.floor(tb)
-    amp = np.where(np.floor(tb) % 2 == 0, 1.0, 0.7)
-    dip = np.where(ph < 0.55, (np.cos(np.pi * ph / 0.55) * 0.5 + 0.5) ** 1.5, 0) * amp
-    pre = np.where(ph > 0.8, (np.sin(np.pi * (ph - 0.8) / 0.2)) * 0.15, 0) * amp  # anticipation rise
-    dip = gauss_smooth(dip - pre, 0.8, wrap=True)
-    hips[:, 2] -= o["beat_bounce"] * dip
-    sq = rot_exp(np.outer(dip * 0.10, [1, 0, 0]))  # chest bows forward on the down
+    hips[:, 2] -= o["beat_bounce"] * (dip + 0.4 * np.maximum(pulse, 0)) + o["crouch"]
+    sq = rot_exp(np.outer(dip * 0.12 + 0.08 * pulse, [1, 0, 0]))  # chest bows forward on the down
     for n in list(Dt):
         if n not in ("hips", "spine_01"):
             Dt[n] = sq @ Dt[n]  # rotates the whole upper body about spine_02
+    # head follows the (now final) chest with drag
+    cq = qcontinuous(m2q(Dt["chest"]), 0)
+    clag = q2m(qslerp(cq, shift_periodic(cq, 3.0), np.full(nf, 0.5)))
+    Dt["neck"] = Dt["chest"] @ rot_exp(o["_head_v"] * 0.4)
+    Dt["head"] = clag @ rot_exp(o["_head_v"])
 
     # --- legs ----------------------------------------------------------------------
     con = contacts(dict(P=P, T=T), FPS)
@@ -657,8 +664,8 @@ def solve_rat(clip, rest, opt):
         Dt[to] = Dt[ft] @ rot_scale(toel, 0.5 * (1 - w)[:, None] * 0 + 0.5)
         # keep the toe flat while planted
         Dt[to] = q2m(qslerp(m2q(Dt[to]), m2q(Dt[ft]), w))
-    # --- arm appeal: never fully straight elbows, broken wrists that lag (overlap) -------
-    _soften_arms(Dt, o, nf)
+    # --- arms: hand-position intent relative to the chest, IK, kept clear of head/belly ---
+    _arm_ik(Dt, hips, rest, P, Ds, J, o, nf)
     # --- arm collisions with head / muzzle / belly ------------------------------------
     _fix_arms(Dt, hips, rest)
     # --- tail & ears ------------------------------------------------------------------
@@ -694,10 +701,98 @@ def _soften_arms(Dt, o, nf):
         Dt[ha] = Dt[fa] @ brk @ rot_exp(v)
 
 
+def _arm_ik(Dt, hips, rest, P, Ds, J, o, nf):
+    _, H, _ = rest.fk(Dt, hips)
+    dip, pulse = o["_dip"], o["_pulse"]
+    for sd in "LR":
+        sg = 1.0 if sd == "L" else -1.0
+        ua, fa, ha = f"upper_arm.{sd}", f"forearm.{sd}", f"hand.{sd}"
+        Ss, Es, Ws = P[:, J[ua]], P[:, J[fa]], P[:, J[ha]]
+        Lsrc = np.median(np.linalg.norm(Es - Ss, axis=-1) + np.linalg.norm(Ws - Es, axis=-1))
+        DcT = np.swapaxes(Ds[:, J["chest"]], -1, -2)
+        rel = np.einsum("fij,fj->fi", DcT, Ws - Ss) / Lsrc
+        erel = np.einsum("fij,fj->fi", DcT, Es - Ss) / Lsrc
+        # accent push: exaggerate the hand's deviation from its average place on hits
+        mean = rel.mean(0)
+        rel = mean + (rel - mean) * (1 + o["push"] * pulse)[:, None]
+        n = np.linalg.norm(rel, axis=-1, keepdims=True)
+        rel = rel / np.maximum(n, 1e-9) * np.minimum(n, o["reach_max"])  # never a locked elbow
+        a = float(np.linalg.norm(rest.head[fa] - rest.head[ua]))
+        b = float(np.linalg.norm(rest.head[ha] - rest.head[fa]))
+        Lr = a + b
+        Dc = Dt["chest"]
+        S = H[ua]
+        W = S + np.einsum("fij,fj->fi", Dc, rel * Lr)
+        ru = rel / np.maximum(np.linalg.norm(rel, axis=-1, keepdims=True), 1e-9)
+        ep = erel - np.sum(erel * ru, -1, keepdims=True) * ru
+        ep = ep / np.maximum(np.linalg.norm(ep, axis=-1, keepdims=True), 1e-9)
+        dflt = np.array([sg * 0.5, 0.35, -1.0])
+        dflt /= np.linalg.norm(dflt)
+        pole_l = 0.55 * ep + 0.45 * dflt  # chest-local: elbows hang out, back and down (appeal)
+        pole = np.einsum("fij,fj->fi", Dc, pole_l)
+        W = gauss_smooth(W - S, 0.8, wrap=True) + S
+        pole = gauss_smooth(pole, 1.2, wrap=True)
+        # keep hand/forearm/elbow out of the head (muzzle) and belly proxies
+        for f in range(nf):
+            for it in range(6):
+                K = _ik_knee(S[f], W[f], pole[f], a, b)
+                moved = False
+                for spheres, bone, mul in ((HEAD_SPHERES, "head", 1.0), (BODY_SPHERES, "chest", 1.0)):
+                    for c, r in spheres:
+                        cw_ = H[bone][f] + Dt[bone][f] @ (np.array(c) - rest.head[bone])
+                        rr = r + ARM_R + (HEAD_MARGIN if bone == "head" else 0.002)
+                        for pt, kind in ((W[f], "w"), (0.5 * (W[f] + K), "w"), (K, "k")):
+                            dv = pt - cw_
+                            dd = np.linalg.norm(dv)
+                            if dd < rr:
+                                dirv = dv / max(dd, 1e-6)
+                                if kind == "w":
+                                    W[f] = W[f] + dirv * (rr - dd) * 1.1
+                                else:
+                                    pole[f] = pole[f] + dirv * 1.5
+                                moved = True
+                if not moved:
+                    break
+        # reach clamp again after pushing
+        dvec = W - S
+        dn = np.linalg.norm(dvec, axis=-1, keepdims=True)
+        W = S + dvec / np.maximum(dn, 1e-9) * np.minimum(dn, o["reach_max"] * Lr)
+        K = np.array([_ik_knee(S[f], W[f], pole[f], a, b) for f in range(nf)])
+        down = np.array([0, 0, -1.0])
+        Fr_ua = _frame(rest.dir(ua), down)
+        Fr_fa = _frame(rest.dir(fa), down)
+        u = (W - S) / np.maximum(np.linalg.norm(W - S, axis=-1, keepdims=True), 1e-9)
+        pp = (K - S) - np.sum((K - S) * u, -1, keepdims=True) * u
+        pp = pp / np.maximum(np.linalg.norm(pp, axis=-1, keepdims=True), 1e-9)
+        Dt[ua] = _frame(K - S, pp) @ Fr_ua.T
+        Dt[fa] = _frame(W - K, pp) @ Fr_fa.T
+        # hand: a damped share of the captured wrist, lagging the forearm, with a soft break
+        hl = np.swapaxes(Ds[:, J[fa]], -1, -2) @ Ds[:, J[ha]]
+        v = rot_log(hl) * 0.6
+        v = spring_periodic(shift_periodic(v, o["hand_lag"]), k=0.4, damp=0.5)
+        brk = rot_exp(np.tile(np.array([0, sg * o["wrist_break"], 0]), (nf, 1)))
+        Dt[ha] = Dt[fa] @ brk @ rot_exp(v)
+
+
+def _ik_knee(Hj, A, pole, a, b):
+    d = A - Hj
+    dn = max(np.linalg.norm(d), 1e-6)
+    u = d / dn
+    dn = min(dn, 0.999 * (a + b))
+    x = (a * a - b * b + dn * dn) / (2 * dn)
+    h = math.sqrt(max(a * a - x * x, 0))
+    pp = pole - np.dot(pole, u) * u
+    pn = np.linalg.norm(pp)
+    if pn < 1e-6:
+        pp = np.cross(u, [0, 1.0, 0])
+        pn = np.linalg.norm(pp)
+    return Hj + u * x + pp / pn * h
+
+
 HEAD_SPHERES = [((0.0, -0.005, 0.134), 0.029), ((0.0, -0.038, 0.132), 0.022), ((0.0, -0.062, 0.129), 0.014)]
 BODY_SPHERES = [((0.0, 0.004, 0.045), 0.030), ((0.0, 0.0, 0.070), 0.026), ((0.0, 0.0, 0.088), 0.020)]
 ARM_R = 0.006
-HEAD_MARGIN = 0.006
+HEAD_MARGIN = 0.011
 
 
 def _arm_points(Dt, H, rest, sd, f):
@@ -793,8 +888,11 @@ def _tail(Dt, hips, rest, o, nf):
     for i, n in enumerate(names):
         t = i / 13.0
         delay = 1.9 * i
-        yaw = shift_periodic(drive, delay) * math.radians(3.5 + 5.0 * t) * o["tail_amp"]
+        tb = np.arange(nf) / FPS / BEAT
+        wave = np.sin(np.pi * tb - 0.55 * i) * math.radians(2.0 + 5.0 * t)  # always-on lazy S-wave (2 beats)
+        yaw = (shift_periodic(drive, delay) * math.radians(3.5 + 5.0 * t) + wave) * o["tail_amp"]
         pitch = math.radians(base_pitch[i] * o["tail_lift"]) + shift_periodic(lift_drive, 0.9 * i) * math.radians(2.0 + 3.0 * t) * o["tail_amp"]
+        pitch = pitch + shift_periodic(o["_dip"], 1.2 * i + 1) * math.radians(1.0 + 4.0 * t) * o["tail_amp"]
         # local rotation in the bone's own rest frame axes (x = side, z = rest up-ish)
         Rr = rest.R[n]
         loc_bone = rz_axis(Rr, yaw, pitch)
@@ -825,7 +923,11 @@ def _ears(Dt, rest, o, nf):
         x = spring_periodic(drive, k=0.22, damp=0.28)
         # flop: rotate about the armature Y (outward) and X (back) axes, relative to head
         flop = np.stack([-x[:, 0] * 0.6 - x[:, 3] * 0.5, sg * (x[:, 3] * 0.6) + x[:, 1] * 0.5, x[:, 2] * 0.3], 1)
-        flop = np.clip(flop * o["ear_amp"], -0.6, 0.6)
+        dl = shift_periodic(o["_dip"], 2.5)
+        flop = flop * o["ear_amp"]
+        flop[:, 1] += sg * 0.30 * dl  # ears droop outward on the down-beat, recover late
+        flop[:, 0] -= 0.18 * dl
+        flop = np.clip(flop, -0.8, 0.8)
         e1 = Dt["head"] @ rot_exp(flop * 0.6)
         e2x = shift_periodic(flop, 1.5)
         e2 = e1 @ rot_exp(e2x * 0.5)
