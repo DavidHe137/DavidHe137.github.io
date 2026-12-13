@@ -1,1 +1,729 @@
-{"note": "eggs unit fragment: places, objects and tasks here replace/extend content/scene/animation.json by id.", "places": {}, "objects": [], "tasks": []}
+{
+ "note": "eggs unit fragment (SPEC §18 step 2, §20b cooperative rats). Places resolve through props.glb nodes (prop_egg_bowl, prop_compost); offsets are world metres and match tools/blender/anim_clips_eggs.py (CRACK_D 0.13, CRACK_EGG 0.05, EGG_X 0.0325, WHISK_D 0.10, PINCH_D 0.10, SALT_AT). Rats work from behind the bowl, facing the default camera. Steps marked REQUESTED/PROVISIONAL depend on director features asked of the lead.",
+ "places": {
+  "egg_station": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.66,
+    0.92,
+    -0.2
+   ],
+   "offset": [
+    -0.2,
+    0,
+    0.02
+   ],
+   "note": "the carton spot beside the bowl (fetch_eggs puts the carton here with its slot)"
+  },
+  "egg_bowl_c": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.66,
+    0.92,
+    -0.2
+   ],
+   "offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "egg_roll_start": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.66,
+    0.92,
+    -0.2
+   ],
+   "offset": [
+    -0.2,
+    0,
+    -0.08
+   ],
+   "note": "eggs come out of the carton here; the crackers roll them to egg_at_bowl"
+  },
+  "egg_at_bowl": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.66,
+    0.92,
+    -0.2
+   ],
+   "offset": [
+    0,
+    0,
+    -0.08
+   ],
+   "note": "egg rest for the crack: 0.05 ahead of the lead (CRACK_EGG), between the two crackers"
+  },
+  "crack_at": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.66,
+    0.92,
+    -0.2
+   ],
+   "offset": [
+    -0.0325,
+    0,
+    -0.13
+   ],
+   "note": "crack lead spot: bowl centre 0.13 ahead and EGG_X to its left (anim_clips_eggs CRACK_D, EGG_X)"
+  },
+  "whisk_at": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.66,
+    0.92,
+    -0.2
+   ],
+   "offset": [
+    -0.0325,
+    0,
+    -0.1
+   ],
+   "note": "whisk lead spot (WHISK_D, EGG_X)"
+  },
+  "pinch_at": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.66,
+    0.92,
+    -0.2
+   ],
+   "offset": [
+    -0.0762,
+    0,
+    -0.0648
+   ],
+   "note": "pinch spot: PINCH_D 0.10 from the bowl centre"
+  },
+  "salt_by_bowl": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.66,
+    0.92,
+    -0.2
+   ],
+   "offset": [
+    0.0006,
+    0,
+    -0.1242
+   ],
+   "note": "pinch_at + rat-local SALT_AT (left 0.095, fwd 0.020) facing the bowl centre"
+  },
+  "toss_1": {
+   "node": "prop_compost",
+   "at": [
+    0.06,
+    0.92,
+    -0.5
+   ],
+   "offset": [
+    0.13,
+    0,
+    0.09
+   ]
+  },
+  "toss_2": {
+   "node": "prop_compost",
+   "at": [
+    0.06,
+    0.92,
+    -0.5
+   ],
+   "offset": [
+    0.1,
+    0,
+    0.125
+   ]
+  }
+ },
+ "objects": [
+  {
+   "id": "egg_bowl",
+   "type": "egg_bowl",
+   "state": "empty",
+   "node": "prop_egg_bowl",
+   "show": {
+    "raw1": "raw",
+    "raw2": "raw",
+    "raw3": "raw",
+    "raw4": "raw",
+    "salted": "raw"
+   },
+   "levels": {
+    "empty": 0,
+    "raw1": 0.25,
+    "raw2": 0.5,
+    "raw3": 0.75,
+    "raw4": 1,
+    "salted": 1,
+    "beaten": 1
+   }
+  },
+  {
+   "id": "egg_1b",
+   "type": "egg_shell",
+   "state": "gone",
+   "in": "egg_1",
+   "slot": [
+    0,
+    0,
+    0
+   ],
+   "note": "the blunt half of egg_n: appears at egg_n's 'split' in the partner's paws (meta.parts.partner)"
+  },
+  {
+   "id": "egg_2b",
+   "type": "egg_shell",
+   "state": "gone",
+   "in": "egg_2",
+   "slot": [
+    0,
+    0,
+    0
+   ],
+   "note": "the blunt half of egg_n: appears at egg_n's 'split' in the partner's paws (meta.parts.partner)"
+  },
+  {
+   "id": "egg_3b",
+   "type": "egg_shell",
+   "state": "gone",
+   "in": "egg_3",
+   "slot": [
+    0,
+    0,
+    0
+   ],
+   "note": "the blunt half of egg_n: appears at egg_n's 'split' in the partner's paws (meta.parts.partner)"
+  },
+  {
+   "id": "egg_4b",
+   "type": "egg_shell",
+   "state": "gone",
+   "in": "egg_4",
+   "slot": [
+    0,
+    0,
+    0
+   ],
+   "note": "the blunt half of egg_n: appears at egg_n's 'split' in the partner's paws (meta.parts.partner)"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "crack_eggs",
+   "after": [
+    "fetch_eggs"
+   ],
+   "steps": [
+    {
+     "crew": [
+      "cracker_1",
+      "cracker_2"
+     ],
+     "do": "egg_roll",
+     "tool": "egg_1",
+     "from": "egg_roll_start",
+     "to": "egg_at_bowl",
+     "roll": true,
+     "note": "PROVISIONAL shape: two rats nose the egg from the carton to the bowl (egg_roll meta.egg)"
+    },
+    {
+     "crew": [
+      "cracker_1",
+      "cracker_2"
+     ],
+     "do": {
+      "lead": "crack_lead",
+      "partner": "crack_partner"
+     },
+     "tool": "egg_1",
+     "grips": [
+      "end_pointed",
+      "end_blunt"
+     ],
+     "at": "crack_at",
+     "face": "egg_at_bowl"
+    },
+    {
+     "state": "egg_1",
+     "to": "cracked",
+     "rat": "cracker_1",
+     "on": "crack"
+    },
+    {
+     "state": "egg_1",
+     "to": "shells",
+     "rat": "cracker_1",
+     "on": "split"
+    },
+    {
+     "split": "egg_1",
+     "part": "egg_1b",
+     "to": "cracker_2",
+     "rat": "cracker_1",
+     "on": "split",
+     "note": "REQUESTED step: the partner's half becomes its own held object at the event (meta.parts.partner)"
+    },
+    {
+     "state": "egg_bowl",
+     "to": "raw1",
+     "rat": "cracker_1",
+     "on": "drop"
+    },
+    {
+     "rat": "cracker_1",
+     "walk": "toss_1"
+    },
+    {
+     "rat": "cracker_1",
+     "do": "toss",
+     "face": "compost"
+    },
+    {
+     "move": "egg_1",
+     "to": {
+      "in": "compost",
+      "slot": [
+       -0.018,
+       0.02,
+       0.0
+      ]
+     },
+     "rat": "cracker_1",
+     "on": "release",
+     "dur": 0.45
+    },
+    {
+     "rat": "cracker_2",
+     "walk": "toss_2"
+    },
+    {
+     "rat": "cracker_2",
+     "do": "toss",
+     "face": "compost"
+    },
+    {
+     "move": "egg_1b",
+     "to": {
+      "in": "compost",
+      "slot": [
+       -0.018,
+       0.026,
+       0.008
+      ]
+     },
+     "rat": "cracker_2",
+     "on": "release",
+     "dur": 0.45
+    },
+    {
+     "crew": [
+      "cracker_2",
+      "cracker_1"
+     ],
+     "do": "egg_roll",
+     "tool": "egg_2",
+     "from": "egg_roll_start",
+     "to": "egg_at_bowl",
+     "roll": true,
+     "note": "PROVISIONAL shape: two rats nose the egg from the carton to the bowl (egg_roll meta.egg)"
+    },
+    {
+     "crew": [
+      "cracker_2",
+      "cracker_1"
+     ],
+     "do": {
+      "lead": "crack_lead",
+      "partner": "crack_partner"
+     },
+     "tool": "egg_2",
+     "grips": [
+      "end_pointed",
+      "end_blunt"
+     ],
+     "at": "crack_at",
+     "face": "egg_at_bowl"
+    },
+    {
+     "state": "egg_2",
+     "to": "cracked",
+     "rat": "cracker_2",
+     "on": "crack"
+    },
+    {
+     "state": "egg_2",
+     "to": "shells",
+     "rat": "cracker_2",
+     "on": "split"
+    },
+    {
+     "split": "egg_2",
+     "part": "egg_2b",
+     "to": "cracker_1",
+     "rat": "cracker_2",
+     "on": "split",
+     "note": "REQUESTED step: the partner's half becomes its own held object at the event (meta.parts.partner)"
+    },
+    {
+     "state": "egg_bowl",
+     "to": "raw2",
+     "rat": "cracker_2",
+     "on": "drop"
+    },
+    {
+     "rat": "cracker_2",
+     "walk": "toss_1"
+    },
+    {
+     "rat": "cracker_2",
+     "do": "toss",
+     "face": "compost"
+    },
+    {
+     "move": "egg_2",
+     "to": {
+      "in": "compost",
+      "slot": [
+       -0.006,
+       0.02,
+       0.0
+      ]
+     },
+     "rat": "cracker_2",
+     "on": "release",
+     "dur": 0.45
+    },
+    {
+     "rat": "cracker_1",
+     "walk": "toss_2"
+    },
+    {
+     "rat": "cracker_1",
+     "do": "toss",
+     "face": "compost"
+    },
+    {
+     "move": "egg_2b",
+     "to": {
+      "in": "compost",
+      "slot": [
+       -0.006,
+       0.026,
+       0.008
+      ]
+     },
+     "rat": "cracker_1",
+     "on": "release",
+     "dur": 0.45
+    },
+    {
+     "crew": [
+      "cracker_1",
+      "cracker_2"
+     ],
+     "do": "egg_roll",
+     "tool": "egg_3",
+     "from": "egg_roll_start",
+     "to": "egg_at_bowl",
+     "roll": true,
+     "note": "PROVISIONAL shape: two rats nose the egg from the carton to the bowl (egg_roll meta.egg)"
+    },
+    {
+     "crew": [
+      "cracker_1",
+      "cracker_2"
+     ],
+     "do": {
+      "lead": "crack_lead",
+      "partner": "crack_partner"
+     },
+     "tool": "egg_3",
+     "grips": [
+      "end_pointed",
+      "end_blunt"
+     ],
+     "at": "crack_at",
+     "face": "egg_at_bowl"
+    },
+    {
+     "state": "egg_3",
+     "to": "cracked",
+     "rat": "cracker_1",
+     "on": "crack"
+    },
+    {
+     "state": "egg_3",
+     "to": "shells",
+     "rat": "cracker_1",
+     "on": "split"
+    },
+    {
+     "split": "egg_3",
+     "part": "egg_3b",
+     "to": "cracker_2",
+     "rat": "cracker_1",
+     "on": "split",
+     "note": "REQUESTED step: the partner's half becomes its own held object at the event (meta.parts.partner)"
+    },
+    {
+     "state": "egg_bowl",
+     "to": "raw3",
+     "rat": "cracker_1",
+     "on": "drop"
+    },
+    {
+     "rat": "cracker_1",
+     "walk": "toss_1"
+    },
+    {
+     "rat": "cracker_1",
+     "do": "toss",
+     "face": "compost"
+    },
+    {
+     "move": "egg_3",
+     "to": {
+      "in": "compost",
+      "slot": [
+       0.006,
+       0.02,
+       0.0
+      ]
+     },
+     "rat": "cracker_1",
+     "on": "release",
+     "dur": 0.45
+    },
+    {
+     "rat": "cracker_2",
+     "walk": "toss_2"
+    },
+    {
+     "rat": "cracker_2",
+     "do": "toss",
+     "face": "compost"
+    },
+    {
+     "move": "egg_3b",
+     "to": {
+      "in": "compost",
+      "slot": [
+       0.006,
+       0.026,
+       0.008
+      ]
+     },
+     "rat": "cracker_2",
+     "on": "release",
+     "dur": 0.45
+    },
+    {
+     "crew": [
+      "cracker_2",
+      "cracker_1"
+     ],
+     "do": "egg_roll",
+     "tool": "egg_4",
+     "from": "egg_roll_start",
+     "to": "egg_at_bowl",
+     "roll": true,
+     "note": "PROVISIONAL shape: two rats nose the egg from the carton to the bowl (egg_roll meta.egg)"
+    },
+    {
+     "crew": [
+      "cracker_2",
+      "cracker_1"
+     ],
+     "do": {
+      "lead": "crack_lead",
+      "partner": "crack_partner"
+     },
+     "tool": "egg_4",
+     "grips": [
+      "end_pointed",
+      "end_blunt"
+     ],
+     "at": "crack_at",
+     "face": "egg_at_bowl"
+    },
+    {
+     "state": "egg_4",
+     "to": "cracked",
+     "rat": "cracker_2",
+     "on": "crack"
+    },
+    {
+     "state": "egg_4",
+     "to": "shells",
+     "rat": "cracker_2",
+     "on": "split"
+    },
+    {
+     "split": "egg_4",
+     "part": "egg_4b",
+     "to": "cracker_1",
+     "rat": "cracker_2",
+     "on": "split",
+     "note": "REQUESTED step: the partner's half becomes its own held object at the event (meta.parts.partner)"
+    },
+    {
+     "state": "egg_bowl",
+     "to": "raw4",
+     "rat": "cracker_2",
+     "on": "drop"
+    },
+    {
+     "rat": "cracker_2",
+     "walk": "toss_1"
+    },
+    {
+     "rat": "cracker_2",
+     "do": "toss",
+     "face": "compost"
+    },
+    {
+     "move": "egg_4",
+     "to": {
+      "in": "compost",
+      "slot": [
+       0.018,
+       0.02,
+       0.0
+      ]
+     },
+     "rat": "cracker_2",
+     "on": "release",
+     "dur": 0.45
+    },
+    {
+     "rat": "cracker_1",
+     "walk": "toss_2"
+    },
+    {
+     "rat": "cracker_1",
+     "do": "toss",
+     "face": "compost"
+    },
+    {
+     "move": "egg_4b",
+     "to": {
+      "in": "compost",
+      "slot": [
+       0.018,
+       0.026,
+       0.008
+      ]
+     },
+     "rat": "cracker_1",
+     "on": "release",
+     "dur": 0.45
+    },
+    {
+     "state": "compost",
+     "to": "scraps",
+     "rat": "cracker_1",
+     "on": "release"
+    },
+    {
+     "rat": "cracker_1",
+     "home": true
+    },
+    {
+     "rat": "cracker_2",
+     "home": true
+    }
+   ]
+  },
+  {
+   "id": "beat_eggs",
+   "after": [
+    "crack_eggs"
+   ],
+   "steps": [
+    {
+     "rat": "seasoner",
+     "pick": "salt"
+    },
+    {
+     "rat": "seasoner",
+     "put": "salt",
+     "at": "salt_by_bowl",
+     "slot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "rat": "seasoner",
+     "do": "pinch",
+     "at": "pinch_at",
+     "face": "egg_bowl_c"
+    },
+    {
+     "state": "egg_bowl",
+     "to": "salted",
+     "rat": "seasoner",
+     "on": "sprinkle"
+    },
+    {
+     "rat": "seasoner",
+     "pick": "salt"
+    },
+    {
+     "rat": "seasoner",
+     "put": "salt",
+     "at": "season_spot",
+     "slot": [
+      0.0,
+      0,
+      -0.07
+     ]
+    },
+    {
+     "crew": [
+      "whisker",
+      "seasoner"
+     ],
+     "do": {
+      "lead": "whisk_lead",
+      "partner": "whisk_partner"
+     },
+     "tool": "chopsticks",
+     "grips": [
+      3,
+      2
+     ],
+     "at": "whisk_at",
+     "face": "egg_bowl_c",
+     "loops": 6,
+     "to": "whisk_spot",
+     "slot": [
+      0.05,
+      0,
+      0.0
+     ]
+    },
+    {
+     "state": "egg_bowl",
+     "to": "beaten",
+     "rat": "whisker",
+     "on": "none",
+     "frac": 0.45
+    },
+    {
+     "rat": "whisker",
+     "home": true
+    },
+    {
+     "rat": "seasoner",
+     "home": true
+    }
+   ]
+  }
+ ]
+}
