@@ -2,26 +2,26 @@
  "lightmaps": {
   "kitchen_counter": {
    "file": "lm_counter.exr",
-   "size": 512,
-   "samples": 48,
+   "size": 1024,
+   "samples": 128,
    "uv": "TEXCOORD_1"
   },
   "kitchen_room": {
    "file": "lm_room.exr",
-   "size": 512,
-   "samples": 48,
+   "size": 1024,
+   "samples": 128,
    "uv": "TEXCOORD_1"
   },
   "kitchen_wall": {
    "file": "lm_wall.exr",
-   "size": 512,
-   "samples": 48,
+   "size": 1024,
+   "samples": 128,
    "uv": "TEXCOORD_1"
   },
   "kitchen_cabinets": {
    "file": "lm_cabinets.exr",
-   "size": 512,
-   "samples": 48,
+   "size": 1024,
+   "samples": 128,
    "uv": "TEXCOORD_1"
   }
  },
@@ -45,5 +45,12 @@
   "agx_exposure_stops": 1.0,
   "toneMappingExposure": 2.0
  },
- "neighbours": []
+ "neighbours": [
+  "skyline",
+  "props"
+ ],
+ "specularOcclusion": {
+  "reference": 1.0,
+  "note": "scale IBL specular by clamp(lum(lightMap*lightMapIntensity)/reference,0,1); see README"
+ }
 }

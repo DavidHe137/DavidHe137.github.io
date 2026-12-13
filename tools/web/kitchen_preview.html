@@ -67,6 +67,20 @@ const LM = "/assets/textures/lightmaps/";
 let manifest = null;
 try { const r = await fetch(LM + "lightmaps.json"); if (r.ok) manifest = await r.json(); } catch {}
 if (manifest?.exposure && !q.has("exposure")) renderer.toneMappingExposure = manifest.exposure.toneMappingExposure;
+// Lightmap chunk: (1) no IBL diffuse (the lightmap already holds all indirect diffuse), (2) specular occlusion:
+// a single probe can't know that a corner is dark, so scale IBL reflections by the local baked irradiance.
+const SPEC_REF = (manifest?.specularOcclusion?.reference ?? 1.0).toFixed(4);
+const LM_BASE = THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", "");
+const LM_END = LM_BASE.lastIndexOf("#endif"); // closes the RE_IndirectSpecular block
+const LM_CHUNK = LM_BASE.slice(0, LM_END) + `
+	#ifdef USE_LIGHTMAP
+		float lmSpecOcc = clamp( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) / ${SPEC_REF}, 0.0, 1.0 );
+		radiance *= lmSpecOcc;
+		#ifdef USE_CLEARCOAT
+			clearcoatRadiance *= lmSpecOcc;
+		#endif
+	#endif
+` + LM_BASE.slice(LM_END);
 if (manifest && on("lm")) {
 	const exr = new EXRLoader().setDataType(THREE.HalfFloatType);
 	const maps = {};
@@ -91,10 +105,9 @@ if (manifest && on("lm")) {
 		o.material.aoMapIntensity = 0.5;
 		// the lightmap already holds ALL diffuse indirect light: keep the probe for specular only
 		o.material.onBeforeCompile = (sh) => {
-			sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>",
-				THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", ""));
+			sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>", LM_CHUNK);
 		};
-		o.material.customProgramCacheKey = () => "lm-noibl";
+		o.material.customProgramCacheKey = () => "lm-noibl-specocc";
 		o.material.needsUpdate = true;
 	});
 	info.push(`lightmaps: ${Object.keys(maps).join(", ")}`);
@@ -162,7 +175,8 @@ if (!q.get("skyline") && on("sky")) {
 	// blue-hour backdrop card far outside the window (the skyline track replaces this)
 	const c = document.createElement("canvas"); c.width = 4; c.height = 256;
 	const g = c.getContext("2d"); const gr = g.createLinearGradient(0, 0, 0, 256);
-	gr.addColorStop(0, "#0d1f45"); gr.addColorStop(0.55, "#2f4f8f"); gr.addColorStop(0.75, "#6f78a8"); gr.addColorStop(0.86, "#c08f84"); gr.addColorStop(1, "#1a1c26");
+	// rainy night overcast: dark slate zenith, cloud base lit orange-grey by the city (matches lights.json -> sky)
+	gr.addColorStop(0, "#0b0e16"); gr.addColorStop(0.55, "#1e2129"); gr.addColorStop(0.78, "#4a3f3a"); gr.addColorStop(0.86, "#7a5538"); gr.addColorStop(1, "#0d0e12");
 	g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
 	const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
 	const card = new THREE.Mesh(new THREE.PlaneGeometry(600, 300), new THREE.MeshBasicMaterial({ map: tex, toneMapped: true }));

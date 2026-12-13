@@ -12,20 +12,20 @@
    ],
    "color": [
     1.0,
-    0.385,
-    0.0962
+    0.4223,
+    0.1351
    ],
    "realtime": true,
    "castShadow": true,
-   "intensity": 4.3768,
+   "intensity": 6.3662,
    "radius": 0.035,
    "target": [
     -0.55,
     0.0,
     -0.3
    ],
-   "angle": 1.0647,
-   "penumbra": 0.25
+   "angle": 0.9599,
+   "penumbra": 0.3
   },
   {
    "name": "pendant_1",
@@ -37,20 +37,20 @@
    ],
    "color": [
     1.0,
-    0.385,
-    0.0962
+    0.4223,
+    0.1351
    ],
    "realtime": true,
    "castShadow": true,
-   "intensity": 4.3768,
+   "intensity": 6.3662,
    "radius": 0.035,
    "target": [
     0.55,
     0.0,
     -0.3
    ],
-   "angle": 1.0647,
-   "penumbra": 0.25
+   "angle": 0.9599,
+   "penumbra": 0.3
   },
   {
    "name": "burner_glow",
@@ -82,12 +82,12 @@
    ],
    "color": [
     1.0,
-    0.4408,
-    0.1557
+    0.4771,
+    0.1985
    ],
    "realtime": false,
    "castShadow": false,
-   "intensity": 2.069,
+   "intensity": 1.1141,
    "radius": 0.03,
    "target": [
     -1.5,
@@ -101,23 +101,23 @@
    "name": "downlight_1",
    "type": "spot",
    "position": [
-    0.0,
+    1.42,
     2.955,
-    -0.25
+    -0.12
    ],
    "color": [
     1.0,
-    0.4408,
-    0.1557
+    0.4771,
+    0.1985
    ],
    "realtime": false,
    "castShadow": false,
-   "intensity": 2.069,
+   "intensity": 1.1141,
    "radius": 0.03,
    "target": [
+    1.42,
     0.0,
-    0.0,
-    -0.25
+    -0.12
    ],
    "angle": 0.6981,
    "penumbra": 0.55
@@ -126,23 +126,23 @@
    "name": "downlight_2",
    "type": "spot",
    "position": [
-    1.42,
+    -1.3,
     2.955,
-    -0.12
+    1.6
    ],
    "color": [
     1.0,
-    0.4408,
-    0.1557
+    0.4771,
+    0.1985
    ],
    "realtime": false,
    "castShadow": false,
-   "intensity": 2.069,
+   "intensity": 2.5465,
    "radius": 0.03,
    "target": [
-    1.42,
+    -1.3,
     0.0,
-    -0.12
+    1.6
    ],
    "angle": 0.6981,
    "penumbra": 0.55
@@ -151,21 +151,21 @@
    "name": "downlight_3",
    "type": "spot",
    "position": [
-    -1.3,
+    0.6,
     2.955,
     1.6
    ],
    "color": [
     1.0,
-    0.4408,
-    0.1557
+    0.4771,
+    0.1985
    ],
    "realtime": false,
    "castShadow": false,
-   "intensity": 3.1831,
+   "intensity": 2.5465,
    "radius": 0.03,
    "target": [
-    -1.3,
+    0.6,
     0.0,
     1.6
    ],
@@ -176,21 +176,21 @@
    "name": "downlight_4",
    "type": "spot",
    "position": [
-    0.6,
+    2.3,
     2.955,
     1.6
    ],
    "color": [
     1.0,
-    0.4408,
-    0.1557
+    0.4771,
+    0.1985
    ],
    "realtime": false,
    "castShadow": false,
-   "intensity": 3.1831,
+   "intensity": 2.5465,
    "radius": 0.03,
    "target": [
-    0.6,
+    2.3,
     0.0,
     1.6
    ],
@@ -201,23 +201,23 @@
    "name": "downlight_5",
    "type": "spot",
    "position": [
-    2.3,
+    -0.4,
     2.955,
-    1.6
+    3.2
    ],
    "color": [
     1.0,
-    0.4408,
-    0.1557
+    0.4771,
+    0.1985
    ],
    "realtime": false,
    "castShadow": false,
-   "intensity": 3.1831,
+   "intensity": 2.5465,
    "radius": 0.03,
    "target": [
-    2.3,
+    -0.4,
     0.0,
-    1.6
+    3.2
    ],
    "angle": 0.6981,
    "penumbra": 0.55
@@ -226,21 +226,21 @@
    "name": "downlight_6",
    "type": "spot",
    "position": [
-    -0.4,
+    1.6,
     2.955,
     3.2
    ],
    "color": [
     1.0,
-    0.4408,
-    0.1557
+    0.4771,
+    0.1985
    ],
    "realtime": false,
    "castShadow": false,
-   "intensity": 3.1831,
+   "intensity": 2.5465,
    "radius": 0.03,
    "target": [
-    -0.4,
+    1.6,
     0.0,
     3.2
    ],
@@ -251,23 +251,23 @@
    "name": "downlight_7",
    "type": "spot",
    "position": [
-    1.6,
+    0.2,
     2.955,
-    3.2
+    0.75
    ],
    "color": [
     1.0,
-    0.4408,
-    0.1557
+    0.4771,
+    0.1985
    ],
    "realtime": false,
    "castShadow": false,
-   "intensity": 3.1831,
+   "intensity": 2.5465,
    "radius": 0.03,
    "target": [
-    1.6,
+    0.2,
     0.0,
-    3.2
+    0.75
    ],
    "angle": 0.6981,
    "penumbra": 0.55
@@ -276,18 +276,18 @@
    "name": "shelf_led_0",
    "type": "area",
    "position": [
-    0.585,
+    0.605,
     1.665,
     -0.44
    ],
    "color": [
     1.0,
-    0.385,
-    0.0962
+    0.4223,
+    0.1351
    ],
    "realtime": false,
    "castShadow": false,
-   "width": 0.79,
+   "width": 0.75,
    "height": 0.014,
    "intensity": 227.3642,
    "normal": [
@@ -345,6 +345,48 @@
    ],
    "angle": 1.0472,
    "penumbra": 0.8
+  },
+  {
+   "name": "window_fill",
+   "type": "area",
+   "position": [
+    -0.875,
+    1.925,
+    -0.92
+   ],
+   "color": [
+    0.6416,
+    0.7369,
+    1.0
+   ],
+   "realtime": false,
+   "castShadow": false,
+   "width": 2.05,
+   "height": 1.85,
+   "intensity": 5.0359,
+   "normal": [
+    0,
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "hall_glow",
+   "type": "point",
+   "position": [
+    -3.8,
+    1.9,
+    1.4
+   ],
+   "color": [
+    1.0,
+    0.3661,
+    0.0782
+   ],
+   "realtime": false,
+   "castShadow": false,
+   "intensity": 0.9549,
+   "radius": 0.1
   }
  ],
  "sky": {

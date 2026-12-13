@@ -49,18 +49,12 @@ def shaker_front(name, x0, x1, y0, y1, G, kind="door", pull="bar", zf=-0.02, t=0
     fw = min(0.062, h * 0.24, w * 0.2)
     zb = zf - t
     uvv, uvh = dict(size=1.8, grain="y"), dict(size=1.8, grain="x")
-    box(f"{name}_stile_l", x0, x0 + fw, y0, y1, zb, zf, "walnut", G, bevel=0.0025, segs=2, uv=uvv, cull="-z")
+    box(f"{name}_stile_l", x0, x0 + fw, y0, y1, zb, zf, "walnut", G, bevel=0.003, segs=3, uv=uvv, cull="-z")
     box(f"{name}_stile_r", x1 - fw, x1, y0, y1, zb, zf, "walnut", G, bevel=0.0025, segs=2, uv=uvv, cull="-z")
     box(f"{name}_rail_b", x0 + fw, x1 - fw, y0, y0 + fw, zb, zf, "walnut", G, bevel=0.0025, segs=2, uv=uvh, cull="-z")
     box(f"{name}_rail_t", x0 + fw, x1 - fw, y1 - fw, y1, zb, zf, "walnut", G, bevel=0.0025, segs=2, uv=uvh, cull="-z")
-    # inner sticking profile: a small quarter-round bead where the frame meets the panel
-    for nm, pts in (("bl", [(x0 + fw, y0 + fw, zf - 0.008), (x0 + fw, y1 - fw, zf - 0.008)]),
-                    ("br", [(x1 - fw, y0 + fw, zf - 0.008), (x1 - fw, y1 - fw, zf - 0.008)]),
-                    ("bb", [(x0 + fw, y0 + fw, zf - 0.008), (x1 - fw, y0 + fw, zf - 0.008)]),
-                    ("bt", [(x0 + fw, y1 - fw, zf - 0.008), (x1 - fw, y1 - fw, zf - 0.008)])):
-        tube(f"{name}_{nm}", pts, 0.004, "walnut", G, segs=8)
-    box(f"{name}_panel", x0 + fw - 0.004, x1 - fw + 0.004, y0 + fw - 0.004, y1 - fw + 0.004, zb, zf - 0.009, "walnut", G,
-        bevel=0.004, segs=3, uv=uvv if kind == "door" else uvh, cull="-z")
+    box(f"{name}_panel", x0 + fw - 0.004, x1 - fw + 0.004, y0 + fw - 0.004, y1 - fw + 0.004, zb, zf - 0.011, "walnut", G,
+        bevel=0.0045, segs=3, uv=uvv if kind == "door" else uvh, cull="-z")
     if pull == "bar":
         L = 0.16 if w < 0.55 else 0.24
         cy = (y0 + y1) / 2 if (kind == "drawer" and h < 0.2) else y1 - fw / 2
@@ -98,7 +92,7 @@ def cabinet_run(spec, counter, G="cabinets"):
         elif t == "panel":
             shaker_front(nm, a, b, y0, y1, G, "door", "bar", zf)
         elif t == "drawers3":
-            hs = [0.32, 0.26]
+            hs = [(y1 - y0) / 3 + 0.04, (y1 - y0) / 3]   # graduated: deep, middle, top
             yy = y0
             for k, hh in enumerate(hs):
                 shaker_front(f"{nm}_d{k}", a, b, yy, yy + hh - g, G, "drawer", "bar", zf)

@@ -50,21 +50,31 @@ def rig():
     from kitchen_build import CEIL, DOWNLIGHTS, L, PENDANT_Y, PENDANTS, WALL_Z
     R = []
     for i, (x, z) in enumerate(PENDANTS):
-        R.append(dict(name=f"pendant_{i}", type="spot", pos=(x, PENDANT_Y + 0.10, z), target=(x, 0.0, z), power=55.0,
-                      kelvin=2700, radius=0.035, spot=math.radians(122), blend=0.25, realtime=True, castShadow=True))
+        R.append(dict(name=f"pendant_{i}", type="spot", pos=(x, PENDANT_Y + 0.10, z), target=(x, 0.0, z), power=80.0,
+                      kelvin=2900, radius=0.035, spot=math.radians(110), blend=0.3, realtime=True, castShadow=True))
     for i, (x, z) in enumerate(DOWNLIGHTS):
-        R.append(dict(name=f"downlight_{i}", type="spot", pos=(x, CEIL - 0.045, z), target=(x, 0.0, z), power=26.0 if z < 0 else 40.0,
-                      kelvin=3000, radius=0.03, spot=math.radians(80), blend=0.55, realtime=False))
+        R.append(dict(name=f"downlight_{i}", type="spot", pos=(x, CEIL - 0.045, z), target=(x, 0.0, z), power=14.0 if z < 0.5 else 32.0,
+                      kelvin=3200, radius=0.03, spot=math.radians(80), blend=0.55, realtime=False))
     for k, s in enumerate(L["shelves"]):
         if not s.get("led"):
             continue
         a, b = s["x0"] + 0.02, s["x1"] - 0.02
         R.append(dict(name=f"shelf_led_{k}", type="area", pos=((a + b) / 2, s["top"] - 0.045 - 0.01, WALL_Z + s["depth"] - 0.04),
-                      size=(b - a, 0.014), power=10.0 * (b - a), kelvin=2700, realtime=False))
+                      size=(b - a, 0.014), power=10.0 * (b - a), kelvin=2900, realtime=False))
     h = L["hood"]
     for i, lx in enumerate((h["x0"] + 0.12, h["x1"] - 0.12)):
         R.append(dict(name=f"hood_lamp_{i}", type="spot", pos=(lx, h["y0"] - 0.006, WALL_Z + h["depth"] - 0.07),
                       target=(lx, 0.0, WALL_Z + h["depth"] - 0.07), power=7.0, kelvin=2800, radius=0.025, spot=math.radians(120), blend=0.8, realtime=False))
+    # cool night fill through the glazing: the rain-dimmed city sky (soft, baked; carried by the probe for the rats)
+    W = L["window"]
+    R.append(dict(name="window_fill", type="area", pos=((W["x0"] + W["x1"]) / 2, (W["y0"] + W["y1"]) / 2, W["glass_z"] - 0.05),
+                  target=((W["x0"] + W["x1"]) / 2, 1.0, 2.0), size=(W["x1"] - W["x0"], W["y1"] - W["y0"]), power=60.0, kelvin=9000,
+                  realtime=False))
+    # a dim warm lamp somewhere down the hallway, so the doorway reads as the rest of the apartment
+    dw = L["room"].get("doorway")
+    if dw:
+        R.append(dict(name="hall_glow", type="point", pos=(L["room"]["x0"] - 1.2, 1.9, (dw["z0"] + dw["z1"]) / 2), power=12.0, kelvin=2600,
+                      radius=0.1, realtime=False))
     bx, bz = L["range"]["burners"][2]   # the chef's pot, front-left burner
     R.append(dict(name="burner_glow", type="point", pos=(bx, 0.95, bz), power=3.0, kelvin=1700, radius=0.05, realtime=True, castShadow=False))
     return R
@@ -125,6 +135,11 @@ def build_lights(rig_list, only=None, scale=1.0):
             ld.size, ld.size_y = L["size"]
         o = bpy.data.objects.new(L["name"], ld)
         o.location = B(*L["pos"])
+        if t == "AREA" and L["name"] == "window_fill":
+            ld.cycles.is_caustics_light = False
+            o.visible_camera = False
+            o.visible_glossy = False
+            o.visible_transmission = False
         if t in ("SPOT", "AREA"):
             tgt = Vector(B(*L.get("target", (L["pos"][0], L["pos"][1] - 1, L["pos"][2]))))
             o.rotation_euler = (tgt - o.location).to_track_quat("-Z", "Y").to_euler()
@@ -188,21 +203,72 @@ def prepare_objects(bake=False):
 
 
 def import_neighbours():
-    """Pull in other tracks' committed glbs when present (read-only): skyline outside, props on the counter."""
+    """Pull in other tracks' committed glbs when present (read-only): skyline outside, static props on the counter.
+    Expects assets/build/neighbours/<name>.plain.glb (see bake_decode.mjs). dyn_* props (held/animated) are dropped."""
     got = []
     for nm in ("skyline", "props"):
-        p = os.path.join(K.ROOT, "assets", "build", "neighbours", f"{nm}.glb")
-        if os.path.exists(p):
-            before = set(bpy.data.objects)
-            bpy.ops.import_scene.gltf(filepath=p)
-            new = [o for o in bpy.data.objects if o not in before]
-            c = K.collection(nm)
-            for o in new:
-                for uc in o.users_collection:
-                    uc.objects.unlink(o)
+        p = os.path.join(K.ROOT, "assets", "build", "neighbours", f"{nm}.plain.glb")
+        if not os.path.exists(p):
+            continue
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=p)
+        new = [o for o in bpy.data.objects if o not in before]
+        c = K.collection(nm)
+        drop = set()
+        for o in new:
+            a = o
+            while a is not None:
+                if a.name.startswith("dyn_"):
+                    drop.add(o)
+                    break
+                a = a.parent
+        for o in new:
+            for uc in list(o.users_collection):
+                uc.objects.unlink(o)
+            if o in drop:
+                bpy.data.objects.remove(o)
+            else:
                 c.objects.link(o)
-            got.append((nm, len(new)))
+        if nm == "skyline":
+            clip_skyline(c)
+        got.append((nm, len(new) - len(drop)))
     return got
+
+
+def clip_skyline(c):
+    """The skyline glb is drawn in the engine's far pass; in Cycles we must cut anything that would poke into the
+    room (runtime-positioned boats sit at the origin) and keep only geometry beyond the window wall."""
+    import bmesh
+    for o in list(c.objects):
+        if o.name.startswith("boat"):
+            bpy.data.objects.remove(o)
+            continue
+        if o.type != "MESH":
+            continue
+        for m in o.data.materials:
+            if m and m.use_nodes and not m.get("_night"):
+                m["_night"] = 1
+                for n in m.node_tree.nodes:
+                    if n.type == "BSDF_PRINCIPLED":
+                        bc = n.inputs["Base Color"]
+                        if bc.is_linked:
+                            mix = m.node_tree.nodes.new("ShaderNodeMix")
+                            mix.data_type = "RGBA"
+                            mix.blend_type = "MULTIPLY"
+                            mix.inputs["Factor"].default_value = 1.0
+                            mix.inputs[7].default_value = (0.12, 0.12, 0.13, 1)
+                            m.node_tree.links.new(bc.links[0].from_socket, mix.inputs[6])
+                            m.node_tree.links.new(mix.outputs[2], bc)
+                        else:
+                            bc.default_value = [v * 0.12 for v in bc.default_value[:3]] + [1]
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        mw = o.matrix_world
+        dead = [f for f in bm.faces if any(-(mw @ v.co).y > -3.0 for v in f.verts)]
+        if dead:
+            bmesh.ops.delete(bm, geom=dead, context="FACES")
+            bm.to_mesh(o.data)
+        bm.free()
 
 
 def three_lights(rig_list):

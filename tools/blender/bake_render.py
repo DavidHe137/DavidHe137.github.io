@@ -2,6 +2,7 @@
 
     blender -b assets/build/kitchen.blend -P tools/blender/bake_render.py -- \
         --cam default --w 1600 --h 1000 --samples 256 --out docs/shots/environment/groundtruth_default.png [--dof]
+        [--pos x,y,z --target x,y,z --fov 40]   (free camera instead of a bookmark)
 
 Camera bookmarks match tools/web/kitchen_preview.html. Exposure is the same value the engine should use
 with AgX (renderer.toneMappingExposure = 2 ** EXPOSURE).
@@ -34,8 +35,8 @@ CAMS = {
 }
 
 
-def camera(name, w, h, dof=False):
-    pos, tgt, fov = CAMS[name]
+def camera(name, w, h, dof=False, custom=None):
+    pos, tgt, fov = custom or CAMS[name]
     cd = bpy.data.cameras.new("cam")
     cd.sensor_fit = "VERTICAL"
     cd.sensor_height = 24.0
@@ -67,7 +68,10 @@ def main():
     C.build_world()
     C.build_lights(C.rig())
     C.window_portal()
-    camera(a.get("cam", "default"), int(a.get("w", 800)), int(a.get("h", 500)), dof="dof" in a)
+    custom = None
+    if "pos" in a:  # free camera: --pos x,y,z --target x,y,z [--fov deg]
+        custom = (tuple(map(float, a["pos"].split(","))), tuple(map(float, a["target"].split(","))), float(a.get("fov", 40)))
+    camera(a.get("cam", "default"), int(a.get("w", 800)), int(a.get("h", 500)), dof="dof" in a, custom=custom)
     out = os.path.join(K.ROOT, a.get("out", f".shots/environment/cycles_{a.get('cam', 'default')}.png"))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     s.render.filepath = out
