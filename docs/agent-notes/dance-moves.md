@@ -48,3 +48,15 @@ A general-purpose subagent gets only the JPEG sheet paths plus SPEC §1/§2/§20
 - **Framing**: at zoom 1.45 the reared clips lose the head. → The sheet script frames reared clips at zoom 1.2, cy 0.06, and all-fours clips at 1.45 / 0.045. Critics scored "small amplitude" lower when the rat filled less of the cell.
 - **Secondary**: critics repeatedly called the tail a "stiff rod". → Spring chain from tail_03 (not tail_06), 1.6 Hz / ζ 0.35, full base inertia, per-segment lag 0.05 beat; ears 1.9 Hz / ζ 0.22. Ground clamp at 5.5 mm keeps the floppier tail off the floor.
 - **Read proportions from the rig, not from character.json copies**: `set_rig(L.Rest(arm))` derives s_arm/s_leg from shoulder/thigh heights, so a rebake on a new character tip is one command.
+
+## Rounds 8–10: learnings
+
+- **Spring chains compose.** Each tail segment's dynamic deviation is applied on top of its parent's, so 12 segments × 10° = a 120° "vertical rod" on every landing. Every critic flagged it. → Per-chain clamp per segment (tail 4.5°, ears 35°, whiskers 20°) and per-chain base inertia (tail 0.55). `SPRING_CHAINS` entries are now `(chains, ω, ζ, max_deg, inertia)`.
+- **Never build a whole-turn spin as a looping curve.** A loop drops the end key, so −360 at beat 2 unwound back to 0 by beat 4 and the rat faced backward on the beat-4 accent (critics saw it; I didn't). → `apply_spin` uses a non-looping curve; −360 ≡ 0 at the loop seam.
+- **Stepping turns**: `apply_spin(..., steps={limb: [(lift, land), ...]})` holds each limb's yaw while planted and catches it up during its swing, so nothing skates.
+- **The yaw sign for "rump swings, head still" is +sd with hips.loc x +sd on this rig.** Rotating the hips about the rump by a big yaw moves the HEAD, not the rump. Use a lateral hips slide plus only the small compensating yaw (atan(slide / 0.07 m)).
+- **Elbow pole blends with `pawr` whatever the key.** `rear()` inherits quad's backward elbow key, so a "use auto only if unkeyed" rule never fired.
+- **Arm reach clamps silently.** Targets past 0.041 m from the shoulder all solve to the same pose (bow V-pose: no visible change from x 0.028 → 0.038). Check reach before nudging targets.
+- **Sheet framing decides the score.** ear_flop's ear_01 swings 142° in the bake, yet critics scored "ears hardly move" from a 220 px cell. In `qf.sh` the URL's first `zoom=` wins, so a later `&zoom=` override in the extras is ignored; set Z/CY per row instead. Sample the extremes (ear peak at b+0.4, not b+0.5).
+- **Critic plateau.** With 10 small frames per clip, fresh critics converge at 5–7 and start asking for things already present between samples (recoil, look-back, gait bob). Diminishing returns: verify a complaint against the baked data (`node` glb reader: rotation/translation ranges) before re-keying.
+- **Accent lists must match the hits.** "Every beat is an accent, but only two hit" cost points, and it misleads the choreographer. hop_bounce is now [0,2,4,6] and tail_twirl [3,7].

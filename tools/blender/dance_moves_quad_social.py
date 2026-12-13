@@ -241,7 +241,7 @@ def clip_watch_cheer():
     HZ = []
     for b in range(8):
         hop = b in (0, 4)
-        HZ += [(b, add(R["hips.loc"], (0, 0, -0.006)), "hit"), (b + 0.5, add(R["hips.loc"], (0, 0, 0.0)), "ease"), (b + 0.78, add(R["hips.loc"], (0, 0, 0.006)), "ease")]
+        HZ += [(b, add(R["hips.loc"], (0, 0, 0.007)), "hit"), (b + 0.5, add(R["hips.loc"], (0, 0, -0.006)), "ease"), (b + 0.78, add(R["hips.loc"], (0, 0, -0.004)), "ease")]
         if b in (3, 7):
             HZ += [(b + 0.5, add(R["hips.loc"], (0, 0, -0.004)), "ease"), (b + 0.78, add(R["hips.loc"], (0, 0, 0.009)), "ease")]
     c.key("hips.loc", HZ)
@@ -250,9 +250,9 @@ def clip_watch_cheer():
         FK = []
         for b in range(8):
             big = b in (3, 7)
-            FK += [(b, F, "hit"), (b + 0.55, F, "ease"), (b + 0.78, add(F, (0, 0, 0.009 if big else 0.004, 0, 22, 0)), "ease")]
+            FK += [(b - 0.05, F, "ease"), (b, add(F, (0, 0, 0.010 if big else 0.005, 0, 26, 0)), "hit"), (b + 0.4, F, "ease")]  # heel-lift / little hop on the cheer
         c.key(f"foot.{s_}", FK)
-    c.key("belly", [(b, 0.7, "hit") for b in range(8)] + [(b + 0.45, -0.3, "ease") for b in range(8)])
+    c.key("belly", [(b, -0.4, "hit") for b in range(8)] + [(b + 0.5, 0.7, "hit") for b in range(8)])  # stretch on the cheer, squash on the and
     up, dn = (0.028, -0.040, 0.034), PAWC_L  # cheer: paws thrown up and out above the ears
     PL = [(b, up, "hit") for b in range(8)] + [(b + 0.5, dn, "ease") for b in range(8)]  # paws up ON the beat
     c.key("pawc.L", PL)
@@ -262,7 +262,7 @@ def clip_watch_cheer():
     c.key("curl.L", [(b, CURL_OPEN, "hit") for b in range(8)] + [(b + 0.5, CURL_HOLD, "ease") for b in range(8)])
     c.key("curl.R", [(b, CURL_OPEN, "hit") for b in range(8)] + [(b + 0.5, CURL_HOLD, "ease") for b in range(8)])
     c.key("chest", [(b, add(R["chest"], (-8, 0, 0)), "hit") for b in range(8)] + [(b + 0.5, add(R["chest"], (6, 0, 0)), "ease") for b in range(8)])
-    hd = [(b, add(R["head"], (10, 0, 0)), "hit") for b in range(8) if b not in (2, 6)] + [(b + 0.5, add(R["head"], (2, 0, 0)), "ease") for b in range(8) if b not in (2, 6)]
+    hd = [(b, add(R["head"], (-22, 0, 0)), "hit") for b in range(8) if b not in (2, 6)] + [(b + 0.5, add(R["head"], (8, 0, 0)), "ease") for b in range(8) if b not in (2, 6)]  # head snaps up on the cheer
     hd += [(2, add(R["head"], (0, 10, 26)), "hit"), (2.6, add(R["head"], (-4, 8, 22)), "ease"), (6, add(R["head"], (0, -10, -26)), "hit"), (6.6, add(R["head"], (-4, -8, -22)), "ease")]
     c.key("head", hd)
     c.lags.update({"head": 0.08, "chest": 0.04, "pawc.L": 0.03, "pawc.R": 0.04})
