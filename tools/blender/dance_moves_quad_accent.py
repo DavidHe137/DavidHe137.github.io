@@ -255,6 +255,15 @@ def clip_tail_twirl():
         HZ += [(b, (0.002 * sd, 0, -0.0085 if flick else -0.0055), "hit"), (b + 0.5, (0.002 * sd, 0, 0.003 if flick else 0.001), "ease")]
         HP += [(b, (8 if flick else 4, 8 * sd, 12 * sd), "hit"), (b + 0.5, (0, 5 * sd, 8 * sd), "ease")]
         HD += [(b, (12 if flick else 6, -6 * sd, -10 * sd), "hit"), (b + 0.5, (-12, -4 * sd, 20 * sd), "ease")]
+    # the hips circle with the lasso (rump rolls round), and the head turns back to watch the tail
+    # on the flick
+    HP = [(t, v, m) for t, v, m in HP if not (2.4 < t % 4 < 3.6)]
+    HD = [(t, v, m) for t, v, m in HD if not (2.4 < t % 4 < 3.6)]
+    for o, sd in ((0, 1), (4, -1)):
+        HP += [(o + 2.6, (4, 10 * sd, -16 * sd), "ease"), (o + 3.0, (10, 14 * sd, -22 * sd), "hit"), (o + 3.5, (2, 4 * sd, -6 * sd), "ease")]
+        HD += [(o + 2.6, (-6, 10 * sd, 40 * sd), "ease"), (o + 3.0, (-10, 16 * sd, 62 * sd), "hit"), (o + 3.5, (0, 6 * sd, 20 * sd), "ease")]
+    c.key("neck", [(0, (-6, 0, 0)), (2.6, (-6, 0, 16), "ease"), (3.0, (-8, 0, 28), "hit"), (3.5, (-6, 0, 6), "ease"), (4.2, (-6, 0, 0), "ease"),
+                   (6.6, (-6, 0, -16), "ease"), (7.0, (-8, 0, -28), "hit"), (7.5, (-6, 0, -6), "ease")])
     c.key("hips.loc", HZ)
     c.key("hips", HP)
     c.key("head", HD)
@@ -263,7 +272,7 @@ def clip_tail_twirl():
     blink(c, 3.05, 0.12)
     blink(c, 7.05, 0.12)
     finish_face(c, nose=[(0, 0.0, "ease"), (2.9, 0.0, "ease"), (3.0, 1.0, "hit"), (3.3, 0.0, "ease"), (6.9, 0.0, "ease"), (7.0, 1.0, "hit"), (7.3, 0.0, "ease")])
-    meta(c, accents=[0, 1, 2, 3, 4, 5, 6, 7], downbeat=[0, 4], energy="mid", space=0.09, personality=["bold", "wild"])
+    meta(c, accents=[3, 7], downbeat=[0, 4], energy="mid", space=0.09, personality=["bold", "wild"])  # the tail flicks
     return c
 
 
@@ -317,18 +326,20 @@ def clip_rear_paw_wave():
     c.key("elbow.R", [(t, (-v[0], v[1], v[2])) + tuple(m) for t, v, *m in EL])
     c.poses([(0.7, {"hips.loc": add(R["hips.loc"], (0, 0, -0.005))}, "ease"), (1.0, {"hips.loc": add(R["hips.loc"], (0, 0, 0.003))}, "hit")])
     for i, t in enumerate((1.25, 1.5, 1.75, 2.0, 2.25)):
-        dx = 0.010 if i % 2 == 0 else -0.002
-        P.append((t, add(up, (dx, 0, 0.004 if i % 2 == 0 else 0)), "fast"))
+        P.append((t, (0.036, -0.034, 0.030) if i % 2 == 0 else (0.006, -0.048, 0.024), "fast"))  # out-and-up <-> across the face
         H.append((t, (-100, 30 if i % 2 == 0 else -30, -10), "fast"))
     P += [(2.6, add(up, (0, 0, -0.006)), "ease"), (3.25, PAWC_L, "ease")]
     H += [(2.6, (-100, 0, -10), "ease"), (3.25, PAWH_L, "ease")]
     c.key("pawc.L", P)
-    c.key("pawc.R", [(t, (-v[0], v[1], v[2]), m) for t, v, m in P])
+    c.key("pawc.R", [(0, MX(PAWC_L), "ease")])  # the other paw stays tucked at the chest
     c.key("pawh.L", H)
-    c.key("pawh.R", [(t, ME(v), m) for t, v, m in H])
+    c.key("pawh.R", [(0, ME(PAWH_L), "ease")])
     c.key("curl.L", [(0, CURL_HOLD), (0.8, CURL_HOLD), (1.0, CURL_OPEN, "hit"), (2.6, CURL_OPEN), (3.3, CURL_HOLD, "ease")])
     c.key("curl.R", [(0, CURL_HOLD), (0.8, CURL_HOLD), (1.0, CURL_OPEN, "hit"), (2.6, CURL_OPEN), (3.3, CURL_HOLD, "ease")])
-    c.key("chest", [(0, (8, 0, 0)), (0.7, (12, 0, 0), "ease"), (1.0, (0, 0, 0), "hit")] + [(t, (2, -10 if i % 2 == 0 else 10, -8 if i % 2 == 0 else 8), "fast") for i, t in enumerate((1.25, 1.5, 1.75, 2.0, 2.25))] + [(3.2, (8, 0, 0), "ease")])
+    # lean away from the waving (left) paw, rocking with each swing; head tilts into the wave
+    c.key("chest", [(0, (8, 0, 0)), (0.7, (12, 0, 0), "ease"), (1.0, (0, -14, -6), "hit")] + [(t, (2, -16 if i % 2 == 0 else -6, -10 if i % 2 == 0 else -2), "fast") for i, t in enumerate((1.25, 1.5, 1.75, 2.0, 2.25))] + [(3.2, (8, 0, 0), "ease")])
+    c.key("spine_02", [(0, (6, 0, 0)), (1.0, (6, -6, 0), "hit"), (2.6, (6, -6, 0)), (3.2, (6, 0, 0), "ease")])
+    c.key("tail6", [(0, (-30, 40, 10, 120, 10, 90))] + [(t + 0.25, (-26, 40 + (30 if i % 2 == 0 else -10), 12, 120 + (60 if i % 2 == 0 else -20), 14, 90 + (90 if i % 2 == 0 else -30)), "ease") for i, t in enumerate((1.0, 1.25, 1.5, 1.75, 2.0, 2.25))] + [(3.3, (-30, 40, 10, 120, 10, 90), "ease")])
     c.poses([(3.25, {"hips.loc": add(R["hips.loc"], (0, 0, 0.003))}, "fast"), (3.5, {"hips.loc": add(R["hips.loc"], (0, 0, -0.003))}, "hit")])
     c.key("head", [(0, R["head"]), (1.0, add(R["head"], (-6, 8, -8)), "hit"), (1.5, add(R["head"], (-4, 4, -6))), (2.0, add(R["head"], (-6, 8, -8)), "hit"), (3.2, R["head"], "ease")])
     c.poses([(0, {"ear_01.L": (0, 0, 0), "ear_01.R": (0, 0, 0)}), (1.0, {"ear_01.L": (-20, -8, 0), "ear_01.R": (-20, 8, 0)}, "hit"), (2.6, {"ear_01.L": (-10, -4, 0), "ear_01.R": (-10, 4, 0)}), (3.4, {"ear_01.L": (0, 0, 0), "ear_01.R": (0, 0, 0)}, "ease")])
@@ -467,7 +478,9 @@ def clip_bow_tableau():
     bow = dict(vee, **{"hips": (-40, 0, 0), "chest": (14, 0, 0), "neck": (28, 0, 0), "head": (46, 0, 0), "ear_01.L": (-22, -16, 0), "ear_01.R": (-22, 16, 0),
                        "pawc.L": (0.008, -0.038, 0.012), "pawc.R": MX((0.008, -0.038, 0.012)), "pawh.L": (-40, 0, -20), "pawh.R": ME((-40, 0, -20)), "curl.L": CURL_HOLD, "curl.R": CURL_HOLD,
                        "tail6": (0, 40, 40, 100, 80, 160)})
-    c.poses([(0, Q, "ease"), (0.6, dict(Q, **{"hips.loc": (0, 0.002, -0.0115), "hips": (10, 0, 0), "chest": (6, 0, 0), "head": (26, 0, 0), "ear_01.L": (16, 12, 0), "ear_01.R": (16, -12, 0)}), "ease"),
+    c.poses([(0, Q, "ease"), (0.6, dict(Q, **{"hips.loc": (0, 0.002, 0.004), "hips": (22, 0, 0), "spine_01": (6, 0, 0), "chest": (4, 0, 0), "neck": (-22, 0, 0), "head": (-8, 0, 0),
+                              "paw.L": (0, -0.010, 0, 0, 0), "paw.R": (0, -0.010, 0, 0, 0), "ear_01.L": (16, 12, 0), "ear_01.R": (16, -12, 0), "tail6": (30, 0, 20, 0, 30, 0)}), "ease"),
+             (0.82, {"hips.loc": (0, 0.004, -0.008), "hips": (8, 0, 0)}, "fast"),  # rump drops to load the pop
              (1.0, tip, "hit"), (1.35, vee, "ease"),
              # the hold breathes: chest puff + ear perk on 3, the tail slowly curls round
              (2.0, dict(vee, **{"chest": (-8, 0, 0), "head": (24, 6, 4), "ear_01.L": (-30, -12, 0), "ear_01.R": (-30, 12, 0), "hips.loc": add(vee["hips.loc"], (0, 0, 0.002))}), "ease"),
@@ -645,14 +658,14 @@ def clip_solo_spotlight():
         kb.at(o + 1.0, {"hips.loc": ((0, 0, -0.0075), "hit"), "hips": ((4, 0, 0), "hit"), "paw.L": (Z0, "hit"), "paw.R": (Z0, "hit")})
     kb.at(27.6, {"hips.loc": ((0, 0, -0.009), "ease"), "hips": ((8, 0, 0), "ease"), "head": ((16, 0, 0), "ease"), "pawr.L": (0.0, "ease"), "pawr.R": (0.0, "ease")})
     # bar 8: FREEZE on 28
-    fr = {"hips.loc": (0.002, 0.006, 0.005), "hips": (-74, 4, 10), "spine_01": (-6, 2, 4), "spine_02": (-4, 2, 4), "chest": (-6, 0, 0), "neck": (8, 4, 4), "head": (8, 18, 12),
+    fr = {"hips.loc": (0.002, 0.006, 0.004), "hips": (-68, 4, 10), "spine_01": (-2, 2, 4), "spine_02": (6, 2, 4), "chest": (10, 0, 0), "neck": (14, 4, 4), "head": (-4, 22, 14),
           "foot.L": (0.002, -0.004, 0, 10, 0, 0), "foot.R": (-0.004, 0.002, 0, -20, 0, 0), "knee.L": (0.5, -1, 0.2), "knee.R": (-0.5, -1, 0.2),
-          "pawr.L": 1.0, "pawr.R": 1.0, "pawc.L": (0.028, -0.040, 0.034), "pawc.R": MX((0.028, -0.040, 0.034)), "pawh.L": (-120, 0, -30), "pawh.R": ME((-120, 0, -30)),
-          "curl.L": CURL_OPEN, "curl.R": CURL_OPEN, "elbow.L": (1, 0.2, -0.6), "elbow.R": (-1, 0.2, -0.6), "ear_01.L": (-30, -12, 0), "ear_01.R": (-24, 14, 0)}
+          "pawr.L": 1.0, "pawr.R": 1.0, "pawc.L": add(PAWC_CHIN, (0.004, -0.004, 0.006)), "pawc.R": MX(add(PAWC_CHIN, (0.004, -0.004, 0.006))), "pawh.L": (-100, 0, -20), "pawh.R": ME((-100, 0, -20)),
+          "curl.L": (30, 34, 38, 42), "curl.R": (30, 34, 38, 42), "elbow.L": (1, 0.2, -0.6), "elbow.R": (-1, 0.2, -0.6), "ear_01.L": (-30, -12, 0), "ear_01.R": (-24, 14, 0)}
     kb.at(28, {k: (v, "hit") for k, v in fr.items()})
-    kb.at(28.15, {"hips": ((-78, 4, 10), "ease"), "head": ((4, 18, 12), "ease"), "hips.loc": ((0.002, 0.006, 0.0075), "ease")})  # overshoot
-    kb.at(28.45, {"hips": ((-74, 4, 10), "ease"), "head": ((8, 18, 12), "ease"), "hips.loc": ((0.002, 0.006, 0.005), "ease")})
-    kb.at(30, {"hips.loc": ((0.002, 0.006, 0.0055), "ease")})
+    kb.at(28.15, {"hips": ((-74, 4, 10), "ease"), "head": ((-10, 24, 16), "ease"), "hips.loc": ((0.002, 0.006, 0.0065), "ease")})  # overshoot
+    kb.at(28.45, {"hips": ((-68, 4, 10), "ease"), "head": ((-4, 22, 14), "ease"), "hips.loc": ((0.002, 0.006, 0.004), "ease")})
+    kb.at(30, {"hips.loc": ((0.002, 0.006, 0.0045), "ease"), "head": ((-2, 18, 10), "ease")})
     kb.at(32, {k: (v, "ease") for k, v in fr.items()})
     kb.apply(c)
     apply_spin(c, [(0, 0), (4.0, 0, "ease"), (5.4, -360, "ease"), (20.0, -360, "ease"), (21.4, 0, "ease"), (32, 0)], steps=STEPS)
@@ -675,7 +688,7 @@ def clip_solo_spotlight():
         d = rest_dir(s, yaw=40 * math.sin(math.pi * t / 2))
         w_high = smooth(7.6, 8.0, t) * (1 - smooth(11.6, 12.0, t))
         if w_high:
-            d = d.lerp(_dir((50 + 20 * s, 60 * math.sin(math.pi * (t - 8) * 2) * s)), w_high)
+            d = d.lerp(_dir((24 + 70 * s * s, 60 * math.sin(math.pi * (t - 8) * 2 - 1.5 * s) * s)), w_high)  # curled flag, tip lags
         w_tw = smooth(16.0, 16.4, t) * (1 - smooth(19.6, 20.0, t))
         if w_tw:
             d = d.lerp(lasso(s, -720 * smooth(16.2, 19.6, t)), w_tw)

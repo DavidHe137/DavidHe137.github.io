@@ -204,7 +204,7 @@ def clip_hop_bounce():
     nose = nose_twitches(c, 8, every=2.0, at=0.75)
     blink(c, 3.75)
     finish_face(c, nose=nose)
-    meta(c, accents=list(range(8)), downbeat=[0, 4], energy="mid", space=0.05, personality=["polite", "shy", "bold", "wild", "sleepy"])
+    meta(c, accents=[0, 2, 4, 6], downbeat=[0, 4], energy="mid", space=0.05, personality=["polite", "shy", "bold", "wild", "sleepy"])  # big-hop landings
     return c
 
 
