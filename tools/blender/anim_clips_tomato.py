@@ -743,6 +743,8 @@ def clip_wedge():
             (f + 34, {"tool": above(0.0, 0)}, EASE),
         ]
         contacts.append(f + 17)
+        if i == 2:
+            c.events.append((f + 17, "cut3", {}))
         f += 40
     # f = 126: the blade turns flat and slides the wedges aside to the left
     flat = lambda dx, dz: knife_frame(centre_on_board + Vector(F(dx + 0.012, -0.030, dz)), 0.036, 0, 90, 90)
@@ -838,7 +840,34 @@ def clip_wedge():
     return c
 
 
-CLIPS = [clip_score, clip_dip, clip_scoop, clip_dip_ice, clip_peel, clip_wedge]
+# =================================================================================
+# put_board: put_down onto the raised cutting board (the core put_down reaches the counter:
+# its hands would sink BOARD_T into the board). Shallower stoop, a careful two-handed set-down,
+# a little pat to make sure the round tomato doesn't roll. Event 'release' as core put_down.
+# =================================================================================
+def clip_put_board():
+    from anim_clips_core import manip_base, two_hand, STAND, FEET, LOW, HOLD
+    N = 40
+    c = Clip("put_board", N, loop=False)
+    manip_base(c)
+    hi = add(LOW, (0, 0, BOARD_T))
+    bow = {"hips.loc": (0.0, 0.008, CROUCH - 0.010), "hips": (22, 0, 0), "spine_01": (9, 0, 0), "spine_02": (6, 0, 0), "chest": (5, 0, 0), "neck": (-16, 0, 0), "head": (-18, 0, 0)}
+    c.poses([(0, STAND, EASE), (12, bow, EASE), (16, dict(bow, **{"hips.loc": (0, 0.008, CROUCH - 0.012)}), EASE), (22, dict(bow, **{"head": (-12, 4, 6)}), EASE),
+             (32, dict(STAND, **{"chest": (-3, 0, 0), "head": (2, 0, 0)}), EASE), (40, STAND, EASE)])
+    two_hand(c, [(0, HOLD, 0.016, EASE), (12, add(hi, (0, 0, 0.010)), 0.016, EASE), (16, hi, 0.016, EASE), (18, hi, 0.026, FAST),
+                 (21, add(hi, (0, 0, 0.026)), 0.030, EASE), (24, add(hi, (0, 0, 0.024)), 0.022, FAST), (27, add(hi, (0, 0, 0.030)), 0.030, EASE),   # pat
+                 (40, add(HOLD, (0, 0.014, -0.022)), 0.028, EASE)])
+    c.poses([(0, {"curl.L": (60, 65, 70, 75), "curl.R": (60, 65, 70, 75)}), (16, {"curl.L": (60, 65, 70, 75), "curl.R": (60, 65, 70, 75)}), (18, {"curl.L": (10, 10, 15, 20), "curl.R": (10, 10, 15, 20)}, FAST), (40, {"curl.L": (20, 25, 30, 35), "curl.R": (20, 25, 30, 35)})])
+    c.poses([(0, FEET)])
+    c.poses([(0, {"tail": (-6, 6, 10, 10, 10, 20)}), (16, {"tail": (12, -4, 18, -6, 12, -10)}), (40, {"tail": (-6, 6, 10, 10, 10, 20)})])
+    face(c, [(0, {"smile": 0.2, "brow_up": 0.0}), (16, {"smile": 0.1, "brow_down": 0.3}), (26, {"smile": 0.6, "brow_up": 0.4, "brow_down": 0.0}, EASE), (40, {"smile": 0.3, "brow_up": 0.1}, EASE)])
+    c.events.append((17, "release", {"hands": "LR"}))
+    c.extras.update(grip="hands", low=hi, hold=HOLD, surface=BOARD_T)
+    c.extras["scene"] = [dict(kind="board", at=F(0, 0.05 + 0.13, 0)), dict(kind="tomato", at=F(0, 0.05, BOARD_T), states=[[0, "peeled"]], path=[[0, 17 / FPS, "mid"]])]
+    return c
+
+
+CLIPS = [clip_score, clip_dip, clip_scoop, clip_dip_ice, clip_peel, clip_wedge, clip_put_board]
 
 
 # =================================================================================
@@ -944,5 +973,122 @@ def _check():
             print(f" f{fr:3d} {' | '.join(out)}\n      nose=({nose.x:+.3f},{-nose.y:.3f},{nose.z:.3f}) cran=({cran.x:+.3f},{-cran.y:.3f},{cran.z:.3f}) shL=({-shL.y:.3f},{shL.z:.3f}){tip} {' '.join(clr)}")
 
 
+# =================================================================================
+# fragment generator: content/scene/animation/tomato.json is computed from the clip stations.
+#   blender -b --factory-startup -P tools/blender/anim_clips_tomato.py -- --fragment [out.json]
+# World fallbacks below mirror the props placement (props.json); places resolve through
+# ref -> prop nodes at runtime, so moving a prop moves the station.
+# =================================================================================
+def _gen_fragment(out):
+    import json
+    R = lambda v, n=4: [round(x, n) for x in v]
+    def local(yaw_deg, x_left, fwd):
+        p = math.radians(yaw_deg)
+        left = (math.cos(p), -math.sin(p)); f = (math.sin(p), math.cos(p))
+        return (x_left * left[0] + fwd * f[0], x_left * left[1] + fwd * f[1])
+    CT = 0.92
+    places = {}
+    # --- score (tomatoes at score_station + base fetch slots (-0.045,0,-0.06),(0,..),(0.045,..)) ---
+    SS = (0.65, CT, -0.15)
+    places["score_station"] = {"at": list(SS), "note": "tomato drop zone (moved off prop_egg_bowl); scorer works behind it facing the camera"}
+    tom = {k: (SS[0] + dx, SS[2] - 0.06) for k, dx in ((1, -0.045), (2, 0.0), (3, 0.045))}
+    for k, (x, z) in tom.items():
+        places[f"score_{k}"] = {"ref": "score_station", "offset": R([x - SS[0], 0, z - SCORE_FWD - SS[2]]), "yaw": 0, "y": CT}
+    places["scorer_wait"] = {"ref": "score_station", "offset": [-0.10, 0, 0.06], "yaw": 20, "y": CT}
+    # --- scoop from the right (yaw -90): clip tomato at F(-0.020, 0.205) ---
+    for k, (x, z) in tom.items():
+        ox, oz = local(-90, -0.020, 0.205)
+        places[f"scoop_{k}"] = {"ref": "score_station", "offset": R([x - ox - SS[0], 0, z - oz - SS[2]]), "yaw": -90, "y": CT}
+    # --- spider rest, range, blanch step ---
+    places["spider_rest"] = {"socket": "socket_rest_spider", "at": [0.78, CT, -0.16]}
+    places["range_front"] = {"ref": "burner_pot", "at": [1.40, 0.955, -0.30], "offset": [-0.22, 0, 0.17], "y": 0.955}
+    POT = (1.62, -0.47); STEP_TOP = 0.955 + STEP_H
+    d = (0.6, -0.8)  # rat -> pot direction (world xz)
+    rat = (POT[0] - POT_D * d[0], POT[1] - POT_D * d[1])
+    yaw_b = math.degrees(math.atan2(d[0], d[1])) - POT_HEAD
+    places["blanch_step"] = {"stand": "blancher", "ref": "burner_pot", "at": R([rat[0], STEP_TOP, rat[1]]), "offset": R([rat[0] - POT[0], 0, rat[1] - POT[1]]), "y": round(STEP_TOP, 4), "yaw": round(yaw_b, 2),
+                             "note": "needs props stand_blancher (top 0.128 above the grate) + a director surface; until then the rat floats on the fallback"}
+    # --- ice bath: rat front-left facing the bowl; the tip lands at clip tipAt ---
+    BOWL = (0.8, -0.4)
+    dv = (0.6, -0.8)
+    irat = (BOWL[0] - ICE_D * dv[0], BOWL[1] - ICE_D * dv[1]); yaw_i = math.degrees(math.atan2(dv[0], dv[1]))
+    places["ice_spot"] = {"ref": "ice_bath", "offset": R([irat[0] - BOWL[0], 0, irat[1] - BOWL[1]]), "yaw": round(yaw_i, 2), "y": CT}
+    TIP = clip_dip_ice().extras["station"]["tipAt"]  # blender root space
+    tx, tz = local(yaw_i, TIP[0], -TIP[1])
+    places["ice_drop"] = {"ref": "ice_bath", "offset": R([irat[0] + tx - BOWL[0], 0, irat[1] + tz - BOWL[1]]), "y": CT}
+    # --- peel beside the compost (skins flicked back over the right shoulder land in it) ---
+    COMP = (0.06, -0.5); yaw_p = -80
+    prat = (-0.03, -0.37)
+    fx, fz = local(yaw_p, 0, PEEL_FWD)
+    places["peel_spot"] = {"ref": "compost", "offset": R([prat[0] - COMP[0], 0, prat[1] - COMP[1]]), "yaw": yaw_p, "y": CT}
+    places["peel_tom"] = {"ref": "compost", "offset": R([prat[0] + fx - COMP[0], 0, prat[1] + fz - COMP[1]]), "y": CT}
+    PILE = clip_peel().extras["station"]["pile"]
+    px, pz = local(yaw_p, PILE[0], -PILE[1])
+    places["skin_pile"] = {"ref": "compost", "offset": R([prat[0] + px - COMP[0], 0, prat[1] + pz - COMP[1]]), "y": CT}
+    # --- board: three cut spots along the back edge (cut east -> west; wedges slide +x) ---
+    BC = (-0.35, -0.30); BT = 0.962
+    WX, WF = WEDGE_X, WEDGE_FWD
+    cuts = {3: (-0.30, -0.395), 2: (-0.37, -0.40), 1: (-0.44, -0.405)}
+    for k, (x, z) in cuts.items():
+        places[f"cut_{k}"] = {"ref": "board", "offset": R([x - BC[0], 0, z - BC[1]]), "y": BT}
+        sx, sz = x - WX, z - WF   # yaw 0: left = +x
+        places[f"cut_stand_{k}"] = {"ref": "board", "offset": R([sx - BC[0], 0, sz - BC[1]]), "yaw": 0, "y": CT}
+        places[f"put_stand_{k}"] = {"ref": "board", "offset": R([x - BC[0], 0, z - 0.055 - BC[1]]), "yaw": 0, "y": CT}
+        places[f"slide_{k}"] = {"ref": "board", "offset": R([x + 0.038 - BC[0], 0, z - 0.004 - BC[1]]), "y": BT}
+    places["knife_rest_t"] = {"at": [-0.20, CT, -0.50]}
+    objects = [
+        {"id": "spider", "type": "spider", "state": "_", "at": "spider_rest"},
+        {"id": "knife", "type": "knife", "state": "_", "at": "knife_rest_t"},
+    ] + [{"id": f"skins_{k}", "type": "skin", "state": "gone", "at": "skin_pile"} for k in (1, 2, 3)]
+    SLOT = [0, 0.19, -0.010]
+    score = {"id": "score", "after": ["fetch_tomatoes"], "steps": [{"rat": "scorer", "pick": "paring_knife", "hand": "R"}]}
+    for k in (1, 2, 3):
+        score["steps"] += [{"rat": "scorer", "do": "score", "at": f"score_{k}", "face": f"tomato_{k}", "look": f"tomato_{k}"},
+                           {"state": f"tomato_{k}", "to": "scored", "rat": "scorer", "on": "scored"}]
+    score["steps"] += [{"rat": "scorer", "put": "paring_knife", "at": "score_station", "slot": [0.05, 0, 0.03]}, {"rat": "scorer", "walk": "scorer_wait"}]
+    bl = {"id": "blanch", "after": ["score", "pot_to_burner"], "steps": [{"rat": "blancher", "pick": "spider", "hand": "R"}]}
+    order = [(3, "peeler_1"), (2, "peeler_2"), (1, "peeler_1")]
+    for n, (k, pe) in enumerate(order):
+        bl["steps"] += [
+            {"rat": "blancher", "do": "scoop", "at": f"scoop_{k}", "face": -90},
+            {"move": f"tomato_{k}", "to": {"in": "spider", "slot": SLOT}, "rat": "blancher", "on": "scoop", "dur": 0.15},
+            {"rat": "blancher", "walk": "blanch_step", "via": ["range_front"], "clip": "carry_spider"},
+            {"rat": "blancher", "do": "dip", "face": round(yaw_b, 2)},
+            {"state": f"tomato_{k}", "to": "blanched", "rat": "blancher", "on": "lift"},
+            {"rat": "blancher", "walk": "ice_spot", "via": ["range_front"], "clip": "carry_spider"},
+            {"rat": "blancher", "do": "dip_ice", "face": round(yaw_i, 2)},
+            {"move": f"tomato_{k}", "to": "ice_drop", "rat": "blancher", "on": "release", "dur": 0.2},
+            {"sync": ["blancher", pe]},
+            {"rat": pe, "pick": f"tomato_{k}"},
+            {"rat": pe, "put": f"tomato_{k}", "at": "peel_tom"},
+            {"rat": pe, "do": "peel", "at": "peel_spot", "face": f"tomato_{k}"},
+            {"state": f"tomato_{k}", "to": "peeling", "rat": pe, "on": "peel"},
+            {"state": f"skins_{k}", "to": "pile", "rat": pe, "on": "peel", "frac": 0.2},
+            {"state": f"tomato_{k}", "to": "peeled", "rat": pe, "on": "grab"},
+            {"move": f"skins_{k}", "to": {"in": "compost", "slot": [0.0, 0.03, 0.0]}, "rat": pe, "on": "flick", "dur": 0.6},
+            {"state": "compost", "to": "full" if n == 2 else "scraps", "rat": pe, "on": "flick"},
+            {"rat": pe, "pick": f"tomato_{k}"},
+            {"rat": pe, "walk": f"put_stand_{k}"},
+            {"rat": pe, "put": f"tomato_{k}", "at": f"cut_{k}", "clip": "put_board"},
+        ]
+    bl["steps"] += [{"rat": "blancher", "put": "spider", "at": "spider_rest"}]
+    peel = {"id": "peel", "after": ["blanch"], "steps": [{"rat": "peeler_1", "home": True}, {"rat": "peeler_2", "home": True}],
+            "note": "peeling runs inside 'blanch' (interleaved with the spider, synced per tomato); this task only sends the peelers home"}
+    wedges = {"id": "wedges", "after": ["peel"], "steps": [{"rat": "chopper", "pick": "knife", "hand": "R"}]}
+    for k in (3, 2, 1):
+        wedges["steps"] += [{"rat": "chopper", "do": "wedge", "at": f"cut_stand_{k}", "face": f"tomato_{k}", "look": f"tomato_{k}"},
+                            {"state": f"tomato_{k}", "to": "wedges", "rat": "chopper", "on": "cut3"},
+                            {"move": f"tomato_{k}", "to": f"slide_{k}", "rat": "chopper", "on": "slide", "dur": 0.45}]
+    wedges["steps"] += [{"rat": "chopper", "put": "knife", "at": "knife_rest_t"}]
+    frag = {"note": "tomato unit fragment (score, blanch+shock+peel, wedges). Generated layout; clips in tools/blender/anim_clips_tomato.py. 'clip' on walk/put steps needs the director clip-override (requested); ignored until then.",
+            "places": places, "objects": objects, "tasks": [score, bl, peel, wedges]}
+    json.dump(frag, open(out, "w"), indent=1)
+    print("FRAGMENT_OK", out)
+
+
+
 if __name__ == "__main__" and "--check" in sys.argv:
     _check()
+if __name__ == "__main__" and "--fragment" in sys.argv:
+    _a = sys.argv[sys.argv.index("--fragment") + 1 :]
+    _gen_fragment(_a[0] if _a else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "content", "scene", "animation", "tomato.json"))

@@ -1,0 +1,52 @@
+# Animation, tomato unit: agent notes (§22)
+
+Owner: tomato sub-session of the animation track (branch `claude/kitchen-animation-tomato`).
+Files: `tools/blender/anim_clips_tomato.py`, `content/scene/animation/tomato.json`, `tools/web/anim_tomato_sheet.html`, the `t_*` cams in `tools/web/anim_director.html`, and `docs/shots/animation/tomato/`.
+
+## Clips (all one-shot)
+| clip | rat | station (root space, Blender: x left, -y forward) | events |
+|---|---|---|---|
+| `score` (3.2 s) | scorer | tomato origin 0.060 ahead; knife in from the right (heading 48°) | contact ×2, scored |
+| `scoop` (2.4 s) | blancher | tomato origin at F(-0.020, 0.205) | contact, scoop |
+| `dip` (7.2 s) | blancher | on a step 0.128 above the grate; pot centre 0.175 away, 12° to the right | lower, flinch ×2, lift, drip ×2 |
+| `dip_ice` (4.0 s) | blancher | ice bowl centre 0.165 ahead; tips the tomato to its right, see `extras.station.tipAt` | lower, lift, release, contact |
+| `peel` (7.4 s) | peeler_1/2 | tomato 0.056 ahead; skins pile at the right front; flick goes back over the right shoulder | peel ×4, grab, flick |
+| `put_board` (1.3 s) | peelers | put_down onto the 0.042 board | release |
+| `wedge` (5.6 s) | chopper | tomato on the board at F(-0.008, 0.072) | contact ×3, cut3, slide |
+
+Each clip exports `extras.station`, which lists the geometry it was authored for. The fragment layout is generated from those values: see the generator recipe below.
+
+## Roadblocks → workarounds
+- **The arms are tiny.** The wrist reaches 0.038 from the upper_arm head at (±0.0165, 0.095). The head runs 0.104 long, from 0.03 behind the head joint to the nose 0.074 ahead, and spans z 0.105 to 0.162. Every hand position under the face collides with it. → I added a built-in checker (`blender -b -P tools/blender/anim_clips_tomato.py -- --check <clip>`). It prints hand-to-target error (IK falls short), prop positions, and clearance of the hands and tool against three head spheres and any scene sphere. Its head spheres: cranium = head joint + (0, fwd 0.002, up 0.022) r 0.030; muzzle = + (fwd 0.040, up 0.012) r 0.020; snout = + (fwd 0.062, up 0.012) r 0.013. Iterate until err ≈ 0 and clearances stay positive. Run this before any render; it takes seconds, a sheet takes minutes.
+- **A forward hunch drops the head onto the work.** → Use a deep squat (hips.loc z −0.025) with a moderate lean (hips 14–16°), extend the neck back (neck −18, head −22), and turn the head about 25° away from the tool hand. The tool comes in from the right side, under the cheek.
+- **Turning the chest toward the left moves the right shoulder back**, so the right arm loses reach. Counter-twist instead: chest turned right (z −6) toward the tool, head turned left.
+- **The spider can't hover level over the pot.** It is 0.19 m from grip to basket and the pot is as tall as the rat. A straight tool clears the rim only if tan(pitch) ≥ (rim − basket_z)/(R − c), which is about 35–43° for this pot whatever the step height. → Keep the grip near the chest and let the *pitch* do the lowering (−4° to 43°), so the basket arcs over the far rim and down into the water. The step height sets where the grip sits: 0.128 puts the grip at about 0.08, chest height and under the chin. At 0.105 the hand was at the jaw.
+- **The second hand on the spider is unreachable**: 0.035–0.045 along the handle is 0.05+ from the left shoulder. → The spider is held one-handed (it's light). The free left hand acts: balancing, shielding from the steam, fanning, hugging itself in the cold. R uses grip roll 0 and offset 0, which matches the director's rest attachment (held tools with no tool track), so nothing pops at clip boundaries.
+- **Tool tip direction**: tip = tool_pos + tq @ (0, −L, 0) because of TOOL_F0, and grip `offset` +y points toward the handle end. Easy to get backwards.
+- **`_pot_pt` and friends must go through F()**: −y is forward. One sign slip put the grip 0.27 m behind the rat.
+- **rat.js `createRat` throws in fur.js (`getX`) with the current rat.glb.** → Render sheets without `ratjs` (plain mesh). That's the character track's problem, already noted.
+- **anim_sheet.html is broken** (calls `D.makeStandIns`, which director.js doesn't export). → I use `tools/web/anim_tomato_sheet.html`. Its scenery comes from each clip's `extras.scene`, with dynamic objects that change state and follow the hand, tool or a fly path. It exposes `window.__dbg(t)`, which returns world positions of the hands, grip and tip; that's how I proved the browser matches the Blender solve.
+- **Build to `--out assets/build/rat_anims.glb`** and pass `anims=` to the pages, so the committed rat_anims.glb is never touched.
+- **Director limits I designed around** (requested from the lead):
+  - no clip override on pick/put/walk (`put_board` and `carry_spider` are written into the data and ignored until then);
+  - `move` after a `walk` fires at the previous act's event, so every move in my data follows its own `do`;
+  - stand surfaces for feet are missing;
+  - the shelf surface poisons ground() near the ice bath;
+  - tool stand-ins are built along the spine axis.
+- **Layout collisions with other props/rats** (reported to the lead):
+  - prop_egg_bowl sits on the base score_station;
+  - the fetch slots are 0.045 apart, but tomatoes are 0.056 wide, so they overlap;
+  - the scorer's home is the tomato drop zone;
+  - cracker_1's home is 7 cm from the peel tomato.
+
+## Tuned values
+- Squat-work stance: hips.loc (0.002, −0.006, CROUCH−0.025), hips (16,3,4), spine (6,1,2)/(4,2,−3), chest (2,3,−6), neck (−18,4,14), head (−22,12,16).
+- Paring-knife strokes: pitch 30–34°, half-stroke 9.5 mm, bite = broken tangent (HIT) 1.5 mm into the skin, after a 1.5 mm rise for anticipation.
+- Dip hold: handle resting on the rim, about 9 mm centre-to-rim (handle radius 6.5 mm plus the lip). Basket 44 mm under the water, swirl ±3 mm at the grip.
+- Wedge: edge on the board when the grip is at BOARD_T + 0.018. Rock = pitch −16°/−12° about the tip. Strike 3 frames (cock f+12 → hit f+17), and the trunk follows through 3 frames after the blade stops.
+
+## Fragment generator
+The layout in `content/scene/animation/tomato.json` is computed from the clip stations: rat position = target − R(yaw)·station offset, with rat-local left = (cos ψ, −sin ψ) and forward = (sin ψ, cos ψ) in world xz. Places use `ref` to props nodes (ice_bath, compost, board, burner_pot) plus offsets, so they move with the props. Rebuild the meta with `anim_build.py --meta`, then rerun the generator. Regenerate with `blender -b --factory-startup -P tools/blender/anim_clips_tomato.py -- --fragment` (the generator is `_gen_fragment` in the clip module; it reads the clip stations directly).
+
+## Critic prompts that worked
+(filled in during the review loop)
