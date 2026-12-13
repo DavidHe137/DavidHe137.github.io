@@ -15,3 +15,7 @@
 - **Big lathe UV swirl (cyl_uv) + anisotropy = "vinyl record"** on the spill bosses. Use an isotropic plain satin metal there.
 - **A merged base can add textures your build doesn't make** (window_beam_col, sink_wall_col). Run every `tools/blender/tex_*.py` (the lead's kitchen_make.sh does) after each merge, or the build fails and renders silently come from the stale .blend.
 - **Critic scores**: round 1: 5, 5; round 2: 5, 5 (same complaints: steel streaks, puck burner caps, soft grates, black oven window).
+- **Grate top must be exact (pots sit at 0.955)**: any jitter/unevenness on the grates must be horizontal only, or the max Y drifts by ±0.6 mm. Verified with a script that reads max Y of the `castiron_grate` faces in kitchen_cabinets (672 verts exactly at 0.955) and ray-casts down through `socket_range_ledge` (flat top at 1.010 across the full depth).
+- **The oven needs light to read**: three rounds of critics called a dark oven window "a black void". A 4 W 2600 K baked point light in the cavity (oven_lamp; rig = lead file) makes racks, runners and the fan cover read through tinted glass.
+- **Final scores**: rounds 1–3 were all 5/10 (with steady, concrete progress). Round 4 wasn't scored: the user direction (SPEC §23a) moved the priority from photorealism to overall read, cuteness and no clipping, so the lead called the wrap-up.
+- **Pivoted node extras**: knob nodes export `pivot`, `burner` (-1 = oven) and `angle_deg` in glTF extras (checked in the glb JSON). Join copies custom props from the first object, so set them on every part of the group.
