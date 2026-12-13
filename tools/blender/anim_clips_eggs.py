@@ -64,6 +64,20 @@ _A = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0))).transposed()  # columns: images 
 _CORR = (L.TOOL_F0.to_matrix() @ _A.inverted() @ L.TOOL_F0.to_matrix().inverted()).to_quaternion()
 
 
+PELVIS_MIN = 28.0  # deg forward of vertical: keeps the tail root above the counter when reared
+
+
+def rear(B, **k):
+    """Body.rear with the pelvis never tipped back past PELVIS_MIN (the tail root hangs below
+    the hips; a vertical pelvis put tail_01 3 cm under the counter: lead audit, §23a)"""
+    if "pelvis" not in k:
+        k["pelvis"] = max(k.get("lean", 12.0) - 10.0, PELVIS_MIN)
+    t = dict(k.get("tail") or {})
+    t.setdefault("base", (0.0, 0.9, -0.3))  # tail leaves the rump flatter: no tail through the counter
+    k["tail"] = t
+    return B.rear(**k)
+
+
 def egg_tool(t):
     q = L.E(*t[3:6]) @ _CORR
     return tuple(t[:3]) + tuple(math.degrees(a) for a in q.to_euler("XYZ"))
@@ -166,7 +180,7 @@ def crack_lead():
         pk.append((f, paws(R, end_cap(f, -0.007), end_cap(f, 0.007), hand_R=(-40, 0, 70), hand_L=(-40, 0, -70)), m))
     c.poses(pk)
     c.poses([(0, {"curl.L": (20, 25, 30, 35), "curl.R": (20, 25, 30, 35)}), (CK_GRAB - 2, {"curl.L": (5, 5, 10, 10), "curl.R": (5, 5, 10, 10)}), (CK_GRAB + 1, {"curl.L": (60, 65, 70, 75), "curl.R": (60, 65, 70, 75)}, FAST), (N, {"curl.L": (55, 60, 65, 70), "curl.R": (55, 60, 65, 70)})])
-    P = lambda **k: B.rear(**k)
+    P = lambda **k: rear(B, **k)
     c.poses(
         [
             (0, P(), EASE),
@@ -217,7 +231,7 @@ def crack_partner():
     N = CK_N
     c = Clip("crack_partner", N, loop=False)
     setup(c, "reared")
-    P = lambda **k: B.rear(**k)
+    P = lambda **k: rear(B, **k)
     c.poses(
         [
             (0, P(), EASE),
@@ -275,7 +289,7 @@ def toss():
     pk += [(22, paws(R, (-0.009, -0.058, 0.100), (0.009, -0.058, 0.100), hand_R=(30, 0, 60), hand_L=(30, 0, -60)), "auto"), (27, paws(R, (-0.010, -0.050, 0.094), (0.010, -0.050, 0.094), hand_R=(10, 0, 60), hand_L=(10, 0, -60)), EASE), (34, paws(R, (-0.008, -0.034, 0.082), (0.008, -0.034, 0.082)), "auto"), (N, paws(R, (-0.006, -0.026, 0.074), (0.006, -0.026, 0.074)), EASE)]
     c.poses(pk)
     c.poses([(0, {"curl.L": (55, 60, 65, 70), "curl.R": (55, 60, 65, 70)}), (TOSS_REL - 1, {"curl.L": (60, 65, 70, 75), "curl.R": (60, 65, 70, 75)}), (TOSS_REL + 2, {"curl.L": (0, 0, 5, 5), "curl.R": (0, 0, 5, 5), "spread.L": 14, "spread.R": 14}, FAST), (N, {"curl.L": (20, 25, 30, 35), "curl.R": (20, 25, 30, 35), "spread.L": 0, "spread.R": 0})])
-    P = lambda **k: B.rear(**k)
+    P = lambda **k: rear(B, **k)
     c.poses(
         [
             (0, P(), EASE),
@@ -343,7 +357,7 @@ def _wk_body(B, fr, lag, mirror=1.0, yaw0=-4.0):
     e = _wk_effort(fr - lag)
     lat = (T.x - WK_TIPS[0]) / 0.03
     fwd = -(T.y - WK_TIPS[1]) / 0.017
-    return B.rear(lean=16 + 10 * e + 3 * fwd, curl=2 + 3 * e, yaw=yaw0 - 8 * lat * mirror, side=-6 * lat * mirror, head=-18 - 8 * e + 4 * fwd, head_yaw=6 * lat * mirror,
+    return rear(B, lean=16 + 10 * e + 3 * fwd, curl=2 + 3 * e, yaw=yaw0 - 8 * lat * mirror, side=-6 * lat * mirror, head=-18 - 8 * e + 4 * fwd, head_yaw=6 * lat * mirror,
                   dz=-0.002 - 0.005 * e, dy=0.003 * e, tail=dict(sway=0.35 * lat * mirror, lift=0.12 * e), feet={"L": (3 * e, 0), "R": (3 * e, 0)})
 
 
@@ -455,7 +469,7 @@ def pinch():
     )
     rub = lambda a, b: {"curl.L": (a, a, b, b), "curl.R": (a, a, b, b)}
     c.poses([(0, rub(20, 30)), (20, rub(0, 5)), (PN_GRAB + 1, rub(60, 70), FAST), (26, rub(50, 70)), (28, rub(65, 70)), (PN_SPRINKLE - 1, rub(65, 75)), (PN_SPRINKLE + 1, rub(30, 75), FAST), (54, rub(60, 75), FAST), (56, rub(25, 70), FAST), (58, rub(60, 75), FAST), (62, rub(10, 30), FAST), (N, rub(20, 30))])
-    P = lambda **k: B.rear(**k)
+    P = lambda **k: rear(B, **k)
     c.poses(
         [
             (0, P(), EASE),
@@ -519,7 +533,7 @@ def egg_roll():
             fwd, z, u = Q._paw_path(ph, duty, stride, 0.008)
             x = sg * m["hip_w"] * 0.9 - ankle[s].x
             y = (hp.y - ankle[s].y) - fwd + 0.006  # feet set back a little: pushing stance
-            roll = 30 * ((u - 0.6) / 0.4) ** 1.4 if (u is not None and u > 0.6) else 0.0
+            roll = 22 * ((u - 0.6) / 0.4) ** 1.4 if (u is not None and u > 0.6) else 0.0
             toe = 16 * math.sin(math.pi * (ph - duty) / (1 - duty)) if u is None else 0.0
             return (x, y, z, 0.0, roll, toe)
         return f
@@ -553,7 +567,7 @@ def egg_roll():
         d["aim.spine_02"] = Q._dir(-12)
         d["aim.chest"] = Q._dir(-30 + 2 * math.sin(2 * ph))
         d["aim.neck"] = Q._dir(-20)
-        d["aim.head"] = _dir_fwd(-44 + 6 * max(0.0, math.sin(2 * ph + 1)), 3 * math.sin(ph))  # a shove per step
+        d["aim.head"] = _dir_fwd(-36 + 6 * max(0.0, math.sin(2 * ph + 1)), 3 * math.sin(ph))  # a shove per step
         d.update(tail_aims(R, base=(0, 0.95, 0.05), sway=0.45 * math.sin(ph - 1.2), lift=0.2 + 0.1 * math.sin(2 * ph - 1.5), curl=0.3 * math.sin(ph - 2.2)))
         return d
 
