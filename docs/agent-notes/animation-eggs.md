@@ -1,7 +1,30 @@
 # Animation unit `eggs` — agent notes (§22)
 
-Clips: `tools/blender/anim_clips_eggs.py` (crack, toss, whisk, pinch). Data: `content/scene/animation/eggs.json`.
-Preview: `tools/web/anim_eggs_sheet.html` (anim_sheet + the egg station with real props and the egg parts logic). Director cam `eggs` added to `anim_director.html`. Shots: `docs/shots/animation/eggs/`.
+Clips: `tools/blender/anim_clips_eggs.py` (§20b: crack_lead, crack_partner, toss, whisk_lead, whisk_partner, pinch, egg_roll). Data: `content/scene/animation/eggs.json`.
+Build on the character's quadruped rig: `git show origin/claude/kitchen-character:assets/models/rat.glb > assets/build/ext/rat_v2.glb`, then
+`blender -b --factory-startup -P tools/blender/anim_build.py -- --rig assets/build/ext/rat_v2.glb --units quad,eggs --out assets/build/anims_eggs.glb`.
+Preview: `tools/web/anim_eggs_sheet.html?clip=crack_lead&rig=1&model=/assets/build/ext/rat_v2.glb&anims=/assets/build/anims_eggs.glb&propsglb=/assets/build/ext/props.glb&trails=0` (no `ratjs`). For `<job>_lead` clips it adds the partner rat at meta.crew.partnerAt playing `<job>_partner`, with its paws IK'd (rig.setHandTarget) onto the egg's blunt end / its half, or onto `socket_grip_2` of the chopsticks: the same thing the director's crew step does. `cy=` moves the camera target height.
+
+## §20b pivot (00:29): the biped clips are gone
+The first pass (biped hug/crack/toss/whisk/pinch, commit 5b006bd) is obsolete. Its lessons that still hold are kept below.
+
+## §20b roadblocks → workarounds
+- **rat v2's `hips` bone points backward** (tail end at +Y), so `aim.hips` (measured from the bone's own tail) tips the pelvis the wrong way. The lead's `reared_idle` came out crouched with the tail pointing up. → I key the pelvis as an explicit euler: rotation from the measured hips→spine_01 vector to the wanted direction (`_euler_to`). Reported to the lead (fix: AIM_REF["hips"] = "spine_01").
+- **The `tail` channel overrides `aim.tail_01`** (it is applied after the aims). → No `tail` channel: `tail_aims()` aims all 14 tail bones (base direction, sway, lift, curl). rig.js still drapes it on the counter.
+- **Posture from acting parameters**: `Body.rear(lean, curl, yaw, side, head, head_yaw, head_roll, dz, dy, tail, feet)` and `Body.four()`, all measured from `anim_lib.CURRENT_REST`. Key poses are dicts of those; whole clips stay readable.
+- **Egg = the tool frame, no axis mapping**: the director drives an object with a clip's tool frame when `meta.tool.name == object type`; the dyn node sits at identity in the holder, so egg +Y (long axis, blunt end) = tool +Y. Lying across the rats = tool rotation z +90.
+- **The partner's half** can't ride the lead's tool frame, so `meta.parts.partner.frames` gives it per frame in the lead's root space (tool-channel tuples; three root = (x, z, −y); Blender XYZ euler = THREE `ZYX`; rotation applied to TOOL_F0 = Rz(π)). Reference implementation: `bTool()` in the sheet. Halves: lead = `dyn_egg_shell_b` (pointed, egg-frame y −0.016), partner = `dyn_egg_shell_a` (blunt, flipped 180° about X, y +0.016).
+- **Chubby rats side by side need ~6.5 cm**; the director's default partner spot is 5 cm left, 2 cm forward (bodies interpenetrate). Clips assume `PARTNER_AT = (0.065, −0.015)`; requested configurable spacing.
+- **Chopsticks between two rats**: tips in the egg, the pair runs up between the rats (x = EGG_X); lead paws on `socket_grip_3` (0.052 along), partner on `socket_grip_2` (0.013). Holding at grip_0/1 is geometrically impossible for a reared rat at the bowl (0.18–0.22 m from the tips).
+- **egg_roll paws can't reach the egg** (front limb 0.031 m, the muzzle ends 0.08 m ahead): the nose and forehead push, the front paws take short steps under the chin. Egg centre 0.10 m ahead of the root.
+- **Station collision** (first pass, still relevant): base homes of scorer/porters/peeler/reader overlapped the egg bowl. Props has since moved prop_egg_bowl to (0.66, −0.20); my places are node-relative and follow.
+
+## Director requests (lead-owned), §20b version
+1. `parts`: from `split`, the lead's half (shell_b) rides the tool frame; the partner's half is a separate object (`egg_nb`, eggs.json) that appears held by the partner, driven by `meta.parts.partner.frames` and then by the partner's paws; a `{split, part, to, on}` step.
+2. Crew: configurable partner spot (`meta.crew.partnerAt`), `face` honoured when given (it currently faces the tool's REST position), egg grip sockets (`socket_grip_*` on dyn_egg: the two end caps).
+3. `egg_roll` crew move: the egg travels with the rats (meta.egg: ahead 0.10, radius, roll rad/s about the lateral axis).
+4. `move` from a held object starts at the holder's world pose; optional arc height. `show` alias for adopted state children (raw1..4 → state_raw).
+5. AIM_REF hips fix; tail channel vs aim.tail_01 order.
 
 ## Real prop numbers (props.glb @ origin/claude/kitchen-props 9206251, probed with anim_probe.html)
 - `dyn_egg` 44 x 57 mm, origin = centre of mass, +Y = long axis (blunt up). Children `state_whole`, `state_cracked`.
@@ -11,7 +34,7 @@ Preview: `tools/web/anim_eggs_sheet.html` (anim_sheet + the egg station with rea
 - `dyn_chopsticks`: origin = props' grip, 7.5 cm from the top; tips at +Z 0.155 (`socket_tip`).
 - No `socket_egg_bowl` exists; places resolve through `node: prop_egg_bowl` instead.
 
-## Roadblocks → workarounds
+## First-pass (biped) roadblocks, kept for reference
 - **The egg is the size of the rat's head and the arms reach 0.038 m.** One-handed holding or splitting the egg along its long axis is impossible. → The rat hugs the egg upright against its tummy with a palm on each flank; the crack is a bonk of the flank on the rim; the split lifts the blunt top off like a lid (R) while L cradles the bottom half and pours from it; then L re-caps the empty shell (`nest`) so the toss is two-handed. Where: crack, toss.
 - **Grip offsets are in the tool rotation's armature axes**, not TOOL_F0: +X = the rat's LEFT, −Y = forward. My first pass put the right hand on the left flank (crossed arms, 2–3× over-reach). The knife's L grip (0, +0.024, 0) is "behind" for that reason.
 - **Leaving / rejoining a grip without a pop:** `grip_pose(c, side, fr)` reads the rig's rest data (`bpy` armature is already loaded when anim_build calls the clip fns) and returns the exact wrist + hand delta the grip solve would produce; key `arm.L`/`hand.L` with it at the hand-off frame and step `gripw.L`. Exact both ways.
@@ -21,7 +44,7 @@ Preview: `tools/web/anim_eggs_sheet.html` (anim_sheet + the egg station with rea
 - **anim_sheet.html is stale against director.js** (`D.makeStandIns` no longer exists) and rat.js fur crashes on the current rat.glb (`fur.js:334 getX`). → my sheet uses a Proxy over `D.standIn` and is run without `ratjs`. It also sets `__ready` on errors so shoot.mjs doesn't wait 4 min.
 - **Station collision in the base data:** the props track put the egg bowl at (0.42, −0.25), where the base roster has `scorer` (0.45, −0.30), `porter_a` (0.33, −0.24), `porter_b` (0.39, −0.34), `peeler_1` (0.66, −0.32) and `reader` (0.52, −0.42). The scorer stands inside the bowl. Reported to the lead.
 
-## Director requests (lead-owned), see the milestone messages
+## First-pass director requests (superseded)
 1. Upright mapping for held food/containers (egg, egg shells, salt bowl): dyn +Y → tool +Z (TOOL_AXES). My tool frames assume it.
 2. Egg parts: `split` → part b rigid on prop.L from its pose at the event; `nest` → part b back on the tool frame (canonical). Reference implementation in anim_eggs_sheet.html (`egg.offB`).
 3. `move` from a held object starts at the object's world pose (hand), not the rat root; optional `arc` height.

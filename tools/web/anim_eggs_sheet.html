@@ -116,18 +116,28 @@ const UPRIGHT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4()
 const upright = (node) => { const h = new THREE.Group(); node = node.clone(true); node.position.set(0, 0, 0); node.quaternion.copy(UPRIGHT); h.add(node); h.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return h; };
 const evT = (name) => (cm.events || []).find((e) => e.name === name)?.t;
 let egg = null;
+// Blender clip root tuple (x,y,z, ex,ey,ez XYZ deg) in tool-channel convention -> three Matrix4
+const F0 = new THREE.Matrix4().makeRotationZ(Math.PI);
+const Cb = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
+const d2r = Math.PI / 180;
+function bTool(t) {
+	const Rb = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(t[3] * d2r, t[4] * d2r, t[5] * d2r, "ZYX")).multiply(F0);
+	Rb.setPosition(t[0], t[1], t[2]);
+	return Cb.clone().multiply(Rb).multiply(Cb.clone().transpose());
+}
 if (cm.tool && cm.tool.name === "egg" && q.get("props") !== "0") {
-	// whole/cracked egg, plus the two shell parts in their canonical egg pose (dyn frame, +Y up)
-	const eg = pnode("dyn_egg");
-	const whole = upright(eg); const st = (n) => whole.getObjectByName(n);
+	// the egg's dyn frame IS the tool frame. Halves: lead = dyn_egg_shell_b (pointed, at -Y),
+	// partner = dyn_egg_shell_a (blunt, flipped, at +Y), both in the egg-centre convention.
+	const keep = (o) => { const g = new THREE.Group(); o.position.set(0, 0, 0); g.add(o); g.matrixAutoUpdate = false; g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); scene.add(g); return g; };
+	const whole = keep(pnode("dyn_egg"));
 	const A = pnode("dyn_egg_shell_a"), B = pnode("dyn_egg_shell_b");
-	const partA = new THREE.Group(), partB = new THREE.Group();
-	if (A) { A.position.set(0, 0.016, 0); A.rotation.set(Math.PI, 0, 0); partA.add(A); }
-	if (B) { B.position.set(0, -0.016, 0); partB.add(B); }
-	const pa = upright(partA), pb = upright(partB);
-	for (const o of [whole, pa, pb]) { o.matrixAutoUpdate = false; scene.add(o); }
-	egg = { whole, st, pa, pb, tCrack: evT("crack"), tSplit: evT("split"), tNest: evT("nest"), tRel: evT("release"), offB: null };
-	if (clipName === "toss") egg.tCrack = egg.tSplit = -1, egg.tNest = -0.5;
+	B.position.set(0, -0.016, 0);
+	A.position.set(0, 0.016, 0); A.rotation.set(Math.PI, 0, 0);
+	const gB = new THREE.Group(); gB.add(B); const gA = new THREE.Group(); gA.add(A);
+	const lead = keep(gB), partner = keep(gA);
+	const st = (n) => whole.getObjectByName(n);
+	egg = { whole, st, lead, partner, tCrack: evT("crack"), tSplit: cm.parts?.split ?? evT("split"), tRel: evT("release"), parts: cm.parts };
+	if (clipName === "toss") egg.tCrack = egg.tSplit = -1;
 } else if (cm.tool && q.get("props") !== "0") {
 	toolObj = dyn(cm.tool.name);
 	toolObj.matrixAutoUpdate = false;
@@ -200,6 +210,7 @@ if (q.get("props") !== "0") {
 		}
 	}
 	if (cm.salt) { const so = pnode("prop_salt"); if (so) { so.position.set(cm.salt.center[0], 0, -cm.salt.center[1]); so.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); scene.add(so); } }
+	if (cm.egg) { const e = pnode("dyn_egg"); if (e) { e.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); const g = new THREE.Group(); e.rotation.set(0, 0, Math.PI / 2); g.add(e); scene.add(g); window.__rollEgg = (t) => { g.position.set(0, cm.egg.radius, (travel ? dist(t) : 0) + cm.egg.ahead); e.rotation.set(t * cm.egg.roll, 0, Math.PI / 2, "XYZ"); }; } }
 	if (clipName === "toss") { const co = pnode("prop_compost"); if (co) { co.position.set(0, 0, 0.16); scene.add(co); } }
 	if (clipName === "read_point") { cardObj = standins.recipe_card; cardObj.matrixAutoUpdate = false; scene.add(cardObj); }
 	if (clipName === "pluck_toss") { leafObj = pnode("dyn_basil_leaf") || standins.basil_leaf; leafObj.matrixAutoUpdate = false; scene.add(leafObj); }
@@ -238,27 +249,30 @@ function placeTool(t) {
 		leafObj.matrixWorldNeedsUpdate = true;
 	}
 	window.__bowlAt?.(t);
+	window.__rollEgg?.(t);
 	if (egg) {
-		const pbR = bone("propR"), pbL = bone("propL");
 		rat.updateMatrixWorld(true);
-		const M = new THREE.Matrix4().multiplyMatrices(pbR.matrixWorld, propCorr).multiply(D.sampleTool(cm.tool, Math.min(t, egg.tRel ?? 1e9), 30, false));
-		const ML = new THREE.Matrix4().multiplyMatrices(pbL.matrixWorld, propCorrL);
-		const split = egg.tSplit != null && t >= egg.tSplit, nested = egg.tNest != null && t >= egg.tNest;
+		const M = new THREE.Matrix4().multiplyMatrices(bone("propR").matrixWorld, propCorr).multiply(D.sampleTool(cm.tool, Math.min(t, egg.tRel ?? 1e9), 30, false));
+		const split = egg.tSplit != null && t >= egg.tSplit;
 		egg.whole.visible = !split;
-		egg.pa.visible = egg.pb.visible = split;
+		egg.lead.visible = split;
+		egg.partner.visible = split && clipName !== "toss";
 		if (egg.st("state_whole")) egg.st("state_whole").visible = !(t >= (egg.tCrack ?? 1e9));
 		if (egg.st("state_cracked")) egg.st("state_cracked").visible = t >= (egg.tCrack ?? 1e9);
 		let F = M;
 		if (egg.tRel != null && t > egg.tRel) {
-			// fly along a ballistic arc into the compost (sheet only; the director's move step does this)
 			const u = Math.min(1, (t - egg.tRel) / 0.45);
 			const p0 = new THREE.Vector3().setFromMatrixPosition(M), p1 = new THREE.Vector3(0, 0.07, 0.16);
 			const p = p0.clone().lerp(p1, u); p.y += Math.sin(Math.PI * u) * 0.025; p.z += Math.sin(Math.PI * u) * 0.02;
 			F = M.clone().setPosition(p);
 		}
-		egg.whole.matrix.copy(F); egg.pa.matrix.copy(F);
-		egg.pb.matrix.copy(split && !nested && egg.offB ? ML.clone().multiply(egg.offB) : F);
-		for (const o of [egg.whole, egg.pa, egg.pb]) o.matrixWorldNeedsUpdate = true;
+		egg.whole.matrix.copy(F); egg.lead.matrix.copy(F);
+		if (egg.parts?.partner?.frames) {
+			const fr = egg.parts.partner.frames, f = Math.max(0, Math.min(fr.length - 1, Math.round(t * 30)));
+			egg.partner.matrix.copy(rat.matrixWorld).multiply(bTool(fr[f]));
+		}
+		egg.M = F;
+		for (const o of [egg.whole, egg.lead, egg.partner]) o.matrixWorldNeedsUpdate = true;
 		return;
 	}
 	if (!toolObj) return;
@@ -318,13 +332,6 @@ function slideMetric() {
 	}
 	return res;
 }
-if (egg && egg.tSplit > 0) {
-	// rigid hand-off: part b's pose relative to prop.L at the split instant (clean clip pose)
-	poseAt(egg.tSplit);
-	const Ms = new THREE.Matrix4().multiplyMatrices(bone("propR").matrixWorld, propCorr).multiply(D.sampleTool(cm.tool, egg.tSplit, 30, false));
-	const MLs = new THREE.Matrix4().multiplyMatrices(bone("propL").matrixWorld, propCorrL);
-	egg.offB = MLs.clone().invert().multiply(Ms);
-}
 const metrics = { clip: clipName, len: +len.toFixed(3), speed, slide: slideMetric() };
 
 const cam = new THREE.PerspectiveCamera(24, cw / ch, 0.01, 10);
@@ -333,11 +340,50 @@ const zoom = Number(q.get("zoom") || 1);
 const lab = document.getElementById("lab");
 let html = `<div style="position:absolute;left:8px;top:6px">${clipName}  ${len.toFixed(2)}s  ${meta[clipName]?.loop === false ? "one-shot" : "loop"}</div>`;
 // simulate rig from 0 so springs are warmed up deterministically
+// partner rat for cooperative clips (<job>_lead + <job>_partner): placed where the director puts
+// the first partner (meta.crew.partnerAt), facing the job, paws IK'd onto the egg / grip_2.
+let partner = null;
+const partnerClip = clipName.endsWith("_lead") ? clipName.replace("_lead", "_partner") : null;
+if (partnerClip && meta[partnerClip] && q.get("partner") !== "0") {
+	const m2 = await loader.loadAsync(q.get("model"));
+	const rat2 = m2.scene;
+	rat2.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+	scene.add(rat2);
+	const pa = cm.crew?.partnerAt || [0.05, -0.02];
+	rat2.position.set(pa[0], 0, -pa[1]);
+	const look = cm.crew?.eggRest ? new THREE.Vector3(cm.crew.eggRest[0], 0, -cm.crew.eggRest[1]) : new THREE.Vector3(0, 0, -(cm.bowl?.center?.[1] ?? -0.1));
+	rat2.rotation.y = Math.atan2(look.x - rat2.position.x, look.z - rat2.position.z);
+	rat2.updateMatrixWorld(true);
+	const rig2 = RIG.createRig(rat2, { clips: RIG.retargetClips(anims.animations, anims.scene, rat2), meta, quality: "high", ground: () => 0 });
+	rig2.play(partnerClip, { fade: 0, once: meta[partnerClip].loop === false });
+	rig2.update(1 / 60);
+	const tGrab = (meta[partnerClip].events || []).find((e) => e.name === "grab")?.t ?? 0;
+	const ax = new THREE.Vector3(1, 0, 0).applyQuaternion(rat2.quaternion);
+	partner = {
+		rat2, rig2,
+		targets(t) {
+			const w = cm.loop === false ? Math.min(1, Math.max(0, (t - (tGrab - 0.3)) / 0.3)) : 1;
+			if (egg) {
+				const split = egg.tSplit != null && t >= egg.tSplit;
+				const Mx = split ? egg.partner.matrix : egg.M;
+				if (!Mx) return;
+				for (const [sd, dx] of [["L", 0.007], ["R", -0.007]]) rig2.setHandTarget(sd, new THREE.Vector3(dx, 0.0285 - 0.004, 0.004).applyMatrix4(Mx), w);
+			} else if (toolObj) {
+				toolObj.updateMatrixWorld(true);
+				const sk = toolObj.getObjectByName("socket_grip_2");
+				if (!sk) return;
+				const p = sk.getWorldPosition(new THREE.Vector3());
+				for (const [sd, dx] of [["L", 0.007], ["R", -0.007]]) rig2.setHandTarget(sd, p.clone().addScaledVector(ax, dx), w);
+			}
+		},
+	};
+}
+function stepPartner(t, dt) { if (!partner) return; placeTool(t); partner.targets(t); partner.rig2.update(dt); }
 let simT = 0;
 function stepRigTo(t) {
 	if (!rig) return;
 	const dt = 1 / 60;
-	while (simT + dt <= t + 1e-6) { simT += dt; root.position.z = travel ? dist(simT) : 0; rig.update(dt); }
+	while (simT + dt <= t + 1e-6) { simT += dt; root.position.z = travel ? dist(simT) : 0; rig.update(dt); stepPartner(simT, dt); }
 }
 if (rig) {
 	action.stop();
@@ -355,7 +401,7 @@ for (let i = 0; i < n; i++) {
 	if (rig) placeTool(t);
 	for (const tr of trails) tr.dot.position.copy(tr.b.getWorldPosition(tmp));
 	views.forEach((v, r) => {
-		const c = new THREE.Vector3(0, 0.085, root.position.z);
+		const c = new THREE.Vector3(partner ? 0.02 : 0, Number(q.get("cy") || 0.07), root.position.z + (partner || cm.bowl ? 0.03 : 0));
 		const d = new THREE.Vector3(...(dirs[v] || dirs.side)).normalize();
 		cam.position.copy(c).addScaledVector(d, 0.62 / zoom);
 		cam.lookAt(c);
