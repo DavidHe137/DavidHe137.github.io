@@ -1104,7 +1104,8 @@
      "to": "slide_3",
      "rat": "chopper",
      "on": "slide",
-     "dur": 0.45
+     "dur": 0.4,
+     "arc": 0
     },
     {
      "crew": [
@@ -1148,7 +1149,8 @@
      "to": "slide_2",
      "rat": "chopper",
      "on": "slide",
-     "dur": 0.45
+     "dur": 0.4,
+     "arc": 0
     },
     {
      "crew": [
@@ -1192,7 +1194,8 @@
      "to": "slide_1",
      "rat": "chopper",
      "on": "slide",
-     "dur": 0.45
+     "dur": 0.4,
+     "arc": 0
     },
     {
      "rat": "scorer",

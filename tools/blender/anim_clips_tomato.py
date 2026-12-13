@@ -650,12 +650,12 @@ def clip_wedge_lead():
     tom = Vector((tom.x, tom.y, BT))
     slide = tom + Vector((0.050, 0, 0))
     ek = [(0, (0, 0), (0, 0))] + [(c0 + d, a, a) for c0 in cuts for d, a in ((-4, (-10, 6)), (0, (20, -4)), (8, (4, 0)))] + [(130, (10, 0), (10, 0)), (150, (0, 0), (0, 0), EASE)]
-    ev = [(fc, "contact", {}) for fc in cuts] + [(fc, f"cut{i + 1}", {}) for i, fc in enumerate(cuts)] + [(124, "slide", {})]
+    ev = [(fc, "contact", {}) for fc in cuts] + [(fc, f"cut{i + 1}", {}) for i, fc in enumerate(cuts)] + [(118, "slide", {"dur": 0.4})]
     c = tool_clip("wedge_lead", N, tk, (KNIFE_GRIPS[0], KNIFE_GRIPS[1]), body, ek, sorted(ev, key=lambda e: e[0]), "knife", twitches=(6, 44, 104, 136), blink_at=(30, 90, 144),
                   extras=dict(station=dict(tomato=_flat(tom, BT), board=BT, slideTo=_flat(slide, BT))))
     st = c.extras["station"]
     c.extras["scene"] = [dict(kind="board", at=(st["tomato"][0], st["tomato"][1] - 0.06, 0)),
-                         dict(kind="tomato", at=st["tomato"], states=[[0, "peeled"], [18 / FPS, "halved"], [48 / FPS, "quartered"], [78 / FPS, "wedges"]], path=[[124 / FPS, 132 / FPS, "fly", st["tomato"], st["slideTo"], 0.0], [132 / FPS, 99, "at", st["slideTo"]]])]
+                         dict(kind="tomato", at=st["tomato"], states=[[0, "peeled"], [18 / FPS, "halved"], [48 / FPS, "quartered"], [78 / FPS, "wedges"]], path=[[118 / FPS, 130 / FPS, "fly", st["tomato"], st["slideTo"], 0.0], [130 / FPS, 99, "at", st["slideTo"]]])]
     return c
 
 
