@@ -158,7 +158,9 @@ def clip_hop_bounce():
         tw = 0 if b < 4 else (14 if b % 2 == 0 else -14)
         h = 0.040 if big else 0.018  # half-time: the hops on 1 and 3 fly over three times as high
         land, crouch, push, apex, pre = b, b + 0.3, b + 0.45, b + 0.72, b + 0.94
-        HZ += [(land, (0, 0.0, -0.0085 if big else -0.0065), "hit"), (crouch, (0, 0.0, -0.0075), "ease"), (push, (0, 0.0, -0.0005), "fast"), (apex, (0, 0.0, h), "ease")]
+        # land (squash) -> deeper crouch to load -> push -> hang at the top (two keys either side of the apex)
+        HZ += [(land, (0, 0.0, -0.0085 if big else -0.0065), "hit"), (crouch + 0.04, (0, 0.0, -0.0110 if big else -0.0080), "ease"), (push, (0, 0.0, -0.0005), "fast"),
+               (apex - 0.09, (0, 0.0, h * 0.9), "ease"), (apex + 0.05, (0, 0.0, h * 0.97), "ease")]
         HP += [(land, (5, 0, tw * 0.5), "hit"), (push, (-2, 0, tw), "fast"), (apex, (-1, 0, tw), "ease"), (pre, (4, 0, tw * 0.3), "auto")]
         SP += [(land, (6, 0, 0), "hit"), (apex, (-5, 0, 0), "ease")]
         HD += [(land, (18 if big else 12, 0, -tw * 0.4), "hit"), (push, (-6, 0, -tw * 0.6), "fast"), (apex, (-14, 0, -tw * 0.6), "ease")]
@@ -169,7 +171,7 @@ def clip_hop_bounce():
                     (pre + 0.02, (0, 0, 0.0015, 0, -4, 0), "fast")]
         for lst in (PL, PR):
             # forepaws tuck up and back under the chest at the apex (not dangling)
-            lst += [(land, (0, 0, 0, 0, 0), "hit"), (push, (0, 0, 0.0008, 0, 22), "ease"), (apex - 0.04, (0, 0.013, lf + 0.016, 0, 80), "ease"),
+            lst += [(land, (0, 0, 0, 0, 0), "hit"), (push, (0, 0, 0.0015, 0, 12), "ease"), (apex - 0.04, (0, 0.013, lf + 0.016, 0, 80), "ease"),
                     (pre - 0.02, (0, -0.002, 0.0018, 0, -6), "fast")]
         TL += [(land + 0.12, (-2, -10 * (tw / 14 if tw else 0), 14, -20 * (tw / 14 if tw else 0), 30, 0), "hit"), (apex + 0.2, (10, 10 * (tw / 14 if tw else 0), 20, 20 * (tw / 14 if tw else 0), 24, 0), "ease")]
     c.key("hips.loc", HZ)
@@ -204,7 +206,7 @@ def clip_hop_bounce():
     nose = nose_twitches(c, 8, every=2.0, at=0.75)
     blink(c, 3.75)
     finish_face(c, nose=nose)
-    meta(c, accents=[0, 2, 4, 6], downbeat=[0, 4], energy="mid", space=0.05, personality=["polite", "shy", "bold", "wild", "sleepy"])  # big-hop landings
+    meta(c, accents=[1, 3, 5, 7], downbeat=[0, 4], energy="mid", space=0.05, personality=["polite", "shy", "bold", "wild", "sleepy"])  # big-hop landings (hop off b even, land b+1)
     return c
 
 
@@ -221,7 +223,7 @@ def clip_rear_up_hit():
     tuck.update({"hips.loc": (0, 0.002, -0.0105), "hips": (10, 0, 0), "chest": (6, 0, 0), "neck": (6, 0, 0), "head": (24, 0, 0),
                  "ear_01.L": (14, 12, 0), "ear_01.R": (14, -12, 0), "tail6": (-10, 0, 6, 0, 20, 0)})
     pop = dict(R)
-    pop.update({"hips": (-64, 0, 0), "spine_02": (-7, 0, 0), "head": (24, 0, 0), "neck": (16, 0, 0), "hips.loc": (0, 0.004, -0.009),
+    pop.update({"hips": (-64, 0, 0), "spine_02": (-7, 0, 0), "head": (24, 0, 0), "neck": (16, 0, 0), "hips.loc": (0, 0.005, 0.004),  # the hit is the HIGHEST point
                 "pawc.L": PAWC_CHIN, "pawc.R": MX(PAWC_CHIN), "pawh.L": (-100, 0, -20), "pawh.R": ME((-100, 0, -20)),
                 "curl.L": CURL_OPEN, "curl.R": CURL_OPEN, "ear_01.L": (-22, -10, 0), "ear_01.R": (-22, 10, 0), "ear_02.L": (-10, 0, 0), "ear_02.R": (-10, 0, 0),
                 "whiskers.L": (-14, 0, 16), "whiskers.R": (-14, 0, -16), "tail6": (10, 0, 30, 0, 50, 0),

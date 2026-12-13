@@ -188,7 +188,7 @@ def clip_spin():
     kb.at(1.8, {"spine_01": ((0, -8, 0), "ease"), "chest": ((2, -10, -12), "ease")})
     kb.at(2.2, {"spine_01": ((0, 3, 0), "ease")})
     kb.apply(c)
-    apply_spin(c, [(0, 0, "ease"), (0.75, 0, "ease"), (2.0, -360, "ease"), (4.0, -360)], steps=STEPS)
+    apply_spin(c, [(0, 0, "ease"), (0.6, 16, "ease"), (2.0, -366, "ease"), (2.3, -360, "ease"), (4.0, -360)], steps=STEPS)  # wind-up the other way, fast middle, overshoot-stop on 3
     c.key("tail6", [(0, (-2, 0, 14, 0, 30, 0), "ease"), (0.6, (6, -30, 14, -40, 30, -50), "ease"), (1.4, (14, 70, 20, 120, 30, 160), "fast"), (2.1, (10, 80, 16, 160, 30, 160), "hit"),
                     (2.8, (8, 60, 14, 130, 30, 140), "ease"), (3.0, (24, 20, 20, 30, 40, 40), "hit"), (3.8, (-2, 0, 14, 0, 30, 0), "ease")])
     c.tail_seg_lag = 0.05
@@ -438,7 +438,8 @@ def clip_shake_off():
         ch.append((t, (0, 58 * sd * a, 14 * sd * a), "fast"))
         sp.append((t, (0, 44 * sd * a, 8 * sd * a), "fast"))
         hp.append((t, (2, 34 * sd * a, -12 * sd * a), "fast"))
-        tl.append((t, (14, 50 * sd * a, 20, 70 * sd * a, 26, 90 * sd * a), "fast"))
+        if i % 2 == 0:  # tail: a few big decaying whips (every other flip), not a sawtooth
+            tl.append((t, (14, 60 * a, 20, 80 * a, 26, 100 * a) if i % 4 == 0 else (14, -60 * a, 20, -80 * a, 26, -100 * a), "auto"))
     c.poses([(t, {"head": (v, m)}) for t, v, m in hd] + [(t, {"chest": (v, m)}) for t, v, m in ch] + [(t, {"spine_02": (v, m)}) for t, v, m in sp] + [(t, {"hips": (v, m)}) for t, v, m in hp] + [(t, {"tail6": (v, m)}) for t, v, m in tl])
     c.lags.update({"head": 0.0, "chest": 0.04, "spine_02": 0.08, "hips": 0.12})
     c.springs["whiskers"] = 1.6
@@ -544,8 +545,8 @@ def clip_wake_up_join():
     kb.at(7.5, {"head": ((-4, 0, 6), "ease"), "hips.loc": ((0, 0, -0.002), "ease")})
     for i in range(6):  # eager trot: body bobs, head bobs and swings side to side sniffing
         sd = 1 if i % 2 == 0 else -1
-        kb.at(7.5 + i * 0.25 + 0.12, {"hips.loc": ((0, 0, 0.003), "ease"), "head": ((-10, 6 * sd, 14 * sd), "ease")})
-        kb.at(7.5 + i * 0.25 + 0.24, {"hips.loc": ((0, 0, -0.005), "hit"), "head": ((6, 4 * sd, 10 * sd), "hit")})
+        kb.at(7.5 + i * 0.25 + 0.12, {"hips.loc": ((0, 0, 0.0012), "ease"), "head": ((-8, 6 * sd, 14 * sd), "ease")})
+        kb.at(7.5 + i * 0.25 + 0.24, {"hips.loc": ((0, 0, -0.0035), "hit"), "head": ((4, 4 * sd, 10 * sd), "hit")})
     landing(kb, 9.0, -0.0065)
     for b, h in ((9, 0.012), (10, 0.018), (11, 0.024)):
         hop(kb, b, h)
@@ -720,7 +721,7 @@ def clip_solo_spotlight():
     finish_face(c, mouth=[(0, 0.0, "ease"), (12.9, 0.0, "ease"), (13.0, 0.4, "hit"), (14.0, 0.1, "ease"), (27.9, 0.0, "ease"), (28.0, 0.45, "hit"), (32, 0.3, "ease")],
                 nose=[(0, 0.0, "ease"), (5.5, 1.0, "hit"), (5.8, 0.0, "ease"), (11.0, 1.0, "hit"), (11.3, 0.0, "ease"), (28.0, 1.0, "hit"), (28.15, 0.2, "ease"), (28.3, 1.0, "hit"), (28.5, 0.1, "ease"), (29.5, 0.8, "hit"), (29.7, 0.0, "ease"), (32, 0.0, "ease")])
     c.events += [(5.5, "spin_land", {}), (13, "wave", {}), (15, "wave", {}), (28, "freeze", {})]
-    meta(c, accents=[0, 1, 2, 3, 5.5, 8, 9, 10, 11, 13, 15, 16, 17, 18, 19, 21.5, 22, 23, 24, 25, 26, 27, 28], downbeat=[0, 4, 8, 12, 16, 20, 24, 28],
+    meta(c, accents=[1, 2, 3, 5.5, 8, 10, 13, 15, 16, 18, 21.5, 24, 26, 28], downbeat=[0, 4, 8, 12, 16, 20, 24, 28],
          energy="high", space=0.10, personality=["bold", "wild"], freeze_at=28.0)
     return c
 
