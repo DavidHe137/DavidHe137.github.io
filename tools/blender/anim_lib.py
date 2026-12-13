@@ -390,11 +390,16 @@ class Clip:
       'knee.L'  (x,y,z) pole direction
       'arm.L'   (x,y,z) wrist target offset from rest (space per clip.arm_space['L'])
       'hand.L'  (x,y,z) euler of the hand in that space
+      'handaim.L' (dx,dy,dz) paw direction (rest-agnostic): minimal arc from the rest paw axis
       'elbow.L' (x,y,z) pole direction
       'tool'    (x,y,z, rx,ry,rz) tool grip frame in root space; hands bound via clip.grips
       'curl.L'  (c1,c2,c3,c4) finger curl degrees;  'spread.L' scalar
       'tail'    (base_x, base_z, curve_x, curve_z, tip_x, tip_z)
       'face'    dict-like custom channels exported to extras (smile, sniff, mouth_open …)
+      'aim.<bone>' (dx,dy,dz[, ux,uy,uz]) ABSOLUTE armature-space direction of the bone (+Y axis).
+                Without the hint: minimal arc from the rest direction (roll-independent), so
+                quadruped clips survive a new rest pose.
+                Applied in hierarchy order after FK channels, before the limb IK.
     lags: {channel: frames} sample that channel late (overlapping action).
     """
 
@@ -486,6 +491,23 @@ def solve_frame(clip, rest, fr):
                 k = i / (nT - 1)
                 tip = max(0.0, (k - 0.55) / 0.45)
                 D[tn] = E(cx / (nT - 1) + tx * tip / 3.0, 0, cz / (nT - 1) + tz * tip / 3.0)
+    # absolute aims (rest-agnostic posture)
+    aims = [n for n in rest.order if ("aim." + n) in clip.ch]
+    if aims:
+        Dc, P = pose.fk()
+        for n in aims:
+            a = _vec(g("aim." + n, fr), 6)
+            b = rest.bones[n]
+            ref = AIM_REF.get(n)
+            y0 = ((rest.head(ref) if ref and rest.has(ref) else b["tail"]) - b["head"]).normalized()
+            z0 = b["q"] @ Vector((0, 0, 1))
+            y1 = Vector(a[:3]).normalized()
+            if Vector(a[3:6]).length > 1e-6:  # explicit frame: bone +Z toward the hint
+                Dt = rot_between_frames(y0, z0, y1, Vector(a[3:6]))
+            else:  # minimal arc from the rest direction (no twist): roll-independent
+                Dt = y0.rotation_difference(y1)
+            pose.set_total(n, Dt, Dc)
+            Dc, P = pose.fk()
     Dc, P = pose.fk()
 
     # legs (IK, root space). Foot ground contact computed from rest foot geometry.
@@ -539,6 +561,10 @@ def solve_frame(clip, rest, fr):
         hv = _vec(g(f"hand.{s}", fr, (0, 0, 0)))
         wrist_rest = rest.head(f"hand.{s}") + av
         Dl = E(*hv)
+        ha = g(f"handaim.{s}", fr)
+        if ha is not None:  # rest-agnostic paw direction (root space), then hand.<s> euler on top
+            hb = rest.bones[f"hand.{s}"]
+            Dl = E(*hv) @ (hb["tail"] - hb["head"]).normalized().rotation_difference(Vector(_vec(ha)).normalized())
         if clip.arm_space[s] == "chest":
             wrist = pose.point("chest", wrist_rest)
             Dhand = Dc["chest"] @ Dl
@@ -594,6 +620,18 @@ def solve_frame(clip, rest, fr):
 # Baking into Blender actions + export
 # ---------------------------------------------------------------------------------
 STATIC_OK = {"root"}
+
+
+# aim.<bone> measures this landmark direction instead of the bone axis (rigs differ in which
+# way a head bone points; the muzzle direction head -> nose is what the animator means)
+AIM_REF = {"hips": "spine_01", "spine_01": "spine_02", "spine_02": "chest", "chest": "neck", "neck": "head", "head": "nose"}
+AIM_REF.update({f"tail_{i:02d}": f"tail_{i+1:02d}" for i in range(1, 14)})
+# (rat v2's hips bone points BACKWARD toward the tail; the joint-to-child direction is what an
+#  animator means by "the pelvis points along the spine", whatever way the bone was drawn)
+
+# the armature being baked (set by anim_build before clip builders run), so builders can
+# measure limbs/heights instead of hard-coding proportions (§20b: the rig is changing)
+CURRENT_REST = None
 
 
 def bake(clip, arm_obj, step=1):
