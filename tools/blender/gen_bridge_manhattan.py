@@ -200,14 +200,14 @@ def build(rng, **kw):
         sa, sb = s_list[i], s_list[i + 1]
         Iud, Idk, Ich = G(Iud0, ylow(sa)), G(Idk0, ylow(sa)), G(Ich0, ylow(sa))
         # floor beam (deep plate girder between the outer trusses, brackets out to the walkways)
-        box_local(BR, ax, sa - 0.07, sa + 0.07, -oo, oo, -2.25, -1.15, Iud, ytop=(ylow(sa), ylow(sa)), caps=False)     # I-section web
+        box_local(BR, ax, sa - 0.07, sa + 0.07, -oo, oo, -2.25, -1.18, Iud, ytop=(ylow(sa), ylow(sa)), caps=False)     # I-section web
         box_local(BR, ax, sa - 0.3, sa + 0.3, -oo, oo, -2.33, -2.25, Iud, ytop=(ylow(sa), ylow(sa)))                 # bottom flange
         for sgn in (-1, 1):
             q0, q1 = sorted((sgn * oo, sgn * (w1 - 0.3)))
             beam(BR, ax.pt(sa, sgn * oo, ylow(sa) - 2.2), ax.pt(sa, sgn * (w1 - 0.3), ylow(sa) - 0.9), 0.35, 0.35, Ich)
         # stringers under the tracks and roadway, bottom lateral X bracing between the outer bottom chords
         for o in (-11.7, -7.9, 0.0, 7.9, 11.7):
-            box_local(BR, ax, sa, sb, o - 0.06, o + 0.06, -1.7, -1.15, Iud, ytop=(ylow(sa), ylow(sb)), caps=False)
+            box_local(BR, ax, sa, sb, o - 0.06, o + 0.06, -1.7, -1.18, Iud, ytop=(ylow(sa), ylow(sb)), caps=False)
         if i % 2 == 0 and i + 2 < len(s_list):
             sc = s_list[i + 2]
             beam(BR, ax.pt(sa, -oo, yb(sa) - 0.2), ax.pt(sc, oo, yb(sc) - 0.2), 0.3, 0.3, Ich)
