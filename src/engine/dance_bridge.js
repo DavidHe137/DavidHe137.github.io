@@ -1,47 +1,191 @@
 // Record player + music + dance break wiring (SPEC §19, docs/contracts/dance.md). Owned by the engine
-// "dance-wiring" unit. Returns { hits, toggle(), update(dt, t) }. Everything optional: nothing dances if
-// any piece is missing, and the page never breaks.
+// "dance-wiring" unit (docs/agent-notes/engine-dance.md).
+//
+// Two entry points:
+//   prepareDirectorDance(env, animGltf, rigMod) -> { anims, opts }
+//       brigade.js calls it right before createDirector(): `anims` is rat_anims.glb with the rat_dances.glb
+//       clips appended (retargeted onto the rat_anims skeleton), and `opts` is spread into the director
+//       options ({danceDriver, danceClockAt, dance?}). The driver is late-bound, so the choreography can be
+//       (re)built at every needle drop from director.danceData().
+//   setupDance(env) -> { hits, toggle(), update(dt, t) }
+//       main.js: once after the brigade; toggle() inside the click gesture; update() every frame.
+//
+// Deterministic shots: `?song=<s>` makes a scripted break such that master time ?t= is song time s
+// (the recipe froze at t − s). No YouTube, no click needed; __seek(t') gives song time s + (t' − t).
+// `?dance=0` disables the break entirely.
+//
+// Animation reads only the beat clock and t: the live clock comes from music.js (YouTube time), the
+// scripted one from clockAt(map, songT). Everything degrades (SPEC §21): no record player → nothing to
+// click; no beat map → the record still animates and skips; no rat_dances.glb / dance.js → the rats hold
+// a breathing idle during the break; no director → music only.
+
+const IDLE_CLIPS = ["idle_breathe", "reared_idle", "idle"];
+
+function songParam(params) {
+	if (!params.has("song")) return null;
+	const n = Number(params.get("song"));
+	return Number.isFinite(n) ? Math.max(0, n) : null;
+}
+
+// Shared between the two entry points (env.danceState).
+function state(env) {
+	if (!env.danceState) env.danceState = { gltf: null, clipNames: null, driver: null, clockAt: null, scripted: null, ready: null };
+	return env.danceState;
+}
+
+export async function prepareDirectorDance(env, animGltf, rigMod) {
+	const st = state(env);
+	const out = { anims: animGltf, opts: {} };
+	if (env.params.get("dance") === "0" || !animGltf) return out;
+	try {
+		const dg = await env.tryGLTF("/assets/models/rat_dances.glb");
+		st.gltf = dg;
+		if (dg?.animations?.length) {
+			let clips = dg.animations;
+			// rat_dances.glb is authored on the rat.glb rest; the director retargets anims.animations from
+			// anims.scene, so bring the dance clips onto that skeleton first (a no-op when the rests match).
+			if (rigMod?.retargetClips) {
+				try { clips = rigMod.retargetClips(clips, dg.scene, animGltf.scene); } catch (e) { console.warn("[engine] dance retarget failed, using raw clips", e); }
+			}
+			const have = new Set(animGltf.animations.map((c) => c.name));
+			out.anims = { ...animGltf, animations: [...animGltf.animations, ...clips.filter((c) => !have.has(c.name))] };
+		} else console.warn("[engine] rat_dances.glb missing: the break will be a breathing hold");
+		st.clipNames = new Set(out.anims.animations.map((c) => c.name));
+		const idle = IDLE_CLIPS.find((n) => st.clipNames.has(n));
+		out.opts.danceDriver = (id, clock) => {
+			let p = null;
+			if (st.driver) { try { p = st.driver(id, clock); } catch (e) { console.error("[engine] dance pose failed", e); st.driver = null; } }
+			if (!p) return idle ? [{ name: idle, time: clock?.t ?? 0, weight: 1 }] : null;
+			// a clip the rigs don't have (no glb, or a name the choreo knows but the glb lacks) -> idle
+			const layers = (p.layers || []).map((l) => (st.clipNames.has(l.clip || l.name) || !idle ? l : { clip: idle, time: clock?.t ?? 0, weight: l.weight }));
+			return { ...p, layers };
+		};
+		out.opts.danceClockAt = (s) => (st.clockAt ? st.clockAt(s) : { playing: true, t: s, beat: s * 2, beatPhase: (s * 2) % 1, energy: 0.6 });
+		const S = songParam(env.params);
+		if (S !== null) {
+			st.scripted = { song: S, t0: env.time.t };
+			out.opts.dance = { start: env.time.t - S, end: Infinity };
+		}
+	} catch (e) { console.error("[engine] dance prepare failed", e); }
+	return out;
+}
+
 export async function setupDance(env) {
-	const { THREE, ctx, scene, quality, params, time, frozen, json, tryGLTF, tryImport, prepare } = env;
-	let music = null, recordPlayer = null, musicMap = null, dancing = false;
-	const songT = params.has("song") ? Number(params.get("song")) : null;
-	const [rpGltf, rpMod, musicMod] = await Promise.all([tryGLTF("/assets/models/record_player.glb"), tryImport("/src/world/record_player.js"), tryImport("/src/world/music.js")]);
+	const { THREE, ctx, scene, renderer, quality, params, time, json, tryGLTF, tryImport, prepare } = env;
+	const st = state(env);
+	const off = params.get("dance") === "0";
+	let music = null, recordPlayer = null, map = null, choreo = null, dancing = false, lastState = "off", fadeLeft = 0;
+	const liveClock = { playing: false, t: 0, beat: 0, beatPhase: 0, energy: 0, state: "off" };
+	const S = songParam(params);
+	const info = { state: "off", dancing: false, song: null, plan: null, error: null };
+	ctx.dance = info;
+	window.__dance = info;
+
+	const [rpGltf, rpMod, musicMod, danceMod] = await Promise.all([
+		tryGLTF("/assets/models/record_player.glb"),
+		tryImport("/src/world/record_player.js"),
+		tryImport("/src/world/music.js"),
+		off ? null : tryImport("/src/characters/dance.js"),
+	]);
+
+	// ---- record player
 	if (rpGltf && rpMod?.createRecordPlayer) {
 		try {
-			recordPlayer = rpMod.createRecordPlayer(rpGltf.scene, { THREE, quality: quality.name });
-			prepare(recordPlayer.object || rpGltf.scene, quality);
-			scene.add(recordPlayer.object || rpGltf.scene);
-		} catch (e) { console.error("[engine] record player failed", e); recordPlayer = null; }
+			recordPlayer = rpMod.createRecordPlayer(rpGltf.scene, { THREE, renderer, scene });
+			const obj = recordPlayer.object || rpGltf.scene;
+			prepare(obj, quality);
+			let top = obj;
+			while (top.parent) top = top.parent; // obj sits under the glTF scene root (baked world placement)
+			if (top !== scene) scene.add(top);
+		} catch (e) { console.error("[engine] record player failed", e); recordPlayer = null; info.error = "record_player"; }
 	}
+
+	// ---- song: playlist.json {version, default, songs:{id:{beats, choreo, title, artist}}}
 	if (musicMod) {
 		try {
 			const playlist = await json("/content/music/playlist.json").catch(() => null);
-			const mapUrl = playlist?.beats || "/content/music/worlds_end_rhapsody.beats.json";
-			musicMap = await json(mapUrl).catch(() => null);
-			if (musicMap && musicMod.createMusic && songT === null) {
-				const container = document.createElement("div");
-				container.className = "yt-hidden";
-				container.setAttribute("aria-hidden", "true");
-				document.body.appendChild(container);
-				music = musicMod.createMusic({ map: musicMap, container, onState: (st) => recordPlayer?.setState?.(st) });
+			const id = params.get("track") && playlist?.songs?.[params.get("track")] ? params.get("track") : playlist?.default ?? Object.keys(playlist?.songs || {})[0];
+			const entry = playlist?.songs?.[id] || null;
+			const abs = (u) => (u ? "/" + u.replace(/^\/+/, "") : null);
+			map = musicMod.loadSong
+				? await musicMod.loadSong({ playlist: "/content/music/playlist.json", id, fallback: "/content/music/worlds_end_rhapsody.beats.json" })
+				: await json(abs(entry?.beats) || "/content/music/worlds_end_rhapsody.beats.json").catch(() => null);
+			if (map && musicMod.prepareMap) map = musicMod.prepareMap(map); // idempotent
+			if (entry?.choreo && !off) choreo = await json(abs(entry.choreo)).catch(() => null);
+			info.song = id || null;
+			if (map && musicMod.clockAt) st.clockAt = (s) => musicMod.clockAt(map, s, { playing: true, state: "playing" });
+			if (S === null && musicMod.createMusic) {
+				music = musicMod.createMusic({ map, onState: (s) => { info.state = s; try { recordPlayer?.setState?.(s, time.t); } catch (e) { console.warn(e); } } });
 			}
-		} catch (e) { console.error("[engine] music failed", e); music = null; }
+		} catch (e) { console.error("[engine] music failed", e); music = null; info.error = "music"; }
 	}
-	function clock() {
-		if (songT !== null && musicMap && musicMod?.clockAt) return musicMod.clockAt(musicMap, songT + (frozen ? 0 : time.real));
-		return music?.clock?.(performance.now() / 1000) || null;
+
+	// ---- choreography (rebuilt at every needle drop from where the rats are)
+	let danceMeta = null;
+	if (danceMod && st.gltf) { try { danceMeta = danceMod.readDanceMeta?.(st.gltf) || null; } catch { danceMeta = null; } }
+	function buildDance() {
+		const d = ctx.director;
+		if (!danceMod?.createDance || !map || !d) { st.driver = null; return; }
+		try {
+			const t0 = performance.now();
+			const dance = danceMod.createDance({ danceData: d.danceData?.(), beatMap: map, choreo: choreo || undefined, meta: danceMeta || undefined, seed: 7 });
+			st.driver = dance.driver || dance.pose;
+			info.plan = { ms: Math.round(performance.now() - t0), rats: dance.ids?.length ?? 0, duration: dance.duration };
+		} catch (e) { console.error("[engine] createDance failed: rats will hold a breathing idle", e); st.driver = null; info.error = "dance"; }
 	}
+
+	// ---- ?song=<s>: the scripted break is already in the director (prepareDirectorDance)
+	if (S !== null && !off) {
+		recordPlayer?.setState?.("playing", time.t);
+		info.state = "playing";
+		const d = ctx.director;
+		if (d && st.scripted) {
+			// the layout is the frozen recipe pose (the break is open, no driver yet): plan from it, then
+			// re-evaluate so the frame we render carries the dance
+			d.setTime?.(time.t);
+			buildDance();
+			d.setTime?.(time.t);
+			dancing = true;
+		}
+		info.dancing = dancing;
+	}
+	const songT = () => (st.scripted ? st.scripted.song + (time.t - st.scripted.t0) : S ?? 0);
+
 	return {
 		hits: recordPlayer?.hitMeshes || [],
-		toggle() { music?.toggle(); },
+		toggle() {
+			if (S !== null) return; // deterministic mode: no audio
+			try { music?.toggle(); } catch (e) { console.error("[engine] music.toggle failed", e); }
+			try { recordPlayer?.click?.(); } catch {}
+			if (!music) recordPlayer?.setState?.(recordPlayer.state === "skipping" ? "off" : "skipping", time.t);
+		},
 		update(dt, t) {
-			const c = clock();
-			if (!c) { recordPlayer?.update?.(dt, t); return; }
-			recordPlayer?.update?.(dt, t, c);
+			let c = null;
+			if (S !== null) c = st.clockAt?.(songT()) || null;
+			else if (music) c = music.clock(performance.now() / 1000);
+			if (recordPlayer) {
+				if (c?.duration) recordPlayer.setProgress?.(c.t / c.duration);
+				recordPlayer.update?.(dt, t);
+			}
+			if (S !== null || off) return;
 			const d = ctx.director;
-			if (c.playing && !dancing) { dancing = true; d?.enterDance?.(c); }
-			else if (!c.playing && dancing) { dancing = false; d?.exitDance?.(); }
-			d?.setDanceClock?.(c);
+			const s = c?.state || music?.state || "off";
+			if (s !== lastState) { lastState = s; info.state = s; }
+			if (c?.playing) {
+				Object.assign(liveClock, c);
+				if (!dancing && d?.enterDance) {
+					dancing = true;
+					d.enterDance(liveClock); // recipe time pauses here
+					buildDance(); // danceData() reads the pose just before the break
+				}
+			} else if (dancing) {
+				if (s === "loading") return; // buffering: the clock is frozen, hold the groove
+				dancing = false;
+				fadeLeft = 1.5;
+				d?.exitDance?.(); // resumes the recipe at the exact checkpoint after a DANCE_FADE blend
+			} else if (fadeLeft > 0) { fadeLeft -= dt; liveClock.t += dt; } // keep the fade-out moving after the needle lifts
+			info.dancing = dancing;
+			info.t = liveClock.t;
 		},
 	};
 }

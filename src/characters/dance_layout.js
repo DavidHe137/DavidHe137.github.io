@@ -27,6 +27,7 @@ export const DEFAULT_OBSTACLES = [
 	...PROP_OBSTACLES.filter((o) => !/^stand_/.test(o.id) && !SUPERSEDED_PROPS.includes(o.id)).map((o) => ({ ...o, surface: o.band })),
 	{ id: "stand_chef", kind: "box", x: [0.922, 1.048], z: [-0.263, -0.077], surface: "counter", perchOnly: "stand_chef" },
 	{ id: "stand_reader", kind: "box", x: [0.458, 0.597], z: [-0.467, -0.376], surface: "counter", perchOnly: "stand_reader" },
+	// fallback only: the live box is read from record_player.glb (col_record_player, dance_glb.js)
 	{ id: "record_player", kind: "box", x: [-0.73, -0.37], z: [-0.86, -0.64], surface: "sill" },
 	{ id: "egg_bowl", kind: "circle", c: [0.22, -0.3], r: 0.055, surface: "counter" },
 	{ id: "compost_bowl", kind: "circle", c: [-0.62, -0.52], r: 0.05, surface: "counter" },

@@ -68,7 +68,7 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 
 	// materials: anisotropic vinyl sheen, lamp handle
 	const hitMeshes = [];
-	let lampMat = null;
+	let lampMat = null, lampOn = 7.0, lampIdle = 0;
 	object.traverse((o) => {
 		if (!o.isMesh || o === collider) return;
 		hitMeshes.push(o);
@@ -76,8 +76,20 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 		if (!m) return;
 		if (/^LAMP_/.test(m.name)) {
 			lampMat = m;
-			m.emissive?.set?.(0xff5a1e);
-			m.emissiveIntensity = 0;
+			// the suitcase's pilot jewel has a flat emissive colour; the mcm grille glow carries its own
+			// amber gradient in emissiveMap (keep its colour). Strength/idle come from material extras.
+			if (!m.emissiveMap) m.emissive?.set?.(0xff5a1e);
+			else m.emissive?.set?.(0xffffff);
+			lampOn = m.userData.on_strength ?? 7.0;
+			lampIdle = m.userData.idle_level ?? 0;
+			m.emissiveIntensity = lampOn * lampIdle;
+		}
+		if (m.userData.acrylic || /^MAT_acrylic/.test(m.name)) {
+			// cheap smoked acrylic: plain transparency, no transmission; draw after opaque, no depth write
+			m.transparent = true;
+			m.depthWrite = false;
+			o.renderOrder = 2;
+			o.castShadow = false;
 		}
 		if (/^VINYL_/.test(m.name) && THREE && !m.userData.rpUpgraded) {
 			const pm = new THREE.MeshPhysicalMaterial();
@@ -250,7 +262,7 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 		if (cue) cue.rotation.x = CUE_UP * clamp01(p.lift / LIFT);
 		if (platter) platter.rotation.y = DIR * p.ang;
 		if (warp) { warp.rotation.x = 0.0045; warp.rotation.z = 0.0025; }
-		if (lampMat) lampMat.emissiveIntensity = 7.0 * clamp01(p.lamp); // reads (with bloom) from the default camera
+		if (lampMat) lampMat.emissiveIntensity = lampOn * (lampIdle + (1 - lampIdle) * clamp01(p.lamp)); // standby glow -> full while playing
 	}
 
 	// music.js states are accepted as aliases, so music.onState can feed setState directly
