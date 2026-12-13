@@ -47,7 +47,7 @@ SALT_R, SALT_RIM, SALT_TOP = 0.045, 0.044, 0.024
 # ---------------------------------------------------------------- station layout (rat root space)
 CRACK_D = 0.130        # crack: lead -> bowl centre; the egg lies between them on the counter
 CRACK_EGG = 0.045      # crack: lead -> egg centre (on its side, just short of the bowl foot)
-PARTNER_AT = (0.065, -0.015)  # first partner's spot (lead root space); chubby rats need ~6.5 cm
+PARTNER_AT = (0.076, -0.012)  # first partner's spot (lead root space); chubby rats need ~6.5 cm
 EGG_X = PARTNER_AT[0] * 0.5   # the egg (and the bowl) sit between the two rats
 WHISK_D = 0.100        # whisk: belly at the bowl wall
 PINCH_D = 0.100
@@ -81,7 +81,7 @@ CK_N = 96
 CK_GRAB, CK_LIFT, CK_TOP, CK_HIT, CK_SPLIT, CK_DROP, CK_HOME = 12, 30, 36, 44, 58, 63, 86
 EGG_ROT = (0, 0, 90)  # long axis lateral: dyn +Y (blunt) -> the rat's left
 EGG_REST = (EGG_X, -CRACK_EGG, EGG_R)
-HALF_HOME = (0.004, -0.052, 0.060)  # in the paws, below the chin and clear of the face
+HALF_HOME = (0.004, -0.030, 0.071)  # in the paws, below the chin and clear of the face
 
 
 def _rim_contact():
@@ -171,8 +171,8 @@ def crack_lead():
         [
             (0, P(), EASE),
             (6, P(lean=30, head=-24, dz=-0.002, tail=dict(sway=0.1)), "auto"),
-            (CK_GRAB, P(lean=42, curl=4, head=-16, yaw=8, dz=-0.006, dy=-0.004, tail=dict(lift=0.1, sway=0.15)), EASE),
-            (CK_GRAB + 8, P(lean=40, curl=2, head=-10, yaw=8, dz=-0.007, dy=-0.002, tail=dict(lift=0.2, sway=-0.1), feet={"L": (0, 6), "R": (0, 6)}), EASE),
+            (CK_GRAB, P(lean=42, curl=4, head=-16, yaw=-2, dz=-0.006, dy=-0.004, tail=dict(lift=0.1, sway=0.15)), EASE),
+            (CK_GRAB + 8, P(lean=40, curl=2, head=-10, yaw=-2, dz=-0.007, dy=-0.002, tail=dict(lift=0.2, sway=-0.1), feet={"L": (0, 6), "R": (0, 6)}), EASE),
             (CK_LIFT - 6, P(lean=26, head=-12, dz=-0.003, dy=0.003, tail=dict(lift=-0.1, sway=-0.2)), "auto"),
             (CK_LIFT, P(lean=6, curl=-3, head=-4, dz=0.002, dy=0.006, tail=dict(lift=-0.15, sway=0.1)), "auto"),
             (CK_TOP, P(lean=4, curl=-4, head=-2, head_roll=6, yaw=4, dz=0.003, dy=0.006, tail=dict(sway=0.25)), EASE),
@@ -222,8 +222,8 @@ def crack_partner():
         [
             (0, P(), EASE),
             (7, P(lean=30, head=-22, dz=-0.002, tail=dict(sway=-0.1)), "auto"),
-            (CK_GRAB + 1, P(lean=40, curl=4, head=-14, yaw=-12, dz=-0.006, dy=-0.004, tail=dict(lift=0.1, sway=-0.15)), EASE),
-            (CK_GRAB + 9, P(lean=38, curl=2, head=-8, yaw=-10, dz=-0.007, tail=dict(lift=0.2, sway=0.1), feet={"L": (0, 6), "R": (0, 6)}), EASE),
+            (CK_GRAB + 1, P(lean=40, curl=4, head=-14, yaw=2, dz=-0.006, dy=-0.004, tail=dict(lift=0.1, sway=-0.15)), EASE),
+            (CK_GRAB + 9, P(lean=38, curl=2, head=-8, yaw=2, dz=-0.007, tail=dict(lift=0.2, sway=0.1), feet={"L": (0, 6), "R": (0, 6)}), EASE),
             (CK_LIFT - 5, P(lean=24, head=-10, yaw=-8, dz=-0.003, dy=0.003, tail=dict(lift=-0.1, sway=0.2)), "auto"),
             (CK_LIFT + 1, P(lean=5, curl=-3, head=-2, yaw=-6, dz=0.002, dy=0.006, tail=dict(sway=-0.1)), "auto"),
             (CK_TOP + 1, P(lean=4, curl=-4, head=0, head_roll=-6, yaw=-10, dz=0.003, dy=0.006, tail=dict(sway=-0.25)), EASE),
@@ -305,10 +305,10 @@ def toss():
 # =========================================================================================
 WK_N = 48
 WK_BEATS = [(0, 7, 0.022, 0.012), (7, 13, 0.018, 0.010), (13, 20, 0.023, 0.013), (20, 26, 0.017, 0.010), (26, 38, 0.030, 0.017), (38, 48, 0.020, 0.012)]
-WK_PARTNER = (0.078, -0.012)   # whisk crew spot: the pair runs up between the two heads
+WK_PARTNER = (0.084, -0.010)   # whisk crew spot: the pair runs up between the two heads
 WK_X = WK_PARTNER[0] * 0.5
 WK_TIPS = (WK_X, -(WHISK_D + 0.005), BOWL_FILL - 0.012)  # the pair runs up between the two rats
-WK_HAND = (WK_X - 0.004, -0.016, 0.080)  # pair leans back so its top end clears the ears   # lead paws mean point (reaching to its left)
+WK_HAND = (WK_X - 0.004, -0.016, 0.076)  # pair leans back so its top end clears the ears   # lead paws mean point (reaching to its left)
 WK_GRIP = 0.052        # lead paws on dyn_chopsticks socket_grip_3 (z along the pair); partner on grip_2
 
 
@@ -338,12 +338,12 @@ def _wk_effort(f):
     return max(0.0, math.sin(2 * math.pi * u - 0.6)) * (1.0 if i == 4 else 0.45)
 
 
-def _wk_body(B, fr, lag, mirror=1.0, yaw0=4.0):
+def _wk_body(B, fr, lag, mirror=1.0, yaw0=-4.0):
     T = _wk_tip(fr - lag)
     e = _wk_effort(fr - lag)
     lat = (T.x - WK_TIPS[0]) / 0.03
     fwd = -(T.y - WK_TIPS[1]) / 0.017
-    return B.rear(lean=18 + 14 * e + 4 * fwd, curl=2 + 4 * e, yaw=yaw0 - 12 * lat * mirror, side=-6 * lat * mirror, head=-18 - 8 * e + 4 * fwd, head_yaw=6 * lat * mirror,
+    return B.rear(lean=16 + 10 * e + 3 * fwd, curl=2 + 3 * e, yaw=yaw0 - 8 * lat * mirror, side=-6 * lat * mirror, head=-18 - 8 * e + 4 * fwd, head_yaw=6 * lat * mirror,
                   dz=-0.002 - 0.005 * e, dy=0.003 * e, tail=dict(sway=0.35 * lat * mirror, lift=0.12 * e), feet={"L": (3 * e, 0), "R": (3 * e, 0)})
 
 
@@ -357,7 +357,7 @@ def _wk_tool(fr):
     return Q_tool(T - d * CHOP_TIP, d), (T - A).length
 
 
-def body_fn(c, B, lag, mirror=1.0, yaw0=4.0):
+def body_fn(c, B, lag, mirror=1.0, yaw0=-4.0):
     for k in _wk_body(B, 0, lag, mirror, yaw0):
         c.fn(k, (lambda fr, k=k: _wk_body(B, fr, lag, mirror, yaw0)[k]))
     for s, base in (("L", -6), ("R", -8)):
@@ -402,7 +402,7 @@ def whisk_partner():
     c = Clip("whisk_partner", WK_N)
     setup(c, "reared")
     c.poses([(0, paws(B.R, (-0.006, -0.030, 0.080), (0.006, -0.030, 0.080), hand_R=(-30, 0, 70), hand_L=(-30, 0, -70)))])
-    body_fn(c, B, lag=2.5, mirror=-0.8, yaw0=-5.0)
+    body_fn(c, B, lag=2.5, mirror=-0.8, yaw0=4.0)
     face_whisk(c)
     return c
 
@@ -461,16 +461,16 @@ def pinch():
             (0, P(), EASE),
             (8, P(head=-6, head_yaw=40, yaw=6, tail=dict(sway=-0.1))),
             (12, P(head=-10, head_yaw=44, yaw=8)),
-            (20, P(lean=32, curl=3, yaw=yaw_salt * 0.8, side=16, head=-8, head_yaw=6, dz=-0.004, dx=0.003, tail=dict(sway=-0.35, lift=0.1)), EASE),
-            (PN_GRAB, P(lean=35, curl=4, yaw=yaw_salt * 0.82, side=18, head=-10, head_yaw=6, dz=-0.005, dx=0.003, tail=dict(sway=-0.4, lift=0.1)), EASE),
-            (29, P(lean=32, curl=3, yaw=yaw_salt * 0.8, side=16, head=-4, head_yaw=6, dz=-0.004, dx=0.003, tail=dict(sway=-0.35)), EASE),
+            (20, P(lean=24, curl=2, yaw=yaw_salt * 0.85, side=22, head=-4, head_yaw=6, dz=-0.006, dx=0.006, tail=dict(sway=-0.35, lift=0.1)), EASE),
+            (PN_GRAB, P(lean=26, curl=3, yaw=yaw_salt * 0.87, side=24, head=-6, head_yaw=6, dz=-0.007, dx=0.006, tail=dict(sway=-0.4, lift=0.1)), EASE),
+            (29, P(lean=24, curl=2, yaw=yaw_salt * 0.85, side=22, head=0, head_yaw=6, dz=-0.006, dx=0.006, tail=dict(sway=-0.35)), EASE),
             (38, P(lean=8, curl=-2, yaw=6, head=0, dz=0.002, tail=dict(sway=0.1))),
             (43, P(lean=10, curl=-2, head=2, dz=-0.010, tail=dict(lift=0.1)), EASE),  # crouch for the hop
             (PN_HOP, P(lean=18, head=-12, dz=0.026, dy=-0.006, tail=dict(lift=-0.2, sway=0.2), feet={"L": (20, -10, 0.020), "R": (20, -10, 0.020)}), FAST),
-            (PN_SPRINKLE, P(lean=24, head=-18, dz=0.030, dy=-0.008, tail=dict(sway=0.25), feet={"L": (10, -8, 0.024), "R": (10, -8, 0.024)})),
-            (53, P(lean=22, head=-16, dz=-0.006, dy=-0.006, tail=dict(sway=0.1), feet={"L": (0, 0, 0.0), "R": (0, 0, 0.0)}), HIT),
-            (56, P(lean=22, head=-20, dz=-0.001, dy=-0.006)),
-            (62, P(lean=20, head=-24, head_roll=8, tail=dict(sway=-0.1))),
+            (PN_SPRINKLE, P(lean=12, head=-6, dz=0.030, dy=-0.002, tail=dict(sway=0.25), feet={"L": (10, -8, 0.024), "R": (10, -8, 0.024)})),
+            (53, P(lean=12, head=-6, dz=-0.006, dy=0.0, tail=dict(sway=0.1), feet={"L": (0, 0, 0.0), "R": (0, 0, 0.0)}), HIT),
+            (56, P(lean=14, head=-10, dz=-0.001)),
+            (62, P(lean=14, head=-12, head_roll=8, tail=dict(sway=-0.1))),
             (67, P(lean=10, head=2, head_roll=-6, tail=dict(sway=0.2, curl=0.3))),
             (70, P(lean=10, head=-8, head_roll=4)),
             (73, P(lean=10, head=0)),
