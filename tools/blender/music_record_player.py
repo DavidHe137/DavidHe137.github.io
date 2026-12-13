@@ -101,12 +101,12 @@ MCM = {   # mid-century specifics (sizes in metres, colours sRGB hex)
     "frame_depth": 0.012,                 # aluminium front band depth
     "frame_margin": 0.0055,               # band lip around the grille window
     "band": (0.012, 0.024),               # band bottom (above the plinth underside) and height: ~44 % of the front
-    "grille_cell": 0.006,                 # diamond lattice pitch
-    "glow": "#ff8a2a",                    # warm amber backlight
-    "glow_on": 1.6, "glow_idle": 0.07,    # emissive strength playing / standby (runtime reads these)
-    "walnut": ["#2a190e", "#3f2616", "#55351f", "#6a442a"],   # dark chocolate walnut
+    "grille_cell": 0.0035,                # diamond lattice pitch
+    "glow": "#e8822e",                    # warm amber backlight
+    "glow_on": 1.3, "glow_idle": 0.07,    # emissive strength playing / standby (runtime reads these)
+    "walnut": ["#22140b", "#331f11", "#452b18", "#583822"],   # dark chocolate walnut (reads right under 2700 K pendants)
     "label": "#2e5a5c",                   # plain label (no text, no marks)
-    "cover_t": 0.003, "cover_alpha": 0.16, "cover_tint": "#6a625a",
+    "cover_t": 0.003, "cover_alpha": 0.14, "cover_tint": "#7a6e62",
     "foot_r": 0.0080, "foot_inset": (0.034, 0.030),   # tapered aluminium legs
     "knobs": [(0.118, -0.064), (0.146, -0.064)], "knob_r": 0.0075,
     "cue": (0.150, 0.022),

@@ -62,8 +62,8 @@ def _lattice(B, name, cell):
     da = np.minimum(fa, 1 - fa)
     db = np.minimum(fb, 1 - fb)
     d = np.minimum(da, db)                      # distance to the nearest bar centreline (cell units)
-    bar = T.smoothstep(0.19, 0.15, d)           # bar half-width ~ 17 % of the cell
-    prof = np.sqrt(np.clip(1 - (d / 0.19) ** 2, 0, 1))
+    bar = T.smoothstep(0.15, 0.11, d)           # thin bronze strands
+    prof = np.sqrt(np.clip(1 - (d / 0.15) ** 2, 0, 1))
     f = T.fbm(u, v, 4, 4, 3, 211)
     base = T.ramp(np.clip(0.5 + 0.4 * f + 0.25 * prof, 0, 1), [(0, "#2a1a0e"), (0.6, "#4e361e"), (1, "#7a5a36")])
     rough = np.clip(0.42 - 0.12 * prof + 0.06 * f, 0.2, 0.8).astype(np.float32)
@@ -184,7 +184,7 @@ def build_mcm(B):
         G.planar_uv(fs_, 1.0, axes=(0, 2))
         G.uv_transform(fs_, 1 / Ut, 1 / Vt, 0.5, 0.0)
         G.set_mat(fs_, wal_side)
-    band = G.rbox("front_band", CW + 0.002, FD + 0.002, bh, bevel=0.0018, segs=3, parent=root, loc=(0, -CD / 2 + FD / 2 - 0.001, (zb0 + zb1) / 2))
+    band = G.rbox("front_band", CW + 0.002, FD + 0.002, bh, bevel=0.0009, segs=2, parent=root, loc=(0, -CD / 2 + FD / 2 - 0.001, (zb0 + zb1) / 2))
     mg = B.MCM["frame_margin"]
     ww, wh = CW - 2 * mg, bh - 2 * mg
     cut = G.rbox("front_band_cut", ww, FD * 2, wh, bevel=0.0012, segs=2, parent=root, loc=(0, -CD / 2 - FD + 0.008, (zb0 + zb1) / 2))
@@ -361,13 +361,13 @@ def build_mcm(B):
     rp_lid = G.empty("rp_lid", (0, hy, ZT + HG), parent=root)
     lid = G.empty("lid_body", (0, -hy, -HG), parent=rp_lid)
     t = B.MCM["cover_t"]
-    outer = G.rbox("lid_cover", CW, CD, B.LH, bevel=0.004, segs=3, parent=lid, loc=(0, 0, B.LH / 2))
+    outer = G.rbox("lid_cover", CW, CD, B.LH, bevel=0.0015, segs=2, parent=lid, loc=(0, 0, B.LH / 2))
     inner = G.rbox("lid_cover_cut", CW - 2 * t, CD - 2 * t, B.LH, bevel=0.0025, segs=3, parent=lid, loc=(0, 0, B.LH / 2 - t))
     G.boolean(outer, inner)
     G.smooth_by_angle(outer, 35)
     G.set_mat(outer, M["acrylic"])
     # polished edges: the bevel faces get a brighter, more opaque acrylic so the cover reads as a sheet
-    rim = T.pbr("MAT_acrylic_edge", base="#b8b0a6", rough=0.05, alpha=0.55, alpha_blend=True, spec=0.8, double_sided=True, extras={"acrylic": True})
+    rim = T.pbr("MAT_acrylic_edge", base="#a8a098", rough=0.05, alpha=0.38, alpha_blend=True, spec=0.8, double_sided=True, extras={"acrylic": True})
     outer.data.materials.append(rim)
     for pz in outer.data.polygons:
         if max(abs(pz.normal.x), abs(pz.normal.y), abs(pz.normal.z)) < 0.97:
