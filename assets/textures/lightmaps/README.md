@@ -10,7 +10,7 @@ blender -b assets/build/kitchen.blend -P tools/blender/bake_lightmaps.py   # [--
 blender -b assets/build/kitchen.blend -P tools/blender/bake_render.py -- --cam default --w 1600 --h 1000 --samples 512 --dof --exposure 1
 ```
 
-If `assets/build/neighbours/{skyline,props}.glb` exist (copied read-only from the other tracks' branches), the bake and the ground-truth render include them. Static props then cast baked shadows and bounce light.
+If `assets/build/neighbours/{skyline,props}.glb` exist (copied read-only from the other tracks' branches), the bake and the ground-truth render include them. Static props then cast baked shadows and bounce light. **Consequence:** baked-in props (for example the yellow coat on the left-wall rail, the kettle on the back-right burner and the counter planters) must ship at their baked positions. Without them their shadows are orphaned (the bare preview shows a dark coat shadow on the brick). Props that move are excluded from the bake (`bake_common.MOVABLE_PROPS`, plus every `dyn_*` node).
 
 ## Files
 
@@ -97,3 +97,7 @@ outgoing += texture2D(tWinRefl, uv).rgb * F * uReflI;  // linear, before tone ma
 ## Sky outside
 
 Until the skyline lands, the bake uses a blue-hour gradient world (`lights.json → sky`): deep blue zenith, lavender mid-sky and a warm city glow on the horizon. The window has a Cycles portal. Once `skyline.glb` is available, the bake imports it, so its emissive windows contribute light too.
+
+
+## Grade note (white balance)
+The ground-truth renders use AgX at +1 stop **and a 3600K white balance** (`bake_common.WHITE_BALANCE_K`), which shifts the painted brick from buff to warm white. The lightmaps themselves are not white-balanced. For the WebGL frame to match `docs/shots/environment/groundtruth_*.png`, the engine's grade should apply an equivalent cool-shift (Blender's view-transform white balance with a 3600K source). A luminance-normalised per-channel multiply on linear RGB before tone mapping is close enough; tune the strength by eye against the ground truth.
