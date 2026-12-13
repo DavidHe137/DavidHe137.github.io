@@ -441,7 +441,11 @@ def build_spoon():
 
 # ======================================================================== CRATE (stand_chef)
 def build_crate():
-    sx, sz, hy = 0.11, 0.15, 0.042  # x width, z depth, height: top = wok rim (1.032) - 0.07
+    import props_layout as PL
+    pr = PL.params("stand_chef")
+    # top = wok rim - (reared paw height + a little): character v0.1 reared paw height 0.085 (+0.010)
+    hy = round(pr.get("wok_rim_y", 1.032) - pr.get("paw_over_rim", 0.095) - COUNTER_Y, 4)
+    sx, sz = 0.11, 0.15
     root = L.empty("stand_chef", W(CRATE["x"], COUNTER_Y, CRATE["z"]))
     root.rotation_euler = (0, 0, math.radians(CRATE["rot"]))
     parts = []
@@ -455,8 +459,8 @@ def build_crate():
     # side slats along y at +-x : two slats with a gap
     sh = 0.036
     for sgn in (1, -1):
-        for k, zc in enumerate((0.012, 0.03)):
-            p = L.box("side", slat_t, sz - 2 * end_t + 0.002, 0.014, bevel=0.0008, segs=2, loc=(sgn * (sx / 2 - slat_t / 2), 0, zc))
+        for k, zc in enumerate((hy * 0.3, hy * 0.72)):
+            p = L.box("side", slat_t, sz - 2 * end_t + 0.002, min(0.014, hy * 0.38), bevel=0.0008, segs=2, loc=(sgn * (sx / 2 - slat_t / 2), 0, zc))
             parts.append(("side", p))
     # top slats (crate bottom, now top) along y, three with gaps
     tw = 0.03
@@ -488,7 +492,7 @@ def build_crate():
             n, _ = L.lathe("nail", [(0.0, 0.0006), (0.0012, 0.0004), (0.0013, 0.0)], seg=12)
             n.location = (xc, sgn * (sz / 2 - 0.002), hy + 0.0)
             nails.append(n)
-        for zc in (0.012, 0.03):
+        for zc in (hy * 0.3, hy * 0.72):
             for xs in (1, -1):
                 n, _ = L.lathe("nail", [(0.0, 0.0006), (0.0012, 0.0004), (0.0013, 0.0)], seg=12)
                 n.rotation_euler = (sgn * math.pi / 2 * -1, 0, 0)
@@ -507,7 +511,7 @@ def build_crate():
     import props_misc as PM
     st = PM.load_png("crate_stencil.png")
     if st is not None:
-        dw, dh = 0.07, 0.035
+        dw, dh = 0.07, min(0.035, hy * 0.75)
         dec = L.mesh_obj("crate_stencil", [(-dw / 2, -sz / 2 - 0.0004, 0.004), (dw / 2, -sz / 2 - 0.0004, 0.004), (dw / 2, -sz / 2 - 0.0004, 0.004 + dh), (-dw / 2, -sz / 2 - 0.0004, 0.004 + dh)],
                          [(0, 1, 2, 3)], [(0, 0), (1, 0), (1, 1), (0, 1)], root)
         a = PM.resize_nn(st, 256, 512)

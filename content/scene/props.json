@@ -65,7 +65,9 @@
    ],
    "yaw": 0,
    "params": {
-    "height": "wok rim - 0.07"
+    "wok_rim_y": 1.032,
+    "paw_over_rim": 0.095,
+    "note": "top = wok rim - (reared paw height 0.085 + 0.010) per character v0.1; tune paw_over_rim with animation"
    }
   },
   "stand_reader": {
