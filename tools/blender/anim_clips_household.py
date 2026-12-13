@@ -666,7 +666,7 @@ def clip_sweep():
 
 
 COMPOST_R, COMPOST_H = 0.087, 0.065   # compost bowl stand-in (sheet + station): rim radius, height
-TIP_N, TIP_STRIDE = 36, 0.036         # tip_bin: frames per heave, root advance per heave
+TIP_N, TIP_STRIDE = 36, 0.060         # tip_bin: frames per heave, root advance per heave
 TIP_HEAD_YAW = 34.0                   # tip_bin: head turned aside, cheek and shoulder to the wall (stays under the rim)
 
 
