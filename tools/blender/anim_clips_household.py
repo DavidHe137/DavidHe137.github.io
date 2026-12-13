@@ -36,7 +36,7 @@ ROPE_EDGE = 0.13                # front rope rat -> shelf edge
 ROPE_GAP = 0.085                # anchor rat behind the front rat
 CORD_FAR = 0.28                 # door rat -> where the pull-cord meets the fridge handle
 CORD_H = 0.10                   # handle height
-SCRUB_D = 0.090                 # washer root -> bowl centre (reared, leaning over the rim)
+SCRUB_D = 0.118                 # washer root -> bowl centre (reared, leaning over the rim)
 SHOVE_STRIDE = 0.060            # sweep / tip_bin shove gait: root advance per cycle (0.075 m/s)
 SHOVE_N = 24
 SPONGE, TOWEL, BRUSH, COMPOST = "sponge", "towel", "brush", "compost"
@@ -107,7 +107,7 @@ def arm_to(R, side, p):
     return tuple(Vector(p) - R.head(f"hand.{side}"))
 
 
-def reared(R, m, lean=Q.REAR_LEAN, curl=0.0, head_pitch=-10.0, head_yaw=0.0, side=0.0, twist=0.0, dy=0.0, dz=0.0, paws=None, pawaim=None, gap=Q.PAWS_TOGETHER):
+def reared(R, m, lean=Q.REAR_LEAN, curl=0.0, head_pitch=-10.0, head_yaw=0.0, side=0.0, twist=0.0, dy=0.0, dz=0.0, paws=None, pawaim=None, gap=Q.PAWS_TOGETHER, pelvis=0.0):
     """reared pose: Q.reared_keys + trunk lean / side-bend / twist + head aim + paw targets.
     paws: (x, y, z) midpoint in root space, or a pair ((L), (R)); default = in front of the chest."""
     out = Q.reared_keys(R, m)
@@ -120,6 +120,9 @@ def reared(R, m, lean=Q.REAR_LEAN, curl=0.0, head_pitch=-10.0, head_yaw=0.0, sid
         s = side * (i + 1) / 4.0
         v = (v[0] + math.sin(math.radians(s)), v[1], v[2])
         out[k] = rotz(v, twist * (i + 1) / 5.0)
+    if pelvis:
+        # tip the pelvis back too (+ = forward): a full-body lean against a load, not just a bent spine
+        out["aim.hips"] = Q._updir(90 - Q.REAR_PELVIS + pelvis)
     out["aim.neck"] = rotz(aims["aim.neck"], twist * 0.9)
     out["aim.head"] = rotz(head_dir(head_pitch, head_yaw), twist)
     if paws is None:
@@ -403,46 +406,61 @@ def rope_clip(name, mode, back):
     N = 48
     c = Clip(name, N)
     setup(c, "reared")
+    o = 4 * back   # the anchor follows the front rat's beats a few frames late
     if mode == "haul":
-        cyc = C([(0, 0.0, EASE), (10, 1.0, FAST), (14, 1.0, EASE), (24, 0.0, EASE), (34, 1.0, FAST), (38, 1.0, EASE), (48, 0.0, EASE)], N)
-        grip = C([(0, 1.0), (14, 1.0), (17, 0.0, FAST), (22, 0.0), (24, 1.0, FAST), (38, 1.0), (41, 0.0, FAST), (46, 0.0), (47.9, 1.0, FAST)], N)
+        # explosive heave, strain hold (tremor), slow recover + re-reach; a smaller second pull;
+        # a hind-foot re-plant each cycle (the step back)
+        heave = C([(0, 0.0, EASE), (6, -0.15, EASE), (11, 1.0, FAST), (17, 0.95, EASE), (26, 0.1, EASE), (31, 0.75, FAST), (35, 0.7, EASE), (44, -0.1, EASE), (48, 0.0)], N)
+        handL = C([(0, 0.0), (6, 0.0), (11, 1.0, FAST), (20, 1.0), (26, 0.0, EASE), (31, 0.8, FAST), (38, 0.8), (46, 0.0, EASE), (48, 0.0)], N)
+        handR = C([(0, 0.0), (6, 0.0), (11, 1.0, FAST), (22, 1.0), (28, 0.0, EASE), (31, 0.8, FAST), (40, 0.8), (47, 0.0, EASE), (48, 0.0)], N)
+        step = C([(0, 0.0), (18, 0.0, EASE), (21, 1.0, FAST), (24, 0.0, HIT), (48, 0.0)], N)
+        lean0, lean_k = -18.0 - 6 * back, -30.0
     else:
-        cyc = C([(0, 1.0, EASE), (8, 0.6, EASE), (9, 0.4, FAST), (12, 0.5, EASE), (20, 0.0, EASE), (24, 1.0, FAST), (32, 0.6, EASE), (33, 0.4, FAST), (36, 0.5, EASE), (44, 0.0, EASE), (48, 1.0, FAST)], N)
-        grip = C([(0, 1.0), (20, 1.0), (21, 0.0, FAST), (23, 0.0), (24, 1.0, FAST), (44, 1.0), (45, 0.0, FAST), (47, 0.0), (47.9, 1.0)], N)
-    amp = 1.0 if mode == "haul" else 0.6
-    lean0 = (-32 if mode == "haul" else -28) - 8 * back   # trunk leans back from vertical against the load
-    rope_h = 0.070 if not back else 0.062
+        # controlled resist: braced far back, the twine slips (paws dragged forward, body lurches),
+        # catch, re-brace; hand-over-hand re-grip one paw at a time
+        heave = C([(0, 1.0, EASE), (10, 1.0, EASE), (12, 0.35, FAST), (14, 0.45, HIT), (26, 1.0, EASE), (34, 1.0, EASE), (35, 0.65, FAST), (37, 0.7, HIT), (46, 1.0, EASE), (48, 1.0)], N)
+        handL = C([(0, 0.0), (16, 0.0, EASE), (20, 1.0, EASE), (24, 0.0, FAST), (48, 0.0)], N)
+        handR = C([(0, 0.0), (24, 0.0, EASE), (28, 1.0, EASE), (32, 0.0, FAST), (48, 0.0)], N)
+        step = C([(0, 0.0), (14, 0.0, EASE), (17, 1.0, FAST), (20, 0.0, HIT), (48, 0.0)], N)
+        lean0, lean_k = -14.0 - 6 * back, -24.0
+    jit = lambda fr: 0.6 * math.sin(fr * 2.9) * math.sin(fr * 1.7)   # strain tremor
 
     def f(fr):
-        k, g = cyc(fr), grip(fr)
-        lean = lean0 + amp * (12 * (1 - k) - 8 * k)
-        p = reared(R, m, lean=lean, curl=-0.8 * k, head_pitch=-16 + 4 * (1 - k) + (10 * k if mode == "haul" else 0), head_yaw=4 * math.sin(fr * 0.13), dy=0.006 + 0.004 * back + 0.006 * k * amp, dz=0.004 - 0.002 * back - 0.003 * k)
+        t = (fr - o) % N
+        k, hl, hr, st = heave(t), handL(t), handR(t), step(t)
+        strain = max(0.0, k - 0.6) / 0.4
+        lean = lean0 + lean_k * k + 2.0 * jit(fr) * strain
+        p = reared(R, m, lean=lean, pelvis=lean * 0.7, curl=-0.6 * k, head_pitch=-14 - 8 * k + (6 if mode == "haul" else 0) * strain, head_yaw=(-8 if back else 6) * strain + 3 * math.sin(fr * 0.13),
+                   dy=0.010 + 0.016 * k + 0.004 * back, dz=-0.004 - 0.008 * k - 0.004 * back)
         ch = chest_point(R, p)
-        py = ch.y - (0.022 + 0.020 * amp * (1 - k))
-        pz = rope_h + 0.004 * (1 - g)
-        p["arm.L"], p["arm.R"] = arm_to(R, "L", (0.008, py, pz)), arm_to(R, "R", (-0.008, py + 0.004, pz - 0.002))
-        p["handaim.L"], p["handaim.R"] = (-0.2, -0.95, 0.2), (0.2, -0.95, 0.2)
+        reach = 0.034
+        # paws: out along the twine at rest (reach), pulled in to the belly on the heave
+        yl = ch.y - reach + 0.024 * hl
+        yr = ch.y - reach + 0.024 * hr + 0.006
+        zl = ch.z - 0.012 - 0.010 * hl
+        zr = ch.z - 0.016 - 0.010 * hr
+        p["arm.L"], p["arm.R"] = arm_to(R, "L", (0.007, yl, zl)), arm_to(R, "R", (-0.007, yr, zr))
+        p["handaim.L"], p["handaim.R"] = (-0.3, -0.9, -0.1), (0.3, -0.9, -0.1)
         for s, sg in (("L", 1), ("R", -1)):
             fo = p[f"foot.{s}"]
-            fwd = 0.004 - 0.004 * back - (0.008 if s == "L" else 0.0)
-            p[f"foot.{s}"] = (fo[0] + 0.002 * sg, fo[1] + fwd, 0.0, fo[3], -14 - 6 * k, 8 + 4 * k)
-        p.update(ears_d(-20 - 10 * k, 10, -20 - 10 * k, -10))
-        if mode == "haul":
-            p.update(face(blink=0.8 * k, mouth=0.15 * (1 - k), twitch=0.0))
-            p["face.cheek_puff"] = 0.3 + 0.6 * k
-        else:
-            p.update(face(blink=0.0, mouth=0.25 * (1 - g), twitch=0.4 * (1 - g)))
-        p.update(tail_ch(20 + 6 * k, 0, 10, 4 * math.sin(fr * 0.13), 6, 10))
+            lift = st if (s == "L") != bool(back) else 0.0
+            # heels dug in well forward of the hips, toes up; the stepping foot lifts and re-plants
+            p[f"foot.{s}"] = (fo[0] + (0.004 + 0.003 * back) * sg, fo[1] - 0.020 - 0.004 * back + 0.006 * lift, 0.008 * lift, fo[3] - 6 * sg, -22 - 6 * k + 18 * lift, 14 + 6 * k)
+        p.update(ears_d(-26 - 12 * strain, 10, -26 - 12 * strain, -10))
+        p.update(face(blink=0.85 * strain, mouth=0.2 * (1 - k), twitch=0.0))
+        p["face.cheek_puff"] = 0.7 * strain
+        p.update(tail_ch(26 + 8 * k, 0, 6, 4 * math.sin(fr * 0.13), 4, 6))   # tail braced flat on the counter
         return p
 
     drive(c, f)
     c.lags.update({"aim.head": 2, "aim.neck": 1.5, "aim.chest": 1, "ear_01.L": 2, "ear_01.R": 3})
     c.tail_lag = 2
-    c.events += [(10, "pull", {}), (34, "pull_b", {})] if mode == "haul" else [(9, "pull", {}), (33, "pull_b", {})]
+    c.events += [((11 + o) % N, "pull", {}), ((31 + o) % N, "pull_b", {})] if mode == "haul" else [((12 + o) % N, "pull", {}), ((35 + o) % N, "pull_b", {})]
     y_edge = -ROPE_EDGE - back * ROPE_GAP
+    rope_h = 0.058 if not back else 0.050
     c.extras.update(grip="rope", ropePerCycle=0.06, rope=dict(edge=(0, y_edge, 0), h=rope_h, back=back))
     c.extras["station"] = dict(kind="rope", edge=(0, y_edge, 0.0), back=back, h=(rope_h if back else 0))
-    c.extras["noBlink"] = [[0, N / FPS]] if mode == "haul" else []
+    c.extras["noBlink"] = [[0, N / FPS]]
     return c
 
 
@@ -463,51 +481,70 @@ def clip_rope_haul_b():
 
 
 # =================================================================================
-# SCRUB (fours) — standing in the bowl, front paws on the sponge, shoving it round in circles on
-# the bowl floor: the shoulders drive each push, the rump counters, the head bobs low with the
-# effort; a stubborn-spot burst of quick small shoves; a sniff to check.
+# SCRUB (reared) — see clip_scrub. Sized to the real props: the noodle bowl (r 7.65 cm, 6.5 cm
+# tall) and the kitchen sponge (9 x 6 x ~2.7 cm: nearly half a rat), which goes in end-first,
+# tilted down across the bowl, the paws shoving its top end.
 # =================================================================================
+WASH_R, WASH_H = 0.0765, 0.065    # noodle bowl (props: noodle_bowl 0.153 x 0.065)
+SPONGE_LEN = 0.09                 # props sponge long side
+SPONGE_TILT = 42.0                # degrees below horizontal, pointing into the bowl
+SCRUB_TOP = (-0.050, 0.078)       # sponge top end (y, z) in root space: just inside the rim, paw height
+
+
 def clip_scrub():
-    """reared at the bowl, leaning over the rim, both paws on the sponge scrubbing circles on the
-    inside wall: the shoulders drive the push, the haunches tighten, the head follows the
-    sponge; a stubborn-spot burst; a nose-down sniff to check. (Restaged from 'standing in the
-    bowl': the rat is longer than a serving bowl.)"""
+    """reared up on tiptoe at the bowl, belly against the rim, leaning over it with both paws on
+    the top end of the big sponge, shoving it down into the bowl: three power strokes (a fast hard
+    shove in and down, a slow light return; the shoulders drive it, the head and ears follow late),
+    a peek into the bowl, a stubborn-spot burst of quick short strokes, a nose-down sniff to check.
+    (Restaged from 'standing in the bowl': the rat is longer than a serving bowl.)"""
     R, m = RM()
-    N = 90
+    N = 96
     c = Clip("scrub", N)
     setup(c, "reared")
     c.tool_side, c.tool_name = "R", SPONGE
-    ph = C([(0, 0.0, "lin"), (24, 2 * math.pi, "lin"), (48, 4 * math.pi, "lin"), (64, 12 * math.pi, "lin"), (90, 14 * math.pi, EASE)], None)
-    burst = C([(0, 0.0), (48, 0.0, EASE), (50, 1.0, FAST), (62, 1.0, EASE), (64, 0.0, EASE), (90, 0.0)], N)
-    sniff = C([(0, 0.0), (66, 0.0, EASE), (72, 1.0, EASE), (80, 1.0, EASE), (86, 0.0, EASE), (90, 0.0)], N)
-    tw = pulse([72, 75, 78], 1.5)
+    keys = [(0, 0.0)]
+    for t0 in (0, 12, 24):                       # power strokes: 3 frames down, 9 back
+        keys += [(t0 + 3, 1.0, FAST), (t0 + 12, 0.0, EASE)]
+    keys += [(48, 0.0)]
+    for t0 in range(48, 72, 4):                  # stubborn spot: short quick strokes
+        keys += [(t0 + 1.5, 0.7, FAST), (t0 + 4, 0.1, EASE)]
+    keys += [(96, 0.0)]
+    stroke = C(keys, N)
+    side = C([(0, -1.0), (12, -1.0, EASE), (15, 0.2, EASE), (24, 0.2, EASE), (27, 1.0, EASE), (36, 1.0, EASE), (48, 0.0, EASE), (72, 0.0), (96, -1.0, EASE)], N)
+    peek = C([(0, 0.0), (36, 0.0, EASE), (41, 1.0, EASE), (46, 1.0, EASE), (49, 0.0, EASE), (96, 0.0)], N)
+    burst = C([(0, 0.0), (48, 0.0, EASE), (50, 1.0, FAST), (70, 1.0, EASE), (73, 0.0, EASE), (96, 0.0)], N)
+    sniff = C([(0, 0.0), (74, 0.0, EASE), (80, 1.0, EASE), (88, 1.0, EASE), (94, 0.0, EASE), (96, 0.0)], N)
+    tw = pulse([80, 83, 86], 1.5)
     D = SCRUB_D
 
     def f(fr):
-        a, b, sn = ph(fr % N), burst(fr), sniff(fr)
-        amp = (1 - 0.6 * b) * (1 - 0.7 * sn)
-        u, v = math.cos(a) * amp, math.sin(a) * amp
-        push = 0.5 + 0.5 * v
-        p = reared(R, m, lean=40 + 6 * push + 4 * b + 6 * sn, curl=0.6 * push, head_pitch=-34 - 4 * push - 10 * sn, head_yaw=10 * u, side=-6 * u, twist=-12 * u, dy=-0.004 - 0.002 * push)
-        # sponge on the near inner wall, 1.5 cm below the rim
-        cx, cy, cz = 0.014 * u, -(D - BOWL_R) - 0.010 - 0.004 * v, BOWL_H - 0.014 + 0.006 * v
-        p["arm.L"], p["arm.R"] = arm_to(R, "L", (cx + 0.010, cy + 0.004, cz + 0.006)), arm_to(R, "R", (cx - 0.010, cy + 0.004, cz + 0.006))
-        p["handaim.L"], p["handaim.R"] = (-0.2, -0.8, -0.55), (0.2, -0.8, -0.55)
-        p["tool"] = tool_from_dir((cx, cy, cz), (1, 0, 0), (0, 0.7, 0.7))
-        for sd, sg in (("L", 1), ("R", -1)):
-            fo = p[f"foot.{sd}"]
-            p[f"foot.{sd}"] = fo[:4] + (6 * max(0.0, sg * u), 0)   # weight rocks foot to foot
-        p.update(ears_d(-10 - 8 * b + 14 * sn, 4 * u, -10 - 8 * b + 14 * sn, 4 * u))
-        p.update(face(blink=0.6 * b, mouth=0.1 * push, twitch=tw(fr % N)))
+        k, sd, pk, b, sn = stroke(fr), side(fr), peek(fr), burst(fr), sniff(fr)
+        p = reared(R, m, lean=50 + 8 * k + 6 * pk + 4 * sn, curl=0.5 * k, head_pitch=-36 - 6 * k - 14 * pk - 12 * sn, head_yaw=8 * sd, side=-4 * sd, twist=-8 * sd,
+                   dy=-0.010 - 0.004 * k, dz=0.006 + 0.002 * pk)
+        # sponge: top end under the paws, tilted down into the bowl; a stroke shoves it in and down
+        a = math.radians(SPONGE_TILT + 6 * k)
+        d = Vector((0.0, -math.cos(a), -math.sin(a)))
+        n = Vector((0.0, -math.sin(a), math.cos(a)))      # sponge 'up' (away from the scrubbing face)
+        top = Vector((0.010 * sd, SCRUB_TOP[0] - 0.012 * k, SCRUB_TOP[1] - 0.008 * k))
+        ctr = top + d * (SPONGE_LEN * 0.5 - 0.006)
+        p["arm.L"], p["arm.R"] = arm_to(R, "L", top + Vector((0.011, 0.004, 0.006))), arm_to(R, "R", top + Vector((-0.011, 0.004, 0.006)))
+        p["handaim.L"], p["handaim.R"] = (-0.15, -0.55, -0.82), (0.15, -0.55, -0.82)
+        p["tool"] = tool_from_dir(tuple(ctr), tuple(d), tuple(n))   # long axis d (into the bowl), top n
+        for s_, sg in (("L", 1), ("R", -1)):
+            fo = p[f"foot.{s_}"]
+            # up on the toes, weight rocking toward the stroke side
+            p[f"foot.{s_}"] = fo[:4] + (18 + 6 * k + 6 * max(0.0, sg * sd), 0)
+        p.update(ears_d(-14 - 10 * k + 22 * pk + 16 * sn, 4 * sd, -14 - 10 * k + 22 * pk + 16 * sn, 4 * sd))
+        p.update(face(blink=0.7 * b + 0.4 * k * (1 - b), mouth=0.1 * k, twitch=tw(fr % N) + 0.5 * pk))
         p["face.cheek_puff"] = 0.6 * b
-        p.update(tail_ch(-6, -24 * math.cos(a - 0.6) * amp, 10, -30 * math.cos(a - 0.6) * amp, 10, -40 * math.cos(a - 0.8) * amp))
+        p.update(tail_ch(-4, -20 * sd, 10, -26 * sd, 10, -34 * sd))
         return p
 
     drive(c, f)
-    c.lags.update({"aim.head": 2, "aim.neck": 1.5, "aim.chest": 1, "ear_01.L": 2, "ear_01.R": 3})
-    c.tail_lag = 1.8
-    c.events += [(0, "contact", {"bone": "prop.R"}), (50, "scrub", {}), (72, "inspect", {})]
-    c.extras["station"] = dict(kind="bowl", center=(0, -D, 0), r=BOWL_R, h=BOWL_H)
+    c.lags.update({"aim.head": 2.5, "aim.neck": 1.5, "aim.chest": 1, "ear_01.L": 2.5, "ear_01.R": 3.5})
+    c.tail_lag = 2.5
+    c.events += [(0, "contact", {"bone": "prop.R"}), (3, "scrub", {}), (50, "scrub", {}), (80, "inspect", {})]
+    c.extras["station"] = dict(kind="bowl", center=(0, -D, 0), r=WASH_R, h=WASH_H)
     return c
 
 
@@ -578,8 +615,76 @@ def clip_sweep():
     return shove_clip("sweep", BRUSH)
 
 
+COMPOST_R, COMPOST_H = 0.087, 0.065   # compost bowl stand-in (sheet + station): rim radius, height
+TIP_N, TIP_STRIDE = 36, 0.036         # tip_bin: frames per heave, root advance per heave
+TIP_HEAD_YAW = 34.0                   # tip_bin: head turned aside, cheek and shoulder to the wall (stays under the rim)
+
+
+def compost_wall(z):
+    """compost bowl wall radius at height z (the sheet's lathe profile; flared rim)"""
+    u = max(0.0, min(1.0, z / COMPOST_H))
+    return COMPOST_R * (0.62 + 0.38 * math.sin(u * math.pi / 2))
+
+
 def clip_tip_bin():
-    return shove_clip("tip_bin", COMPOST)
+    """forehead-and-shoulders against the compost bowl, ramming it along: load (crouch, gather the
+    hind feet), heave (the body thrusts, the bowl lurches and tips away), strain hold (tremor,
+    eyes squeezed), recoil, the hind feet re-plant. The bowl only moves on the heave
+    (meta.loadPush [[t, m]]) and rocks (meta.loadRock [[t, rad]]); the director may drive both."""
+    R, m = RM()
+    N = TIP_N
+    c = Clip("tip_bin", N)
+    setup(c, "fours")
+    hv0, hv1 = 10, 17
+    a_, b_ = 0.85 * TIP_STRIDE / (hv1 - hv0), 0.15 * TIP_STRIDE / (N - (hv1 - hv0))
+    vf = lambda fr: a_ if hv0 <= (fr % N) < hv1 else b_
+    plan = {"L": [(22, 28, -0.014, 0.008, 2.0)], "R": [(28, 34, -0.014, 0.008, 2.0)]}
+    footsteps(c, N, vf, plan, {"L": 0.012, "R": 0.006}, True, yaw=0, width=0.0, heel=-14, toeoff=30)
+    F0 = Q.fours_keys(R, m)
+    fsL, fsR = c.ch["foot.L"], c.ch["foot.R"]
+    c.extras["rootSpeed"] = TIP_STRIDE / N * L.FPS
+    load = C([(0, 0.0, EASE), (8, 1.0, EASE), (10, 1.0, EASE), (13, 0.0, FAST), (36, 0.0)], N)
+    heave = C([(0, 0.0), (10, 0.0, EASE), (14, 1.0, FAST), (24, 0.9, EASE), (29, -0.25, EASE), (33, 0.0, EASE), (36, 0.0)], N)
+    trem = lambda fr: math.sin(fr * 3.1) * math.sin(fr * 1.3) if 14 <= (fr % N) < 24 else 0.0
+
+    def f(fr):
+        ld, h, tr = load(fr), heave(fr), trem(fr)
+        sw = math.sin(fr * 2 * math.pi / N)
+        p = fours(R, m, flex=-4 + 6 * ld - 3 * h, head_pitch=-30 - 8 * ld + 4 * h + 1.5 * tr, head_yaw=TIP_HEAD_YAW + 6 * ld + 3 * tr, dy=0.006 * ld - 0.008 * h, dz=0.001 + 0.002 * ld, sway=0.15 * sw)
+        for sd, sg, fs in (("L", 1, fsL), ("R", -1, fsR)):
+            v = fs(fr)
+            # hind legs driving: planted well back, heel up (toes gripping) through the heave
+            p[f"foot.{sd}"] = (F0[f"foot.{sd}"][0] + 0.004 * sg, F0[f"foot.{sd}"][1] + v[1] + 0.010 * h, v[2], 0.0, v[4] + 20 * h, v[5] - 10 * h)
+            w = Vector(p[f"arm.{sd}"]) + R.head(f"hand.{sd}")
+            # front paws splayed and digging in, pushing back against the counter on the heave
+            p[f"arm.{sd}"] = arm_to(R, sd, w + Vector((0.006 * sg, 0.004 * h - 0.004 * ld, 0.0)))
+        p.update(ears_d(-28 - 8 * h, 12, -28 - 8 * h, -12))
+        p.update(face(blink=0.9 * max(h, 0.0), mouth=0.05, twitch=0.3 * ld))
+        p["face.cheek_puff"] = 0.7 * max(h, 0.0)
+        p.update(tail_ch(14 + 6 * h, 6 * sw, 10, 18 * math.sin(fr * 2 * math.pi / N - 0.6) + 20 * tr, 10, 34 * math.sin(fr * 2 * math.pi / N - 1.2)))
+        return p
+
+    drive(c, f)
+    c.lags.update({"aim.head": 1.2, "aim.neck": 1, "ear_01.L": 2, "ear_01.R": 3})
+    c.tail_lag = 1.6
+    c.events += [(hv0 + 3, "shove", {})]
+    # place the bowl from the posed rig: the most-forward head/shoulder points over the clip must
+    # stay outside the flared wall (2 mm skin)
+    cy = 0.0
+    for fr in range(0, N, 2):
+        Dc, P = L.solve_frame(c, R, fr).fk()
+        adv = sum(vf(x) for x in range(0, fr))   # root advance by this frame (the bowl advances with it)
+        for n in ("nose", "head", "neck", "ear_01.L", "ear_01.R", "upper_arm.L", "upper_arm.R", "hand.L", "hand.R"):
+            if n in P and P[n].z < COMPOST_H + 0.01:
+                need = P[n].y - compost_wall(P[n].z) - 0.002 + (adv - fr * TIP_STRIDE / N)
+                cy = min(cy, need) if cy else need
+    c.extras["pushDist"] = round(-cy, 4)
+    c.extras["station"] = dict(kind="pushload", r=COMPOST_R, h=COMPOST_H, y=round(cy, 4))
+    push = lambda fr: sum(vf(x) for x in range(0, int(fr))) - fr * TIP_STRIDE / N   # bowl lead over steady root motion
+    rock = C([(0, 0.0), (11, 0.0, EASE), (14, 0.16, FAST), (18, 0.05, EASE), (21, 0.09, EASE), (27, 0.0, EASE), (36, 0.0)], N)
+    c.extras["loadPush"] = [[round(fr / FPS, 4), round(push(fr), 4)] for fr in range(0, N + 1, 2)]
+    c.extras["loadRock"] = [[round(fr / FPS, 4), round(rock(fr), 4)] for fr in range(0, N + 1, 2)]
+    return c
 
 
 # =================================================================================

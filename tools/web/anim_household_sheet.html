@@ -105,7 +105,7 @@ const D = await import("/src/characters/director.js");
 const standins = new Proxy({}, { get: (_, k) => D.standIn(k) });
 // §16 dyn-frame stand-ins (+Z long axis toward the working end, +Y top), wrapped like adoptProp
 const HH = {
-	sponge() { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.016, 0.05), new THREE.MeshStandardMaterial({ color: "#e8cf3a", roughness: 0.9 })); const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.005, 0.05), new THREE.MeshStandardMaterial({ color: "#3e8a3a", roughness: 0.9 })); s2.position.y = -0.0105; g.add(b, s2); return g; },
+	sponge() { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.019, 0.09), new THREE.MeshStandardMaterial({ color: "#e8cf3a", roughness: 0.9 })); const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.008, 0.09), new THREE.MeshStandardMaterial({ color: "#3e8a3a", roughness: 0.9 })); s2.position.y = -0.0135; g.add(b, s2); return g; },
 	towel() { const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: "#b9cfe2", roughness: 0.95 }); const w = new THREE.Mesh(new THREE.SphereGeometry(0.02, 16, 12), m); w.scale.set(0.75, 0.55, 1.15); const f = new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 8), m); f.scale.set(1, 0.6, 1.4); f.position.set(0.004, -0.008, -0.018); g.add(w, f); return g; },
 	brush() { const g = new THREE.Group(); const wood = new THREE.MeshStandardMaterial({ color: "#c79a62", roughness: 0.6 }); const h = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.004, 0.135, 10).rotateX(Math.PI / 2), wood); h.position.z = 0.0675; const fe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.012), new THREE.MeshStandardMaterial({ color: "#b8b8b8", metalness: 1, roughness: 0.3 })); fe.position.z = 0.138; const br = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.008, 0.035), new THREE.MeshStandardMaterial({ color: "#efe2c2", roughness: 1 })); br.position.z = 0.158; g.add(h, fe, br); return g; },
 };
@@ -176,7 +176,7 @@ if (q.get("props") !== "0") {
 	if (/carry/.test(clipName)) { cheeseObj = dyn("cheese"); scene.add(cheeseObj); }
 }
 // ---- household stations (meta.station, Blender root coords -> glTF: (x, z, -y)) ----
-let stationGround = 0, ropeLine = null, doorObj = null;
+let stationGround = 0, ropeLine = null, doorObj = null, loadObj = null;
 const B2G = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
 const st = cm.station;
 if (st && q.get("props") !== "0") {
@@ -192,6 +192,7 @@ if (st && q.get("props") !== "0") {
 		const r = st.r, hh = st.h; const pts = []; for (let i = 0; i <= 14; i++) { const u = i / 14; pts.push(new THREE.Vector2(r * (0.62 + 0.38 * Math.sin(u * Math.PI / 2)), hh * u)); }
 		const b = add(new THREE.Mesh(new THREE.LatheGeometry(pts, 48), M(st.kind === "tub" ? "#3d5f8f" : "#7a5c3c", { side: THREE.DoubleSide, roughness: 0.35, transparent: st.kind === "tub", opacity: 0.55, depthWrite: st.kind !== "tub" })));
 		b.position.set(0, 0, st.kind === "tub" ? -0.01 : -st.y);
+		if (st.kind === "pushload") loadObj = b;
 	}
 	if (st.kind === "glass") {
 		const g = add(new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.4), new THREE.MeshStandardMaterial({ color: "#9fc4e8", transparent: true, opacity: 0.22, roughness: 0.05, side: THREE.DoubleSide })));
@@ -274,11 +275,23 @@ function placeTool(t) {
 	toolObj.matrix.multiplyMatrices(pb.matrixWorld, propCorr).multiply(D.sampleTool(cm.tool, t, 30, cm.loop !== false));
 	toolObj.matrixWorldNeedsUpdate = true;
 }
+// pushload: meta.loadPush [[t, m]] (lead over steady root motion) and loadRock [[t, rad]] (tip away)
+const sampleKeys = (k, t) => { let v = 0; if (Array.isArray(k)) for (const [tt, a] of k) if (tt <= t) v = a; return v; };
+function placeLoad(t) {
+	if (!loadObj) return;
+	const tl = cm.loop === false ? t : t % len;
+	// pivot on the far bottom edge so it tips away from the rat
+	const rk = sampleKeys(cm.loadRock, tl), r = cm.station.r * 0.62;
+	loadObj.position.z = -cm.station.y + sampleKeys(cm.loadPush, tl) + r - r * Math.cos(rk) + (travel ? dist(t) : 0);
+	loadObj.position.y = r * Math.sin(rk);
+	loadObj.rotation.x = rk;
+}
 function poseAt(t) {
 	mixer.setTime(Math.min(t, len - 1e-4));
 	root.position.z = travel ? dist(t) : 0;
 	rat.updateMatrixWorld(true);
 	placeTool(t);
+	placeLoad(t);
 }
 
 // trails (arcs): sampled world positions of chosen bones over the clip
@@ -370,6 +383,7 @@ for (let i = 0; i < n; i++) {
 }
 lab.innerHTML = html;
 window.__stats = metrics;
+window.__dbg = { scene, rat, poseAt: (t) => poseAt(t), tool: () => toolObj };
 window.__ready = true;
 </script>
 </body>

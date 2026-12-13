@@ -529,6 +529,14 @@
     0,
     0
    ]
+  },
+  "hh_washer": {
+   "ref": "hh_wash_bowl",
+   "offset": [
+    -0.118,
+    0,
+    0
+   ]
   }
  },
  "objects": [],
@@ -1138,7 +1146,7 @@
     },
     {
      "rat": "washer",
-     "walk": "hh_wash_bowl"
+     "walk": "hh_washer"
     },
     {
      "rat": "washer",
