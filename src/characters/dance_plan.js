@@ -967,7 +967,10 @@ export function buildPlan(opts) {
 			else if (a !== null) { runs.push([a, x - 0.01]); a = null; }
 		}
 		if (a !== null) runs.push([a, counter.x[1]]);
-		runs.sort((p, q) => q[1] - q[0] - (p[1] - p[0]));
+		// prefer a run that holds the whole lap, then the one nearest the camera's x (the conga must read on screen)
+		const needLen = Math.min(maxFront, 3) + 2 * rad;
+		const camDist = (r) => Math.max(0, r[0] - camera[0], camera[0] - r[1]);
+		runs.sort((p, q) => Math.min(needLen, q[1] - q[0]) - Math.min(needLen, p[1] - p[0]) || camDist(p) - camDist(q));
 		if (opts_.debug) console.log("racetrack runs", cs, maxFront, z1, z2, runs.slice(0, 4));
 		for (const [ra0, rb0] of runs) {
 			// U-turn semicircles bulge out by `rad` beyond the lane ends; keep the lap to the asked length,
