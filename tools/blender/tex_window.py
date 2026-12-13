@@ -166,11 +166,11 @@ def steel():
     rust = np.clip((chips_n - 0.88) * 6, 0, 1) * (layers > 0.55) - chip
     rust = np.clip(rust, 0, 1) * (noise(s, s, 120, rng, 2) > 0.45)
     hgt = hgt - chip * 0.8
-    base = np.array([0.019, 0.020, 0.022], np.float32) * (0.85 + 0.3 * layers)[..., None]
+    base = np.array([0.011, 0.0115, 0.0125], np.float32) * (0.85 + 0.3 * layers)[..., None]
     rub = np.clip((noise(s, s, (4, 24), rng, 4) - 0.55) * 3, 0, 1)            # rubbed glossier streaks
     col = base * (1 - chip[..., None]) + np.array([0.33, 0.32, 0.31], np.float32) * chip[..., None]
     col = col * (1 - rust[..., None]) + np.array([0.09, 0.035, 0.015], np.float32) * rust[..., None]
-    rgh = np.clip(0.34 - 0.10 * rub + 0.06 * (peel - 0.5) + 0.35 * rust - 0.1 * chip, 0.2, 0.9)
+    rgh = np.clip(0.40 - 0.10 * rub + 0.06 * (peel - 0.5) + 0.35 * rust - 0.1 * chip, 0.2, 0.9)
     met = chip
     save("window_steel_col.jpg", lin2srgb(col))
     save("window_steel_nrm.jpg", enc(normal_from_height(blur(hgt, 0.8), 2.5)))
@@ -206,7 +206,7 @@ def beam():
     lin *= (0.93 + 0.12 * kerf)[..., None]
     # seasoning checks: long thin cracks along the grain
     chk = np.zeros((h, w), np.float32)
-    for _ in range(16):
+    for _ in range(42):
         y0 = rng.uniform(0, h)
         x0 = rng.uniform(0, w)
         length = rng.uniform(0.15, 0.6) * w
@@ -222,7 +222,8 @@ def beam():
                 chk[(yi + dy) % h, xi:xi + 6] = np.maximum(chk[(yi + dy) % h, xi:xi + 6], np.exp(-(dy / wid) ** 2) * taper)
     chk = blur(chk, 0.7)
     hgt = hgt - chk * 6.0
-    lin *= (1 - 0.75 * chk)[..., None]
+    lin *= (1 - 0.9 * chk)[..., None]
+    lin *= 0.72
     soot = noise(w, h, (3, 6), rng, 4)
     lin *= (0.65 + 0.5 * soot)[..., None]
     lin = lin * 0.85 + np.array([0.06, 0.055, 0.05], np.float32) * 0.15        # grey patina

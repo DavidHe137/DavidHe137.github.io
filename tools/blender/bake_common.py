@@ -23,6 +23,7 @@ import kitchen_lib as K  # noqa: E402
 from kitchen_lib import B  # noqa: E402
 
 LM_DIR = os.path.join(K.ROOT, "assets", "textures", "lightmaps")
+WHITE_BALANCE_K = 3600.0  # ground-truth grade; engine should match (lightmaps.json -> grade.whiteBalanceK)
 HDRI_DIR = os.path.join(K.ROOT, "assets", "hdri")
 
 
@@ -78,6 +79,9 @@ def rig():
     if dw:
         R.append(dict(name="hall_glow", type="point", pos=(L["room"]["x0"] - 1.2, 1.9, (dw["z0"] + dw["z1"]) / 2), power=30.0, kelvin=2600,
                       radius=0.1, realtime=False))
+    rg = L["range"]   # dim incandescent oven lamp (range unit): baked, lets the cavity read through the door window
+    R.append(dict(name="oven_lamp", type="point", pos=(rg["x0"] + 0.004 + 0.05 + 0.03, 0.635, L["back_wall"]["z"] + 0.17 + 0.12), power=4.0,
+                  kelvin=2600, radius=0.015, realtime=False))
     bx, bz = L["range"]["burners"][2]   # the chef's pot, front-left burner
     R.append(dict(name="burner_glow", type="point", pos=(bx, 0.968, bz), power=2.0, kelvin=1700, radius=0.03, realtime=True, castShadow=False))
     # fridge interior LED (fridge unit): realtime spot, OFF until a door opens (engine ramps 0->1 over 0.15 s)
@@ -195,6 +199,14 @@ def cycles(samples=128, denoise=True, threads=4):
     s.render.threads = threads
     s.view_settings.view_transform = "AgX"
     s.view_settings.look = "None"
+    # photographer's white balance: a 3600K white point keeps the 2900K practicals warm but lets whites read white
+    # and the night sky read blue (every unit critic called the uncorrected frames "salmon / one orange hue")
+    try:
+        s.view_settings.use_white_balance = True
+        s.view_settings.white_balance_temperature = WHITE_BALANCE_K
+        s.view_settings.white_balance_tint = 0.0
+    except AttributeError:
+        pass
 
 
 def prepare_objects(bake=False):

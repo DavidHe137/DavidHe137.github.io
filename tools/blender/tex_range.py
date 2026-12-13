@@ -39,11 +39,36 @@ def castiron():
     season = noise(N, N, (3, 12), rng, 3)
     rough = np.clip(0.74 + 0.10 * (grain - 0.5) - 0.18 * np.clip(season - 0.55, 0, 1) * 2.5 + 0.08 * cavity, 0.5, 0.9)
     save("castiron_orm.jpg", orm(np.clip(1 - 0.35 * cavity, 0, 1), rough, 0))
-    base = np.array([0.030, 0.028, 0.026], np.float32)
+    base = np.array([0.045, 0.043, 0.040], np.float32)
     lin = base * (0.85 + 0.3 * wav[..., None]) * (1 - 0.25 * cavity[..., None]) + np.array([0.012, 0.005, 0.002]) * cavity[..., None]
     save("castiron_col.jpg", lin2srgb(lin))
 
 
+def steel_fine():
+    """Fine #4 brushed stainless for close-up appliance panels: thousands of hairline streaks along U (1-3 texel wide,
+    long), low contrast, in the normal + roughness only (albedo stays uniform: critics read albedo streaks as wood),
+    plus broad soft smudges that lift roughness."""
+    rng = np.random.default_rng(37)
+    rows = rng.normal(0, 1, (N, 1)).astype(np.float32)
+    streak = np.repeat(rows, N, axis=1)
+    # break streaks into long dashes so they don't run edge to edge
+    dash = noise(N, N, (2, 6), rng, 2)
+    fine = rng.normal(0, 1, (N, N)).astype(np.float32)
+    fine = blur(fine, 0.7)
+    # stretch the fine noise along U by averaging shifted copies
+    acc = np.zeros_like(fine)
+    for k in range(-24, 25, 3):
+        acc += np.roll(fine, k, axis=1)
+    h = 0.6 * streak * (0.6 + 0.8 * dash) + acc / 17.0
+    h = (h - h.mean()) / (h.std() + 1e-6)
+    # height varies only across V -> gradients across the grain: normal_from_height gives hairline ridges
+    save("steel_fine_nrm.jpg", enc(normal_from_height(h * 0.35, 1.0)))
+    smudge = noise(N, N, (3, 10), rng, 3)
+    rough = np.clip(0.27 + 0.035 * np.tanh(h * 0.8) + 0.09 * np.clip(smudge - 0.55, 0, 1) * 2.5, 0.18, 0.45)
+    save("steel_fine_orm.jpg", orm(1.0, rough, 1.0))
+
+
 if __name__ == "__main__":
     castiron()
+    steel_fine()
     print("wrote castiron_{col,orm,nrm}.jpg")
