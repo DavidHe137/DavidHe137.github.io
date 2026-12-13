@@ -150,3 +150,8 @@ Format: **Problem → Workaround → Where it applies.**
   2. Fixture 300 still has 44 failing samples at the end (tucked rats at home vs neighbours) and one intro step-in.
   3. The live page (`tools/web/dance_choreo_live.html`) has the dance_wide/mid/close bookmarks, kitchen.glb plus engine lighting, and the visible-AABB collision fallback, but the kitchen-lit render timed out (15 min) on SwiftShader. Use `?engine=0` or a smaller `cell` to shoot.
   4. No critic round was run after the §23a pivot. Sloppiness clause for the critic prompt: "flag any interpenetration, foot sliding, floating, teleporting or awkward turns; any instance caps at 5".
+- **Fixture refresh (last change):** `tools/dance_test_fixture_engine.json` is now claude/kitchen-engine-dance @ a71627a (`danceData_engine_rats25_props_f713484.json`): props f713484, where every collider is a visible-AABB box, 14 surfaces and 36 obstacles.
+  - On the real dish layout the pot (x −0.70…−0.39, z to +0.04), the egg bowl (x 0.52…0.68, z −0.28…−0.12) and the serving plate (x 0.71…0.92, z −0.22…−0.01) sit on the front strip. That leaves an open front lane of about 0.9 m (x −0.39…0.52, 7 slots), and the best racetrack run is 0.63 m (the board limits it on the left).
+  - The racetrack minimum straight is now `spacing.conga_min_front` (0.3). Before, the 0.6 m minimum meant no conga at all.
+  - Result: sloppiness ALL OK. Kept counts: conga 3 (5 planned, 1.17 m route), front line 3, apex 3.
+  - Next lever: a second formation row (the `zB` row in `formationSlots` is still disabled), and the lead's de-pack spread-out phase in the intro.

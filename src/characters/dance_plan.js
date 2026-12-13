@@ -1213,7 +1213,7 @@ export function buildPlan(opts) {
 			// on the U-turn ends the nose leads past the run by (nose − clearance): pull the ends in
 			const endIn = Math.max(0, (choreo?.footprint?.nose ?? 0.084) - cs) + 0.004;
 			const xa = ra + rad + endIn, xb = rb - rad - endIn;
-			if (xb - xa < 0.6) continue;
+			if (xb - xa < (choreo?.spacing?.conga_min_front ?? 0.3)) continue; // a short conga beats none (SPEC §23a: never 0 rats)
 			const pts = [];
 			const N = 24;
 			pts.push([xa, z1]);

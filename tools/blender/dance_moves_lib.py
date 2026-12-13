@@ -544,7 +544,7 @@ def solve_front_legs(clip, rest, pose, t):
         w = max(0.0, min(1.0, clip.get(f"pawr.{s}", t, 0.0) or 0.0))
         g = tuple(clip.get(f"paw.{s}", t, (0, 0, 0, 0, 0))) + (0,) * 5
         if g[2] < 0.003 and g[4] < 0:  # a paw at/near the floor never rolls its fingers down into it
-            g = g[:4] + (g[4] * max(0.0, g[2] / 0.003),) + g[5:]
+            g = g[:4] + (0.0,) + g[5:]
         rest_paw = rest.head(f"hand.{s}")
         gw = rest_paw + Vector(g[:3])
         gq = E(0, 0, g[3]) @ E(g[4], 0, 0)

@@ -92,3 +92,32 @@ A general-purpose subagent gets only the JPEG sheet paths plus SPEC §1/§2/§20
 - **A spin plus partial tail_follow = a one-frame tail pop.** Slerping a yaw over 180° from identity flips the short way. Apply the spin yaw in full, then blend only the remaining pitch/roll.
 - **Pop detector:** an isolated second-difference spike over 8 mm and over 2.5× its neighbours, on the nose, paws and tail tip, using in-place positions (travel offsets wrap at the loop seam). Authored hip "hit" keys are not pops.
 - **Stale side files lie.** The checker read an old `moves_meta.json`, so partner spacing looked wrong. Read the meta baked into the glb, and always bake with `--meta`.
+
+## FINAL (wrap-up, SPEC §23c): what worked, where it plateaued, open items
+
+**Method that worked**
+- **Onion-skin sheets** (`tools/web/dance_sheet.html?mode=onion&beats=…&span=…`): seven ghosted sub-frames per panel with the end pose solid; arcs with one dot per sub-frame (hips, nose, paw, tail tip); a timing chart of hips height and tail-tip elevation with real ranges, accent ticks and shaded panels. Unlike ten small stills, these let blind critics judge spacing, arcs, overlap and accent timing. Render the hero set with a script equivalent to the scratchpad `qonion.sh` (cells 480×400, `travel=1` for travel clips, `partner=1` for the boop).
+- **Automated checks after every bake** (`tools/blender/dance_moves_check.py`):
+  - **bone mode**: core-capsule clipping, floor, contact slide/float, partner overlap, isolated pops, accent audit;
+  - **`--mesh 1`**: the real skinned surface plus the separate muzzle/nose meshes. Ray-parity torso shell for paw/toe/tail penetration; floor relative to rest soles (−1.0 mm); paw-to-head clearance (4 mm); forearm clearance (1.5 mm); partner shells.
+  - Final state: bone 25/25 clean. Mesh: no penetration and no near-head paws in nose_boop, watch_cheer, spin, rear_up_hit, conga_scurry and wake_up_join; hop_bounce has forearm touches only.
+- **Solver guards** (dance_moves_lib.py), all derived from the rig's rest mesh:
+  - per-bone AABB ellipsoids for paw push-out (held paws: head/jaw/neck/chest/belly, 11 mm; planted paws: sideways only);
+  - iterated floor lift, relative to the rest pose and smoothed over time, plus an elbow-height guard;
+  - planted out-of-reach targets pulled in horizontally (at 95% reach, outside the IK soft zone);
+  - wrists never below rest height, and no finger roll into the floor;
+  - tail floor clamp after the springs;
+  - spin yaw inherited in full by the tail field.
+  Keep reared hip keys RELATIVE to `rear()` (the base was raised 5.5 mm so the shins rest on the floor).
+
+**Critic plateau and why.** Over seven fresh blind onion rounds the hero set went from 4–7 to 5–7 (last: nose_boop 7, rear_up_hit 7, conga/scurry/shake/solo/wake/cheer 6, spin 5, hop 5–7). None reached 8. Once the sloppiness was measured to zero, the notes moved to staging and character: accents without a body hit, tail glitches, hop "not leaving the floor" at this camera, and upright poses reading human (fixed for rear_up_hit and cheer with rump-low, bent-haunch sit-ups). Scores also drift ±1 between critic instances, so compare within a round.
+
+**The arm-reach limit is real.** The rig's front leg reaches 0.041 m. Paw-held clips (rear_paw_roll, sig_chop, groom, stir, wave, scrub) cannot hold paws ≥4 mm off the face AND in front of it. They keep near-head contact and some penetration (paw_roll 33 frames inside, chop 20). The fix is either a longer forearm on the character side, or re-authoring those clips with paws low at the belly.
+
+**Open items for a future pass**
+1. scurry: the paw sole goes −1.8 mm under the floor at touchdown in 4 sampled frames. The wrist lands about 2 mm under its target even within reach; suspect the anim_lib IK soft zone or a hand-orientation offset. Measure `hand.L` z against the target at beats 0.0 and 2.0.
+2. solo_spotlight: 3 spin-step frames with a paw in the body (beats 4.67 and 20.5–20.8), a stepped planted paw under the turning chest; 1 near-head frame at the beat-13 chin paddle.
+3. Accent hits: give every listed tick a body hit. The critic named conga 1–3/5–7, rear_up 4 (squash landing; a head nod is in), shake 1, spin 3/4, solo 8–21.5 and wake 2–5.
+4. Tails: spin 2.2–2.5 sawtooth (now lifted off the floor; verify); solo pops at 5.8 / 18–19.5 / 21.5 (lasso blends are now slerps; verify); shake 1.5–2.2 spikes (tail carried higher; verify); scurry tail-base kink; wake's curled tail standing up like a "kickstand".
+5. hop_bounce: give it unmistakable airborne frames. A higher hop (h 0.047) caused paw-sole floor hits on landing, so pair it with an earlier paw reach. Vary the off-beat hops.
+6. sig_chop: 16 on-beat paw snaps are still flagged by the pop detector, even after easing.
