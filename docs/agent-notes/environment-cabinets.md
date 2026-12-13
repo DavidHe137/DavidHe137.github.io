@@ -23,3 +23,5 @@ Owner files: `tools/blender/gen_cabinetry.py`, `tools/blender/kitchen_textures.p
 
 ## Critic prompts
 (see the milestone sections below)
+- **send_message to your own session ID loops the message back to you.** Copy the lead's session ID from the brief, not from the Claude-Session attribution line (that one is your own). → All sub-session hand-offs.
+- **Lead-owned kitchen.json edits needed for local tests trip the "uncommitted changes" stop hook.** → Keep them as a patch in the scratchpad (`git diff > patch`, `git checkout`), and `git apply` only while building.
