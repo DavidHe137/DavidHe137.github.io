@@ -241,12 +241,11 @@
      },
      "tool": "egg_1",
      "grips": [
-      1,
-      0
+      2,
+      3
      ],
      "at": "crack_at",
-     "face": "egg_at_bowl",
-     "note": "switch to socket_end_pointed/socket_end_blunt when props adds them"
+     "face": "egg_at_bowl"
     },
     {
      "state": "egg_1",
@@ -343,12 +342,11 @@
      },
      "tool": "egg_2",
      "grips": [
-      1,
-      0
+      2,
+      3
      ],
      "at": "crack_at",
-     "face": "egg_at_bowl",
-     "note": "switch to socket_end_pointed/socket_end_blunt when props adds them"
+     "face": "egg_at_bowl"
     },
     {
      "state": "egg_2",
@@ -445,12 +443,11 @@
      },
      "tool": "egg_3",
      "grips": [
-      1,
-      0
+      2,
+      3
      ],
      "at": "crack_at",
-     "face": "egg_at_bowl",
-     "note": "switch to socket_end_pointed/socket_end_blunt when props adds them"
+     "face": "egg_at_bowl"
     },
     {
      "state": "egg_3",
@@ -547,12 +544,11 @@
      },
      "tool": "egg_4",
      "grips": [
-      1,
-      0
+      2,
+      3
      ],
      "at": "crack_at",
-     "face": "egg_at_bowl",
-     "note": "switch to socket_end_pointed/socket_end_blunt when props adds them"
+     "face": "egg_at_bowl"
     },
     {
      "state": "egg_4",
