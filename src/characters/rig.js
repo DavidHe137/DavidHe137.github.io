@@ -410,7 +410,7 @@ export function createRig(root, opts = {}) {
 				const hToe = (tp.y - rootY) / scaleY, hFoot = (fp.y - rootY) / scaleY;
 				const contact = hToe < 0.0035 && hFoot < 0.019;
 				const F = feet[s];
-				const gy = ground(tp.x, tp.z);
+				const gy = ground(tp.x, tp.z, rootY);
 				const lift = gy - rootY; // surface vs. the plane the clip assumes
 				const target = fp.clone();
 				target.y += lift;
@@ -606,7 +606,7 @@ export function createRig(root, opts = {}) {
 			// ground collision with friction (the tail drags on the counter)
 			for (let i = 1; i < m; i++) {
 				const p = tail.p[i];
-				const gy = ground(p.x, p.z) + r * (1 - i / m * 0.6);
+				const gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
 				if (p.y < gy) {
 					p.y = gy;
 					const pp = tail.pp[i];

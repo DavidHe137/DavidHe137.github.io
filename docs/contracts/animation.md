@@ -27,6 +27,13 @@
 
 `install(root, ctx)` follows §11. The engine must set `renderer.localClippingEnabled = true`.
 
+### Cooperative jobs (§20b)
+- Step: `{crew: [lead, ...partners], do: {lead: clip, partner: clip} | {<rat>: clip}, tool: obj, grips: [g0, g1, ...], for?|loops?, at?, to?, dist?}`.
+- The lead walks to the tool, and its clip drives the tool through the clip's tool frame (`wield`). Partners line up along the tool on alternating sides and act in sync, offset by 0.11 s each. Both of a partner's paws are IK'd onto `socket_grip_<g>` (or `socket_<name>`, e.g. `brace_spine`) of the moving tool, blended in and out over 0.3 s.
+- Grip sockets are read from `dyn_<type>` (props @ 0668d7d and later), in the holder frame. Without them, grips are spaced along the tool's +Y.
+- Clip authoring: the LEAD clip carries the tool frame; PARTNER clips are body rhythm only, since their paws are overridden.
+- Preview: `anim_director.html?config=<test json>` loads any recipe file.
+
 ### Dance breaks (§19)
 - `enterDance(clock)` / `exitDance()` add a live break window in master time. `opts.dance` or `cfg.dance` = `{start, end}` adds a scripted break (deterministic `?t=`), and `opts.danceClockAt(songT)` supplies its beat clock.
 - During a break, recipe time pauses and `recipeTime` reports the paused value. Objects that are held or carried are parked on the support 5 cm in front of their rat, then picked back up on exit.
