@@ -1,5 +1,6 @@
 # Animation unit `eggs` — agent notes (§22)
 
+Shared posture helpers (Body, paws, ears, setup, twitch, tail_aims, Q_tool) now live in the lead-owned `tools/blender/anim_body.py` (hoisted from this module); this module imports them.
 Clips: `tools/blender/anim_clips_eggs.py` (§20b: crack_lead, crack_partner, toss, whisk_lead, whisk_partner, pinch, egg_roll). Data: `content/scene/animation/eggs.json`.
 Build on the character's quadruped rig: `git show origin/claude/kitchen-character:assets/models/rat.glb > assets/build/ext/rat_v2.glb`, then
 `blender -b --factory-startup -P tools/blender/anim_build.py -- --rig assets/build/ext/rat_v2.glb --units quad,eggs --out assets/build/anims_eggs.glb`.
