@@ -175,6 +175,11 @@ def window(w, wall_z, G="wall"):
                 lite(f"glass_{bi}_{ri}_{j}", xa2, xb2, ya2, yb2, gz, G)
         if cas:
             casement(f"sash_{bi}", xa, xb, rows[0][0], ty - TR["web"], my, gz, G, across)
+    # perimeter sealant/pointing bead where the steel frame meets the brick reveal (dark, slightly glossy, uneven)
+    zc = gz + F["depth"]
+    for nm2, pts in (("l", [(x0 + 0.004, y0 + 0.004, zc), (x0 + 0.004, y1 - 0.004, zc)]), ("r", [(x1 - 0.004, y0 + 0.004, zc), (x1 - 0.004, y1 - 0.004, zc)]),
+                     ("t", [(x0 + 0.004, y1 - 0.004, zc), (x1 - 0.004, y1 - 0.004, zc)])):
+        tube(f"win_seal_{nm2}", pts, 0.0055, "glazing_putty", G, segs=10, caps=True)
     stool(w, wall_z)
 
 
@@ -210,15 +215,19 @@ def casement(nm, xa, xb, ya, yb, my, gz, G, across=2):
     box(nm + "_hplate", hx - 0.012, hx + 0.012, hy - 0.045, hy + 0.035, zf, zf + 0.005, hw, G, bevel=0.003, segs=3)
     for dy in (-0.032, 0.024):
         bolt_head(f"{nm}_hscrew_{dy}", (hx, hy + dy, zf + 0.005), "+z", 0.0035, 0.0018, hw, G, segs=8)
-    K.lathe(nm + "_hboss", [(0.0, 0.0), (0.010, 0.0), (0.0095, 0.007), (0.007, 0.014), (0.0, 0.015)], hw, G, segs=20,
+    K.lathe(nm + "_hboss", [(0.0, 0.0), (0.010, 0.0), (0.0095, 0.007), (0.007, 0.014), (0.0, 0.015)], "bronze_hw", G, segs=20,
             cx=0, cz=0).data.transform(_place(hx, hy, zf + 0.005, "+z"))
     pts = [(hx, hy, zf + 0.016), (hx - 0.012, hy - 0.012, zf + 0.020), (hx - 0.045, hy - 0.04, zf + 0.026), (hx - 0.075, hy - 0.062, zf + 0.030)]
-    tube(nm + "_lever", pts, lambda t: 0.0062 - 0.0022 * t, hw, G, segs=14)
-    K.lathe(nm + "_lever_tip", [(0.0, -0.0085), (0.006, -0.006), (0.0085, 0.0), (0.006, 0.006), (0.0, 0.0085)], "iron_worn", G, segs=16,
+    tube(nm + "_lever", pts, lambda t: 0.0062 - 0.0022 * t, "bronze_hw", G, segs=14)
+    K.lathe(nm + "_lever_tip", [(0.0, -0.0085), (0.006, -0.006), (0.0085, 0.0), (0.006, 0.006), (0.0, 0.0085)], "bronze_hw", G, segs=16,
             cx=hx - 0.078, cy=hy - 0.064, cz=zf + 0.031)
     box(nm + "_spur", hx + 0.004, hx + 0.03, hy - 0.007, hy + 0.007, zf + 0.004, zf + 0.013, hw, G, bevel=0.002)
     kx = xb + 0.004
-    box(nm + "_keep", kx, kx + 0.018, hy - 0.018, hy + 0.018, zf - 0.02, zf + 0.014, hw, G, bevel=0.003)
+    # keep: a cast lug screwed to the mullion nose, hooked to take the cam
+    box(nm + "_keep", kx, kx + 0.012, hy - 0.022, hy + 0.022, zf - 0.006, zf + 0.004, hw, G, bevel=0.0025, segs=2)
+    box(nm + "_keep_hook", kx, kx + 0.012, hy + 0.007, hy + 0.016, zf + 0.004, zf + 0.016, hw, G, bevel=0.002, segs=2)
+    for dy in (-0.015, 0.0):
+        bolt_head(f"{nm}_kscrew_{dy}", (kx + 0.006, hy + dy - 0.002, zf + 0.004), "+z", 0.003, 0.0015, hw, G, segs=8)
     # --- peg stay on the bottom rail: a flat bar with holes resting on a pin on the frame
     sy = ya + f / 2
     sx0, sx1 = xa + 0.05, xa + 0.29
@@ -231,9 +240,13 @@ def casement(nm, xa, xb, ya, yb, my, gz, G, across=2):
     K.lathe(nm + "_stay_pin", [(0.0, 0.0), (0.004, 0.0), (0.004, 0.012), (0.006, 0.013), (0.006, 0.016), (0.0, 0.017)], "iron_worn", G,
             segs=14, cx=0, cz=0).data.transform(_place(sx0 + 0.18, sy, zf - 0.003, "+z"))
     # --- hinge knuckles visible through the glass on the exterior of the left stile
-    for hy2 in (ya + 0.12, yb - 0.12):
-        K.lathe(f"{nm}_hinge_{hy2:.2f}", [(0.0, -0.035), (0.0065, -0.035), (0.0065, 0.035), (0.0, 0.035)], m, G, segs=16,
-                cx=xa - 0.002, cy=hy2, cz=gz - 0.016)
+    for hy2 in (ya + 0.10, (ya + yb) / 2, yb - 0.10):
+        # three butt-hinge knuckles proud of the hinge stile (inside face), with pin caps
+        K.lathe(f"{nm}_hinge_{hy2:.2f}", [(0.0, -0.045), (0.0055, -0.045), (0.0085, -0.04), (0.0085, 0.04), (0.0055, 0.045), (0.0, 0.045)],
+                m, G, segs=16, cx=xa - 0.003, cy=hy2, cz=gz + S["depth"] + 0.004)
+        box(f"{nm}_hleaf_{hy2:.2f}", xa - 0.003, xa + 0.022, hy2 - 0.04, hy2 + 0.04, gz + S["depth"] - 0.001, gz + S["depth"] + 0.003, m, G,
+            bevel=0.0012)
+
 
 
 def _place(x, y, z, ax):

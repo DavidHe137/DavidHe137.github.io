@@ -296,14 +296,17 @@ def back_wall(r, bw, w, G="wall"):
     th = L["thick"]
     GW.prism("lintel_face", [(lx0, y1 - th), (lx1, y1 - th), (lx1, yl), (lx0, yl)], "z", t - 0.001, t + th, "steel_lintel", G,
              bevel=0.002, grain="x")
+    # rolled bulb toe along the bottom of the face leg (bulb angle), so the lintel has a profile, not a card edge
+    GW.prism("lintel_bulb", [(y1 - th - 0.004, t + th - 0.002), (y1 - th - 0.004, t + th + 0.010), (y1 - th + 0.016, t + th + 0.010),
+                             (y1 - th + 0.024, t + th - 0.002)], "x", lx0 + 0.004, lx1 - 0.004, "steel_lintel", G, bevel=0.004, segs=3, grain="x")
     GW.prism("lintel_soffit", [(x0 - 0.002, y1 - th), (x1 + 0.002, y1 - th), (x1 + 0.002, y1), (x0 - 0.002, y1)], "z",
              zg, t + th, "steel_lintel", G, bevel=0.002, grain="x")
     # the head arris above the lintel face is hidden; bearing ends sit on the brick with a little mortar bed
     n = int((lx1 - lx0) / 0.15)
     for k in range(n + 1):
         xk = lx0 + 0.04 + (lx1 - lx0 - 0.08) * k / n
-        for yk in (y1 + 0.035, yl - 0.035):
-            GW.bolt_head(f"lintel_rv_{k}_{yk:.2f}", (xk, yk, t + th), "+z", 0.008, 0.0055, "steel_lintel", G)
+        for yk in (y1 + 0.045, yl - 0.035):
+            GW.bolt_head(f"lintel_rv_{k}_{yk:.2f}", (xk + rnd.uniform(-0.008, 0.008), yk, t + th), "+z", 0.0105, 0.0075, "steel_lintel", G)
 
 
 def backsplash(spec, counter_y, wall_z, G="counter"):
@@ -351,6 +354,8 @@ def wall_grime(x, y, z, L):
         k = max(0.0, 1 - (y - w["y0"]) / 0.35) * min(1.0, (bw["z"] - 0.03 - z) / 0.1)
         g *= 1 - G["damp"] * k
         rgb = [rgb[0] * 0.99, rgb[1], rgb[2] * 0.985]
+    if z < bw["z"] - 0.008:                          # reveal returns: older, greyer paint in the shade of the opening
+        g *= 0.86
     for o in L.get("outlets", []):
         if o.get("on") == "brick":
             d = math.hypot(x - o["x"], y - o["y"])

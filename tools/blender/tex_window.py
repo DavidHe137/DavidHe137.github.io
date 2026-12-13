@@ -162,15 +162,15 @@ def steel():
     sag = resize(rng.random((s // 16, 3)).astype(np.float32), s, s)          # drips run down V
     hgt = peel * 0.25 + layers * 1.2 + sag * 0.4
     chips_n = noise(s, s, 48, rng, 4)
-    chip = np.clip((chips_n - 0.86) * 14, 0, 1)
-    rust = np.clip((chips_n - 0.81) * 6, 0, 1) - chip
+    chip = np.clip((chips_n - 0.93) * 14, 0, 1) * (layers > 0.6)
+    rust = np.clip((chips_n - 0.88) * 6, 0, 1) * (layers > 0.55) - chip
     rust = np.clip(rust, 0, 1) * (noise(s, s, 120, rng, 2) > 0.45)
     hgt = hgt - chip * 0.8
-    base = np.array([0.016, 0.0155, 0.015], np.float32) * (0.85 + 0.3 * layers)[..., None]
+    base = np.array([0.019, 0.020, 0.022], np.float32) * (0.85 + 0.3 * layers)[..., None]
     rub = np.clip((noise(s, s, (4, 24), rng, 4) - 0.55) * 3, 0, 1)            # rubbed glossier streaks
     col = base * (1 - chip[..., None]) + np.array([0.33, 0.32, 0.31], np.float32) * chip[..., None]
     col = col * (1 - rust[..., None]) + np.array([0.09, 0.035, 0.015], np.float32) * rust[..., None]
-    rgh = np.clip(0.46 - 0.12 * rub + 0.06 * (peel - 0.5) + 0.35 * rust - 0.1 * chip, 0.2, 0.9)
+    rgh = np.clip(0.34 - 0.10 * rub + 0.06 * (peel - 0.5) + 0.35 * rust - 0.1 * chip, 0.2, 0.9)
     met = chip
     save("window_steel_col.jpg", lin2srgb(col))
     save("window_steel_nrm.jpg", enc(normal_from_height(blur(hgt, 0.8), 2.5)))
