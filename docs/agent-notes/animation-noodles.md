@@ -30,5 +30,25 @@ The counter is crowded with static dressing. A brute-force search over the plati
 - noodle_stir: chopsticks pitched −37° ±4 and yawed 20° ±8 over one 29-frame swirl. The lift raises the tips to the surface at pitch −20°.
 - Ladle: grip at eye height (z 0.128–0.134) to clear the 0.121 wok rim, single-handed, with the left arm out for balance.
 
+## Review loop: what the critics taught us
+- **Round 1 (3a00653): all clips scored 2–6.** The three critics agreed on:
+  - the grip at jaw height, with long props passing "through" the head in the side view;
+  - the head hiding the hands;
+  - a locked lower body and tail, dead holds, and pops between samples;
+  - no visible result (splash, steam, food on the tool, falling greens).
+- **Sheet artefacts that cost points:**
+  - **Aliasing.** A 6-frame chop sampled every 6 frames shows one pose, and a 6.5-frame shimmy looks static. Pick periods that don't divide the sample step (7, 10.5), or use n=12.
+  - **The rig's once-clip at t = len reverts to rest.** The pot "jumped". → Sample to len − 0.02.
+  - **Static bowl states.** Switch the drawn state at the event.
+  - **Camera side.** The default side camera at +X puts right-hand tools behind the head. The page has `right` and `tqr` views; use them for right-hand tool clips.
+- **Real head volume (rat.glb):** cranium x ±0.026, y −0.03..+0.025, z 0.10–0.162; muzzle x ±0.013, y −0.08..−0.03, z 0.11–0.15. The first sphere model under-sized the muzzle, so the checker passed props the critics saw through the face. `HEAD_SPHERES` now matches the mesh.
+- **Structural:** with a 0.038 reach and rims at 0.12–0.17, a hand clears a rim only at jaw height. Stands fix it: stand_noodle_cook, stand_tip_a/b, stand_ladle. Reported to the lead (alternative: longer arms in §20).
+
 ## Critic prompts
-(see below, updated per round)
+Blind, three in parallel. Each gets only the sheet JPEGs, SPEC §1–4 and §18, and one line per clip saying what the action is. Tell them:
+- the rat is untextured clay;
+- stands not yet built are plain boxes;
+- **water, steam and splash FX are a separate layer and not drawn, so don't score their absence** (otherwise every clip loses a point on it);
+- each sheet is 10–12 frames, three views, trails and a 1 cm grid.
+
+Ask for WEIGHT, CONTACT, TIMING/SPACING and APPEAL scores, plus 3–5 flaws with frame, view and fix, and say that "8 = feature quality". Varying the persona (critic, veteran animator, strict reviewer) gave consistent scores with different emphasis.
