@@ -376,7 +376,8 @@ def gooseneck_faucet(f, counter_y, G="counter"):
     lathe("faucet_body", body, "brass_patina", G, segs=48, cx=fx, cy=y0, cz=fz, smooth=40)
     # valve boss on the +X side
     yv = y0 + f["valve_y"]
-    _lathe_x("faucet_valve", [(0.0, 0.0), (0.0150, 0.0), (0.0158, 0.010), (0.0165, 0.026), (0.0160, 0.030), (0.0, 0.030)],
+    _lathe_x("faucet_valve", [(0.0, 0.0), (0.0172, 0.0), (0.0150, 0.0135), (0.0150, 0.0205), (0.0158, 0.0215), (0.0158, 0.0285),
+                              (0.0150, 0.0298), (0.0, 0.030)],
              "brass_patina", G, (fx + 0.006, yv, fz), segs=40)
     # gooseneck: straight riser, half-circle arc, short drop
     pts = [(fx, y0 + 0.226, fz), (fx, y0 + 0.25, fz), (fx, yarc - 0.02, fz), (fx, yarc, fz)]
@@ -500,7 +501,7 @@ def compost_bin(spec=None):
     lid["note"] = "rotate about local axis from 0 (closed) to open_rad (open; negative lifts the front)"
     for o in K.PARTS:
         if o.name.startswith("compost_bin_") and o.name.endswith(("_shell", "_lid", "_liner", "_base")):
-            cyl_uv(o, x, z, 0.4, swap=True)
+            cyl_uv(o, x, z, 0.2, swap=True)
     K.socket("socket_bin", (x, H, z), tilt=math.pi / 2, r=r - 0.012, note="bin opening centre (+Z up); lift compost_bin_lid first")
 
 
