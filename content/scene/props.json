@@ -1,5 +1,5 @@
 {
- "note": "Props-track placement manifest (SPEC \u00a713, \u00a721). glTF world metres (+Y up, camera looks -Z, origin on the floor under the counter front-centre). Each entry: builder id in tools/blender/props_*.py, world position of the prop's origin, yaw in degrees about +Y, optional params. Edit here and rebuild: blender -b -P tools/blender/props_build.py -- --only <builder> && node tools/blender/props_pack.mjs. dyn_* props are not placed here (they live at the origin; the director places them).",
+ "note": "Props-track placement manifest (SPEC §13, §21). glTF world metres (+Y up, camera looks -Z, origin on the floor under the counter front-centre). Each entry: builder id in tools/blender/props_*.py, world position of the prop's origin, yaw in degrees about +Y, optional params. Edit here and rebuild: blender -b -P tools/blender/props_build.py -- --only <builder> && node tools/blender/props_pack.mjs. dyn_* props are not placed here (they live at the origin; the director places them).",
  "anchors": {
   "counter_y": 0.92,
   "grate_y": 0.955,
@@ -372,6 +372,46 @@
     -0.51
    ],
    "yaw": 0
+  },
+  "prop_serving_plate": {
+   "builder": "serving_plate",
+   "pos": [
+    0.88,
+    0.92,
+    -0.12
+   ],
+   "yaw": 0,
+   "note": "plate the eggs slide onto (animation)"
+  },
+  "prop_scallion_board": {
+   "builder": "scallion_board",
+   "pos": [
+    -0.85,
+    0.92,
+    -0.2
+   ],
+   "yaw": 8,
+   "note": "scallion station board; socket_small_board (animation)"
+  },
+  "prop_dish_rack": {
+   "builder": "dish_rack",
+   "pos": [
+    -1.08,
+    0.92,
+    -0.3
+   ],
+   "yaw": 0,
+   "note": "on env socket_dish_rack, right of the sink"
+  },
+  "prop_napper_towel": {
+   "builder": "napper_towel",
+   "pos": [
+    -1.8,
+    1.0,
+    -0.74
+   ],
+   "yaw": 0,
+   "note": "on env socket_napper_towel (window sill)"
   }
  }
 }

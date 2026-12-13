@@ -51,14 +51,19 @@ def materials():
     d = K.define
     d("enamel_matte", base=(0.016, 0.016, 0.017, 1), orm="iron_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.25, ao=False, metal=0.0, coat=0.25, coat_rough=0.35)
     d("brass_burner", base=(0.62, 0.42, 0.22, 1), orm="brass_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.5, ao=False)
-    d("enamel_oven", base=(0.035, 0.038, 0.050, 1), rough=0.32, coat=0.6, coat_rough=0.12, nrm="grunge_nrm.jpg", nrm_strength=0.15)
-    d("oven_window", base=(0.42, 0.38, 0.34, 1), rough=0.02, transmission=1.0, ior=1.5)
+    d("enamel_oven", base=(0.07, 0.075, 0.095, 1), rough=0.32, coat=0.6, coat_rough=0.12, nrm="grunge_nrm.jpg", nrm_strength=0.15)
+    d("oven_window", base=(0.52, 0.48, 0.44, 1), rough=0.02, transmission=1.0, ior=1.5)
     d("oven_window_clear", base=(0.95, 0.95, 0.95, 1), rough=0.02, transmission=1.0, ior=1.5)
-    d("castiron_grate", col="castiron_col.jpg", orm="castiron_orm.jpg", nrm="castiron_nrm.jpg", nrm_strength=0.35)
+    d("castiron_grate", col="castiron_col.jpg", orm="castiron_orm.jpg", nrm="castiron_nrm.jpg", nrm_strength=0.15)
     d("chrome", base=(0.86, 0.86, 0.86, 1), rough=0.12, metal=1.0)
     d("print_white", base=(0.80, 0.79, 0.75, 1), rough=0.45)
     d("lens_red", base=(0.25, 0.015, 0.01, 1), rough=0.08, coat=1.0, coat_rough=0.03)
     d("steel_dark", base=(0.10, 0.10, 0.10, 1), orm="steel_orm.jpg", nrm="steel_nrm.jpg", nrm_strength=0.3, ao=False)
+    # satin #4 stainless without the long albedo streaks of the room-scale steel: brushing lives in the normal/roughness only
+    d("steel_satin", base=(0.70, 0.70, 0.69, 1), orm="steel_orm.jpg", nrm="steel_nrm.jpg", nrm_strength=0.12, ao=False, aniso=0.5)
+    d("steel_plain", base=(0.66, 0.66, 0.65, 1), rough=0.32, metal=1.0, nrm="grunge_nrm.jpg", nrm_strength=0.04)
+    d("brass_satin", base=(0.80, 0.58, 0.30, 1), rough=0.26, metal=1.0, nrm="grunge_nrm.jpg", nrm_strength=0.05)
+    d("brass_heat", base=(0.55, 0.34, 0.18, 1), rough=0.42, metal=1.0, nrm="grunge_nrm.jpg", nrm_strength=0.3)
     d("EMIT_amber", base=(1, 0.6, 0.2, 1), emit=(1.0, 0.45, 0.08, 1), emit_strength=8.0)
 
 
@@ -204,7 +209,7 @@ def tbar(name, p0, p1, w0, w1, y0, y1, mat, G, draft=0.22, bevel=0.004, segs=3, 
         bm.faces.new(f)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     o = K.obj_from_bm(name, bm, [mat], G)
-    return _finish(o, bevel, segs, uv=dict(size=0.5), angle=30)
+    return _finish(o, bevel, segs, uv=dict(size=0.25), angle=30)
 
 
 def notch_ring(o, cx, cz, r, ylo, yhi, nports, depth, per=4, cut=(1, 2)):
@@ -230,11 +235,11 @@ def pro_range(r, counter_y, wall_z, G="cabinets"):
     zf = 0.02                       # front plane of the panel / door back
     zb = wall_z + 0.02
     cx = (x0 + x1) / 2
-    st = dict(size=0.8)
+    st = dict(size=0.25)
     py0, py1 = P["panel"]
     dy0, dy1 = P["door"]
     # ---- carcass: open front (the door/panel/kick close it), dark filler behind the door gaps
-    box("range_body", x0, x1, 0.0, counter_y - 0.02, zb, zf - 0.03, "steel_brushed", G, bevel=0.003, uv=dict(st, grain="y"), cull="-z,-y,+z")
+    box("range_body", x0, x1, 0.0, counter_y - 0.02, zb, zf - 0.03, "steel_satin", G, bevel=0.003, uv=dict(st, grain="y"), cull="-z,-y,+z")
     win = P["window"]
     wx0, wx1, wy0, wy1 = x0 + win["inset_x"], x1 - win["inset_x"], win["y0"], win["y1"]
     cav = (x0 + 0.05, x1 - 0.05, 0.17, 0.705, wall_z + 0.17, zf - 0.03)     # oven cavity (x0,x1,y0,y1,z0,z1)
@@ -243,10 +248,10 @@ def pro_range(r, counter_y, wall_z, G="cabinets"):
                   ("b", (cav[0], cav[1], 0.0, cav[2])), ("t", (cav[0], cav[1], cav[3], py1))):
         box(f"range_filler_{nm}", a[0], a[1], a[2], a[3], fz - 0.004, fz, "toe_kick", G, bevel=0, cull="-z")
     # ---- cooktop: brushed pan, rolled front lip, spill bosses
-    box("range_top", x0, x1, counter_y - 0.02, counter_y, zb, zf - 0.02, "steel_brushed", G, bevel=0.003, segs=2, uv=dict(st, grain="x"), cull="-z,-y")
+    box("range_top", x0, x1, counter_y - 0.02, counter_y, zb, zf - 0.02, "steel_satin", G, bevel=0.003, segs=2, uv=dict(st, grain="x"), cull="-z,-y")
     lip = [(zf - 0.03, counter_y - 0.022), (zf - 0.006, counter_y - 0.022), (zf + 0.002, counter_y - 0.014), (zf + 0.002, counter_y - 0.004),
            (zf - 0.006, counter_y + 0.0035), (zf - 0.03, counter_y + 0.0035)]
-    prism("range_lip", lip, "x", x0, x1, "steel_brushed", G, bevel=0.003, segs=3, uv=dict(st, grain="x"))
+    prism("range_lip", lip, "x", x0, x1, "steel_satin", G, bevel=0.003, segs=3, uv=dict(st, grain="x"))
     _back_guard(P, x0, x1, counter_y, wall_z, G)
     _burners(P, r, counter_y, G)
     _grates(P, r, x0, x1, cx, counter_y, wall_z, zf, G)
@@ -263,17 +268,27 @@ def _back_guard(P, x0, x1, cy, wall_z, G):
     yt, d = P["ledge_y"], P["ledge_depth"]
     zb, zfr = wall_z + 0.004, wall_z + 0.004 + d
     prof = [(zb, cy - 0.002), (zfr, cy - 0.002), (zfr, yt - 0.006), (zfr - 0.003, yt - 0.0005), (zfr - 0.008, yt), (zb, yt)]
-    prism("range_guard", prof, "x", x0, x1, "steel_brushed", G, bevel=0.0025, segs=3, uv=dict(size=0.8, grain="x"))
+    prism("range_guard", prof, "x", x0, x1, "steel_satin", G, bevel=0.0025, segs=3, uv=dict(size=0.25, grain="x"))
     # end caps (cast trim) give the ledge a finished, solid look
     for s, ex in ((-1, x0), (1, x1)):
         box(f"range_guard_cap{s}", ex - 0.003 if s < 0 else ex - 0.006, ex + 0.006 if s < 0 else ex + 0.003, cy - 0.002, yt + 0.002,
             zb, zfr + 0.002, "steel_dark", G, bevel=0.002, segs=2)
-    # flue vent: a row of punched slots across the face
-    n = 26
-    vx0, vx1 = x0 + 0.09, x1 - 0.09
-    for k in range(n):
-        sx = vx0 + (vx1 - vx0) * (k + 0.5) / n
-        box(f"guard_slot_{k}", sx - 0.0024, sx + 0.0024, cy + 0.03, cy + 0.068, zfr - 0.002, zfr + 0.0004, "toe_kick", G, bevel=0.0012, segs=2)
+    # flue vent: three staggered rows of punched, rounded horizontal slots in a slightly recessed field
+    vx0, vx1 = x0 + 0.10, x1 - 0.10
+    box("guard_vent_field", vx0 - 0.008, vx1 + 0.008, cy + 0.026, cy + 0.070, zfr - 0.0012, zfr + 0.0002, "steel_satin", G, bevel=0.0008, uv=dict(size=0.25, grain="x"))
+    k = 0
+    for row in range(3):
+        ry = cy + 0.034 + row * 0.014
+        n = 11 if row % 2 == 0 else 10
+        sl = 0.034
+        span = (vx1 - vx0 - sl) / 10
+        for j in range(n):
+            sx = vx0 + sl / 2 + j * span + (span / 2 if row % 2 else 0)
+            box(f"guard_slot_{k}", sx - sl / 2, sx + sl / 2, ry - 0.0022, ry + 0.0022, zfr - 0.0006, zfr + 0.0006, "toe_kick", G, bevel=0.0018, segs=3)
+            k += 1
+    for sg, ex in ((-1, vx0 - 0.03), (1, vx1 + 0.03)):     # pan-head screws holding the vent panel
+        lathe(f"guard_screw_{sg}", [(0.0, 0.0), (0.0028, 0.0), (0.0028, 0.0006), (0.002, 0.0014), (0.0, 0.0016)], "steel_satin", G, segs=16).data.transform(
+            front_M(ex, cy + 0.048, zfr))
     K.socket("socket_range_ledge", (P["ledge_socket_x"], yt, (zb + zfr) / 2), x0=x0 + 0.01, x1=x1 - 0.01, depth=d,
              note="walkable back-guard top of the range (stainless, flat); the seasoner stands here")
 
@@ -285,19 +300,19 @@ def _burners(P, r, cy, G):
         npt = P["burner_ports"][i]
         # pressed spill boss in the cooktop (a shallow raised dish around the head)
         lathe(f"burner_boss_{i}", [(rr + 0.045, yt + 0.0002), (rr + 0.032, yt + 0.0012), (rr + 0.022, yt + 0.0035), (rr + 0.012, yt + 0.0042),
-                                   (rr + 0.006, yt + 0.0036), (0.0, yt + 0.0036)], "steel_brushed", G, segs=64, cx=bx, cz=bz)
+                                   (rr + 0.006, yt + 0.0036), (0.0, yt + 0.0036)], "steel_plain", G, segs=64, cx=bx, cz=bz)
         # brass burner head: flared base, port band (crenellated), top flange
         prof = [(rr + 0.009, yt + 0.0036), (rr + 0.007, yt + 0.0062), (rr + 0.002, yt + 0.0078), (rr, yt + 0.0092),
                 (rr, yt + 0.0115), (rr, yt + 0.0175), (rr - 0.0015, yt + 0.0190), (rr - 0.006, yt + 0.0192), (0.0, yt + 0.0192)]
-        o = lathe(f"burner_head_{i}", prof, "brass_burner", G, segs=npt * 6, cx=bx, cz=bz, smooth=35)
-        notch_ring(o, bx, bz, rr, yt + 0.0115, yt + 0.0175, npt, 0.003, per=6, cut=(2, 3))
+        o = lathe(f"burner_head_{i}", prof, "brass_heat", G, segs=npt * 6, cx=bx, cz=bz, smooth=35)
+        notch_ring(o, bx, bz, rr, yt + 0.0108, yt + 0.0180, npt, 0.0035, per=6, cut=(2, 3))
         if rr > 0.042:   # dual-stacked: a lower simmer ring of small ports on the flange
             o2 = lathe(f"burner_simmer_{i}", [(rr + 0.0085, yt + 0.0062), (rr + 0.0085, yt + 0.0085), (rr + 0.004, yt + 0.0092), (rr + 0.002, yt + 0.0092)],
-                       "brass_burner", G, segs=npt * 2 * 6, cx=bx, cz=bz, smooth=35)
+                       "brass_heat", G, segs=npt * 2 * 6, cx=bx, cz=bz, smooth=35)
             notch_ring(o2, bx, bz, rr + 0.0085, yt + 0.0062, yt + 0.0085, npt * 2, 0.0014, per=6, cut=(2, 3))
         # porcelain-enamel cap, overhanging the ports
-        lathe(f"burner_cap_{i}", [(0.0, yt + 0.0190), (rr + 0.0025, yt + 0.0190), (rr + 0.0035, yt + 0.0200), (rr + 0.0028, yt + 0.0222),
-                                  (rr * 0.75, yt + 0.0248), (rr * 0.35, yt + 0.0262), (0.0, yt + 0.0265)], "enamel_matte", G, segs=64, cx=bx, cz=bz, smooth=60)
+        lathe(f"burner_cap_{i}", [(0.0, yt + 0.0190), (rr - 0.0005, yt + 0.0190), (rr + 0.0004, yt + 0.0200), (rr - 0.0002, yt + 0.0222),
+                                  (rr * 0.85, yt + 0.0245), (rr * 0.6, yt + 0.0275), (rr * 0.3, yt + 0.0290), (0.0, yt + 0.0294)], "enamel_matte", G, segs=64, cx=bx, cz=bz, smooth=60)
         # spark igniter: white ceramic post with a steel electrode, front-right of the head
         a = math.radians(-35)
         ix, iz = bx + math.cos(a) * (rr + 0.006), bz - math.sin(a) * (rr + 0.006)
@@ -343,8 +358,12 @@ def _grates(P, r, x0, x1, cx, cy, wall_z, zf, G):
                 diag = ang % 90 != 0
                 p0 = (bx + ux * tip, bz + uz * tip)
                 p1 = (bx + ux * (L + 0.004), bz + uz * (L + 0.004))
-                parts.append(tbar(f"gfinger_{gi}_{n}", p0, p1, w * (0.62 if diag else 0.78), w * (0.9 if diag else 1.0), gb + (0.004 if diag else 0.0), gt,
+                parts.append(tbar(f"gfinger_{gi}_{n}", p0, p1, w * (0.62 if diag else 0.78), w * (0.9 if diag else 1.0), gb + (0.004 if diag else 0.0), gt - 0.0035,
                                   "castiron_grate", G, bevel=0.0035))
+                # raised pot-rest pad at the finger tip: the only part that reaches the grate top (pans sit at gt)
+                pe = (p0[0] + ux * 0.024, p0[1] + uz * 0.024)
+                parts.append(tbar(f"gpad_top_{gi}_{n}", p0, pe, w * (0.66 if diag else 0.82), w * (0.66 if diag else 0.82), gt - 0.012, gt,
+                                  "castiron_grate", G, bevel=0.003, draft=0.3))
                 n += 1
         # integral cast feet at the corners and mid-span, standing on the cooktop
         for fx in (gx0 + 0.012, gx1 - 0.012):
@@ -365,7 +384,7 @@ def _knob(i, kx, ky, zf, ang, big, G):
     rg = rs - 0.0045
     prof = [(0.0, 0.0), (rs, 0.0), (rs, 0.0022), (rs - 0.0006, 0.0042), (rg + 0.0008, 0.0058), (rg, 0.0068), (rg, 0.0285),
             (rg - 0.0012, 0.0312), (rg - 0.0032, 0.0322), (rg * 0.55, 0.0318), (0.0, 0.0312)]
-    o = lathe(f"knob_{i}", prof, "brass", g, segs=96, smooth=42)
+    o = lathe(f"knob_{i}", prof, "brass_satin", g, segs=96, smooth=42)
     for v in o.data.vertices:      # knurl: 48 crisp flutes on the grip band
         rad = math.hypot(v.co.x, v.co.y)
         gy = v.co.z
@@ -418,10 +437,10 @@ def _dial(i, kx, ky, zf, big, oven, G):
 def _panel(P, x0, x1, cx, zf, G):
     py0, py1 = P["panel"]
     ky = (py0 + py1) / 2 - 0.004
-    st = dict(size=0.8, grain="x")
+    st = dict(size=0.25, grain="x")
     # slightly proud panel with folded top + bottom returns
     prof = [(zf - 0.03, py0), (zf - 0.004, py0), (zf, py0 + 0.004), (zf, py1 - 0.006), (zf - 0.006, py1), (zf - 0.03, py1)]
-    prism("range_panel", prof, "x", x0, x1, "steel_brushed", G, bevel=0.0015, segs=2, uv=st)
+    prism("range_panel", prof, "x", x0, x1, "steel_satin", G, bevel=0.0015, segs=2, uv=st)
     kxs = [x0 + 0.075, x0 + 0.205, cx, x1 - 0.205, x1 - 0.075]
     for i, kx in enumerate(kxs):
         burner = P["knob_burner"][i]
@@ -431,13 +450,13 @@ def _panel(P, x0, x1, cx, zf, G):
         if burner is not None:   # printed burner-position map above the knob: 2x2 dots, the one it drives filled
             for b in range(4):
                 col, row = b % 2, b // 2          # burners: 0 back-left, 1 back-right, 2 front-left, 3 front-right
-                dx, dy = (col - 0.5) * 0.0058, (0.5 - row) * 0.0058
+                dx, dy = (col - 0.5) * 0.0074, (0.5 - row) * 0.0074
                 on = b == burner
-                M = front_M(kx + dx, py1 - 0.0125 + dy, zf)
+                M = front_M(kx + dx, py1 - 0.0135 + dy, zf)
                 if on:
-                    disc(f"map_{i}_{b}", 0.0022, 0.0, "print_white", G, M, segs=14, h=0.0003)
+                    disc(f"map_{i}_{b}", 0.0029, 0.0, "print_white", G, M, segs=14, h=0.0003)
                 else:
-                    disc(f"map_{i}_{b}", 0.0019, 0.0, "print_white", G, M, segs=14, r_in=0.0013, h=0.0003)
+                    disc(f"map_{i}_{b}", 0.0026, 0.0, "print_white", G, M, segs=16, r_in=0.0017, h=0.0003)
     # indicator lamps flanking the oven knob: chrome bezel + domed lens
     for j, (lx, lit) in enumerate(((cx - 0.072, P["lamp_on"][0]), (cx + 0.072, P["lamp_on"][1]))):
         disc(f"lamp_bezel_{j}", 0.0062, 0.0, "chrome", G, front_M(lx, ky, zf), segs=32, r_in=0.0038, h=0.0022)
@@ -450,18 +469,18 @@ def _panel(P, x0, x1, cx, zf, G):
 def _door(P, x0, x1, cx, zf, wx0, wx1, wy0, wy1, G):
     dy0, dy1 = P["door"]
     dz0, dz1 = zf - 0.028, zf + 0.004
-    sty = dict(size=0.8, grain="y")
-    stx = dict(size=0.8, grain="x")
+    sty = dict(size=0.25, grain="y")
+    stx = dict(size=0.25, grain="x")
     e = 0.004
     # framed slab: stiles + rails around the window, then a raised picture-frame moulding at the window edge
-    box("door_stile_l", x0 + e, wx0, dy0, dy1, dz0, dz1, "steel_brushed", G, bevel=0.004, segs=3, uv=sty, cull="-z")
-    box("door_stile_r", wx1, x1 - e, dy0, dy1, dz0, dz1, "steel_brushed", G, bevel=0.004, segs=3, uv=sty, cull="-z")
-    box("door_rail_b", wx0 - 0.002, wx1 + 0.002, dy0, wy0, dz0, dz1, "steel_brushed", G, bevel=0.004, segs=3, uv=stx, cull="-z")
-    box("door_rail_t", wx0 - 0.002, wx1 + 0.002, wy1, dy1, dz0, dz1, "steel_brushed", G, bevel=0.004, segs=3, uv=stx, cull="-z")
+    box("door_stile_l", x0 + e, wx0, dy0, dy1, dz0, dz1, "steel_satin", G, bevel=0.004, segs=3, uv=sty, cull="-z")
+    box("door_stile_r", wx1, x1 - e, dy0, dy1, dz0, dz1, "steel_satin", G, bevel=0.004, segs=3, uv=sty, cull="-z")
+    box("door_rail_b", wx0 - 0.002, wx1 + 0.002, dy0, wy0, dz0, dz1, "steel_satin", G, bevel=0.004, segs=3, uv=stx, cull="-z")
+    box("door_rail_t", wx0 - 0.002, wx1 + 0.002, wy1, dy1, dz0, dz1, "steel_satin", G, bevel=0.004, segs=3, uv=stx, cull="-z")
     m = 0.009
     for nm, a in (("l", (wx0 - m, wx0 + 0.001, wy0 - m, wy1 + m)), ("r", (wx1 - 0.001, wx1 + m, wy0 - m, wy1 + m)),
                   ("b", (wx0, wx1, wy0 - m, wy0 + 0.001)), ("t", (wx0, wx1, wy1 - 0.001, wy1 + m))):
-        box(f"door_mould_{nm}", a[0], a[1], a[2], a[3], dz1 - 0.001, dz1 + 0.0028, "steel_brushed", G, bevel=0.0014, segs=2,
+        box(f"door_mould_{nm}", a[0], a[1], a[2], a[3], dz1 - 0.001, dz1 + 0.0028, "steel_satin", G, bevel=0.0014, segs=2,
             uv=sty if nm in "lr" else stx, cull="-z")
     # window: black frit border (opaque) around a tinted, transmissive pane; inner reveal dark
     f = P["window"]["frit"]
@@ -469,6 +488,16 @@ def _door(P, x0, x1, cx, zf, wx0, wx1, wy0, wy1, G):
     for nm, a in (("l", (wx0, wx0 + f, wy0, wy1)), ("r", (wx1 - f, wx1, wy0, wy1)), ("b", (wx0 + f, wx1 - f, wy0, wy0 + f)),
                   ("t", (wx0 + f, wx1 - f, wy1 - f, wy1))):
         box(f"door_frit_{nm}", a[0], a[1], a[2], a[3], gz - 0.0015, gz, "oven_glass", G, bevel=0)
+    # frit dot-fade along the inner edge of the border (two rows of shrinking printed squares)
+    k = 0
+    for row, (inset, sz) in enumerate(((f + 0.0035, 0.0028), (f + 0.0085, 0.0018))):
+        ex0, ex1, ey0, ey1 = wx0 + inset, wx1 - inset, wy0 + inset, wy1 - inset
+        pitch = 0.0062
+        pts = [(ex0 + i * pitch, ey) for i in range(int((ex1 - ex0) / pitch) + 1) for ey in (ey0, ey1)]
+        pts += [(ex, ey0 + i * pitch) for i in range(1, int((ey1 - ey0) / pitch)) for ex in (ex0, ex1)]
+        for (px, py) in pts:
+            box(f"frit_dot_{k}", px - sz / 2, px + sz / 2, py - sz / 2, py + sz / 2, gz - 0.0012, gz, "oven_glass", G, bevel=0)
+            k += 1
     for nm, a in (("l", (wx0, wx0 + 0.002, wy0, wy1)), ("r", (wx1 - 0.002, wx1, wy0, wy1)), ("b", (wx0, wx1, wy0, wy0 + 0.002)), ("t", (wx0, wx1, wy1 - 0.002, wy1))):
         box(f"door_reveal_{nm}", a[0], a[1], a[2], a[3], dz0, gz - 0.0015, "toe_kick", G, bevel=0)
     gl = box("oven_window", wx0 + 0.001, wx1 - 0.001, wy0 + 0.001, wy1 - 0.001, gz, gz + 0.004, "oven_window", "node:oven_window", bevel=0)
@@ -482,19 +511,19 @@ def _door(P, x0, x1, cx, zf, wx0, wx1, wy0, wy1, G):
     for s in (-1, 1):
         hx = cx + s * hd["post_dx"]
         post = lathe(f"handle_post{s}", [(0.0, 0.0), (0.0125, 0.0), (0.0125, 0.0025), (0.0105, 0.0045), (0.0072, 0.0075), (0.0066, 0.030),
-                                         (0.0082, hz - dz1 - hr * 0.5), (0.0, hz - dz1 - hr * 0.5)], "brass", G, segs=32)
+                                         (0.0082, hz - dz1 - hr * 0.5), (0.0, hz - dz1 - hr * 0.5)], "brass_satin", G, segs=32)
         post.data.transform(front_M(hx, hy, dz1))
         collar = lathe(f"handle_collar{s}", [(hr + 0.0005, -0.009), (hr + 0.0035, -0.007), (hr + 0.004, 0.0), (hr + 0.0035, 0.007), (hr + 0.0005, 0.009)],
-                       "brass", G, segs=32, cap=False)
+                       "brass_satin", G, segs=32, cap=False)
         collar.data.transform(Matrix.Translation(B(hx, hy, hz)) @ Matrix.Rotation(math.radians(90), 4, "Y"))
-    tube("oven_handle", [(cx - hh, hy, hz), (cx + hh, hy, hz)], hr, "steel_brushed", G, segs=32)
+    tube("oven_handle", [(cx - hh, hy, hz), (cx + hh, hy, hz)], hr, "steel_satin", G, segs=32)
     for s in (-1, 1):
-        cap = lathe(f"handle_cap{s}", [(0.0, 0.0), (hr + 0.0008, 0.0), (hr + 0.0008, 0.004), (hr * 0.7, 0.008), (0.0, 0.0095)], "brass", G, segs=32)
+        cap = lathe(f"handle_cap{s}", [(0.0, 0.0), (hr + 0.0008, 0.0), (hr + 0.0008, 0.004), (hr * 0.7, 0.008), (0.0, 0.0095)], "brass_satin", G, segs=32)
         cap.data.transform(Matrix.Translation(B(cx + s * hh, hy, hz)) @ Matrix.Rotation(math.radians(90 * s), 4, "Y"))
     K.socket("socket_oven_handle", (cx, hy, hz), w=2 * hh, r=hr, note="tubular oven handle axis (props' towel drapes here)")
     # maker's plate on the top rail
     by = (hy + hr + dy1) / 2 + 0.002
-    box("door_badge", cx - 0.042, cx + 0.042, by - 0.0085, by + 0.0085, dz1, dz1 + 0.0018, "brass", G, bevel=0.0012, segs=2)
+    box("door_badge", cx - 0.042, cx + 0.042, by - 0.0085, by + 0.0085, dz1, dz1 + 0.0018, "brass_satin", G, bevel=0.0012, segs=2)
     text("door_badge_txt", P["badge"], 0.0085, at_front(cx, by - 0.0003, dz1 + 0.0018), "enamel_black", G, depth=0.0004)
 
 
@@ -539,7 +568,7 @@ def _cavity(cav, G):
 def _kick(x0, x1, zf, dy0, G):
     """Recessed stainless kick plate with two rows of louvred intake slots."""
     kz = zf - 0.055
-    box("range_kick", x0 + 0.008, x1 - 0.008, 0.0, dy0 - 0.008, kz - 0.004, kz, "steel_brushed", G, bevel=0.002, uv=dict(size=0.8, grain="x"), cull="-z")
+    box("range_kick", x0 + 0.008, x1 - 0.008, 0.0, dy0 - 0.008, kz - 0.004, kz, "steel_satin", G, bevel=0.002, uv=dict(size=0.25, grain="x"), cull="-z")
     n = 9
     for row, ry in enumerate((0.04, 0.078)):
         for k in range(n):
@@ -547,7 +576,7 @@ def _kick(x0, x1, zf, dy0, G):
             box(f"kick_slot_{row}_{k}", sx - 0.028, sx + 0.028, ry - 0.0055, ry + 0.0055, kz - 0.001, kz + 0.0004, "toe_kick", G, bevel=0.0015, segs=2)
             # louvre lip: a pressed hood over each slot catches the light
             prism(f"kick_louvre_{row}_{k}", [(kz, ry + 0.0065), (kz + 0.0035, ry + 0.0058), (kz + 0.0035, ry + 0.0048), (kz, ry + 0.0035)], "x",
-                  sx - 0.029, sx + 0.029, "steel_brushed", G, bevel=0.0006, uv=dict(size=0.8, grain="x"))
+                  sx - 0.029, sx + 0.029, "steel_satin", G, bevel=0.0006, uv=dict(size=0.25, grain="x"))
 
 
 # ------------------------------------------------------------------------------------------ hood
@@ -558,17 +587,17 @@ def slim_hood(h, wall_z, ceiling, G="cabinets"):
     x0, x1, y0, d = h["x0"], h["x1"], h["y0"], h["depth"]
     wz, zf = wall_z, wall_z + d
     sh, fb, sb, bb, rc = H["shell_h"], H["front_band"], H["side_band"], H["back_band"], H["recess"]
-    st = dict(size=0.8, grain="x", offset=(0.13, 0.41))
+    st = dict(size=0.25, grain="x", offset=(0.13, 0.41))
     # main shell: L-profile (front band down to y0, recess ceiling at y0+rc), chamfered front-top fold
     prof = [(wz, y0 + rc), (zf - fb, y0 + rc), (zf - fb, y0), (zf, y0), (zf, y0 + sh - 0.016), (zf - 0.016, y0 + sh), (wz, y0 + sh)]
-    prism("hood_shell", prof, "x", x0, x1, "steel_brushed", G, bevel=0.0018, segs=2, uv=st)
+    prism("hood_shell", prof, "x", x0, x1, "steel_satin", G, bevel=0.0018, segs=2, uv=st)
     # hem: a rolled lower front edge (a slightly proud 6 mm return)
     prism("hood_hem", [(zf - 0.002, y0 - 0.0005), (zf + 0.0025, y0 - 0.0005), (zf + 0.0035, y0 + 0.003), (zf + 0.0025, y0 + 0.0065), (zf - 0.002, y0 + 0.0065)],
-          "x", x0 + 0.001, x1 - 0.001, "steel_brushed", G, bevel=0.001, uv=st)
+          "x", x0 + 0.001, x1 - 0.001, "steel_satin", G, bevel=0.001, uv=st)
     # side and back bands framing the filter recess
     for s, (a0, a1) in ((-1, (x0, x0 + sb)), (1, (x1 - sb, x1))):
-        box(f"hood_sideband{s}", a0, a1, y0, y0 + rc, wz + bb, zf - fb, "steel_brushed", G, bevel=0.0015, uv=dict(st, grain="z"))
-    box("hood_backband", x0, x1, y0, y0 + rc, wz, wz + bb, "steel_brushed", G, bevel=0.0015, uv=st, cull="-z")
+        box(f"hood_sideband{s}", a0, a1, y0, y0 + rc, wz + bb, zf - fb, "steel_satin", G, bevel=0.0015, uv=dict(st, grain="z"))
+    box("hood_backband", x0, x1, y0, y0 + rc, wz, wz + bb, "steel_satin", G, bevel=0.0015, uv=st, cull="-z")
     box("hood_plenum", x0 + sb, x1 - sb, y0 + rc - 0.002, y0 + rc, wz + bb, zf - fb, "steel_dark", G, bevel=0)
     # baffle filters
     nf = H["filters"]
@@ -580,7 +609,7 @@ def slim_hood(h, wall_z, ceiling, G="cabinets"):
         yb = y0 + 0.004
         fr = 0.011
         for nm, b in (("l", (a0, a0 + fr, fz0, fz1)), ("r", (a1 - fr, a1, fz0, fz1)), ("b", (a0, a1, fz0, fz0 + fr)), ("f", (a0, a1, fz1 - fr, fz1))):
-            box(f"filter_{i}_{nm}", b[0], b[1], yb, yb + 0.022, b[2], b[3], "steel_brushed", G, bevel=0.0018, segs=2,
+            box(f"filter_{i}_{nm}", b[0], b[1], yb, yb + 0.022, b[2], b[3], "steel_satin", G, bevel=0.0018, segs=2,
                 uv=dict(st, grain="z" if nm in "lr" else "x"))
         pitch = H["baffle_pitch"]
         nb = int((a1 - a0 - 2 * fr) / pitch)
@@ -593,16 +622,16 @@ def slim_hood(h, wall_z, ceiling, G="cabinets"):
                 pr = [(bx - hw, yb + 0.010), (bx, yb + 0.002), (bx + hw, yb + 0.010), (bx + hw - t, yb + 0.0108), (bx, yb + 0.0035), (bx - hw + t, yb + 0.0108)]
             else:               # upper channel, opening down (Λ)
                 pr = [(bx - hw, yb + 0.012), (bx - hw + t, yb + 0.0112), (bx, yb + 0.0195), (bx + hw - t, yb + 0.0112), (bx + hw, yb + 0.012), (bx, yb + 0.021)]
-            prism(f"baffle_{i}_{j}", pr, "z", fz0 + fr - 0.001, fz1 - fr + 0.001, "steel_brushed", G, bevel=0.0004, uv=dict(size=0.8, grain="z"))
+            prism(f"baffle_{i}_{j}", pr, "z", fz0 + fr - 0.001, fz1 - fr + 0.001, "steel_satin", G, bevel=0.0004, uv=dict(size=0.25, grain="z"))
         # pull tab
         tube(f"filter_tab_{i}", [((a0 + a1) / 2 - 0.02, yb, fz1 - 0.004), ((a0 + a1) / 2 - 0.02, yb - 0.006, fz1 - 0.008),
-                                 ((a0 + a1) / 2 + 0.02, yb - 0.006, fz1 - 0.008), ((a0 + a1) / 2 + 0.02, yb, fz1 - 0.004)], 0.0016, "steel_brushed", G, segs=8)
+                                 ((a0 + a1) / 2 + 0.02, yb - 0.006, fz1 - 0.008), ((a0 + a1) / 2 + 0.02, yb, fz1 - 0.004)], 0.0016, "steel_satin", G, segs=8)
     # task lights in the front band
     lz = zf - H["lamp_dz"]
     for i, lx in enumerate((x0 + H["lamp_dx"], x1 - H["lamp_dx"])):
         lathe(f"hood_lamp_{i}", [(0.0, y0 - 0.0028), (0.022, y0 - 0.0028), (0.0235, y0 - 0.002)], "EMIT_led", "emissive", segs=40, cx=lx, cz=lz)
         lathe(f"hood_lamp_ring_{i}", [(0.0225, y0 - 0.0018), (0.0235, y0 - 0.0034), (0.031, y0 - 0.0034), (0.0335, y0 - 0.0018), (0.0335, y0 + 0.0005)],
-              "steel_brushed", G, segs=40, cx=lx, cz=lz)
+              "steel_satin", G, segs=40, cx=lx, cz=lz)
     # rivets along the front band underside
     n = int((x1 - x0 - 0.06) / H["rivet_pitch"])
     for k in range(n + 1):
@@ -610,7 +639,7 @@ def slim_hood(h, wall_z, ceiling, G="cabinets"):
         if any(abs(rx - lx) < 0.045 for lx in (x0 + H["lamp_dx"], x1 - H["lamp_dx"])):
             continue
         for rz in (zf - fb + 0.012,):
-            lathe(f"hood_rivet_{k}", [(0.0, y0 - 0.0012), (0.0016, y0 - 0.0008), (0.0026, y0), (0.0026, y0 + 0.0003)], "steel_brushed", G, segs=12, cx=rx, cz=rz)
+            lathe(f"hood_rivet_{k}", [(0.0, y0 - 0.0012), (0.0016, y0 - 0.0008), (0.0026, y0), (0.0026, y0 + 0.0003)], "steel_satin", G, segs=12, cx=rx, cz=rz)
     # button strip on the front face, right side: four push buttons + a tiny status light
     by = y0 + 0.024
     for k in range(4):
@@ -623,13 +652,13 @@ def slim_hood(h, wall_z, ceiling, G="cabinets"):
     c0, c1 = h["chimney"]
     cd = H["chimney_depth"]
     ys = H["chimney_split"]
-    sty = dict(size=0.8, grain="y", offset=(0.31, 0.07))
-    box("hood_chimney", c0, c1, y0 + sh, ys + 0.06, wz, wz + cd, "steel_brushed", G, bevel=0.003, segs=2, uv=sty, cull="-z,+y,-y")
-    box("hood_chimney_up", c0 + 0.006, c1 - 0.006, ys, ceiling, wz, wz + cd - 0.006, "steel_brushed", G, bevel=0.003, segs=2, uv=dict(sty, offset=(0.7, 0.2)), cull="-z,+y,-y")
-    box("hood_collar", c0 - 0.012, c1 + 0.012, y0 + sh, y0 + sh + 0.022, wz, wz + cd + 0.012, "steel_brushed", G, bevel=0.002, segs=2, uv=st, cull="-z,-y")
+    sty = dict(size=0.25, grain="y", offset=(0.31, 0.07))
+    box("hood_chimney", c0, c1, y0 + sh, ys + 0.06, wz, wz + cd, "steel_satin", G, bevel=0.003, segs=2, uv=sty, cull="-z,+y,-y")
+    box("hood_chimney_up", c0 + 0.006, c1 - 0.006, ys, ceiling, wz, wz + cd - 0.006, "steel_satin", G, bevel=0.003, segs=2, uv=dict(sty, offset=(0.7, 0.2)), cull="-z,+y,-y")
+    box("hood_collar", c0 - 0.012, c1 + 0.012, y0 + sh, y0 + sh + 0.022, wz, wz + cd + 0.012, "steel_satin", G, bevel=0.002, segs=2, uv=st, cull="-z,-y")
     for k in range(5):
         rx = c0 + (c1 - c0) * k / 4
-        lathe(f"collar_rivet_{k}", [(0.0, 0.0), (0.0018, 0.0), (0.0018, 0.0006), (0.0012, 0.0013), (0.0, 0.0015)], "steel_brushed", G, segs=12).data.transform(
+        lathe(f"collar_rivet_{k}", [(0.0, 0.0), (0.0018, 0.0), (0.0018, 0.0006), (0.0012, 0.0013), (0.0, 0.0015)], "steel_satin", G, segs=12).data.transform(
             front_M(rx, y0 + sh + 0.011, wz + cd + 0.012))
     for s, sx in ((-1, c0 + 0.006), (1, c1 - 0.006)):    # recirc vent slots near the top of the upper sleeve, on the sides
         for k in range(7):

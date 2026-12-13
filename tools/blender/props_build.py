@@ -7,6 +7,7 @@ sys.dont_write_bytecode = True
 import os
 import time
 import importlib
+import math
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -30,7 +31,7 @@ if opts["fast"]:
     L.TEX_SCALE = 0.25
 import props_hero
 builders = dict(props_hero.BUILDERS)
-for modname in ("props_station", "props_misc", "props_dress", "props_eggs", "props_produce", "props_cook", "props_stands", "props_house"):
+for modname in ("props_station", "props_misc", "props_dress", "props_eggs", "props_produce", "props_cook", "props_stands", "props_house", "props_service"):
     try:
         mod = importlib.import_module(modname)
     except ModuleNotFoundError as e:
@@ -45,8 +46,8 @@ import props_layout as PL
 MASS = {"prop_board": 2.2, "stand_chef": 0.12, "stand_reader": 0.06, "dyn_recipe_card": 0.002, "prop_kettle": 1.4, "prop_mug": 0.38,
         "prop_candle": 0.25, "prop_oil": 0.75, "prop_wine": 1.3, "prop_crock": 1.1, "prop_pepper": 0.3, "prop_salt": 0.25, "prop_garlic": 0.09,
         "prop_onion_bowl": 0.9, "prop_bread": 0.15, "prop_cookbooks": 2.4, "prop_jars": 2.6, "prop_basil": 0.9, "prop_colander": 0.45,
-        "prop_ice_bath": 1.1, "prop_egg_bowl": 0.6, "prop_letterboard": 1.1}
-NO_COL = {"stand_porters_group", "prop_shelf_dressing", "prop_fridge_dressing", "prop_rainwear", "prop_tool_rests", "prop_towel"}
+        "prop_ice_bath": 1.1, "prop_egg_bowl": 0.6, "prop_letterboard": 1.1, "prop_towel": 0.06}
+NO_COL = {"stand_porters_group", "prop_shelf_dressing", "prop_fridge_dressing", "prop_rainwear", "prop_tool_rests"}
 
 
 def auto_collider(root):
@@ -127,11 +128,80 @@ def add_flank_grips(root):
             e = L.empty(f"socket_grip_{i}", q, root, size=0.006); e["order"] = i
 
 
+RIM = {"prop_egg_bowl"}  # two-rat carry points on the rim at ±X (prop_serving_plate places its own)
+
+
+def mesh_points(root, only=None):
+    import bpy
+    inv = root.matrix_world.inverted()
+    pts, stack = [], (only or [root])[:]
+    bpy.context.view_layer.update()
+    while stack:
+        o = stack.pop()
+        stack.extend(o.children)
+        if o.type == "MESH" and not o.name.startswith(("col_", "HELPER")):
+            pts += [inv @ (o.matrix_world @ v.co) for v in o.data.vertices]
+    return pts
+
+
+def add_rim_grips(root):
+    from mathutils import Vector
+    pts = mesh_points(root, [o for o in root.children if not o.name.startswith("state_")] or None)
+    if not pts:
+        return
+    zt = max(p.z for p in pts)
+    cy = (min(p.y for p in pts) + max(p.y for p in pts)) / 2
+    for i, sgn in enumerate((-1, 1)):
+        rim = [p for p in pts if p.z > zt - 0.006]
+        x = max(sgn * p.x for p in rim) * sgn
+        e = L.empty(f"socket_grip_{i}", Vector((x, cy, zt)), root, size=0.006)
+        e["order"] = i
+
+
+def add_egg_ends(root):
+    """Egg end caps (animation): socket_grip_2 = pointed end, socket_grip_3 = blunt end, on the long axis of
+    state_whole; also named aliases socket_end_pointed / socket_end_blunt."""
+    from mathutils import Vector
+    whole = [o for o in root.children if o.name.startswith("state_whole")]
+    pts = mesh_points(root, whole[:1] or None)
+    if not pts:
+        return
+    lo = Vector([min(p[i] for p in pts) for i in range(3)])
+    hi = Vector([max(p[i] for p in pts) for i in range(3)])
+    ax = max(range(3), key=lambda i: hi[i] - lo[i])
+    c = (lo + hi) / 2
+    def spread(end):  # cross-section radius 4 mm from that end
+        sl = [p for p in pts if abs(p[ax] - end) < 0.004]
+        o = [i for i in range(3) if i != ax]
+        return max((math.hypot(p[o[0]] - c[o[0]], p[o[1]] - c[o[1]]) for p in sl), default=0)
+    ends = sorted((lo[ax], hi[ax]), key=spread)  # smaller cross-section first = pointed
+    for i, (nm, e_) in enumerate((("pointed", ends[0]), ("blunt", ends[1]))):
+        q = c.copy(); q[ax] = e_
+        e = L.empty(f"socket_grip_{2 + i}", q, root, size=0.006); e["order"] = 2 + i; e["end"] = nm
+        L.empty(f"socket_end_{nm}", q, root, size=0.006)
+
+
+def unique_stand_tops(root):
+    """socket_stand_top -> socket_stand_top_<stand id> so names stay unique after merging (animation request)."""
+    stack = [root]
+    while stack:
+        o = stack.pop()
+        stack.extend(o.children)
+        if o.name.split(".")[0] == "socket_stand_top" and o.parent and o.parent.name.startswith("stand_"):
+            o.name = "socket_stand_top_" + o.parent.name[len("stand_"):]
+
+
 def add_grips(root):
     import bpy
     from mathutils import Vector
+    unique_stand_tops(root)
+    if root.name in RIM:
+        add_rim_grips(root)
+        return
     if root.name in FLANK:
         add_flank_grips(root)
+        if root.name == "dyn_egg":
+            add_egg_ends(root)
         return
     if root.name not in GRIPS:
         return

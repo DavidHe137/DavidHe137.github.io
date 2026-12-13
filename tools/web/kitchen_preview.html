@@ -86,7 +86,9 @@ if (manifest && on("lm")) {
 	const exr = new EXRLoader().setDataType(THREE.HalfFloatType);
 	const maps = {};
 	await Promise.all(Object.entries(manifest.lightmaps).map(async ([node, m]) => {
-		const t = await exr.loadAsync(LM + m.file);
+		const file = q.get("lmexr") === "1" && m.file_exr ? m.file_exr : m.file;
+		const t = /\.exr$/.test(file) ? await exr.loadAsync((file === m.file_exr ? "/assets/build/lightmaps/" : LM) + file) : await new THREE.TextureLoader().loadAsync(LM + file);
+		m.__sqrt = !/\.exr$/.test(file) && m.encoding === "sqrt";
 		t.channel = 1; // UV1
 		t.flipY = false;
 		t.colorSpace = THREE.LinearSRGBColorSpace;
@@ -106,9 +108,10 @@ if (manifest && on("lm")) {
 		o.material.aoMapIntensity = 0.5;
 		// the lightmap already holds ALL diffuse indirect light: keep the probe for specular only
 		o.material.onBeforeCompile = (sh) => {
-			sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>", LM_CHUNK);
+			sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>", m.__sqrt
+				? LM_CHUNK.replace("lightMapTexel.rgb * lightMapIntensity", "lightMapTexel.rgb * lightMapTexel.rgb * 2.0 * lightMapIntensity") : LM_CHUNK);
 		};
-		o.material.customProgramCacheKey = () => "lm-noibl-specocc";
+		o.material.customProgramCacheKey = () => "lm-noibl-specocc" + (m.__sqrt ? "-sqrt" : "");
 		o.material.needsUpdate = true;
 	});
 	info.push(`lightmaps: ${Object.keys(maps).join(", ")}`);

@@ -105,67 +105,88 @@ def _rng_jitter(seed):
     return random.Random(seed)
 
 
-def beams(r, G="room"):
-    """Rough-sawn timber beams: subdivided along the span and bowed/twisted a few mm (hand-hewn tolerance, 120 years of
-    creep), checked faces from the texture, a steel flitch-plate repair with through-bolts, and strap hangers at the walls."""
+def beams(r, G="room", wall_z=None):
+    """Rough-sawn heavy-timber beams (mill construction): chamfered arrises, subdivided along the span and bowed/twisted a
+    few mm (creep sag), checked faces from the texture, a bolted steel flitch-plate repair, strap hangers at the side walls.
+    Layout (data, kitchen.json -> room): "beams_z" = beams running along x (parallel to the window wall), and/or
+    "beams_x" = beams running along z that bear into pockets in the brick back wall on steel bearing plates."""
+    c = r["ceiling"]
+    for i, z in enumerate(r.get("beams_z", [])):
+        _beam(r, G, f"beam_{i}", r["x0"], r["x1"], z, i, ends=("strap", "strap"))
+    for i, x in enumerate(r.get("beams_x", [])):
+        n0 = len(K.PARTS)
+        za = (wall_z if wall_z is not None else -0.66) - 0.12          # 12 cm into the brick pocket
+        _beam(r, G, f"beamx_{i}", za, r["z1"], 0.0, 10 + i, ends=("pocket", "strap"))
+        _rotate_parts(K.PARTS[n0:], x)
+
+
+def _rotate_parts(objs, bx):
+    """glTF (x, y, z) -> (bx - z, y, x): turns a beam built along +x into one running along +z at x = bx."""
+    from mathutils import Matrix
+    m = Matrix(((0, 1, 0, bx), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))   # Blender space: X' = Y + bx, Y' = -X
+    for o in objs:
+        o.data.transform(m)
+
+
+def _beam(r, G, nm, a0, a1, z, seed, ends):
     import bmesh
     import gen_steel_window as GW
     c = r["ceiling"]
     bw, bh = r["beam_w"], r["beam_h"]
-    for i, z in enumerate(r["beams_z"]):
-        rnd = _rng_jitter(100 + i)
-        o = box(f"beam_{i}", r["x0"], r["x1"], c - bh, c, z - bw / 2, z + bw / 2, "beam_timber", G, bevel=0.014, segs=3,
-                uv=dict(size=BEAM_UV, grain="x"), cull="+y,-x,+x")
-        bm = bmesh.new()
-        bm.from_mesh(o.data)
-        x = r["x0"] + 0.12
-        while x < r["x1"] - 0.05:
-            geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-            bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(x, 0, 0), plane_no=(1, 0, 0))
-            x += 0.12
-        span = r["x1"] - r["x0"]
-        ph = [rnd.uniform(0, 6.3) for _ in range(6)]
-        for v in bm.verts:
-            gx, gy, gz = v.co.x, v.co.z, -v.co.y
-            t = (gx - r["x0"]) / span
-            sag = 0.012 * math.sin(math.pi * t)                       # creep sag at mid-span
-            tw = 0.004 * math.sin(2 * math.pi * t + ph[0])            # twist
-            wob = 0.002 * math.sin(gx * 3.1 + ph[1]) + 0.0015 * math.sin(gx * 7.3 + ph[2])
-            if gy < c - 0.001:                                        # leave the top tight to the ceiling
-                v.co.z -= sag * (1 - (gy - (c - bh)) / bh * 0.0) * min(1.0, (c - gy) / 0.05)
-            side = (gz - z) / (bw / 2)
-            v.co.z += tw * side * min(1.0, (c - gy) / 0.05)
-            v.co.y -= wob * side * 0.5
-        bm.to_mesh(o.data)
-        bm.free()
-        K.world_uv(o, size=BEAM_UV, grain="x", offset=(0.37 * i, 0.21 * i))
-        for p in o.data.polygons:
-            p.use_smooth = True
-        o.data.set_sharp_from_angle(angle=math.radians(40))
-        # steel flitch plates (a 1920s repair over a split) on both faces, through-bolted
-        fx = r.get("flitch_x", [0.35, -0.6, 0.9])[i % 3]
-        fl = 0.72
-        yb, yt = c - bh + 0.05, c - 0.05
-        for sgn in (-1, 1):
-            zf = z + sgn * (bw / 2 + 0.001)
-            zo = zf + sgn * 0.008
-            box(f"beam_{i}_flitch_{sgn}", fx - fl / 2, fx + fl / 2, yb, yt, min(zf, zo), max(zf, zo), "steel_lintel", G,
-                bevel=0.003, segs=2, uv=dict(size=GW.STEEL_UV))
-            for k in range(4):
-                bx = fx - fl / 2 + 0.09 + k * (fl - 0.18) / 3
-                for by in (yb + 0.035, yt - 0.035):
-                    GW.hex_bolt(f"beam_{i}_bolt_{sgn}_{k}_{by:.2f}", (bx, by, zo), "+z" if sgn > 0 else "-z", 0.013, "steel_lintel", G)
-        # strap hangers where the beam meets the side walls
-        for ex, sg in ((r["x0"] + 0.002, 1), (r["x1"] - 0.002, -1)):
-            xa, xb = sorted((ex, ex + sg * 0.07))
-            box(f"beam_{i}_strap_b_{sg}", xa, xb, c - bh - 0.007, c - bh, z - bw / 2 - 0.007, z + bw / 2 + 0.007, "steel_window", G,
+    rnd = _rng_jitter(100 + seed)
+    o = box(nm, a0, a1, c - bh, c, z - bw / 2, z + bw / 2, "beam_timber", G, bevel=0.02, segs=1,
+            uv=dict(size=BEAM_UV, grain="x"), cull="+y,-x,+x", harden=True)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    x = a0 + 0.12
+    while x < a1 - 0.05:
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(x, 0, 0), plane_no=(1, 0, 0))
+        x += 0.12
+    span = a1 - a0
+    ph = [rnd.uniform(0, 6.3) for _ in range(4)]
+    for v in bm.verts:
+        gx, gy, gz = v.co.x, v.co.z, -v.co.y
+        t = (gx - a0) / span
+        k = min(1.0, (c - gy) / 0.05)                                 # the top stays tight to the decking
+        v.co.z -= 0.010 * math.sin(math.pi * t) * k                  # creep sag at mid-span
+        side = (gz - z) / (bw / 2)
+        v.co.z += 0.004 * math.sin(2 * math.pi * t + ph[0]) * side * k
+        v.co.y -= (0.002 * math.sin(gx * 3.1 + ph[1]) + 0.0015 * math.sin(gx * 7.3 + ph[2])) * side * 0.5
+    bm.to_mesh(o.data)
+    bm.free()
+    K.world_uv(o, size=BEAM_UV, grain="x", offset=(0.37 * seed, 0.21 * seed))
+    for p in o.data.polygons:
+        p.use_smooth = False
+    # steel flitch plates (an old repair over a split) on both faces, through-bolted
+    fx = a0 + span * (0.3 + 0.4 * rnd.random())
+    fl = 0.72
+    yb, yt = c - bh + 0.05, c - 0.05
+    for sgn in (-1, 1):
+        zf = z + sgn * (bw / 2 + 0.001)
+        zo = zf + sgn * 0.008
+        box(f"{nm}_flitch_{sgn}", fx - fl / 2, fx + fl / 2, yb, yt, min(zf, zo), max(zf, zo), "steel_lintel", G,
+            bevel=0.003, segs=2, uv=dict(size=GW.STEEL_UV))
+        for k in range(4):
+            bx = fx - fl / 2 + 0.09 + k * (fl - 0.18) / 3
+            for by in (yb + 0.035, yt - 0.035):
+                GW.hex_bolt(f"{nm}_bolt_{sgn}_{k}_{by:.2f}", (bx, by, zo), "+z" if sgn > 0 else "-z", 0.013, "steel_lintel", G)
+    for ex, sg, kind in ((a0 + 0.002, 1, ends[0]), (a1 - 0.002, -1, ends[1])):
+        if kind == "pocket":
+            # steel bearing plate under the beam end, proud of the brick face, with a dark mortar shim line
+            pz = a0 + 0.12
+            box(f"{nm}_bearing", pz - 0.004, pz + 0.05, c - bh - 0.012, c - bh, z - bw / 2 - 0.03, z + bw / 2 + 0.03, "steel_lintel", G,
                 bevel=0.002, uv=dict(size=GW.STEEL_UV))
-            for s2 in (-1, 1):
-                zz = z + s2 * (bw / 2 + 0.0035)
-                box(f"beam_{i}_strap_{sg}_{s2}", xa, xb, c - bh - 0.007, c - 0.06, zz - 0.0035, zz + 0.0035, "steel_window", G,
-                    bevel=0.002, uv=dict(size=GW.STEEL_UV))
-                GW.bolt_head(f"beam_{i}_strap_rv_{sg}_{s2}", ((xa + xb) / 2, c - 0.1, zz + s2 * 0.0035), "+z" if s2 > 0 else "-z",
-                             0.009, 0.006, "steel_window", G)
+            continue
+        xa, xb = sorted((ex, ex + sg * 0.07))
+        box(f"{nm}_strap_b_{sg}", xa, xb, c - bh - 0.007, c - bh, z - bw / 2 - 0.007, z + bw / 2 + 0.007, "steel_window", G,
+            bevel=0.002, uv=dict(size=GW.STEEL_UV))
+        for s2 in (-1, 1):
+            zz = z + s2 * (bw / 2 + 0.0035)
+            box(f"{nm}_strap_{sg}_{s2}", xa, xb, c - bh - 0.007, c - 0.06, zz - 0.0035, zz + 0.0035, "steel_window", G,
+                bevel=0.002, uv=dict(size=GW.STEEL_UV))
+            GW.bolt_head(f"{nm}_strap_rv_{sg}_{s2}", ((xa + xb) / 2, c - 0.1, zz + s2 * 0.0035), "+z" if s2 > 0 else "-z",
+                         0.009, 0.006, "steel_window", G)
 
 
 def back_wall(r, bw, w, G="wall"):
@@ -179,7 +200,7 @@ def back_wall(r, bw, w, G="wall"):
     t, back = bw["z"], bw["z"] - bw["thickness"]
     gz = w["glass_z"]
     zg = gz - 0.03                     # painted/exterior split, just behind the frame's back leg
-    ar = bw.get("arris_radius", 0.014)
+    ar = bw.get("arris_radius", 0.0045)
     mat = bw["material"]
     uvo = brick_uv_offset(r, w)
     UV = dict(size=BRICK_UV, offset=uvo)
@@ -254,8 +275,9 @@ def back_wall(r, bw, w, G="wall"):
             for k in range(na + 1):
                 a = (math.pi / 2) * k / na                                          # 0: along the reveal, pi/2: along the face
                 dx, dz = -sgn * math.cos(a), math.sin(a)
-                rr = ar - depth * math.sin(math.pi * k / na) ** 0.5 + rnd.uniform(-0.0006, 0.0006)
-                ring.append(bm.verts.new(K.B(cx + dx * rr, yy, cz + dz * rr)))
+                rr = ar + rnd.uniform(-0.0004, 0.0004)
+                push = depth * math.sin(math.pi * k / na) ** 0.5            # lost corner: pushed in along the bisector
+                ring.append(bm.verts.new(K.B(cx + dx * rr + sgn * push * 0.707 + sgn * push * 0.0, yy, cz + dz * rr - push * 0.707)))
             verts.append(ring)
         for j in range(ny):
             for k in range(na):
@@ -274,14 +296,17 @@ def back_wall(r, bw, w, G="wall"):
     th = L["thick"]
     GW.prism("lintel_face", [(lx0, y1 - th), (lx1, y1 - th), (lx1, yl), (lx0, yl)], "z", t - 0.001, t + th, "steel_lintel", G,
              bevel=0.002, grain="x")
+    # rolled bulb toe along the bottom of the face leg (bulb angle), so the lintel has a profile, not a card edge
+    GW.prism("lintel_bulb", [(y1 - th - 0.004, t + th - 0.002), (y1 - th - 0.004, t + th + 0.010), (y1 - th + 0.016, t + th + 0.010),
+                             (y1 - th + 0.024, t + th - 0.002)], "x", lx0 + 0.004, lx1 - 0.004, "steel_lintel", G, bevel=0.004, segs=3, grain="x")
     GW.prism("lintel_soffit", [(x0 - 0.002, y1 - th), (x1 + 0.002, y1 - th), (x1 + 0.002, y1), (x0 - 0.002, y1)], "z",
              zg, t + th, "steel_lintel", G, bevel=0.002, grain="x")
     # the head arris above the lintel face is hidden; bearing ends sit on the brick with a little mortar bed
     n = int((lx1 - lx0) / 0.15)
     for k in range(n + 1):
         xk = lx0 + 0.04 + (lx1 - lx0 - 0.08) * k / n
-        for yk in (y1 + 0.035, yl - 0.035):
-            GW.bolt_head(f"lintel_rv_{k}_{yk:.2f}", (xk, yk, t + th), "+z", 0.008, 0.0055, "steel_lintel", G)
+        for yk in (y1 + 0.045, yl - 0.035):
+            GW.bolt_head(f"lintel_rv_{k}_{yk:.2f}", (xk + rnd.uniform(-0.008, 0.008), yk, t + th), "+z", 0.0105, 0.0075, "steel_lintel", G)
 
 
 def backsplash(spec, counter_y, wall_z, G="counter"):
@@ -329,6 +354,8 @@ def wall_grime(x, y, z, L):
         k = max(0.0, 1 - (y - w["y0"]) / 0.35) * min(1.0, (bw["z"] - 0.03 - z) / 0.1)
         g *= 1 - G["damp"] * k
         rgb = [rgb[0] * 0.99, rgb[1], rgb[2] * 0.985]
+    if z < bw["z"] - 0.008:                          # reveal returns: older, greyer paint in the shade of the opening
+        g *= 0.86
     for o in L.get("outlets", []):
         if o.get("on") == "brick":
             d = math.hypot(x - o["x"], y - o["y"])

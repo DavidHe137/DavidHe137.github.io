@@ -149,6 +149,14 @@ if (!skylineOk) {
 				post.glassLayer = 2;
 				post.onRebuild = (tex) => { rainCtx.backgroundTexture = tex; };
 				updaters.push(h);
+				// match rain.js's pre-blur of the background behind the drops to our DoF: CoC at infinity in full-res px
+				updaters.push({ update: () => {
+					const P = post.params;
+					const fl = (P.sensorHeight * 0.5) / Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) * 0.5);
+					const cocInf = Math.min(P.maxCocFrac * post.height, ((fl / P.fStop) * fl / Math.max(1e-3, P.focus - fl)) / P.sensorHeight * post.height * 0.5) * (P.enabled.dof ? 1 : 0);
+					const lod = Math.max(0, Math.log2(Math.max(1, 0.6 * cocInf)));
+					for (const u of h.uniforms || []) if (u.uGlassBackLod) u.uGlassBackLod.value = lod;
+				} });
 				ctx.rain = h;
 			}
 		} catch (e) { console.error("[engine] rain.js failed", e); }
