@@ -295,7 +295,7 @@ function drawTimeline(t) {
 
 // ---------------------------------------------------------------- frame
 function frame(t) {
-	const b = dance.beatAt(t), sec = plan.prep.sections.find((s) => b >= s.b0 && b < s.b1) || dance.sections[0];
+	const b = dance.beatAt(t), sec = plan.prep.sections.find((s) => b >= s.b0 && b < s.b1) || (b < 0 ? dance.sections[0] : dance.sections[dance.sections.length - 1]);
 	const bar = Math.floor((b - prep.dbPhase) / 4), beatInBar = Math.floor(((b - prep.dbPhase) % 4 + 4) % 4) + 1;
 	document.getElementById("clock").innerHTML = `<span class="k">song</span> ${t.toFixed(2)} s &nbsp; <span class="k">bar</span> ${bar}.${beatInBar} &nbsp; <span class="k">section</span> ${sec.name}`;
 	const ev = dance.timeline.filter((e) => b >= e.b0 - 0.01 && b < e.b1).map((e) => e.label);

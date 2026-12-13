@@ -24,7 +24,7 @@ const fail = (msg) => {
 	const c = cats.get(key) || { n: 0, first: msg };
 	c.n++; cats.set(key, c);
 };
-const T = beatMap.duration, HZ = 30;
+const T = beatMap.duration + 30, HZ = 30; // include the walk back to the stations after the record
 const worst = { sep: 1e9, edge: 1e9, prop: 1e9 };
 const homeOf = {};
 for (const id of dance.ids) homeOf[id] = dance.plan.rats[id];
@@ -47,7 +47,8 @@ for (let i = 0; i <= T * HZ; i++) {
 		for (const l of p.layers) if (!(l.time >= 0) || !dance.meta[l.clip]) fail(`bad layer ${id} ${l.clip} ${l.time}`);
 		const { x, z, y } = p.root;
 		const s = space.surfaceAt(x, z, y);
-		if (!s || Math.abs(s.top - y) > 0.002) { fail(`${id} off support @${t.toFixed(2)} (${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)})`); continue; }
+		if (p.layers.some((l) => l.clip === "dance_hop" && l.weight > 0.01) && y >= Math.min(...DEFAULT_SURFACES.filter((q) => x >= q.x[0] && x <= q.x[1] && z >= q.z[0] && z <= q.z[1]).map((q) => q.top), 9) - 0.002 && y < 1.8) continue; // airborne during a hop
+		if (!s || Math.abs(s.top - y) > 0.002) { fail(`${id} off support @${t.toFixed(2)} (${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}) ${p.info.label}`); continue; }
 		const sp = p.info.space;
 		const edge = space.edgeDist(s, x, z), prop = space.propDist(s, x, z);
 		// floor rats keep their move's space from edges and props; perchers only stay on their perch
@@ -61,7 +62,7 @@ for (let i = 0; i <= T * HZ; i++) {
 	const ids = dance.ids;
 	for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {
 		const A = P[ids[a]], B = P[ids[b]];
-		if (Math.abs(A.root.y - B.root.y) > 0.1) continue;
+		if (Math.abs(A.root.y - B.root.y) > 0.1 || A.joined < 0.01 || B.joined < 0.01) continue; // the director owns rats that are not dancing
 		const d = Math.hypot(A.root.x - B.root.x, A.root.z - B.root.z);
 		const need = A.info.space + B.info.space;
 		worst.sep = Math.min(worst.sep, d - need);

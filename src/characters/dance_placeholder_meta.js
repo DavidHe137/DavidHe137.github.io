@@ -51,7 +51,7 @@ export const PLACEHOLDER_META = {
 	dance_partner_highfive_a: C(4, { energy: "high", kind: "partner_a", partner: "dance_partner_highfive_b", accents: [0, 2], amp: 0.7, space: 0.05 }),
 	dance_partner_highfive_b: C(4, { energy: "high", kind: "partner_b", partner: "dance_partner_highfive_a", accents: [0, 2], amp: 0.7, space: 0.05 }),
 	// ---------- travel ----------
-	dance_groove_walk: C(2, { energy: "mid", kind: "travel", role: "walk", accents: [0, 1], travel: [0, 0.07], amp: 0.4, space: 0.037, contacts: steps(2, [[0.05, 0.5]], [[1.05, 1.5]]) }),
+	dance_groove_walk: C(2, { energy: "mid", kind: "travel", role: "walk", accents: [0, 1], travel: [0, 0.07], amp: 0.4, space: 0.035, contacts: steps(2, [[0.05, 0.5]], [[1.05, 1.5]]) }),
 	dance_conga_step: C(4, { energy: "high", kind: "travel", role: "conga", accents: [0, 1, 2, 3], downbeat: [0], travel: [0, 0.15], amp: 0.6, space: 0.035, contacts: steps(4, [[0.05, 0.5], [2.05, 2.5]], [[1.05, 1.5], [3.05, 3.6]]) }),
 	dance_conga_wait: C(4, { energy: "mid", kind: "groove", role: "line", accents: [0, 1, 2, 3], personality: [], amp: 0.45, space: 0.036, contacts: steps(4, [[0.1, 0.5]], [[2.1, 2.5]]) }),
 	dance_kick_line: C(4, { energy: "high", kind: "unison", role: "kick", accents: [0, 1, 2, 3], downbeat: [0], amp: 0.75, space: 0.038, contacts: { L: [[0, 4]], R: [[0, 0.3], [0.8, 2.3], [2.8, 4]] } }),
@@ -76,6 +76,8 @@ export const PLACEHOLDER_META = {
 	dance_tableau: C(4, { energy: "low", kind: "transition", loop: false, accents: [0], downbeat: [0], role: "tableau", amp: 0.5, space: 0.045, job: "final pose, held" }),
 	dance_shake_off: C(4, { energy: "low", kind: "transition", loop: false, accents: [0, 1], role: "shake", amp: 0.4, space: 0.045, job: "shake it off, back to work" }),
 	dance_line_spin: C(4, { energy: "high", kind: "unison", role: "line_spin", accents: [0, 3], downbeat: [0], turn: Math.PI * 2, amp: 0.7, space: 0.038, contacts: { L: [[0, 4]], R: [[0, 0.5], [2.5, 4]] } }),
+	dance_hop: C(2, { energy: "mid", kind: "transition", loop: false, role: "hop", accents: [1], amp: 0.5, space: 0.045, contacts: { L: [[0, 0.4], [1.6, 2]], R: [[0, 0.4], [1.6, 2]] }, job: "two-footed hop down / up a step" }),
+	dance_make_way: C(2, { energy: "low", kind: "groove", role: "tuck", accents: [0, 1], amp: 0.2, space: 0.03, job: "tucks arms and tail in, small bounce, lets someone pass" }),
 	// ---------- transitions / late joiners ----------
 	dance_wake_stretch: C(8, { energy: "low", kind: "wake", loop: false, accents: [4, 6], downbeat: [4], personality: ["sleepy"], amp: 0.5, space: 0.05 }),
 	dance_drop_in: C(2, { energy: "mid", kind: "transition", loop: false, accents: [1], amp: 0.4, space: 0.05 }),

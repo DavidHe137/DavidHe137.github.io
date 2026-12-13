@@ -20,8 +20,11 @@ export const DEFAULT_SURFACES = [
 
 // Obstacles: props.glb footprints minus the stands (rats stand ON those) plus §18 hero props that
 // the props track has not exported yet (rough, conservative circles). Override via createDance.
+// props.glb still carries the §4 zucchini-era dressing; SPEC §18 supersedes the zucchini, eggplant and
+// garlic (the dish is tomato-and-egg noodles), so they are not obstacles in the default scene.
+export const SUPERSEDED_PROPS = ["prop_board_mess", "prop_eggplant", "prop_garlic"];
 export const DEFAULT_OBSTACLES = [
-	...PROP_OBSTACLES.filter((o) => !/^stand_/.test(o.id)).map((o) => ({ ...o, surface: o.band })),
+	...PROP_OBSTACLES.filter((o) => !/^stand_/.test(o.id) && !SUPERSEDED_PROPS.includes(o.id)).map((o) => ({ ...o, surface: o.band })),
 	{ id: "stand_chef", kind: "box", x: [0.922, 1.048], z: [-0.263, -0.077], surface: "counter", perchOnly: "stand_chef" },
 	{ id: "stand_reader", kind: "box", x: [0.458, 0.597], z: [-0.467, -0.376], surface: "counter", perchOnly: "stand_reader" },
 	{ id: "record_player", kind: "box", x: [-0.73, -0.37], z: [-0.86, -0.64], surface: "sill" },
