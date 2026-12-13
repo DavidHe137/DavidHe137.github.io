@@ -9,7 +9,7 @@ build(rng, data) writes into skyline_lib.near / lines / lights:
     in the park; OSM lamp nodes plus infill where OSM has gaps
 Type ids: see gen_dumbo_common.py (50-69).
 """
-import math, os, sys, random
+import math, os, sys, random, json
 sys.path.insert(0, os.path.dirname(__file__))
 from gen_dumbo_common import *
 import gen_water_tower
@@ -275,8 +275,23 @@ def build(rng, data, sy=None, water_floor=None):
             for k in range(0, len(cpts) - 1, 1):
                 lines.strip([rail[k], rail[k + 1]], (0.04, 0.0, 0.0))
                 lines.strip([(cpts[k][0], base_y + 0.1, cpts[k][1]), rail[k]], (0.035, 0.0, 0.0))
+    # the Manhattan Bridge's Brooklyn tower stands on land at Main Street Park (the OSM coastline wraps around its pier):
+    # a paved pad with a granite bulkhead, aligned to the bridge axis, from geo.json's tower positions
+    pads = []
+    try:
+        gj = json.load(open(os.path.join(ROOT, "tools/skyline/geo.json")))
+        lw = gj.get("landmark_world_xz", {})
+        t0, t1 = lw.get("manhattan_bridge_brooklyn_tower"), lw.get("manhattan_bridge_manhattan_tower")
+        if t0 and t1:
+            ax = math.atan2(t1[1] - t0[1], t1[0] - t0[0])
+            pad = ccw(rect_pts(t0[0] - math.cos(ax) * 10, t0[1] - math.sin(ax) * 10, 70.0, 46.0, ax))
+            cap(L, pad, base_y + 0.08, (bid, N_PAVING, base_y, base_y + 0.08, base_y, 0.4))
+            wall(L, pad, wy, base_y + 0.08, (bid, N_BULKHEAD, base_y, base_y + 0.08, base_y, 0.3))
+            pads.append(pad)
+    except (OSError, ValueError):
+        pass
     def on_land(p):
-        return land is None or inside(p, land)
+        return land is None or inside(p, land) or any(inside(p, q) for q in pads)
     parks = [a for a in data.areas if a["kind"] in ("park", "playground", "pitch")]
     lawns = [a for a in data.areas if a["kind"] == "grass"]
     piers = [a for a in data.areas if a["kind"] == "pier"]
