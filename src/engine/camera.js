@@ -95,7 +95,13 @@ export class CameraRig {
 		const minAspect = 1.25;
 		let fov = this.fov;
 		if (cam.aspect < minAspect) fov = Math.min(80, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.fov) / 2) * minAspect / cam.aspect)));
-		if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
+		// and lens-shift the frame up so the counter + window band sits centre, not the cabinet fronts
+		const shift = cam.aspect < 1 ? Math.min(0.22, (1 - cam.aspect) * 0.4) : 0;
+		if (cam.fov !== fov || (cam.view?.offsetY ?? 0) !== -shift * 1000) {
+			cam.fov = fov;
+			if (shift > 0) cam.setViewOffset(1000, 1000, 0, -shift * 1000, 1000, 1000); else cam.clearViewOffset();
+			cam.updateProjectionMatrix();
+		}
 	}
 }
 
