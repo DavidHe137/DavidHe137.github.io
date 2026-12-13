@@ -279,8 +279,9 @@ def end_panel(x, z0, z1, y1, toe, G):
 def butcher_block_top(c, sink=None, G="counter"):
     y0, y1 = c["y"] - c["thickness"], c["y"]
     rx0, rx1 = c["range_gap"]
+    zb = c.get("back_z", c["z0"])   # scribe the top back to the wall (tucks under the backsplash tile); UVs stay anchored to z0
     for nm, x0, x1 in (("counter_l", c["x0"], rx0 - 0.003), ("counter_r", rx1 + 0.003, c["x1"])):
-        bm = K.box_bm(x0, x1, y0, y1, c["z0"], c["z1"])
+        bm = K.box_bm(x0, x1, y0, y1, zb, c["z1"])
         o = K.obj_from_bm(nm, bm, ["butcher_block", "butcher_end"], G)
         for p in o.data.polygons:
             p.use_smooth = True
@@ -304,7 +305,7 @@ def butcher_block_top(c, sink=None, G="counter"):
         K.bevel_obj(o, c["nosing_radius"], 6, weight=True)
         K.bevel_obj(o, 0.0015, 2, angle=35)
         K.apply_mods(o)
-        K.cull_faces(o, "-y,-z", (x0, x1, y0, y1, c["z0"], c["z1"]))
+        K.cull_faces(o, "-y,-z", (x0, x1, y0, y1, zb, c["z1"]))
         # the right-hand piece (beside the range) mirrors the atlas so its range-side edge gets the range-side wear
         sc = BB_LEN / (rx0 - c["x0"])   # left piece fills the atlas exactly; the right piece mirrors its range end
         counter_uv(o, c, xmap=(lambda x: (x - c["x0"]) * sc) if nm == "counter_l" else (lambda x: BB_LEN - (x - rx1)))
@@ -331,17 +332,17 @@ def counter_uv(o, c, xmap):
             co = me.vertices[me.loops[li].vertex_index].co
             x, y, z = co.x, co.z, -co.y
             if end:
-                uvl.data[li].uv = ((z - c["z0"]) / BB_DEPTH, (y - (y1 - T)) / T)
+                uvl.data[li].uv = (max(z - c["z0"], 0.0) / BB_DEPTH, (y - (y1 - T)) / T)
                 continue
             if z <= c["z1"] - r and n.z > 0.5:
-                d = z - c["z0"]
+                d = max(z - c["z0"], 0.0)       # the scribed strip behind z0 holds the back grime line
             elif y >= y1 - r and z > c["z1"] - r - 1e-4:  # on the round
                 a = math.atan2(z - (c["z1"] - r), y - (y1 - r))
                 d = depth - r + max(a, 0) * r
             elif z > c["z1"] - 1e-3:                     # front face
                 d = depth - r + math.pi / 2 * r + (y1 - r - y)
             else:                                        # sink cut-out walls: keep the local top position
-                d = z - c["z0"]
+                d = max(z - c["z0"], 0.0)
             uvl.data[li].uv = (xmap(x) / BB_LEN, 1.0 - d / BB_DEPTH)
 
 

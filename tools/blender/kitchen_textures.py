@@ -389,7 +389,7 @@ def beam():
 # (straight latewood lines with slope/run-out and wobble, fibre streaks, pores, ray flecks, mineral streaks,
 # occasional curl), so joints and glue lines are real discontinuities. Use/finish maps are laid out in world
 # metres from the BB dict below (§21: tunables are data).
-BB_W, BB_H = (2048, 1024) if FAST else (4096, 2048)
+BB_W, BB_H = (1024, 512) if FAST else (2048, 1024)   # 2K ships (SPEC §23a: download size over texel density)
 BB_LEN, BB_DEPTH = 3.05, 0.70     # metres covered by the atlas (u along x, v from back edge to front edge + nosing)
 STRIP_DEPTH = 0.64                # strips across the top; the last strip continues over the rounded nosing
 BB_X0 = -2.0                      # world x at u = 0 (gen_cabinetry.counter_uv)
