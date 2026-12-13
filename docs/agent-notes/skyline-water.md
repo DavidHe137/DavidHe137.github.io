@@ -126,3 +126,7 @@
   - a blue-grey waterline veil (80% cool, ×0.68) separating the skyline from the water
   - a blue-slate river base (0.0035, 0.005, 0.0072) with longer warm columns (sigY 0.065–0.18)
   - gentler air rain (amp 0.04, backdrop 3)
+- **Final critic (backdrop rubric) on w21:** mood 7, sky 6, river 6, rain 6, overall 6.5, up from 6 on w20. Remaining asks, for whoever picks this up:
+  - a stronger warm sodium band low over Manhattan against a cooler upper sky; the thin cold strip at the horizon reads oddly in tele, so reduce the low-veil cool mix there
+  - calmer, darker distant water with clearer warm streaks; the breakup noise is busy at window-cam scale
+  - a soft mid-distance rain veil, with near streaks lit only around lamps
