@@ -532,7 +532,7 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 				// soft lighter ring around the bead eyes so they read on dark coats
 				// (stronger on dark coats so black/chocolate rats keep a readable face at gameplay distance)
 				float darkC = 1.0 - smoothstep(0.02, 0.25, dot(cMain, vec3(0.2126, 0.7152, 0.0722)));
-				coat = mix(coat, mix(coat, cLight, 0.16 + 0.16 * darkC) + 0.015, smoothstep(0.2, 0.8, vCoatB.z) * smoothstep(0.35, 0.7, d));
+				coat = mix(coat, mix(coat, cLight, 0.16 + 0.16 * darkC) + 0.015, smoothstep(0.47, 0.53, vCoatB.z) * smoothstep(0.35, 0.7, d));
 				diffuseColor.rgb = mix(coat, cSkin, gSkinLP);
 				#ifdef RAT_MERGED
 				if (pid > 0.5) {
@@ -551,7 +551,7 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 			.replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
 				// the face reads softer: smoother normals on the head (bind z > ~0.04 is the head), facets on the body
 				float headSoft = smoothstep(0.032, 0.048, vBindP.z);
-				normal = normalize(mix(normalize(vSmoothN), normal, uFlat * (1.0 - 0.55 * headSoft)));
+				normal = normalize(mix(normalize(vSmoothN), normal, uFlat * (1.0 - 0.2 * headSoft)));
 				#ifdef RAT_MERGED
 				{
 					// ears + nose: true flat facets, facing the viewer on both sides of the ear sheet
