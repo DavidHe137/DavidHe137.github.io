@@ -39,3 +39,10 @@
 - Stand tops (stand_* + socket_stand_top) are added as surfaces automatically from the stand's XZ bounds.
 - Tool stand-ins are built in the dyn convention (+Z tip) and must be wrapped with adoptProp, like real dyn nodes; otherwise they stick straight up out of the fist.
 - A state/move step after a walk used the earlier act's event (in the past), so objects flew. Steps now anchor only to an act that is the latest segment.
+
+## §20b quadruped pivot (lead)
+- `anim_clips_quad.py`: quad_walk (lateral sequence, duty 0.68), quad_trot (diagonal pairs, 0.5), scurry (half-bound, 0.38, spine flex), rear_up, settle, reared_idle, fours_idle. Every length is MEASURED from the baked armature (`anim_lib.CURRENT_REST`, set by anim_build). Posture is written with absolute `aim.<bone>` channels (minimal arc from the rest direction), and the head aim uses the head → nose landmark (`AIM_REF`). So the same clips bake on a T-pose rig and on a rig resting on all fours (checked: rat.glb and the provisional `anim_proxy_quad.py`).
+- Pelvis gotcha: aiming hips also swings the tail and thighs (they hang off it). The tail root is aimed explicitly; the thighs are IK'd.
+- **Retarget bug** (rig.js): retargetClips returned the raw clips when every ANIMATED bone matched in armature space. An unanimated root carrying the Y-up −90° X correction on one rig but not the other then rotated the whole rat upright. The check now compares the local rest of each bone and its parent. Before this, the retarget path had probably never run: rat_anims was always baked on the identical rig.
+- Director QUAD mode switches on when `quad_walk` is in the library. Gait comes from distance (`cfg.gaits`, default walk ≤ 0.25 m, trot ≤ 0.7 m, else scurry). Postures come from clip meta (acts default to reared); `rear_up`/`settle` are inserted automatically and idles follow the posture. Carried loads ride on the back (spine_02 + `cfg.backLoadY`), and small held items go to the mouth while on all fours.
+- rat_anims.glb is NOT yet rebuilt with the quad clips: on the old upright-walking mesh QUAD mode looks wrong. It waits for character's §20b rig.
