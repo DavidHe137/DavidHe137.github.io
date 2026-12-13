@@ -32,8 +32,9 @@ SECTIONS = {
 
 def materials():
     d = K.define
-    d("steel_window", col="window_steel_col.jpg", orm="window_steel_orm.jpg", nrm="window_steel_nrm.jpg", nrm_strength=0.6, ao=False)
-    d("bronze_hw", base=(0.36, 0.22, 0.11, 1), orm="brass_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.15, ao=False)
+    d("steel_window", col="window_steel_col.jpg", orm="window_steel_orm.jpg", nrm="window_steel_nrm.jpg", nrm_strength=0.6, ao=False, spec=0.35)
+    d("bronze_hw", base=(0.13, 0.085, 0.05, 1),   # oil-rubbed bronze: dark, polished only where gripped
+      orm="brass_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.15, ao=False)
     d("iron_hw", base=(0.028, 0.026, 0.024, 1), orm="black_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.5, ao=False)
     d("iron_worn", base=(0.30, 0.29, 0.27, 1), rough=0.28, metal=1.0, orm=None, nrm="grunge_nrm.jpg", nrm_strength=0.3, ao=False)
     d("putty_ext", base=(0.36, 0.35, 0.32, 1), rough=0.85, orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.8, ao=False)
