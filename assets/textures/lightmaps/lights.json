@@ -390,6 +390,30 @@
    "penumbra": 0.8
   },
   {
+   "name": "room_bounce",
+   "type": "rect",
+   "position": [
+    0.0,
+    1.7,
+    2.6
+   ],
+   "color": [
+    1.0,
+    0.385,
+    0.0962
+   ],
+   "realtime": false,
+   "castShadow": false,
+   "width": 3.0,
+   "height": 1.0,
+   "intensity": 3.3953,
+   "target": [
+    0.0,
+    0.45,
+    -0.66
+   ]
+  },
+  {
    "name": "hall_glow",
    "type": "point",
    "position": [

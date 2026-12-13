@@ -833,7 +833,7 @@ def beaten_mat(rb=0.05):
     ang = np.arctan2(Y, X)
     n = T.fbm(u, v, 6, 6, 4, seed=91)
     swirl = np.sin(ang * 3 + rr * 260 + n * 3) * 0.5 + 0.5
-    col = T.ramp(0.5 + 0.3 * n + 0.15 * swirl, [(0, "#e89418"), (0.5, "#f0a830"), (1, "#f4b840")])
+    col = T.ramp(0.5 + 0.3 * n + 0.15 * swirl, [(0, "#e88a00"), (0.5, "#f29a08"), (1, "#f6ae18")])
     # one or two streaks of unmixed white: thin spiral ribbons, translucent-pale and glossier
     streak = np.zeros_like(u)
     for k, (ph, w0, r0) in enumerate(((0.6, 0.0024, 0.012), (3.4, 0.0016, 0.022))):

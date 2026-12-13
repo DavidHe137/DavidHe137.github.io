@@ -445,16 +445,32 @@ export function createFurShells(body, maps, pal, opts = {}) {
 // face from Blender: _coata = back, light, hood; _coatb = stripe, skin; _fc = facet centre; _sn = the
 // smooth normal), so coat patterns follow facet edges crisply. Shading blends the flat facet normal
 // with the smooth normal ("gently flat") so the forms still read soft and round.
+// Low-poly coat material. With opts.merged it also shades the face parts of the single merged rat mesh
+// (per-vertex `part`: 0 body, 1 ear, 2 eye bead, 3 nose, 4 mouth, 5 whisker), so one rat = one draw call,
+// and every rat shares one shader program (all per-rat values are uniforms).
 export function makeLowpolyMaterial(pal, opts = {}) {
-	const m = new THREE.MeshPhysicalMaterial({ roughness: 0.78, sheen: 0.5, sheenRoughness: 0.7, sheenColor: new THREE.Color(pal.light), specularIntensity: 0.3 });
+	const merged = !!opts.merged;
+	const m = new THREE.MeshPhysicalMaterial({ roughness: 0.78, sheen: 0.5, sheenRoughness: 0.7, sheenColor: new THREE.Color(pal.light), specularIntensity: 0.3, clearcoat: merged ? 1 : 0, clearcoatRoughness: 0.15 });
+	if (merged) m.defines = { ...m.defines, RAT_MERGED: "" };
 	const c = (h) => new THREE.Color(h);
-	const U = { cMain: { value: c(pal.main) }, cLight: { value: c(pal.light) }, cSkin: { value: c(pal.skin) }, uPattern: { value: pal.pattern ?? 0 }, uSeed: { value: pal.seed ?? 0 }, uFlat: { value: opts.flat ?? 0.5 } };
+	const U = {
+		cMain: { value: c(pal.main) }, cLight: { value: c(pal.light) }, cSkin: { value: c(pal.skin) }, uPattern: { value: pal.pattern ?? 0 }, uSeed: { value: pal.seed ?? 0 }, uFlat: { value: opts.flat ?? 0.5 },
+		cEarBack: { value: c(opts.earBack || pal.main) }, cWhisker: { value: c(opts.whisker || "#e4e0d8") },
+	};
 	m.userData.uniforms = U;
 	m.onBeforeCompile = (sh) => {
 		Object.assign(sh.uniforms, U);
 		sh.vertexShader = sh.vertexShader
-			.replace("#include <common>", "#include <common>\nattribute vec3 coata, coatb, fc, sn; varying vec3 vCoatA, vCoatB, vFc; varying vec3 vSmoothN;")
-			.replace("#include <begin_vertex>", "#include <begin_vertex>\nvCoatA = coata; vCoatB = coatb; vFc = fc;")
+			.replace("#include <common>", `#include <common>
+				attribute vec3 coata, coatb, fc, sn; varying vec3 vCoatA, vCoatB, vFc, vBindP; varying vec3 vSmoothN;
+				#ifdef RAT_MERGED
+				attribute float part, ear_inner; varying float vPart, vInner; varying vec2 vEarUv;
+				#endif`)
+			.replace("#include <begin_vertex>", `#include <begin_vertex>
+				vCoatA = coata; vCoatB = coatb; vFc = fc; vBindP = position;
+				#ifdef RAT_MERGED
+				vPart = part; vInner = ear_inner; vEarUv = uv;
+				#endif`)
 			// smooth normal goes through the same skinning as the facet normal
 			.replace("#include <defaultnormal_vertex>", `#include <defaultnormal_vertex>
 				{
@@ -466,47 +482,122 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 				}`);
 		sh.fragmentShader = sh.fragmentShader
 			.replace("#include <common>", `#include <common>
-				varying vec3 vCoatA, vCoatB, vFc; varying vec3 vSmoothN;
-				uniform vec3 cMain, cLight, cSkin; uniform float uPattern, uSeed, uFlat;
+				varying vec3 vCoatA, vCoatB, vFc, vBindP; varying vec3 vSmoothN;
+				uniform vec3 cMain, cLight, cSkin, cEarBack, cWhisker; uniform float uPattern, uSeed, uFlat;
+				#ifdef RAT_MERGED
+				varying float vPart, vInner; varying vec2 vEarUv;
+				#endif
 				float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 				float vnoise(vec3 p) {
 					vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 					return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y),
 						mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 				}
-				float gSkinLP;`)
+				float gSkinLP, pid, isBody, isEar, isEye, isNose;`)
 			.replace("#include <map_fragment>", `
+				#ifdef RAT_MERGED
+				pid = floor(vPart + 0.5);
+				#else
+				pid = 0.0;
+				#endif
+				isBody = 1.0 - step(0.5, pid); isEar = 1.0 - step(0.5, abs(pid - 1.0)); isEye = 1.0 - step(0.5, abs(pid - 2.0)); isNose = 1.0 - step(0.5, abs(pid - 3.0));
 				float dors = vCoatA.x, light = vCoatA.y, hood = vCoatA.z, stripe = vCoatB.x;
 				float d;
-				if (uPattern < 0.5) d = mix(0.55, 1.0, smoothstep(0.1, 0.7, dors)) * (1.0 - 0.35 * light);
-				else if (uPattern < 1.5) d = step(0.5, dors) * (1.0 - step(0.6, light));
-				else if (uPattern < 2.5) d = step(0.5, max(hood, stripe * 1.2));
-				else if (uPattern < 3.5) {
-					float n = vnoise(vFc * 55.0 + uSeed) * 0.65 + vnoise(vFc * 140.0 + uSeed * 1.7) * 0.35;
-					d = max(step(0.55, n) * step(0.4, dors), step(0.5, hood));
-				} else d = mix(0.45, 1.0, smoothstep(0.1, 0.7, dors)) * (1.0 - 0.4 * light);
-				// tiny per-facet value jitter makes the facets deliberate without noise
-				float jit = 0.985 + 0.03 * h31(floor(vFc * 4000.0));
-				gSkinLP = step(0.5, vCoatB.y);
-				diffuseColor.rgb = mix(mix(cLight, cMain, d) * jit, cSkin * jit, gSkinLP);`)
+				// solid / agouti: one flat colour with a single clean lighter belly + muzzle shape (no smudges)
+				if (uPattern < 0.5 || uPattern > 3.5) d = 1.0 - 0.55 * smoothstep(0.42 - 0.012, 0.42 + 0.012, max(light, 1.0 - dors));
+				// markings: smooth per-vertex masks thresholded per pixel -> clean bold edges across facets
+				float aa = 0.03;
+				if (uPattern < 1.5 && uPattern > 0.5) d = smoothstep(0.5 - aa, 0.5 + aa, dors) * (1.0 - smoothstep(0.6 - aa, 0.6 + aa, light));
+				else if (uPattern < 2.5 && uPattern > 1.5) d = smoothstep(0.5 - aa, 0.5 + aa, max(hood, stripe * 1.2));
+				else if (uPattern < 3.5 && uPattern > 2.5) {
+					float n = vnoise(vBindP * 38.0 + uSeed);
+					d = max(smoothstep(0.55, 0.565, n) * smoothstep(0.38, 0.42, dors), smoothstep(0.49, 0.51, hood));
+				}
+				gSkinLP = smoothstep(0.45, 0.55, vCoatB.y);
+				vec3 coat = mix(cLight, cMain, d);
+				// soft lighter ring around the bead eyes so they read on dark coats
+				coat = mix(coat, mix(coat, cLight, 0.16) + 0.015, smoothstep(0.2, 0.8, vCoatB.z) * smoothstep(0.35, 0.7, d));
+				diffuseColor.rgb = mix(coat, cSkin, gSkinLP);
+				#ifdef RAT_MERGED
+				if (pid > 0.5) {
+					gSkinLP = 0.0;
+					if (pid < 1.5) {
+						// ear: pink inner cup with a slightly darker rim, fur-tinted back
+						float inner = smoothstep(0.3, 0.7, vInner);
+						float rr = length(vEarUv - vec2(0.25, 0.5)) * 4.0;
+						diffuseColor.rgb = mix(mix(cEarBack, cSkin, 0.25), cSkin * mix(1.0, 0.82, smoothstep(0.82, 0.92, rr)), inner);
+					} else if (pid < 2.5) diffuseColor.rgb = vec3(0.0015);
+					else if (pid < 3.5) diffuseColor.rgb = cSkin;
+					else if (pid < 4.5) diffuseColor.rgb = vec3(0.069, 0.0070, 0.0093);
+					else diffuseColor.rgb = cWhisker;
+				}
+				#endif`)
 			.replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
-				normal = normalize(mix(normalize(vSmoothN), normal, uFlat));`)
-			.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(0.82, 0.5, gSkinLP);")
+				// the face reads softer: smoother normals on the head (bind z > ~0.04 is the head), facets on the body
+				float headSoft = smoothstep(0.032, 0.048, vBindP.z);
+				normal = normalize(mix(normalize(vSmoothN), normal, uFlat * (1.0 - 0.55 * headSoft)));
+				#ifdef RAT_MERGED
+				{
+					// ears + nose: true flat facets, facing the viewer on both sides of the ear sheet
+					vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+					normal = normalize(mix(normal, fn, max(isEar, isNose)));
+				}
+				#endif`)
+			.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+				roughnessFactor = mix(0.82, 0.5, gSkinLP);
+				#ifdef RAT_MERGED
+				if (pid > 0.5) roughnessFactor = pid < 1.5 ? 0.6 : pid < 2.5 ? 0.35 : pid < 3.5 ? 0.3 : pid < 4.5 ? 0.5 : 0.35;
+				#endif`)
+			.replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
+				#ifdef RAT_MERGED
+				#ifdef USE_CLEARCOAT
+				material.clearcoat = 0.8 * isNose;
+				#endif
+				#ifdef USE_SHEEN
+				material.sheenColor = mix(material.sheenColor * (isBody + isEar), vec3(1.0, 0.816, 0.784) * 0.3, isNose);
+				#endif
+				#endif`)
+			.replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
+				#if defined(RE_IndirectSpecular) && defined(RAT_MERGED)
+				radiance *= mix(1.0, 0.15, isEye);
+				#endif`)
 			// soft wrap so facets turning away from the key don't go muddy
 			.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
 				#if NUM_DIR_LIGHTS > 0
 				{
 					vec3 wrapL = vec3(0.0);
+					vec3 earT = vec3(0.0);
+					vec3 Vv0 = normalize(vViewPosition);
 					#pragma unroll_loop_start
 					for (int i = 0; i < NUM_DIR_LIGHTS; i++) { {
 						float nl = dot(normal, directionalLights[i].direction);
 						wrapL += directionalLights[i].color * (max((nl + 0.35) / 1.35, 0.0) - max(nl, 0.0)) * 0.5;
+						// thin ear skin glows when backlit
+						earT += directionalLights[i].color * max(-nl, 0.0) * (0.35 + 0.65 * pow(max(dot(-Vv0, directionalLights[i].direction), 0.0), 2.0));
 					} }
 					#pragma unroll_loop_end
-					reflectedLight.directDiffuse += wrapL * diffuseColor.rgb * mix(vec3(1.0), vec3(1.0, 0.6, 0.55), gSkinLP);
+					reflectedLight.directDiffuse += isBody * wrapL * diffuseColor.rgb * mix(vec3(1.0), vec3(1.0, 0.6, 0.55), gSkinLP);
+					reflectedLight.directDiffuse += isEar * earT * vec3(1.0, 0.353, 0.29) * cSkin * 0.8;
+				}
+				#endif
+				{
+					// gentle tonal steps: neighbouring facets with similar orientation share one value
+					vec3 dd = reflectedLight.directDiffuse;
+					float lum = dot(dd, vec3(0.2126, 0.7152, 0.0722)) / max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+					float q = (floor(lum * 5.0 + 0.5) / 5.0);
+					reflectedLight.directDiffuse = mix(dd, dd * (q / max(lum, 1e-3)), 0.55 * isBody);
+				}`)
+			.replace("#include <opaque_fragment>", `#include <opaque_fragment>
+				#ifdef RAT_MERGED
+				{
+					// bead eyes: one art-directed catchlight (a small soft card fixed in view space, upper left)
+					vec3 Vv = normalize(vViewPosition);
+					vec3 Rr = reflect(-Vv, normalize(normal));
+					float spot = smoothstep(0.90, 0.93, dot(Rr, normalize(vec3(-0.4, 0.5, 0.78))));
+					gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(gl_FragColor.rgb * 0.6, vec3(1.3), spot), isEye);
 				}
 				#endif`);
 	};
-	m.customProgramCacheKey = () => "ratLowpoly";
+	m.customProgramCacheKey = () => (merged ? "ratLowpolyM" : "ratLowpoly");
 	return m;
 }
