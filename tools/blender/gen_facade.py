@@ -133,6 +133,17 @@ def build(rng=None, footprints=None, ground=True, max_buildings=0, view_cull=Tru
             top = b["ground_y"] + max(p["h"] for p in b["parts"])
             for p in b["parts"]:
                 ctx.tier(simplify([tuple(q) for q in p["poly"]], 0.5), b["ground_y"] + p.get("min_h", 0), b["ground_y"] + p["h"], b["ground_y"], bid, ty, top, top, seed)
+            # rooftop massing on the highest part: a mechanical penthouse, or a lit crown on modern towers
+            hp = max(b["parts"], key=lambda q: q["h"])
+            hpoly = simplify([tuple(q) for q in hp["poly"]], 0.5)
+            if top - b["ground_y"] > 60 and abs(area(hpoly)) > 150:
+                ph = min(rng.uniform(5.0, 10.0), (top - b["ground_y"]) * 0.06)
+                if cls in ("curtain", "supertall", "resi_tower") and rng.random() < 0.4:
+                    ctx.tier(hpoly, top, top + ph, b["ground_y"], bid, F_LANTERN, top + ph, top, rng.random())
+                else:
+                    ctx.tier(inset(hpoly, rng.uniform(1.5, 4.0)), top, top + ph, b["ground_y"], bid, F_MECH, top + ph, top, seed)
+                if top - b["ground_y"] > 150:
+                    cx, cz = centroid(hpoly); ctx.aviation(cx, top + ph + 0.8, cz)
         else:
             cls = classify(b, rng)
             mods[cls].build(ctx, b, cls, seed)
