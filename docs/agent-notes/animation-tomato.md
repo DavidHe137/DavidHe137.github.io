@@ -2,6 +2,19 @@
 
 > **§20b PIVOT (01:15).** The rats became chubby quadrupeds that rear up and use both paws together, and the big tools became crew jobs. The upright v1 clips (score/scoop/dip/dip_ice/peel/put_board/wedge/carry_spider) were retired; they're in git history before 4281870, and the v1 notes below are kept for the lessons. **v2 (first pass)**: score_lead/partner, scoop_lead/partner, dip_lead/partner, ice_lead/partner, peel_tug, wedge_lead/wedge_rock. Built rest-agnostic on rat v2 (Body/aim helpers in the eggs-unit pattern; lead paws ride grips 0/1 of the tool frame; partners are body rhythm with paws IK'd by the director's crew step; meta.crew.partnerAt). Bake with `--rig assets/build/ext/rat_v2.glb --units quad,tomato`. The fragment is rewritten as crew/carry steps (positions from the clips' station meta). Open issues: the dip partner stands on the deck below the 1-rat stand (needs a 2-rat platform); score and scoop crews brush against earlier tomatoes; pair carries ride on the heads.
 
+> **v2.3 GRIP-FIRST (01:50).** On rat v2.3 the arm is **2.66 cm** (upper_arm head to hand). In my Body neutral (lean 12) the paws can be at about fwd −0.006, z 0.080 in root space. At lean 26: fwd 0.008, z 0.071. At lean 42: fwd 0.025, z 0.058 (down to 0.030 reaching low). Reaching high goes up to z ≈ 0.115 when standing tall (lean 4). The v2 first pass anchored grips at F(·, 0.030, 0.075), which was **out of reach**: the IK fell 3.5 cm short and the tools floated at the mouth. Fix (in `anim_clips_tomato.py`):
+> - `posed()` FK-poses a Body key (hips.loc + hips euler + aims).
+> - `reach()` puts the paws' mean point 2.2 cm ahead of the posed chest, rotated with the body yaw and clamped to 0.93 × arm from the shoulders.
+> - `reach_curve()` interpolates those points over the body keys, with optional per-key offsets fwd/dz/x.
+> - `grip_keys()` hangs the tool from that point with its working end solved to a HEIGHT (`land()`): either absolute, or `("rel", dz)` relative to the paws.
+> - Stations are then **derived from the contact frames** and exported in `extras.station`: score tomato = tip xy at f23; scoop = basket slot at f36; pot = basket at f132 − 1.2 cm; bowl = basket at f44 − 1 cm; peel = paw pinch at f18 + 1.6 cm; wedge = blade middle (55 %) at f18.
+> - `python3 tools/blender/anim_clips_tomato.py --fragment meta.json` rewrites the station places in tomato.json: score_k, scoop_k, ice_spot, ice_drop, peel_a/b, cut_stand_k, slide_k. It runs in plain python, guarded before the bpy imports.
+>
+> Other v2.3 decisions:
+> - **Solo dip.** The tin-can step holds one rat. The fragment dip step is now `crew:[blancher]`. peeler_1 plays dip_partner (reactions only, no tool) at `dip_watch` beside the step.
+> - **Wedge = press-chop, not rock.** A tomato on the board (top 0.098) stands taller than the reachable paw height, so a tip-pinned rock can't clear it. Instead the blade is lifted level over the tomato (paws high, body tall), then both rats drop their weight (the partner on brace_spine), with two small rocks at the bottom.
+> - **Old sheet coordinates.** `anim_tomato_sheet.html` `__dbg(t)` now reports hand.R/L, chest and hips in Blender root axes. With `&g=z0,z1` it also reports the tool-local points (0, 0, z), but the sheet's tool frame is not the dyn frame, so use grip/tip only.
+
 Owner: tomato sub-session of the animation track (branch `claude/kitchen-animation-tomato`).
 Files: `tools/blender/anim_clips_tomato.py`, `content/scene/animation/tomato.json`, `tools/web/anim_tomato_sheet.html`, the `t_*` cams in `tools/web/anim_director.html`, and `docs/shots/animation/tomato/`.
 
