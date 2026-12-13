@@ -17,6 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 LM = os.path.join(ROOT, "assets", "textures", "lightmaps")
 TMP = os.path.join(ROOT, "assets", "build")
 QUALITY = 92
+EXR_DIR = os.path.join(TMP, "lightmaps")   # linear EXR references (gitignored)
 
 man_p = os.path.join(LM, "lightmaps.json")
 man = json.load(open(man_p))
@@ -25,7 +26,8 @@ for node, m in man["lightmaps"].items():
     exr = m.get("file_exr", m["file"])
     if not exr.endswith(".exr"):
         continue
-    img = bpy.data.images.load(os.path.join(LM, exr))
+    src = os.path.join(LM, exr) if os.path.exists(os.path.join(LM, exr)) else os.path.join(EXR_DIR, exr)
+    img = bpy.data.images.load(src)
     w, h = img.size
     px = np.empty(w * h * 4, np.float32)
     img.pixels.foreach_get(px)
@@ -33,7 +35,7 @@ for node, m in man["lightmaps"].items():
     clipped[node] = float((px > 2.0).mean())
     enc = np.sqrt(np.clip(px, 0, 2.0) / 2.0)
     raw = os.path.join(TMP, f"__{node}.npy")
-    np.save(raw, enc[::-1].astype(np.float32))  # Blender pixels are bottom-up; the EXR on disk is top-down
+    np.save(raw, enc.astype(np.float32))  # NO flip: verified against the EXR path in kitchen_preview (lmexr=1)
     webp = exr[:-4] + ".webp"
     subprocess.check_call(["python3", "-c", (
         "import numpy as np,sys; from PIL import Image; a=np.load(sys.argv[1]); "
@@ -42,8 +44,11 @@ for node, m in man["lightmaps"].items():
     os.remove(raw)
     m["file_exr"] = exr
     m["file"] = webp
+    if os.path.dirname(src) == LM:   # keep the 12 MB EXRs out of git: they live in the gitignored build dir
+        os.makedirs(EXR_DIR, exist_ok=True)
+        os.replace(src, os.path.join(EXR_DIR, exr))
     m["encoding"] = "sqrt"
     bpy.data.images.remove(img)
-man["encoding"] = "8-bit WebP, sqrt: texel = rgb^2 * 2 (then * lightMapIntensity = pi). file_exr = linear half-float reference"
+man["encoding"] = "8-bit WebP, sqrt: texel = rgb^2 * 2 (then * lightMapIntensity = pi). file_exr = linear half-float reference, kept in assets/build/lightmaps/ (not committed; re-bake to regenerate)"
 json.dump(man, open(man_p, "w"), indent=1)
 print("encoded", {k: v["file"] for k, v in man["lightmaps"].items()}, "fraction clipped >2:", clipped)
