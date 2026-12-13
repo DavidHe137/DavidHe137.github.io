@@ -73,7 +73,7 @@ if (q.get("lineup")) {
 	const ids = (q.get("ids") || "porter_a,chopper,chef,reader,porter_b,herb").split(",");
 	const rats = [];
 	for (const [i, id] of ids.entries()) {
-		const r = await createRat(id, { quality: q.get("quality") || "high", fur: q.get("fur") !== "0", url: q.get("model") || undefined, look: q.get("look") || undefined });
+		const r = await createRat(id, { quality: q.get("quality") || "high", fur: q.get("fur") !== "0", url: q.get("model") || undefined, look: q.get("look") || undefined, merge: q.get("merge") === "0" ? false : undefined, lod: q.get("lod") ?? undefined });
 		const cols = Number(q.get("cols") || ids.length);
 		const ci = i % cols, ri = Math.floor(i / cols);
 		r.object.position.x = (ci - (cols - 1) / 2) * 0.13 + ri * 0.05;
@@ -88,7 +88,7 @@ if (q.get("lineup")) {
 	rat = { ...rats[2], update: (t) => ups.forEach((u) => u(t)) };
 	key.shadow.camera.left = key.shadow.camera.bottom = -0.4; key.shadow.camera.right = key.shadow.camera.top = 0.4; key.shadow.camera.updateProjectionMatrix();
 } else {
-	rat = await createRat(q.get("variant") || "chef", { quality: q.get("quality") || "high", fur: q.get("fur") !== "0", url: q.get("model") || undefined, look: q.get("look") || undefined, coat: q.get("coat") || undefined, chub: q.has("chub") ? Number(q.get("chub")) : undefined, head: q.has("head") ? Number(q.get("head")) : undefined });
+	rat = await createRat(q.get("variant") || "chef", { quality: q.get("quality") || "high", fur: q.get("fur") !== "0", url: q.get("model") || undefined, look: q.get("look") || undefined, coat: q.get("coat") || undefined, chub: q.has("chub") ? Number(q.get("chub")) : undefined, head: q.has("head") ? Number(q.get("head")) : undefined, merge: q.get("merge") === "0" ? false : undefined, lod: q.get("lod") ?? undefined });
 	scene.add(rat.object);
 	if (q.get("ry")) rat.object.rotation.y = Number(q.get("ry"));
 	applyPose(rat, q.get("p2") ? JSON.parse(q.get("p2")) : pose.startsWith("[") ? JSON.parse(pose) : pose);

@@ -35,3 +35,11 @@
 - **Roadblock:** reared paws could not leave the chest. The shoulder joint sat inside the chest ellipsoid and the arm was ~0.031 m long, so every reared arm angle buried the paw in the body.
 - **Fix:** moved `upper_arm` out (x 0.0168) and forward (z 0.032), lengthened the forearm, and slimmed the upper chest and neck so the arms can cross in front of the body.
 - **Learning:** finding the pose angles by hand was slow because the axes are rest-world axes applied in local frames, and the Y sign flips per side. An in-page grid search over (upper_arm X, upper_arm Y, forearm X) that scores `prop.L` against targets (midline, at the mouth, forward) found good hold, mouth and reach poses in one pass.
+
+## One draw call per rat (v0.5.1)
+- **Technique:** the parts are merged at runtime in `rat.js` (`mergeLowpoly`), not in Blender, so the glb and the other looks stay unchanged (§21). Every part already shared one bone order and had identity node transforms, so the merge is plain concatenation: remap nothing, union the morph names, zero-fill missing attributes.
+- **Gotcha:** the ears and mouth bag needed `DoubleSide`. One shared material can't be double-sided only for some parts, so the merge duplicates those triangles with reversed winding and flipped normals (ears 144 → 288 triangles).
+- **Gotcha:** the flat-shaded parts (ear, nose) use a derivative normal, `cross(dFdx(vViewPosition), dFdy(vViewPosition))`. It is computed unconditionally and blended by part mask, because derivatives inside divergent branches are undefined.
+- **Gotcha:** merged whiskers scratch shadow lines across the muzzle. Fix: a custom depth material that discards `part 5`.
+- **Gotcha:** LOD uses the index order body, eyes, nose, ears | whiskers | mouth, so a LOD is just `setDrawRange`.
+- **Perf, 10 rats:** 161 → 21 draw calls (main + shadow), 21 → 9 programs.

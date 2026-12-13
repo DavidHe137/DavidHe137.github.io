@@ -69,7 +69,24 @@ Joint head positions are given in glTF coordinates (x, y, z):
 - `coat` is one of `COATS` in `rat.js`: hooded, berkshire, grey, agouti, cream, black, silver or patched.
 - Every parameter you don't specify is seeded from the rat's id.
 
+## Draw calls and LOD (low-poly look)
+- **One mesh, one material per rat.** The low-poly rat is a single `SkinnedMesh` named `rat_lowpoly`. It merges body, ears, eyes, nose, mouth interior and whiskers at load time, and a per-vertex `part` attribute shades each part. That is 1 draw call per rat, plus 1 in each shadow pass. All rats share one shader program: per-rat coat values are uniforms (`rat.coat` lists them). Measured on 10 rats, main and shadow passes together: 161 → 21 draw calls, and 21 → 9 programs.
+- **LOD** is a draw range on the same mesh, so switching costs nothing.
+
+  | `rat.setLOD()` | what is drawn | triangles |
+  |---|---|---|
+  | 0 / `"hero"` | everything | ~5.1k |
+  | 1 / `"mid"` | no mouth interior | ~2.7k |
+  | 2 / `"far"` | no mouth interior, no whiskers | ~1.9k, still faceted |
+
+  `createRat(id, {lod})` sets the starting level.
+- Morphs (`blink_L/R`, `nose_twitch`, `sniff`, `mouth_open`) live on that one mesh. Use `rat.morphs.set()` as before.
+- Whiskers cast no shadow (custom depth material).
+- `createRat(id, {merge:false})` keeps the old separate meshes as a fallback.
+- Not done: GPU instancing. three.js `InstancedMesh` cannot skin, so instanced background rats would need baked vertex-animation textures. All the coat inputs are already uniforms, so they can become per-instance attributes then.
+
 ## Changelog
+- v0.5.1 (rendering only, bones unchanged): the low-poly rat is one merged mesh and one material, with `rat.setLOD()`. See "Draw calls and LOD".
 - **v0.5 (arm reach; skeleton now frozen):** the front legs were too short and the shoulder was buried in the chest, so reared paws could only reach about 0.031 m. Changes:
   - the shoulder joint (`upper_arm.L`) moved out and forward to (0.0168, 0.0315, 0.032), clear of the chest;
   - the upper arm is ~0.018 m and the forearm ~0.018 m (both longer); the paw rests ~6 mm further forward;

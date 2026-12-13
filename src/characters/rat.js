@@ -12,6 +12,8 @@
 //                 node names ("upper_arm.L" -> "upper_armL"): look bones up with getBone(skeleton, name).
 //   rat.morphs    { names, set(name, v), get(name) }: blink_L, blink_R, nose_twitch, sniff, mouth_open
 //   rat.sockets   { hand_L, hand_R (prop bones in the front paws), head }
+//   rat.setLOD(0|1|2 or "hero"|"mid"|"far")  low-poly look only: drop the mouth interior, then whiskers
+//                 (the low-poly rat is ONE SkinnedMesh + ONE material; opts.merge:false keeps separate parts)
 //   rat.update(dt, t)   per-frame (fur wind); t is the deterministic engine time (SPEC §11)
 //   rat.params    the resolved parameters (coat, chub, ...)
 //   install(root, ctx)  SPEC §11 module hook for the asset viewer
@@ -171,6 +173,91 @@ function skinWet(c, r = 0.35, cc = 0.6, flat = false) {
 	return new THREE.MeshPhysicalMaterial({ color: col(c), roughness: r, clearcoat: cc, clearcoatRoughness: 0.15, sheen: 0.3, sheenColor: col("#ffd0c8"), flatShading: flat });
 }
 
+// ------------------------------------------------------------------ one mesh, one material per rat
+// Low-poly look: body + ears + eyes + nose + mouth + whiskers are merged into ONE SkinnedMesh with one
+// material (engine draw-call budget). Index order = LOD order, so a LOD is just a draw range:
+//   0 hero: everything   1 mid: no mouth interior   2 far: no mouth interior, no whiskers (~1.9k tris)
+const PART_ID = { body_lowpoly: 0, ear: 1, eye: 2, nose: 3, mouth: 4, whiskers: 5 };
+const MERGE_ORDER = [0, 2, 3, 1, 5, 4];
+export const LODS = { hero: 0, mid: 1, far: 2 };
+
+// shadow-map material for the merged rat: whiskers (part 5) cast no shadow (they scratch the muzzle otherwise)
+let _depthMat = null;
+function shadowDepthMaterial() {
+	if (_depthMat) return _depthMat;
+	const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+	m.onBeforeCompile = (sh) => {
+		sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float part; varying float vPart;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvPart = part;");
+		sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vPart;").replace("void main() {", "void main() {\n\tif (vPart > 4.5) discard;");
+	};
+	m.customProgramCacheKey = () => "ratDepthM";
+	return (_depthMat = m);
+}
+
+function mergeLowpoly(list, skelMesh) {
+	const parts = list.map((mesh) => ({ mesh, pid: PART_ID[mesh.name.replace(/_\d+$/, "").replace(/[LR]$/, "")] })).filter((p) => p.pid !== undefined);
+	parts.sort((a, b) => MERGE_ORDER.indexOf(a.pid) - MERGE_ORDER.indexOf(b.pid));
+	const names = [...new Set(parts.flatMap((p) => Object.keys(p.mesh.morphTargetDictionary || {})))];
+	// ears and the mouth bag are single sheets: give them real back faces instead of a DoubleSide material
+	const copies = (p) => (p.pid === 1 || p.pid === 4 ? 2 : 1);
+	let nv = 0, ni = 0;
+	for (const p of parts) { const g = p.mesh.geometry; nv += g.attributes.position.count * copies(p); ni += (g.index ? g.index.count : g.attributes.position.count) * copies(p); }
+	const F = (k) => new Float32Array(nv * k);
+	const A = { position: F(3), normal: F(3), sn: F(3), coata: F(3), coatb: F(3), uv: F(2), ear_inner: F(1), part: F(1), skinWeight: F(4) };
+	const skinIndex = new Uint16Array(nv * 4);
+	const mp = names.map(() => F(3)), mn = names.map(() => F(3));
+	const index = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+	const ends = {};
+	let v0 = 0, i0 = 0;
+	for (const p of parts) {
+		const g = p.mesh.geometry, n = g.attributes.position.count;
+		const get = (k) => toFloat(g.attributes[k]);
+		const src = { position: get("position"), normal: get("normal"), sn: get("sn") || get("normal"), coata: get("coata"), coatb: get("coatb"), uv: get("uv"), ear_inner: get("ear_inner"), skinWeight: get("skinWeight") };
+		const si = g.attributes.skinIndex, idx = g.index ? g.index.array : null, nIdx = idx ? idx.length : n;
+		const dict = p.mesh.morphTargetDictionary || {};
+		for (let c = 0; c < copies(p); c++) {
+			const flip = c === 1 ? -1 : 1;
+			for (const [k, arr] of Object.entries(A)) {
+				const s2 = src[k], it = arr.length / nv;
+				if (k === "part") { arr.fill(p.pid, v0, v0 + n); continue; }
+				if (!s2) continue;
+				const f = flip < 0 && (k === "normal" || k === "sn") ? -1 : 1;
+				for (let j = 0; j < n * it; j++) arr[v0 * it + j] = s2.array[j] * f;
+			}
+			for (let j = 0; j < n * 4; j++) skinIndex[v0 * 4 + j] = si.array[j];
+			names.forEach((nm, t) => {
+				const ti = dict[nm];
+				if (ti === undefined) return;
+				const dp = toFloat(g.morphAttributes.position?.[ti]), dn = toFloat(g.morphAttributes.normal?.[ti]);
+				if (dp) mp[t].set(dp.array, v0 * 3);
+				if (dn) for (let j = 0; j < n * 3; j++) mn[t][v0 * 3 + j] = dn.array[j] * flip;
+			});
+			for (let j = 0; j < nIdx; j += 3) {
+				const a = idx ? idx[j] : j, b = idx ? idx[j + 1] : j + 1, d = idx ? idx[j + 2] : j + 2;
+				index[i0++] = v0 + a; index[i0++] = v0 + (flip < 0 ? d : b); index[i0++] = v0 + (flip < 0 ? b : d);
+			}
+			v0 += n;
+		}
+		ends[p.pid] = i0;
+	}
+	const geo = new THREE.BufferGeometry();
+	for (const [k, arr] of Object.entries(A)) geo.setAttribute(k, new THREE.BufferAttribute(arr, arr.length / nv));
+	geo.setAttribute("skinIndex", new THREE.BufferAttribute(skinIndex, 4));
+	geo.setIndex(new THREE.BufferAttribute(index, 1));
+	if (names.length) {
+		geo.morphAttributes.position = mp.map((a, t) => Object.assign(new THREE.BufferAttribute(a, 3), { name: names[t] }));
+		geo.morphAttributes.normal = mn.map((a, t) => Object.assign(new THREE.BufferAttribute(a, 3), { name: names[t] }));
+		geo.morphTargetsRelative = true;
+	}
+	geo.computeBoundingSphere();
+	const mesh = new THREE.SkinnedMesh(geo);
+	mesh.name = "rat_lowpoly";
+	mesh.bind(skelMesh.skeleton, skelMesh.bindMatrix);
+	mesh.updateMorphTargets();
+	const lodEnds = [i0, ends[5] ?? ends[1], ends[1] ?? i0];
+	return { mesh, lodEnds };
+}
+
 const PART_MAT = { eye: "eye", nose: "nose", ear: "ear", mouth: "mouth", whiskers: "whisker" };
 
 export async function createRat(id = "chef", opts = {}) {
@@ -224,7 +311,20 @@ export async function createRat(id = "chef", opts = {}) {
 	const cu = coatUniforms(coat, P.seed ?? hash(id) % 1000);
 	let fur = null;
 	const looks = { fur: { shells: q.shells, length: 0.0032, clump: 0.45 }, matte: { shells: Math.min(6, q.shells), length: 0.0007, fuzz: true, clump: 0 } };
-	if (look === "lowpoly") {
+	let merged = null;
+	if (look === "lowpoly" && opts.merge !== false) {
+		// one mesh + one material per rat; the separate meshes leave the scene
+		const parts = meshes.filter((m) => m !== body);
+		merged = mergeLowpoly(parts, lowpoly);
+		merged.mesh.material = makeLowpolyMaterial(cu, { merged: true, earBack: pal.earBack, whisker: /black/.test(P.coat) ? "#4a4542" : "#e4e0d8" });
+		merged.mesh.castShadow = merged.mesh.receiveShadow = true;
+		merged.mesh.customDepthMaterial = shadowDepthMaterial();
+		merged.mesh.frustumCulled = false;
+		lowpoly.parent.add(merged.mesh);
+		for (const m of meshes) m.removeFromParent();
+		meshes.length = 0;
+		meshes.push(merged.mesh);
+	} else if (look === "lowpoly") {
 		body.visible = false;
 		lowpoly.material = makeLowpolyMaterial(cu);
 	} else {
@@ -250,7 +350,17 @@ export async function createRat(id = "chef", opts = {}) {
 		mixer: new THREE.AnimationMixer(object),
 		stats: { tris: Math.round(tris), shells: fur ? fur.shells : 0, furTris: fur ? fur.tris : 0 },
 		_restQ: null,
+		lod: 0,
+		// LOD for the merged low-poly rat: 0|"hero" all parts, 1|"mid" no mouth interior, 2|"far" also no whiskers
+		setLOD(level) {
+			const l = level in LODS ? LODS[level] : Math.max(0, Math.min(2, Number(level) | 0));
+			rat.lod = l;
+			if (merged) { merged.mesh.geometry.setDrawRange(0, merged.lodEnds[l]); rat.stats.tris = merged.lodEnds[l] / 3; }
+		},
+		// per-rat shading values (all uniforms: every merged rat shares one shader program)
+		coat: { ...pal, seed: cu.seed },
 	};
+	if (opts.lod !== undefined) rat.setLOD(opts.lod);
 	restQuats(rat);
 	rat.update = (dt, t) => { fur?.update(typeof t === "number" ? t : typeof dt === "number" ? dt : 0); };
 	rat.dispose = () => { for (const m of meshes) m.geometry.dispose(); fur?.mesh.geometry.dispose(); };
