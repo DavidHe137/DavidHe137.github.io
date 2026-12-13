@@ -221,14 +221,14 @@ def building(rng, data, b, sy, roofs):
                 wall_lamp(L, lines, p, n, g + min(gfh - 0.9, 3.6), bid, K2700 if rng.random() < 0.7 else K3000)
                 lamps_here += 1
             k += rng.uniform(7, 14)
-        if res and ty == N_BRICK and h > 12 and rng.random() < 0.35:
+        if ty == N_BRICK and h > 11 and rng.random() < (0.65 if res else 0.35):
             fire_escape(L, lines, a, bb, n, g, top, fh, bid, gfh)
     roofs.append((b, inner if ph > 0 else offset(poly, -0.2), top, g, bid, ty, style, res))
     return bid
 
 # ---------------------------------------------------------------- lamp table -> GLSL (GENERATED block in skyline_near.js)
 JS = os.path.join(ROOT, "src/world/skyline_near.js")
-def write_lamps(maxn=96, cam=(-0.75, 1.42, 0.35)):
+def write_lamps(maxn=128, cam=(-0.75, 1.42, 0.35)):
     """Keep the lamps that matter most to the window view and write them as GLSL constants."""
     ls = [l for l in LAMPS if l["i"] > 0]
     def imp(l):
@@ -274,7 +274,7 @@ def build(rng, data=None, geo=None, streets=True, rooftops=True, lamps=True, **k
             tank = None
             if ty in (N_BRICK, N_CONCRETE) and top - g > 12 and rng.random() < (0.45 if ty == N_BRICK else 0.3): tank = True
             gen_rooftop_clutter.scatter(rng, skyline_lib.near, skyline_lib.lines, offset(roof, -0.4), top, g, bid,
-                                      density=1.0 if dist < 260 else 0.5, water_tank=tank, deck_p=0.45 if res else 0.1, residential=res)
+                                      density=2.2 if dist < 60 else (1.0 if dist < 140 else 0.3), water_tank=tank, deck_p=0.45 if res else 0.1, residential=res)
     st = gen_dumbo_streets.build(rng, data) if streets else None
     if lamps: write_lamps()
     return data

@@ -9,7 +9,7 @@ build(rng, data) writes into skyline_lib.near / lines / lights:
     in the park; OSM lamp nodes plus infill where OSM has gaps
 Type ids: see gen_dumbo_common.py (50-69).
 """
-import math, os, sys, random
+import math, os, sys, random, json
 sys.path.insert(0, os.path.dirname(__file__))
 from gen_dumbo_common import *
 import gen_water_tower
@@ -82,51 +82,56 @@ def limb(L, a, b, r0, r1, inf, n=4):
         L.poly([A0, A1, B1, B0], [(0, 0), (1, 0), (1, ln), (0, ln)], (bid, float(ty), g), (top, crown, s2))
 
 def tree(rng, L, lines, x, z, gy, bid, kind=None, detail=1.0):
-    """Park/street tree in mid-November: trunk, limbs and branches as bark geometry, a thinning canopy of a few lobes."""
-    # Brooklyn Bridge Park was planted 2010-2018: London planes, honey locusts, oaks of 7-10.5 m (docs/facts/skyline_near.json)
-    h = rng.uniform(6.5, 10.5) if kind != "small" else rng.uniform(5, 8)
-    cw = h * rng.uniform(0.36, 0.5)
-    trunk_h = h * rng.uniform(0.28, 0.4)
+    """Park tree in mid-November, mostly bare: tapered bark geometry for trunk, limbs and branches, line-ribbon twigs,
+    and only a few small clusters of leftover leaves on the planes (no leaf cards). Size varies 0.6-1.5x."""
+    sc = rng.uniform(0.6, 1.5) if kind != "small" else rng.uniform(0.5, 0.8)
+    h = 8.2 * sc
+    cw = h * rng.uniform(0.38, 0.5)
+    trunk_h = h * rng.uniform(0.28, 0.38)
     s2 = rng.random()
     bark = (bid, N_FOLIAGE, gy, gy + h, gy, 2.0 + s2)        # seed >= 2: bark
-    gen_water_tower._band(L, x, z, 0.2, 0.14, gy, gy + trunk_h, 6, bark)
-    lobes = rng.randint(3, 5)
-    top_ = (x, gy + trunk_h, z)
-    for k in range(lobes):
-        a = rng.uniform(0, 6.28); rr = cw * rng.uniform(0.15, 0.4)
-        cx, cz = x + math.cos(a) * rr, z + math.sin(a) * rr
-        cy = gy + trunk_h + (h - trunk_h) * rng.uniform(0.35, 0.65)
-        r = (cw * rng.uniform(0.38, 0.55), (h - trunk_h) * rng.uniform(0.3, 0.45), cw * rng.uniform(0.38, 0.55))
-        blob(L, (cx, cy, cz), r, (bid, N_FOLIAGE, gy, gy + h, gy + trunk_h, s2), rng)
-        # limb from the trunk top into the lobe, then branches and twigs reaching the canopy edge
-        mid = ((x + cx) / 2, (gy + trunk_h + cy) / 2 + 0.3, (z + cz) / 2)
-        limb(L, top_, mid, 0.12, 0.08, bark); limb(L, mid, (cx, cy, cz), 0.08, 0.05, bark)
-        nb = 5 if detail >= 1.0 else 2
+    gen_water_tower._band(L, x, z, 0.16 * sc + 0.06, 0.11 * sc + 0.05, gy, gy + trunk_h, 5, bark)
+    la = rng.uniform(0, 6.28); ln_ = rng.uniform(0.0, 0.08) * trunk_h
+    top_ = (x + math.cos(la) * ln_, gy + trunk_h, z + math.sin(la) * ln_)
+    nl = rng.randint(3, 4) if detail >= 1.0 else 2
+    plane = s2 >= 0.5                                         # planes keep a thin brown canopy; locusts are bare
+    for k in range(nl):
+        a = 2 * math.pi * k / nl + rng.uniform(-0.4, 0.4)
+        el = rng.uniform(0.9, 1.25)                           # limb elevation (rad)
+        L1 = (h - trunk_h) * rng.uniform(0.45, 0.6)
+        p1 = (x + math.cos(a) * math.cos(el) * L1 * 0.8, gy + trunk_h + math.sin(el) * L1, z + math.sin(a) * math.cos(el) * L1 * 0.8)
+        limb(L, top_, p1, 0.075 * sc + 0.025, 0.035 * sc + 0.015, bark, n=3)
+        nb = 4 if detail >= 1.0 else 2
         for m in range(nb):
-            b = rng.uniform(0, 6.28); up = rng.uniform(-0.1, 0.9)
-            p1 = (cx + math.cos(b) * r[0] * 0.55, cy + r[1] * up * 0.5, cz + math.sin(b) * r[2] * 0.55)
-            p2 = (cx + math.cos(b + 0.3) * r[0] * 1.05, cy + r[1] * up, cz + math.sin(b + 0.3) * r[2] * 1.05)
-            limb(L, (cx, cy - r[1] * 0.2, cz), p1, 0.045, 0.03, bark, n=3)
-            limb(L, p1, p2, 0.03, 0.012, bark, n=3)
-            if detail >= 1.0:
-                limb(L, p1, (p1[0] + rng.uniform(-1, 1) * r[0] * 0.5, p1[1] + r[1] * 0.6, p1[2] + rng.uniform(-1, 1) * r[2] * 0.5), 0.02, 0.008, bark, n=3)
+            b2 = a + rng.uniform(-0.9, 0.9); up = rng.uniform(0.3, 1.1)
+            L2 = cw * rng.uniform(0.35, 0.55)
+            p2 = (p1[0] + math.cos(b2) * L2 * math.cos(up), p1[1] + math.sin(up) * L2, p1[2] + math.sin(b2) * L2 * math.cos(up))
+            if detail >= 1.0: limb(L, p1, p2, 0.028 * sc + 0.008, 0.012, bark, n=3)
+            else: lines.strip([p1, p2], (0.05 * sc, 0.0, 0.0))
+            for q in range(3):                                # twigs: thin bark geometry near, line ribbons far
+                b3 = b2 + rng.uniform(-0.9, 0.9); L3 = cw * rng.uniform(0.18, 0.32)
+                p3 = (p2[0] + math.cos(b3) * L3, p2[1] + L3 * rng.uniform(0.2, 0.9), p2[2] + math.sin(b3) * L3)
+                if detail >= 1.0: limb(L, p2, p3, 0.012, 0.004, bark, n=3)
+                else: lines.strip([p2, p3], (0.018, 0.0, 0.0))
+            if plane and m == 0 and rng.random() < 0.6:       # a small cluster of leftover leaves
+                blob(L, p2, (cw * 0.14, cw * 0.1, cw * 0.14), (bid, N_FOLIAGE, gy, gy + h, gy + trunk_h, s2), rng, n_lat=2, n_lon=5)
 
 def bishops_crook(rng, L, lines, x, z, gy, bid, toward, col=K3000):
     """NYC DOT Bishop's Crook pole with a Teardrop luminaire (docs/facts/skyline_near.json)."""
     iron = (bid, N_IRON, gy, gy + 8.0, gy, 0.45)
-    gen_water_tower._band(L, x, z, 0.26, 0.2, gy, gy + 0.25, 8, iron)          # base plinth
-    gen_water_tower._band(L, x, z, 0.2, 0.13, gy + 0.25, gy + 1.3, 8, iron)    # fluted base
-    gen_water_tower._band(L, x, z, 0.16, 0.16, gy + 1.3, gy + 1.42, 8, iron)   # collar
-    gen_water_tower._band(L, x, z, 0.09, 0.065, gy + 1.42, gy + 7.3, 8, iron)  # shaft
+    gen_water_tower._band(L, x, z, 0.26, 0.2, gy, gy + 0.25, 6, iron)          # base plinth
+    gen_water_tower._band(L, x, z, 0.2, 0.13, gy + 0.25, gy + 1.3, 6, iron)    # fluted base
+    gen_water_tower._band(L, x, z, 0.16, 0.16, gy + 1.3, gy + 1.42, 6, iron)   # collar
+    gen_water_tower._band(L, x, z, 0.09, 0.065, gy + 1.42, gy + 7.3, 5, iron)  # shaft
     from skyline_lib import beam
     # the crook: an arc out toward the road and down
     dx, dz = toward
     pts = []
-    for k in range(9):
-        a = math.pi * k / 8          # 0..pi
+    for k in range(6):
+        a = math.pi * k / 5          # 0..pi
         rr = 0.62
         pts.append((x + dx * (rr - rr * math.cos(a)), gy + 7.3 + rr * math.sin(a) * 0.9, z + dz * (rr - rr * math.cos(a))))
-    for k in range(8):
+    for k in range(5):
         beam(L, pts[k], pts[k + 1], 0.07, 0.07, iron)
     # decorative scroll under the arm (line)
     lines.strip([(x, gy + 6.9, z), (x + dx * 0.45, gy + 7.15, z + dz * 0.45), (x + dx * 0.75, gy + 7.4, z + dz * 0.75)], (0.025, 0.0, 0.0))
@@ -138,7 +143,7 @@ def bishops_crook(rng, L, lines, x, z, gy, bid, toward, col=K3000):
     glass = (bid, N_LAMP, ly - 0.75, ly - 0.16, ly - 0.45, 1.0)
     gen_water_tower._band(L, lx, lz, 0.24, 0.2, ly - 0.16, ly - 0.5, 10, glass)
     gen_water_tower._band(L, lx, lz, 0.2, 0.04, ly - 0.5, ly - 0.75, 10, glass)
-    lamp((lx, ly - 0.42, lz), col, 13.0, 0.3, shade=48.0, rng_range=40.0, kind=0)
+    lamp((lx, ly - 0.42, lz), col, 6.0, 0.28, shade=52.0, rng_range=40.0, kind=0)
     return (lx, ly - 0.42, lz)
 
 def park_lantern(rng, L, lines, x, z, gy, bid, col=K3000):
@@ -150,7 +155,7 @@ def park_lantern(rng, L, lines, x, z, gy, bid, col=K3000):
     gen_water_tower._band(L, x, z, 0.26, 0.26, gy + 4.5, gy + 4.56, 8, iron)
     gen_water_tower._band(L, x, z, 0.26, 0.05, gy + 4.56, gy + 4.75, 8, iron)
     gen_water_tower._disc(L, x, z, 0.26, gy + 4.5, 8, iron, down=True)
-    lamp((x, gy + 4.25, z), col, 8.0, 0.24, shade=22.0, rng_range=22.0, kind=0)
+    lamp((x, gy + 4.25, z), K2700, 3.2, 0.2, shade=30.0, rng_range=22.0, kind=0)
 
 def bench(rng, L, x, z, gy, rot, bid):
     inf = (bid, N_DECK, gy, gy + 0.9, gy, 0.6)
@@ -161,6 +166,12 @@ def bench(rng, L, x, z, gy, rot, bid):
     for e in (-0.8, 0.8):
         box(L, x + e * c, z + e * s_, 0.06, 0.45, gy, gy + 0.42, (bid, N_IRON, gy, gy + 0.9, gy, 0.4), rot)
 
+CAR_COUNT = [0]
+def in_view(p, R=260.0, cone=72.0):
+    """Roughly inside what the window, wide and side cams can see (budget: skip what nobody sees)."""
+    d = math.hypot(p[0], p[1])
+    return d < 30 or (d < R and abs(math.degrees(math.atan2(p[0], -p[1]))) < cone)
+
 def frustum_sides(L, p0, p1, y0, y1, inf):
     """Sloped sides between two CCW polygons with equal vertex counts (p0 at y0, p1 at y1), outward facing."""
     bid, ty, g, top, crown, s2 = inf
@@ -170,6 +181,7 @@ def frustum_sides(L, p0, p1, y0, y1, inf):
         L.poly([(b0[0], y0, b0[1]), (a0[0], y0, a0[1]), (a1[0], y1, a1[1]), (b1[0], y1, b1[1])], [(0, 0), (1, 0), (1, 1), (0, 1)], (bid, float(ty), g), (top, crown, s2))
 
 def parked_car(rng, L, x, z, gy, ang, bid):
+    CAR_COUNT[0] += 1
     """Parked car: chamfered body, sloped shoulders, a glass cabin; paint (N_SHEET seed 8.x = colour) and glass (seed 9.x)."""
     ln = rng.uniform(4.2, 5.0); w = rng.uniform(1.75, 1.9); van = rng.random() > 0.8
     paint = (bid, N_SHEET, gy, gy + 1.5, gy, 8.0 + rng.random() * 0.999)
@@ -186,6 +198,16 @@ def parked_car(rng, L, x, z, gy, ang, bid):
     shoulder = poly(ln - 0.25, w - 0.12, 0.45)
     frustum_sides(L, lower, shoulder, y0 + bh, y0 + bh + 0.14, paint)
     yb = y0 + bh + 0.14
+    # wheels: four dark tyres with a lighter rim, peeking below the body
+    for (u, v) in ((-ln * 0.33, -w / 2 + 0.05), (ln * 0.33, -w / 2 + 0.05), (-ln * 0.33, w / 2 - 0.05), (ln * 0.33, w / 2 - 0.05)):
+        wx, wz = x + u * c - v * s_, z + u * s_ + v * c
+        gen_water_tower._band(L, wx, wz, 0.33, 0.33, gy, gy + 0.62, 5, (bid, N_IRON, gy, gy + 0.7, gy, 0.3))
+    # tail lights (dim red, parked) and a chrome-ish bumper line via the lamp-glass type
+    for v in (-w / 2 + 0.2, w / 2 - 0.35):
+        tx, tz = x + (-ln / 2 - 0.01) * c - v * s_, z + (-ln / 2 - 0.01) * s_ + v * c
+        ux, uz = x + (-ln / 2 - 0.01) * c - (v + 0.15) * s_, z + (-ln / 2 - 0.01) * s_ + (v + 0.15) * c
+        L.poly([(ux, y0 + bh - 0.22, uz), (tx, y0 + bh - 0.22, tz), (tx, y0 + bh - 0.08, tz), (ux, y0 + bh - 0.08, uz)], [(0, 0), (1, 0), (1, 1), (0, 1)], (bid, float(N_LAMP), y0), (y0 + 1, y0, 0.08 + 0.2 * (rng.random() < 0.08)))
+        L.poly([(tx, y0 + bh - 0.22, tz), (ux, y0 + bh - 0.22, uz), (ux, y0 + bh - 0.08, uz), (tx, y0 + bh - 0.08, tz)], [(0, 0), (1, 0), (1, 1), (0, 1)], (bid, float(N_LAMP), y0), (y0 + 1, y0, 0.08))
     if van:
         cap(L, shoulder, yb, paint); return
     cap(L, shoulder, yb, paint)
@@ -254,8 +276,23 @@ def build(rng, data, sy=None, water_floor=None):
             for k in range(0, len(cpts) - 1, 1):
                 lines.strip([rail[k], rail[k + 1]], (0.04, 0.0, 0.0))
                 lines.strip([(cpts[k][0], base_y + 0.1, cpts[k][1]), rail[k]], (0.035, 0.0, 0.0))
+    # the Manhattan Bridge's Brooklyn tower stands on land at Main Street Park (the OSM coastline wraps around its pier):
+    # a paved pad with a granite bulkhead, aligned to the bridge axis, from geo.json's tower positions
+    pads = []
+    try:
+        gj = json.load(open(os.path.join(ROOT, "tools/skyline/geo.json")))
+        lw = gj.get("landmark_world_xz", {})
+        t0, t1 = lw.get("manhattan_bridge_brooklyn_tower"), lw.get("manhattan_bridge_manhattan_tower")
+        if t0 and t1:
+            ax = math.atan2(t1[1] - t0[1], t1[0] - t0[0])
+            pad = ccw(rect_pts(t0[0] - math.cos(ax) * 10, t0[1] - math.sin(ax) * 10, 70.0, 46.0, ax))
+            cap(L, pad, base_y + 0.08, (bid, N_PAVING, base_y, base_y + 0.08, base_y, 0.4))
+            wall(L, pad, wy, base_y + 0.08, (bid, N_BULKHEAD, base_y, base_y + 0.08, base_y, 0.3))
+            pads.append(pad)
+    except (OSError, ValueError):
+        pass
     def on_land(p):
-        return land is None or inside(p, land)
+        return land is None or inside(p, land) or any(inside(p, q) for q in pads)
     parks = [a for a in data.areas if a["kind"] in ("park", "playground", "pitch")]
     lawns = [a for a in data.areas if a["kind"] == "grass"]
     piers = [a for a in data.areas if a["kind"] == "pier"]
@@ -287,7 +324,7 @@ def build(rng, data, sy=None, water_floor=None):
     sw_w = 3.6
     for r in car:
         if r["hw"] == "service": continue
-        pts = resample(r["pts"], 3.0)
+        pts = resample(r["pts"], 6.0)
         for side in (1, -1):
             for i in range(len(pts) - 1):
                 a, b = pts[i], pts[i + 1]
@@ -357,8 +394,9 @@ def build(rng, data, sy=None, water_floor=None):
     # ---- trees
     for t in data.trees:
         x, z = t["p"]
-        if not on_land((x, z)) or math.hypot(x, z) < 12: continue
-        tree(rng, L, lines, x, z, base_y + 0.2, nid(), detail=1.0 if math.hypot(x, z) < 260 else 0.5)
+        if not on_land((x, z)) or math.hypot(x, z) < 12 or not in_view((x, z), 480.0, 80.0): continue
+        if coast and min(seg_dist((x, z), coast[i], coast[i + 1]) for i in range(len(coast) - 1)) < 4.0: continue
+        tree(rng, L, lines, x, z, base_y + 0.2, nid(), detail=1.0 if math.hypot(x, z) < 180 else 0.5)
     # ---- lamps: OSM nodes (park lanterns inside the park, Bishop's Crooks on streets) + infill along car roads
     placed = []
     def toward_road(p):
@@ -377,7 +415,7 @@ def build(rng, data, sy=None, water_floor=None):
         return ((q[0] - p[0]) / d, (q[1] - p[1]) / d), d
     for lp in data.lamps:
         x, z = lp["p"]
-        if not on_land((x, z)) or math.hypot(x, z) < 6: continue
+        if not on_land((x, z)) or math.hypot(x, z) < 6 or not in_view((x, z), 420.0, 80.0): continue
         dirv, d = toward_road((x, z))
         if in_park((x, z)) and d > 6:
             park_lantern(rng, L, lines, x, z, base_y + 0.08, bid)
@@ -396,7 +434,7 @@ def build(rng, data, sy=None, water_floor=None):
             el = math.dist(a, b) or 1
             nx, nz = -(b[1] - a[1]) / el * side, (b[0] - a[0]) / el * side
             p = (a[0] + nx * (r["w"] / 2 + 0.6), a[1] + nz * (r["w"] / 2 + 0.6))
-            if math.hypot(*p) > data.R or math.hypot(*p) < 8 or not on_land(p) or in_park(p) or in_car(p, pad=0.3): continue
+            if not in_view(p, 380.0, 80.0) or math.hypot(*p) < 8 or not on_land(p) or in_park(p) or in_car(p, pad=0.3): continue
             if any(math.dist(p, q) < 14 for q in placed): continue
             if any(inside(p, bb["poly"]) for bb in data.buildings): continue
             bishops_crook(rng, L, lines, p[0], p[1], sy, bid, (-nx, -nz), col=K3000 if rng.random() < 0.85 else K2000)
@@ -416,11 +454,12 @@ def build(rng, data, sy=None, water_floor=None):
                 el = math.dist(a, b) or 1
                 nx, nz = -(b[1] - a[1]) / el * side, (b[0] - a[0]) / el * side
                 p = (a[0] + nx * (r["w"] / 2 - 1.15), a[1] + nz * (r["w"] / 2 - 1.15))
-                if math.hypot(*p) > 330 or math.hypot(*p) < 6 or not on_land(p) or in_park(p) or in_car(p, skip=r, pad=4.0): continue
+                if not in_view(p, 230.0) or math.hypot(*p) < 6 or not on_land(p) or in_park(p) or in_car(p, skip=r, pad=4.0): continue
                 parked_car(rng, L, p[0], p[1], base_y + 0.03, math.atan2(b[1] - a[1], b[0] - a[0]), bid)
     # ---- benches in the park near the camera
     for bn in data.benches:
         x, z = bn["p"]
-        if math.hypot(x, z) < 220 and on_land((x, z)):
+        if False and math.hypot(x, z) < 220 and on_land((x, z)):
             bench(rng, L, x, z, base_y + 0.1, rng.uniform(0, 6.28), bid)
+    print('NEAR cars', CAR_COUNT[0], 'lamps placed', len(placed))
     return {"land": land, "parks": parks, "in_park": in_park}

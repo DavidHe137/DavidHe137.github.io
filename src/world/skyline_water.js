@@ -133,7 +133,7 @@ void main() {
 		// Rain-roughened river: each light smears into a long, soft vertical column (normal tilts in the view plane
 		// spread the reflected elevation; tilts across it barely move the reflected azimuth at grazing incidence).
 		// The kernel is long and wide, jittered per pixel so that the taps never show as repeated dots.
-		float sigY = mix(0.04, 0.11, rough) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist));
+		float sigY = mix(0.065, 0.18, rough) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist));
 		float sigX = mix(0.0015, 0.004, rough);
 		float band = wp.y * 0.18 + tt * 0.5;
 		// sideways wobble of the column from the chop, coherent along the column (no per-pixel noise: no TAA here)
@@ -146,7 +146,7 @@ void main() {
 		// overlap into one long continuous column (no stepping). Mostly vertical spread: lod covers the spacing.
 		vec2 rs = vec2(textureSize(tRefl, 0));
 		// lod from the un-slicked spread: lod must not jump across current-line slicks (it showed as hard horizontal cuts)
-		float stepPx = 2.0 * mix(0.04, 0.11, mix(0.35, 1.0, clamp(W_RAIN, 0.0, 1.0))) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist)) / float(${q.streak}) * rs.y;
+		float stepPx = 2.0 * mix(0.065, 0.18, mix(0.35, 1.0, clamp(W_RAIN, 0.0, 1.0))) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist)) / float(${q.streak}) * rs.y;
 		// two interleaved tap sets half a step apart, each tap reading a mip whose footprint ~ the half-step: continuous
 		// columns with no comb teeth; lod capped so the low mips' blocky texels never show
 		float lod = clamp(log2(max(stepPx * 0.5, 1.0)), 0.0, 3.0);
@@ -164,20 +164,21 @@ void main() {
 		// near the camera the column is seen at a steeper angle through rougher water: shorter, broken, fading
 		refl *= mix(0.6, 1.0, smoothstep(100.0, 500.0, dist)) * mix(0.45, 1.0, smoothstep(70.0, 220.0, dist));
 		float rl = max(refl.r, max(refl.g, refl.b));
-		refl *= smoothstep(0.02, 0.16, rl);                 // only the lights survive: dark water between the columns stays dark
+		refl *= smoothstep(0.03, 0.2, rl);                 // only the lights survive: dark water between the columns stays dark
 		// a little of the sharp image survives on the slicks; ripple bands break the column gently
 		refl = mix(refl, texture(tRefl, uv + vec2(jx * 0.5, 0.0)).rgb, slick * 0.12);
 		// broken columns: patches (not full-width bands) where wind chop scatters the column away
-		refl *= 0.82 + 0.3 * smoothstep(0.3, 0.7, vnoise(vec2(wp.x * 0.05 + tt * 0.1, wp.y * 0.06 / max(pz * 0.25, 1.0) + tt * 0.3)));
+		// broken columns: rain-pocked patches scatter the column away (x-dominant so they never read as bands)
+		refl *= 0.3 + 1.0 * smoothstep(0.3, 0.7, vnoise(vec2(wp.x * 0.12 + tt * 0.2, wp.y * 0.08 / max(pz * 0.25, 1.0) + tt * 0.6))) * (0.6 + 0.6 * vnoise(vec2(wp.x * 0.45 - tt * 0.3, tt * 0.9)));
 	} else {
 		refl = skyColor(normalize(vec3(R.x, abs(R.y), R.z)));
 	}
 	// overcast deck reflected diffusely + the reflection columns
 	vec3 deck = skyColor(normalize(vec3(R.x, max(abs(R.y), 0.08), R.z)));
-	vec3 deep = vec3(0.0020, 0.0027, 0.0036);   // cool: the warm light columns pop against it
+	vec3 deep = vec3(0.0035, 0.0050, 0.0072);   // blue-slate: the warm light columns pop against it   // cool: the warm light columns pop against it
 	// faint sheen of the lit deck on the near, steeper-viewed water (rough water scatters it over all angles)
 	vec3 sheen = skyColor(normalize(vec3(V.x, 0.35, V.z))) * COOL * 0.06;
-	vec3 col = deep + sheen + deck * fres * 0.16 * mix(1.0, 0.55, smoothstep(500.0, 1100.0, dist)) + refl * fres * REFL_GAIN;
+	vec3 col = deep + sheen + deck * fres * 0.08 * mix(1.0, 0.55, smoothstep(500.0, 1100.0, dist)) + refl * fres * REFL_GAIN;
 	// rain-pocked surface scatters a little of the city glow even off-specular (foam-free, just micro facets)
 	col += GLOW * 0.0008 * (1.0 - slick * 0.5);
 	// the veil over the far water must not end up brighter than the near water (it read as a pale slab with a hard edge)

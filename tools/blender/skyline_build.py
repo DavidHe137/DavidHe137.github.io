@@ -47,7 +47,9 @@ def finish_export(boats=None):
         dst = os.path.join(ROOT, "assets/models/skyline.glb")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         cli = os.path.join(ROOT, "tools/node_modules/.bin/gltf-transform")
-        subprocess.check_call([cli, "meshopt", OUT, dst, "--level", "medium"])
+        pruned = OUT.replace(".glb", "_pruned.glb")   # the Blender export leaves ~6 MB of unreferenced accessors
+        subprocess.check_call([cli, "prune", OUT, pruned])
+        subprocess.check_call([cli, "meshopt", pruned, dst, "--level", "medium"])
         print("wrote", dst, os.path.getsize(dst))
 
 if not LEGACY:
@@ -891,5 +893,7 @@ if FINAL:
     dst = os.path.join(ROOT, "assets/models/skyline.glb")
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     cli = os.path.join(ROOT, "tools/node_modules/.bin/gltf-transform")
-    subprocess.check_call([cli, "meshopt", OUT, dst, "--level", "medium"])
+    pruned = OUT.replace(".glb", "_pruned.glb")   # the Blender export leaves ~6 MB of unreferenced accessors
+    subprocess.check_call([cli, "prune", OUT, pruned])
+    subprocess.check_call([cli, "meshopt", pruned, dst, "--level", "medium"])
     print("wrote", dst, os.path.getsize(dst))

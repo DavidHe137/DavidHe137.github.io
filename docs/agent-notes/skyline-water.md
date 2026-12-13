@@ -95,3 +95,38 @@
 ## Round 16 (holding point 2)
 - The far water's veil is ×0.35 beyond 1.1 km (it was brighter than the near water, a pale slab), and deck lumps fade below about 7° elevation, where the oblique deck plane smears them into horizontal streaks (tele).
 - **Critic noise:** rounds 13–15 scored 5, 4, 4 on visibly different images, and critics contradict each other (zenith brighter vs darker, deck lower vs the lead's 300 m). Diminishing returns: past ~4.5 the blind-critic loop mostly reflects other units' placeholders and the AgX/bloom chain. Use the lead's whole-view critic for direction instead.
+
+## Round 17
+- **The tele "waterline slab" was the far esplanade (flat dark ground about 1.2 km out at grazing) veiled about 63%, mostly by the low river mist** (e-fold 1800 m, H = 45 m: a ray at ground level stays inside it the whole way). → Mist e-fold 4500 m, no water skin, and hazeColor ×0.7 within ±1.5° of eye level. The slab went from 108 to 94 sRGB. The residual is the air veil plus bloom from the lamp row directly above it.
+
+## Round 18 (lead's c15 items)
+- Grade: a warm sodium band hugging the skyline (`GLOW·0.10·ca·exp(−el/0.06)`) on top of the broad underglow. The cool base is slightly cyan, (0.55, 0.88, 1.25), and darker: ×0.042 at the horizon to ×0.006 at the zenith, for a lower black level.
+- **Bright streaks over dark trees** came from the near-lamp term lighting the sparse wide field. → The wide field gets 0.2× the near-lamp gain, and the lamp cones (`rainfall_lamps`) keep full gain. Rain is bright only next to lamps.
+- **Milky far river strip:** the deck Fresnel reflection at grazing incidence is about 0.5 × bright horizon deck. → Deck term ×0.08, and the column threshold is raised to 0.03–0.2 so only lights survive.
+- Deck 270/400 m (the lead left this to me) softens One WTC's roof and keeps the shaft recognisable.
+
+## Round 19 (lead's c17 items)
+- **Verified the deck attenuates facades:** with drizzle-fog (base 120 m) the towers vanish. The crisp tops at 270 m are towers below the deck. → Added height-growing wet air between WATER+60 m and the deck base (1/1600 m⁻¹ at the base, using the same analytic ramp integral), so tall far towers lose contrast faster than the waterfront.
+- Air rain beyond ~120 m is ×0.05 (veiling haze only), and the backdrop gain is 6, so streaks no longer line up in front of 1 km towers.
+- River: longer, rougher columns (sigY 0.05–0.14), broken by x-dominant rain-pock patches (×0.55–1.3).
+- Grade: the low veil is 65% toward cyan-grey and the glow is pinker (1.0, 0.56, 0.42).
+- The preview now has rain-on-glass. Test far-scene work with `&rain=0`.
+
+## Round 20 (lead's c19 items)
+- **Horizontal streak banding in the sky** was a flat-plane projection artifact: lumps near the horizon stretch by 1/d.y. → Curved-dome projection for the deck texture, `p = cam.xz + d.xz · h / (d.y + 0.1)`, keeping the true distance only for fades. Lumps stay round-ish down to the horizon.
+- The lit undersides of the lumps get a warm GLOW tint scaled by cityAz and fading upward, so they're orange over Manhattan and grey elsewhere. The horizon cool base is ×0.034, slightly crushed.
+- **Window-cam river still read as a mirror:** the breakup needs depth, not just frequency. Patches are now ×0.3–1.3, times a second x-only shimmer octave (wp.x · 0.45).
+- Park air rain: near-lamp gain 800, and the wide field gets 0.1×.
+
+## Round 21 (final, backdrop rubric)
+- New rubric: "cozy, rainy, believable NYC night through the window; soft backdrop for a stylised low-poly diorama". w20 scored 6 against it.
+- Final mood grade:
+  - warm city glow on the deck up to about 1/3 of the sky (GLOW·0.20·ca·exp(−el/0.2), plus the skyline band)
+  - a calm cool top (COOL ×0.011, with soft lumps overhead, not a black void)
+  - a blue-grey waterline veil (80% cool, ×0.68) separating the skyline from the water
+  - a blue-slate river base (0.0035, 0.005, 0.0072) with longer warm columns (sigY 0.065–0.18)
+  - gentler air rain (amp 0.04, backdrop 3)
+- **Final critic (backdrop rubric) on w21:** mood 7, sky 6, river 6, rain 6, overall 6.5, up from 6 on w20. Remaining asks, for whoever picks this up:
+  - a stronger warm sodium band low over Manhattan against a cooler upper sky; the thin cold strip at the horizon reads oddly in tele, so reduce the low-veil cool mix there
+  - calmer, darker distant water with clearer warm streaks; the breakup noise is busy at window-cam scale
+  - a soft mid-distance rain veil, with near streaks lit only around lamps

@@ -52,3 +52,17 @@
   lights on the highest part.
 - **Critic scores:** 3,3,3,3,4,4,3.5–4,4–4.5 overall; buildings 3–4. The top-ranked items every round belong to other units: grade,
   rain overlay, water, window glass, bridge detail.
+
+## r11–r16 and wrap-up
+- **The pale shore band was a haze mismatch, not albedo.** skyline_water.js scales its haze by mix(0.6, 0.35, smoothstep(400, 1100, d));
+  type 48 (ground and bulkhead) now uses the same scaling. Bisect with `?hide=city`, and compare pixel RGB with and without.
+- **The whole-view critic swings between "white strips" and "confetti".** What settled it: office-sized segments (3.5–8 m), skewed
+  per-office brightness (most dim, pow 2.2), mixed fit-outs by cluster, a lit fraction of ~15–30 %, dim cell edges near (frames and
+  blinds), and a far fill factor of ×0.62.
+- **One WTC's taper reads only through facet tone** (face-on the silhouette is nearly constant width): flat per-facet multipliers on
+  reflection (0.15–4.2×) and on interiors (0.3–1×), with the lit fraction at 0.38.
+- **Generic builders put crowns and masts on named towers.** Give a landmark its own builder (One Manhattan Square: podium plus a plain
+  dark-glass shaft) and alias the data unit's ids (LANDMARK_ALIASES in gen_facade_sample.py).
+- **skyAmbient(N)** (water unit) ×1.4 plus warm street light ×1.3·exp(−h/18) as `amb` gives cool tops and sides and warm bases.
+- **Final FACADE_PARAMS:** darkFrac 0.07, sparseFrac 0.09, officeLit 0.85, homeLit 0.75, emitGain 2.35, officeGain 0.72, homeGain 0.6,
+  glassGain 1.6, crownGain 1.5, spireGain 4.0.
