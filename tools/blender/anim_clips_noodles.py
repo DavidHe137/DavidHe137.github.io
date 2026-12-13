@@ -499,12 +499,17 @@ def _rinse_shake_layer(c, mirror=1.0, lag0=0.0):
                 if k == "hips":
                     return (v[0], v[1] + a * 0.4, v[2] + a * 0.3)
                 if k in ("aim.spine_01", "aim.spine_02", "aim.chest", "aim.neck"):
-                    return tuple(L.E(0, a * 0.55, 0) @ Vector(v))      # the up-aims shimmy side to side
+                    return tuple(L.E(0, a * 1.05, 0) @ Vector(v))      # the up-aims shimmy side to side
                 return tuple(L.E(0, a * 0.3, a) @ Vector(v))
             c.fn(k, f)
     for s, sg in (("L", 1), ("R", -1)):
         base = c.ch.get(f"ear_01.{s}")
         c.fn(f"ear_01.{s}", (lambda base, sg: lambda fr: (lambda v, a: (v[0] - 10 * abs(a) + 6 * a * sg, v[1], v[2] + sg * 30 * a))(base(fr) if base else (0, 0, 0), _shake(fr, 1.0, lag0 + 4.0)))(base, sg))
+
+
+def _shake_hips(c, mirror=1.0, lag0=0.0):
+    hl = c.ch["hips.loc"]
+    c.fn("hips.loc", lambda fr: (lambda v, a: (v[0] + 0.005 * a * mirror, v[1], v[2] - 0.0015 * abs(a)))(hl(fr), _shake(fr, 1.0, lag0)))
 
 
 def rinse_lead():
@@ -525,6 +530,7 @@ def rinse_lead():
     body_keys(c, B, RINSE_BODY)
     ears(c, [(0, (4, 0), (4, 0)), (8, (12, -2), (12, -2)), (14, (-8, 4), (-8, 4), FAST), (30, (-4, 2), (-4, 2)), (48, (8, 0), (8, 0)), (52, (16, -4), (14, -4)), (SH0, (-6, 2), (-6, 2)), (SH1, (2, 0), (2, 0)), (RN_N - 2, (6, -2), (6, -2))])
     _rinse_shake_layer(c)
+    _shake_hips(c)
     ear_flicks(c, [SH1 + 1])
     c.lags.update({"aim.head": 1.2})
     twitch(c, [4, 26, 52, 92])
@@ -542,6 +548,7 @@ def rinse_partner():
     setup(c)
     partner_from(c, B, RINSE_BODY, lag=1.5)
     _rinse_shake_layer(c, mirror=-1.0, lag0=1.5)
+    _shake_hips(c, mirror=-1.0, lag0=1.5)
     twitch(c, [10, 30, 70])
     blinks(c, [(0, 0.0), (15, 0.5, 0.0, FAST), (20, 0.0, 0.0), (SH0 + 2, 0.0), (SH0 + 4, 0.95, 0.25, FAST), (SH1, 0.6, 0.0), (RN_N - 1, 0.0, 0.0)])
     return c
@@ -1406,7 +1413,7 @@ def _drop_target(c, fr):
 
 # eyes on the task (critics, every round): the head aims at the work, blended over the keyed head
 LOOK = {
-    "rinse_lead": (_tool_pt(dyn_pt((0, 0, 0.15))), 0.7),
+    "rinse_lead": (lambda c, fr: None if SH0 - 2 <= fr <= SH1 + 2 else _tool_pt(dyn_pt((0, 0, 0.15)))(c, fr), 0.7),   # not during the shake
     "slice_lead": (_tool_pt(dyn_pt((0, -0.018, 0.035))), 0.7),
     "noodle_stir_lead": (_tool_pt(dyn_pt((0, SPIDER_BASKET[1], SPIDER_BASKET[0]))), 0.7),
     "portion_lead": (_tool_pt(dyn_pt((0, SPIDER_BASKET[1], SPIDER_BASKET[0]))), 0.75),
