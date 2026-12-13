@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Household contact sheet</title>
+<style>html,body{margin:0;background:#1c1916;overflow:hidden}canvas{display:block}#lab{position:fixed;inset:0;pointer-events:none;font:13px/1.2 monospace;color:#e8dccb}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="lab"></div>
+<script type="module">
+// Household-unit contact sheet (animation track review tool, not shipped). A copy of
+// anim_sheet.html that draws each clip's station from its meta (`station`: bowl, rope + shelf
+// edge, window glass, towel, door, crumbs, load + counter edge) and §16-frame stand-ins for the
+// sponge, towel wad, pastry brush and compost bowl. Extra: ?partner=1 mirrors a second rat.
+//   ?clip=chop  n=12  views=side,front  model=/assets/models/rat_proxy.glb  anims=/assets/models/rat_anims.glb
+//   trail=handR,noseTip  t0=0 t1=<len>  travel=1 (move root by the clip's rootSpeed: grid shows foot plants)
+//   rig=1 (apply src/characters/rig.js runtime layer, simulated from t=0 at 60 Hz)  cell=260x330  zoom=1
+//   props=1 (attach stand-in props as director would)  stand=<y> raise the ground
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const q = new URLSearchParams(location.search);
+const clipName = q.get("clip") || "idle";
+const n = Number(q.get("n") || 12);
+const views = (q.get("views") || "side,front").split(",");
+const [cw, ch] = (q.get("cell") || "260x330").split("x").map(Number);
+const W = cw * n, H = ch * views.length + 28;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.setScissorTest(true);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.5;
+const key = new THREE.DirectionalLight("#ffe6c8", 2.6);
+key.position.set(0.25, 0.5, 0.35);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = key.shadow.camera.bottom = -0.4;
+key.shadow.camera.right = key.shadow.camera.top = 0.4;
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.002;
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight("#a8c8ff", 1.4);
+rim.position.set(-0.3, 0.3, -0.4);
+scene.add(rim);
+
+// ground: butcher-block colour with a 1 cm grid so foot plants / slides read
+const gc = Object.assign(document.createElement("canvas"), { width: 1024, height: 1024 });
+{
+	const g = gc.getContext("2d");
+	g.fillStyle = "#8a6440"; g.fillRect(0, 0, 1024, 1024);
+	for (let i = 0; i <= 100; i++) {
+		g.strokeStyle = i % 10 === 0 ? "rgba(30,15,5,0.55)" : "rgba(30,15,5,0.22)";
+		g.lineWidth = i % 10 === 0 ? 3 : 1.5;
+		const p = (i / 100) * 1024;
+		g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 1024); g.stroke();
+		g.beginPath(); g.moveTo(0, p); g.lineTo(1024, p); g.stroke();
+	}
+}
+const gt = new THREE.CanvasTexture(gc); gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = 8;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.7 }));
+ground.receiveShadow = true;
+ground.position.y = Number(q.get("stand") || 0);
+scene.add(ground);
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const [model, anims] = await Promise.all([
+	loader.loadAsync(q.get("model") || "/assets/models/rat_proxy.glb"),
+	loader.loadAsync(q.get("anims") || "/assets/models/rat_anims.glb"),
+]);
+let rat = model.scene;
+if (q.get("ratjs")) { const { createRat } = await import(q.get("ratjs")); rat = (await createRat(q.get("variant") || "chef", { quality: "high", url: q.get("model") })).object; }
+scene.add(rat);
+rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (/lowpoly/.test(o.name) && q.get("look") !== "lowpoly") o.visible = false; } }); // rat v2 ships body + body_lowpoly
+let meta = {};
+anims.scene.traverse((o) => { if (o.userData?.anim_meta) meta = JSON.parse(o.userData.anim_meta); });
+const RIG = await import("/src/characters/rig.js");
+const allClips = RIG.retargetClips(anims.animations, anims.scene, rat);
+const propCorr = RIG.propCorrection(anims.scene, rat, cm0().tool?.side || "R");
+function cm0() { let m = {}; anims.scene.traverse((o) => { if (o.userData?.anim_meta) m = JSON.parse(o.userData.anim_meta); }); return m[clipName] || {}; }
+const clip = THREE.AnimationClip.findByName(allClips, clipName);
+const cm = meta[clipName] || {};
+const len = clip.duration;
+const t0 = Number(q.get("t0") || 0), t1 = Number(q.get("t1") || (cm.loop === false ? len - 1 / 30 : len - len / n));
+
+let rig = null;
+const mixer = new THREE.AnimationMixer(rat);
+const action = mixer.clipAction(clip);
+action.play();
+if (q.get("rig") === "1") {
+	const R = await import("/src/characters/rig.js");
+	rig = R.createRig(rat, { clips: allClips, meta, quality: "high", disable: (q.get("off") || "").split(","), ground: () => (cm.pot || clipName === "read_point" || cm.station ? stationGround : ground.position.y) });
+}
+const D = await import("/src/characters/director.js");
+const standins = new Proxy({}, { get: (_, k) => D.standIn(k) });
+// §16 dyn-frame stand-ins (+Z long axis toward the working end, +Y top), wrapped like adoptProp
+const HH = {
+	sponge() { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.016, 0.05), new THREE.MeshStandardMaterial({ color: "#e8cf3a", roughness: 0.9 })); const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.005, 0.05), new THREE.MeshStandardMaterial({ color: "#3e8a3a", roughness: 0.9 })); s2.position.y = -0.0105; g.add(b, s2); return g; },
+	towel() { const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: "#b9cfe2", roughness: 0.95 }); const w = new THREE.Mesh(new THREE.SphereGeometry(0.02, 16, 12), m); w.scale.set(0.75, 0.55, 1.15); const f = new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 8), m); f.scale.set(1, 0.6, 1.4); f.position.set(0.004, -0.008, -0.018); g.add(w, f); return g; },
+	brush() { const g = new THREE.Group(); const wood = new THREE.MeshStandardMaterial({ color: "#c79a62", roughness: 0.6 }); const h = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.004, 0.135, 10).rotateX(Math.PI / 2), wood); h.position.z = 0.0675; const fe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.012), new THREE.MeshStandardMaterial({ color: "#b8b8b8", metalness: 1, roughness: 0.3 })); fe.position.z = 0.138; const br = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.008, 0.035), new THREE.MeshStandardMaterial({ color: "#efe2c2", roughness: 1 })); br.position.z = 0.158; g.add(h, fe, br); return g; },
+};
+function hhTool(name) {
+	if (name === "compost") { const g = new THREE.Group(); const r = 0.087, hgt = 0.065; const pts = []; for (let i = 0; i <= 12; i++) { const u = i / 12; pts.push(new THREE.Vector2(r * (0.55 + 0.45 * Math.sin(u * Math.PI / 2)), hgt * u)); } const b = new THREE.Mesh(new THREE.LatheGeometry(pts, 40), new THREE.MeshStandardMaterial({ color: "#7a5c3c", side: THREE.DoubleSide, roughness: 0.6 })); const sc = new THREE.Mesh(new THREE.CircleGeometry(r * 0.8, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#6b8a3a" })); sc.position.y = hgt * 0.45; g.add(b, sc); return g; }
+	if (!HH[name]) return null;
+	const h = new THREE.Group(); const n = HH[name](); n.quaternion.copy(D.PROP_AXES.knife); h.add(n); return h;
+}
+let propsG = null;
+if (q.get("propsglb")) propsG = await loader.loadAsync(q.get("propsglb"));
+const pnode = (n) => { const o = propsG?.scene.getObjectByName(n); return o ? o.clone(true) : null; };
+const dyn = (n) => { const hh = hhTool(n); if (hh) return hh; const o = n === "spoon" && q.get("realspoon") !== "1" ? null : pnode("dyn_" + n); return o ? D.adoptProp(n, o) : standins[n]; };
+let toolObj = null;
+if (cm.tool && q.get("props") !== "0") {
+	toolObj = dyn(cm.tool.name);
+	toolObj.matrixAutoUpdate = false;
+	scene.add(toolObj);
+}
+// static scenery per clip, in clip root space (glTF axes: +Z = forward)
+function placeStatic(name, x, y, z, fallback) {
+	const o = pnode(name) || fallback;
+	if (!o) return null;
+	o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.updateMatrixWorld(true);
+	const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
+	o.position.set(x - c.x, y - b.min.y, z - c.z);
+	o.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+	scene.add(o);
+	return o;
+}
+let cheeseObj = null, cardObj = null, leafObj = null;
+const cardOff = new THREE.Matrix4().compose(new THREE.Vector3(0.0, 0.0, 0.0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)), new THREE.Vector3(1, 1, 1));
+if (q.get("props") !== "0") {
+	if (clipName === "chop") {
+		const bt = cm.board || 0.042, cf = cm.cutFwd || 0.17;
+		placeStatic("prop_board", 0.04, 0, cf - 0.04, standins.board);
+		const z = dyn("zucchini");
+		const zb = new THREE.Box3().setFromObject(z);
+		z.position.set(-0.0042 - zb.min.x, bt + (zb.max.y - zb.min.y) / 2, cf);
+		scene.add(z);
+		ground.position.y = 0;
+	}
+	if (cm.pot) {
+		const pc = cm.pot;
+		const crateTop = 0, potBase = -0.1;
+		placeStatic("stand_chef", 0.0, -0.1, 0.0, standins.crate)?.scale.set(1, 1, 1);
+		// pot built to the station geometry the clip was authored for (rim height/radius from meta)
+		const R0 = pc.radius || 0.111, H0 = (pc.rim ?? 0.07) - potBase;
+		const pot = new THREE.Group();
+		const cu = new THREE.MeshStandardMaterial({ color: "#b8693d", roughness: 0.3, metalness: 1, side: THREE.DoubleSide, transparent: true, opacity: 0.45, depthWrite: false });
+		const wall = new THREE.Mesh(new THREE.CylinderGeometry(R0, R0 * 0.97, H0, 48, 1, true), cu); wall.position.y = potBase + H0 / 2;
+		const rimT = new THREE.Mesh(new THREE.TorusGeometry(R0, 0.003, 8, 64).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#c47a4a", metalness: 1, roughness: 0.3 })); rimT.position.y = pc.rim ?? 0.07;
+		const stew = new THREE.Mesh(new THREE.CircleGeometry(R0 * 0.98, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#9a3e18", roughness: 0.2 })); stew.position.y = pc.stew ?? 0.018;
+		pot.add(wall, rimT, stew); pot.position.z = -pc.center[1]; scene.add(pot);
+		ground.position.y = potBase;
+		if (!["stir"].includes(clipName)) {
+			// spoon left leaning in the pot: bowl on the bottom-far side, handle resting on the near rim
+			const sp = dyn("spoon"); scene.add(sp);
+			const grip = new THREE.Vector3(-0.035, (pc.rim ?? 0.07) + 0.045, -pc.center[1] - (pc.radius || 0.111) + 0.012);
+			const bowl = new THREE.Vector3(0.01, (pc.stew ?? 0.018) - 0.01, -pc.center[1] + 0.03);
+			sp.position.copy(grip);
+			sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bowl.clone().sub(grip).normalize());
+		}
+	}
+	if (clipName === "read_point") { cardObj = standins.recipe_card; cardObj.matrixAutoUpdate = false; scene.add(cardObj); }
+	if (clipName === "pluck_toss") { leafObj = pnode("dyn_basil_leaf") || standins.basil_leaf; leafObj.matrixAutoUpdate = false; scene.add(leafObj); }
+	if (clipName === "read_point") { placeStatic("stand_reader", 0, -0.034, 0.0, standins.matchbox); ground.position.y = -0.034; }
+	if (clipName === "pluck_toss") placeStatic("prop_basil", -0.11, 0, 0.06, null);
+	if (/carry/.test(clipName)) { cheeseObj = dyn("cheese"); scene.add(cheeseObj); }
+}
+// ---- household stations (meta.station, Blender root coords -> glTF: (x, z, -y)) ----
+let stationGround = 0, ropeLine = null, doorObj = null;
+const B2G = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
+const st = cm.station;
+if (st && q.get("props") !== "0") {
+	const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
+	const add = (m) => { m.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); scene.add(m); return m; };
+	if (st.kind === "bowl") {
+		const pts = []; for (let i = 0; i <= 14; i++) { const u = i / 14; pts.push(new THREE.Vector2(st.r * (0.62 + 0.38 * Math.sin(u * Math.PI / 2)), st.h * u)); }
+		const b = add(new THREE.Mesh(new THREE.LatheGeometry(pts, 48), M("#3d5f8f", { side: THREE.DoubleSide, roughness: 0.35 })));
+		b.position.copy(B2G(st.center));
+		if (st.sit) { const n = add(new THREE.Mesh(new THREE.CircleGeometry(st.r * 0.9, 32).rotateX(-Math.PI / 2), M("#e8d39a"))); n.position.copy(B2G(st.center)); n.position.y = st.h * 0.62; }
+	}
+	if (st.kind === "tub" || st.kind === "pushload") {
+		const r = st.r, hh = st.h; const pts = []; for (let i = 0; i <= 14; i++) { const u = i / 14; pts.push(new THREE.Vector2(r * (0.62 + 0.38 * Math.sin(u * Math.PI / 2)), hh * u)); }
+		const b = add(new THREE.Mesh(new THREE.LatheGeometry(pts, 48), M(st.kind === "tub" ? "#3d5f8f" : "#7a5c3c", { side: THREE.DoubleSide, roughness: 0.35, transparent: st.kind === "tub", opacity: 0.55, depthWrite: st.kind !== "tub" })));
+		b.position.set(0, 0, st.kind === "tub" ? -0.01 : -st.y);
+	}
+	if (st.kind === "glass") {
+		const g = add(new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.4), new THREE.MeshStandardMaterial({ color: "#9fc4e8", transparent: true, opacity: 0.22, roughness: 0.05, side: THREE.DoubleSide })));
+		g.position.set(0, 0.2, -st.y); g.rotation.y = Math.PI; g.castShadow = false;
+		for (let i = 0; i < 40; i++) { const d = add(new THREE.Mesh(new THREE.SphereGeometry(0.0015 + (i % 3) * 0.0006, 6, 4), M("#dbe9f7", { transparent: true, opacity: 0.6 }))); d.position.set(((i * 37) % 50) / 100 - 0.25, ((i * 53) % 35) / 100 + 0.02, -st.y + 0.002); d.castShadow = false; }
+	}
+	if (st.kind === "towel") { const t = add(new THREE.Mesh(new THREE.BoxGeometry(st.size[0], st.size[1], st.size[2]), M("#c8d8e8", { roughness: 0.95 }))); t.position.set(0, -st.size[1] / 2, -0.01); }
+	if (st.kind === "rope") {
+		const e = st.edge; // shelf: the surface ends at the edge, then a drop
+		ground.position.z = -e[1] - 0.5;
+		const face = add(new THREE.Mesh(new THREE.BoxGeometry(1, 0.03, 0.01), M("#5a3a24"))); face.position.set(0, -0.015, -e[1] + 0.005);
+		ropeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: "#e9dcc0" }));
+		ropeLine.userData.edge = new THREE.Vector3(0, 0.002, -e[1]); scene.add(ropeLine);
+		if (q.get("partner") === "1") {} // placeholder
+	}
+	if (st.kind === "cord") {
+		ropeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: "#e9dcc0" }));
+		ropeLine.userData.edge = B2G(st.far); ropeLine.userData.cord = true; scene.add(ropeLine);
+		const d = add(new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.02, 0.02), M("#c8ccd0", { metalness: 0.8, roughness: 0.3 }))); d.position.copy(B2G(st.far)); doorObj = d; d.userData.z0 = d.position.z;   // the handle point
+	}
+	if (st.kind === "door") { doorObj = add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.012), M("#c8ccd0", { metalness: 0.8, roughness: 0.3 }))); doorObj.position.set(0, 0.2, -st.y + 0.006); }
+	if (st.kind === "crumbs") { const [a, b] = st.line; for (let i = 0; i < 26; i++) { const u = (i * 0.618) % 1; const c2 = add(new THREE.Mesh(new THREE.DodecahedronGeometry(0.0018 + (i % 3) * 0.0008), M(i % 2 ? "#c9a46a" : "#8b6a3e"))); c2.position.set(a[0] + (b[0] - a[0]) * u + 0.01 * Math.sin(i * 7), 0.001, -(a[1] + (b[1] - a[1]) * u) + 0.012 * Math.cos(i * 5)); } }
+	if (st.kind === "load") { const e = st.edge; ground.position.z = -e[1] - 0.5; const face = add(new THREE.Mesh(new THREE.BoxGeometry(1, 0.04, 0.01), M("#6a4a30"))); face.position.set(0, -0.02, -e[1] + 0.005); }
+}
+const bone = (name) => rat.getObjectByName(name.replace(/\./g, "")) || rat.getObjectByName(name);
+const speed = cm.rootSpeed || (cm.rootSpeedCurve ? 1 : 0);
+const travel = q.get("travel") === "1" && speed > 0;
+// root distance travelled at time t (integrates a per-frame speed curve when present)
+function dist(t) {
+	if (!cm.rootSpeedCurve || cm.rootSpeed) return (cm.rootSpeed || 0) * t;
+	if (t > len) return dist(len) + dist(t - len);
+	const c = cm.rootSpeedCurve, f = t * 30;
+	let d = 0;
+	for (let i = 0; i < Math.floor(f); i++) d += (c[i] + c[Math.min(i + 1, c.length - 1)]) / 2 / 30;
+	const i = Math.floor(f), a = f - i, v0 = c[Math.min(i, c.length - 1)], v1 = c[Math.min(i + 1, c.length - 1)];
+	return d + ((v0 + (v0 + (v1 - v0) * a)) / 2) * (a / 30);
+}
+const root = bone("root") || rat;
+
+function placeTool(t) {
+	if (cheeseObj) {
+		const a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());
+		const h = bone("head").getWorldPosition(new THREE.Vector3());
+		cheeseObj.position.set(h.x, h.y + 0.042 * rat.scale.y + 0.031, h.z - 0.006);
+		cheeseObj.rotation.set(0, 0, 0);
+	}
+	if (cardObj) { cardObj.matrix.multiplyMatrices(bone("propL").matrixWorld, cardOff); cardObj.matrixWorldNeedsUpdate = true; }
+	if (leafObj) {
+		const ev = (cm.events || []);
+		const g = ev.find((e) => e.name === "grab")?.t ?? 0, r = ev.find((e) => e.name === "release")?.t ?? 0;
+		leafObj.visible = t >= g && t < r;
+		leafObj.matrix.multiplyMatrices(bone("propR").matrixWorld, new THREE.Matrix4().makeTranslation(0, 0.004, 0.004));
+		leafObj.matrixWorldNeedsUpdate = true;
+	}
+	if (ropeLine) {
+		let a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());
+		if (cm.station.mouth) { a = bone("jaw").getWorldPosition(new THREE.Vector3()); b = a.clone().add(new THREE.Vector3(0, 0, -0.004)); }
+		const m = a.clone().add(b).multiplyScalar(0.5), e = ropeLine.userData.edge;
+		const rear = (a.z < b.z ? a : b).clone();   // the rear fist; the slack leaves from it
+		// slack: out past the right hip and down to the floor behind (never through the body)
+		const s1 = rear.clone().add(new THREE.Vector3(-0.03, -0.025, -0.02)), s2 = new THREE.Vector3(rear.x - 0.04, 0.002, rear.z - 0.07), s3 = new THREE.Vector3(rear.x - 0.05, 0.001, rear.z - 0.16);
+		const front = (a.z < b.z ? b : a).clone();
+		let far = e.clone();
+		if (ropeLine.userData.cord) {
+			let f = 0;
+			if (cm.doorOpen && Array.isArray(cm.doorOpen[0])) { let ang = 0; for (const [tt, a] of cm.doorOpen) if (tt <= t) ang = a; f = Math.sin(ang) * 0.06; }   // [[t, rad]]: handle swings toward the rats
+			else if (cm.doorOpen) f = cm.doorOpen[Math.min(cm.doorOpen.length - 1, Math.round(t * 30))];
+			far.z -= f;
+			if (doorObj) doorObj.position.z = doorObj.userData.z0 - f;
+			ropeLine.geometry.setFromPoints([far, front, rear, s1, s2, s3]);
+		} else if (cm.station.back) {
+			far = new THREE.Vector3(front.x, cm.station.h, front.z + 0.09);   // from the front rat's fists, level
+			ropeLine.geometry.setFromPoints([far, front, rear, s1, s2, s3]);
+		} else ropeLine.geometry.setFromPoints([e.clone().add(new THREE.Vector3(0, -0.4, 0.01)), e, front, rear, s1, s2, s3]);
+	}
+	if (doorObj && cm.doorOpen && !ropeLine) { const f = Math.min(cm.doorOpen.length - 1, Math.round(t * 30)); doorObj.position.z = -cm.station.y + 0.006 - cm.doorOpen[f]; }
+	if (!toolObj) return;
+	const pb = bone("prop" + cm.tool.side);
+	rat.updateMatrixWorld(true);
+	toolObj.matrix.multiplyMatrices(pb.matrixWorld, propCorr).multiply(D.sampleTool(cm.tool, t, 30, cm.loop !== false));
+	toolObj.matrixWorldNeedsUpdate = true;
+}
+function poseAt(t) {
+	mixer.setTime(Math.min(t, len - 1e-4));
+	root.position.z = travel ? dist(t) : 0;
+	rat.updateMatrixWorld(true);
+	placeTool(t);
+}
+
+// trails (arcs): sampled world positions of chosen bones over the clip
+const trailNames = (q.get("trail") || "handR,handL,head,toeL").split(",");
+const trailCols = ["#ffb347", "#7fd1ff", "#ff6b9a", "#9dff7a", "#e2a0ff"];
+const tmp = new THREE.Vector3();
+const samples = 90;
+const trails = trailNames.map((nm, k) => {
+	const b = bone(nm);
+	if (!b) return null;
+	const pts = [];
+	const tEnd = cm.loop === false ? t1 : Math.max(t1, len);
+	for (let i = 0; i <= samples; i++) { poseAt(t0 + ((tEnd - t0) * i) / samples); pts.push(b.getWorldPosition(new THREE.Vector3())); }
+	const geo = new THREE.BufferGeometry().setFromPoints(pts);
+	const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: trailCols[k % 5], depthTest: false, transparent: true, opacity: 0.85 }));
+	line.renderOrder = 10;
+	const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0018, 10, 8), new THREE.MeshBasicMaterial({ color: trailCols[k % 5], depthTest: false }));
+	dot.renderOrder = 11;
+	scene.add(line, dot);
+	return { b, line, dot };
+}).filter(Boolean);
+if (q.get("trails") === "0") trails.forEach((t) => (t.line.visible = t.dot.visible = false));
+
+// foot-slide metric: world xz drift while a foot is in contact (sole below 3 mm)
+function slideMetric() {
+	const res = {};
+	for (const s of ["L", "R"]) {
+		const toe = bone("toe" + s), foot = bone("foot" + s);
+		if (!toe) continue;
+		let prev = null, maxStep = 0, total = 0, contactFrames = 0;
+		const steps = Math.round(len * 60);
+		for (let i = 0; i <= steps; i++) {
+			const t = (i / steps) * len;
+			poseAt(t);
+			if (!travel) root.position.z = dist(t);
+			rat.updateMatrixWorld(true);
+			const pt = toe.getWorldPosition(new THREE.Vector3());
+			const pf = foot.getWorldPosition(new THREE.Vector3());
+			const contact = pt.y - ground.position.y < 0.0035 && pf.y - ground.position.y < 0.0185;
+			if (contact && prev) { const d = Math.hypot(pt.x - prev.x, pt.z - prev.z); maxStep = Math.max(maxStep, d); total += d; contactFrames++; }
+			prev = contact ? pt : null;
+		}
+		res[s] = { maxStepMM: +(maxStep * 1000).toFixed(2), slideMMperContactSec: +((total / Math.max(contactFrames, 1)) * 60 * 1000).toFixed(2), contactFrames };
+	}
+	return res;
+}
+const metrics = { clip: clipName, len: +len.toFixed(3), speed, slide: slideMetric() };
+
+const cam = new THREE.PerspectiveCamera(24, cw / ch, 0.01, 10);
+const dirs = { btq: [0.8, 0.45, -0.7], left: [-1, 0.25, 0.25], side: [1, 0.12, 0], front: [0, 0.12, 1], back: [0, 0.2, -1], tq: [0.75, 0.28, 0.9], top: [0.001, 1, 0.02], other: [-1, 0.12, 0] };
+const zoom = Number(q.get("zoom") || 1);
+const lab = document.getElementById("lab");
+let html = `<div style="position:absolute;left:8px;top:6px">${clipName}  ${len.toFixed(2)}s  ${meta[clipName]?.loop === false ? "one-shot" : "loop"}</div>`;
+// simulate rig from 0 so springs are warmed up deterministically
+let simT = 0;
+function stepRigTo(t) {
+	if (!rig) return;
+	const dt = 1 / 60;
+	while (simT + dt <= t + 1e-6) { simT += dt; root.position.z = travel ? dist(simT) : 0; rig.update(dt); }
+}
+if (rig) {
+	action.stop();
+	rig.play(clipName, { fade: 0, once: cm.loop === false });
+	if (q.get("look")) rig.lookAt(new THREE.Vector3(...q.get("look").split(",").map(Number)));
+	const warm = cm.loop === false ? 0 : 2 * len;
+	stepRigTo(warm);
+	if (cm.loop === false) { rig.update(1 / 60); simT = 1 / 60; }
+}
+const warmOff = rig && cm.loop !== false ? 2 * len : 0;
+for (let i = 0; i < n; i++) {
+	const t = t0 + ((t1 - t0) * i) / Math.max(n - 1, 1);
+	if (rig) stepRigTo(warmOff + t); else poseAt(t);
+	if (rig) { root.position.z = travel ? dist(warmOff + t) : 0; rat.updateMatrixWorld(true); }
+	if (rig) placeTool(t);
+	for (const tr of trails) tr.dot.position.copy(tr.b.getWorldPosition(tmp));
+	views.forEach((v, r) => {
+		const c = new THREE.Vector3(0, 0.085, root.position.z);
+		const d = new THREE.Vector3(...(dirs[v] || dirs.side)).normalize();
+		cam.position.copy(c).addScaledVector(d, 0.62 / zoom);
+		cam.lookAt(c);
+		key.target.position.copy(c); key.position.copy(c).add(new THREE.Vector3(0.25, 0.5, 0.35));
+		const x = i * cw, y = H - 28 - (r + 1) * ch;
+		renderer.setViewport(x, y, cw, ch);
+		renderer.setScissor(x, y, cw, ch);
+		renderer.setClearColor(r % 2 ? "#26211c" : "#2b251f");
+		renderer.render(scene, cam);
+	});
+	html += `<div style="position:absolute;left:${i * cw + 6}px;top:${32}px;color:#ffd9a0">f${Math.round(t * 30)}  ${t.toFixed(2)}s</div>`;
+}
+lab.innerHTML = html;
+window.__stats = metrics;
+window.__ready = true;
+</script>
+</body>
+</html>

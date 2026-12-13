@@ -330,7 +330,7 @@ export function createRig(root, opts = {}) {
 		return m[i] + ((m[Math.min(i + 1, m.length - 1)] ?? m[i]) - m[i]) * k;
 	}
 
-	const FACE_KEYS = ["smile", "mouth_open", "brow_up", "brow_down", "brow_angry", "sniff", "cheek_puff", "blink_L", "blink_R"];
+	const FACE_KEYS = ["smile", "mouth_open", "brow_up", "brow_down", "brow_angry", "sniff", "cheek_puff", "blink_L", "blink_R", "nose_twitch"];
 	function noBlinkNow() {
 		for (const [n, a] of Object.entries(actions)) {
 			if (a.getEffectiveWeight() < 0.5) continue;
@@ -406,7 +406,9 @@ export function createRig(root, opts = {}) {
 		}
 
 		// 3. foot IK + planting
-		const seated = meta[current]?.noPlant;
+		// reared work clips keep their hind feet still by construction; runtime planting fought rolled
+		// (tiptoe) feet and stretched the legs, so it only runs for them when a clip asks (plant: true)
+		const seated = meta[current]?.noPlant || (meta[current]?.posture === "reared" && !meta[current]?.plant);
 		if (plantEnabled && !seated && !off.has("feet")) {
 			const rootY = root.getWorldPosition(_v3).y;
 			for (const s of ["L", "R"]) {
