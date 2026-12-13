@@ -8,7 +8,12 @@ Preview: `tools/web/anim_eggs_sheet.html?clip=crack_lead&rig=1&model=/assets/bui
 ## §20b pivot (00:29): the biped clips are gone
 The first pass (biped hug/crack/toss/whisk/pinch, commit 5b006bd) is obsolete. Its lessons that still hold are kept below.
 
+## Critic log
+- q1 (3 blind critics, 83799c1): crack 4-6, whisk 3-5, toss 5-7, pinch 2-5, egg_roll 3-5. Common notes: egg held at face height instead of ON the rim, no visible bonk, bowl already had yolks (sheet bug), no yolk drop, chopsticks through heads, static bodies in the whisk, pinch reads as eating (muzzle into the salt bowl), no airborne hop, snout inside the egg in egg_roll.
+- q2 fixes: egg rests on the rim (CK_TOP), rises 2.4 cm and bonks (HIT), rests 9 f before the split; empty bowl + falling yolk in the sheet; whisk crew wider (WK_PARTNER 0.078) and body drive x2; pinch head stays up (side-bend stoop, salt nearer), hop with feet lifted 1 cm; toss paws follow the throw; egg_roll nose clears the shell (ROLL_AHEAD 0.108), bigger bob and tail wave.
+
 ## §20b roadblocks → workarounds
+- **PROP_AXES egg = TOOL_AXES (lead @ ba1ea91)**: the egg node is mapped node +Y → tool +Z. Clips are still authored as if the node sat at identity; `egg_tool()` right-multiplies the authored frame by A⁻¹ (tq' = tq·F0·A⁻¹·F0⁻¹). The sheet maps the egg like the director (UPRIGHT) and verifies it. The partner-half frames in meta.parts stay in the identity convention.
 - **rat v2's `hips` bone points backward** (tail end at +Y), so `aim.hips` (measured from the bone's own tail) tips the pelvis the wrong way. The lead's `reared_idle` came out crouched with the tail pointing up. → I key the pelvis as an explicit euler: rotation from the measured hips→spine_01 vector to the wanted direction (`_euler_to`). Reported to the lead (fix: AIM_REF["hips"] = "spine_01").
 - **The `tail` channel overrides `aim.tail_01`** (it is applied after the aims). → No `tail` channel: `tail_aims()` aims all 14 tail bones (base direction, sway, lift, curl). rig.js still drapes it on the counter.
 - **Posture from acting parameters**: `Body.rear(lean, curl, yaw, side, head, head_yaw, head_roll, dz, dy, tail, feet)` and `Body.four()`, all measured from `anim_lib.CURRENT_REST`. Key poses are dicts of those; whole clips stay readable.

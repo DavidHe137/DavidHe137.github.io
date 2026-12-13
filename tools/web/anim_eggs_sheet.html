@@ -129,12 +129,17 @@ if (cm.tool && cm.tool.name === "egg" && q.get("props") !== "0") {
 	// the egg's dyn frame IS the tool frame. Halves: lead = dyn_egg_shell_b (pointed, at -Y),
 	// partner = dyn_egg_shell_a (blunt, flipped, at +Y), both in the egg-centre convention.
 	const keep = (o) => { const g = new THREE.Group(); o.position.set(0, 0, 0); g.add(o); g.matrixAutoUpdate = false; g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); scene.add(g); return g; };
-	const whole = keep(pnode("dyn_egg"));
+	const ax = (o) => { o.quaternion.copy(UPRIGHT); return o; };
+	const whole = keep(ax(pnode("dyn_egg")));
 	const A = pnode("dyn_egg_shell_a"), B = pnode("dyn_egg_shell_b");
 	B.position.set(0, -0.016, 0);
 	A.position.set(0, 0.016, 0); A.rotation.set(Math.PI, 0, 0);
 	const gB = new THREE.Group(); gB.add(B); const gA = new THREE.Group(); gA.add(A);
-	const lead = keep(gB), partner = keep(gA);
+	const gB2 = new THREE.Group(); gB2.add(gB); ax(gB2);
+	const lead = keep(gB2), partner = keep(gA);
+	// falling yolk (sheet only; the director/props own the real effect): from the lead's half into the bowl
+	const yolk = new THREE.Mesh(new THREE.SphereGeometry(0.009, 16, 10), new THREE.MeshStandardMaterial({ color: "#f2a81c", roughness: 0.25 }));
+	yolk.scale.set(1, 0.8, 1); yolk.visible = false; scene.add(yolk); window.__yolk = yolk;
 	const st = (n) => whole.getObjectByName(n);
 	egg = { whole, st, lead, partner, tCrack: evT("crack"), tSplit: cm.parts?.split ?? evT("split"), tRel: evT("release"), parts: cm.parts };
 	if (clipName === "toss") egg.tCrack = egg.tSplit = -1;
@@ -199,9 +204,9 @@ if (q.get("props") !== "0") {
 			scene.add(bowlObj);
 			const raw = bowlObj.getObjectByName("state_raw"), beat = bowlObj.getObjectByName("state_beaten");
 			const lvl = (v) => bowlObj.traverse((m) => { const i = m.morphTargetDictionary?.level; if (i !== undefined) m.morphTargetInfluences[i] = v; });
-			const whiskState = clipName === "whisk" ? q.get("bowlstate") || "beaten" : null;
+			const whiskState = clipName.startsWith("whisk") ? q.get("bowlstate") || "beaten" : null;
 			window.__bowlAt = (t) => {
-				const filled = clipName === "crack" ? (t >= (evT("drop") ?? 1e9) ? 0.5 : 0.25) : 1.0;
+				const filled = clipName.startsWith("crack") ? (t >= (evT("drop") ?? 1e9) + 0.3 ? 0.25 : 0.0) : clipName === "pinch" ? 0.25 : 1.0;
 				if (raw) raw.visible = whiskState !== "beaten";
 				if (beat) beat.visible = whiskState === "beaten";
 				lvl(filled);
@@ -272,6 +277,12 @@ function placeTool(t) {
 			egg.partner.matrix.copy(rat.matrixWorld).multiply(bTool(fr[f]));
 		}
 		egg.M = F;
+		const tD = evT("drop");
+		if (window.__yolk && tD != null) {
+			const u = (t - tD) / 0.3, y = window.__yolk;
+			y.visible = u >= 0 && u <= 1;
+			if (y.visible) { const p0 = new THREE.Vector3().setFromMatrixPosition(F), b = cm.bowl; const p1 = new THREE.Vector3(b.center[0], 0.012, -b.center[1] - 0.02); y.position.copy(p0).lerp(p1, u); y.position.y = p0.y + (p1.y - p0.y) * u * u; }
+		}
 		for (const o of [egg.whole, egg.lead, egg.partner]) o.matrixWorldNeedsUpdate = true;
 		return;
 	}

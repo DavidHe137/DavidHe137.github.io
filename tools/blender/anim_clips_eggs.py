@@ -51,10 +51,23 @@ PARTNER_AT = (0.065, -0.015)  # first partner's spot (lead root space); chubby r
 EGG_X = PARTNER_AT[0] * 0.5   # the egg (and the bowl) sit between the two rats
 WHISK_D = 0.100        # whisk: belly at the bowl wall
 PINCH_D = 0.100
-SALT_AT = (0.095, -0.020)  # pinch: salt-bowl centre (rat's left)
+SALT_AT = (0.082, -0.012)  # pinch: salt-bowl centre (rat's left)
 ROLL_V = 0.055         # egg_roll speed (m/s)
-ROLL_AHEAD = 0.100     # egg_roll: root -> egg centre (forehead on the egg's back; the muzzle is long)
+ROLL_AHEAD = 0.108     # egg_roll: root -> egg centre (forehead on the egg's back; the muzzle is long)
 PAW_PROP = 0.004       # wrist -> palm contact allowance
+
+
+# director.PROP_AXES maps egg / egg_shell nodes with TOOL_AXES (node +Y -> tool +Z, +Z -> tool +Y,
+# +X -> -X). Clips are authored as if the node sat at identity in the tool frame; egg_tool()
+# converts: frame' = frame * A^-1, i.e. tq' = tq * F0 * A^-1 * F0^-1.
+from mathutils import Matrix
+_A = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0))).transposed()  # columns: images of node x, y, z
+_CORR = (L.TOOL_F0.to_matrix() @ _A.inverted() @ L.TOOL_F0.to_matrix().inverted()).to_quaternion()
+
+
+def egg_tool(t):
+    q = L.E(*t[3:6]) @ _CORR
+    return tuple(t[:3]) + tuple(math.degrees(a) for a in q.to_euler("XYZ"))
 
 
 def R_():
@@ -132,9 +145,9 @@ class Body:
         out["aim.head"] = tuple(hd.normalized())
         out.update(tail_aims(R, **(tail or {})))
         for s, sg in (("L", 1), ("R", -1)):
-            f = (feet or {}).get(s, (0, 0))  # (heel roll, toe)
+            f = tuple((feet or {}).get(s, (0, 0))) + (0.0,)  # (heel roll, toe[, lift z])
             fb = self.rear_feet[s]
-            out[f"foot.{s}"] = fb[:4] + (f[0], f[1])
+            out[f"foot.{s}"] = (fb[0], fb[1], fb[2] + f[2], fb[3], f[0], f[1])
             out[f"knee.{s}"] = (0.5 * sg, -1, 0.5)
         return out
 
@@ -206,14 +219,16 @@ def _egg_keys():
     return [
         (0, EGG_REST + r, EASE),
         (CK_GRAB + 4, EGG_REST + r, EASE),
-        (CK_GRAB + 8, (EGG_X, -CRACK_EGG, EGG_R + 0.003, r[0] - 4, 0, r[2]), EASE),  # strain: barely budges
-        (CK_LIFT - 6, (EGG_X, -0.050, 0.050, r[0] - 8, 0, r[2]), "auto"),
-        (CK_LIFT, (EGG_X, -0.052, 0.084, r[0] - 4, 0, r[2]), "auto"),
-        (CK_TOP, (EGG_X, -0.054, 0.091, r[0] + 2, 0, r[2]), EASE),  # aloft, a wobble
-        (CK_HIT - 3, (EGG_X, -0.054, 0.095, r[0] - 3, 0, r[2]), EASE),
+        (CK_GRAB + 8, (EGG_X, -CRACK_EGG, EGG_R + 0.002, r[0] - 3, 0, r[2]), EASE),  # strain: barely budges
+        (CK_LIFT - 8, (EGG_X, -0.049, 0.040, r[0] - 6, 0, r[2]), "auto"),
+        (CK_LIFT - 2, (EGG_X, -0.046, 0.068, r[0] - 4, 0, r[2]), "auto"),
+        (CK_TOP - 2, (C[0], C[1] + 0.003, C[2] + 0.004, r[0], 0, r[2]), EASE),  # rests it on the rim: breath
+        (CK_TOP + 2, (C[0], C[1] + 0.002, C[2] + 0.002, r[0] + 2, 0, r[2]), EASE),
+        (CK_HIT - 3, (C[0], C[1] + 0.006, C[2] + 0.024, r[0] - 6, 0, r[2]), EASE),  # raise it for the bonk
         (CK_HIT, C + (r[0] + 6, 0, r[2]), HIT),
-        (CK_HIT + 3, (C[0], C[1] + 0.001, C[2] + 0.004, r[0] + 4, 0, r[2]), "auto"),
-        (CK_HIT + 7, (C[0], C[1], C[2] + 0.002, r[0] + 5, 0, r[2]), EASE),
+        (CK_HIT + 2, (C[0], C[1] + 0.001, C[2] + 0.005, r[0] + 4, 0, r[2]), "auto"),
+        (CK_HIT + 5, (C[0], C[1], C[2] + 0.0005, r[0] + 5, 0, r[2]), EASE),
+        (CK_HIT + 9, (C[0], C[1], C[2] + 0.001, r[0] + 6, 0, r[2]), EASE),
         (CK_SPLIT - 3, _over() + (r[0] + 10, 0, r[2]), EASE),
     ]
 
@@ -254,8 +269,8 @@ def crack_lead():
     setup(c, "reared")
     c.tool_side, c.tool_name = "R", "egg"
     lead_half, part_half = _half_paths()
-    c.key("tool", _egg_keys() + lead_half)
-    tool = c.ch["tool"]
+    tool = Curve(_egg_keys() + lead_half, None)  # authored (identity-node) egg frame
+    c.fn("tool", lambda fr: egg_tool(tool(fr)))
 
     def end_cap(fr, spread=0.0):
         """palm contact on the egg's pointed (lead) end: egg centre + q*(spread, +HALF, 0)"""
@@ -264,7 +279,7 @@ def crack_lead():
 
     rest_paws = paws(R, (-0.006, -0.026, 0.074), (0.006, -0.026, 0.074))
     pk = [(0, rest_paws, EASE)]
-    for f in [CK_GRAB, CK_GRAB + 4, CK_GRAB + 8, CK_LIFT - 6, CK_LIFT, CK_TOP, CK_HIT - 3, CK_HIT, CK_HIT + 3, CK_HIT + 7, CK_SPLIT - 3, CK_SPLIT, CK_SPLIT + 4, CK_DROP, CK_DROP + 8, CK_DROP + 12, CK_DROP + 15, CK_HOME, N]:
+    for f in [CK_GRAB, CK_GRAB + 4, CK_GRAB + 8, CK_LIFT - 8, CK_LIFT - 2, CK_TOP - 2, CK_TOP + 2, CK_HIT - 3, CK_HIT, CK_HIT + 2, CK_HIT + 5, CK_HIT + 9, CK_SPLIT - 3, CK_SPLIT, CK_SPLIT + 4, CK_DROP, CK_DROP + 8, CK_DROP + 12, CK_DROP + 15, CK_HOME, N]:
         m = HIT if f == CK_HIT else (EASE if f in (CK_GRAB, CK_TOP, CK_HOME, N) else "auto")
         pk.append((f, paws(R, end_cap(f, -0.007), end_cap(f, 0.007), hand_R=(-40, 0, 70), hand_L=(-40, 0, -70)), m))
     c.poses(pk)
@@ -367,15 +382,15 @@ def toss():
     setup(c, "reared")
     c.tool_side, c.tool_name = "R", "egg"
     hold = HALF_HOME + (EGG_ROT[0] - 62, 0, EGG_ROT[2] - 10)
-    c.key("tool", [(0, hold, EASE), (9, (0.006, -0.042, 0.058, -40, 0, 80), "auto"), (12, (0.006, -0.041, 0.055, -46, 0, 80), EASE), (TOSS_REL, (0.006, -0.052, 0.088, 10, 0, 80), FAST), (21, (0.006, -0.056, 0.100, 30, 0, 80), "auto"), (30, (0.006, -0.050, 0.098, 20, 0, 80), EASE), (N, (0.006, -0.040, 0.080, 0, 0, 80), EASE)])
-    tool = c.ch["tool"]
+    tool = Curve([(0, hold, EASE), (9, (0.006, -0.044, 0.060, -40, 0, 80), "auto"), (12, (0.006, -0.044, 0.057, -46, 0, 80), EASE), (TOSS_REL - 2, (0.006, -0.054, 0.080, -10, 0, 80), FAST), (TOSS_REL, (0.006, -0.062, 0.092, 10, 0, 80), FAST), (21, (0.006, -0.068, 0.104, 30, 0, 80), "auto"), (30, (0.006, -0.050, 0.098, 20, 0, 80), EASE), (N, (0.006, -0.040, 0.080, 0, 0, 80), EASE)], None)
+    c.fn("tool", lambda fr: egg_tool(tool(fr)))
 
     def cap(fr, spread):
         t = tool(fr)
         return tuple(Vector(t[:3]) + L.E(*t[3:6]) @ Vector((spread, EGG_HALF - 0.004, 0.004)))
 
     pk = [(f, paws(R, cap(f, -0.007), cap(f, 0.007), hand_R=(-40, 0, 70), hand_L=(-40, 0, -70)), m) for f, m in ((0, EASE), (9, "auto"), (12, EASE), (TOSS_REL, FAST))]
-    pk += [(22, paws(R, (-0.010, -0.040, 0.104), (0.010, -0.040, 0.104), hand_R=(10, 0, 60), hand_L=(10, 0, -60)), "auto"), (30, paws(R, (-0.010, -0.036, 0.098), (0.010, -0.036, 0.098), hand_R=(0, 0, 60), hand_L=(0, 0, -60)), EASE), (N, paws(R, (-0.006, -0.026, 0.074), (0.006, -0.026, 0.074)), EASE)]
+    pk += [(22, paws(R, (-0.009, -0.058, 0.100), (0.009, -0.058, 0.100), hand_R=(30, 0, 60), hand_L=(30, 0, -60)), "auto"), (27, paws(R, (-0.010, -0.050, 0.094), (0.010, -0.050, 0.094), hand_R=(10, 0, 60), hand_L=(10, 0, -60)), EASE), (34, paws(R, (-0.008, -0.034, 0.082), (0.008, -0.034, 0.082)), "auto"), (N, paws(R, (-0.006, -0.026, 0.074), (0.006, -0.026, 0.074)), EASE)]
     c.poses(pk)
     c.poses([(0, {"curl.L": (55, 60, 65, 70), "curl.R": (55, 60, 65, 70)}), (TOSS_REL - 1, {"curl.L": (60, 65, 70, 75), "curl.R": (60, 65, 70, 75)}), (TOSS_REL + 2, {"curl.L": (0, 0, 5, 5), "curl.R": (0, 0, 5, 5), "spread.L": 14, "spread.R": 14}, FAST), (N, {"curl.L": (20, 25, 30, 35), "curl.R": (20, 25, 30, 35), "spread.L": 0, "spread.R": 0})])
     P = lambda **k: B.rear(**k)
@@ -387,7 +402,8 @@ def toss():
             (TOSS_REL, P(lean=0, curl=-5, head=8, dz=0.006, dy=0.004, tail=dict(lift=-0.15, sway=-0.15), feet={"L": (14, -6), "R": (14, -6)}), FAST),
             (21, P(lean=-4, curl=-6, head=14, dz=0.012, dy=0.004, tail=dict(lift=0.1, sway=0.2), feet={"L": (24, -10), "R": (24, -10)})),
             (26, P(lean=8, head=4, dz=-0.004, tail=dict(sway=-0.2)), HIT),
-            (30, P(lean=10, head=-2, dz=0.001, tail=dict(sway=0.1)), EASE),
+            (30, P(lean=14, head=-6, dz=0.0, tail=dict(sway=0.15)), EASE),
+            (35, P(lean=9, head=0, head_roll=6, dz=0.001, tail=dict(sway=-0.1, curl=0.3))),
             (N, P(), EASE),
         ]
     )
@@ -407,8 +423,10 @@ def toss():
 # =========================================================================================
 WK_N = 48
 WK_BEATS = [(0, 7, 0.022, 0.012), (7, 13, 0.018, 0.010), (13, 20, 0.023, 0.013), (20, 26, 0.017, 0.010), (26, 38, 0.030, 0.017), (38, 48, 0.020, 0.012)]
-WK_TIPS = (EGG_X, -(WHISK_D + 0.005), BOWL_FILL - 0.012)  # the pair runs up between the two rats
-WK_HAND = (EGG_X - 0.004, -0.020, 0.084)   # lead paws mean point (reaching to its left)
+WK_PARTNER = (0.078, -0.012)   # whisk crew spot: the pair runs up between the two heads
+WK_X = WK_PARTNER[0] * 0.5
+WK_TIPS = (WK_X, -(WHISK_D + 0.005), BOWL_FILL - 0.012)  # the pair runs up between the two rats
+WK_HAND = (WK_X - 0.004, -0.022, 0.082)   # lead paws mean point (reaching to its left)
 WK_GRIP = 0.052        # lead paws on dyn_chopsticks socket_grip_3 (z along the pair); partner on grip_2
 
 
@@ -443,8 +461,8 @@ def _wk_body(B, fr, lag, mirror=1.0, yaw0=14.0):
     e = _wk_effort(fr - lag)
     lat = (T.x - WK_TIPS[0]) / 0.03
     fwd = -(T.y - WK_TIPS[1]) / 0.017
-    return B.rear(lean=20 + 7 * e + 2 * fwd, curl=2 + 2 * e, yaw=yaw0 - 6 * lat * mirror, side=-3 * lat * mirror, head=-20 - 4 * e, head_yaw=4 * lat * mirror,
-                  dz=-0.003 - 0.002 * e, dy=0.002 * e, tail=dict(sway=0.35 * lat * mirror, lift=0.12 * e), feet={"L": (3 * e, 0), "R": (3 * e, 0)})
+    return B.rear(lean=18 + 14 * e + 4 * fwd, curl=2 + 4 * e, yaw=yaw0 - 12 * lat * mirror, side=-6 * lat * mirror, head=-18 - 8 * e + 4 * fwd, head_yaw=6 * lat * mirror,
+                  dz=-0.002 - 0.005 * e, dy=0.003 * e, tail=dict(sway=0.35 * lat * mirror, lift=0.12 * e), feet={"L": (3 * e, 0), "R": (3 * e, 0)})
 
 
 def Q_tool(pos, d):
@@ -499,8 +517,8 @@ def whisk_lead():
     body_fn(c, B, lag=1.0)
     face_whisk(c)
     c.events += [(30, "contact", {"bone": "prop.R"})]
-    c.extras["bowl"] = dict(center=(EGG_X, -WHISK_D), radius=BOWL_R, rim=BOWL_RIM, fill=BOWL_FILL)
-    c.extras["crew"] = dict(partnerAt=PARTNER_AT, grips=[3, 2])
+    c.extras["bowl"] = dict(center=(WK_X, -WHISK_D), radius=BOWL_R, rim=BOWL_RIM, fill=BOWL_FILL)
+    c.extras["crew"] = dict(partnerAt=WK_PARTNER, grips=[3, 2])
     c.extras["noBlink"] = [[24 / L.FPS, 38 / L.FPS]]
     return c
 
@@ -534,7 +552,7 @@ def pinch():
     near = Vector((sx, sy, 0)) - sv * (SALT_R - 0.016)
     dip = (near.x, near.y, SALT_TOP + 0.004)
     yaw_salt = math.degrees(math.atan2(sx, -sy))  # turn left toward the salt
-    over = (0.0, -(PINCH_D - BOWL_R) - 0.012, BOWL_RIM + 0.020)
+    over = (0.0, -(PINCH_D - BOWL_R) - 0.020, BOWL_RIM + 0.022)
     chest = (0.0, -0.026, 0.074)
 
     def pk(f, p, m="auto", h=((-60, 0, 90), (-60, 0, -90))):
@@ -569,14 +587,15 @@ def pinch():
             (0, P(), EASE),
             (8, P(head=-6, head_yaw=40, yaw=6, tail=dict(sway=-0.1))),
             (12, P(head=-10, head_yaw=44, yaw=8)),
-            (20, P(lean=46, curl=4, yaw=yaw_salt * 0.75, side=10, head=-34, head_yaw=10, dz=-0.008, dx=0.002, tail=dict(sway=-0.35, lift=0.1)), EASE),
-            (PN_GRAB, P(lean=50, curl=5, yaw=yaw_salt * 0.78, side=12, head=-38, head_yaw=10, dz=-0.009, dx=0.002, tail=dict(sway=-0.4, lift=0.1)), EASE),
-            (29, P(lean=46, curl=4, yaw=yaw_salt * 0.75, side=10, head=-30, head_yaw=10, dz=-0.008, dx=0.002, tail=dict(sway=-0.35)), EASE),
+            (20, P(lean=32, curl=3, yaw=yaw_salt * 0.8, side=16, head=-8, head_yaw=6, dz=-0.004, dx=0.003, tail=dict(sway=-0.35, lift=0.1)), EASE),
+            (PN_GRAB, P(lean=35, curl=4, yaw=yaw_salt * 0.82, side=18, head=-10, head_yaw=6, dz=-0.005, dx=0.003, tail=dict(sway=-0.4, lift=0.1)), EASE),
+            (29, P(lean=32, curl=3, yaw=yaw_salt * 0.8, side=16, head=-4, head_yaw=6, dz=-0.004, dx=0.003, tail=dict(sway=-0.35)), EASE),
             (38, P(lean=8, curl=-2, yaw=6, head=0, dz=0.002, tail=dict(sway=0.1))),
-            (44, P(lean=6, curl=-3, head=4, dz=-0.004, tail=dict(lift=0.1)), EASE),  # crouch for the hop
-            (PN_HOP, P(lean=16, head=-14, dz=0.010, dy=-0.004, tail=dict(lift=-0.2, sway=0.2), feet={"L": (26, -12), "R": (26, -12)}), FAST),
-            (PN_SPRINKLE, P(lean=20, head=-22, dz=0.006, dy=-0.004, tail=dict(sway=0.25), feet={"L": (18, -8), "R": (18, -8)})),
-            (53, P(lean=18, head=-20, dz=-0.003, tail=dict(sway=0.1)), HIT),
+            (43, P(lean=10, curl=-2, head=2, dz=-0.008, tail=dict(lift=0.1)), EASE),  # crouch for the hop
+            (PN_HOP, P(lean=18, head=-12, dz=0.016, dy=-0.006, tail=dict(lift=-0.2, sway=0.2), feet={"L": (20, -10, 0.010), "R": (20, -10, 0.010)}), FAST),
+            (PN_SPRINKLE, P(lean=24, head=-18, dz=0.018, dy=-0.008, tail=dict(sway=0.25), feet={"L": (10, -8, 0.012), "R": (10, -8, 0.012)})),
+            (53, P(lean=22, head=-16, dz=-0.006, dy=-0.006, tail=dict(sway=0.1), feet={"L": (0, 0, 0.0), "R": (0, 0, 0.0)}), HIT),
+            (56, P(lean=22, head=-20, dz=-0.001, dy=-0.006)),
             (62, P(lean=20, head=-24, head_roll=8, tail=dict(sway=-0.1))),
             (67, P(lean=10, head=2, head_roll=-6, tail=dict(sway=0.2, curl=0.3))),
             (70, P(lean=10, head=-8, head_roll=4)),
@@ -653,14 +672,14 @@ def egg_roll():
 
     def body(fr):
         ph = 2 * math.pi * fr / N
-        d = {"hips.loc": (0.0, F["hips.loc"][1] + 0.004, F["hips.loc"][2] + 0.004 + 0.0012 * math.cos(2 * ph))}
+        d = {"hips.loc": (0.0, F["hips.loc"][1] + 0.002, F["hips.loc"][2] + 0.003 + 0.0026 * math.cos(2 * ph))}
         d["hips"] = _euler_to(B.hips_rest, Q._dir(34 + 2 * math.cos(2 * ph)))  # rump up
         d["aim.spine_01"] = Q._dir(10 + 1.5 * math.sin(2 * ph))
         d["aim.spine_02"] = Q._dir(-12)
         d["aim.chest"] = Q._dir(-30 + 2 * math.sin(2 * ph))
         d["aim.neck"] = Q._dir(-20)
-        d["aim.head"] = _dir_fwd(-48 + 3 * math.sin(2 * ph + 1), 3 * math.sin(ph))
-        d.update(tail_aims(R, base=(0, 0.95, 0.05), sway=0.25 * math.sin(ph - 1.2), lift=0.15))
+        d["aim.head"] = _dir_fwd(-44 + 6 * max(0.0, math.sin(2 * ph + 1)), 3 * math.sin(ph))  # a shove per step
+        d.update(tail_aims(R, base=(0, 0.95, 0.05), sway=0.45 * math.sin(ph - 1.2), lift=0.2 + 0.1 * math.sin(2 * ph - 1.5), curl=0.3 * math.sin(ph - 2.2)))
         return d
 
     for k in body(0):
