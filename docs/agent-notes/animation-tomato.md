@@ -48,5 +48,14 @@ Each clip exports `extras.station`, which lists the geometry it was authored for
 ## Fragment generator
 The layout in `content/scene/animation/tomato.json` is computed from the clip stations: rat position = target − R(yaw)·station offset, with rat-local left = (cos ψ, −sin ψ) and forward = (sin ψ, cos ψ) in world xz. Places use `ref` to props nodes (ice_bath, compost, board, burner_pot) plus offsets, so they move with the props. Rebuild the meta with `anim_build.py --meta`, then rerun the generator. Regenerate with `blender -b --factory-startup -P tools/blender/anim_clips_tomato.py -- --fragment` (the generator is `_gen_fragment` in the clip module; it reads the clip stations directly).
 
+## Review loop log
+- **Round 1** (3 blind critics, sheets only, plus the SPEC §1–4 and §18 excerpt). Scores were 2–5 on every axis; peel and wedge were best. What they agreed on:
+  1. Tool butts went through the chest, armpit and chin. The checker only tested grip→tip against the head; the spider handle runs 6 cm *behind* the grip. → The checker now samples butt→tip against torso capsules (spine_01→neck r 0.027, hips→spine_02 r 0.031). The spider is yawed 20° left and held on the right side (GRIP_DX −0.02), so the butt passes beside the right flank. Stations rotate to match: the pot sits 4° left with the tool heading 14°; the ice bowl at heading +20; the tip goes to the left.
+  2. The free left hand's chest-space "balance" target sat *outward* of the rest hand head. The rest pose is a T-pose, so that's unreachable, and the arm stuck straight out. → Free-hand targets must be ARM_HANG-relative (inward/down).
+  3. Small actions don't read at contact-sheet scale: the 1 cm score strokes, a ±3 mm moving-hold swirl, pinches hovering 4 mm off the skin. → Bigger strokes (11.5 mm), a ±6 mm swirl with weight shifts and breaths, pinch targets right at the skin. Also per-clip sheet zoom/focus (`extras.zoom`, `extras.focus`).
+  4. Head "pops" between samples (10-frame spacing). → Lead the move with the chest and spread it over 10–14 frames; hold the follow-through.
+  5. The tomato sat at the basket's rim plane like a Saturn ring: the props spider basket is only 12 mm deep. → SPIDER_SLOT z −0.018 sinks the tomato. Asked props for a deeper basket.
+  6. Preview artifacts read as bugs: the tomato tipped off-frame looked like it "vanished"; a stand-in board box looked wrong. → Frame every object and use the real props nodes in the sheet.
+
 ## Critic prompts that worked
-(filled in during the review loop)
+- Give the critic: the SPEC excerpt path, the sheet paths each with a one-line description of the intended action, the sheet legend (frames left→right; rows side/tq/front; trail colours; 1 cm grid), and the caveats (untextured, stand-in props, big head and 3.8 cm reach, runtime secondary shown). Ask for WEIGHT/CONTACT/TIMING/APPEAL 1–10 per clip, flaws as frame + view + concrete fix, top 3 fixes, under 700 words, "be blunt". Three critics with differently worded prompts gave consistent, actionable notes.

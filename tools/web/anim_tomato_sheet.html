@@ -119,7 +119,11 @@ function foodStandIn(kind, state) {
 	return D.standIn(kind, state);
 }
 const scenery = {
-	board: () => { const g = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.042, 0.26).translate(0, 0.021, 0), M("#b7895a")); return g; },
+	board: () => {
+		const real = pnode("prop_board");
+		if (real) { real.position.set(0, 0, 0); real.rotation.set(0, 0, 0); real.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(real), c = b.getCenter(new THREE.Vector3()); const g = new THREE.Group(); real.position.set(-c.x, -b.min.y, -c.z); g.add(real); return g; }
+		return new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.042, 0.26).translate(0, 0.021, 0), M("#b7895a"));
+	},
 	pot: (o) => { const g = new THREE.Group(); const R0 = o.r || 0.112, H0 = o.h || 0.17;
 		g.add(new THREE.Mesh(new THREE.CylinderGeometry(R0, R0 * 0.98, H0, 48, 1, true).translate(0, H0 / 2, 0), M("#b8693d", { metalness: 1, roughness: 0.3, side: 2, transparent: true, opacity: 0.4, depthWrite: false })));
 		const rim = new THREE.Mesh(new THREE.TorusGeometry(R0, 0.003, 8, 64).rotateX(Math.PI / 2), M("#c47a4a", { metalness: 1, roughness: 0.3 })); rim.position.y = H0; g.add(rim);
@@ -242,7 +246,7 @@ const metrics = { clip: clipName, len: +len.toFixed(3), speed, slide: slideMetri
 
 const cam = new THREE.PerspectiveCamera(24, cw / ch, 0.01, 10);
 const dirs = { btq: [0.8, 0.45, -0.7], left: [-1, 0.25, 0.25], side: [1, 0.12, 0], front: [0, 0.12, 1], back: [0, 0.2, -1], tq: [0.75, 0.28, 0.9], top: [0.001, 1, 0.02], other: [-1, 0.12, 0] };
-const zoom = Number(q.get("zoom") || 1);
+const zoom = Number(q.get("zoom") || cm.zoom || 1);
 const lab = document.getElementById("lab");
 let html = `<div style="position:absolute;left:8px;top:6px">${clipName}  ${len.toFixed(2)}s  ${meta[clipName]?.loop === false ? "one-shot" : "loop"}</div>`;
 // simulate rig from 0 so springs are warmed up deterministically
