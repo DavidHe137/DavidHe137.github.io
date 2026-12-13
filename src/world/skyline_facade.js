@@ -554,13 +554,15 @@ void main() {
 		pool = mix(pool, 0.12, smoothstep(0.3, 1.0, fwidth(lq.x)));
 		vec3 lampC = lh > 0.8 ? vec3(1.0, 0.55, 0.22) : kelvin(3600.);
 		float puddle = smoothstep(0.55, 0.75, n1 * 0.6 + n2 * 0.4) * uWet;
-		vec3 asphalt = vec3(0.006, 0.0058, 0.0055) * (0.7 + 0.6 * n2);
+		vec3 asphalt = vec3(0.003, 0.0029, 0.0028) * (0.7 + 0.6 * n2);
 		col = asphalt + lampC * pool * (0.05 + 0.25 * puddle)
 		    + skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * (0.012 + 0.16 * puddle) * uWet
 		    + kelvin(3000.) * 0.012 * (0.5 + n1);       // glow spilling from storefronts and lobbies
 		if (N.y < 0.5) {                                 // bulkhead face: wet stone, dark algae band near the water
 			float wl = smoothstep(WATER_Y + 1.3, WATER_Y + 0.2, vW.y);
-			col = mix(vec3(0.02, 0.019, 0.017), vec3(0.006, 0.008, 0.006), wl) * (0.8 + 0.4 * n2) + amb * 0.05;
+			col = mix(vec3(0.006, 0.0058, 0.0055), vec3(0.003, 0.004, 0.003), wl) * (0.8 + 0.4 * n2) + amb * 0.03;
+			// a thin wet specular line where the coping catches the lit deck
+			col += skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * 0.25 * smoothstep(-0.3, 0.0, vW.y - g) * uWet;
 		}
 	} else if (ty == 49) {      // copper / gilded / steel roof, floodlit from its base
 		vec3 metal = s2 < 0.2 ? vec3(0.75, 0.55, 0.25) : (s2 < 0.7 ? vec3(0.22, 0.38, 0.30) : vec3(0.35, 0.36, 0.38));
@@ -603,7 +605,9 @@ void main() {
 	}
 	// atmospheric haze
 	float hz = hazeAmount(vDist, vW.y);
-	if (ty >= 30) col *= 1.0 - 0.35 * hz;      // scattering takes light out of the line of sight before the veil adds its own
+	if (ty >= 30) col *= 1.0 - 0.35 * hz;
+	// ground and bulkhead sit on the river plane: use the water shader's haze scaling so the shore doesn't read as a fog band
+	if (ty == 48) hz *= mix(0.6, 0.35, smoothstep(400.0, 1100.0, vDist));      // scattering takes light out of the line of sight before the veil adds its own
 	col = col * (1.0 - hz) + hazeColor(V) * hz;
 	gl_FragColor = vec4(finish(col), 1.0);
 	#include <tonemapping_fragment>
