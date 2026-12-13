@@ -62,3 +62,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0907; col
 .ambience.on { color: #f0c890; border-color: rgba(240, 200, 144, 0.45); }
 .ambience.on .w { opacity: 1; }
 body.reading .ambience { opacity: 0.4; }
+.yt-hidden { position: fixed; width: 1px; height: 1px; left: -10px; top: -10px; overflow: hidden; opacity: 0; pointer-events: none; }

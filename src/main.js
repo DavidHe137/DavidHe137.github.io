@@ -127,6 +127,20 @@ if (!skylineOk) {
 	standins.push("skyline");
 }
 
+// §12 rain on the window glass (skyline track: src/world/rain.js). The engine hands it the GLASS_window
+// meshes; rain.js may replace their material. Accepts install(root, ctx) or createRain(meshes, ctx).
+{
+	const rainMod = await tryImport("/src/world/rain.js");
+	const wins = kitchen.root.userData.windowMeshes || [];
+	if (rainMod && wins.length) {
+		try {
+			const fn = rainMod.createRain || rainMod.install || rainMod.applyMaterials;
+			const h = await fn(rainMod.createRain ? wins : kitchen.root, { ...ctx, meshes: wins, skyScene, skyCamera: skyCam, skyline: ctx.skyline });
+			if (h?.update) updaters.push(h);
+		} catch (e) { console.error("[engine] rain.js failed", e); }
+	}
+}
+
 // letterboard + posters (data-driven)
 const letterboard = buildLetterboard(site.name, kitchen.sockets.socket_letterboard);
 scene.add(letterboard);
@@ -238,16 +252,55 @@ stats.standins = standins;
 resolveBookmarkTargets(engineData, scene);
 if (!film && !params.has("campos") && startCam !== "default" && !rig.anim) rig.set(BOOKMARKS[startCam]);
 
+// ------------------------------------------------------------------ record player + music (dance track, SPEC §19)
+// Contract: docs/contracts/dance.md. Everything optional; nothing dances if any piece is missing.
+let music = null, recordPlayer = null, musicMap = null, dancing = false;
+const songT = params.has("song") ? Number(params.get("song")) : null;
+{
+	const [rpGltf, rpMod, musicMod] = await Promise.all([tryGLTF("/assets/models/record_player.glb"), tryImport("/src/world/record_player.js"), tryImport("/src/world/music.js")]);
+	if (rpGltf && rpMod?.createRecordPlayer) {
+		try {
+			recordPlayer = rpMod.createRecordPlayer(rpGltf.scene, { THREE, quality: quality.name });
+			prepare(recordPlayer.object || rpGltf.scene, quality);
+			scene.add(recordPlayer.object || rpGltf.scene);
+		} catch (e) { console.error("[engine] record player failed", e); recordPlayer = null; }
+	}
+	if (musicMod) {
+		try {
+			const playlist = await json("/content/music/playlist.json").catch(() => null);
+			const mapUrl = playlist?.beats || "/content/music/worlds_end_rhapsody.beats.json";
+			musicMap = await json(mapUrl).catch(() => null);
+			if (musicMap && musicMod.createMusic && songT === null) {
+				const container = document.createElement("div");
+				container.className = "yt-hidden";
+				container.setAttribute("aria-hidden", "true");
+				document.body.appendChild(container);
+				music = musicMod.createMusic({ map: musicMap, container, onState: (st) => recordPlayer?.setState?.(st) });
+			}
+			ctx.musicMod = musicMod;
+		} catch (e) { console.error("[engine] music failed", e); music = null; }
+	}
+}
+function danceClock() {
+	if (songT !== null && musicMap && ctx.musicMod?.clockAt) return ctx.musicMod.clockAt(musicMap, songT + (frozen ? 0 : time.real));
+	return music?.clock?.(performance.now() / 1000) || null;
+}
+
 // ------------------------------------------------------------------ interaction: posters
 const overlay = new Overlay(() => closePoster());
 if (!frozen) new Ambience();
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const hitMeshes = posters.items.flatMap((it) => it.obj.userData.hit);
+const rpHits = recordPlayer?.hitMeshes || [];
 let hovered = null, openItem = null, pointerDirty = false;
 renderer.domElement.addEventListener("pointermove", (e) => { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); pointerDirty = true; });
 renderer.domElement.addEventListener("click", (e) => {
 	ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+	if (rpHits.length && !openItem) {
+		raycaster.setFromCamera(ndc, camera);
+		if (raycaster.intersectObjects(rpHits, true).length) { music?.toggle(); return; } // inside the user gesture (autoplay policy)
+	}
 	const it = pick();
 	if (it && it !== openItem) openPoster(it);
 	else if (!it && openItem) overlay.close();
@@ -309,6 +362,7 @@ function loop() {
 	if (pointerDirty && !frozen) {
 		pointerDirty = false;
 		const it = pick();
+		if (!it && rpHits.length) { raycaster.setFromCamera(ndc, camera); renderer.domElement.style.cursor = raycaster.intersectObjects(rpHits, true).length ? "pointer" : hovered ? "pointer" : ""; }
 		if (it !== hovered) {
 			if (hovered) hovered.hoverTarget = 0;
 			hovered = it;
@@ -317,6 +371,15 @@ function loop() {
 		}
 	}
 	updatePosters(posters.items, frozen ? 0 : time.realDt);
+	// dance break: hand the beat clock to the director (it owns safe drop / resume)
+	const clock = danceClock();
+	if (clock) {
+		recordPlayer?.update?.(time.dt, time.t, clock);
+		const d = ctx.director;
+		if (clock.playing && !dancing) { dancing = true; d?.enterDance?.(clock); }
+		else if (!clock.playing && dancing) { dancing = false; d?.exitDance?.(); }
+		d?.setDanceClock?.(clock);
+	} else recordPlayer?.update?.(time.dt, time.t);
 	renderFrame(frozen ? 0 : time.realDt);
 	frames++;
 	window.__frames = frames;
