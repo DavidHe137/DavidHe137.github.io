@@ -38,9 +38,18 @@
 ## Critic prompts that worked
 - Two blind critics, the JPEGs plus "Manhattan Bridge and Brooklyn Bridge seen from DUMBO on a rainy night", told to judge only the
   bridges (sky/water/city are placeholders of other units), score per image and overall, ranked flaws with concrete fixes, < 500 words.
-  Round r2: 4/10 and 4/10.
+  Scores: r2 4/4 (blue-hour placeholder sky, bridges only), r5 4/4, r7 5/4 (composed rainy build), r8 pending.
+- Recurring critic themes and what fixed them:
+  - "Halftone dots / moiré on the deck": the shader lattice dither. Fixed with real members.
+  - "White zig-zag decal": truss diagonals catching wet env reflection and lamp light. Fixed by reducing lamp gain (0.03 to 0.014) and
+    damping specular on downward faces (smoothstep(-0.6, 0.2, N.y)).
+  - "Floating orbs": lamps whose posts were 1 px lines. Fixed by building the posts as beams.
+  - "Neon tube" trains: v flipped (see gotchas), then too bright. Interior 1.0 × (0.84, 0.95, 0.92) with 30 % mullions.
+  - "BB towers are brown blobs / slabs": needed more flood (0.95 × warm white) and darker arch reveals (0.08), not more geometry.
+- Tell critics which elements are other units' placeholders (sky, water, city, shoreline). Otherwise they spend half the budget on them.
 
 ## Perf
+- r8: bridge ~166k tris (lead's budget: don't grow; detail goes into shaders except on the MB Brooklyn tower at 145 m).
 - r4: bridge ~160k tris, 4.7k line segments, 868 lights, 867 cars, 12 trains (1.7k tris); glb 20 MB before meshopt. Build 3 s.
 
 ## More gotchas
