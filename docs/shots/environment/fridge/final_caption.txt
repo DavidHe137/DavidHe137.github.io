@@ -1,0 +1,1 @@
+Final (Cycles 96 spp, 1600 px): closed in the fridge cam; left door open 100° at rat-ish eye level; both doors open at their limits (L 105°, R 90°) with light_fridge 18 W 5000K; wide cam with the left door open. Magnets (props track) re-parented to the doors in the test harness. swing_check clear.

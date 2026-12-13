@@ -38,14 +38,15 @@ T = dict(
     back=0.065,            # case back wall + evaporator cover
     cav_y0=0.795,          # cavity floor (top of the fridge/freezer divider)
     cav_top=0.05,          # case top thickness (cavity ceiling = height - cav_top)
-    liner_r=0.024,         # coved liner corner radius
+    liner_r=0.035,         # coved liner corner radius
     shelves=[1.005, 1.245, 1.485],   # shelf TOP heights; 0 is the crisper cover
     shelf_front=-0.105,    # glass shelf front edge z (clears the door bins)
     handle=dict(y0=0.875, y1=1.645, r=0.014, standoff=0.05, inset=0.052, low=1.0),
     drawer_handle=dict(y=0.672, inset=0.115),
     bins_y=[0.835, 1.125, 1.415],    # door bin floors
     bin_depth=0.092,
-    led=dict(w=0.42, d=0.05, z=-0.21, kelvin=4500, watts=11.0),
+    led=dict(w=0.42, d=0.05, z=-0.21, kelvin=5000, watts=18.0),
+    spill=dict(watts=22.0, kelvin=5000),   # optional second realtime light: area at the cavity mouth, facing out
     swing_max_deg=dict(l=105, r=90),
     panel_gap=0.016,       # end panel to door edge (lets the left door swing past 100 deg)
 )
@@ -57,18 +58,18 @@ STEEL_H = dict(size=0.6, grain="x")
 def materials():
     d = K.define
     d("fridge_steel", col="fridge_steel_col.jpg", orm="fridge_steel_orm.jpg", nrm="fridge_steel_nrm.jpg", nrm_strength=0.12, ao=False, aniso=0.7)
-    d("fridge_liner", base=(0.86, 0.865, 0.86, 1), orm="fridge_liner_orm.jpg", nrm="fridge_liner_nrm.jpg", nrm_strength=0.15, ao=False)
-    d("fridge_frost", base=(0.88, 0.90, 0.91, 1), rough=0.4, transmission=0.2, ior=1.49)
+    d("fridge_liner", base=(0.78, 0.795, 0.81, 1), orm="fridge_liner_orm.jpg", nrm="fridge_liner_nrm.jpg", nrm_strength=0.15, ao=False)
+    d("fridge_frost", base=(0.90, 0.92, 0.94, 1), rough=0.35, transmission=0.9, ior=1.49)
     d("fridge_glass", base=(0.80, 0.93, 0.88, 1), rough=0.03, transmission=1.0, ior=1.5)
     d("fridge_frit", base=(0.70, 0.71, 0.70, 1), rough=0.6)
-    d("fridge_bin", base=(0.90, 0.93, 0.95, 1), rough=0.12, transmission=0.95, ior=1.58)
-    d("fridge_bin_milk", base=(0.84, 0.86, 0.87, 1), rough=0.32, transmission=0.3, ior=1.49)
+    d("fridge_bin", base=(0.90, 0.93, 0.95, 1), rough=0.22, transmission=1.0, ior=1.49)
+    d("fridge_bin_milk", base=(0.92, 0.95, 0.97, 1), rough=0.1, transmission=1.0, ior=1.49)
     d("fridge_rail", base=(0.30, 0.31, 0.32, 1), rough=0.35)
     d("fridge_trim", base=(0.62, 0.63, 0.64, 1), rough=0.32, metal=1.0, orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.1, ao=False)
     d("fridge_plastic_grey", base=(0.55, 0.56, 0.57, 1), rough=0.42)
     d("fridge_gasket", base=(0.16, 0.165, 0.17, 1), rough=0.55, sheen=0.4)
     d("fridge_black", base=(0.012, 0.012, 0.013, 1), rough=0.48, orm="black_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.2, ao=False)
-    d("EMIT_fridge", base=(1, 1, 1, 1), emit=(1.0, 0.86, 0.73, 1), emit_strength=10.0)  # ~4500K
+    d("EMIT_fridge", base=(1, 1, 1, 1), emit=(1.0, 0.90, 0.82, 1), emit_strength=14.0)  # ~5000K
 
 
 # ===================================================================================== helpers
@@ -164,9 +165,9 @@ def door(side, fr, P):
     box(f"fridge_door_{side}_liner", la, lb, ya + ins, yb - ins, zl, zs + 0.002, "fridge_liner", G, bevel=0.006, segs=3, uv=dict(size=0.8))
     # moulded dyke (raised rim) on the liner where the bins hang
     ga, gb, gy0, gy1 = la + 0.022, lb - 0.022, ya + ins + 0.022, yb - ins - 0.022
-    for nm, a0, a1, b0, b1 in (("dl", ga, ga + 0.016, gy0, gy1), ("dr", gb - 0.016, gb, gy0, gy1)):
-        box(f"fridge_door_{side}_{nm}", a0, a1, b0, b1, zl - 0.02, zl + 0.001, "fridge_liner", G, bevel=0.006, segs=3, uv=dict(size=0.8))
-    for nm, b0, b1 in (("db", gy0, gy0 + 0.016), ("dt", gy1 - 0.016, gy1)):
+    for nm, a0, a1, b0, b1 in (("dl", ga, ga + 0.028, gy0, gy1), ("dr", gb - 0.028, gb, gy0, gy1)):
+        box(f"fridge_door_{side}_{nm}", a0, a1, b0, b1, zl - 0.02, zl + 0.001, "fridge_liner", G, bevel=0.009, segs=4, uv=dict(size=0.8))
+    for nm, b0, b1 in (("db", gy0, gy0 + 0.028), ("dt", gy1 - 0.028, gy1)):
         box(f"fridge_door_{side}_{nm}", ga + 0.014, gb - 0.014, b0, b1, zl - 0.02, zl + 0.001, "fridge_liner", G, bevel=0.005, segs=3, uv=dict(size=0.8))
     # magnetic gasket: a soft bellows loop pressed onto the case front
     # bulb (seals on the case flange), an outer bellows fold, and the dart flange keyed into the liner
@@ -175,14 +176,14 @@ def door(side, fr, P):
              "fridge_gasket", G, segs=14, caps=False, smooth=80)
     # flip mullion (left door, meeting edge): grey strip with a black seal face
     if side == "l":
-        mx1 = xb - 0.004
-        box("fridge_mullion", mx1 - 0.046, mx1, ya + 0.05, yb - 0.05, zl - 0.022, zl, "fridge_plastic_grey", G, bevel=0.004, segs=3, uv=dict(size=0.8))
-        box("fridge_mullion_face", mx1 - 0.04, mx1 - 0.006, ya + 0.06, yb - 0.06, zl - 0.0235, zl - 0.021, "fridge_black", G, bevel=0.001, segs=1)
+        mx1 = xb - 0.027  # inboard of the gasket
+        box("fridge_mullion", mx1 - 0.032, mx1, ya + 0.05, yb - 0.05, zl - 0.022, zl, "fridge_plastic_grey", G, bevel=0.004, segs=3, uv=dict(size=0.8))
+        box("fridge_mullion_face", mx1 - 0.027, mx1 - 0.005, ya + 0.06, yb - 0.06, zl - 0.0235, zl - 0.021, "fridge_black", G, bevel=0.001, segs=1)
     # door bins: frosted sides + floor, clear front with a satin trim, kept inside the opening and clear of the mullion
     if side == "l":
         ba, bb = P["x0"] + T["wall"] + 0.018, xb - 0.06
     else:
-        ba, bb = xa + 0.022, P["x1"] - T["wall"] - 0.018
+        ba, bb = xa + 0.06, P["x1"] - T["wall"] - 0.018   # 60 mm off the meeting edge (swing clearance, like the left door)
     bd = T["bin_depth"]
     zbk = zl - 0.02
     for i, by in enumerate(T["bins_y"]):
@@ -190,14 +191,10 @@ def door(side, fr, P):
         hb = 0.105 if i < 2 else 0.095
         hf = hb * 0.72
         zfr = zbk - bd
-        box(f"{n}_floor", ba, bb, by, by + 0.006, zfr, zbk, "fridge_bin_milk", G, bevel=0.002, segs=2, uv=dict(size=0.5))
-        box(f"{n}_front", ba, bb, by, by + hf, zfr, zfr + 0.004, "fridge_bin", G, bevel=0.0015, segs=2, uv=dict(size=0.5))
-        box(f"{n}_trim", ba - 0.002, bb + 0.002, by + hf - 0.014, by + hf + 0.003, zfr - 0.004, zfr + 0.007, "fridge_rail", G, bevel=0.002, segs=2, uv=dict(size=0.5, grain="x"))
-        for sx, nm in ((ba, "sl"), (bb - 0.005, "sr")):
-            sd = side_profile(f"{n}_{nm}", sx, sx + 0.005, by, by + hf, by + hb, zfr, zbk, G)
-        # mounting clips on the dyke
-        for cx in (ba + 0.01, bb - 0.022):
-            box(f"{n}_clip{cx:.3f}", cx, cx + 0.012, by + hb - 0.03, by + hb + 0.004, zbk, zl - 0.019, "fridge_plastic_grey", G, bevel=0.002, segs=2)
+        tub(n, ba, bb, by, by + hf, zfr, zbk, G)
+        box(f"{n}_trim", ba - 0.002, bb + 0.002, by + hf - 0.014, by + hf + 0.003, zfr - 0.004, zfr + 0.007, "fridge_rail", G, bevel=0.003, segs=3, uv=dict(size=0.5, grain="x"))
+        for sx in (ba - 0.004, bb - 0.004):   # end lugs hooked over the dyke rib
+            box(f"{n}_lug{sx:.3f}", sx, sx + 0.008, by + hf - 0.03, by + hf + 0.006, zbk - 0.012, zbk + 0.008, "fridge_rail", G, bevel=0.0025, segs=2)
     # dairy compartment with a frosted flip lid at the top of the door
     dy0 = T["bins_y"][-1] + 0.2
     if dy0 + 0.1 < yb - 0.05:
@@ -214,6 +211,25 @@ def door(side, fr, P):
     K.socket(f"socket_fridge_handle_low_{side}", (hx, H["low"], zc), parent_node=f"fridge_door_{side}", r=H["r"],
              note="low grab point on the door handle bar (rides the door node)")
     return (xa, xb, ya, yb)
+
+
+def tub(name, x0, x1, y0, y1, z0, z1, G, wall=0.003, r=0.006):
+    """Open-top door bin: a rounded rectangular shell (solidified inward), straight sides, clear plastic."""
+    bm = K.box_bm(x0, x1, y0, y1, z0, z1)
+    dead = [f for f in bm.faces if all(abs(v.co.z - y1) < 1e-6 for v in f.verts)]   # Blender z = glTF y: top face
+    bmesh.ops.delete(bm, geom=dead, context="FACES")
+    o = K.obj_from_bm(name, bm, ["fridge_bin"], G)
+    m = o.modifiers.new("solid", "SOLIDIFY")
+    m.thickness = wall
+    m.offset = -1
+    m.use_even_offset = True
+    K.bevel_obj(o, r, 3, angle=40, harden=False)
+    K.apply_mods(o)
+    for p in o.data.polygons:
+        p.use_smooth = True
+    o.data.set_sharp_from_angle(angle=math.radians(50))
+    K.world_uv(o, size=0.5)
+    return o
 
 
 def side_profile(name, x0, x1, y0, yfront, yback, zfront, zback, G):
@@ -259,9 +275,9 @@ def interior(P):
     for i, ys in enumerate(sh):
         xa, xb = x0i + 0.004, x1i - 0.004
         za, zb = zbi + 0.03, T["shelf_front"]
-        box(f"fridge_shelf_{i}_glass", xa + 0.008, xb - 0.008, ys - 0.006, ys, za + 0.006, zb - 0.004, "fridge_glass", G, bevel=0.0012, segs=1, uv=dict(size=0.5))
+        box(f"fridge_shelf_{i}_glass", xa + 0.008, xb - 0.008, ys - 0.006, ys, za + 0.006, zb - 0.004, "fridge_frost" if i == 0 else "fridge_glass", G, bevel=0.0012, segs=1, uv=dict(size=0.5))
         # silkscreened frit border on the underside of the glass (reads as the glass edge, hides the rails)
-        fw_ = 0.022
+        fw_ = 0.012
         for nm, a, b, c, dd in (("fl", xa + 0.008, xa + 0.008 + fw_, za + 0.006, zb - 0.004), ("fr", xb - 0.008 - fw_, xb - 0.008, za + 0.006, zb - 0.004),
                                 ("fb", xa + 0.008 + fw_, xb - 0.008 - fw_, za + 0.006, za + 0.006 + fw_)):
             box(f"fridge_shelf_{i}_{nm}", a, b, ys - 0.0068, ys - 0.006, c, dd, "fridge_frit", G, bevel=0, uv=dict(size=0.5))
@@ -305,6 +321,10 @@ def interior(P):
     e = K.socket("light_fridge", (xm, y1i - 0.012, L["z"]), type="area", size_x=L["w"], size_y=L["d"], kelvin=L["kelvin"], watts=L["watts"],
                  aim="down (-Y)", note="LED panel centre; realtime light, off until a door opens")
     e.rotation_euler = (0, 0, 0)
+    S = T["spill"]
+    K.socket("light_fridge_spill", (xm, (y0i + y1i) / 2, zfi - 0.03), type="area", size_x=round(x1i - x0i, 3), size_y=round(y1i - y0i, 3),
+             kelvin=S["kelvin"], watts=S["watts"], aim="+Z (out of the cavity)",
+             note="optional: stands in for the interior's bounce spilling out of the opening; off until a door opens")
     # egg carton spot: shelf 0 (crisper cover), front-left, nearest the counter side
     ys = sh[0]
     K.socket("socket_egg_carton", (x0i + 0.2, ys, T["shelf_front"] - 0.1), w=0.30, d=0.11,
@@ -367,3 +387,31 @@ def french_door_fridge(fr, wall_z, counter_x1, G="room"):
     box("fridge_panel", counter_x1 + 0.003, px1, 0.0, 2.47, zb, zfc, "walnut", G, bevel=0.003, uv=dict(size=1.8, grain="y"), cull="-z,-y")
     # dark scribe filler where the over-cabinet's underside meets the fridge top
     box("over_fridge_filler", px1, x1 + 0.02, h + 0.024, h + 0.04, zb, zfc - 0.025, "toe_kick", G, bevel=0.0015, segs=1, cull="-z")
+
+
+# ===================================================================================== QA
+def swing_check(step=5):
+    """Collision check of both door nodes through their swing (run on a built blend):
+        blender -b assets/build/kitchen.blend --python-expr "import sys; sys.path.insert(0,'tools/blender'); import gen_fridge; gen_fridge.swing_check()"
+    Counts door vertices inside the end panel, past the side wall, or inside the other (closed) door's bounds."""
+    import bpy
+    g = lambda v: (v.x, v.z, -v.y)
+    ok = True
+    for nm, lim, other in (("fridge_door_l", -T["swing_max_deg"]["l"], "fridge_door_r"), ("fridge_door_r", T["swing_max_deg"]["r"], "fridge_door_l")):
+        o, ob = bpy.data.objects[nm], bpy.data.objects[other]
+        vs = [o.matrix_world @ v.co for v in o.data.vertices]
+        piv = o.matrix_world.translation
+        ovs = [g(ob.matrix_world @ v.co) for v in ob.data.vertices]
+        ox0, ox1, oz0 = min(p[0] for p in ovs), max(p[0] for p in ovs), min(p[2] for p in ovs)
+        px1 = 2.05 - T["panel_gap"]
+        for a in range(0, int(lim) + (1 if lim > 0 else -1), step if lim > 0 else -step):
+            R = Matrix.Translation(piv) @ Matrix.Rotation(math.radians(a), 4, "Z") @ Matrix.Translation(-piv)
+            hits = 0
+            for v in vs:
+                x, y, z = g(R @ v)
+                hits += (x < px1 and -0.64 < z < 0.12) or x > 3.05 or (a != 0 and ox0 < x < ox1 and oz0 < z < 0.08 and 0.74 < y < 1.8)
+            if hits:
+                ok = False
+                print(f"SWING {nm} {a:+4d} deg: {hits} verts collide")
+    print("SWING CHECK", "clear" if ok else "FAILED")
+    return ok
