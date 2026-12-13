@@ -58,7 +58,7 @@ def clip_scurry():
         t = k * cycle
         HZ += [(t, (0, 0, -0.0065), "hit"), (t + cycle * 0.3, (0, 0, 0.002), "ease"), (t + cycle * 0.55, (0, 0, -0.0070), "hit"), (t + cycle * 0.82, (0, 0, 0.009), "ease")]
         HP += [(t, (6, 0, 0), "hit"), (t + cycle * 0.5, (-6, 0, 0), "auto")]               # rump up on the gather, down on the stretch
-        SP += [(t, (-12, 0, 0), "hit"), (t + cycle * 0.5, (18, 0, 0), "auto")]             # back stretches out / arches
+        SP += [(t, (-16, 0, 0), "hit"), (t + cycle * 0.5, (24, 0, 0), "auto")]             # back stretches out / arches
         CH += [(t, (-4, 0, 0), "hit"), (t + cycle * 0.5, (6, 0, 0), "auto")]
         HD += [(t, (8, 0, 0), "hit"), (t + cycle * 0.5, (-12, 0, 0), "auto")]              # head steadies against the spine
     c.key("hips.loc", HZ)
@@ -91,9 +91,9 @@ def clip_conga_scurry():
     c = new("conga_scurry", beats, kind="travel")
     Q = quad()
     hold(c, Q)
-    apply_gait(c, beats, cycle, 0.55, v, 0.013, phases={"paw.L": 0.0, "foot.R": 0.0, "paw.R": 0.5, "foot.L": 0.5})
+    apply_gait(c, beats, cycle, 0.55, v, 0.008, phases={"paw.L": 0.0, "foot.R": 0.0, "paw.R": 0.5, "foot.L": 0.5})
     # hop on the 4 (index 3 and 7): every limb leaves the ground, land on the beat
-    hopz = Curve([(0, 0.0, "ease"), (2.55, 0.0, "ease"), (2.62, 0.004, "fast"), (2.78, 0.022, "ease"), (3.0, 0.0, "hit"), (6.55, 0.0, "ease"), (6.62, 0.004, "fast"), (6.78, 0.022, "ease"), (7.0, 0.0, "hit")], beats)
+    hopz = Curve([(0, 0.0, "ease"), (2.55, 0.0, "ease"), (2.62, 0.004, "fast"), (2.78, 0.032, "ease"), (3.0, 0.0, "hit"), (6.55, 0.0, "ease"), (6.62, 0.004, "fast"), (6.78, 0.032, "ease"), (7.0, 0.0, "hit")], beats)
     for ch in LIMBS:
         f0 = c.ch[ch]
         roll = 4 if ch.startswith("paw") else 3
@@ -105,7 +105,7 @@ def clip_conga_scurry():
         sd = 1 if b % 2 == 0 else -1
         HP += [(b, (8 if hop else 6, (0 if hop else 8) * sd, (0 if hop else 10) * sd), "hit"), (b + 0.5, (-4, 4 * sd, 6 * sd), "ease")]
     for t in (2.75, 6.75):
-        HZ += [(t - 0.2, (0, 0, -0.011), "ease"), (t + 0.03, (0, 0, 0.020), "ease"), (t + 0.5, (0, 0, 0.004), "ease")]
+        HZ += [(t - 0.2, (0, 0, -0.012), "ease"), (t + 0.03, (0, 0, 0.030), "ease"), (t + 0.5, (0, 0, 0.004), "ease")]
         HP += [(t - 0.2, (8, 0, 0), "ease"), (t, (-2, 0, 0), "ease")]
     TL = [(b, (24, 26 * (1 if b % 2 == 0 else -1), 18, 40 * (1 if b % 2 == 0 else -1), 30, 50 * (1 if b % 2 == 0 else -1)), "auto") for b in (0, 1, 2, 4, 5, 6)]
     TL += [(2.78, (40, 0, 24, 0, 40, 0), "ease"), (3, (20, 30, 20, 50, 40, 80), "hit"), (6.78, (40, 0, 24, 0, 40, 0), "ease"), (7, (20, -30, 20, -50, 40, -80), "hit")]

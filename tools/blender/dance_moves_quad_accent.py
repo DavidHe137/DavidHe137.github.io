@@ -83,12 +83,12 @@ def clip_butt_wiggle():
         TL.append((t, (40, 30 * sd * a, 20, 50 * sd * a, 40, 70 * sd * a), "fast"))
     for b in range(8):
         look = b in (3, 7)
-        HD += [(b, (-14, 0, 0) if not look else (-22, 0, 48), "hit" if look else "ease")]
-        NK += [(b, (-26, 0, 0) if not look else (-34, 0, 34), "ease")]
+        HD += [(b, (-14, 0, 0) if not look else (-8, 0, 52), "hit" if look else "ease")]
+        NK += [(b, (-26, 0, 0) if not look else (-46, 0, 24), "ease")]
     c.key("hips", HP)
     c.key("hips.loc", HZ)
     c.key("tail6", TL)
-    c.key("head", HD + [(2.75, (-14, 0, 0), "ease"), (3.75, (-22, 0, 48), "ease"), (6.75, (-14, 0, 0), "ease"), (7.75, (-22, 0, 48), "ease")])
+    c.key("head", HD + [(2.75, (-14, 0, 0), "ease"), (3.75, (-8, 0, 52), "ease"), (6.75, (-14, 0, 0), "ease"), (7.75, (-8, 0, 52), "ease")])
     c.key("neck", NK)
     c.lags.update({"head": 0.1, "neck": 0.08})
     c.tail_seg_lag = 0.035
@@ -156,7 +156,8 @@ def clip_spin():
     kb = KB()
     kb.at(0, {"hips.loc": ((0, 0, -0.0018), "ease"), "hips": ((0, 0, 0), "ease"), "head": ((-4, 0, 0), "ease")})
     kb.at(0.6, {"hips.loc": ((0, 0, -0.0068), "ease"), "hips": ((6, 0, 14), "ease"), "head": ((12, 0, 20), "ease"), "chest": ((4, 0, 10), "ease")})
-    kb.at(1.3, {"hips": ((4, -10, 6), "ease"), "head": ((4, -8, -24), "ease"), "chest": ((2, -6, -10), "ease")})
+    kb.at(1.3, {"hips": ((4, 0, 4), "ease"), "head": ((4, 0, -30), "ease"), "chest": ((2, 0, -12), "ease"), "neck": ((-4, 0, -14), "ease")})
+    kb.at(2.0, {"neck": ((-6, 0, 0), "hit")})
     kb.at(2.0, {"hips.loc": ((0, 0, -0.0085), "hit"), "hips": ((5, 0, 0), "hit"), "head": ((18, 0, 0), "hit"), "chest": ((3, 0, 0), "hit")})
     kb.at(2.4, {"hips.loc": ((0, 0, -0.007), "ease"), "head": ((14, 0, 0), "ease")})
     kb.at(3.0, {"hips.loc": ((0, 0, 0.002), "hit"), "head": ((-8, 6, 10), "hit"), "chest": ((-2, 0, 0), "hit")})
@@ -367,8 +368,9 @@ def clip_drop_to_groove():
                       "paw.L": (0, 0.003, 0.0, 0, 12), "paw.R": (0, 0.003, 0.0, 0, 12), "elbow.L": (0.6, 1, -0.4), "elbow.R": (-0.6, 1, -0.4), "tail6": (16, 0, 20, 0, 40, 0)})
     hit = dict(Q, **{"hips.loc": (0, 0, -0.0095), "hips": (6, 0, 0), "head": (20, 0, 0), "ear_01.L": (26, 20, 0), "ear_01.R": (26, -20, 0), "tail6": (-8, 0, 10, 0, 24, 0)})
     c.poses([(0, Q, "ease"), (0.7, perk, "ease"), (1.0, hit, "hit"), (1.25, {"tail6": (20, 0, 24, 0, 44, 0)}, "ease"), (1.5, dict(Q, **{"hips.loc": (0, 0, 0.001), "head": (-10, 0, 0), "tail6": (-4, 0, 12, 0, 26, 0)}), "ease"),
-             (1.75, {"tail6": (8, 0, 18, 0, 34, 0)}, "ease"), (2.0, dict(Q, **{"hips.loc": (0, 0, -0.0105), "head": (20, 0, 0), "tail6": (-6, 0, 10, 0, 24, 0),
+             (1.75, {"tail6": (8, 0, 18, 0, 34, 0)}, "ease"), (2.0, dict(Q, **{"hips.loc": (0, 0, -0.0115), "head": (22, 0, 0), "tail6": (-6, 0, 10, 0, 24, 0), "ear_01.L": (34, 24, 0), "ear_01.R": (34, -24, 0),
                                                                               "paw.L": (0.004, -0.002, 0, 10, 0), "paw.R": (-0.004, -0.002, 0, -10, 0)}), "hit")])
+    c.key("belly", [(0, 0.0, "ease"), (0.7, -0.3, "ease"), (1.0, 0.7, "hit"), (1.5, -0.2, "ease"), (2.0, 0.9, "hit")])
     blink(c, 0.4, 0.12)
     finish_face(c, nose=[(0, 0.0, "ease"), (0.7, 1.0, "hit"), (0.85, 0.2, "ease"), (1.0, 0.8, "hit"), (1.3, 0.0, "ease")])
     meta(c, accents=[1, 2], downbeat=[2], energy="mid", space=0.05, personality=["polite", "shy", "bold", "wild", "sleepy"])

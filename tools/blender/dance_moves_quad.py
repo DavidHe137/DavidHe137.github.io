@@ -155,7 +155,7 @@ def clip_hop_bounce():
     for b in range(8):
         big = b % 2 == 0
         tw = 0 if b < 4 else (14 if b % 2 == 0 else -14)
-        h = 0.032 if big else 0.016  # half-time: the hops on 1 and 3 fly twice as high
+        h = 0.040 if big else 0.012  # half-time: the hops on 1 and 3 fly over three times as high
         land, crouch, push, apex, pre = b, b + 0.3, b + 0.45, b + 0.72, b + 0.94
         HZ += [(land, (0, 0.0, -0.0085 if big else -0.0065), "hit"), (crouch, (0, 0.0, -0.0075), "ease"), (push, (0, 0.0, -0.0005), "fast"), (apex, (0, 0.0, h), "ease")]
         HP += [(land, (5, 0, tw * 0.5), "hit"), (push, (-2, 0, tw), "fast"), (apex, (-1, 0, tw), "ease"), (pre, (4, 0, tw * 0.3), "auto")]
@@ -250,7 +250,7 @@ def clip_tail_swish():
         HD += [(b, (18 if big else 13, 10 * sd, -10 * sd), "hit"), (b + 0.6, (-12, 6 * sd, -6 * sd), "ease")]
     for b in (0, 2, 4, 6):
         sd = 1 if (b // 2) % 2 == 0 else -1
-        TL += [(b, (4, -40 * sd, 10, -50 * sd, 14, -60 * sd), "hit"), (b + 0.35, (6, -38 * sd, 12, -46 * sd, 16, -56 * sd), "ease"), (b + 1, (8, -4 * sd, 14, -4 * sd, 18, 20 * sd), "auto")]
+        TL += [(b + 0.125, (4, -40 * sd, 10, -50 * sd, 14, -60 * sd), "hit"), (b + 0.45, (6, -38 * sd, 12, -46 * sd, 16, -56 * sd), "ease"), (b + 1.125, (8, -4 * sd, 14, -4 * sd, 18, 20 * sd), "auto")]
     c.key("hips.loc", HZ)
     c.key("hips", HP)
     c.key("chest", CH)
