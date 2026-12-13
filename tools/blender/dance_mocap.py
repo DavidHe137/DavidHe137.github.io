@@ -51,7 +51,7 @@ CLIPS = [
          opt=dict(paw_gain=0.3, groove_sway=0.22), hits=[2, 4, 6],
          meta=dict(energy="mid", kind="groove", personality=["bold", "wild", "polite"])),
     dict(name="dance_rear_pump", snap=0.8, src="aist/motions/gWA_sBM_cAll_d27_mWA4_ch01.pkl", beats=8,
-         hits=[2, 4, 6], opt=dict(paw_gain=0.45, stroke=0.012, stroke_fwd=0.018), meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
+         hits=[2, 4, 6], opt=dict(paw_gain=0.4, stroke=0.010, stroke_fwd=0.018, spine=0.55, hit_push=0.5, head_lift=0.22, nod=0.06), meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
     dict(name="dance_rear_pump_2", enabled=False,  # critics 4/10: kept for reference, not shipped
          snap=1.0, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8, hits=[2, 4, 6], opt=dict(groove_sway=0.16, stroke=0.010),
          meta=dict(energy="mid", kind="accent", personality=["bold", "polite", "shy"])),
@@ -199,6 +199,30 @@ def bake(arm, rest, name, r):
     return act
 
 
+def sample_base_paws(path, clip="dance_rear_base"):
+    """armature-space paw (hand head) positions at frame 0 of the moves unit's reared base clip"""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    try:
+        bpy.ops.import_scene.gltf(filepath=path)
+    except Exception as e:  # noqa: BLE001 (e.g. meshopt-compressed: fall back to our own paw spot)
+        print("could not sample", path, e)
+        return None
+    arm = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+    act = bpy.data.actions.get(clip)
+    if not arm or not act:
+        return None
+    arm.animation_data_create()
+    for tr in arm.animation_data.nla_tracks:
+        tr.mute = True
+    arm.animation_data.action = act
+    if act.slots:
+        arm.animation_data.action_slot = act.slots[0]
+    bpy.context.scene.frame_set(0)
+    out = {n: list(arm.matrix_world @ arm.pose.bones[n].head) for n in ("hand.L", "hand.R")}
+    print("base paws from", clip, out)
+    return out
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     ap = argparse.ArgumentParser()
@@ -210,6 +234,7 @@ def main():
     ap.add_argument("--meta-out", default="assets/build/mocap_meta.json")
     ap.add_argument("--blend-out", default="assets/build/mocap.blend")
     a = ap.parse_args(argv)
+    paws = sample_base_paws(os.path.abspath(a.base)) if a.base else None
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=os.path.abspath(a.rat))
     sc = bpy.context.scene
@@ -231,7 +256,7 @@ def main():
         rb = (m.get("dance_rear_base") or {}).get("rear_base")
         if rb:
             # torso from the moves unit; hind-leg plants and paws solved on this rig
-            BASE = L.rear_base_quad(rest, rb=rb)
+            BASE = L.rear_base_quad(rest, rb=rb, paws=paws)
             TAIL_BASE0 = -sum(v[0] for k, v in rb["D"].items() if k == "hips")
             print("reared base: moves unit dance_rear_base from", a.base)
     if BASE is None:
