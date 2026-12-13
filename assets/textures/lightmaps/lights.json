@@ -81,7 +81,7 @@
    "type": "point",
    "position": [
     1.23,
-    0.95,
+    0.968,
     -0.17
    ],
    "color": [
@@ -91,8 +91,36 @@
    ],
    "realtime": true,
    "castShadow": false,
-   "intensity": 0.2387,
-   "radius": 0.05
+   "intensity": 0.1592,
+   "radius": 0.03
+  },
+  {
+   "name": "light_fridge",
+   "type": "spot",
+   "position": [
+    2.5,
+    1.738,
+    -0.21
+   ],
+   "color": [
+    1.0,
+    0.7759,
+    0.6167
+   ],
+   "realtime": true,
+   "castShadow": true,
+   "enabled": false,
+   "trigger": "fridge_door_l|fridge_door_r angle > 3 deg",
+   "emissive": "EMIT_fridge",
+   "intensity": 1.4324,
+   "radius": 0.03,
+   "target": [
+    2.5,
+    0.75,
+    0.55
+   ],
+   "angle": 1.15,
+   "penumbra": 0.8
   },
   {
    "name": "candle",
@@ -146,7 +174,7 @@
    "position": [
     1.42,
     2.955,
-    -0.12
+    0.12
    ],
    "color": [
     1.0,
@@ -160,7 +188,7 @@
    "target": [
     1.42,
     0.0,
-    -0.12
+    0.12
    ],
    "angle": 0.6981,
    "penumbra": 0.55
@@ -319,7 +347,7 @@
    "name": "shelf_led_0",
    "type": "rect",
    "position": [
-    0.605,
+    0.625,
     1.665,
     -0.44
    ],
@@ -330,11 +358,11 @@
    ],
    "realtime": false,
    "castShadow": false,
-   "width": 0.75,
+   "width": 0.71,
    "height": 0.014,
    "intensity": 102.3139,
    "target": [
-    0.605,
+    0.625,
     0.665,
     -0.44
    ]
@@ -430,6 +458,24 @@
    "castShadow": false,
    "intensity": 2.3873,
    "radius": 0.1
+  },
+  {
+   "name": "oven_lamp",
+   "type": "point",
+   "position": [
+    1.1340000000000001,
+    0.635,
+    -0.37
+   ],
+   "color": [
+    1.0,
+    0.3661,
+    0.0782
+   ],
+   "realtime": false,
+   "castShadow": false,
+   "intensity": 0.3183,
+   "radius": 0.015
   }
  ],
  "sky": {

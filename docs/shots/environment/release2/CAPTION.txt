@@ -1,0 +1,1 @@
+Release 2 (all 5 unit finals except sink geometry, §23b simple fridge, full 2K bake, sqrt-WebP lightmaps): r2_* = WebGL kitchen_preview; cycles_range = Cycles preview with props.
