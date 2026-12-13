@@ -214,8 +214,8 @@ def egg_colours(rnd, V, N, rho, side, cool=False):
     return col
 
 
-EGG_GAIN = [0.93, 1.0, 0.9]  # props.js food_gain: pull red/blue down so the yolk stays yellow under the warm kitchen light
-EGG = dict(y0="#e2d000", y1="#f2e200", hi="#fff890", white="#fffbe8", brown="#c88a10", stain="#e85c08")  # browned edges a touch deeper (orchestrator r7)
+EGG_GAIN = [1.0, 1.0, 1.0]  # r8 critic: the red/blue pull read as a green tint; hook kept, neutral  # props.js food_gain: pull red/blue down so the yolk stays yellow under the warm kitchen light
+EGG = dict(y0="#eac800", y1="#f8da08", hi="#fff890", white="#fffbe8", brown="#c88a10", stain="#e85c08")  # browned edges a touch deeper (orchestrator r7)
 
 
 # ---------------------------------------------------------------- tomato: rounded slumped wedge chunk
@@ -455,9 +455,9 @@ def build_contents(cont, oil, t, depth, R, fb):
     # per state: (#egg, egg size range, #tomato, tomato size, tomato slump, sauce (Rs, base, dome, cling) or None,
     #             #scallion (+ on wall), #skin curls, mound radius)
     STATES = {
-        "scramble": dict(egg=10, es=(0.0095, 0.026), tom=0, sauce=None, scal=0, wall=0, curls=0, Rm=0.058),
-        "saucy": dict(egg=0, tom=13, ts=(0.017, 0.027), slump=0.66, sauce=(0.066, 0.0012, 0.0012, 0.0022), scal=0, wall=0, curls=5, Rm=0.045),
-        "final": dict(egg=9, es=(0.0085, 0.024), late=5, tom=8, ts=(0.021, 0.026), slump=0.66, sauce=(0.064, 0.0010, 0.0012, 0.0022), scal=11, wall=3, curls=0, Rm=0.06),
+        "scramble": dict(egg=14, es=(0.0095, 0.026), tom=0, sauce=None, scal=0, wall=0, curls=0, Rm=0.07),
+        "saucy": dict(egg=0, tom=16, ts=(0.017, 0.027), slump=0.66, sauce=(0.072, 0.0012, 0.0012, 0.0022), scal=0, wall=0, curls=5, Rm=0.055),
+        "final": dict(egg=13, es=(0.0085, 0.024), late=6, tom=11, ts=(0.021, 0.026), slump=0.66, sauce=(0.076, 0.0010, 0.0012, 0.0022), scal=12, wall=3, curls=0, Rm=0.072),
     }
     for st, P in STATES.items():
         g = L.state_group(cont, st)

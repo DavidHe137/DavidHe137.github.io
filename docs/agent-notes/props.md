@@ -54,3 +54,22 @@
   2. weld before meshopt, 12-bit positions
   3. SEG_K 0.38
   4. the DECIMATE table in props_build: collapse dense dressing to 0.5–0.75; meshes with shape keys are skipped; instanced data is copied first
+
+## Wrap-up state (SPEC §23c)
+- **Wok food (props_wokfood.py) is v7 + r8 tweaks.** Last blind critic (readability at distance): close-up 7, medium final 5, saucy 6, scramble 4. Tomato reads well. The egg is the weak link: critics read it as dumplings or ginger, and it looks peach or butter under the warm grade.
+- **Egg yellow is capped by AgX.** An unlit swatch can't get the blue channel below about 90 on screen at useful brightness. The engine grade unit is A/B testing a yellow/orange vibrance. The FOOD_ patch in props.js has `food_sat` and `food_gain` hooks; gain is neutral now because a red/blue pull reads green in shadow.
+- **Egg shape language tried:**
+
+  | Shape | Critic read |
+  |---|---|
+  | uv blobs | rocky dough |
+  | thin folded sheets | chips |
+  | metaballs | gnocchi |
+  | crumpled sheets (v7) | dumplings / wonton |
+  | thick (r7) | potato |
+
+  Untried next step: many small torn curds (1–2 cm) in a loose heap, with ragged silhouettes, instead of a few large pieces.
+- **Default camera:** the wok is at the frame edge, so the food only reads in close and medium views. The framing is engine's call.
+- **Draw calls:** props.js merges at load; lab low = 75 props meshes.
+  - Engine reported about 50 textured static meshes on low. Check whether that count includes shadow-pass calls and whether engine has pulled ≥03a749d.
+  - The next real lever is an atlas + join of static dressing by material in the generator. Not done (§23c: only if cheap).
