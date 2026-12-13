@@ -689,7 +689,7 @@ def carton_lid(parent, outer, open_deg):
 def carton_egg_mesh():
     if "cegg" in _mc:
         return _mc["cegg"]
-    ob = egg_mesh("carton_egg_src", None, 28, 16)
+    ob = egg_mesh("carton_egg_src", None, 24, 14)
     _mc["cegg"] = ob
     return ob
 
@@ -804,8 +804,8 @@ def raw_mats():
         over = np.maximum(over, T.smoothstep(0.0165, 0.012, np.hypot(X - yx, Y - yy)))
     thick = thick * (1 - over)
     cl = T.fbm(u, v, 7, 7, 4, seed=82)
-    alpha = np.clip((0.22 + 0.45 * thick + 0.1 * cl) * (1 - 0.9 * over), 0.02, 0.75)
-    base = T.lerp(np.dstack([np.full_like(u, c) for c in T.srgb("#f4f0de")]), T.srgb("#efe6b8"), thick * 0.6)
+    alpha = np.clip((0.07 + 0.30 * thick + 0.05 * cl) * (1 - 0.9 * over), 0.02, 0.45)   # raw white is clear; only the thick ring clouds
+    base = T.lerp(np.dstack([np.full_like(u, c) for c in T.srgb("#f4f0de")]), T.srgb("#e6dc9c"), thick * 0.7)
     white = L.pbr("FOOD_egg_white", base=base, alpha=alpha, rough=0.025,
                   coat=1.0, coat_rough=0.02, spec=0.8, ior=1.36,
                   normal=T.height_to_normal(cl * 1.0e-5, 0.14 / Wt, 0.14 / Wt),
@@ -1103,7 +1103,7 @@ def wok_z(rho):
     return WOK_R - math.sqrt(max(WOK_R * WOK_R - rho * rho, 0.0))
 
 
-def curd(rng, a, b, th, nl=10, nm=26):
+def curd(rng, a, b, th, nl=12, nm=32):
     """A soft curd: thin rounded sheet with ruffled outline, folded over itself. Returns verts,
     faces, per-vertex edge factor, uvs."""
     ph = [rng.uniform(0, 6.28) for _ in range(6)]

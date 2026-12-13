@@ -1,0 +1,31 @@
+# Props track, eggs unit: notes (Problem → Workaround → Where it applies)
+
+Builders in `tools/blender/props_eggs.py` (`BUILDERS`): `egg`, `egg_shell_a`, `egg_shell_b`, `egg_carton`, `egg_bowl`,
+`chopsticks`, `chopsticks_long`, `scrambled_egg`. Facts in `docs/facts/props_eggs.json`. Data (placements, sizes, tints)
+lives in the dicts at the top of the module (`PLACE`, `EGG`, `CARTON`, `BOWL`, `CHOP`, `SCRAMBLE`).
+
+## Roadblocks and workarounds
+- **The module-level material cache went stale between builders** (`ReferenceError: StructRNA of type Material has been removed`). props_build resets the blend file per builder but only clears `props_hero._mcache`. → Every builder is wrapped in `_fresh()`, which clears the module's `_mc` first. → Any props module that caches materials or meshes.
+- **`props_lib.lathe` now decimates profiles (drops points < 4 mm apart) and scales `seg` by `SEG_K`.** That halves an egg's 57 mm profile and breaks dent/crack placement. → props_eggs has its own exact `lathe()` (same UV layout). The budget is held by choosing seg/rows per item. → Small food (< 10 cm) where every profile point matters.
+- **Material indices were lost when they were set before any material slot existed** (the shell membrane exported as eggshell). → Append the materials first, then set `polygon.material_index`. → Any `mesh_obj` with `mat_by_faces`-style assignment done by hand.
+- **props_lab frames a dyn_* node too low** (the box is computed from a stale `matrixWorld` after the y-lift), so small dyn props get cut off at the top. → Use `&zoom=1.2..1.7` for eggs and shells. → Lab shots of small dyn props.
+- **The lab shows every state at once** (both `state_*` children visible). → `EGGS_ONLY_STATE=<name>` env builds one state into a scratch `--out` dir, for screenshots only. `EGGS_CARTON_AT=counter` moves the carton out of the fridge spot, where the lab camera is inside the room geometry. Delete the scratch dirs afterwards.
+- **Yellows turn pastel or peach under the lab's AgX tone mapping and #ffc890 pendant light** (beaten egg looked like latte, yolks like salmon). Coat and specular reflections of the warm room also wash them out. → Lemon-shifted albedos (beaten `#e0a800..#eec420`, scramble `#efb800..#f9d650`, yolk `#c47400..#e4a200`), no coat on the beaten egg, and SSS strength 0.9–1.2 so shadow sides stay warm rather than olive. Orange-red yolks read salmon, so keep green in the yellows. → All yellow food in props_lab. The game uses NoToneMapping, so judge saturation there too.
+- **Thick albumen over the yolks made them look pastel.** → The white's alpha map is carved out over each yolk (`over` mask) and clouds only in a ring at r ≈ 19 mm. Thin white has alpha 0.07, so the bowl's speckle shows through. → Any transparent layer over a coloured food.
+- **The first scramble stacking made a 10 cm tower,** because "max(pile − z)" means every overlapping curd sits on the previous one. → Bottom curds rest on the wok sphere. Upper curds settle at the 80th percentile of (pile − z), which allows interpenetration. → Heightfield "drop" stacking of soft items.
+- **Curds read as potato chips or tacos** (thin rigid sheets, pointy ellipse ends, folds of about 140° standing up). → Sheets 6–8 mm thick with pillow z (`|cos|^0.45`), low-harmonic outlines only, soft roll folds (A 2.5–3.0 rad, Rb = 0.75·th + 2.5–4.5 mm), plus **low-frequency 3D vector-noise displacement (1.1 mm at 120 cycles/m)**. That last one is what made them read as egg. Edge paleness comes from the UV latitude (v = 0.5 is the sheet edge), not vertex colours.
+- **Vertex-colour tinting rendered the scramble olive in three.js.** It was not confirmed whether this is a gamma issue or the blue window light. → Dropped vertex colours and put the variation in the texture.
+
+## Tuned values
+- Egg: Hügelschäffer L 57, B 44, w 2.6 mm. The COM is computed from the solid and the origin sits on it. Mass 58 g, capsule col r 22 mm, h 13 mm. Shell texture is 1024×512 on the lathe UV, colour from **3D value noise sampled on the surface** (no pole pinching). Pores are 4 µm pits and roughness is 0.52 ± 0.1.
+- Crack: drawn in UV metric space (u·2πr_eq, v·arc). A 34-segment random walk spans about 110°, with 6 star cracks from a dent (σ 4.2 mm, 1.1 mm deep in geometry plus crushed-facet normals). Core 0.1 mm dark, 0.5 mm white chipped halo.
+- Shell halves: 0.4 mm thick (outer, rounded rim strip, inner membrane). The break line is 15 zigzag knots (seg 60, so the knots land on vertices). Albumen lens up to 1.4 mm thick (alpha 0.2), plus a drip over the rim. Both halves are cup-up (opening +Y), origin at the vertex centroid, masses 3.2 g and 2.6 g.
+- Carton: pitch 48 mm, cups are per-cell lathes blended from a circle into the exact square cell boundary. Seg is divisible by 4, so the top rings of neighbouring cells share vertices. The ridge dip is 7.5 mm on internal edges. 5 posts, flange plus lip, lid hinged at the back (node `carton_lid`, rotation.x = −open angle, default 105°). Eggs `carton_egg_<col>_<row>`, seated by sampling the cup profile under each (tilted) egg vertex.
+- Bowl: rim r 70 mm, height 62 mm, inner floor at 8.2 mm. The 200 ml fill height (35 mm) comes from integrating the inner profile. The `level` basis sits under the floor (z 7 mm, hidden). Yolks are 4 separate meshes, each with its own `level`, so the director can add them one egg at a time.
+- Chopsticks: rounded square (superellipse p 4.5) to round toward the tip. Table pair 23 cm (lacquered, grip 7.5 cm from the top). Cooking pair 36 cm bamboo with oil-darkened tips and a string loop (grip 11 cm).
+- Triangles: egg 5.8k (both states), shells 3.1k each, carton 11.4k, bowl 9.1k (both states), chopsticks 1.6k and 1.9k, scramble 13.8k. Total ≈ 50k.
+
+## Gotchas
+- props_build or the layout manifest overrides placement and adds colliders for some props (egg_bowl is exported at (0.66, 0.92, −0.20) with `col_box` and mass 0.6, not at the `PLACE` value). Placement truth is `content/scene/props.json`.
+- The linear `level` morph interpolates the radius linearly while the bowl wall is curved, so at intermediate levels there is a hairline gap at the wall.
+- The carton is a `prop_` but gets carried (§18). It has `col_box` and mass, and may need to become a `dyn_` later.
