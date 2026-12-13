@@ -133,7 +133,7 @@ void main() {
 		// Rain-roughened river: each light smears into a long, soft vertical column (normal tilts in the view plane
 		// spread the reflected elevation; tilts across it barely move the reflected azimuth at grazing incidence).
 		// The kernel is long and wide, jittered per pixel so that the taps never show as repeated dots.
-		float sigY = mix(0.04, 0.11, rough) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist));
+		float sigY = mix(0.05, 0.14, rough) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist));
 		float sigX = mix(0.0015, 0.004, rough);
 		float band = wp.y * 0.18 + tt * 0.5;
 		// sideways wobble of the column from the chop, coherent along the column (no per-pixel noise: no TAA here)
@@ -146,7 +146,7 @@ void main() {
 		// overlap into one long continuous column (no stepping). Mostly vertical spread: lod covers the spacing.
 		vec2 rs = vec2(textureSize(tRefl, 0));
 		// lod from the un-slicked spread: lod must not jump across current-line slicks (it showed as hard horizontal cuts)
-		float stepPx = 2.0 * mix(0.04, 0.11, mix(0.35, 1.0, clamp(W_RAIN, 0.0, 1.0))) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist)) / float(${q.streak}) * rs.y;
+		float stepPx = 2.0 * mix(0.05, 0.14, mix(0.35, 1.0, clamp(W_RAIN, 0.0, 1.0))) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist)) / float(${q.streak}) * rs.y;
 		// two interleaved tap sets half a step apart, each tap reading a mip whose footprint ~ the half-step: continuous
 		// columns with no comb teeth; lod capped so the low mips' blocky texels never show
 		float lod = clamp(log2(max(stepPx * 0.5, 1.0)), 0.0, 3.0);
@@ -168,7 +168,8 @@ void main() {
 		// a little of the sharp image survives on the slicks; ripple bands break the column gently
 		refl = mix(refl, texture(tRefl, uv + vec2(jx * 0.5, 0.0)).rgb, slick * 0.12);
 		// broken columns: patches (not full-width bands) where wind chop scatters the column away
-		refl *= 0.82 + 0.3 * smoothstep(0.3, 0.7, vnoise(vec2(wp.x * 0.05 + tt * 0.1, wp.y * 0.06 / max(pz * 0.25, 1.0) + tt * 0.3)));
+		// broken columns: rain-pocked patches scatter the column away (x-dominant so they never read as bands)
+		refl *= 0.55 + 0.75 * smoothstep(0.25, 0.75, vnoise(vec2(wp.x * 0.12 + tt * 0.2, wp.y * 0.08 / max(pz * 0.25, 1.0) + tt * 0.6)));
 	} else {
 		refl = skyColor(normalize(vec3(R.x, abs(R.y), R.z)));
 	}
