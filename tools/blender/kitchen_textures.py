@@ -186,7 +186,7 @@ def walnut():
     out = srgb2lin(grade(col, (0.122, 0.064, 0.036), sat=0.85, contrast=1.7))
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     # board-to-board colour drift across the grain (rows): warm red-brown vs cool purple-grey
-    drift = resize(rng.random((24, 1)).astype(np.float32), 1, h)[:, 0]
+    drift = 0.5 + 0.5 * (resize(rng.random((24, 1)).astype(np.float32), 1, h)[:, 0] - 0.5)
     drift = np.pad(drift, 0)[:, None]
     cool = np.array([0.86, 0.92, 1.12], np.float32)
     warm = np.array([1.10, 1.0, 0.86], np.float32)
@@ -396,8 +396,8 @@ BB_X0 = -2.0                      # world x at u = 0 (gen_cabinetry.counter_uv)
 BB = dict(
     strips=16,
     species=(  # (weight, linear tone) oiled hard maple: honey, brown heartwood, pale sapwood
-        (0.78, (0.44, 0.255, 0.098)), (0.13, (0.30, 0.165, 0.065)), (0.09, (0.52, 0.335, 0.150))),
-    stave_len=(0.9, 2.4), finger_pitch=0.006, finger_len=0.008, finger_prob=0.3,
+        (0.78, (0.40, 0.225, 0.062)), (0.13, (0.27, 0.142, 0.042)), (0.09, (0.48, 0.300, 0.105))),
+    stave_len=(0.9, 2.4), finger_pitch=0.006, finger_len=0.008, finger_prob=0.0,
     sink=(-1.86, -1.30, 0.12, 0.54),   # x0, x1, d0, d1 (d = metres from the back edge, z = d - 0.64)
     faucet=(-1.58, 0.055), board=(-0.35, 0.34), range_x=1.05, scorch=(0.80, 0.40, 0.095),
     knife_sessions=700, scratches=9000, dents=420,
@@ -463,10 +463,10 @@ def knife_marks(rng, W, H):
     def centre():
         while True:
             r = rng.random()
-            if r < 0.62:
-                x, d = rng.normal(bx, 0.24), rng.normal(bd, 0.11)
-            elif r < 0.9:
-                x, d = rng.uniform(-1.25, 0.95), rng.uniform(0.06, 0.6)
+            if r < 0.40:
+                x, d = rng.normal(bx, 0.28), rng.normal(bd, 0.12)
+            elif r < 0.92:
+                x, d = rng.uniform(-1.15, 1.0), rng.uniform(0.06, 0.6)
             else:
                 x, d = rng.uniform(-2.0, 1.05), rng.uniform(0.03, 0.62)
             if ok(x, d):
@@ -528,7 +528,7 @@ def butcher():
     hgt = np.zeros((H, W), np.float32)
     rgh_g = np.zeros((H, W), np.float32)     # per-board roughness offsets (latewood/flecks)
     glue = np.zeros((H, W), np.float32)
-    fib = streaks(W, H, rng, 6) * 0.6 + streaks(W, H, rng, 40, 3) * 0.4
+    fib = streaks(W, H, rng, 6) * 0.25 + streaks(W, H, rng, 40, 3) * 0.75
     pores = resize((rng.random((H, W // 3)) < 0.018).astype(np.float32), W, H)
     fleck = blur2((rng.random((H, W)) < 0.0022).astype(np.float32), 1.6, 0.5)
     fleck = np.clip(fleck / (fleck.max() + 1e-6) * 3, 0, 1)
@@ -570,7 +570,7 @@ def butcher():
         sp = species[i, :nb] if nb <= 64 else rng.integers(0, len(tones), nb)
         tone = tones[sp] * rng.uniform(0.86, 1.14, (nb, 1)) * np.stack([np.ones(nb), rng.uniform(0.97, 1.03, nb), rng.uniform(0.92, 1.06, nb)], -1)
         strip_tone.append(tone.mean(0))
-        spacing = rng.uniform(0.0011, 0.0032, nb)
+        spacing = rng.uniform(0.0018, 0.0042, nb)
         slope = rng.normal(0, 0.012, nb)
         A1, L1, P1 = rng.uniform(0.0001, 0.0007, nb), rng.uniform(0.12, 0.6, nb), rng.uniform(0, 6.3, nb)
         A2, L2, P2 = rng.uniform(0.00002, 0.00008, nb), rng.uniform(0.04, 0.12, nb), rng.uniform(0, 6.3, nb)
@@ -608,7 +608,7 @@ def butcher():
         col[r0:r1] = c
         cup = rng.uniform(0.00004, 0.00022) * np.sin(np.pi * np.clip(t / wstrip, 0, 1))[:, None] if i < len(edges) - 2 else 0
         hgt[r0:r1] = cup + 0.000012 * late - 0.000015 * pores[r0:r1] + 0.000012 * cu
-        rgh_g[r0:r1] = -0.04 * late + 0.06 * pores[r0:r1] - 0.08 * fleck[r0:r1] + 0.03 * cu
+        rgh_g[r0:r1] = g(rng.uniform(-0.05, 0.05, nb)) - 0.04 * late + 0.06 * pores[r0:r1] - 0.08 * fleck[r0:r1] + 0.03 * cu
         if i > 0:   # glue line between strips
             ge = np.exp(-((V[max(0, r0 - 4):r0 + 4] - edges[i]) / 0.00022) ** 2)
             glue[max(0, r0 - 4):r0 + 4] = np.maximum(glue[max(0, r0 - 4):r0 + 4], ge[:, None])
@@ -681,7 +681,7 @@ def butcher():
     lin = col * (0.88 + 0.22 * oil[..., None])                                       # oiled: deeper, richer
     lin = lin * (1 - 0.30 * glue[..., None])
     g = lum(lin)[..., None]
-    lin = lin * (1 + 0.06 * use[..., None]) * (1 - 0.25 * use[..., None]) + 0.25 * use[..., None] * g * 1.06   # scrubbed: paler, greyer
+    lin = lin * (1 + 0.02 * use[..., None]) * (1 - 0.12 * use[..., None]) + 0.12 * use[..., None] * g * 1.02   # scrubbed: paler, greyer
     wetc = np.clip(wet, 0, 1)[..., None]
     lin = lin * (1 - 0.34 * wetc) * (1 - 0.15 * wetc * np.array([0, 0.1, 0.25], np.float32))  # water: darker, grey-brown
     lin *= (1 - 0.35 * heat[..., None] * np.array([0.8, 1.0, 1.2], np.float32))           # heat browning by the range

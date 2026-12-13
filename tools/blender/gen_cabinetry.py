@@ -24,21 +24,24 @@ FRONT = dict(
     frame_drawer=0.046, # narrower frame on every drawer front
     slab_below=0.15,   # drawer fronts lower than this are slabs (edge-profiled, no frame)
     edge=0.0028,        # outer edge round-over radius
-    recess=0.011,       # depth from the frame face to the panel face
+    recess=0.008,       # depth from the frame face to the panel face
     top_drawer=0.165,   # height of every top drawer band, so the drawer line runs level along the run
     split3=(0.22, 0.33, 0.45),  # graduated 3-drawer stack, top to bottom (fractions of the opening)
     walnut_size=1.8,    # metres per walnut texture tile
 )
 # ovolo (r 4 mm) + 1 mm quirk + wall down to the panel: (inset from the frame face edge, depth below the face)
-STICK = [(0.006 * math.sin(a), 0.006 - 0.006 * math.cos(a)) for a in [i * math.pi / 2 / 8 for i in range(9)]] + \
-        [(0.006, 0.0075), (0.0080, 0.0075), (0.0080, None)]   # ovolo r 6 mm, 1.5 mm quirk, 2 mm shoulder
+STICK = [(0.0, 0.0), (0.0006, 0.0002), (0.001, 0.0006), (0.0055, 0.0051), (0.0059, 0.0055), (0.0065, 0.0058), (0.0075, 0.0058), (0.0075, None)]
+# 5 mm 45-degree chamfer with eased arrises, a 1 mm quirk shoulder, then the wall down to the panel: reads as a crisp
+# light-catching bevel round every panel (critics found the ovolo too soft to read at night)
 HW = dict(bar_short=0.128, bar_long=0.224, bar_wide_from=0.5, bar_proj=0.032, bar_r=0.005, bar_over=0.022, door_bar=0.128,
           knob_from_top=0.075, vbar=0.192)
 
+# hero counter: oiled maple reads with a faint satin film at grazing angles (overrides kitchen_build's definition)
+K.define("butcher_block", col="butcher_col.jpg", orm="butcher_orm.jpg", nrm="butcher_nrm.jpg", coat=0.15, coat_rough=0.22)
 K.define("carcass", base=(0.030, 0.022, 0.017, 1), rough=0.75)  # cabinet box: dark, so reveals read as crisp lines
 K.define("brass_handled", col="brass_handled_col.jpg", orm="brass_handled_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.15, ao=False, aniso=0.5)
 # open shelves / ledge sit in strong pendant + LED light: a darker tint keeps them reading as the same walnut as the fronts
-K.define("walnut_shelf", col="walnut_col.jpg", orm="walnut_orm.jpg", nrm="walnut_nrm.jpg", ao=False, tint=(0.66, 0.62, 0.60, 1))
+K.define("walnut_shelf", col="walnut_col.jpg", orm="walnut_orm.jpg", nrm="walnut_nrm.jpg", ao=False, tint=(0.56, 0.52, 0.50, 1))
 K.define("walnut_end", col="walnut_end_col.jpg", orm="walnut_end_orm.jpg", nrm="walnut_end_nrm.jpg", ao=False)
 WALNUT = dict(size=FRONT["walnut_size"])
 _rnd = random.Random(7)
@@ -386,7 +389,7 @@ def picture_ledge(L, wall_z, G="cabinets"):
     """Walnut picture ledge (SPEC §15): a shallow tray at the back holds the propped prints (bottoms sit 4 mm down,
     so they cannot slide), and the front is a flat walkable strip for rats with a softly rounded nosing."""
     y = L["top"]
-    th = L.get("thickness", 0.028)
+    th = L.get("thickness", 0.022)
     z0, z1 = wall_z + 0.002, wall_z + L["depth"]
     back_w = 0.010
     tray = L.get("tray", min(0.048, L["depth"] - 0.06))
@@ -394,9 +397,8 @@ def picture_ledge(L, wall_z, G="cabinets"):
     walnut_board("ledge_back", L["x0"], L["x1"], y - th, y, z0, zt0, G, bevel=0.0015, segs=2)
     walnut_board("ledge_tray", L["x0"], L["x1"], y - th, y - 0.004, zt0 - 0.001, zt1 + 0.001, G, bevel=0.0, cull="-z,+z")
     walnut_board("ledge_front", L["x0"], L["x1"], y - th, y, zt1, z1, G, bevel=0.0045, segs=4)
-    lip = L.get("lip", 0.014)   # low rounded lip: reads as a picture ledge, rats step over it
+    lip = L.get("lip", 0.016)   # low rounded lip: reads as a picture ledge, rats step over it
     if lip:
         walnut_board("ledge_lip", L["x0"], L["x1"], y - 0.002, y + lip, z1 - 0.012, z1, G, bevel=0.004, segs=4)
-    walnut_board("ledge_cleat", L["x0"] + 0.02, L["x1"] - 0.02, y - th - 0.045, y - th, z0, z0 + 0.016, G, bevel=0.002, segs=2)
     for k, bx in enumerate((L["x0"] + 0.09, L["x1"] - 0.09)):   # small brass brackets: the ledge visibly hangs on the brick
         shelf_bracket(f"ledge_br{k}", bx, y - th, wall_z, L["depth"] - 0.04, G, leg=0.075, wdt=0.016, t=0.004)
