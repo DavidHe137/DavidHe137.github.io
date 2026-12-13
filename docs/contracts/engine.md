@@ -3,6 +3,10 @@
 ## What the engine exposes
 
 **Page hooks** (determinism, SPEC §7)
+- `?lofi=1` forces the text version. It is used automatically when there's no WebGL2 or the boot throws before `__ready`.
+- `?rats=N` and `?ratlook=lowpoly|matte|fur` (brigade).
+- `?song=<s>` gives a deterministic dance-break shot (dance bridge); `?track=<id>` picks the song.
+- `?winrefl=0` (window reflection), `?batch=0` and `?shadowcache=0` (perf), and `?fx=0` and `?rim=0` (lighting FX) are for A/B checks.
 - `?t=<s>` freezes time.
 - `?cam=<bookmark>` picks a camera, and `?cam=film` plays the §13 move.
 - `?quality=high|medium|low`, `?debug=1`, `?post=0`, `?dynres=0`, `?nointro=1`.
@@ -22,8 +26,11 @@
 | kitchen | `assets/models/kitchen.glb`, plus `assets/textures/lightmaps/lightmaps.json` and `lights.json` | Lightmaps on UV1, linear EXR, intensity π. IBL diffuse is stripped from lightmapped materials. Only `lights.json → realtime` lights are drawn live. Exposure comes from `content/scene/engine.json → exposure.baked`. |
 | skyline | `createSkyline({quality, loader})` | Its object goes in `skyScene`; `update(t)` runs each frame. |
 | props | `createProps({quality, renderer})` | Its object goes in `scene`; `update(t, camera)` runs each frame. `dyn` and `stands` are passed to the director. |
-| characters | `createRat(id, {quality, fur})` → `{object, update(t, camera)}` | Falls back to `fur:false` if fur fails. |
-| director | `createDirector({scene, rats:{id: rat.object}, anims, props: dyn, stands, quality, seed})` | Live: `update(dt)`. Under `?t=` or `__seek`: `setTime(t)` when t changes. |
+| characters + director | `src/engine/brigade.js`: `createDirector({...danceOpts, scene, anims, ratFactory, props, propsApi, stands, config, quality, seed})`, where ratFactory calls `createRat(id, {quality, look, lod})` | Every roster rat is built on every tier (25). brigade owns screen-size `rat.setLOD` and sets `rat.lodOwner`. Shadows go only to the `shadowMax` largest rats. A support guard hides rats with no director surface under them. Tunables live in `content/scene/engine.json → rats`. Live: `update(dt)`; frozen: `setTime(t)`. |
+| dance | `src/engine/dance_bridge.js`: `prepareDirectorDance()` adds the dance clips and a late-bound danceDriver to the director. `setupDance(env)` → `{hits, toggle(), update()}` | Record-player click → `music.toggle()` inside the gesture. createDance runs before `enterDance(clock)`; `exitDance()` follows. Uses `music.loadSong(playlist.json)`. |
+| fx | `src/engine/fx.js` → props' `src/world/fx.js` `install(scene, ctx)` | Also installs the lighting FX: a cool rim on the rats plus candle/burner flicker. |
+| window | `rain.js install(scene, ctx)` with `backgroundTexture` (the mipmapped behind-glass copy); then `installWindowReflection(scene)` | The glass draws in layer 2 after the opaques. `uGlassBackLod` is driven from the DoF CoC at infinity. Rain's `glassRefl` is 0 when the env reflection is present. |
+| perf | `assets.js` `capTextures` / `batchStatic` / `batchRigid`; `post.js` ShadowCache; `lod.js` culling | `quality.texMax` and `batchCollapse` are set per tier. |
 | any module | `install(root, ctx)` → `{update(dt, t)}` | Generic fallback. |
 
 **Sockets the engine consumes** (resolved by name, never by coordinates)
@@ -44,4 +51,6 @@
 - `node tools/film.mjs`: renders docs/film/kitchen.mp4.
 - `node tools/perf.mjs --gpu 1`: tier and bookmark frame timings on a real GPU.
 - `node tools/web/test_posters.mjs`: the poster interaction smoke test.
+- `node tools/web/test_dance.mjs` and `node tools/web/test_dance_edges.mjs`: record player and dance-break tests.
+- `node tools/web/check_scene.mjs [--times ..] [--extra "&song=60"]`: the §23a sloppiness gate. It fails on director warnings, stacked or overlapping rats, and floating, sunk or unsupported rats.
 - `tools/web/viewer.html`: the asset viewer with track hooks.
