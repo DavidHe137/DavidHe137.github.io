@@ -64,16 +64,16 @@ ARM_L = 0.135                       # pivot -> stylus
 Z_TURRET = ZD + 0.016
 Z_ARM = 0.114                       # arm tube axis height (world-local z)
 Z_TIP = ZD + Z_MAT + Z_GROOVE       # stylus tip height when playing
-REST_YAW = 0.06
+REST_YAW = -0.25                    # arm rest angle: ~29 deg swing to the lead-in like a real portable
 LIFT = -0.10                        # rp_tonearm_lift rotation.x when lifted (~13 mm at the stylus)
 CUE_UP = -0.42
 RPM = 45.0
 SPEED_KNOB = Vector((-0.128, -0.070))
-VOLUME_KNOB = Vector((0.064, -0.070))
+VOLUME_KNOB = Vector((0.046, -0.071))
 KNOB_R = 0.0105
-LAMP = Vector((0.030, -0.076))
+LAMP = Vector((0.020, -0.078))
 CUE = Vector((0.137, 0.030))
-MARK = Vector((0.072, -0.022))
+MARK = Vector((0.052, -0.026))
 STAGE_WORLD = (-0.80, 1.00, -0.70)
 STAGE_YAW = -60.0                   # deg; rat at the stage faces +Z turned toward the player
 SILL_FRONT_LOCAL_Y = -0.080         # prop-local y of the sill's front edge (contact-shadow decal stops there)
@@ -154,10 +154,10 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
     dc = np.full(u.shape, 1.0, np.float32)
     for uc in u_corners:
         dc = np.minimum(dc, np.abs(um - uc))
-    edge = np.exp(-de / 0.0055)
+    edge = np.exp(-de / 0.0040) * (0.35 + 0.65 * (vm < min(v_edges) + 0.01))  # bottom edge takes the knocks
     corner = np.exp(-dc / 0.010) * np.exp(-de / 0.02)
     brk = T.fbm(u, v, Ut / 0.012, max(1, Vt / 0.012), 4, seed + 3)
-    wear = np.clip((edge * 0.95 + corner * 1.1) + brk * 0.6 - 0.32, 0, 1)
+    wear = np.clip((edge * 0.9 + corner * 1.25) + brk * 0.6 - 0.38, 0, 1)
     wear = T.smoothstep(0.1, 0.75, wear)
     deep = T.smoothstep(0.75, 1.0, wear + 0.25 * brk)          # backing shows through
     # stitching (saddle stitch ~4 mm pitch) just below each stitch line
@@ -165,7 +165,8 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
     groove = np.zeros(u.shape, np.float32)
     for sv in stitch_v:
         dv = np.abs(vm - sv)
-        ph = (um % 0.0040) / 0.0040
+        jit = 0.00035 * T.vnoise(u, v * 0 + 0.5, int(Ut / 0.004), 1, seed + 11)
+        ph = ((um + jit) % 0.0040) / 0.0040
         dash = T.smoothstep(0.0, 0.08, ph) * T.smoothstep(0.72, 0.62, ph)
         across = np.clip(1 - (dv / 0.00055) ** 2, 0, 1)
         st = np.maximum(st, dash * np.sqrt(across))
@@ -243,7 +244,7 @@ def grille_cloth(name, tile_m=0.016, n=256):
     """Woven speaker cloth: chocolate basket weave with a gold lurex thread every 4th pick."""
     N = T.res(n)
     u, v = T.grid(N, N)
-    threads = 20
+    threads = 12
     x = u * threads
     y = v * threads
     ix, iy = np.floor(x), np.floor(y)
@@ -336,11 +337,16 @@ def vinyl_material():
     loud = np.clip(loud, 0.1, 1)
     ph = (r / pitch) % 1.0
     wall = np.abs(ph - 0.5) * 2
-    groove_h = -(T.smoothstep(1.0 - 0.75 * loud, 1.0, 1 - wall)) * 0.00007
+    groove_h = -(0.5 + 0.5 * np.cos(2 * np.pi * ph)) * 0.000012 * loud
     # fine wiggle (the music) as tiny angular wobble of the walls
     wig = 0.0
     h = np.where(band, groove_h + wig, 0.0)
     # lead-in / run-out spirals: a few wide, smooth turns
+    gaps = np.zeros_like(r, dtype=bool)
+    for rg in (0.0745, 0.0655, 0.0595):          # silent bands between movements: crisp visible rings
+        gaps |= np.abs(r - rg) < 0.0005
+    h = np.where(gaps, 0.0, h)
+    band = band & ~gaps
     lead = (r >= GROOVE_OUT) & (r < GROOVE_OUT + 0.0016)
     run = (r <= GROOVE_IN) & (r > 0.0495)
     h = np.where(lead | run, -0.00003 * T.smoothstep(0.4, 0.5, np.abs(((r / 0.0012) % 1) - 0.5) * 2), h)
@@ -503,17 +509,17 @@ def build():
 
     # ---------------- materials
     red_stops = list(zip((0, 0.5, 1), PALETTE["tolex_a"]))
-    red_wear = [(0, "#7a3a30"), (1, "#9a5c48")]
+    red_wear = [(0, "#4a2018"), (1, "#6a3a2a")]   # worn tolex goes duller/browner, not pink
     cream_stops = list(zip((0, 0.5, 1), PALETTE["tolex_b"]))
     cream_wear = [(0, "#9a8a6c"), (1, "#c2b494")]
-    thread_red = [(0, "#d8c8a4"), (1, "#eadcb8")]
+    thread_red = [(0, "#b8a682"), (1, "#cdbd98")]
     thread_cream = [(0, "#5a1a16"), (1, "#7a2a22")]
     M = {}
     M["red_tile"] = tolex_tile("MAT_tolex_red_tile", red_stops, 11)
     M["cream_tile"] = tolex_tile("MAT_tolex_cream_tile", cream_stops, 12)
     M["chrome"] = metal_tile("MAT_chrome", "#e4e6e9", 0.07, 0.14, 21)
     M["alu"] = metal_tile("MAT_alu_platter", "#b8b6b2", 0.36, 0.12, 22, brushed=True)
-    M["brass"] = metal_tile("MAT_brass", "#c39a52", 0.3, 0.2, 23, tarnish="#8a6a30", brushed=True)
+    M["brass"] = metal_tile("MAT_brass", "#c9a866", 0.24, 0.3, 23, tarnish="#6a5228", brushed=True)
 
     M["ivory"] = bakelite("MAT_bakelite_ivory", ("#d8ccb0", "#e8dec6"), 31)
     M["black"] = bakelite("MAT_black", ("#0e0d0c", "#1a1816"), 32, rough=0.42)
@@ -807,14 +813,14 @@ def build():
     G.set_mat(cant, M["chrome"])
     sock_needle = G.empty("socket_needle", tip, parent=rp_lift, size=0.003)
     # counterweight (knurled), on the tail behind the pivot
-    cw_prof = G.fillet([(0.0, 0.0), (0.0076, 0.0), (0.0087, 0.0012), (0.0087, 0.0158), (0.0076, 0.017), (0.0, 0.017)], [0, 0.0006, 0.0006, 0.0006, 0.0006, 0], 4)
+    cw_prof = G.fillet([(0.0, 0.0), (0.0086, 0.0), (0.0098, 0.0012), (0.0098, 0.0168), (0.0086, 0.018), (0.0, 0.018)], [0, 0.0006, 0.0006, 0.0006, 0.0006, 0], 4)
     cwt = G.lathe("tonearm_counterweight", cw_prof, seg=48, parent=rp_lift,
-                  radial_fn=lambda th, r, z: r + (0.0003 * abs(math.sin(th * 12)) if 0.0035 < z < 0.0135 and r > 0.0086 else 0))
+                  radial_fn=lambda th, r, z: r + (0.00035 * abs(math.sin(th * 24)) if 0.004 < z < 0.014 and r > 0.0097 else 0))
     cwt.data.transform(Matrix.Translation((0, 0.0145, 0)) @ Matrix.Rotation(-math.pi / 2, 4, "X"))
     G.set_mat(cwt, M["chrome"])
-    cwr = G.lathe("tonearm_counterweight_band", [(0.0088, 0.0), (0.0089, 0.0), (0.0089, 0.0025), (0.0088, 0.0025), (0.0088, 0.0)], seg=48, parent=rp_lift)
+    cwr = G.lathe("tonearm_counterweight_band", [(0.0099, 0.0), (0.0100, 0.0), (0.0100, 0.0016), (0.0099, 0.0016), (0.0099, 0.0)], seg=48, parent=rp_lift)
     cwr.data.transform(Matrix.Translation((0, 0.0145 + 0.0005, 0)) @ Matrix.Rotation(-math.pi / 2, 4, "X"))
-    G.set_mat(cwr, M["black"])
+    G.set_mat(cwr, M["brass"])
 
     # arm rest + clip (static)
     rest_pt = P + 0.098 * Vector((math.sin(REST_YAW), -math.cos(REST_YAW)))
@@ -826,8 +832,9 @@ def build():
     G.set_mat(post, M["ivory"])
     rest_grp = G.empty("arm_rest_frame", (rest_pt.x, rest_pt.y, 0), parent=root, rot=(0, 0, REST_YAW))
     for sx in (-1, 1):   # two ivory prongs either side of the tube
-        pr = G.rbox(f"arm_rest_prong_{'L' if sx < 0 else 'R'}", 0.0020, 0.0060, 0.0085, bevel=0.0008, segs=3, parent=rest_grp,
-                    loc=(sx * 0.0047, 0, ptop + 0.0035))
+        top = Z_ARM + 0.0052
+        pr = G.rbox(f"arm_rest_prong_{'L' if sx < 0 else 'R'}", 0.0022, 0.0062, top - ptop + 0.001, bevel=0.0009, segs=3, parent=rest_grp,
+                    loc=(sx * 0.0048, 0, (top + ptop - 0.001) / 2))
         G.set_mat(pr, M["ivory"])
     pad = G.rbox("arm_rest_pad", 0.0074, 0.0062, 0.0016, bevel=0.0006, segs=2, parent=rest_grp, loc=(0, 0, Z_ARM - 0.0032 - 0.0008))
     G.set_mat(pad, M["black"])
@@ -846,10 +853,10 @@ def build():
     # knobs + pilot lamp
     knob("speed_knob", root, SPEED_KNOB, M).rotation_euler = (0, 0, math.radians(-16))
     knob("volume_knob", root, VOLUME_KNOB, M).rotation_euler = (0, 0, math.radians(35))
-    bez = G.lathe("pilot_bezel", G.fillet([(0.0028, 0.0022), (0.0046, 0.0020), (0.0050, 0.0), (0.0028, 0.0), (0.0028, 0.0022)], [0, 0.0008, 0, 0, 0], 4), seg=32, parent=root)
+    bez = G.lathe("pilot_bezel", G.fillet([(0.0040, 0.0026), (0.0062, 0.0024), (0.0067, 0.0), (0.0040, 0.0), (0.0040, 0.0026)], [0, 0.0009, 0, 0, 0], 4), seg=32, parent=root)
     bez.location = (LAMP.x, LAMP.y, ZD)
     G.set_mat(bez, M["chrome"])
-    jewel = G.lathe("pilot_jewel", G.fillet([(0, 0.0042), (0.0018, 0.0038), (0.0030, 0.0020), (0.0030, 0.0005), (0, 0.0005)], [0, 0.001, 0.0006, 0, 0], 4), seg=32, parent=root)
+    jewel = G.lathe("pilot_jewel", G.fillet([(0, 0.0055), (0.0026, 0.0050), (0.0042, 0.0026), (0.0042, 0.0005), (0, 0.0005)], [0, 0.0014, 0.0008, 0, 0], 4), seg=32, parent=root)
     jewel.location = (LAMP.x, LAMP.y, ZD)
     G.set_mat(jewel, M["lamp"])
 

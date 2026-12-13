@@ -160,14 +160,14 @@ def deck_print(path, spec, N=1400):
     for txt, a in marks:
         ar = math.radians(a)
         x, y = kx + (rk + 0.0105 * px) * math.sin(ar), ky - (rk + 0.0105 * px) * math.cos(ar)
-        d.text((x, y), txt, font=font("sans_bold", int(0.0044 * px)), fill=ink, anchor="mm")
+        d.text((x, y), txt, font=font("sans_bold", int(0.0056 * px)), fill=ink, anchor="mm")
         x0, y0 = kx + (rk + 0.0025 * px) * math.sin(ar), ky - (rk + 0.0025 * px) * math.cos(ar)
         x1, y1 = kx + (rk + 0.0048 * px) * math.sin(ar), ky - (rk + 0.0048 * px) * math.cos(ar)
         d.line([(x0, y0), (x1, y1)], fill=ink, width=3)
     d.text((kx + rk + 0.0105 * px, ky + 0.0045 * px), "RPM", font=font("sans_bold", int(0.0030 * px)), fill=ink, anchor="mm")
     # volume knob: OFF + rising wedge
     vx, vy = P(*spec["volume_knob"])
-    d.text((vx - rk - 0.0085 * px, vy + 0.006 * px), "OFF", font=font("sans_bold", int(0.0036 * px)), fill=ink, anchor="mm")
+    d.text((vx - rk - 0.0085 * px, vy + 0.006 * px), "OFF", font=font("sans_bold", int(0.0042 * px)), fill=ink, anchor="mm")
     pts_o, pts_i = [], []
     for k in range(41):
         a = math.radians(-120 + 240 * k / 40)
@@ -176,7 +176,7 @@ def deck_print(path, spec, N=1400):
         pts_i.append((vx + r0 * math.sin(a), vy - r0 * math.cos(a)))
         pts_o.append((vx + (r0 + w * px) * math.sin(a), vy - (r0 + w * px) * math.cos(a)))
     d.polygon(pts_i + pts_o[::-1], fill=ink)
-    d.text((vx, vy - rk - 0.0080 * px), "VOLUME", font=font("sans_bold", int(0.0034 * px)), fill=ink, anchor="mm")
+    d.text((vx, vy - rk - 0.0080 * px), "VOLUME", font=font("sans_bold", int(0.0042 * px)), fill=ink, anchor="mm")
     # pilot lamp bezel ring label
     lx, ly = P(*spec["lamp"])
     d.text((lx, ly - 0.0072 * px), "ON", font=font("sans_bold", int(0.0030 * px)), fill=ink, anchor="mm")

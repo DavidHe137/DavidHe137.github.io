@@ -219,9 +219,9 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 					const up = 0.09, fall = 0.17;
 					const hop = ph < up ? easeOut(ph / up) : ph < up + fall ? 1 - ((ph - up) / fall) ** 2 : 0;
 					const reb = ph >= up + fall ? 0.18 * Math.exp(-(ph - up - fall) * 18) * Math.abs(Math.sin((ph - up - fall) * 40)) : 0;
-					l += LIFT * 0.5 * (hop + reb); // ~7 mm hop at the stylus
+					l += LIFT * 0.65 * (hop + reb); // ~9 mm hop at the stylus: readable from the default camera
 					// each hop lands a groove or two off, then the arm drifts back
-					const jump = (hash(k) - 0.35) * 0.010;
+					const jump = (hash(k) - 0.35) * 0.016;
 					const drift = Math.exp(-ph * 3.2);
 					yaw += jump * (ph < up ? easeOut(ph / up) : drift);
 					// tiny jitter right after landing
@@ -249,7 +249,7 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 		if (cue) cue.rotation.x = CUE_UP * clamp01(p.lift / LIFT);
 		if (platter) platter.rotation.y = DIR * p.ang;
 		if (warp) { warp.rotation.x = 0.0045; warp.rotation.z = 0.0025; }
-		if (lampMat) lampMat.emissiveIntensity = 3.5 * clamp01(p.lamp);
+		if (lampMat) lampMat.emissiveIntensity = 7.0 * clamp01(p.lamp); // reads (with bloom) from the default camera
 	}
 
 	function setState(state, t = lastT) {
