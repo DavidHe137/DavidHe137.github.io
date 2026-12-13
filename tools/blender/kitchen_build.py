@@ -80,6 +80,9 @@ def scene():
     """Instantiate every generator named in content/scene/kitchen.json."""
     import gen_cabinetry as GC
     import gen_fixtures as GF
+    import gen_fridge as GFR
+    import gen_range as GRG
+    import gen_sink as GS
     import gen_room as GR
     import gen_steel_window as GW
     r = L["room"]
@@ -90,17 +93,17 @@ def scene():
     GW.window(W, WALL_Z)
     GC.butcher_block_top(C, sink=L["sink"])
     GR.backsplash(L["backsplash"], COUNTER_Y, WALL_Z)
-    GF.undermount_sink(L["sink"], COUNTER_Y, C["thickness"])
-    GF.gooseneck_faucet(L["faucet"], COUNTER_Y)
+    GS.undermount_sink(L["sink"], COUNTER_Y, C["thickness"])
+    GS.gooseneck_faucet(L["faucet"], COUNTER_Y)
     GC.cabinet_run(L["cabinet_run"], C)
-    GF.pro_range(L["range"], COUNTER_Y, WALL_Z)
-    GF.slim_hood(L["hood"], WALL_Z, CEIL)
+    GRG.pro_range(L["range"], COUNTER_Y, WALL_Z)
+    GRG.slim_hood(L["hood"], WALL_Z, CEIL)
     for i, s in enumerate(L["shelves"]):
         GC.open_shelf(s, WALL_Z, i)
     GC.picture_ledge(L["picture_ledge"], WALL_Z)
     for i, p in enumerate(L["outlets"]):
         GF.wall_plate(i, p, WALL_Z)
-    GF.french_door_fridge(L["fridge"], WALL_Z, C["x1"])
+    GFR.french_door_fridge(L["fridge"], WALL_Z, C["x1"])
     for i, (x, z) in enumerate(PENDANTS):
         GF.enamel_pendant(i, x, z, PENDANT_Y, L["pendants"]["radius"], CEIL)
     for i, (x, z) in enumerate(DOWNLIGHTS):
@@ -128,12 +131,17 @@ def sockets():
     zf = L["fridge"]["front_z"]
     for i, (x, y) in enumerate(S["fridge_overflow"]):
         K.socket(f"socket_fridge_overflow_{i}", (x, y, zf + 0.001), w=0.20, h=0.26)
-    K.socket("socket_window_sill", tuple(S["window_sill"]), note="herb rat / basil pot / lookout zone on the sill")
+    K.socket("socket_window_sill", tuple(S["window_sill"]), note="lookout / herb zone on the sill (sill is 0.27 m deep, walkable)")
+    K.socket("socket_record_player", tuple(S["record_player_zone"]), note="keep clear: dance track's record player sits here")
+    K.socket("socket_rope_anchor", tuple(S["rope_anchor"]), note="front edge of the 1.72 shelf: the rope team ties off / lowers the sugar jar here")
     K.socket("socket_board_center", tuple(S["board_center"]), note="suggested cutting board centre (props own the board)")
 
 
 # ===================================================================================== assemble
 def join_groups():
+    """Join parts per lightmap group. A group named "node:<name>" becomes its own glTF node <name> (not merged into the
+    static atlases): used for moving parts (§18 fridge_door, faucet_lever). Its origin is placed at the part's
+    "pivot" custom property (glTF-space xyz) when given; the node still gets its own UV1/lightmap if "lightmap" is set."""
     groups = {}
     for o in K.PARTS:
         groups.setdefault(o["lm_group"], []).append(o)
@@ -142,11 +150,19 @@ def join_groups():
         if g == "tmp":
             continue
         ctx = dict(object=objs[0], active_object=objs[0], selected_objects=objs, selected_editable_objects=objs)
-        with bpy.context.temp_override(**ctx):
-            bpy.ops.object.join()
+        pivot = next((tuple(o["pivot"]) for o in objs if "pivot" in o), None)
+        if len(objs) > 1:
+            with bpy.context.temp_override(**ctx):
+                bpy.ops.object.join()
         o = objs[0]
-        o.name = f"kitchen_{g}"
-        o.data.name = o.name
+        name = g.split(":", 1)[1] if g.startswith("node:") else f"kitchen_{g}"
+        o.name = name
+        o.data.name = name
+        if pivot:
+            from mathutils import Matrix
+            pv = K.B(*pivot)
+            o.data.transform(Matrix.Translation(-pv))
+            o.location = pv
         out[g] = o
     return out
 
@@ -179,7 +195,7 @@ def main():
     K.collection("build").objects.link(root)
     for g, o in groups.items():
         o.parent = root
-        if g not in ("glass", "emissive"):
+        if g not in ("glass", "emissive") and not g.startswith("node:"):
             lightmap_uv(o)
     for e in K.collection("sockets").objects:
         e.parent = root
