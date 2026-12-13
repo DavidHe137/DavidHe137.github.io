@@ -91,7 +91,17 @@ export class CameraRig {
 		const scale = this.parallaxScale ?? 1;
 		cam.position.copy(this.pos).addScaledVector(right, this.parallax.x * this.parallaxAmount.x * scale).addScaledVector(up, this.parallax.y * this.parallaxAmount.y * scale);
 		cam.lookAt(this.target);
-		if (cam.fov !== this.fov) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+		// portrait / narrow screens: keep the horizontal coverage of a 1.25:1 frame (vertical fov capped)
+		const minAspect = 1.25;
+		let fov = this.fov;
+		if (cam.aspect < minAspect) fov = Math.min(80, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.fov) / 2) * minAspect / cam.aspect)));
+		// and lens-shift the frame up so the counter + window band sits centre, not the cabinet fronts
+		const shift = cam.aspect < 1 ? Math.min(0.22, (1 - cam.aspect) * 0.4) : 0;
+		if (cam.fov !== fov || (cam.view?.offsetY ?? 0) !== -shift * 1000) {
+			cam.fov = fov;
+			if (shift > 0) cam.setViewOffset(1000, 1000, 0, -shift * 1000, 1000, 1000); else cam.clearViewOffset();
+			cam.updateProjectionMatrix();
+		}
 	}
 }
 
