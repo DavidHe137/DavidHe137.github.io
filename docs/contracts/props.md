@@ -27,3 +27,43 @@ Origin = right-hand grip. Long axis = local **+Z**, working end toward +Z. Tool 
 
 ## Units and frames
 Metres, glTF Y-up, camera looks −Z, origin on the floor below the counter front-centre.
+
+## §18 object ids, states and sockets (v2, stable; add-only from here)
+World positions are in `content/scene/props.json` (static props) — read them from the glb at runtime, don't copy them.
+
+| Object id (node) | Kind | States (`state_*`) / morphs | Sockets & notes |
+|---|---|---|---|
+| `prop_pot` | copper pot, back-right burner (1.62, 0.955, −0.47) | child `prop_water`: morph `level` (0 = 3 cm, 1 = 12.5 cm); boil via `api.setBoil(0..1)` | `socket_pot_stir`, `socket_pot_rim`, `socket_flame`; steam auto |
+| `prop_wok` | carbon-steel wok, front-left burner (1.23, 0.955, −0.17) | `wok_contents/state_empty` (oil), `state_scramble`, `state_saucy`, `state_final` | `socket_wok_center`, `socket_wok_rim`, `socket_flame`, `socket_steam`; `api.setWokSteam(v)` |
+| `stand_chef` | crate, top y 0.962 (wok rim − 0.070) | — | `socket_stand_top` |
+| `stand_reader` | matchbox (0.52, −0.42) | — | `socket_stand_top` |
+| `dyn_recipe_card` | card | — | `socket_hand_L`, `socket_hand_R` |
+| `dyn_knife` | paring knife | — | handle z −0.048..0, edge y −0.018; `socket_hand_L`, `socket_tip`, `socket_edge` |
+| `dyn_spoon` | tasting/stirring spoon 0.17 m | — | `socket_bowl` (z 0.11), `socket_hand_L` (z −0.04) |
+| `dyn_spider` | spider strainer | — | `socket_basket`, `socket_hand_L` |
+| `dyn_ladle` | ladle | — | `socket_cup`, `socket_hand_L` |
+| `dyn_chopsticks`, `dyn_chopsticks_long` | pair (each stick a child) | — | `socket_hand_L` |
+| `dyn_egg` | hen egg | `state_whole`, `state_cracked` | — |
+| `dyn_egg_shell_a`, `dyn_egg_shell_b` | shell halves after cracking | — | → compost |
+| `prop_egg_carton` | 12-cell carton, 6 eggs, in the fridge | eggs are children `carton_egg_*` (hide as taken) | `socket_egg_<i>` |
+| `prop_egg_bowl` | mixing bowl (0.66, −0.20) | contents `state_raw`, `state_beaten`; each with morph `level` | `socket_egg_bowl` |
+| `dyn_scrambled_egg` | curds | — | goes into the wok / onto a plate |
+| `dyn_tomato` | tomato | `state_whole`, `state_scored`, `state_blanched`, `state_peeling`, `state_peeled` | — |
+| `dyn_tomato_wedge` | one of 8 wedges | — | clone 8× |
+| `dyn_tomato_skin` | peel strip | — | → compost |
+| `prop_fruit_bowl` | 5 tomatoes (−0.70, −0.48) | — | `socket_fruit_<i>` |
+| `dyn_scallion_bunch` | 6 green onions | `state_whole`, `state_rinsed` | — |
+| `dyn_scallion_whites`, `dyn_scallion_greens` | sliced piles | — | — |
+| `prop_scallion_dishes` | two little dishes (−0.62, −0.12) | morph `level` on each pile | — |
+| `dyn_noodle_bundle` | dried bundle (in the pantry jar group) | — | — |
+| `dyn_noodles_cooked` | cooked tangle | — | clone per bowl / pot / colander |
+| `prop_ice_bath` | bowl + water + ice (0.80, −0.46) | — | `socket_ice_bath` |
+| `prop_colander` | in the sink (−1.58, 0.71, −0.31) | — | `socket_colander` |
+| `prop_bowls` | 4 serving bowls `bowl_0..3` (movable, extras.movable) | — | `socket_bowl_contents` each |
+| `prop_compost` | compost bowl (0.06, −0.50) | contents morph `level` | `socket_compost_drop` |
+| `prop_sugar_jar` | on the 1.72 shelf (0.85, −0.55), movable | contents morph `level` | `socket_rope_anchor` |
+| `prop_salt` | salt cellar (0.92, −0.55) | — | — |
+| `prop_tool_rests` | — | — | `socket_rest_spider`, `socket_rest_ladle`, `socket_rest_chopsticks_long`, `socket_rest_knife`, `socket_rest_spoon` |
+
+Runtime API: `api.setState(nodeOrName, state)`, `api.setLevel(nodeOrName, 0..1)`, `api.setBurner("prop_wok"|"prop_pot", 0..1)`, `api.setBoil(0..1)`, `api.setWokSteam(0..1)`, `api.burstSteam(_, seconds)`. Defaults: `state_whole` / `state_empty` / `state_raw` visible.
+Collision: every prop/dyn root has a `col_*` child (`extras.shape`, `extras.dims`) and `extras.mass` (kg).
