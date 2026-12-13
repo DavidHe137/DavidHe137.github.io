@@ -81,3 +81,12 @@ Run order: `python3 tools/blender/tex_sink.py` (after kitchen_textures.py) → `
 ## Perf
 - Unit tris: counter-group sink parts ≈ 17.6k, lever 1.1k, bin 3.9k + lid 2.0k (well under 150k).
 - Cycles 1000×625 @ 40 spp ≈ 60 s; @ 96 spp ≈ 2 min (4 cores).
+
+## Wrap-up (SPEC §23a: correctness over photorealism)
+- **socket_sink_basin floated 23.5 mm** in kitchen_verify: the default bottom grid exists, but the socket's x fell between
+  wires so the down-ray hit the pitched floor. → Snap the socket x to the nearest grid wire and use the wire-top height; with
+  `grid: false` it ray-casts the built bowl mesh (`_floor_y`, BVHTree). Run `tools/blender/kitchen_verify.py` after every build.
+- Checked numerically (not just by eye): tap stream 1.5 mm from the aerator, +Z down; lever tip 0.4 mm from the lever
+  (`rides_on=faucet_lever`); bin socket at the opening centre, +Z up; lid swept 0 → −1.25 rad stays in x −2.451…−2.149,
+  z ≥ −0.456 (end panel −2.0, left wall −2.6, back wall −0.66); lever 0 → −0.6 rad stays above the sill (y ≥ 1.013).
+- Textures: brass sets trimmed to 512² (≈0.25 mm/px at 0.12 m/tile); wall 2048×512, floor 1024×768, strainer 512².

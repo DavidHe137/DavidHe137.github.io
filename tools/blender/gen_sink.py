@@ -302,8 +302,17 @@ def undermount_sink(s, counter_y, counter_t, G="counter"):
         _water_beads(s, cx, cz, hx, hz, yf, dx, dz)
     if s.get("grid"):
         _grid(s, cx, cz, hx, hz, yf, dx, dz, G)
-    grid_top = yf + 0.019 if s.get("grid") else yf
-    K.socket("socket_sink_basin", (cx, grid_top, cz + 0.02), tilt=math.pi / 2, w=W - 0.04, h=D - 0.04,
+    # basin socket sits on whatever is really there: the top of the nearest grid wire, else the pitched bowl floor
+    bz = cz + 0.02
+    if s.get("grid"):
+        gx = hx - (0.016 + s["cove"])
+        wires = [cx - gx + 0.028 + 0.028 * k for k in range(int((2 * gx - 0.04) / 0.028) + 1)]
+        bx = min(wires, key=lambda w: abs(w - cx))
+        by = yf + 0.016 + 0.0015 + 0.0018            # rail height + wire lift + wire radius (see _grid)
+    else:
+        bx = cx
+        by = _floor_y(o, bx, bz, yb)
+    K.socket("socket_sink_basin", (bx, by, bz), tilt=math.pi / 2, w=W - 0.04, h=D - 0.04, grid=bool(s.get("grid")),
              note="bowl floor centre (top of the bottom grid when present); +Z up")
     K.socket("socket_drain", (dx, y_lip + 0.002, dz), tilt=math.pi / 2, r=r_lip, note="basket strainer centre; +Z up")
     return o
@@ -379,6 +388,15 @@ def _wet_bands(s, cx, cz, hx, hz, counter_y, G, x0c=-2.0, z0c=-0.64, step=0.008,
                 x, z = lp.vert.co.x, -lp.vert.co.y
                 lp[uv].uv = ((x - x0c) / BB_LEN, 1.0 - (z - z0c) / BB_DEPTH)
         K.obj_from_bm(f"sink_wet_band_{i}", bm, [f"butcher_wet{i}"], G)
+
+
+def _floor_y(o, x, z, y_from):
+    """Ray-cast straight down onto the built bowl mesh (glTF y of the visible floor surface at x, z)."""
+    from mathutils.bvhtree import BVHTree
+    me = o.data
+    bvh = BVHTree.FromPolygons([v.co for v in me.vertices], [p.vertices for p in me.polygons])
+    hit = bvh.ray_cast(B(x, y_from, z), Vector((0, 0, -1)), 1.0)
+    return hit[0].z if hit[0] is not None else y_from
 
 
 def _drain(s, dx, dz, y, r_lip, G):

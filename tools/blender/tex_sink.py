@@ -170,7 +170,7 @@ def strainer():
 
 def brass():
     rng = np.random.default_rng(303)
-    S = 1024
+    S = 512   # the faucet is small: 512 at 0.12 m/tile is ~0.25 mm/px
     bright = np.array([0.80, 0.63, 0.33], np.float32)   # yellow brass, not rose gold
     patina = np.array([0.34, 0.27, 0.13], np.float32)   # brown-olive living finish
     dark = np.array([0.26, 0.20, 0.09], np.float32)
@@ -182,7 +182,7 @@ def brass():
     blot = np.clip((n3 - 0.66) * 3, 0, 1) * cover * 0.6                        # darker blotches inside patina
     spk = np.zeros((S, S), np.float32)
     for _ in range(400):                                                  # tiny dark tarnish specks (fingerprint/water)
-        spot(spk, rng.random() * S, rng.random() * S, rng.uniform(1.5, 5), rng, rim=0.5, fill=1.0)
+        spot(spk, rng.random() * S, rng.random() * S, rng.uniform(0.8, 2.5), rng, rim=0.5, fill=1.0)
     spk = np.clip(spk, 0, 1) * 0.6
     col = bright[None, None] * (1 - cover[..., None]) + patina * cover[..., None]
     col = col * (1 - blot[..., None]) + dark * blot[..., None]
@@ -195,10 +195,10 @@ def brass():
     save("brass_patina_nrm.jpg", enc(normal_from_height(blur(hgt, 1.5), 1.0)))
     # polished/handled: bright, light warm variation, fine multidirectional scratches
     sc = np.zeros((S, S), np.float32)
-    for _ in range(260):
+    for _ in range(130):
         x, y = rng.random() * S, rng.random() * S
         a = rng.random() * math.pi
-        L = rng.uniform(20, 140)
+        L = rng.uniform(10, 70)
         for t in np.linspace(0, 1, int(L)):
             xi, yi = int(x + math.cos(a) * L * t) % S, int(y + math.sin(a) * L * t) % S
             sc[yi, xi] = max(sc[yi, xi], rng.uniform(0.3, 1.0))
