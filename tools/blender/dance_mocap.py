@@ -52,7 +52,8 @@ CLIPS = [
          meta=dict(energy="mid", kind="groove", personality=["bold", "wild", "polite"])),
     dict(name="dance_rear_pump", snap=0.8, src="aist/motions/gWA_sBM_cAll_d27_mWA4_ch01.pkl", beats=8,
          hits=[2, 4, 6], opt=dict(paw_gain=0.45, stroke=0.012, stroke_fwd=0.018), meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
-    dict(name="dance_rear_pump_2", snap=1.0, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8, hits=[2, 4, 6], opt=dict(groove_sway=0.16, stroke=0.010),
+    dict(name="dance_rear_pump_2", enabled=False,  # critics 4/10: kept for reference, not shipped
+         snap=1.0, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8, hits=[2, 4, 6], opt=dict(groove_sway=0.16, stroke=0.010),
          meta=dict(energy="mid", kind="accent", personality=["bold", "polite", "shy"])),
 ]
 
@@ -131,6 +132,7 @@ def analyse(cfg, rest, src_root):
                 travel_rel=[round(t / float(rest.head["hips"][2]), 3) for t in trav],
                 space_rel=round((reach + 0.01) / float(rest.head["hips"][2]), 2))
     meta.update(cfg["meta"])
+    meta["role"] = cfg.get("role", "texture")  # background/texture grooves (choreo weights them low)
     meta["energy"] = cfg["meta"]["energy"]
     return r, meta
 
@@ -241,6 +243,8 @@ def main():
     metas = {}
     for cfg in CLIPS:
         if only and cfg["name"] not in only:
+            continue
+        if not cfg.get("enabled", True):
             continue
         r, meta = analyse(cfg, rest, a.src)
         bake(arm, rest, cfg["name"], r)
