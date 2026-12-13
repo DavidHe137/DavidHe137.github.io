@@ -78,10 +78,11 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 			patchMaterial(o, shared);
 		}
 	});
-	for (const c of [...object.children]) {
-		if (c.name.startsWith("dyn_")) dyn[c.name.slice(4)] = c;
-		if (c.name.startsWith("stand_")) { stands[c.name.slice(6)] = c; c.userData.top = c.getObjectByName("socket_stand_top"); }
-	}
+	for (const c of [...object.children]) if (c.name.startsWith("dyn_")) dyn[c.name.slice(4)] = c;
+	object.traverse((c) => {
+		const m = /^stand_([a-z0-9_]+?)(_\d+)?$/.exec(c.name);
+		if (m && !c.name.endsWith("_group") && !stands[m[1]]) { stands[m[1]] = c; c.userData.top = c.children.find((k) => k.name.startsWith("socket_stand_top")); }
+	});
 	object.updateMatrixWorld(true);
 
 	const disposables = [];
@@ -327,7 +328,7 @@ function makeWater(water, tier, shared, disposables) {
 	if (surf) {
 		const m = surf.material;
 		m.transmission = 1; m.thickness = 0.05; m.ior = 1.33; m.roughness = 0.03;
-		m.attenuationColor = new THREE.Color(0.78, 0.86, 0.84); m.attenuationDistance = 0.25;
+		m.attenuationColor = new THREE.Color(0.9, 0.95, 0.94); m.attenuationDistance = 1.5;
 		m.onBeforeCompile = (sh) => {
 			sh.uniforms.uTime = shared.time;
 			sh.uniforms.uBoil = shared.uBoil;
@@ -337,10 +338,10 @@ function makeWater(water, tier, shared, disposables) {
 	transformed.y += edge * uBoil * (0.0012 * sin(position.x * 140.0 + uTime * 9.0) * sin(position.z * 120.0 - uTime * 8.0) + 0.0008 * sin((position.x + position.z) * 260.0 + uTime * 17.0));`);
 			sh.fragmentShader = "uniform float uTime; uniform float uBoil; varying vec3 vObjP;\n" + NOISE + sh.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 	{
-		vec3 q = vec3(vObjP.xz * 90.0, uTime * (1.5 + 4.0 * uBoil));
+		vec3 q = vec3(vObjP.xz * 45.0, uTime * (1.2 + 3.0 * uBoil));
 		float e = 0.05;
 		float n0 = fbm3(q), nx = fbm3(q + vec3(e, 0.0, 0.0)), nz = fbm3(q + vec3(0.0, e, 0.0));
-		vec3 bump = vec3(nx - n0, 0.0, nz - n0) / e * (0.05 + 0.5 * uBoil);
+		vec3 bump = vec3(nx - n0, 0.0, nz - n0) / e * (0.03 + 0.25 * uBoil);
 		normal = normalize(normal - (viewMatrix * vec4(bump.x, 0.0, bump.z, 0.0)).xyz);
 	}`);
 		};

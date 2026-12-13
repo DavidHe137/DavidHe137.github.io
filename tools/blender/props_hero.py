@@ -81,8 +81,8 @@ def build_pot():
     inside = v > rim_t
     outside_wall = (~inside) & (zz > 0.004)
     # hammer dents (facets): parabolic bowls on a jittered grid, ~9 mm
-    f1, f2, cid, dx, dy = T.worley(u, v, C / 0.0092, Ltot / 0.0092, seed=3, jitter=0.85)
-    dents = (f1 ** 2) * 0.00042 + (f1 ** 2) * 0.00012 * (cid - 0.5)
+    f1, f2, cid, dx, dy = T.worley(u, v, C / 0.0072, Ltot / 0.0072, seed=3, jitter=0.85)
+    dents = (f1 ** 2) * 0.00022 + (f1 ** 2) * 0.00008 * (cid - 0.5)
     f1b, _, _, _, _ = T.worley(u, v, C / 0.004, Ltot / 0.004, seed=8)
     dents += (f1b ** 2) * 0.00005
     dent_mask = T.smoothstep(0.006, 0.02, zz) * (~inside)

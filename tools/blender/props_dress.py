@@ -16,7 +16,7 @@ KETTLE_XZ = (1.62, -0.47)            # back-right burner
 OVEN_HANDLE = dict(y=0.71, z=0.07, x0=1.105, x1=1.745, r=0.011)
 SHELF_Y, SHELF_Z0, SHELF_Z1 = 1.72, -0.66, -0.40
 SHELVES = [  # (x0, x1, y top surface, z front)
-    (0.27, 0.98, SHELF_Y, SHELF_Z1),
+    (0.21, 1.0, SHELF_Y, SHELF_Z1),
     (1.86, 2.00, SHELF_Y, SHELF_Z1),
 ]
 FRIDGE = dict(x0=2.05, x1=2.95, z=0.08, y0=0.9, y1=1.78)
@@ -384,7 +384,7 @@ def build_towel():
     cx = (OVEN_HANDLE["x0"] + OVEN_HANDLE["x1"]) / 2 - 0.12
     root = L.empty("prop_towel", W(cx, OVEN_HANDLE["y"], OVEN_HANDLE["z"]))
     wdt, front_len, back_len = 0.20, 0.30, 0.26
-    nu, nv = 40, 90
+    nu, nv = 28, 64
     hr = OVEN_HANDLE["r"]  # handle radius
     verts, uvs, faces = [], [], []
     rnd = random.Random(23)
@@ -831,7 +831,7 @@ def build_shelf_dressing():
     root = L.empty("prop_shelf_dressing", (0, 0, 0))
     x0, x1, y, zf = SHELVES[0]
     zc = (SHELF_Z0 + SHELF_Z1) / 2
-    pothos(root, W(x0 + 0.07, y, zc), seed=7, n_vines=5, drop=0.32)
+    pothos(root, W(0.28, y, zc), seed=7, n_vines=5, drop=0.32)
     bowl_stack(root, W(x0 + 0.24, y, zc + 0.01), 3)
     photo_frame(root, W(x0 + 0.40, y, zc - 0.03), rot_z=math.radians(-6), tile=0)
     guitar(root, W(x0 + 0.52, y, zc - 0.02), rot_z=math.radians(8))

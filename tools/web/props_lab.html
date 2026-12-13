@@ -69,8 +69,22 @@ const fill = new THREE.HemisphereLight("#ffd9b0", "#3a2a20", 0.25);
 scene.add(fill);
 const shelf = new THREE.RectAreaLight("#ffb070", 3, 1.4, 0.04);
 
-// ---- stand-in counter / wall
-if (q.get("stage") !== "0") {
+// ---- environment: the environment track's kitchen.glb (copied read-only to assets/build/env) or stand-ins
+let kitchen = null;
+if (q.get("kitchen") === "1") {
+	const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+	const { MeshoptDecoder } = await import("three/addons/libs/meshopt_decoder.module.js");
+	const { HDRLoader } = await import("three/addons/loaders/HDRLoader.js").catch(() => import("three/addons/loaders/RGBELoader.js").then((m) => ({ HDRLoader: m.RGBELoader })));
+	const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync("/assets/build/env/kitchen.glb");
+	kitchen = g.scene;
+	kitchen.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = !/GLASS|glass/.test(o.material?.name || ""); } if (o.isLight) o.intensity *= Number(q.get("klights") || 1); });
+	scene.add(kitchen);
+	for (const l of [pend, pend2, win, fill]) l.visible = false;
+	kitchen.traverse((o) => { if (o.isSpotLight || o.isDirectionalLight) { o.castShadow = true; o.shadow.mapSize.set(2048, 2048); o.shadow.bias = -0.0001; o.shadow.normalBias = 0.003; } });
+	try { const hdr = await new HDRLoader().loadAsync("/assets/build/env/kitchen_probe.hdr"); hdr.mapping = THREE.EquirectangularReflectionMapping; scene.environment = pmrem.fromEquirectangular(hdr).texture; scene.environmentIntensity = Number(q.get("env") || 1.0); } catch (e) { console.warn(e); }
+	scene.background = new THREE.Color("#0b1220");
+}
+if (q.get("stage") !== "0" && !kitchen) {
 	const cv = document.createElement("canvas");
 	cv.width = 1024; cv.height = 256;
 	const g = cv.getContext("2d");

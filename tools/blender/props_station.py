@@ -29,7 +29,8 @@ def endgrain_top(w, h, seed=5):
     rid = (col * 7.31 + row * 13.17) % 1.0
     rng = np.random.default_rng(seed)
     table = rng.uniform(0, 1, (64, 4))
-    idx = ((col.astype(int) * 31 + row.astype(int) * 17) % 64)
+    ci, rj = col.astype(np.int64) + 50, row.astype(np.int64) + 50
+    idx = ((ci * 73856093) ^ (rj * 19349663)) % 64
     rnd = table[idx]
     pattern = np.array([0, 0, 0, 2, 0, 0, 1, 0, 0, 2, 0, 0])
     species = (pattern[(col.astype(int) * 5 + row.astype(int) * 7) % 12] + 0.5) / 3.0 * 0.999
@@ -119,7 +120,7 @@ def endgrain_side(w, h, seed=9):
     hgt = np.zeros(u.shape, np.float32)
     lateA = np.zeros(u.shape, np.float32)
     for k, tone in enumerate(pal):
-        c, hh, late = wood_grain(U + k * 0.37, V, S, S, seed=seed + k, ring_m=0.0018 + 0.0006 * k, tone=tone, warp=0.7, along="v")
+        c, hh, late = wood_grain(U + k * 0.37, V, S, S, seed=seed + k, ring_m=0.0032 + 0.0008 * k, tone=tone, warp=0.7, along="v")
         m = sp == k
         colr = np.where(m[..., None], c, colr)
         hgt = np.where(m, hh, hgt)
