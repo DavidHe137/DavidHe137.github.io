@@ -46,10 +46,11 @@
 		"taaBlend": 0.1,
 		"catEye": 0.35,
 		"whiteBalance": [
-			0.9,
-			1.0,
-			1.18
-		]
+			0.8,
+			1.017,
+			1.41
+		],
+		"_whiteBalanceNote": "~70% of a 3600K->neutral correction (env lightmaps README 'Grade note'); full = [0.72,1.02,1.59] would lose the cosy warmth"
 	},
 	"grade": {
 		"lift": [

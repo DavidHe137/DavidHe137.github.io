@@ -44,3 +44,9 @@
   - Absolute `/` paths work because this is the user site at the domain root. If it ever moves to a project page, make paths relative.
 - **Gotcha:** r187 raycasting ignores `.visible`, so batched or hidden originals still get hit. That's fine for picking (posters, record player) but matters for any new raycast logic.
 - **Still to verify on a real GPU:** `node tools/perf.mjs --gpu 1 --tiers high` on an M1 (60 fps target at DPR 1.5), and `__stats.batch.dissolved` in live mode.
+- **Known limitations at hand-off:**
+  - (a) Baked static props must ship at their baked positions, or their baked shadows end up orphaned: the yellow coat on the left-wall rail, the kettle on the back-right burner, and the sill planters. This is props and environment data; the engine doesn't move them.
+  - (b) White balance is about 70% of a 3600K→neutral correction (`engine.json post.whiteBalance` = [0.80, 1.017, 1.41]). The full ground-truth value, about [0.72, 1.02, 1.59], loses the cosy warmth.
+  - (c) The film (docs/film/kitchen.mp4) was rendered before environment release 3 and the final white balance. Re-render it with `node tools/film.mjs` (about 35 min in SwiftShader at 960×540 medium).
+  - (d) The remaining check_scene support issues are animation-side.
+  - (e) The ≤250-call low target needs asset atlasing.
