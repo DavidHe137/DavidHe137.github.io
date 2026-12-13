@@ -3,11 +3,11 @@
  "song": "worlds_end_rhapsody",
  "note": "Choreography rules as data (SPEC \u00a721; schema in docs/agent-notes/dance-choreo.md). The planner (src/characters/dance_plan.js) reads slots \u2192 clip lists (first clip present in the loaded dance_meta wins, so new clips are a data edit), personalities per rat id, spacing/footprint numbers, and a per-section event list. Times: a number = beats from the section start; 'phrase:N' = section start + 16\u00b7N; 'end-N'; 'next+N' = next section start + N; 'accent:KIND[:i]' = i-th accent of that kind inside the section; any of these may take '+K'/'-K'.",
  "footprint": {
-  "note": "\u00a720b quadruped rig (docs/contracts/character.md v0.1, character @ af232c7): body nose +0.093 / rump -0.068 from root, ~0.06 wide; tail is a soft trailing zone; reared bodies are short. Scaled per rat by size.",
-  "nose": 0.093,
-  "rump": 0.068,
-  "half_width": 0.03,
-  "reared_nose": 0.03,
+  "note": "\u00a720b quadruped rig, docs/contracts/character.md v0.4 (character @ 5c6bb36): nose tip +0.084, rump -0.066 from root, slimmed body; reared nose +0.029. Tail (0.138 m) is a soft trailing zone. Update here when the contract moves; the planner and test read these values.",
+  "nose": 0.084,
+  "rump": 0.066,
+  "half_width": 0.028,
+  "reared_nose": 0.029,
   "reared_rump": 0.03,
   "size_scale": {
    "small": 0.86,
