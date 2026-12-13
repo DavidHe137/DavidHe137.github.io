@@ -116,10 +116,10 @@ def vent(rng, L, lines, cx, cz, y, bid):
     s2 = rng.random()
     if k < 0.5:     # mushroom vent
         h = rng.uniform(0.6, 1.1); r = rng.uniform(0.15, 0.3)
-        gen_water_tower._band(L, cx, cz, r, r, y, y + h, 10, (bid, N_SHEET, y, y + h, y, s2))
-        gen_water_tower._band(L, cx, cz, r * 1.9, r * 2.0, y + h, y + h + 0.08, 10, (bid, N_SHEET, y, y + h, y, s2))
-        gen_water_tower._band(L, cx, cz, r * 2.0, 0.05, y + h + 0.08, y + h + 0.3, 10, (bid, N_SHEET, y, y + h, y, s2))
-        gen_water_tower._disc(L, cx, cz, r * 1.9, y + h, 10, (bid, N_SHEET, y, y + h, y, s2), down=True)
+        gen_water_tower._band(L, cx, cz, r, r, y, y + h, 6, (bid, N_SHEET, y, y + h, y, s2))
+        gen_water_tower._band(L, cx, cz, r * 1.9, r * 2.0, y + h, y + h + 0.08, 6, (bid, N_SHEET, y, y + h, y, s2))
+        gen_water_tower._band(L, cx, cz, r * 2.0, 0.05, y + h + 0.08, y + h + 0.3, 6, (bid, N_SHEET, y, y + h, y, s2))
+        gen_water_tower._disc(L, cx, cz, r * 1.9, y + h, 6, (bid, N_SHEET, y, y + h, y, s2), down=True)
     elif k < 0.8:   # gooseneck / plumbing vent stack
         h = rng.uniform(0.9, 1.6); a = rng.uniform(0, 6.28)
         lines.strip([(cx, y, cz), (cx, y + h, cz), (cx + math.cos(a) * 0.25, y + h + 0.15, cz + math.sin(a) * 0.25), (cx + math.cos(a) * 0.45, y + h - 0.1, cz + math.sin(a) * 0.45)], (0.1, 0.0, 0.0))

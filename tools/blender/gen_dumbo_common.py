@@ -70,9 +70,46 @@ QA = ('[out:json][timeout:90];(way["building"]({b});relation["building"]({b});wa
 QB = ('[out:json][timeout:90];(way["natural"="coastline"](40.695,-74.006,40.712,-73.978);node["natural"="tree"]({b});way["landuse"="grass"]({b});'
       'way["leisure"]({b});way["man_made"]({b});way["barrier"]({b});way["railway"]({b});way["natural"="water"]({b});node["amenity"="bench"]({b}););out body;>;out skel qt;')
 
+NEAR_OSM = os.path.join(ROOT, "assets/data/skyline/near_osm.json")
+KEEP_KEYS = ("building", "building:levels", "height", "min_height", "name", "addr:housenumber", "addr:street", "start_date", "highway", "surface", "width",
+             "footway", "bridge", "tunnel", "layer", "natural", "railway", "barrier", "leisure", "landuse", "man_made", "amenity", "type", "bridge:structure")
+
+QC = ('[out:json][timeout:90];(relation["leisure"]({b});relation["landuse"]({b});way["landuse"]({b});way["natural"~"scrub|wood|sand|beach|wetland|grassland"]({b});'
+      'way["amenity"="parking"]({b}););out body;>;out skel qt;')
+
+def compact():
+    """Reduce the raw Overpass extracts to the committed offline file (only the features and tags the near field uses)."""
+    els = []
+    for name in ("osm_a.json", "osm_b.json", "osm_c.json"):
+        f = os.path.join(ROOT, "assets/src/skyline_near", name)
+        if os.path.exists(f): els += json.load(open(f))["elements"]
+    ways, rels, pts, need = {}, {}, {}, set()
+    def tags(e): return {k: v for k, v in (e.get("tags") or {}).items() if k in KEEP_KEYS}
+    for e in els:
+        t = tags(e)
+        if e["type"] == "relation" and t:
+            rels[e["id"]] = {"type": "relation", "id": e["id"], "tags": t, "members": [{"type": m["type"], "ref": m["ref"], "role": m["role"]} for m in e["members"] if m["type"] == "way"]}
+    for r in rels.values():
+        for m in r["members"]: need.add(m["ref"])
+    for e in els:
+        if e["type"] == "way":
+            t = tags(e)
+            if (t or e["id"] in need) and e.get("nodes"):
+                w = ways.setdefault(e["id"], {"type": "way", "id": e["id"], "nodes": e["nodes"], "tags": {}})
+                if t: w["tags"] = t
+        elif e["type"] == "node" and tags(e):
+            pts[e["id"]] = {"type": "node", "id": e["id"], "lat": round(e["lat"], 7), "lon": round(e["lon"], 7), "tags": tags(e)}
+    used = {n for w in ways.values() for n in w["nodes"]}
+    nodes = {e["id"]: {"type": "node", "id": e["id"], "lat": round(e["lat"], 7), "lon": round(e["lon"], 7)} for e in els if e["type"] == "node" and "lat" in e and e["id"] in used and e["id"] not in pts}
+    out = {"_doc": "Compact OpenStreetMap extract for the DUMBO near field (c) OpenStreetMap contributors, ODbL 1.0. Built by gen_dumbo_common.py --fetch/--compact from Overpass; read by gen_dumbo_common.Data.",
+           "elements": list(nodes.values()) + list(pts.values()) + list(ways.values()) + list(rels.values())}
+    os.makedirs(os.path.dirname(NEAR_OSM), exist_ok=True)
+    json.dump(out, open(NEAR_OSM, "w"), separators=(",", ":"))
+    print("wrote", NEAR_OSM, os.path.getsize(NEAR_OSM), "bytes,", len(out["elements"]), "elements")
+
 def fetch(force=False):
     d = os.path.join(ROOT, "assets/src/skyline_near"); os.makedirs(d, exist_ok=True)
-    for name, q in (("osm_a.json", QA), ("osm_b.json", QB)):
+    for name, q in (("osm_a.json", QA), ("osm_b.json", QB), ("osm_c.json", QC)):
         f = os.path.join(d, name)
         if os.path.exists(f) and not force: continue
         body = urllib.parse.urlencode({"data": q.format(b=BBOX)}).encode()
@@ -258,10 +295,11 @@ def num(v, default=None):
 class Data:
     def __init__(s, geo, radius=480.0, cone=82.0):
         s.geo = geo; s.P = Proj(geo); s.R = radius; s.cone = cone
-        fa = os.path.join(ROOT, "assets/src/skyline_near/osm_a.json"); fb = os.path.join(ROOT, "assets/src/skyline_near/osm_b.json")
-        if not (os.path.exists(fa) and os.path.exists(fb)): fetch()
-        A = json.load(open(fa)); B = json.load(open(fb))
-        els = A["elements"] + B["elements"]
+        if os.path.exists(NEAR_OSM):          # committed offline extract (default)
+            els = json.load(open(NEAR_OSM))["elements"]
+        else:
+            fetch(); compact()
+            els = json.load(open(NEAR_OSM))["elements"]
         s.nodes = {e["id"]: (e["lat"], e["lon"]) for e in els if e["type"] == "node" and "lat" in e}
         s.ways = {}
         for e in els:
@@ -423,7 +461,8 @@ def area_at(data, p, kinds=("park", "grass", "pier", "playground", "pitch")):
     return None
 
 if __name__ == "__main__":
-    if "--fetch" in sys.argv: fetch(force="--force" in sys.argv)
+    if "--fetch" in sys.argv: fetch(force="--force" in sys.argv); compact()
+    if "--compact" in sys.argv: compact()
     d = Data(load_geo())
     print("geo", d.geo)
     print("host", d.host and (d.host["name"], d.host["h"]))
