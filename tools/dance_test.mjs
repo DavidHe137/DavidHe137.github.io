@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createDance, normalizeDanceInputs, readDanceMetaFromGlb } from "../src/characters/dance.js";
+import { createDance, normalizeDanceInputs, readDanceMetaFromGlb, propNodesFromGlb, recordPlayerFrom } from "../src/characters/dance.js";
 import { createSpace } from "../src/characters/dance_space.js";
 import { DANCE_DATA } from "./dance_test_fixture.mjs";
 
@@ -15,7 +15,11 @@ const glb = path.join(here, "../assets/models/rat_dances.glb");
 const meta = fs.existsSync(glb) ? readDanceMetaFromGlb(fs.readFileSync(glb)) : null;
 const fixT = process.argv.find((a) => a.startsWith("--fixture="))?.split("=")[1] || "120";
 const danceData = DANCE_DATA[fixT];
-const opts = { beatMap, seed: 7, choreo, meta, danceData };
+// the record player is read from its glb (SPEC §21), the footprint from choreo.json (synced from
+// docs/contracts/character.json by tools/dance_choreo_footprint.mjs)
+const rpGlb = path.join(here, "../assets/models/record_player.glb");
+const recordPlayer = fs.existsSync(rpGlb) ? recordPlayerFrom(propNodesFromGlb(fs.readFileSync(rpGlb))) : null;
+const opts = { beatMap, seed: 7, choreo, meta, danceData, recordPlayer };
 const t0 = Date.now();
 const dance = createDance(opts);
 const dance2 = createDance({ ...opts, beatMap: JSON.parse(JSON.stringify(beatMap)) });
