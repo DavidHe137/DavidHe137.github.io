@@ -74,7 +74,7 @@ export async function setupDance(env) {
 	const { THREE, ctx, scene, renderer, quality, params, time, json, tryGLTF, tryImport, prepare } = env;
 	const st = state(env);
 	const off = params.get("dance") === "0";
-	let music = null, recordPlayer = null, map = null, choreo = null, dancing = false, lastState = "off", fadeLeft = 0;
+	let music = null, recordPlayer = null, map = null, choreo = null, character = null, dancing = false, lastState = "off", fadeLeft = 0;
 	const liveClock = { playing: false, t: 0, beat: 0, beatPhase: 0, energy: 0, state: "off" };
 	const S = songParam(params);
 	const info = { state: "off", dancing: false, song: null, plan: null, error: null };
@@ -112,10 +112,12 @@ export async function setupDance(env) {
 				: await json(abs(entry?.beats) || "/content/music/worlds_end_rhapsody.beats.json").catch(() => null);
 			if (map && musicMod.prepareMap) map = musicMod.prepareMap(map); // idempotent
 			if (entry?.choreo && !off) choreo = await json(abs(entry.choreo)).catch(() => null);
+			if (!off) character = await json("/docs/contracts/character.json").catch(() => null); // footprint for spacing
 			info.song = id || null;
 			if (map && musicMod.clockAt) st.clockAt = (s) => musicMod.clockAt(map, s, { playing: true, state: "playing" });
 			if (S === null && musicMod.createMusic) {
-				music = musicMod.createMusic({ map, onState: (s) => { info.state = s; try { recordPlayer?.setState?.(s, time.t); } catch (e) { console.warn(e); } } });
+				const offset = musicMod.musicParams?.(params).offset ?? undefined; // ?offset=<s> calibration
+				music = musicMod.createMusic({ map, offset, onState: (s) => { info.state = s; try { recordPlayer?.setState?.(s, time.t); } catch (e) { console.warn(e); } } });
 			}
 		} catch (e) { console.error("[engine] music failed", e); music = null; info.error = "music"; }
 	}
@@ -128,7 +130,7 @@ export async function setupDance(env) {
 		if (!danceMod?.createDance || !map || !d) { st.driver = null; return; }
 		try {
 			const t0 = performance.now();
-			const dance = danceMod.createDance({ danceData: d.danceData?.(), beatMap: map, choreo: choreo || undefined, meta: danceMeta || undefined, seed: 7 });
+			const dance = danceMod.createDance({ danceData: d.danceData?.(), beatMap: map, choreo: choreo || undefined, meta: danceMeta || undefined, character: character || undefined, seed: 7 });
 			st.driver = dance.driver || dance.pose;
 			info.plan = { ms: Math.round(performance.now() - t0), rats: dance.ids?.length ?? 0, duration: dance.duration };
 		} catch (e) { console.error("[engine] createDance failed: rats will hold a breathing idle", e); st.driver = null; info.error = "dance"; }
@@ -149,6 +151,30 @@ export async function setupDance(env) {
 		}
 		info.dancing = dancing;
 	}
+	// live needle drop / lift. The plan is built BEFORE enterDance, from the pose the rats hold right now
+	// (danceData() already parks held tools in front of their rat), so the first driver frame starts from
+	// the post-drop layout. The driver stays alive after exit: the director blends home over its danceFade.
+	function enter() {
+		const d = ctx.director;
+		dancing = true;
+		fadeLeft = 0;
+		buildDance();
+		d.enterDance(liveClock); // recipe time pauses here; liveClock is mutated in place every frame
+		info.dancing = true;
+	}
+	function exit() {
+		dancing = false;
+		fadeLeft = 1.5;
+		ctx.director?.exitDance?.(); // resumes the recipe at the exact checkpoint after the blend
+		info.dancing = false;
+	}
+	// test hooks (tools/web/test_dance.mjs): drive a break by hand on a frozen page
+	info.test = {
+		manual: false, // set by enter(): the live music logic in update() stands aside
+		enter(songT) { if (!st.clockAt || !ctx.director) return false; info.test.manual = true; Object.assign(liveClock, st.clockAt(songT)); enter(); return true; },
+		step(dt) { liveClock.t += dt; if (st.clockAt) Object.assign(liveClock, st.clockAt(liveClock.t)); if (!dancing) liveClock.playing = true; },
+		exit,
+	};
 	const songT = () => (st.scripted ? st.scripted.song + (time.t - st.scripted.t0) : S ?? 0);
 
 	return {
@@ -167,22 +193,16 @@ export async function setupDance(env) {
 				if (c?.duration) recordPlayer.setProgress?.(c.t / c.duration);
 				recordPlayer.update?.(dt, t);
 			}
-			if (S !== null || off) return;
+			if (S !== null || off || info.test.manual) return;
 			const d = ctx.director;
 			const s = c?.state || music?.state || "off";
 			if (s !== lastState) { lastState = s; info.state = s; }
 			if (c?.playing) {
 				Object.assign(liveClock, c);
-				if (!dancing && d?.enterDance) {
-					dancing = true;
-					d.enterDance(liveClock); // recipe time pauses here
-					buildDance(); // danceData() reads the pose just before the break
-				}
+				if (!dancing && d?.enterDance) enter();
 			} else if (dancing) {
 				if (s === "loading") return; // buffering: the clock is frozen, hold the groove
-				dancing = false;
-				fadeLeft = 1.5;
-				d?.exitDance?.(); // resumes the recipe at the exact checkpoint after a DANCE_FADE blend
+				exit();
 			} else if (fadeLeft > 0) { fadeLeft -= dt; liveClock.t += dt; } // keep the fade-out moving after the needle lifts
 			info.dancing = dancing;
 			info.t = liveClock.t;
