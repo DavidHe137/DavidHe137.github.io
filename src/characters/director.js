@@ -453,6 +453,7 @@ export async function createDirector(opts) {
 		if (iv.mode === "held") return rs[iv.rat].p.clone();
 		if (iv.mode === "carried") return rs[iv.rats[0]].p.clone();
 		if (iv.mode === "front") return rs[iv.rats[0]].p.clone().addScaledVector(iv.dir, iv.dist);
+		if (iv.mode === "frames") return rs[iv.rat].p.clone();
 		return iv.p1 ? iv.p1.clone() : objPosAt(iv.inTo, t);
 	}
 	function addSeg(id, seg) {
@@ -693,6 +694,18 @@ export async function createDirector(opts) {
 				const tr = evTime(seg, "release");
 				objPush(st.put, inObj ? { t0: tr, mode: "in", in: inObj, slot } : { t0: tr, mode: "at", p: tgt.clone().add(V3(slot)), yaw: S.yaw });
 				if (S.holding === st.put) S.holding = null;
+			} else if (st.split) {
+				// {split: obj, part: partObj, to: partner, on: 'split', key: 'partner'}: at the event the part
+				// follows the lead clip's meta.parts[key].frames (lead root space), then the partner holds it
+				const iv0 = ivAt(st.split, rs[st.rat || Object.keys(rs)[0]].t);
+				const lead = st.rat || (iv0.mode === "held" ? iv0.rat : null);
+				if (!lead || !rs[lead] || !objects[st.part]) { warn(`split: no lead/part for ${st.split}`); continue; }
+				const seg = rs[lead].lastAct;
+				const key = st.key || "partner";
+				if (!seg || !meta[seg.clip]?.parts?.[key]?.frames) { warn(`split: clip ${seg?.clip} has no parts.${key}.frames`); continue; }
+				const ts = evTime(seg, st.on || "split");
+				objPush(st.part, { t0: ts, mode: "frames", rat: lead, seg, key });
+				if (st.to && rs[st.to]) objPush(st.part, { t0: seg.t1, mode: "held", rat: st.to, hand: "both" });
 			} else if (st.push) {
 				// {push: obj, rats: [a, b?], to: place, clip?: 'push', dist?: 0.05}: get behind it, shove it there
 				const pr = (st.rats || [st.rat]).filter((r) => rs[r]);
@@ -710,7 +723,7 @@ export async function createDirector(opts) {
 				for (const r of pr) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
 				pr.forEach((r, i) => walk(r, to.clone().addScaledVector(dir, -dist).addScaledVector(side, (i - (pr.length - 1) / 2) * 0.045), { start: t0, clip: st.clip || (hasClip("push") ? "push" : undefined), straight: true }));
 				const t1 = Math.max(...pr.map((r) => rs[r].t));
-				objPush(st.push, { t0, mode: "front", rats: pr, dist, dir: dir.clone() });
+				objPush(st.push, { t0, mode: "front", rats: pr, dist, dir: dir.clone(), roll: st.roll, p0: op.clone() });
 				objPush(st.push, { t0: t1, mode: "at", p: to.clone(), yaw: ivAt(st.push, t0 - 1e-3)?.yaw || 0 });
 			} else if (st.drive) {
 				// {rat, do: clip, drive: node, axis?: 'y', curve?: meta key (default 'drive'), scale?: 1}
@@ -732,14 +745,27 @@ export async function createDirector(opts) {
 				const toolP = tool ? objPosAt(tool, rs[lead].t) : st.at ? place(st.at).p.clone() : rs[lead].p.clone();
 				if (st.at) walk(lead, place(st.at).p, { start });
 				else walk(lead, standoff(lead, toolP, st.dist ?? 0.06).p, { start });
-				// partners line up along the tool, alternating sides, facing it
+				// partners line up along the tool, alternating sides, facing it -- or where the lead clip
+				// says (meta.crew.partnerAt: [x, y] in the lead's Blender root axes = left, -forward)
 				const leadP = rs[lead].p.clone();
+				const faceSpec = st.face != null ? st.face : null;
+				const faceP = faceSpec == null ? toolP : typeof faceSpec === "string" ? (objects[faceSpec] ? objPosAt(faceSpec, rs[lead].t) : rs[faceSpec] ? rs[faceSpec].p : place(faceSpec).p) : null;
+				const leadYaw = typeof faceSpec === "number" ? THREE.MathUtils.degToRad(faceSpec) : faceP && faceP.distanceTo(leadP) > 1e-4 ? yawTo(leadP, faceP) : rs[lead].yaw;
+				const pAt = meta[clipOf(lead, 0)]?.crew?.partnerAt;
 				const axis = toolP.clone().sub(leadP).setY(0);
 				if (axis.lengthSq() < 1e-8) axis.set(Math.sin(rs[lead].yaw), 0, Math.cos(rs[lead].yaw));
 				axis.normalize();
 				const side = new THREE.Vector3(axis.z, 0, -axis.x);
 				partners.forEach((r, i) => {
 					const g = [].concat(st.grips?.[i + 1] ?? i + 1)[0];
+					const at = pAt ? (Array.isArray(pAt[0]) ? pAt[i] || pAt[0] : pAt) : null;
+					if (at) {
+						const spot = leadP.clone().add(new THREE.Vector3(at[0], 0, -(at[1] ?? 0)).applyAxisAngle(new THREE.Vector3(0, 1, 0), leadYaw));
+						const gy = ground(spot.x, spot.z, rs[r].p.y);
+						spot.y = gy > 0 ? gy : leadP.y;
+						walk(r, spot, { start, allowInside: true });
+						return;
+					}
 					const along = tool ? gripLocal(objects[tool].type, g, objects[tool]).y : 0.04 * (i + 1);
 					const spot = leadP.clone().addScaledVector(axis, Math.max(0.02, along * 0.7)).addScaledVector(side, (i % 2 ? -1 : 1) * 0.05);
 					const gy = ground(spot.x, spot.z, rs[r].p.y);
@@ -750,8 +776,9 @@ export async function createDirector(opts) {
 				for (const r of crew) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
 				const lc = clipOf(lead, 0);
 				const dur = st.for ?? (st.loops ? st.loops * clipLen(lc) : clipLen(lc));
-				const lseg = act(lead, lc, { for: dur, face: tool ? toolP : st.face, look: st.look ? lookTarget(st.look) : null });
-				partners.forEach((r, i) => act(r, clipOf(r, i + 1), { for: dur, face: tool ? toolP : leadP, offset: (i + 1) * 0.11 }));
+				const faceAll = faceSpec != null ? faceSpec : tool ? toolP : null;
+				const lseg = act(lead, lc, { for: dur, face: faceAll, look: st.look ? lookTarget(st.look) : null });
+				partners.forEach((r, i) => act(r, clipOf(r, i + 1), { for: dur, face: faceAll ?? leadP, offset: pAt ? 0 : (i + 1) * 0.11 }));
 				if (tool) {
 					const before = ivAt(tool, lseg.t0);
 					const rest = st.to ? { mode: "at", p: place(st.to).p.clone().add(V3(st.slot)), yaw: place(st.to).yaw } : { ...before };
@@ -1070,6 +1097,16 @@ export async function createDirector(opts) {
 	}
 	const dropCache = {}, _qd = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 	const _hp = new THREE.Vector3(), _hq = new THREE.Quaternion(), _hs = new THREE.Vector3(), _pm = new THREE.Matrix4();
+	// a Blender tool-channel tuple (x,y,z, ex,ey,ez deg; root armature axes, rotation applied to TOOL_F0)
+	// as a three.js matrix in the rat's root space
+	const _F0 = new THREE.Matrix4().makeRotationZ(Math.PI);
+	const _Cb = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1), _CbT = _Cb.clone().transpose();
+	function toolTuple(t) {
+		const d = Math.PI / 180;
+		const Rb = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(t[3] * d, t[4] * d, t[5] * d, "ZYX")).multiply(_F0);
+		Rb.setPosition(t[0], t[1], t[2]);
+		return _Cb.clone().multiply(Rb).multiply(_CbT);
+	}
 	function heldPose(o, iv, seg, t, pos, quat) {
 		const rig = rigs[iv.rat];
 		const tm = meta[seg.clip]?.tool;
@@ -1105,6 +1142,7 @@ export async function createDirector(opts) {
 		const tt = seg.tau ? seg.tau(t) : t - seg.t0;
 		const ev = (n) => (meta[seg.clip].events || []).find((e) => e.name === n)?.t;
 		for (const [k, p] of Object.entries(parts)) {
+			if (!p || typeof p !== "object" || !p.bone) continue; // other part conventions (frames) are objects driven by a split step
 			let n = o.partNodes[k];
 			if (!n) {
 				const src = (props.dyn || props)[p.node?.replace(/^dyn_/, "")] || o.holder.getObjectByName(p.node);
@@ -1161,11 +1199,21 @@ export async function createDirector(opts) {
 				h.scale.set(1, 1, 1);
 				// parts (meta extras.parts): e.g. the egg's bottom shell rides prop.L between 'split' and 'nest'
 				applyParts(o, iv, L[si], t);
+			} else if (iv.mode === "frames") { // a part riding the lead's per-frame track (lead root space)
+				const fr = meta[iv.seg.clip].parts[iv.key].frames;
+				const f = Math.max(0, Math.min(fr.length - 1, Math.round((iv.seg.tau ? iv.seg.tau(t) : t - iv.seg.t0) * 30)));
+				_pm.copy(ratObjects[iv.rat].matrixWorld).multiply(toolTuple(fr[f]));
+				_pm.decompose(h.position, h.quaternion, h.scale);
+				h.scale.set(1, 1, 1);
 			} else if (iv.mode === "front") { // pushed: in front of the pushers
 				h.position.set(0, 0, 0);
 				for (const r of iv.rats) h.position.add(ratObjects[r].position);
 				h.position.divideScalar(iv.rats.length).addScaledVector(iv.dir, iv.dist);
 				h.position.y = ground(h.position.x, h.position.z, h.position.y + 0.01) || h.position.y;
+				if (iv.roll) { // rolled along (an egg nudged to the bowl): angle = distance / radius
+					const ang = h.position.distanceTo(iv.p0) / iv.roll;
+					h.quaternion.setFromAxisAngle(tmpA.set(iv.dir.z, 0, -iv.dir.x), -ang);
+				}
 			} else if (iv.mode === "carried") {
 				// biped rats carried loads on their heads; quadrupeds carry them on their backs
 				const hs = iv.rats.map((r) => QUAD
@@ -1199,6 +1247,30 @@ export async function createDirector(opts) {
 		for (const id of Object.keys(objects)) placeOne(id);
 	}
 
+	// ---------- clip events -> FX (§18 Rule 0: splashes, steam, pours, falling greens) ----------
+	// every act's meta events, laid out on the cycle (looping clips repeat them), so the engine/props
+	// can key FX off them: director.onEvent(fn) or opts.onEvent({t, rat, clip, name, data, pos})
+	const CLIP_EVENTS = [];
+	for (const id of ids) for (const sg of SEG[id]) {
+		const ev = meta[sg.clip]?.events;
+		if (!ev?.length || sg.kind === "idle") continue;
+		const L = clipLen(sg.clip), loop = meta[sg.clip]?.loop !== false, off = sg.tau ? sg.tau(sg.t0) : 0;
+		for (const e of ev) for (let k = 0; ; k++) {
+			const te = sg.t0 + e.t - off + k * L;
+			if (te >= sg.t1 || (!loop && k > 0)) break;
+			if (te >= sg.t0) CLIP_EVENTS.push({ t: te, rat: id, clip: sg.clip, name: e.name, data: e });
+		}
+	}
+	CLIP_EVENTS.sort((a, b) => a.t - b.t);
+	const listeners = opts.onEvent ? [opts.onEvent] : [];
+	function fireEvents(r0, r1) {
+		if (!listeners.length || r1 <= r0) return;
+		const a = ((r0 % CYCLE) + CYCLE) % CYCLE, b = a + (r1 - r0);
+		for (const e of CLIP_EVENTS) {
+			const te = e.t < a ? e.t + CYCLE : e.t;
+			if (te > a && te <= b) { const pos = ratObjects[e.rat].position.clone(); for (const fn of listeners) try { fn({ ...e, pos }); } catch (err) { warn(`onEvent: ${err.message}`); } }
+		}
+	}
 	let time = 0;
 	function setTime(t) {
 		time = t;
@@ -1209,8 +1281,10 @@ export async function createDirector(opts) {
 	}
 	function update(dt) {
 		dt = Math.min(dt, 0.1);
+		const r0 = recipeTime(time);
 		time += dt;
 		evaluate(time, dt, true);
+		fireEvents(r0, recipeTime(time));
 	}
 	let burnerSaved = null;
 	function enterDance(beatClock) {
@@ -1246,6 +1320,8 @@ export async function createDirector(opts) {
 		update, setTime,
 		setLookTarget(p) { userLook = p ? p.clone() : null; },
 		enterDance, exitDance, danceData,
+		onEvent(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
+		eventsBetween: (a, b) => CLIP_EVENTS.filter((e) => e.t > a && e.t <= b),
 		get dancing() { return curW > 0; },
 		get recipeTime() { return recipeTime(time); },
 		get time() { return time; },
