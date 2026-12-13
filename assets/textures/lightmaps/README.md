@@ -17,6 +17,7 @@ If `assets/build/neighbours/{skyline,props}.glb` exist (copied read-only from th
 | File | What |
 |---|---|
 | `lm_<group>.exr` | Lightmap for the glTF node `kitchen_<group>` (`room`, `wall`, `counter`, `cabinets`). Linear half-float RGB EXR (PIZ). Applies to every primitive under that node through `TEXCOORD_1`. |
+| `lm_<group>.webp` | The same lightmap as 8-bit WebP in the engine's **sqrt** encoding: texel = rgb² × 2, then × `lightMapIntensity` (π). Values above 2 are clipped (rare). This is the default `file` in the manifest; `file_exr` points at the EXR. |
 | `lightmaps.json` | Node-to-file map, `lightMapIntensity`, the probe and the exposure. |
 | `lights.json` | The full light rig in three.js units. `realtime` lists the lights the engine must draw live. `baked` is for reference only. |
 | `../../hdri/kitchen_probe.hdr` | 1024×512 equirect radiance from the counter centre `(0, 1.10, -0.32)`, in three.js orientation (+X at the image centre). |

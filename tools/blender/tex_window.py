@@ -67,7 +67,7 @@ def brick(painted=True, name="window_brick"):
     edge_n = noise(N, N, 96, rng, 3) - 0.5
     chip_n = noise(N, N, 40, rng, 4)
     dd = d + edge_n * 1.6 * (0.5 + R[..., 6]) + (noise(N, N, 24, rng, 2) - 0.5) * 3.0 - np.clip(chip_n - 0.66, 0, 1) ** 1.5 * 140.0 * (R[..., 5] > 0.45)
-    round_mm = 3.5
+    round_mm = 1.6
     body = np.clip(dd * px / round_mm, 0, 1)
     body = body * body * (3 - 2 * body)                       # smooth rounded arris
     pits = noise(N, N, 256, rng, 2)
@@ -83,9 +83,9 @@ def brick(painted=True, name="window_brick"):
         loss = np.clip((loss_big + (noise(N, N, 90, rng, 3) - 0.5) * 0.08 - 0.80) * 60, 0, 1)            # rare scraped patches
         small = noise(N, N, 22, rng, 4)
         cluster = np.clip((noise(N, N, 7, rng, 4) - 0.55) * 5, 0, 1) * (R[..., 5] > 0.3)
-        loss = np.maximum(loss, np.clip((small - 0.80 + 0.08 * cluster) * 40, 0, 1) * cluster)   # flakes, in clusters                          # scraped / flaked patches
+        loss = np.maximum(loss, np.clip((small - 0.84 + 0.06 * cluster) * 40, 0, 1) * cluster)   # flakes, in clusters                          # scraped / flaked patches
         arris = np.clip(1 - dd * px / 5.0, 0, 1) * body                      # paint chips along the brick arrises
-        loss = np.maximum(loss, arris * np.clip((noise(N, N, 64, rng, 3) - 0.6) * 6, 0, 1))
+        loss = np.maximum(loss, arris * np.clip((noise(N, N, 64, rng, 3) - 0.74) * 6, 0, 1) * (R[..., 4] > 0.6))
         loss = np.maximum(loss, mort * np.clip((noise(N, N, 48, rng, 3) - 0.7) * 5, 0, 1))
         loss *= np.clip(1 + (pits < -0.3) * -1.0, 0, 1)                      # paint survives in the pits
         paint = 1 - loss
@@ -109,36 +109,44 @@ def brick(painted=True, name="window_brick"):
     eff = np.clip((noise(N, N, 10, rng, 5) - 0.55) * 3, 0, 1) * (0.4 + 0.6 * np.clip(1 - dd * px / 8, 0, 1))
     eff *= (1 - paint) * (0.5 if not painted else 1.0)
     if painted:  # scraped areas keep a chalky film of old limewash
-        haze = 0.25 + 0.35 * noise(N, N, 14, rng, 4)
+        haze = 0.45 + 0.4 * noise(N, N, 14, rng, 4)
         raw = raw * (1 - haze[..., None] * 0.5) + np.array([0.6, 0.58, 0.54], np.float32) * (haze * 0.5)[..., None] * 0.6
     raw = raw * (1 - 0.55 * eff[..., None]) + np.array([0.52, 0.50, 0.46], np.float32) * 0.55 * eff[..., None]
     if painted:
         plaster_n = dec(ph("painted_plaster_wall", "nor_gl"))
         pw = np.array([0.68, 0.655, 0.61], np.float32)
-        tone = (0.84 + 0.17 * R[..., 0:1]) * (0.92 + 0.1 * noise(N, N, 5, rng, 5))[..., None]
+        tone = (0.80 + 0.21 * R[..., 0:1]) * (0.92 + 0.1 * noise(N, N, 5, rng, 5))[..., None]
         thin = np.clip((hgt - 0.6) / 1.5, 0, 1) * R[..., 2] * 0.5 + 0.15 * np.clip(noise(N, N, 20, rng, 3) - 0.5, 0, 1)
         paint_col = pw * tone
         paint_col = paint_col * (1 - thin[..., None] * 0.18) + red * 1.8 * thin[..., None] * 0.18   # brick ghosting through
-        paint_col = paint_col * (1 - ((0.16 + 0.2 * noise(N, N, 30, rng, 3)) * mort)[..., None])                                       # older, dirtier paint in joints
+        paint_col = paint_col * (1 - (mort * (noise(N, N, 300, rng, 2) - 0.5) * 0.35)[..., None])   # sandy joints
+        paint_col = paint_col * (1 - (body * (noise(N, N, 60, rng, 3) - 0.5) * 0.12)[..., None])
+        paint_col = paint_col * (1 - ((0.22 + 0.2 * noise(N, N, 30, rng, 3)) * mort)[..., None])                                       # older, dirtier paint in joints
         col = paint_col * paint[..., None] + raw * (1 - paint[..., None])
         hgt_p = blur(hgt, 1.6) + 0.25                                          # paint fills pits, adds a film step
         hgt = hgt_p * paint + hgt * (1 - paint)
     else:
         col = raw
     # ---- normal, AO, roughness
-    n = normal_from_height(hgt, 1.0 / px * 1.1)
+    n = normal_from_height(hgt, 1.0 / px * 0.6)
     if painted:
         pn = plaster_n.copy()
         pn[..., :2] *= 0.6 * paint[..., None]
         n = blend_normals(n, pn / np.linalg.norm(pn, axis=-1, keepdims=True))
     cav = blur(hgt, 10) - hgt
-    ao = np.clip(1 - np.clip(cav, 0, None) * 0.09, 0.4, 1)
+    ao = np.clip(1 - np.clip(cav, 0, None) * 0.13, 0.3, 1)
     if painted:
         rgh = 0.70 + 0.08 * (noise(N, N, 16, rng, 3) - 0.5)
         rgh = rgh * paint + (0.88 + 0.06 * mort) * (1 - paint)
     else:
         rgh = 0.78 + 0.1 * mort + 0.08 * (noise(N, N, 16, rng, 3) - 0.5)   # damp
-    col = col * (0.82 + 0.18 * ao[..., None])
+    # recessed joints: the brick above throws a shadow into the bed joint (key light is overhead: pendants/downlights);
+    # AO darkens the joint, never the brick face (a dark contour on the face read as "puffy" raised mortar)
+    above = np.roll(body, 7, axis=0)                     # image row 0 = top: rolling down = the brick above
+    shade = np.clip(above - body, 0, 1) * mort
+    shade = blur(shade, 1.5)
+    col = col * (1 - 0.55 * shade[..., None])
+    col = col * (1 - (1 - ao) * mort * 0.9)[..., None]
     save(f"{name}_col.jpg", lin2srgb(col))
     save(f"{name}_nrm.jpg", enc(n))
     save(f"{name}_orm.jpg", orm(ao, np.clip(rgh, 0.3, 0.98), 0))
@@ -154,15 +162,15 @@ def steel():
     sag = resize(rng.random((s // 16, 3)).astype(np.float32), s, s)          # drips run down V
     hgt = peel * 0.25 + layers * 1.2 + sag * 0.4
     chips_n = noise(s, s, 48, rng, 4)
-    chip = np.clip((chips_n - 0.86) * 14, 0, 1)
-    rust = np.clip((chips_n - 0.81) * 6, 0, 1) - chip
+    chip = np.clip((chips_n - 0.93) * 14, 0, 1) * (layers > 0.6)
+    rust = np.clip((chips_n - 0.88) * 6, 0, 1) * (layers > 0.55) - chip
     rust = np.clip(rust, 0, 1) * (noise(s, s, 120, rng, 2) > 0.45)
     hgt = hgt - chip * 0.8
-    base = np.array([0.016, 0.0155, 0.015], np.float32) * (0.85 + 0.3 * layers)[..., None]
+    base = np.array([0.019, 0.020, 0.022], np.float32) * (0.85 + 0.3 * layers)[..., None]
     rub = np.clip((noise(s, s, (4, 24), rng, 4) - 0.55) * 3, 0, 1)            # rubbed glossier streaks
     col = base * (1 - chip[..., None]) + np.array([0.33, 0.32, 0.31], np.float32) * chip[..., None]
     col = col * (1 - rust[..., None]) + np.array([0.09, 0.035, 0.015], np.float32) * rust[..., None]
-    rgh = np.clip(0.46 - 0.12 * rub + 0.06 * (peel - 0.5) + 0.35 * rust - 0.1 * chip, 0.2, 0.9)
+    rgh = np.clip(0.34 - 0.10 * rub + 0.06 * (peel - 0.5) + 0.35 * rust - 0.1 * chip, 0.2, 0.9)
     met = chip
     save("window_steel_col.jpg", lin2srgb(col))
     save("window_steel_nrm.jpg", enc(normal_from_height(blur(hgt, 0.8), 2.5)))
