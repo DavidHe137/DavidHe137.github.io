@@ -46,10 +46,14 @@ export class CameraRig {
 			addEventListener("deviceorientation", (e) => { if (e.gamma != null) this.pointer.set(THREE.MathUtils.clamp(e.gamma / 25, -1, 1), THREE.MathUtils.clamp((e.beta - 45) / 25, -1, 1) * 0.5); });
 	}
 	poseOf(b) {
+		// portrait phones: a bookmark may carry its own portrait framing (engine.json bookmarks.<k>.portrait)
+		if (b.portrait && this.camera.aspect < 0.8) b = { ...b, ...b.portrait, portrait: null };
 		const focus = b.focus ?? b.pos.distanceTo(b.target);
 		return { pos: b.pos.clone(), target: b.target.clone(), fov: b.fov, focus, fStop: b.fStop ?? 2 };
 	}
 	set(b) {
+		this.last = b;
+		this.lastPortrait = this.camera.aspect < 0.8;
 		const p = this.poseOf(b);
 		this.pos.copy(p.pos); this.target.copy(p.target); this.fov = p.fov; this.focus = p.focus; this.fStop = p.fStop;
 		this.anim = null;
@@ -71,6 +75,7 @@ export class CameraRig {
 		return this.goTo(b, duration, { curve: easeOut });
 	}
 	update(dt) {
+		if (this.last?.portrait && !this.anim && (this.camera.aspect < 0.8) !== this.lastPortrait) this.set(this.last);
 		if (this.anim) {
 			const a = this.anim;
 			a.t = Math.min(1, a.t + dt / a.duration);
@@ -149,7 +154,8 @@ export function filmPose(t) {
 
 // Apply content/scene/engine.json (bookmarks + film keys). Keeps code defaults for anything missing.
 export function applyCameraData(data) {
-	for (const [k, b] of Object.entries(data?.bookmarks || {})) BOOKMARKS[k] = { pos: v(...b.pos), target: v(...b.target), fov: b.fov ?? 30, fStop: b.fStop ?? 2, ...(b.focus ? { focus: b.focus } : {}) };
+	const pose = (b) => ({ pos: v(...b.pos), target: v(...b.target), fov: b.fov ?? 30, fStop: b.fStop ?? 2, ...(b.focus ? { focus: b.focus } : {}) });
+	for (const [k, b] of Object.entries(data?.bookmarks || {})) BOOKMARKS[k] = { ...pose(b), ...(b.portrait ? { portrait: pose({ fov: b.fov, fStop: b.fStop, ...b.portrait }) } : {}) };
 	if (data?.film?.keys?.length > 1) FILM_KEYS = data.film.keys;
 }
 // Re-aim bookmarks at live scene objects (rats move with the director's layout).

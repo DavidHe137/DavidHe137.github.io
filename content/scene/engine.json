@@ -27,234 +27,177 @@
 		"hazeColor": "#2a2230",
 		"taaBlend": 0.1,
 		"catEye": 0.35,
-		"whiteBalance": [
-			0.9,
-			1.0,
-			1.18
-		]
+		"whiteBalance": [0.9, 1.0, 1.18]
 	},
 	"grade": {
-		"lift": [
-			0.012,
-			0.016,
-			0.03
-		],
-		"gain": [
-			1.0,
-			0.99,
-			0.97
-		],
-		"shadowTint": [
-			-0.025,
-			0.004,
-			0.045
-		],
-		"highlightTint": [
-			0.03,
-			0.01,
-			-0.02
-		],
+		"lift": [0.012, 0.016, 0.03],
+		"gain": [0.985, 0.99, 1.0],
+		"shadowTint": [-0.025, 0.004, 0.045],
+		"highlightTint": [0.0, 0.004, 0.014],
 		"contrast": 1.12,
 		"pivot": 0.42,
-		"saturation": 1.06,
+		"saturation": 1.04,
 		"shadowDesat": 0.25
 	},
 	"bookmarks": {
 		"default": {
-			"pos": [
-				0.28,
-				1.28,
-				1.2
-			],
-			"target": [
-				0.18,
-				1.0,
-				-0.4
-			],
-			"fov": 38,
-			"fStop": 3.2
+			"pos": [-0.33, 1.53, 0.86],
+			"target": [0.37, 0.99, -0.35],
+			"fov": 46,
+			"fStop": 5.6,
+			"focus": 1.3,
+			"portrait": {
+				"pos": [0.5, 1.8, 1.4],
+				"target": [0.4, 1.0, -0.3],
+				"fov": 44,
+				"focus": 1.85
+			}
 		},
 		"counter": {
-			"pos": [
-				0.3,
-				1.03,
-				0.48
-			],
-			"target": [
-				0.3,
-				1.02,
-				-0.4
-			],
+			"pos": [0.3, 1.03, 0.48],
+			"target": [0.3, 1.02, -0.4],
 			"fov": 32,
 			"fStop": 2.4
 		},
 		"wide": {
-			"pos": [
-				0.35,
-				1.42,
-				2.55
-			],
-			"target": [
-				0.1,
-				1.22,
-				-0.5
-			],
+			"pos": [0.35, 1.42, 2.55],
+			"target": [0.1, 1.22, -0.5],
 			"fov": 38,
 			"fStop": 4.0
 		},
 		"chef": {
-			"pos": [
-				0.55,
-				1.1,
-				0.3
-			],
-			"target": [
-				0.82,
-				1.08,
-				-0.14
-			],
+			"pos": [0.55, 1.1, 0.3],
+			"target": [0.82, 1.08, -0.14],
 			"fov": 28,
 			"fStop": 5.6
 		},
 		"chopper": {
-			"pos": [
-				-0.2,
-				1.04,
-				0.22
-			],
-			"target": [
-				-0.35,
-				0.985,
-				-0.3
-			],
+			"pos": [-0.2, 1.04, 0.22],
+			"target": [-0.35, 0.985, -0.3],
 			"fov": 28,
 			"fStop": 5.6
 		},
 		"porters": {
-			"pos": [
-				-0.42,
-				1.05,
-				0.27
-			],
-			"target": [
-				-0.65,
-				0.985,
-				-0.48
-			],
+			"pos": [-0.42, 1.05, 0.27],
+			"target": [-0.65, 0.985, -0.48],
 			"fov": 30,
 			"fStop": 5.6
 		},
 		"herb": {
-			"pos": [
-				-0.55,
-				1.13,
-				-0.02
-			],
-			"target": [
-				-0.82,
-				1.07,
-				-0.58
-			],
+			"pos": [-0.55, 1.13, -0.02],
+			"target": [-0.82, 1.07, -0.58],
 			"fov": 30,
 			"fStop": 5.6
 		},
 		"reader": {
-			"pos": [
-				0.42,
-				1.0,
-				0.08
-			],
-			"target": [
-				0.6,
-				0.97,
-				-0.45
-			],
+			"pos": [0.42, 1.0, 0.08],
+			"target": [0.6, 0.97, -0.45],
 			"fov": 28,
 			"fStop": 5.6
 		},
 		"posters": {
-			"pos": [
-				0.62,
-				1.2,
-				0.55
-			],
-			"target": [
-				0.62,
-				1.22,
-				-0.66
-			],
+			"pos": [0.62, 1.2, 0.55],
+			"target": [0.62, 1.22, -0.66],
 			"fov": 34,
 			"fStop": 4.0
 		},
 		"window": {
-			"pos": [
-				-0.75,
-				1.25,
-				0.55
-			],
-			"target": [
-				-0.95,
-				1.75,
-				-3.0
-			],
+			"pos": [-0.75, 1.25, 0.55],
+			"target": [-0.95, 1.75, -3.0],
 			"fov": 36,
 			"fStop": 2.8,
 			"focus": 600
+		},
+		"glass": {
+			"pos": [-0.7, 1.3, 0.12],
+			"target": [-0.9, 1.62, -0.87],
+			"fov": 34,
+			"fStop": 2.8,
+			"focus": 1.05
+		},
+		"washer": {
+			"pos": [0, 1.1, 0.3],
+			"target": [0, 0.97, -0.3],
+			"fov": 30,
+			"fStop": 5.6
+		},
+		"lookout": {
+			"pos": [0, 1.1, 0.3],
+			"target": [0, 0.97, -0.3],
+			"fov": 30,
+			"fStop": 5.6
+		},
+		"napper": {
+			"pos": [0, 1.1, 0.3],
+			"target": [0, 0.97, -0.3],
+			"fov": 30,
+			"fStop": 5.6
+		},
+		"noodle_cook": {
+			"pos": [0, 1.1, 0.3],
+			"target": [0, 0.97, -0.3],
+			"fov": 30,
+			"fStop": 5.6
+		},
+		"scallion_cut": {
+			"pos": [0, 1.1, 0.3],
+			"target": [0, 0.97, -0.3],
+			"fov": 30,
+			"fStop": 5.6
+		},
+		"diorama_front": {
+			"pos": [0.28, 1.28, 1.2],
+			"target": [0.18, 1.0, -0.4],
+			"fov": 38,
+			"fStop": 3.2
 		}
 	},
 	"bookmarkTargets": {
-		"_doc": "Aim a bookmark at a live object (SPEC \u00a721). node = scene object name; offset = target offset (m, world); cam = camera offset in the object's local frame (+Z = the way it faces); omit cam to keep the bookmark's own offset.",
+		"_doc": "Aim a bookmark at a live object (SPEC \u00a721). node = scene object name; offset = target offset (m, world); cam = camera offset in the object's local frame (+Z = the way it faces); omit cam to keep the bookmark's own offset. Followed live (camera.js): the framing offset is fixed at load, the target tracks the rat.",
 		"chef": {
 			"node": "rat_chef",
-			"offset": [
-				0,
-				0.1,
-				0
-			],
-			"cam": [
-				0.16,
-				0.09,
-				0.48
-			]
+			"offset": [0, 0.045, 0],
+			"cam": [0.1, 0.07, 0.34]
 		},
 		"reader": {
 			"node": "rat_reader",
-			"offset": [
-				0,
-				0.08,
-				0
-			],
-			"cam": [
-				0.16,
-				0.09,
-				0.48
-			]
-		},
-		"herb": {
-			"node": "rat_herb",
-			"offset": [
-				0,
-				0.08,
-				0
-			],
-			"cam": [
-				0.16,
-				0.09,
-				0.48
-			]
+			"offset": [0, 0.045, 0],
+			"cam": [0.1, 0.07, 0.34]
 		},
 		"chopper": {
 			"node": "rat_chopper",
-			"offset": [
-				0,
-				0.08,
-				0
-			],
-			"cam": [
-				0.16,
-				0.09,
-				0.48
-			]
+			"offset": [0, 0.045, 0],
+			"cam": [0.1, 0.07, 0.34]
+		},
+		"washer": {
+			"node": "rat_washer",
+			"offset": [0, 0.045, 0],
+			"cam": [0.1, 0.07, 0.34]
+		},
+		"lookout": {
+			"node": "rat_lookout",
+			"offset": [0, 0.045, 0],
+			"cam": [0.1, 0.07, 0.34]
+		},
+		"napper": {
+			"node": "rat_napper",
+			"offset": [0, 0.045, 0],
+			"cam": [0.1, 0.07, 0.34]
+		},
+		"noodle_cook": {
+			"node": "rat_noodle_cook",
+			"offset": [0, 0.045, 0],
+			"cam": [0.1, 0.07, 0.34]
+		},
+		"scallion_cut": {
+			"node": "rat_scallion_cut",
+			"offset": [0, 0.045, 0],
+			"cam": [0.1, 0.07, 0.34]
+		},
+		"herb": {
+			"node": "rat_scallion_wash",
+			"offset": [0, 0.045, 0],
+			"cam": [0.1, 0.07, 0.34]
 		}
 	},
 	"film": {
@@ -262,80 +205,40 @@
 		"keys": [
 			[
 				0.0,
-				[
-					-0.35,
-					1.38,
-					0.35
-				],
-				[
-					-0.9,
-					1.75,
-					-3.0
-				],
+				[-0.35, 1.38, 0.35],
+				[-0.9, 1.75, -3.0],
 				34,
 				600,
 				2.8
 			],
 			[
 				2.2,
-				[
-					-0.38,
-					1.36,
-					0.25
-				],
-				[
-					-0.9,
-					1.72,
-					-3.0
-				],
+				[-0.38, 1.36, 0.25],
+				[-0.9, 1.72, -3.0],
 				33,
 				600,
 				2.8
 			],
 			[
 				3.6,
-				[
-					-0.4,
-					1.34,
-					0.15
-				],
-				[
-					-0.85,
-					1.62,
-					-3.0
-				],
+				[-0.4, 1.34, 0.15],
+				[-0.85, 1.62, -3.0],
 				32,
 				1.0,
 				2.0
 			],
 			[
 				6.5,
-				[
-					-0.05,
-					1.26,
-					0.95
-				],
-				[
-					0.0,
-					1.03,
-					-0.4
-				],
+				[-0.05, 1.26, 0.95],
+				[0.0, 1.03, -0.4],
 				34,
 				1.4,
 				2.8
 			],
 			[
 				10.0,
-				[
-					0.2,
-					1.17,
-					0.9
-				],
-				[
-					0.12,
-					1.0,
-					-0.38
-				],
+				[0.2, 1.17, 0.9],
+				[0.12, 1.0, -0.38],
 				36,
 				1.35,
 				3.2
