@@ -581,9 +581,18 @@ export class Post {
 			be[10] = -(fa + n) / (fa - n); be[14] = (-2 * fa * n) / (fa - n);
 			bc.projectionMatrixInverse.copy(bc.projectionMatrix).invert();
 			if (this.skyRT) {
-				renderer.setRenderTarget(this.skyRT);
-				renderer.clear();
-				renderer.render(this.background.scene, bc);
+				// perf: the city behind rainy, defocused glass is re-rendered only every skyEvery frames, or sooner
+				// when the camera turned enough to move it by >= 0.5 sky px (the reused frame keeps its jitter: TAA-safe)
+				const every = this.q.skyEvery ?? 1, sk = (this._sky ||= { f: -1e9, q: new THREE.Quaternion(), p: new THREE.Vector3(), fov: 0 });
+				const pxPerRad = this.skyRT.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5));
+				const turned = 2 * Math.acos(Math.min(1, Math.abs(sk.q.dot(camera.quaternion)))) * pxPerRad;
+				const stale = this.resetHistory || f - sk.f >= every || turned >= 0.5 || sk.fov !== camera.fov || sk.p.distanceToSquared(camera.position) > 2.5e-3 || sk.w !== this.skyRT.width;
+				if (stale) {
+					renderer.setRenderTarget(this.skyRT);
+					renderer.clear();
+					renderer.render(this.background.scene, bc);
+					sk.f = f; sk.q.copy(camera.quaternion); sk.p.copy(camera.position); sk.fov = camera.fov; sk.w = this.skyRT.width;
+				}
 				this.m.copy.uniforms.tSrc.value = this.skyRT.texture;
 				this._pass(this.m.copy, this.sceneRT); // autoClear is off: the upsampled sky lands in the cleared sceneRT
 			} else renderer.render(this.background.scene, bc);
