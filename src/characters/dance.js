@@ -306,13 +306,14 @@ export function createDance(opts = {}) {
 	if (opts.resolve !== false && plan.resolver) {
 		const R = plan.resolver, space = plan.space;
 		const CTX = { ids, space, surfaces, layout, choreo, duration: opts.beatMap.duration || prep.beats[prep.beats.length - 1], margin: opts.resolveMargin ?? 0.004 };
-		const HZ = opts.resolveHz ?? 15, T = CTX.duration + 30;
+		const HZ0 = opts.resolveHz ?? 15, T = CTX.duration + 30;
+		let HZ = HZ0;
 		const heroOf = (id) => !!(choreo?.personalities?.[id]?.hero);
-		for (let pass = 0; pass < (opts.resolvePasses ?? 14); pass++) {
+		for (let pass = 0; pass < (opts.resolvePasses ?? 20); pass++) {
 			const acts = new Map(); // id → {replan, cancel, tuck: [beats]}
 			const why = {};
 			const want = (id, kind, b, v) => { const a = acts.get(id) || { replan: [], cancel: [], tuck: [], delay: [], stall: [] }; a[kind].push([b, v.kind]); acts.set(id, a); const key = id + ":" + kind; if (!why[key]) why[key] = v.msg + " @" + b.toFixed(1); };
-			const canReplan = (id, b) => { const g = R.walkAt(rats[id], b); return !!g && !g.turnOnly && g.face?.mode !== "yaw" && !(g.replanned >= 2); };
+			const canReplan = (id, b) => { const g = R.walkAt(rats[id], b); return !!g && !g.turnOnly && !g.side && !(g.replanned >= 3) && R.moving(rats[id], b); };
 			let prev = null, nViol = 0;
 			for (let k = -2 * HZ; k <= T * HZ; k++) {
 				const t = k / HZ, P = {};
@@ -338,24 +339,37 @@ export function createDance(opts = {}) {
 					if (cand.length) {
 						cand.sort((x, y) => heroOf(x.id) - heroOf(y.id) || (x.tp[1] - x.tp[0]) - (y.tp[1] - y.tp[0]) || (x.id < y.id ? -1 : 1));
 						want(cand[0].id, "cancel", bs[cand[0].j], v);
-					} else for (let j = 0; j < 2; j++) want(v.ids[j], "tuck", bs[j], v);
+					} else {
+						// both standing after the record: one already at its station next to one still waiting
+						// to leave → the one at its station arrives later
+						const sw = v.ids.map((id, j) => ({ id, j, g: R.stationWalk(rats[id]) }));
+						const arrived = sw.filter((c) => c.g && bs[c.j] >= c.g.b1), waiting = sw.filter((c) => c.g && bs[c.j] < c.g.b0);
+						if (arrived.length === 1 && waiting.length === 1 && /makes way|waiting/.test(P[arrived[0].id].info.label + P[waiting[0].id].info.label)) want(arrived[0].id, "delay", bs[arrived[0].j], v);
+						else for (let j = 0; j < 2; j++) want(v.ids[j], "tuck", bs[j], v);
+					}
 				}
 			}
-			resolveLog.push({ pass, violations: nViol, rats: acts.size, why });
-			if (!nViol) break;
+			resolveLog.push({ pass, hz: HZ, violations: nViol, rats: acts.size, why });
+			if (!nViol) { if (HZ >= 30) break; HZ = 30; continue; } // clean at 15 Hz: confirm at the test's 30 Hz
+			HZ = HZ0;
 			for (const [id, a] of [...acts].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
 				const r = rats[id];
+				if (a.delay.length) { const g = R.stationWalk(r); if (g) R.delayWalk(r, g, 2); }
 				const segs = new Set();
 				for (const [b, kind] of a.replan) {
 					const g = R.walkAt(r, b);
 					if (!g || segs.has(g)) continue;
 					segs.add(g);
-					if (!R.replanWalk(r, b, kind === "prop" || kind === "edge" ? 0.004 : 0)) { const tp = R.trip(r, b); if (tp) a.cancel.push([b, kind]); }
+					if (!R.replanWalk(r, b, kind === "prop" || kind === "edge" ? 0.004 : 0)) {
+						const tp = R.trip(r, b);
+						if (tp && !(kind === "overlap" && R.stallHomeWalk(r, b))) a.cancel.push([b, kind]);
+						else if (!tp && kind === "overlap" && g === R.stationWalk(r)) R.stallStationWalk(r, b); // last resort: wait a moment on the way back
+					}
 				}
 				const done = [];
 				for (const [b] of a.cancel.sort((x, y) => x[0] - y[0])) { if (done.some(([e0, e1]) => b >= e0 && b <= e1)) continue; const tp = R.trip(r, b); if (tp && R.cancelTrip(r, b)) done.push(tp); }
 				// tucks: merge nearby beats into spans
-				const tb = a.tuck.map((x) => x[0]).filter((b) => !R.walkAt(r, b)).sort((x, y) => x - y);
+				const tb = a.tuck.map((x) => x[0]).filter((b) => !R.moving(r, b)).sort((x, y) => x - y);
 				for (let k = 0; k < tb.length;) { let e = k; while (e + 1 < tb.length && tb[e + 1] - tb[e] < 2) e++; R.tuck(r, Math.floor(tb[k]) - 1.5, Math.ceil(tb[e]) + 1.5); k = e + 1; }
 				finalizeRat(id);
 			}

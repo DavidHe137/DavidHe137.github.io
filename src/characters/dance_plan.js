@@ -1346,7 +1346,7 @@ export function buildPlan(opts) {
 	{
 		const tuck = V.makeWay || V.line[0];
 		const moveAt = (r, b) => { let m = null; for (const x of r.moves) { if (x.b0 <= b + 1 && b < x.b1) m = !m || x.space > m.space ? x : m; } return m; };
-		const isTravel = (m) => m && (m.kind === "travel" || /hop/.test(m.label));
+		const isTravel = (m) => m && (m.kind === "travel" || /hop/.test(m.label) || /step in|walk|line up|formation|back home|station|to partner/.test(m.label));
 		const hopping = (r, b) => r.moves.some((x) => x.b0 - 1 <= b && b < x.b1 + 1 && /hop/.test(x.label));
 		// re-assert every hop (later events may have painted over them)
 		for (const r of list) for (const [a, z, l] of r.hops || []) addMove(r, a, z, V.hop, { label: l });
@@ -1360,7 +1360,9 @@ export function buildPlan(opts) {
 		for (let pass = 0; pass < 3; pass++) {
 			const marks = new Map();
 			for (let b = -4; b < nBeats + PAD - 2; b += 0.125) {
-				const P = list.map((r) => [r, rootAt_(r, b), moveAt(r, b)]);
+				// a rat whose root is moving is a walker whatever move it dances: it never tucks
+				const movingAt = (r) => { const a = rootAt_(r, b - 0.25), c = rootAt_(r, b + 0.25); return Math.hypot(c[0] - a[0], c[1] - a[1]) > 0.01; };
+				const P = list.map((r) => { const m = moveAt(r, b); return [r, rootAt_(r, b), m && movingAt(r) ? { ...m, kind: "travel" } : m]; });
 				// a dancer too close to an edge or a prop for its move also tucks in
 				for (const [r, p_, m] of P) {
 					if (!m || isTravel(m) || hopping(r, b) || m.space <= tuck.space + 1e-6) continue;
@@ -1431,7 +1433,9 @@ export function buildPlan(opts) {
 			r.rootSegs = r.rootSegs.filter((g) => !(g.b0 >= e0 - 0.75 && g.b1 <= e1 + 0.75 && g.b0 > -PAD + 1e-6)).map((g) => (g.b0 > -PAD + 1e-6 && g.b0 < e1 && g.b1 > e1 && g.b0 >= e0 - 0.75 ? { ...g, b0: e1 } : g));
 			r.rootSegs.push({ type: "hold", b0: e0 - 0.75, b1: e1 + 0.75, x: r.spot[0], z: r.spot[1], face: { mode: "yaw", yaw: r.yaw0 } });
 			r.hops = (r.hops || []).filter(([a]) => a < e0 - 1 || a > e1 + 1);
-			addMove(r, e0 - 0.75, e1 + 0.75, r.rep.calm || V.line[0], { label: "grooves at home", fade: 1 });
+			// a compact groove: everyone else's paths were planned while this rat was away
+			const gh = [r.rep.calm, r.rep.fav?.[0], ...V.grooves].filter((c) => c && c.space <= (choreo?.spacing?.home_groove_space ?? 0.045)).sort((a, b) => (CW[b.name] ?? 1) - (CW[a.name] ?? 1))[0] || V.makeWay || V.line[0];
+			addMove(r, e0 - 0.75, e1 + 0.75, gh, { label: "grooves at home", fade: 1, noFit: true });
 			setLook(r, e0, e1, camera);
 			(r.cancelled = r.cancelled || []).push([e0, e1]);
 			bake(r);
@@ -1442,7 +1446,7 @@ export function buildPlan(opts) {
 		replanWalk(r, b, extra = 0) {
 			let seg = null;
 			for (const g of r.rootSegs) if (b >= g.b0 && b < g.b1 && g.type === "walk") seg = g;
-			if (!seg || seg.turnOnly || seg.replanned >= 2 || seg.side || seg.surfCheck === false) return false;
+			if (!seg || seg.turnOnly || seg.replanned >= 3 || seg.side || seg.surfCheck === false) return false;
 			if (Math.abs(yOf(r, seg.pl.pts[0][0], seg.pl.pts[0][1]) - counter.top) > 0.004) return false; // perch walks stay as they are
 			const P0 = seg.pl.pts[0], P1 = seg.pl.pts[seg.pl.pts.length - 1];
 			const avoid = [];
@@ -1463,13 +1467,27 @@ export function buildPlan(opts) {
 				}
 				const i = Math.round((i0 + i1) / 2), q = [o.track[i * 4], o.track[i * 4 + 1]], yw = o.track[i * 4 + 2];
 				let sp = 0.03; for (const m of o.moves) if (m.b0 < seg.b1 && m.b1 > seg.b0) sp = Math.max(sp, m.space ?? 0.04);
-				const R0 = Math.max(HWg, sp) + HWg + 0.008 + (Mx - mx + Mz - mz) / 2;
+				const R0 = Math.max(HWg, sp) + HWg + (seg.replanned ? 0.0 : 0.008) + (Mx - mx + Mz - mz) / 2;
 				const [a, c] = capSeg(q, yw);
 				avoid.push([q[0], q[1], R0], [a[0], a[1], R0], [c[0], c[1], R0], [(a[0] + q[0]) / 2, (a[1] + q[1]) / 2, R0], [(c[0] + q[0]) / 2, (c[1] + q[1]) / 2, R0]);
 			}
 			// the end points themselves may sit inside an avoid circle (a slot next to a neighbour): keep them reachable
 			const clear = avoid.map(([x, z, rr]) => [x, z, Math.min(rr, Math.hypot(x - P0[0], z - P0[1]) - 0.002, Math.hypot(x - P1[0], z - P1[1]) - 0.002)]).filter((c) => c[2] > 0.01);
-			const pth = space.findPath(counter, [P0[0], P0[1]], [P1[0], P1[1]], 0.043 + extra, clear) || space.findPath(counter, [P0[0], P0[1]], [P1[0], P1[1]], 0.042 + extra, clear);
+			let pth = space.findPath(counter, [P0[0], P0[1]], [P1[0], P1[1]], 0.043 + extra, clear) || space.findPath(counter, [P0[0], P0[1]], [P1[0], P1[1]], 0.042 + extra, clear);
+			if (!pth) {
+				// an end point inside a prop's clearance (the director's drop spot by a station prop): leave
+				// it along the old path to the first point with clearance, plan from there
+				const ok = (q) => space.clearance(counter, q[0], q[1]) >= 0.043 + extra && clear.every(([x, z, rr]) => Math.hypot(q[0] - x, q[1] - z) > rr);
+				const L = seg.pl.length;
+				let ua = 0, ub = L;
+				while (ua < L && !ok(along(seg.pl, ua))) ua += 0.01;
+				while (ub > ua && !ok(along(seg.pl, ub))) ub -= 0.01;
+				if (ua < L && ub > ua) {
+					const qa = along(seg.pl, ua), qb = along(seg.pl, ub);
+					const mid = space.findPath(counter, [qa[0], qa[1]], [qb[0], qb[1]], 0.043 + extra, clear);
+					if (mid) pth = [[P0[0], P0[1]], ...mid, [P1[0], P1[1]]];
+				}
+			}
 			if (!pth) return false;
 			seg.pl = polyline(pth);
 			delete seg.warp;
@@ -1498,17 +1516,25 @@ export function buildPlan(opts) {
 			return r.rootSegs.filter((g) => g.type === "walk" && g.pl && Math.hypot(g.pl.pts[g.pl.pts.length - 1][0] - L[0], g.pl.pts[g.pl.pts.length - 1][1] - L[1]) < 0.01).sort((x, y) => y.b0 - x.b0)[0] || null;
 		},
 		// pause the (open-ended) walk back to the station for a couple of beats at beat b and arrive later
-		stallStationWalk(r, b, d = 2) {
-			const W = resolver.stationWalk(r);
+		stallStationWalk(r, b, d = 2, W = resolver.stationWalk(r)) {
 			if (!W || b < W.b0 || b >= W.b1 || (W.stalled || 0) >= 16) return false;
 			const K = (W.warp || [[W.b0, 0], [W.b1, 1]]).map((k) => k.slice());
 			const uAt = (bb) => { let k = 1; while (k < K.length - 1 && K[k][0] < bb) k++; const [ba, ua] = K[k - 1], [b2, ub] = K[k]; return ua + (ub - ua) * Math.max(0, Math.min(1, (bb - ba) / Math.max(1e-6, b2 - ba))); };
 			const h0 = Math.max(W.b0, b - 1), u0 = uAt(h0);
 			const K2 = K.filter(([kb]) => kb < h0).concat([[h0, u0], [h0 + d, u0]], K.filter(([kb]) => kb > h0).map(([kb, u]) => [kb + d, u]));
 			W.warp = K2; W.b1 += d; W.stalled = (W.stalled || 0) + d;
-			for (const m of r.moves) if (m.label === "back to the station" && m.b1 >= W.b1 - d - 1e-6 && m.b0 <= h0) m.b1 += d;
+			for (const m of r.moves) if (/back to the station|back home/.test(m.label) && m.b1 >= W.b1 - d - 1e-6 && m.b0 <= h0) m.b1 += d;
 			bake(r);
 			return true;
+		},
+		// a walk home may wait a moment too when nothing else is planned right after it
+		stallHomeWalk(r, b, d = 2) {
+			const W = resolver.walkAt(r, b);
+			if (!W || !W.pl) return false;
+			const e = W.pl.pts[W.pl.pts.length - 1];
+			if (Math.hypot(e[0] - r.spot[0], e[1] - r.spot[1]) > 0.01) return false;
+			if (r.rootSegs.some((g) => g !== W && g.b0 > W.b0 && g.b0 < W.b1 + d + 3 && !(g.type === "hold" && Math.hypot(g.x - r.spot[0], g.z - r.spot[1]) < 0.01))) return false;
+			return resolver.stallStationWalk(r, b, d, W);
 		},
 		delayWalk(r, W, d = 2) { return resolver.delayStationWalk(r, (W.b0 + W.b1) / 2, d); },
 		// the hand-back to the director (joined → 0) waits until every rat really stands on its layout pose
@@ -1523,6 +1549,7 @@ export function buildPlan(opts) {
 			for (const o of list) { const j = o.joined[o.joined.length - 1]; if (j && j.to === 0 && j.b0 < end) { const L2 = j.b1 - j.b0; j.b0 = end; j.b1 = end + L2; } }
 			return end;
 		},
+		moving(r, b) { const i = idxOf(b - 0.25), j = idxOf(b + 0.25), T = r.track; return Math.hypot(T[j * 4] - T[i * 4], T[j * 4 + 1] - T[i * 4 + 1]) > 0.01; },
 		walkAt(r, b) { let seg = null; for (const g of r.rootSegs) if (b >= g.b0 && b < g.b1 && g.type === "walk") seg = g; return seg; },
 		tuck(r, b0, b1) { addMove(r, b0, b1, V.makeWay || V.line[0], { label: "makes way", fade: 0.5, noFit: true }); },
 		rebake: (r) => bake(r),
