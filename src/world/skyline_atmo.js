@@ -39,7 +39,7 @@
 //   wind        uWWind   m/s (x, z) at street level: rain slant, cloud drift (x4 aloft)
 export const WEATHER_DEFAULTS = {
 	rain: 1.0, cloudBase: 300, cloudFull: 440, cover: 1.0, glow: [1.0, 0.58, 0.38], skyLevel: 1.0,
-	visibility: 12000, mist: 1800, halo: 1.4, blueHour: 0.0, wind: [1.6, 0.5],
+	visibility: 12000, mist: 4500, halo: 1.4, blueHour: 0.0, wind: [1.6, 0.5],
 };
 export const WEATHER_PRESETS = {
 	"rain-night": {},
@@ -223,6 +223,8 @@ vec3 hazeColor(vec3 d) {
 	vec3 c = deckColor(normalize(vec3(d.x, max(d.y, 0.0), d.z))) * 0.98;
 	// looking down (the river, the far bank's foot): the veil there is darker, lit mostly from the side
 	c *= mix(1.0, 0.55, smoothstep(0.0, -0.06, d.y));
+	// right at eye level the veil lies over dark ground and water at ~1 km: keep it dim so the far bank holds its blacks
+	c *= 1.0 - 0.3 * exp(-pow(d.y / 0.025, 2.0));
 	return c;
 }
 
@@ -259,7 +261,7 @@ float hazeTau(float dist, float y, float b0, float b1) {
 	float s0 = b0 - 70.0, s1 = b0 - 10.0;
 	float sc = abs(dy) > 1.0 ? (cloudG(y, s0, s1) - cloudG(cy, s0, s1) - (cloudG(y, b0, b0 + 1.0) - cloudG(cy, b0, b0 + 1.0))) / dy
 	                         : clamp((y - s0) / (s1 - s0), 0.0, 1.0) * step(y, b0);
-	return d * (sAir + sMist * (mist + 0.25 * skin)) + dist * (sCloud * max(cl, 0.0) + W_COVER / 900.0 * max(sc, 0.0));
+	return d * (sAir + sMist * mist) + dist * (sCloud * max(cl, 0.0) + W_COVER / 900.0 * max(sc, 0.0));
 }
 float hazeAmount(float dist, float y) { return 1.0 - exp(-hazeTau(dist, y, CLOUD_B0, CLOUD_B1)); }
 float cloudBaseLump(vec2 xz) {

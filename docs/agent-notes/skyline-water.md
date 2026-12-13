@@ -95,3 +95,6 @@
 ## Round 16 (holding point 2)
 - The far water's veil is ×0.35 beyond 1.1 km (it was brighter than the near water, a pale slab), and deck lumps fade below about 7° elevation, where the oblique deck plane smears them into horizontal streaks (tele).
 - **Critic noise:** rounds 13–15 scored 5, 4, 4 on visibly different images, and critics contradict each other (zenith brighter vs darker, deck lower vs the lead's 300 m). Diminishing returns: past ~4.5 the blind-critic loop mostly reflects other units' placeholders and the AgX/bloom chain. Use the lead's whole-view critic for direction instead.
+
+## Round 17
+- **The tele "waterline slab" was the far esplanade (flat dark ground about 1.2 km out at grazing) veiled about 63%, mostly by the low river mist** (e-fold 1800 m, H = 45 m: a ray at ground level stays inside it the whole way). → Mist e-fold 4500 m, no water skin, and hazeColor ×0.7 within ±1.5° of eye level. The slab went from 108 to 94 sRGB. The residual is the air veil plus bloom from the lamp row directly above it.
