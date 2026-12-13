@@ -69,7 +69,7 @@ def rig():
     W = L["window"]
     R.append(dict(name="window_fill", type="area", pos=((W["x0"] + W["x1"]) / 2, (W["y0"] + W["y1"]) / 2, W["glass_z"] - 0.05),
                   target=((W["x0"] + W["x1"]) / 2, 1.0, 2.0), size=(W["x1"] - W["x0"], W["y1"] - W["y0"]), power=45.0, kelvin=11000,
-                  realtime=False))
+                  realtime=True, castShadow=False))   # live: gives rats/props a cool window rim; its direct light is subtracted from the lightmaps
     # a dim warm lamp somewhere down the hallway, so the doorway reads as the rest of the apartment
     dw = L["room"].get("doorway")
     if dw:
@@ -202,6 +202,10 @@ def prepare_objects(bake=False):
             o.visible_shadow = False
 
 
+# props that move / change state during the recipe loop: kept out of the bake (props track request)
+MOVABLE_PROPS = ("egg_bowl", "bowls", "sugar_jar", "compost", "egg_carton", "colander", "ice_bath")
+
+
 def import_neighbours():
     """Pull in other tracks' committed glbs when present (read-only): skyline outside, static props on the counter.
     Expects assets/build/neighbours/<name>.plain.glb (see bake_decode.mjs). dyn_* props (held/animated) are dropped."""
@@ -218,7 +222,7 @@ def import_neighbours():
         for o in new:
             a = o
             while a is not None:
-                if a.name.startswith("dyn_"):
+                if a.name.startswith("dyn_") or any(k in a.name for k in MOVABLE_PROPS):
                     drop.add(o)
                     break
                 a = a.parent
@@ -271,12 +275,27 @@ def clip_skyline(c):
         bm.free()
 
 
+def neighbour_lights():
+    """Lights implied by other tracks' props, resolved by node name (SPEC §21): the props candle gets a flame light."""
+    out = []
+    o = bpy.data.objects.get("prop_candle")
+    if o:
+        from mathutils import Vector
+        top = max(((o.matrix_world @ Vector(c)).z for ch in [o] + list(o.children_recursive) if ch.type == "MESH" for c in ch.bound_box), default=o.location.z)
+        p = o.matrix_world.translation
+        out.append(dict(name="candle", type="point", pos=(p.x, top + 0.02, -p.y), power=1.6, kelvin=1850, radius=0.012,
+                        realtime=True, castShadow=False, flicker=0.2))
+    return out
+
+
 def three_lights(rig_list):
     out = []
     for L in rig_list:
         c = kelvin(L["kelvin"])
         d = dict(name=L["name"], type=L["type"], position=list(L["pos"]), color=[round(v, 4) for v in c],
                  realtime=L["realtime"], castShadow=L.get("castShadow", False))
+        if L.get("flicker"):
+            d["flicker"] = L["flicker"]
         if L["type"] in ("spot", "point"):
             d["intensity"] = round(L["power"] / (4 * math.pi), 4)
             d["radius"] = L.get("radius", 0.02)
@@ -286,9 +305,10 @@ def three_lights(rig_list):
             d["penumbra"] = L["blend"]
         if L["type"] == "area":
             w, h = L["size"]
+            d["type"] = "rect"   # three.js RectAreaLight (no shadows)
             d["width"], d["height"] = w, h
             d["intensity"] = round(L["power"] / (math.pi * w * h), 4)
-            d["normal"] = [0, -1, 0]
+            d["target"] = list(L.get("target", (L["pos"][0], L["pos"][1] - 1, L["pos"][2])))
         out.append(d)
     return out
 

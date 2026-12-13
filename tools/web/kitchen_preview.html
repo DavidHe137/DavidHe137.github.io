@@ -21,6 +21,7 @@ import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 
 const q = new URLSearchParams(location.search);
 const on = (k, d = true) => (q.has(k) ? q.get(k) !== "0" : d);
@@ -28,7 +29,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(1);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = Number(q.get("exposure") || 1);
 document.body.appendChild(renderer.domElement);
@@ -135,7 +136,10 @@ if (lights && on("rt")) {
 			l.target.position.set(...L.target);
 			scene.add(l.target);
 		} else if (L.type === "point") l = new THREE.PointLight(c, L.intensity, L.distance || 0, 2);
+		else if (L.type === "rect") { RectAreaLightUniformsLib.init(); l = new THREE.RectAreaLight(c, L.intensity, L.width, L.height); }
+		else continue;
 		l.position.set(...L.position);
+		if (L.type === "rect") l.lookAt(...L.target);
 		if (L.castShadow) {
 			l.castShadow = true;
 			l.shadow.mapSize.set(2048, 2048);
