@@ -98,7 +98,7 @@ const action = mixer.clipAction(clip);
 action.play();
 if (q.get("rig") === "1") {
 	const R = await import("/src/characters/rig.js");
-	rig = R.createRig(rat, { clips: allClips, meta, quality: "high", disable: (q.get("off") || "").split(","), ground: () => ground.position.y });
+	rig = R.createRig(rat, { clips: allClips, meta, quality: "high", disable: (q.get("off") || "").split(","), ground: () => cm.feet ?? ground.position.y });
 }
 const D = await import("/src/characters/director.js");
 // ---- tomato-unit stand-ins (tools along +Y = clip tool frame; food origin at the bottom) ----
@@ -268,7 +268,7 @@ for (let i = 0; i < n; i++) {
 	if (rig) placeTool(t);
 	for (const tr of trails) tr.dot.position.copy(tr.b.getWorldPosition(tmp));
 	views.forEach((v, r) => {
-		const c = new THREE.Vector3(...(cm.focus ? [cm.focus[0], cm.focus[2], -cm.focus[1]] : [0, 0.085, 0])); c.z += root.position.z; c.y += ground.position.y;
+		const c = new THREE.Vector3(...(cm.focus ? [cm.focus[0], cm.focus[2], -cm.focus[1]] : [0, 0.085, 0])); c.z += root.position.z; if (!cm.focus) c.y += ground.position.y;
 		const d = new THREE.Vector3(...(dirs[v] || dirs.side)).normalize();
 		cam.position.copy(c).addScaledVector(d, 0.62 / zoom);
 		cam.lookAt(c);
