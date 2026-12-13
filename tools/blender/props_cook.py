@@ -102,52 +102,62 @@ def build_wok():
         for v_ in o.data.vertices:
             v_.co.z += zw2(math.hypot(v_.co.x, v_.co.y)) + lift
 
-    for st_name, n_tom, n_egg, greens in (("scramble", 0, 15, 0), ("saucy", 13, 0, 0), ("final", 12, 11, 24)):
+    # Portion as one centred mound (critic r4): pieces layer up a dome hm(r); in the saucy/final states a glossy
+    # sauce dome (glaze) rises through the pile so the egg reads coated and partly buried, not sitting on a disc.
+    STATES = {  # n_tom, n_egg, greens, mound height H, mound radius Rm, glaze height (fraction of H), egg scale
+        "scramble": (0, 12, 0, 0.012, 0.062, 0.0, 1.22),
+        "saucy": (15, 0, 0, 0.012, 0.066, 0.45, 1.0),
+        "final": (13, 13, 40, 0.02, 0.068, 0.7, 1.1),
+    }
+    for st_name, (n_tom, n_egg, greens, H, Rm, glaze, es) in STATES.items():
         g = L.state_group(cont, st_name)
         f2, _ = L.lathe(f"wok_oil_{st_name}", [(0.0, t + 0.0004), (fb + 0.016, t + depth * (0.016 / (R - fb)) ** 1.7 + 0.0005)], seg=48, parent=g)
         L.set_mat(f2, oil)
         rnd = random.Random(sum(map(ord, st_name)))
-        if st_name != "scramble":
-            # a small, uneven, glossy pool that clings to the low centre (not a full disc)
+        hm = lambda r_, H=H, Rm=Rm: H * max(0.0, 1 - (r_ / Rm) ** 2) ** 0.8
+        if glaze:
             ph = [rnd.random() * 6 for _ in range(3)]
-            edge = lambda th: 0.05 * (1 + 0.1 * math.sin(3 * th + ph[0]) + 0.045 * math.sin(5 * th + ph[1]) + 0.02 * math.sin(11 * th + ph[2]))
-            sp, _ = L.lathe(f"wok_sauce_{st_name}", [(1.0, t + 0.0012), (0.93, t + 0.0034), (0.55, t + 0.0046), (0.0, t + 0.0048)], seg=160, parent=g,
-                            radial_fn=lambda th, tt, r, z: (r * (edge(th) - 1.0), 0.0))
+            Rg = Rm * (1.02 if st_name == "final" else 1.0)
+            edge = lambda th: Rg * (1 + 0.08 * math.sin(3 * th + ph[0]) + 0.04 * math.sin(5 * th + ph[1]) + 0.02 * math.sin(11 * th + ph[2]))
+            Hg = H * glaze
+            prof = [(1.0, t + 0.0012), (0.95, t + 0.0036)] + [(rho, t + 0.0042 + Hg * (1 - (rho / 0.95) ** 2) ** 0.8) for rho in (0.85, 0.7, 0.55, 0.4, 0.25, 0.1, 0.0)]
+            sp, _ = L.lathe(f"wok_sauce_{st_name}", prof, seg=160, parent=g, radial_fn=lambda th, tt, r, z: (r * (edge(th) - 1.0), 0.0))
             L.set_mat(sp, sauce_m)
-        own_mats = set()
-        parts_t, parts_e, parts_g = [], [], []
-        for k in range(n_tom):
-            a = rnd.random() * 6.28
-            r = 0.062 * math.sqrt(rnd.random())
-            w = tomato_chunk_soft(rnd)
-            w.rotation_euler = (rnd.uniform(-0.25, 0.25), rnd.uniform(-0.25, 0.25), a + rnd.uniform(-1, 1))
-            w.location = (r * math.cos(a), r * math.sin(a), 0)
-            L.bake_transform(w)
-            drape(w, w.location.x, w.location.y, lift=(0.0085 if (st_name == "final" and k % 2) else -0.002))  # half ride on top of the egg
-            parts_t.append(w)
-            # pulpy gel smear beside the wedge
+        parts_t, parts_e, parts_g, parts_w = [], [], [], []
+
+        def place(o, r, a, lift):
+            o.location = (r * math.cos(a), r * math.sin(a), 0)
+            L.bake_transform(o)
+            drape(o, r * math.cos(a), r * math.sin(a), lift=lift)
+
         for k in range(n_egg):
             a = rnd.random() * 6.28
-            r = 0.066 * math.sqrt(rnd.random())
+            r = Rm * 0.92 * math.sqrt(rnd.random())
             e = curd_fluffy(rnd)
-            e.rotation_euler = (0, 0, a)
-            e.location = (r * math.cos(a), r * math.sin(a), 0)
-            L.bake_transform(e)
-            cx, cy = r * math.cos(a), r * math.sin(a)
-            drape(e, cx, cy, lift=(0.0003 if st_name == "scramble" else -0.0015))
+            e.scale = (es, es, es * 0.95)
+            e.rotation_euler = (rnd.uniform(-0.15, 0.15), rnd.uniform(-0.15, 0.15), a)
+            place(e, r, a, hm(r) * (rnd.uniform(0.35, 1.0) if st_name == "scramble" else rnd.uniform(0.2, 0.8)) + (0.0003 if st_name == "scramble" else 0.0))
             parts_e.append(e)
+        for k in range(n_tom):
+            a = rnd.random() * 6.28
+            r = Rm * 0.9 * math.sqrt(rnd.random())
+            w = tomato_chunk_soft(rnd)
+            sc = rnd.uniform(0.7, 1.25)
+            w.scale = (sc, sc * rnd.uniform(0.85, 1.1), sc * rnd.uniform(0.7, 1.0))
+            w.rotation_euler = (rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), a + rnd.uniform(-1, 1))
+            place(w, r, a, hm(r) * rnd.uniform(0.75, 1.25) + 0.001)
+            parts_t.append(w)
         for k in range(greens):
             a = rnd.random() * 6.28
-            r = 0.06 * math.sqrt(rnd.random())
+            r = Rm * 0.85 * math.sqrt(rnd.random())
             ringp = scallion_ring_thin(rnd)
-            ringp.rotation_euler = (rnd.uniform(-0.5, 0.5), rnd.uniform(-0.5, 0.5), a)
-            ringp.location = (r * math.cos(a), r * math.sin(a), 0)
-            L.bake_transform(ringp)
-            drape(ringp, ringp.location.x, ringp.location.y, lift=0.011 + rnd.uniform(-0.004, 0.006))
-            parts_g.append(ringp)
+            ringp.rotation_euler = (rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35), a)
+            place(ringp, r, a, hm(r) + 0.0095 + rnd.uniform(-0.002, 0.003))
+            (parts_w if k % 4 == 0 else parts_g).append(ringp)
         for parts, nm, mk in ((parts_t, "tomato", lambda: cooked_tomato_mat()),
                               (parts_e, "egg", lambda: egg_curd_mat("FOOD_wok_egg_sauced" if st_name == "final" else "FOOD_wok_egg")),
-                              (parts_g, "greens", lambda: simple("FOOD_scallion_green_ring", "#5cb83a", 0.42, double_sided=True, extras=dict(sss=list(T.srgb("#6aba3a")), sss_strength=0.6)))):
+                              (parts_g, "greens", lambda: simple("FOOD_scallion_green_ring", "#4ea030", 0.4, double_sided=True, extras=dict(sss=list(T.srgb("#6aba3a")), sss_strength=0.6))),
+                              (parts_w, "whites", lambda: simple("FOOD_scallion_white_ring", "#e4ecc0", 0.35, double_sided=True, extras=dict(sss=list(T.srgb("#e0f0b0")), sss_strength=0.6)))):
             if not parts:
                 continue
             j = L.join(parts, f"wok_{nm}_{st_name}")
@@ -238,12 +248,12 @@ def egg_curd_mat(name):
     if key not in _mcache:
         u, v = T.grid(L.res(256), L.res(256))
         n = T.fbm(u, v, 10, 10, 4, seed=3121)
-        base = T.ramp(np.clip(0.55 + 0.3 * n, 0, 1), [(0, "#f0b400"), (0.55, "#f8c400"), (1, "#ffd210")])
-        base = T.lerp(base, T.srgb("#ffe040"), T.smoothstep(0.75, 0.98, v) * 0.4)
-        base = T.lerp(base, T.srgb("#b8701a"), T.smoothstep(0.4, 0.22, v) * np.clip(0.4 + 0.8 * n, 0, 1) * 0.9)
+        base = T.ramp(np.clip(0.55 + 0.3 * n, 0, 1), [(0, "#f4ca00"), (0.55, "#fcd810"), (1, "#ffe240")])
+        base = T.lerp(base, T.srgb("#ffe860"), T.smoothstep(0.75, 0.98, v) * 0.35)
+        base = T.lerp(base, T.srgb("#c8801c"), T.smoothstep(0.36, 0.2, v) * np.clip(0.4 + 0.8 * n, 0, 1) * 0.6)
         if "sauced" in name:
-            streak = T.smoothstep(0.15, 0.55, T.fbm(u, v, 5, 7, 4, seed=3122))
-            base = T.lerp(base, T.srgb("#c8301a"), streak * 0.65)
+            stain = T.smoothstep(0.45, 0.2, v) * np.clip(0.6 + 0.6 * T.fbm(u, v, 4, 4, 3, seed=3122), 0, 1)
+            base = T.lerp(base, T.srgb("#e07a28"), stain * 0.55)  # tomato-stained lower edges
         h = T.fbm(u, v, 24, 24, 4, seed=3123)
         _mcache[key] = L.pbr(name, base=base, rough=0.58, normal=T.height_to_normal(h * 0.00012, 0.05 / u.shape[1], 0.05 / u.shape[0]),
                              extras=dict(sss=list(T.srgb("#ffc000")), sss_strength=0.35))
@@ -256,9 +266,11 @@ def cooked_tomato_mat():
         u, v = T.grid(L.res(256), L.res(256))
         n = T.fbm(u, v, 8, 8, 4, seed=3141)
         col = T.ramp(np.clip(0.5 + 0.4 * n, 0, 1), [(0, "#a8180a"), (0.5, "#c8280e"), (1, "#d84418")])
-        gel = T.smoothstep(0.1, 0.03, T.worley(u, v, 9, 9, seed=3142)[0])
-        col = T.lerp(col, T.srgb("#e07a30"), gel * 0.5)
-        _mcache[key] = L.pbr("FOOD_wok_tomato_cooked", base=col, rough=0.25, coat=0.6, coat_rough=0.12,
+        pulp = T.smoothstep(0.05, 0.35, T.fbm(u, v, 3, 3, 3, seed=3143))  # skinless flesh patches
+        col = T.lerp(col, T.srgb("#e0502c"), pulp * 0.6)
+        gel = T.smoothstep(0.16, 0.05, T.worley(u, v, 6, 6, seed=3142)[0]) * pulp  # seed gel in the flesh
+        col = T.lerp(col, T.srgb("#f0a030"), gel * 0.7)
+        _mcache[key] = L.pbr("FOOD_wok_tomato_cooked", base=col, rough=0.34, coat=0.25, coat_rough=0.2,
                              normal=T.height_to_normal(n * 0.0001, 0.04 / u.shape[1], 0.04 / u.shape[0]),
                              extras=dict(sss=list(T.srgb("#ff3818")), sss_strength=1.0))
     return _mcache[key]
@@ -273,7 +285,7 @@ def tomato_chunk_soft(rnd):
     for v in o.data.vertices:
         x, y, z = v.co
         taper = 1.0 - 0.22 * (x + 1) / 2  # wedge: one end thinner
-        d = 1 + 0.1 * math.sin(x * 4 + ph[0]) * math.sin(y * 3.5 + ph[1]) + 0.06 * math.sin(z * 6 + x * 5 + ph[2])
+        d = 1 + 0.16 * math.sin(x * 4 + ph[0]) * math.sin(y * 3.5 + ph[1]) + 0.09 * math.sin(z * 6 + x * 5 + ph[2]) + 0.05 * math.sin(x * 11 + y * 9 + ph[3])
         z2 = z * (0.5 if z < 0 else 1.0) - 0.12 * x * x  # slumped: flat bottom, sagging ends
         sag = 0.25 * max(0.0, math.sin(y * 2.2 + ph[3])) * max(0.0, z)  # soft dent where it collapsed
         v.co = (x * lx * d, y * ly * d * taper, ((z2 - sag) * taper + 0.55) * lz * d)
@@ -328,7 +340,7 @@ def sauce_mat():
         seeds = T.worley(u, v, 60, 60, seed=3133)
         sd = T.smoothstep(0.12, 0.05, seeds[0]) * (seeds[2] > 0.7)
         col = T.lerp(col, T.srgb("#c87a40"), sd * 0.25)
-        _mcache[key] = L.pbr("LIQUID_tomato_sauce", base=col, rough=np.clip(0.16 - 0.1 * oil, 0.04, 1), normal=T.height_to_normal(n * 0.0003, 0.2 / u.shape[1], 0.2 / u.shape[0], wrap_u=False),
+        _mcache[key] = L.pbr("FOOD_tomato_sauce", base=col, rough=np.clip(0.16 - 0.1 * oil, 0.04, 1), coat=0.8, coat_rough=0.05, normal=T.height_to_normal(n * 0.0003, 0.2 / u.shape[1], 0.2 / u.shape[0], wrap_u=False),
                              extras=dict(sss=list(T.srgb("#e03010")), sss_strength=0.7))
     return _mcache[key]
 

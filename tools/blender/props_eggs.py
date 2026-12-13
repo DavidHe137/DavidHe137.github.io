@@ -22,7 +22,7 @@ PLACE = {
                        eggs=[(0, 0), (0, 1), (1, 0), (1, 1), (2, 1), (3, 0)]),  # (column 0..5, row 0 front/1 back)
     "egg_bowl": dict(pos=(0.42, 0.92, -0.25), yaw_deg=0.0),
 }
-EGG = dict(L=0.057, B=0.044, w=0.0026, mass=0.058, shell=0.00032)
+EGG = dict(L=0.057, B=0.044, w=0.0026, mass=0.058, shell=0.0006)  # shell 0.6 mm: stylised so the broken rim reads at diorama distance (real ~0.35 mm)
 EGG_TINTS = {"a": "#c27a45", "b": "#cf9560", "c": "#b56d3c"}   # shell base colours (sRGB)
 CARTON = dict(pitch=0.048, cols=6, rows=2, z_top=0.034, flange=0.006, lid_h=0.036, mass=0.065)
 BOWL = dict(rim_r=0.078, height=0.068, fill_ml=200.0)
@@ -833,7 +833,7 @@ def beaten_mat(rb=0.05):
     ang = np.arctan2(Y, X)
     n = T.fbm(u, v, 6, 6, 4, seed=91)
     swirl = np.sin(ang * 3 + rr * 260 + n * 3) * 0.5 + 0.5
-    col = T.ramp(0.5 + 0.3 * n + 0.15 * swirl, [(0, "#e88a00"), (0.5, "#f29a08"), (1, "#f6ae18")])
+    col = T.ramp(0.5 + 0.3 * n + 0.15 * swirl, [(0, "#f0b400"), (0.5, "#f6c000"), (1, "#fcce10")])  # pushed yellow: the AgX grade turns orange to peach
     # one or two streaks of unmixed white: thin spiral ribbons, translucent-pale and glossier
     streak = np.zeros_like(u)
     for k, (ph, w0, r0) in enumerate(((0.6, 0.0024, 0.012), (3.4, 0.0016, 0.022))):
@@ -843,7 +843,7 @@ def beaten_mat(rb=0.05):
         span = T.smoothstep(0.0, 0.08, t) * T.smoothstep(0.42, 0.25, t)       # ~120 degree arc, tapered
         wv = w0 * (0.5 + 0.8 * np.clip(T.fbm(u, v, 12, 12, 2, seed=98 + k) + 0.5, 0, 1.2))
         streak = np.maximum(streak, T.smoothstep(wv, wv * 0.3, d) * span)
-    col = T.lerp(col, T.srgb("#f6e2b0"), np.clip(streak, 0, 1) * 0.75)
+    col = T.lerp(col, T.srgb("#f8e6a0"), np.clip(streak, 0, 1) * 0.45)
     # fine froth near the wall (the geometric bubble ring sits on top of this)
     rim = T.smoothstep(rb - 0.010, rb - 0.002, rr)
     hgt = np.zeros_like(u)
@@ -854,10 +854,10 @@ def beaten_mat(rb=0.05):
         inside = T.smoothstep(rad, rad * 0.85, f1) * (cid < rim * 0.9 + 0.02)
         hgt += inside * 2.5e-5 * np.sqrt(np.clip(1 - (f1 / rad) ** 2, 0, 1))
         bub = np.maximum(bub, T.smoothstep(rad * 0.6, rad * 0.92, f1) * inside)
-    col = T.lerp(col, T.srgb("#f8d890"), np.clip(rim * 0.35 + bub * 0.6, 0, 1))
+    col = T.lerp(col, T.srgb("#fae070"), np.clip(rim * 0.35 + bub * 0.6, 0, 1))
     rough = np.clip(0.10 + 0.05 * n + 0.12 * rim - 0.05 * streak, 0.05, 0.4)
     m = L.pbr("FOOD_beaten_egg", base=col, rough=rough, normal=T.height_to_normal(hgt + n * 3e-6 + streak * 6e-6, SPAN / Wt, SPAN / Wt),
-              coat=0.5, coat_rough=0.05, spec=0.5, extras=dict(sss=list(T.srgb("#ffa828")), sss_strength=1.0))
+              coat=0.5, coat_rough=0.05, spec=0.5, extras=dict(sss=list(T.srgb("#ffc020")), sss_strength=0.6))
     _mc["beaten"] = m
     return m
 
@@ -900,7 +900,7 @@ def foam_ring(name, parent, rb, zb, z0, n=110, seed=97):
     L.level_shape(ob, lambda co, _f=full, _i=idx: _next(_f, _i))
     m = _alive("foam")
     if not m:
-        m = L.pbr("FOOD_egg_foam", base=T.srgb("#f9dc96"), rough=0.06, coat=1.0, coat_rough=0.03, spec=0.6,
+        m = L.pbr("FOOD_egg_foam", base=T.srgb("#fbe27a"), rough=0.06, coat=1.0, coat_rough=0.03, spec=0.6,
                   extras=dict(sss=list(T.srgb("#ffd070")), sss_strength=0.8))
         _mc["foam"] = m
     L.set_mat(ob, m)
