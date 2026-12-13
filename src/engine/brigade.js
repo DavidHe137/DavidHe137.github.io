@@ -1,3 +1,4 @@
+import { prepareDirectorDance } from "./dance_bridge.js";
 // The brigade: rats + director integration (SPEC §4, §17, §18). Owned by the engine "brigade" unit.
 // Builds the roster through the animation track's director (ratFactory -> character createRat), with fur LOD,
 // per-tier rat counts and graceful stand-ins. main.js calls loadBrigade(env) once; everything per-frame goes
@@ -42,7 +43,8 @@ export async function loadBrigade(env) {
 				};
 				renderer.localClippingEnabled = true; // director contract
 				const pa = ctx.propsApi;
-				const director = await dirMod.createDirector({ scene, anims: animGltf, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: env.quality.name, seed: 7 });
+				const dh = await prepareDirectorDance(env, animGltf, rigMod); // dance-wiring unit: dance clips + late-bound driver
+				const director = await dirMod.createDirector({ ...dh.opts, scene, anims: dh.anims, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: env.quality.name, seed: 7 });
 				ctx.director = director;
 				stats.rats = director.count ?? ratObjs.length;
 				director.setTime(time.t);

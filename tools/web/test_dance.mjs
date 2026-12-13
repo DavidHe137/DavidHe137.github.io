@@ -63,8 +63,10 @@ const pt = await page.evaluate(() => {
 	const v = c.project(e.camera);
 	return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight };
 });
+const cdp = await page.context().newCDPSession(page);
+const snap = async (f) => { const r = await cdp.send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(out, f), Buffer.from(r.data, "base64")); };
 const before = await probe();
-await page.screenshot({ path: path.join(out, "click_0_before.png") });
+await snap("click_0_before.png");
 const results = { pt, before, loadMs: Date.now() - t0 };
 if (pt) {
 	await page.mouse.move(pt.x, pt.y);
@@ -75,13 +77,13 @@ if (pt) {
 	results.afterClick = await probe();
 	await page.waitForTimeout(8000); // SwiftShader: a few frames
 	results.dancing = await probe();
-	await page.screenshot({ path: path.join(out, "click_1_dancing.png") });
+	await snap("click_1_dancing.png");
 	await page.mouse.click(pt.x, pt.y);
 	try { await page.waitForFunction(() => window.__dance.dancing === false, null, { timeout: 60000, polling: 200 }); } catch {}
 	results.afterSecondClick = await probe();
 	await page.waitForTimeout(8000);
 	results.resumed = await probe();
-	await page.screenshot({ path: path.join(out, "click_2_resumed.png") });
+	await snap("click_2_resumed.png");
 }
 const ok = !!pt && results.afterClick?.dance.dancing && results.dancing?.dancing && results.afterSecondClick?.dance.dancing === false
 	&& results.resumed?.recipeTime > results.afterSecondClick?.recipeTime - 1e-3 && Math.abs(results.dancing.recipeTime - results.afterClick.recipeTime) < 0.25;

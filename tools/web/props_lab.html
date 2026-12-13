@@ -169,7 +169,7 @@ if (q.get("stage") === "hero" || q.get("staged") === "1") {
 	const put = (n, x, y, z, ry = 0, rx = 0, rz = 0) => { const d = props.dyn[n]; if (d) { d.position.set(x, y, z); d.rotation.set(rx, ry, rz); } return d; };
 	put("tomato", -0.30, 0.958 + 0.029, -0.33, 0.4);
 	if (q.get("tomato")) props.setState(props.dyn.tomato, q.get("tomato"));
-	const w0 = put("tomato_wedge", -0.40, 0.975, -0.27, 0.3, 0, Math.PI / 2);
+	const w0 = put("tomato_wedge", -0.40, 0.972, -0.27, 0.3, Math.PI / 2, 0);
 	if (w0) for (let i = 1; i < 5; i++) { const c = w0.clone(); c.position.x += 0.022 * i; c.rotation.y += i * 0.5; root.add(c); }
 	put("tomato_skin", -0.47, 0.962, -0.35, 1.2);
 	put("scallion_bunch", -0.62, 0.935, -0.25, 0.3);

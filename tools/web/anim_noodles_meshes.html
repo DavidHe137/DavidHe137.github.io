@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><head><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script></head><body><script type="module">
+// Noodles-unit probe: lists meshes whose world bbox overlaps a region (?model=&box=x0,y0,z0,x1,y1,z1)
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+const q = new URLSearchParams(location.search);
+const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(q.get("model"));
+g.scene.updateMatrixWorld(true);
+const a = q.get("box").split(",").map(Number), R = new THREE.Box3(new THREE.Vector3(a[0], a[1], a[2]), new THREE.Vector3(a[3], a[4], a[5]));
+const f = (v) => v.toArray().map((x) => x.toFixed(3)).join(",");
+g.scene.traverse((m) => { if (!m.isMesh) return; const b = new THREE.Box3().setFromObject(m); if (b.intersectsBox(R)) console.log(`${m.name} (${m.parent?.name}) [${f(b.min)} .. ${f(b.max)}]`); });
+window.__done = true;
+</script></body></html>

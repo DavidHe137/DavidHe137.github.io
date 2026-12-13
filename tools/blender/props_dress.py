@@ -993,15 +993,15 @@ def build_rainwear():
     # yellow rain jacket hanging from the left hook by its collar loop: body + sleeves + hood
     hx, hz0 = -0.14, 1.612
     rings, vs = [], []
-    for i in range(49):
-        t = i / 48
+    for i in range(31):
+        t = i / 30
         z = hz0 - 0.03 - t * 0.74
         sh = T.smoothstep(0.0, 0.14, t)
         hw = 0.045 + 0.13 * sh + 0.03 * t
         dep = 0.035 + 0.055 * sh
         ring = []
-        for j in range(40):
-            a = 2 * math.pi * j / 40
+        for j in range(28):
+            a = 2 * math.pi * j / 28
             fold = (0.01 * math.sin(a * 6 + t * 7) + 0.006 * math.sin(a * 11 - t * 13)) * T.smoothstep(0.15, 1.0, t)
             x = (hw + fold) * math.cos(a)
             y = (dep + fold * 0.6) * math.sin(a)

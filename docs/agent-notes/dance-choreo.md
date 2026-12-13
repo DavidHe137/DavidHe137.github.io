@@ -58,3 +58,26 @@ Format: **Problem → Workaround → Where it applies.**
 - Fixture t=120 passes except 2 frames.
 - Fixtures t=30 and t=300 still show some walker-walker brushes (0.06 vs 0.068 m) during the conga line-up and peel-off. The greedy scheduler gives up there.
 - Next fix: runtime yield (pause the lower-priority walker), like the director does.
+- **Live end-to-end works.** `tools/web/dance_choreo_live.html` runs the director, `rat.glb`, `rat_dances.glb`, `props.glb` and `dance.js`, with a scripted window (`dance:{start,end}`, `danceClockAt = clockAt(beatMap, songT)`, `danceDriver = dance.driver`). The dance is planned from `director.danceData()` at the needle drop. It needs `src/characters/director.js` on the served tree, so shoot it from an integration checkout or a scratch worktree of the animation branch with the dance files copied in. The first live frames showed a downstage soloist's body hanging past the counter lip.
+  - Fix: front rows, the stage spot and the conga lanes sit `max(space, half body length)` from the edge. Home spots clamp to half a body length from the back edge, and perch spots to the perch's centre band.
+  - The test checks that nose and rump (oriented along yaw, shorter when reared) stay on a support.
+  - Separation is still circle-based.
+- **Critics judge clip names.** With only the v0.1 biped clips in `rat_dances.glb`, real-first slot resolution shows hand_jive and krump_stomp in the labels, and critics score that as "human dance". `?vocab=v02` on the debug page plans with the canonical quadruped names (stand-ins) for review shots. The live page always uses the real clips.
+
+## Milestone 4 (real quadruped clips, capsules, yielding)
+- **Real v0.2 `rat_dances.glb` (dance @ b8831d9).**
+  - Slots now list only canonical quadruped clips.
+  - Mocap `role:"texture"` grooves (rear_sway, rear_sway_2, rear_pump) go only to non-hero rats (`personalities.<id>.hero`).
+  - Their meta space (0.17 m) is clamped to `spacing.max_space`.
+- **Face:** `pose().face` = `{blink_L, blink_R, nose_twitch, sniff, mouth_open}`, sampled from `meta.face` at the warped clip time (`samples_per_beat`) and blended by layer weight. A procedural blink and mouth fill in only where a clip carries no curve.
+- **Oriented capsule footprint:** rump → nose along yaw. The test uses nose 0.093 / rump 0.068 / half-width 0.03 from `choreo.footprint`, reared ±0.03. Radius = body half-width, plus limb reach (`space`) when dancing in place, none when travelling. Nose-boop partners may touch, and conga noses ride rumps.
+  - **Gotcha:** with circles, two rats facing the camera 0.15 m apart front-to-back looked fine. As capsules their bodies overlap.
+  - Home spots therefore use an ellipse metric: 0.15 m side to side, nose+rump+0.05 ≈ 0.21 m front to back.
+  - The make-way pass measures capsules too.
+- **Walker yielding.** Two walkers about to brush: the one that started later gets a re-timed walk. Path progress holds for about 2 beats, then catches up, so `b0`/`b1` (and every later plan) are unchanged. It is cheap: bake per rat, re-bake only the yielder.
+- **A scheduler cost on capsules made things worse** (more conflicts, because the slot and home yaws it assumed were wrong). Reverted. Next: feed the real per-state yaws in.
+- **Live page with the real §20b rats:** `ratjs=/src/characters/rat.js&model=/assets/models/rat.glb` from character @ 990f2e2, copied into a scratch animation worktree. Live poses equal `pose()` exactly; I checked root by root through `page.evaluate`.
+- **Live mismatches come from inputs:**
+  - WIP props.glb collision boxes don't match the visible props (the bread's `col_box_3` sits off the counter).
+  - The live `danceData()` at the scripted start differs from the fixture (different parked items).
+  - The racetrack now prefers the run nearest the camera's x that still holds the whole lap.
