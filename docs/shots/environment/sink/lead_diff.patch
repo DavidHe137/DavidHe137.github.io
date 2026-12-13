@@ -1,0 +1,110 @@
+diff --git a/content/scene/kitchen.json b/content/scene/kitchen.json
+index 02ae8dd..717d2fd 100644
+--- a/content/scene/kitchen.json
++++ b/content/scene/kitchen.json
+@@ -58,7 +58,7 @@
+   "nosing_radius": 0.009
+  },
+  "sink": {
+-  "gen": "gen_fixtures.undermount_sink",
++  "gen": "gen_sink.undermount_sink",
+   "x0": -1.86,
+   "x1": -1.3,
+   "z0": -0.52,
+@@ -66,7 +66,7 @@
+   "depth": 0.21
+  },
+  "faucet": {
+-  "gen": "gen_fixtures.gooseneck_faucet",
++  "gen": "gen_sink.gooseneck_faucet",
+   "x": -1.58,
+   "z": -0.585
+  },
+@@ -384,5 +384,18 @@
+   "z0": 2.05,
+   "z1": 2.75,
+   "y": 1.62
++ },
++ "soap_dispenser": {
++  "gen": "gen_sink.soap_dispenser",
++  "x": -1.77,
++  "z": -0.59
++ },
++ "compost_bin": {
++  "gen": "gen_sink.compost_bin",
++  "x": -2.3,
++  "z": -0.3,
++  "radius": 0.1465,
++  "height": 0.63,
++  "open_rad": -1.25
+  }
+ }
+diff --git a/tools/blender/gen_cabinetry.py b/tools/blender/gen_cabinetry.py
+index 756e635..fabd04b 100644
+--- a/tools/blender/gen_cabinetry.py
++++ b/tools/blender/gen_cabinetry.py
+@@ -5,6 +5,7 @@ import math
+ import bpy
+ from mathutils import Matrix
+ 
++import gen_sink
+ import kitchen_lib as K
+ from kitchen_lib import B, box, lathe, tube
+ 
+@@ -132,18 +133,21 @@ def butcher_block_top(c, sink=None, G="counter"):
+             top = abs(a.z - y1) < 1e-5 and abs(b.z - y1) < 1e-5
+             bw.data[e.index].value = 1.0 if (front and top) else 0.0
+         if sink and x0 < sink["x0"] < x1:
+-            cut = K.box("sink_cutter", sink["x0"], sink["x1"], y0 - 0.05, y1 + 0.05, sink["z0"], sink["z1"], "steel_brushed", "tmp", bevel=0.03, segs=8, harden=False)
++            cut = gen_sink.counter_cutter(sink, y0, y1)   # rounded to the bowl corners + positive reveal
+             K.PARTS.remove(cut)
+             m = o.modifiers.new("cut", "BOOLEAN")
+             m.object = cut
+             m.solver = "EXACT"
+             K.apply_mods(o)
+             bpy.data.objects.remove(cut)
++            gen_sink.ease_cut_edge(o, sink, y1)   # 3 mm roundover on the cut-out arris
+         K.bevel_obj(o, c["nosing_radius"], 6, weight=True)
+         K.bevel_obj(o, 0.0015, 2, angle=35)
+         K.apply_mods(o)
+         K.cull_faces(o, "-y,-z", (x0, x1, y0, y1, c["z0"], c["z1"]))
+         counter_uv(o, c, xoff=-c["x0"] if nm == "counter_l" else -1.2)
++        if sink and x0 < sink["x0"] < x1:
++            gen_sink.tint_cut_faces(o, sink)
+ 
+ 
+ BB_LEN, BB_DEPTH = 3.05, 0.70   # metres covered by the butcher-block atlas (kitchen_textures.py must agree)
+diff --git a/tools/blender/kitchen_build.py b/tools/blender/kitchen_build.py
+index 90b5735..d2c3363 100644
+--- a/tools/blender/kitchen_build.py
++++ b/tools/blender/kitchen_build.py
+@@ -74,6 +74,8 @@ def materials():
+     d("rug_runner", col="rug_col.jpg", orm="rug_orm.jpg", nrm="rug_nrm.jpg", sheen=1.0)
+     d("radiator_paint", base=(0.55, 0.53, 0.50, 1), orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.5, ao=False, metal=0.0)
+     d("toe_kick", base=(0.03, 0.025, 0.022, 1), rough=0.6)
++    import gen_sink
++    gen_sink.materials()
+ 
+ 
+ def scene():
+@@ -95,6 +97,8 @@ def scene():
+     GR.backsplash(L["backsplash"], COUNTER_Y, WALL_Z)
+     GS.undermount_sink(L["sink"], COUNTER_Y, C["thickness"])
+     GS.gooseneck_faucet(L["faucet"], COUNTER_Y)
++    GS.soap_dispenser(L.get("soap_dispenser"), COUNTER_Y)
++    GS.compost_bin(L.get("compost_bin"))
+     GC.cabinet_run(L["cabinet_run"], C)
+     GRG.pro_range(L["range"], COUNTER_Y, WALL_Z)
+     GRG.slim_hood(L["hood"], WALL_Z, CEIL)
+@@ -198,7 +202,10 @@ def main():
+         if g not in ("glass", "emissive") and not g.startswith("node:"):
+             lightmap_uv(o)
+     for e in K.collection("sockets").objects:
+-        e.parent = root
++        node = groups.get("node:" + e["parent_node"]) if "parent_node" in e else None
++        e.parent = node or root
++        if node:  # keep the world placement under a pivoted node
++            e.matrix_parent_inverse = node.matrix_world.inverted()
+     os.makedirs(os.path.dirname(OUT_BLEND), exist_ok=True)
+     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND, compress=True)
+     export_glb(OUT_GLB)

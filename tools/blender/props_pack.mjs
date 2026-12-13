@@ -74,8 +74,12 @@ if (!opt.raw) {
 	for (const tex of root.listTextures()) {
 		const size = tex.getSize();
 		if (!size) continue;
-		const max = Math.min(opt.max, tierOf(tex));
+		let max = Math.min(opt.max, tierOf(tex));
 		const isNormal = tex.listParents().some((p) => p.propertyType === "Material" && p.getNormalTexture() === tex);
+		const isOrm = tex.listParents().some((p) => p.propertyType === "Material" && (p.getMetallicRoughnessTexture() === tex || p.getOcclusionTexture() === tex));
+		// budget (≈4 MB target): roughness/AO detail reads at half the colour resolution; normals cap at 1024
+		if (isOrm) max = Math.max(256, max / 2);
+		if (isNormal) max = Math.min(max, 1024);
 		let img = sharpLib(tex.getImage());
 		if (Math.max(...size) > max) img = img.resize({ width: size[0] >= size[1] ? max : null, height: size[1] > size[0] ? max : null, fit: "inside" });
 		const buf = await img.webp({ quality: isNormal ? 90 : opt.q, effort: 5 }).toBuffer();

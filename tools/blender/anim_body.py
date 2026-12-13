@@ -74,7 +74,9 @@ class Body:
     def rear(self, lean=12.0, curl=0.0, yaw=0.0, side=0.0, pelvis=None, dy=0.0, dz=0.0, dx=0.0,
              neck=None, head=-8.0, head_yaw=0.0, head_roll=0.0, tail=None, feet=None):
         """lean: spine forward of vertical; curl: extra per segment (rounds the back);
-        yaw/side: twist and side-bend of the trunk (deg, + left); head: muzzle pitch (deg up)."""
+        yaw/side: twist and side-bend of the trunk (deg, + left); head: muzzle pitch (deg up).
+        head_roll only nudges the muzzle sideways (minimal-arc aims cannot roll); for a true head
+        roll key the head bone's FK euler on top. feet: {s: (heel roll, toe[, lift z])}."""
         R = self.R
         out = {"hips.loc": (dx, 0.006 + dy, self.hz_rear + dz)}
         pv = lean - 10 if pelvis is None else pelvis

@@ -349,15 +349,15 @@ def _flesh_mat(S):
         d = np.abs(np.angle(np.exp(1j * (th - a))))
         sep = np.maximum(sep, np.exp(-(d * np.maximum(np.sin(np.pi * v), 0.02) / 0.045) ** 2))
     vein = T.smoothstep(0.82, 1.0, T.ridged(u, v, 34, 8, 3, seed=434)) * 0.6
-    col = T.lerp(col, T.srgb("#c0482c"), np.clip(sep * 0.1 + vein * 0.1, 0, 1))
+    col = T.lerp(col, T.srgb("#c0482c"), np.clip(sep * 0.16 + vein * 0.1, 0, 1))
     col = T.lerp(col, T.srgb("#c89050"), T.smoothstep(0.965, 0.995, v) * 0.7)  # stem scar / core
     col = T.lerp(col, T.srgb("#e8a070"), T.smoothstep(0.025, 0.0, v) * 0.8)
-    rough = 0.32 + 0.07 * n2 + 0.1 * T.smoothstep(0.93, 0.99, v)
+    rough = 0.48 + 0.06 * n2 + 0.08 * T.smoothstep(0.93, 0.99, v)
     pits = T.worley(u, v, 220, 100, seed=436)
     hgt = 0.000014 * n2 + 0.000004 * vein + 0.000004 * T.smoothstep(0.3, 0.0, pits[0])
     C = 2 * np.pi * S.R
     nrm = T.height_to_normal(hgt, C / Wt * np.maximum(np.sin(np.pi * v), 0.05), S.Lp / Ht)
-    m = L.pbr("FOOD_tomato_flesh", base=col, rough=np.clip(rough, 0.2, 0.6).astype(np.float32), normal=nrm, spec=0.45,
+    m = L.pbr("FOOD_tomato_flesh", base=col, rough=np.clip(rough, 0.4, 0.65).astype(np.float32), normal=nrm, spec=0.45,
               extras=dict(sss=list(T.srgb("#ff3a18")), sss_strength=0.75))
     _mc["flesh"] = m
     return m
@@ -466,7 +466,32 @@ def build_tomato_states():
     g = L.state_group(root, "peeled")
     fl = tomato_flesh_surface("tom_peeled_flesh", S, g, t_max=1.0, inset=0.0003)
     L.set_mat(fl, _flesh_mat(S))
-    root["states"] = ["whole", "scored", "blanched", "peeling", "peeled"]
+    # halved / quartered: the peeled tomato cut through the stem axis, pieces lying on their backs, cut faces up
+    for st, n_ in (("halved", 2), ("quartered", 4)):
+        g = L.state_group(root, st)
+        pieces = []
+        for k in range(n_):
+            span = 2 * math.pi / n_
+            th0 = k * span
+            ob = wedge_mesh(f"tom_{st}_{k}", S, g, rows=20, ncol=12 if n_ == 2 else 8, ns=8, th0=th0, span=span)
+            thm = th0 + span / 2
+            # radial bisector -> straight down (skin on the board), tomato axis -> along x
+            M = Matrix.Rotation(math.pi / 2, 4, "Y") @ Matrix.Rotation(-thm, 4, "Z")
+            ob.data.transform(M)
+            zs = np.array([v.co.z for v in ob.data.vertices])
+            if n_ == 2:
+                off = Vector((0.0, (k - 0.5) * 2 * (S.R + 0.005), -zs.min()))
+                ob.data.transform(Matrix.Rotation(0.12 * (k - 0.5), 4, "Z"))
+            else:
+                off = Vector((((k % 2) - 0.5) * 0.064, ((k // 2) - 0.5) * 0.05, -zs.min()))
+                ob.data.transform(Matrix.Rotation(0.15 * (k - 1.5), 4, "Z"))
+            ob.data.transform(Matrix.Translation(off))
+            pieces.append(ob)
+        allv = np.concatenate([np.array([v.co[:] for v in o.data.vertices]) for o in pieces])
+        cen = Vector((float(allv[:, 0].mean()), float(allv[:, 1].mean()), float(np.mean([mesh_centroid(o).z for o in pieces]))))
+        for o in pieces:
+            o.data.transform(Matrix.Translation(-cen))
+    root["states"] = ["whole", "scored", "blanched", "peeling", "peeled", "halved", "quartered"]
     root["state"] = "whole"
     root["grip"] = "centre of mass at origin, +Y up (stem up, X cut on the bottom)"
     L.collider(root, "sphere", (TOM["R"],), mass=TOM["mass"])
@@ -565,22 +590,22 @@ def _cut_mat(S):
     return m
 
 
-def wedge_mesh(name, S, parent=None, rows=None, ncol=8, ns=12, atlas=False):
+def wedge_mesh(name, S, parent=None, rows=None, ncol=8, ns=12, atlas=False, th0=0.0, span=math.pi / 4):
     """Solid 1/8 wedge of a peeled tomato (tomato frame, axis +Z Blender). Rounded back = the flesh surface,
     two flat cut faces through the axis. atlas=False: 2 material slots (flesh outer, cut faces).
     atlas=True: one UV atlas (cut faces in u 0..0.5, outer back in u 0.5..1) for single-material use."""
     rows = rows or TOM["rows"]
-    th1 = math.pi / 4
+    th1 = th0 + span
     ts = np.array([(i / rows) for i in range(rows + 1)])
-    th = np.linspace(0.0, th1, ncol + 1)
+    th = np.linspace(th0, th1, ncol + 1)
     TH, TT = np.meshgrid(th, ts)
     P, _, n = S.frame(TH, TT)
     P = P - n * 0.0003
-    Uo = np.stack([TH / (2 * np.pi), TT], -1) if not atlas else np.stack([0.5 + 0.5 * TH / th1, TT], -1)
+    Uo = np.stack([TH / (2 * np.pi), TT], -1) if not atlas else np.stack([0.5 + 0.5 * (TH - th0) / span, TT], -1)
     outer = grid_obj(name + "_outer", P, Uo, parent, weld=False)
     zax = 0.5 * (P[:, 0, 2] + P[:, -1, 2])
     faces = []
-    for f, j, nrm in ((0, 0, np.array([0.0, -1.0, 0.0])), (1, ncol, np.array([-math.sin(th1), math.cos(th1), 0.0]))):
+    for f, j, nrm in ((0, 0, np.array([math.sin(th0), -math.cos(th0), 0.0])), (1, ncol, np.array([-math.sin(th1), math.cos(th1), 0.0]))):
         ss = np.linspace(0, 1, ns + 1)
         G = np.zeros((rows + 1, ns + 1, 3))
         U = np.zeros((rows + 1, ns + 1, 2))
@@ -675,12 +700,29 @@ def cooked_wedge(rnd=None, name="cooked_wedge", parent=None):
     return ob
 
 
+def _peel_strip_mat():
+    """Thin translucent peeled skin, #E04A2A, wrinkled; single-sided (the matte underside is a separate layer)."""
+    if "peel_strip" in _mc:
+        return _mc["peel_strip"]
+    u, v = T.grid(L.res(512), L.res(512))
+    n = T.fbm(u, v, 6, 6, 4, seed=571)
+    wr = T.ridged(u, v, 18, 40, 3, seed=572)
+    col = T.lerp(T.srgb("#c8361c"), T.srgb("#e8603a"), np.clip(0.55 + 0.4 * n, 0, 1))
+    col = T.lerp(col, T.srgb("#E04A2A"), 0.5)
+    col = col * (0.9 + 0.15 * wr)[..., None]
+    m = L.pbr("FOOD_tomato_peel_strip", base=col, rough=np.clip(0.34 + 0.12 * wr, 0, 1).astype(np.float32),
+              normal=T.height_to_normal(0.00003 * wr + 0.00001 * n, 0.03 / u.shape[1], 0.03 / u.shape[0], wrap_u=False),
+              extras=dict(sss=list(T.srgb("#ff6a3a")), sss_strength=1.5))
+    _mc["peel_strip"] = m
+    return m
+
+
 def build_tomato_skin():
     """A curled strip of blanched tomato skin (one peel petal), for the compost bowl."""
     root = L.empty("dyn_tomato_skin", (0, 0, 0))
     S = TomShape(seed=3)
     Ls, W0 = 0.042, 0.02
-    ns, nw = 22, 8
+    ns, nw = 32, 12
     rnd = random.Random(21)
     P = np.zeros((ns + 1, nw + 1, 3))
     U = np.zeros((ns + 1, nw + 1, 2))
@@ -704,13 +746,15 @@ def build_tomato_skin():
             f = -1 + 2 * j / nw
             rag = 0.0015 * math.sin(17 * f + 3) * (1 - q) ** 6  # torn base edge
             ll = lat * math.cos(twist) + nrm * math.sin(twist)
-            wr = 0.0006 * math.sin(23 * q + 5 * f) * math.sin(math.pi * (f + 1) / 2 * 3 + q * 4)
+            wr = (0.0007 * math.sin(23 * q + 5 * f) * math.sin(math.pi * (f + 1) / 2 * 3 + q * 4)
+                  + 0.0003 * math.sin(33 * q + 9 * f + 1.3) + 0.0002 * math.sin(17 * f - 21 * q))
             P[i, j] = pos + ll * f * w + nrm * (0.0035 * f * f + wr) + tang * rag
             U[i, j] = (f * 0.125, 0.45 * (1 - q))
     ob = grid_obj("tomato_skin_strip", P, U, root, weld=False)
-    L.set_mat(ob, _skin_tex(S, "blanched"))
     cen = Vector(P.reshape(-1, 3).mean(0))
     ob.data.transform(Matrix.Translation(-cen))
+    L.set_mat(ob, _peel_strip_mat())
+    inner = inner_skin_layer(ob, root, "tomato_skin_strip_inner", off=0.00015)  # total thickness 0.15 mm
     root["grip"] = "centroid at origin; outer (red) skin faces mostly +Y"
     L.collider(root, "box", (0.03, 0.02, 0.025), mass=0.002)
     return root
@@ -1156,15 +1200,16 @@ def _ring_mat(kind):
     n = T.fbm(u, v, 8, 4, 3, seed=491)
     col = np.zeros((Ht, Wt, 3), np.float32)
     if kind == "white":
-        side = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#d0dcb0"), (1, "#e4ecc8")])
+        side = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#c4d8a0"), (1, "#dce8bc")])
         cu, cv = (u - 0.75) / 0.25, (v - 0.5) / 0.5
         rr = np.sqrt(cu * cu + cv * cv)
-        layers = 0.5 + 0.5 * np.cos(rr * 2 * np.pi * 4.5 + 0.6 * n)
-        cap = T.lerp(T.srgb("#e6ecd0"), T.srgb("#a8bc78"), layers * 0.7 * T.smoothstep(1.0, 0.15, rr))
-        cap = T.lerp(cap, T.srgb("#b8c890"), T.smoothstep(0.25, 0.0, rr) * 0.7)
+        layers = T.smoothstep(0.55, 0.95, 0.5 + 0.5 * np.cos(rr * 2 * np.pi * 9.0 + 0.4 * n))  # tight concentric leaf layers
+        cap = T.lerp(T.srgb("#e4ecc8"), T.srgb("#8ca858"), layers * 0.85 * T.smoothstep(1.02, 0.1, rr))
+        cap = T.lerp(cap, T.srgb("#c8dc98"), T.smoothstep(0.98, 0.9, rr) * 0.6)                   # greener outer skin ring
+        cap = T.lerp(cap, T.srgb("#8aa858"), T.smoothstep(0.14, 0.0, rr) * 0.8)                   # green heart
         col = np.where((u < 0.5)[..., None], side, cap)
-        rough = np.where(u < 0.5, 0.3, 0.14 + 0.05 * n)
-        sss, st = "#e8f0b8", 0.9
+        rough = np.where(u < 0.5, 0.28, 0.12 + 0.05 * n)
+        sss, st = "#d8f0a0", 1.3
     else:
         outer = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#33861a"), (1, "#4ea42a")])
         inner = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#bcdc8c"), (1, "#d8ecb0")])
@@ -1227,8 +1272,8 @@ def ring_pile(name, kind, parent, count, spread, base_fn, rmax, seed, morph_floo
     for k in range(count):
         sl = math.tan(rnd.uniform(0.35, 0.65)) if rnd.random() < 0.3 else 0.0  # some slanted (bias) cuts
         if kind == "white":
-            r = rnd.uniform(0.0030, 0.0046)
-            h = rnd.uniform(0.002, 0.0038)
+            r = rnd.uniform(0.003, 0.004)
+            h = rnd.uniform(0.002, 0.003)
             sq = rnd.uniform(0.88, 1.0)
         else:
             r = rnd.uniform(0.0021, 0.0032)
@@ -1277,7 +1322,7 @@ def scallion_ring(green=True, name=None, parent=None):
     concentric layers on the cut faces (r 4 mm). Material is shared per kind."""
     kind = "green" if green else "white"
     V0, F0, U0 = _ring_template(kind, sides=8 if green else 10, ri=0.74)
-    r, h = (0.003, 0.0026) if green else (0.004, 0.0028)
+    r, h = (0.003, 0.0026) if green else (0.0035, 0.0025)
     verts = [(vx * r, vy * r, vz * h) for vx, vy, vz in V0]
     uvs = [uv for f in U0 for uv in f]
     ob = L.mesh_obj(name or f"scallion_ring_{kind}", verts, F0, uvs, parent, smooth=True)

@@ -1,0 +1,21 @@
+# Engine / rats unit notes (Problem → Workaround → Where it applies)
+
+- **The brief said "fur LOD", but the character track's chosen look is low-poly (§20b) and ships merged.** createRat(id, {look:"lowpoly"}) gives ONE SkinnedMesh + ONE material per rat. Its LOD is a draw range: hero = all parts, mid = no mouth interior, far = also no whiskers (~1.9k tris). → For low-poly, fur LOD doesn't apply. Use `rat.setLOD()` from a screen-size pass in brigade.js (`screenLOD`). Keep the fur path (`?ratlook=fur`) building hero rats at fur quality fur[0] and the rest at fur[1] (null = no fur), with lod.js scaling shells. → Any rat LOD work.
+- **The rat API changed: `rat.update(dt, t)`, not `(t, camera)`.** Calling it the old way passed the camera as `t`. fur.update fell back to dt, so wind froze. → Call `r.update(dt, t)`.
+- **`?rats=0` was ignored** (`Number("0") || default`). → Use `params.has("rats")`.
+- **Measuring what the rats cost:** hide every `director.ratObjects` entry, render 2 frames and diff `renderer.info` (autoReset is off, and post.render resets it). Low-poly rats cost about 2.8 calls and about 6k tris each, all passes included (1 main + shadow-map draws). The 25-rat roster is about 70 calls and 150k tris on low. The scene without rats is about 535 calls and 1.55M tris on low (1200×750), so the ≤250-call low target is a PERF/scene problem, not the rats.
+- **Rat count and LOD thresholds are data:** `content/scene/brigade.json` (per tier: maxRats, heroMax, heroPx, farPx, farShadow, fur). The LOD pass is a pure function of the camera and rat poses, with 15% hysteresis, so `?t=` stays deterministic.
+- **Per-load matrix shots:** one page load per (tier, cam), then `await __seek(t, 24)` for each t, which saves a full SwiftShader load per t. Script pattern in this unit's history (scratch prof_rats.mjs): seek, diff calls with rats hidden, screenshot through CDP.
+- **Don't `git checkout <other-branch> -- <their files>` into a unit branch.** It made add/add conflicts for the orchestrator. Reverting the copies later is worse: once the lead had merged the commit with the copies, my revert would have silently won the 3-way merge over the owner tips. → Consume other tracks only by merging `origin/claude/kitchen-engine` (or integration). If copies ever leak in, resolve the merge with `git checkout origin/claude/kitchen-engine -- <their paths>`, then verify with `git diff --name-only origin/claude/kitchen-engine`: only your own files should remain.
+- **Rat config lives in `content/scene/engine.json → rats`** (this unit owns the section). brigade.json was removed.
+- **The merged low-poly rat is `frustumCulled=false`** (skinned bounds). → brigade hides off-screen rats itself, with a root sphere of 0.2 m × size. Only the `shadowMax` largest on-screen rats cast shadows (low 8).
+- **Floating rats (§23a): the director grounds rats with its own `surfaces` boxes (animation.json), not with mesh raycasts.** A brigade-side raycast snap would fight the director's feet and hops. → The brigade guard asks `director.ground(x, z, y+0.02, 0.2)`. Zero means no support (mid-air in front of the counter, inside a wall), and the rat is hidden and listed in `__stats.ratsUnsupported`. Root causes go to animation.
+- **Diagnosed at t=30, low:**
+  - blancher and noodle_cook stand on the gas hob. Its grate bars are at y 0.955, the gaps at 0.92, and the director's surface box `x 1.05–1.8 top 0.955` is flat.
+  - porter_a sits at z −1.37 (inside the back wall) and porter_b at z +0.68 (in the air in front of the counter), likely from the fridge-fetch fallbacks.
+  - Five rats queue on one line at x 0.332, which reads as "stacked" from the default camera.
+- **Perf numbers (1200×750, t=30, default cam, SwiftShader):**
+  - low: 25 rats, 18–20 on screen, 570–605 calls / 1.59–1.73M tris. The rats are 42–46 calls / 93–119k tris (LOD [0, 18–20, 0], 8 shadow casters).
+  - high: 730 calls / 2.10M tris. The rats are 80 calls / 262k tris (LOD [5, 15, 0]).
+  - The scene without rats on low is about 530 calls, which is PERF's.
+- **Probing the scene:** `raycaster.intersectObjects(meshList, false)`. Raycasting the whole scene throws in Sprite.raycast (a sprite with a null camera).

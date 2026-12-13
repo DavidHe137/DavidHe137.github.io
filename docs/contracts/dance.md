@@ -43,6 +43,14 @@ Changes go through the orchestrator. We add before we remove, and old names stay
 - Surfaces and obstacles: props and kitchen collision nodes and sockets, resolved at runtime and never copied as coordinates.
 - Engine: a pointer click on `hitMeshes` → `music.toggle()` inside the gesture, then `clock = music.clock(now)` each frame, plus `?song=<s>` for deterministic shots.
 
+## Quality bar (SPEC §23a, user direction)
+
+Cuteness and no sloppiness come first; photorealism doesn't matter. Any visible clipping, overlap, foot sliding, floating or teleporting caps a critic score at 5. Each item has an automated check:
+- `tools/dance_test.mjs`: rat-rat capsules, rat-prop clearance, support, and root continuity at enter and exit.
+- The moves unit's per-clip body, floor and foot-slide check.
+- The engine bridge's enter/exit continuity test.
+- The director's test that parked items rest on a surface.
+
 ## Degradation
 
 - No YouTube (blocked or unembeddable) → the record player shows `skipping`, `clock.playing` is false, and nobody dances.
@@ -100,7 +108,18 @@ Changes go through the orchestrator. We add before we remove, and old names stay
 - Dance window: `cfg.dance = {start, end}` in master time, so `?t=` shots work (song t = t − start).
 - The director owns the safe drop (tools to the nearest surface socket, `setBurner(low)`) and the resume at the exact segment checkpoint. Clips go through `retargetClips()`.
 
-## Record player (record unit @ 0f0005d, final pass 1)
+## Record player (record unit @ 2001216, v2: mid-century plinth, per user direction)
+
+- **v2 default style `mcm`:**
+  - walnut plinth 0.34 × 0.18 × 0.070 m on aluminium legs, root at (−0.58, 1.00, −0.723)
+  - aluminium band with a bronze lattice grille, amber glow card behind it (`LAMP_pilot`: dim on standby, full while playing)
+  - silver platter, 7" with a plain label, slim black arm
+  - smoked acrylic cover open 88° (`MAT_acrylic_smoke`/`_edge`: transparent, no transmission, depthWrite off), ~16.5k tris, ~0.45 MB, no text anywhere
+  - The suitcase remains as `--style suitcase`.
+- **`rp_meta` additions:** `style`, `glow{material, on_strength 1.3, idle 0.07}`, mcm `case{w 0.34, d 0.18, h 0.070, lid_h 0.045}`, `lid_open_rad −1.536`, `yaw{rest −0.25, lead_in −0.856, run_out −1.138}`.
+- All node, socket, hook and API names are unchanged. The v1 suitcase notes below are historical.
+
+### v1 (suitcase, record unit @ 0f0005d)
 
 - **Asset:** `assets/models/record_player.glb` (1.31 MB, 48.8k tris). Root `record_player`, baked at world (−0.58, 1.00, −0.728), front +Z. Case 0.32 × 0.19 × 0.088 m (lid 0.031). Lid open 90.5°, clearing the glass by 1 cm. Fully supported on the sill; checked against the kitchen.glb geometry.
 - **Animatable nodes** (glTF local radians): `rp_platter` (rotation.y = −ω·t, 45 rpm), `rp_tonearm` (rotation.y = yaw), `rp_tonearm_lift` (rotation.x; negative = stylus up), `rp_cue_lever`, `rp_lid` (open pose baked).

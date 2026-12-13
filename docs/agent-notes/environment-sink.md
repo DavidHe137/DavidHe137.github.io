@@ -1,0 +1,54 @@
+# Environment track, unit: sink — agent notes (Problem → Workaround → Where it applies)
+
+Owner files: `tools/blender/gen_sink.py`, `tools/blender/tex_sink.py`, `docs/facts/environment-sink.json`, `docs/shots/environment/sink/`.
+Run order: `python3 tools/blender/tex_sink.py` (after kitchen_textures.py) → `blender -b -P tools/blender/kitchen_build.py`.
+
+## What the unit builds
+- **Bowl** (`undermount_sink`): one bmesh of rounded-rect rings with a FIXED vertex count per ring (`rr_ring`), so the flange,
+  rim bend, drafted wall, cove and pitched floor all bridge without twisting. The floor is made by lerping every floor-edge
+  vertex toward a circle round the rear drain (same count), which gives a real pitched floor + drain dimple for free.
+  Then SOLIDIFY 1.2 mm (18 ga), offset −1 (thickness goes behind the visible face).
+- **Counter cut-out** (`counter_cutter`, called by gen_cabinetry): the bowl rim grown by `reveal` (3 mm positive reveal) with
+  corner radius `corner + reveal` (concentric with the bowl). The thin rim bend (R2.5) catching light under the wood edge is
+  what reads as a "crisp" undermount. `tint_cut_faces` gives the cut walls an oil-darkened `butcher_cut` material.
+- **Faucet**: escutcheon, turned body with beads, valve boss on +X, a single swept gooseneck tube (riser → half-circle → drop),
+  polished nozzle + recessed aerator. Lever is node `faucet_lever`.
+- **Compost bin**: nodes `compost_bin` (origin floor centre) and `compost_bin_lid` (origin on rear hinge axis).
+
+## Problems → workarounds
+- **The old cut-out was a 30 mm-radius bevelled box → fat, plastic "lip".** → Cut with a concentric rounded prism (R19 = R16 bowl
+  corner + 3 mm reveal) and show the steel rim bend 3 mm below the wood edge. → Any undermount/inset fixture in a solid top.
+- **`kitchen_lib.cyl_uv` stretches u about 20× on thin turned parts** (u = angle·0.5/scale independent of radius) → brass patina
+  became horizontal streaks, the bin looked like wood grain. → `gen_sink.cyl_uv`: u = angle·r/S, v = y/S, seam unwrapped per face.
+  → Any lathe part with a non-uniform texture (brass, brushed steel, ceramics).
+- **Rotation sense of pivoted nodes**: a forward-pointing side lever that is "lifted" rotates NEGATIVE about +X (Rx(θ) takes +Z
+  toward −Y). Same for a rear-hinged lid. → Put the axis and signed angle in node extras (`axis`, `full_flow_rad`, `open_rad`)
+  instead of hard-coding a sign in the contract (like the fridge doors' signed angles). → All `node:*` parts.
+- **Extras on a `node:` part survive the join only if they sit on the FIRST registered object of that group** (join keeps the
+  active object's custom props). → Register the pivot-carrying part first and put `pivot`/`axis`/angles on it.
+- **Sockets that should move with a node** (`socket_faucet_lever_tip`): add `parent_node="<name>"`; the build (lead diff)
+  parents it under the node with `matrix_parent_inverse`, so it keeps its world rest pose and follows the rotation.
+- **Lathe / open cups and backface culling**: a lathe of an open profile has ambiguous normals → SOLIDIFY a fraction of a mm
+  (bin shell, liner, lid) so it's closed and recalc'd normals are right.
+- **Water spots stamped with 3θ wobble read as hearts/clovers.** → 2θ/5θ/9θ wobble at 2–5 % amplitude, sizes skewed tiny
+  (`r = a + b·rand³`), ring amplitude ≤ 0.45. NYC water is soft, keep it faint.
+- **Brass "camo"**: big low-frequency patina blobs with strong normals look like crumpled gold leaf/rust. → 14-cell base noise at
+  S = 0.12 m/tile, soft coverage (~55 %), patina colour (0.50, 0.33, 0.15) not near-black, normal strength ≤ 1.
+- **Props hide the drain in renders.** → `tools/blender/_sink_render.py` (local copy of bake_render with `--noprops` and
+  `--pose node=rad,...`; not committed) for checking pivots and the drain.
+- Blender's bundled python ignores `PYTHONDONTWRITEBYTECODE`, and `tools/blender/__pycache__/*.pyc` are TRACKED in git → always
+  `git checkout -- tools/blender/__pycache__` before committing.
+
+## Tuned values
+- Bowl: gauge 1.2 mm, reveal 3 mm, corner R16 + cove R16, rim bend R2.5, flange 20 mm, draft 1.5°, floor pitch 6 mm + 3 mm dimple,
+  drain rear-centre 110 mm from the back. Strainer flange Ø117, basket Ø76×47.
+- Grid: rail Ø6 mm 16 mm off the walls (plus cove), wires Ø3.5 at 24 mm pitch, cross rails touch the wires from below,
+  top 19 mm above the floor (= socket_sink_basin y).
+- Faucet: height 0.415, reach 0.23 (aerator over z −0.355), tube Ø22, aerator 0.226 above the deck, valve at deck +0.135,
+  lever 80 mm resting 0.42 rad below horizontal, full flow −0.6 rad (≈ +10° above horizontal).
+- Bin: Ø293 × 0.63 m body + 34 mm dome lid, open −1.25 rad.
+- Textures: wall atlas 2048×512 over 2.0 m perimeter × 0.27 m profile (non-tiling, custom UVs); floor 1024×768 planar.
+
+## Perf
+- Unit tris: counter-group sink parts ≈ 17.6k, lever 1.1k, bin 3.9k + lid 2.0k (well under 150k).
+- Cycles 1000×625 @ 40 spp ≈ 60 s; @ 96 spp ≈ 2 min (4 cores).

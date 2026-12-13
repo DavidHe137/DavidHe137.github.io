@@ -77,8 +77,9 @@ def quad():
 
 PAWC_L = (0.006, -0.040, 0.008)     # paws together pushed out in front of the chest (upright-chest axes, m; clamps at arm reach)
 PAWC_CHIN = (0.006, -0.040, 0.020)  # paws together up under the chin (the head bows down to meet them, like a rat eating)
-PAWC_UP = (0.010, -0.028, 0.030)    # as high as a rat's short arms go (about ear height)
+PAWC_UP = (0.022, -0.044, 0.026)    # raised beside the head, in front of the cheeks (about eye/ear height)
 PAWH_L = (-40, 0, -14)
+TUCK = (0.008, -0.030, -0.006)      # forepaws tucked up under the chest mid-hop (all fours)
 
 
 def rear():
@@ -91,7 +92,7 @@ def rear():
         "neck": (26, 0, 0), "head": (40, 0, 0),
         "foot.L": (0.001, -0.007, 0, 8, 0, 0), "foot.R": (-0.001, -0.007, 0, -8, 0, 0), "knee.L": (0.6, -1, 0.3), "knee.R": (-0.6, -1, 0.3),
         "pawr.L": 1.0, "pawr.R": 1.0, "pawc.L": PAWC_L, "pawc.R": MX(PAWC_L), "pawh.L": PAWH_L, "pawh.R": ME(PAWH_L),
-        "elbow.L": (0.7, 0.6, -0.5), "elbow.R": (-0.7, 0.6, -0.5), "curl.L": CURL_HOLD, "curl.R": CURL_HOLD,
+        "curl.L": CURL_HOLD, "curl.R": CURL_HOLD,
         "tail6": (-30, 40, 10, 120, 10, 90),  # curled round to the side of the feet
     })
     return d
@@ -155,7 +156,7 @@ def clip_hop_bounce():
     for b in range(8):
         big = b % 2 == 0
         tw = 0 if b < 4 else (14 if b % 2 == 0 else -14)
-        h = 0.040 if big else 0.012  # half-time: the hops on 1 and 3 fly over three times as high
+        h = 0.040 if big else 0.018  # half-time: the hops on 1 and 3 fly over three times as high
         land, crouch, push, apex, pre = b, b + 0.3, b + 0.45, b + 0.72, b + 0.94
         HZ += [(land, (0, 0.0, -0.0085 if big else -0.0065), "hit"), (crouch, (0, 0.0, -0.0075), "ease"), (push, (0, 0.0, -0.0005), "fast"), (apex, (0, 0.0, h), "ease")]
         HP += [(land, (5, 0, tw * 0.5), "hit"), (push, (-2, 0, tw), "fast"), (apex, (-1, 0, tw), "ease"), (pre, (4, 0, tw * 0.3), "auto")]
@@ -167,7 +168,8 @@ def clip_hop_bounce():
             lst += [(land + 0.03, (0, 0, 0, 0, 0, 0), "hit"), (push + 0.02, (0, 0, 0.0008, 0, 26, 0), "ease"), (apex + 0.02, (0, -0.006, lf, 0, 24, -20), "ease"),
                     (pre + 0.02, (0, 0, 0.0015, 0, -4, 0), "fast")]
         for lst in (PL, PR):
-            lst += [(land, (0, 0, 0, 0, 0), "hit"), (push, (0, 0, 0.0008, 0, 22), "ease"), (apex - 0.02, (0, 0.007, lf * 1.2, 0, 50), "ease"),
+            # forepaws tuck up and back under the chest at the apex (not dangling)
+            lst += [(land, (0, 0, 0, 0, 0), "hit"), (push, (0, 0, 0.0008, 0, 22), "ease"), (apex - 0.04, (0, 0.013, lf + 0.016, 0, 80), "ease"),
                     (pre - 0.02, (0, -0.002, 0.0018, 0, -6), "fast")]
         TL += [(land + 0.12, (-2, -10 * (tw / 14 if tw else 0), 14, -20 * (tw / 14 if tw else 0), 30, 0), "hit"), (apex + 0.2, (10, 10 * (tw / 14 if tw else 0), 20, 20 * (tw / 14 if tw else 0), 24, 0), "ease")]
     c.key("hips.loc", HZ)
@@ -179,14 +181,30 @@ def clip_hop_bounce():
     c.key("foot.R", FR)
     c.key("paw.L", PL)
     c.key("paw.R", PR)
+    # mid-air the forepaws blend to a chest-held tuck so they ride with the body
+    RK = []
+    for b in range(8):
+        g = 0.75 if b % 2 == 0 else 0.45
+        RK += [(b + 0.02, 0.0, "hit"), (b + 0.46, 0.0, "ease"), (b + 0.66, g, "ease"), (b + 0.86, 0.0, "fast")]
+    c.key("pawr.L", RK)
+    c.key("pawr.R", RK)
+    c.poses([(0, {"pawc.L": TUCK, "pawc.R": MX(TUCK), "pawh.L": (-20, 0, -10), "pawh.R": ME((-20, 0, -10)), "curl.L": (50, 56, 60, 64), "curl.R": (50, 56, 60, 64)})])
     c.key("tail6", TL)
     c.lags.update({"head": 0.08, "neck": 0.05, "spine_02": 0.03})
     c.tail_seg_lag = 0.05
-    ears_flop(c, 8, 1.3, at=0.2)
+    # ears: pinned back on the take-off, flop forward into the landing squash
+    for s_, sg in (("L", 1), ("R", -1)):
+        EK = []
+        for b in range(8):
+            big = b % 2 == 0
+            g = 1.0 if big else 0.6
+            EK += [(b + 0.06, (28 * g, 14 * sg * g, 0), "hit"), (b + 0.45, (-6, 0, 0), "fast"), (b + 0.62, (-34 * g, -12 * sg * g, 0), "ease")]
+        c.key(f"ear_01.{s_}", EK)
+        c.key(f"ear_02.{s_}", [(t, (v[0] * 0.6, 0, 0), m) for t, v, m in EK])
     nose = nose_twitches(c, 8, every=2.0, at=0.75)
     blink(c, 3.75)
     finish_face(c, nose=nose)
-    meta(c, accents=list(range(8)), downbeat=[0, 4], energy="mid", space=0.05, personality=["polite", "shy", "bold", "wild", "sleepy"])
+    meta(c, accents=[0, 2, 4, 6], downbeat=[0, 4], energy="mid", space=0.05, personality=["polite", "shy", "bold", "wild", "sleepy"])  # big-hop landings
     return c
 
 
@@ -200,7 +218,7 @@ def clip_rear_up_hit():
     Q, R = quad(), rear()
     hold(c, Q)
     tuck = dict(Q)
-    tuck.update({"hips.loc": (0, 0.001, -0.007), "hips": (6, 0, 0), "chest": (4, 0, 0), "neck": (2, 0, 0), "head": (14, 0, 0),
+    tuck.update({"hips.loc": (0, 0.002, -0.0105), "hips": (10, 0, 0), "chest": (6, 0, 0), "neck": (6, 0, 0), "head": (24, 0, 0),
                  "ear_01.L": (14, 12, 0), "ear_01.R": (14, -12, 0), "tail6": (-10, 0, 6, 0, 20, 0)})
     pop = dict(R)
     pop.update({"hips": (-64, 0, 0), "spine_02": (-7, 0, 0), "head": (24, 0, 0), "neck": (16, 0, 0), "hips.loc": (0, 0.004, -0.009),
@@ -212,14 +230,16 @@ def clip_rear_up_hit():
     settle.update({"pawc.L": add(PAWC_CHIN, (0, 0, -0.004)), "pawc.R": MX(add(PAWC_CHIN, (0, 0, -0.004))), "pawh.L": (-90, 0, -20), "pawh.R": ME((-90, 0, -20)),
                    "curl.L": (10, 14, 18, 22), "curl.R": (10, 14, 18, 22), "ear_01.L": (-10, -4, 0), "ear_01.R": (-10, 4, 0), "tail6": (0, 0, 20, 0, 40, 0)})
     land = dict(Q)
-    land.update({"hips.loc": (0, 0.0, -0.0075), "hips": (5, 0, 0), "head": (18, 0, 0), "ear_01.L": (24, 18, 0), "ear_01.R": (24, -18, 0),
+    land.update({"hips.loc": (0, -0.002, -0.0100), "hips": (8, 0, 0), "chest": (6, 0, 0), "head": (22, 0, 0), "ear_01.L": (24, 18, 0), "ear_01.R": (24, -18, 0),
                  "ear_02.L": (20, 6, 0), "ear_02.R": (20, -6, 0), "tail6": (-6, 0, 10, 0, 26, 0)})
     over = dict(pop, **{"hips": (-74, 0, 0), "hips.loc": add(pop["hips.loc"], (0, 0, 0.004)), "head": (18, 0, 0),
                         "ear_01.L": (-34, -14, 0), "ear_01.R": (-34, 14, 0), "foot.L": (0.001, -0.004, 0, 8, 26, 0), "foot.R": (-0.001, -0.004, 0, -8, 26, 0)})
     c.poses([(0, Q, "ease"), (0.55, tuck, "ease"), (0.78, {"hips.loc": (0, 0.001, -0.0095)}, "ease"), (1.0, pop, "hit"), (1.12, over, "ease"), (1.3, dict(settle, **{"hips.loc": add(settle["hips.loc"], (0, 0, -0.003))}), "ease"), (1.55, settle, "ease"),
+             (1.9, {"head": add(settle["head"], (-6, 16, 14)), "spine_02": (-4, 0, 0), "ear_01.L": (-24, -12, 0), "ear_01.R": (2, 4, 0)}, "ease"),  # curious head tilt in the hold
+             (2.15, {"head": settle["head"], "spine_02": settle.get("spine_02", (0, 0, 0)), "ear_01.L": (-10, -4, 0), "ear_01.R": (-10, 4, 0)}, "ease"),
              (2.3, dict(settle, **{"hips.loc": (0, 0.004, -0.0125)}), "ease"), (2.55, {"hips": (-50, 0, 0)}, "fast"), (3.0, land, "hit"), (3.4, Q, "ease")])
     # paws come down before the body lands
-    c.poses([(2.55, {"pawr.L": 1.0, "pawr.R": 1.0}, "ease"), (2.85, {"pawr.L": 0.0, "pawr.R": 0.0, "paw.L": (0, -0.004, 0.003, 0, 10), "paw.R": (0, -0.004, 0.003, 0, 10)}, "fast"),
+    c.poses([(2.55, {"pawr.L": 1.0, "pawr.R": 1.0}, "ease"), (2.85, {"pawr.L": 0.0, "pawr.R": 0.0, "paw.L": (0, -0.012, 0.004, 0, 14), "paw.R": (0, -0.012, 0.004, 0, 14)}, "fast"),  # pounce: paws reach out
              (3.0, {"paw.L": (0, 0, 0, 0, 0), "paw.R": (0, 0, 0, 0, 0)}, "hit"), (0.8, {"pawr.L": 0.0, "pawr.R": 0.0}, "ease"), (1.0, {"pawr.L": 1.0, "pawr.R": 1.0}, "fast")])
     c.lags.update({"head": 0.06, "neck": 0.04})
     c.tail_seg_lag = 0.045
@@ -246,17 +266,18 @@ def clip_tail_swish():
         big = b % 2 == 0
         HZ += [(b, (0.0090 * sd, 0.0, -0.0080 if big else -0.0060), "hit"), (b + 0.55, (0.0100 * sd, 0.0, -0.0005), "ease")]
         HP += [(b, (3, -16 * sd, 22 * sd), "hit"), (b + 0.55, (0, -12 * sd, 24 * sd), "ease")]
-        CH += [(b, (2, 5 * sd, -10 * sd), "auto"), (b + 0.6, (0, 4 * sd, -12 * sd), "ease")]
+        CH += [(b, (2, 6 * sd, -18 * sd), "auto"), (b + 0.6, (0, 5 * sd, -20 * sd), "ease")]  # shoulders counter the hips
         HD += [(b, (18 if big else 13, 10 * sd, -10 * sd), "hit"), (b + 0.6, (-12, 6 * sd, -6 * sd), "ease")]
     for b in (0, 2, 4, 6):
         sd = 1 if (b // 2) % 2 == 0 else -1
-        TL += [(b + 0.125, (4, -40 * sd, 10, -50 * sd, 14, -60 * sd), "hit"), (b + 0.45, (6, -38 * sd, 12, -46 * sd, 16, -56 * sd), "ease"), (b + 1.125, (8, -4 * sd, 14, -4 * sd, 18, 20 * sd), "auto")]
+        # tail lifted off the floor in a wide visible arc; the tip lags the base ~1/4 beat (tail_seg_lag)
+        TL += [(b + 0.125, (18, -55 * sd, 20, -70 * sd, 24, -85 * sd), "hit"), (b + 0.45, (20, -50 * sd, 22, -64 * sd, 26, -78 * sd), "ease"), (b + 1.125, (22, -6 * sd, 24, -4 * sd, 28, 24 * sd), "auto")]
     c.key("hips.loc", HZ)
     c.key("hips", HP)
     c.key("chest", CH)
     c.key("head", HD)
     c.key("tail6", TL)
-    c.tail_seg_lag = 0.06
+    c.tail_seg_lag = 0.08
     c.tail_follow = 0.6
     c.lags.update({"chest": 0.06, "head": 0.12, "hips": 0.06})
     # paws and feet stay planted; a little paw pat on the backbeat (front paw lifts and taps)

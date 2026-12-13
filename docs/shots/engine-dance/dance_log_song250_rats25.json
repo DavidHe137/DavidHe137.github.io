@@ -1,0 +1,455 @@
+{
+ "song": 250,
+ "dancing": true,
+ "roster": 25,
+ "danceDataRats": 25,
+ "plan": {
+  "ms": 4949,
+  "rats": 25,
+  "roster": 25,
+  "duration": 337.828,
+  "choreo": true,
+  "character": true,
+  "meta": true
+ },
+ "rows": [
+  {
+   "id": "reader",
+   "label": "groom_shimmy",
+   "clip": "dance_groom_shimmy",
+   "root": [
+    0.52,
+    0.954,
+    -0.42
+   ],
+   "at": [
+    0.52,
+    0.954,
+    -0.42
+   ],
+   "playing": "dance_groom_shimmy",
+   "err": 0
+  },
+  {
+   "id": "chef",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    1.057,
+    0.937,
+    -0.137
+   ],
+   "at": [
+    1.057,
+    0.937,
+    -0.137
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "taster",
+   "label": "hop_bounce",
+   "clip": "dance_hop_bounce",
+   "root": [
+    0.305,
+    0.92,
+    -0.367
+   ],
+   "at": [
+    0.305,
+    0.92,
+    -0.367
+   ],
+   "playing": "dance_hop_bounce",
+   "err": 0
+  },
+  {
+   "id": "seasoner",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    0.306,
+    0.92,
+    -0.553
+   ],
+   "at": [
+    0.306,
+    0.92,
+    -0.553
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "cracker_1",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    0.216,
+    0.92,
+    -0.417
+   ],
+   "at": [
+    0.216,
+    0.92,
+    -0.417
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "cracker_2",
+   "label": "groom_shimmy",
+   "clip": "dance_groom_shimmy",
+   "root": [
+    0.178,
+    0.92,
+    -0.363
+   ],
+   "at": [
+    0.178,
+    0.92,
+    -0.363
+   ],
+   "playing": "dance_groom_shimmy",
+   "err": 0
+  },
+  {
+   "id": "whisker",
+   "label": "ear_flop",
+   "clip": "dance_ear_flop",
+   "root": [
+    0.13,
+    0.92,
+    -0.27
+   ],
+   "at": [
+    0.13,
+    0.92,
+    -0.27
+   ],
+   "playing": "dance_ear_flop",
+   "err": 0
+  },
+  {
+   "id": "scorer",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    0.025,
+    0.92,
+    -0.27
+   ],
+   "at": [
+    0.025,
+    0.92,
+    -0.27
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "blancher",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    1.476,
+    0.955,
+    -0.421
+   ],
+   "at": [
+    1.476,
+    0.955,
+    -0.421
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "peeler_1",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    0.223,
+    0.92,
+    -0.27
+   ],
+   "at": [
+    0.223,
+    0.92,
+    -0.27
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "peeler_2",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    0.305,
+    0.92,
+    -0.472
+   ],
+   "at": [
+    0.305,
+    0.92,
+    -0.472
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "chopper",
+   "label": "hop_bounce",
+   "clip": "dance_hop_bounce",
+   "root": [
+    -0.091,
+    0.92,
+    -0.553
+   ],
+   "at": [
+    -0.091,
+    0.92,
+    -0.553
+   ],
+   "playing": "dance_hop_bounce",
+   "err": 0
+  },
+  {
+   "id": "scallion_wash",
+   "label": "groom_shimmy",
+   "clip": "dance_groom_shimmy",
+   "root": [
+    0.008,
+    0.92,
+    -0.351
+   ],
+   "at": [
+    0.008,
+    0.92,
+    -0.351
+   ],
+   "playing": "dance_groom_shimmy",
+   "err": 0
+  },
+  {
+   "id": "scallion_cut",
+   "label": "groom_shimmy",
+   "clip": "dance_groom_shimmy",
+   "root": [
+    0.088,
+    0.92,
+    -0.352
+   ],
+   "at": [
+    0.088,
+    0.92,
+    -0.352
+   ],
+   "playing": "dance_groom_shimmy",
+   "err": 0
+  },
+  {
+   "id": "noodle_cook",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    1.502,
+    0.955,
+    -0.227
+   ],
+   "at": [
+    1.502,
+    0.955,
+    -0.227
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "porter_a",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    -1.02,
+    0.92,
+    -1.121
+   ],
+   "at": [
+    -1.02,
+    0.92,
+    -1.121
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "porter_b",
+   "label": "groom_shimmy",
+   "clip": "dance_groom_shimmy",
+   "root": [
+    -1.189,
+    1.08,
+    0.552
+   ],
+   "at": [
+    -1.189,
+    1.08,
+    0.552
+   ],
+   "playing": "dance_groom_shimmy",
+   "err": 0
+  },
+  {
+   "id": "plater",
+   "label": "groom_shimmy",
+   "clip": "dance_groom_shimmy",
+   "root": [
+    0.304,
+    0.92,
+    -0.27
+   ],
+   "at": [
+    0.304,
+    0.92,
+    -0.27
+   ],
+   "playing": "dance_groom_shimmy",
+   "err": 0
+  },
+  {
+   "id": "washer",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    -0.118,
+    0.92,
+    -0.325
+   ],
+   "at": [
+    -0.118,
+    0.92,
+    -0.325
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "dryer",
+   "label": "ear_flop",
+   "clip": "dance_ear_flop",
+   "root": [
+    -0.129,
+    0.92,
+    -0.474
+   ],
+   "at": [
+    -0.129,
+    0.92,
+    -0.474
+   ],
+   "playing": "dance_ear_flop",
+   "err": 0
+  },
+  {
+   "id": "rope_1",
+   "label": "hop_bounce",
+   "clip": "dance_hop_bounce",
+   "root": [
+    0.321,
+    1.72,
+    -0.487
+   ],
+   "at": [
+    0.321,
+    1.72,
+    -0.487
+   ],
+   "playing": "dance_hop_bounce",
+   "err": 0
+  },
+  {
+   "id": "rope_2",
+   "label": "butt_wiggle",
+   "clip": "dance_butt_wiggle",
+   "root": [
+    0.211,
+    1.72,
+    -0.487
+   ],
+   "at": [
+    0.211,
+    1.72,
+    -0.487
+   ],
+   "playing": "dance_butt_wiggle",
+   "err": 0
+  },
+  {
+   "id": "sweeper",
+   "label": "rear_paw_roll",
+   "clip": "dance_rear_paw_roll",
+   "root": [
+    -0.071,
+    0.92,
+    -0.32
+   ],
+   "at": [
+    -0.071,
+    0.92,
+    -0.32
+   ],
+   "playing": "dance_rear_paw_roll",
+   "err": 0
+  },
+  {
+   "id": "lookout",
+   "label": "glance at the rain",
+   "clip": "dance_ear_flop",
+   "root": [
+    -0.15,
+    1,
+    -0.72
+   ],
+   "at": [
+    -0.15,
+    1,
+    -0.72
+   ],
+   "playing": "dance_ear_flop",
+   "err": 0
+  },
+  {
+   "id": "napper",
+   "label": "groom_shimmy",
+   "clip": "dance_groom_shimmy",
+   "root": [
+    -1.8,
+    1,
+    -0.72
+   ],
+   "at": [
+    -1.8,
+    1,
+    -0.72
+   ],
+   "playing": "dance_groom_shimmy",
+   "err": 0
+  }
+ ],
+ "warnings": [
+  "[director] place 'small_board': socket_small_board not found, using fallback",
+  "[director] no free spot near (1.48, -0.39)",
+  "[director] no free spot near (1.50, -0.24)",
+  "[director] no free spot near (-1.57, -0.58)",
+  "[director] no free spot near (1.76, -0.39)",
+  "[director] no free spot near (1.62, -0.31)",
+  "[director] no free spot near (-1.23, -0.11)",
+  "[director] no free spot near (-1.23, -0.51)",
+  "[director] no free spot near (1.07, -0.25)",
+  "[director] no free spot near (1.07, -0.26)"
+ ],
+ "errors": []
+}
