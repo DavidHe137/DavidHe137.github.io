@@ -26,6 +26,12 @@
   - Wok: rim 0.121 over the deck; a 4.6 cm riser still works because the cup hangs under the handle.
   - Pot: on the tin can, the rim is 0.085 over the stand top, so the chopsticks and the bundle cross the pot wall. **The stand needs +2.5 cm** (rim 0.060); STAND_POT and WATER are authored for that.
   - Colander: rim 0.086 on the counter. **The plater needs a 4 cm step** at the portion spots (PLATE_STEP).
+- **Portion uses the spider (dyn_spider: grip_0 at z −0.050, basket at 0.190), not the long chopsticks.**
+  - Held at grip_0 at the chest, the 37 cm chopsticks either ran straight back through the body when the tips were level, or the tips pierced the colander floor.
+  - The colander and bowl now sit 25 cm out, 18.2 cm apart (the real plating spacing). portion_k is solved from the fixed colander and bowl.
+  - Director facing convention, derived from the old solution: forward = (sin ψ, cos ψ) in world (x, z), left = (cos ψ, −sin ψ).
+- **Faces against non-tool geometry:** `SEG_FN[clip]` returns any world segment for `head_clear` and the checker. tip_pot uses it for the loop handle's top bar, which sits at mouth height on 7 cm steps, mirrored for b.
+- **Read the front view carefully before flipping a sign.** I "fixed" RINSE_YAW to the wrong sign after misreading a sheet. Crop the cells side by side (PIL) before deciding.
 - **Knife rock:** the tip-edge point (dyn (0, −0.010, 0.082)) is pinned on the board and the knife pitches about it, 6° (heel down; below ~5.6° the curved edge would sink) to 26°.
   - The handle then runs only 2–5.7 cm above the board, so the chop is a whole-body drop onto the handle.
   - The bunch sits under the heel, 8.5 cm ahead.
