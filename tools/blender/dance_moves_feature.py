@@ -6,7 +6,7 @@ from mathutils import Vector
 from anim_lib import Curve
 from dance_moves_lib import (MX, ME, MF, add, lerp, scl, wrist, wristR, CROUCH, neutral, ELBOW_BACK,
                              apply_spin, hands_mid, hand_pt, _dir, TAIL_ARC)
-from dance_moves_groove import (new, groove_down, pump, ears_offbeat, tail_swish, face_base, blink, finish_blinks,
+from dance_moves_groove import (new, groove_down, pump, arms_pump, ears_offbeat, tail_swish, face_base, blink, finish_blinks,
                                 FOOT_L, FOOT_R, DOWN_Z, UP_Z, ARM_L_GROOVE, HAND_L_GROOVE, CURL_LOOSE, CURL_FIST,
                                 CURL_OPEN, JAZZ_L)
 
@@ -38,7 +38,7 @@ def rest_tail(s, yaw=0.0, lift=0.0):
     return _dir((p0 + bp * s + tp * w * w, yaw * (0.4 + s)))
 
 
-def lasso_dir(s, phi, alpha, lean=0.12, s0=0.5):
+def lasso_dir(s, phi, alpha, lean=0.12, s0=0.5, curl=0.0):
     """Tail rises behind the back for s<s0, then spins on a cone (azimuth phi, deg) around an
     axis leaning over the head; the azimuth lags along the length so the loop spirals."""
     A = (UP + FWD * lean).normalized()
@@ -48,7 +48,7 @@ def lasso_dir(s, phi, alpha, lean=0.12, s0=0.5):
         k = smooth(0, s0, s)
         return rest_tail(s).lerp(A, k).normalized()
     u = (s - s0) / (1 - s0)
-    ph = math.radians(phi)  # trailing spiral comes from the per-segment time lag
+    ph = math.radians(phi + curl * u * u)  # time lag trails; curl (same sign) hooks the tip into a hoop
     a = math.radians(alpha) * smooth(0, 0.3, u)
     return (A * math.cos(a) + (e1 * math.cos(ph) + e2 * math.sin(ph)) * math.sin(a)).normalized()
 
@@ -63,7 +63,7 @@ def around_right_to_front(s, tip_up=70):
 def out_left(s):
     """Tail sweeps round the left side and streams out sideways like a ribbon."""
     yaw = 100 * smooth(0.0, 0.5, s) - 10 * smooth(0.7, 1.0, s)
-    pitch = -20 + 34 * smooth(0.2, 0.6, s) + 10 * smooth(0.7, 1.0, s)
+    pitch = -24 + 24 * smooth(0.2, 0.6, s) + 6 * smooth(0.7, 1.0, s)
     return _dir((pitch, yaw))
 
 
@@ -88,14 +88,14 @@ def clip_tail_twirl():
         ww = window(t, 0.0, 0.4, 0.45, 0.75)
         w1 = window(t, 0.45, 0.8, 1.85, 2.05)
         wh = window(t, 1.9, 2.05, 3.5, 3.75)
-        w2 = window(t, 3.55, 3.85, 5.8, 6.0)
-        wr = window(t, 5.85, 6.05, 7.2, 7.75)
+        w2 = window(t, 3.55, 3.85, 5.65, 6.0)
+        wr = window(t, 5.7, 6.05, 7.2, 7.75)
         w0 = max(0.0, 1 - ww - w1 - wh - w2 - wr)
         d = rest_tail(s) * w0
         d += rest_tail(s, yaw=-70, lift=-6) * ww
-        d += lasso_dir(s, phi1(t), 82 * smooth(0.45, 1.0, t)) * w1
+        d += lasso_dir(s, phi1(t), 82 * smooth(0.45, 1.0, t), curl=110) * w1
         d += around_right_to_front(s) * wh
-        d += lasso_dir(s, phi2(t), 82 * smooth(3.6, 4.1, t)) * w2
+        d += lasso_dir(s, phi2(t), 82 * smooth(3.6, 4.1, t), curl=-110) * w2
         d += out_left(s) * wr
         return d.normalized() if d.length > 1e-6 else rest_tail(s)
 
@@ -190,7 +190,7 @@ def clip_tail_twirl():
 # wild_herb: the young herb rat. Star-struck joy, all on the beat: jump (land on 2),
 # hop-spin, hop-kicks, running feet, a star jump (land on 6), head-bangs, counter spin.
 # ---------------------------------------------------------------------------------
-def jump_keys(t0, apex, land, h=0.016, tuck=0.011, low=-0.0165, after=-0.010, xw=0.0):
+def jump_keys(t0, apex, land, h=0.028, tuck=0.018, low=-0.0185, after=-0.011, xw=0.0):
     """hips.loc z keys and foot (x-spread, z, roll) keys for a two-footed jump."""
     hz = [(t0 - 0.1, low, "ease"), (t0, low + 0.006, "fast"), (apex, h, "ease"), (land - 0.04, -0.008, "fast"), (land, low, "hit"), (land + 0.22, after, "ease")]
     fz = [(t0 - 0.02, (0, 0, 0), "ease"), (t0 + 0.07, (xw * 0.5, tuck * 0.4, 28), "fast"), (apex, (xw, tuck, 12), "ease"), (land - 0.05, (xw * 0.2, 0.0012, -6), "fast"), (land, (0, 0, 0), "hit")]
@@ -203,7 +203,7 @@ def clip_wild_herb():
     c.poses([(0, G, "ease")])
     # ---- height: jump 1 (0.5 -> 1), hop-spin (1.2 -> 1.9), hop kicks, run, star jump (4.5 -> 5), hop-spin back (6.1 -> 6.9)
     hz1, fz1 = jump_keys(0.5, 0.74, 1.0)
-    hz2, fz2 = jump_keys(4.5, 4.74, 5.0, h=0.019, tuck=0.012, xw=0.010)
+    hz2, fz2 = jump_keys(4.5, 4.74, 5.0, h=0.032, tuck=0.020, xw=0.013)
     Z = [(0, DOWN_Z - 0.004, "hit"), (0.3, DOWN_Z - 0.0045, "ease")] + hz1 + [
         (1.2, DOWN_Z - 0.002, "fast"), (1.5, -0.002, "ease"), (1.85, -0.007, "fast"), (2.0, DOWN_Z - 0.003, "hit"),
         (2.25, UP_Z + 0.002, "ease"), (2.5, DOWN_Z, "hit"), (2.75, UP_Z + 0.002, "ease"), (3.0, DOWN_Z, "hit")]
@@ -265,7 +265,7 @@ def clip_wild_herb():
     apply_spin(c, [(0, 0, "ease"), (1.2, 0, "ease"), (1.9, -360, "ease"), (6.15, -360, "ease"), (6.85, 0, "ease")])
     # ---- arms: flail with joy, all landing on the beat
     up_l, up_r = wrist(*OVERHEAD), wristR(*OVERHEAD)
-    vee_l, vee_r = wrist(0.044, -0.010, 0.121), wristR(0.044, -0.010, 0.121)
+    vee_l, vee_r = wrist(0.046, -0.008, 0.123), wristR(0.046, -0.008, 0.123)
     low_l, low_r = wrist(0.044, 0.010, 0.062), wristR(0.044, 0.010, 0.062)
     back_l, back_r = wrist(0.030, 0.020, 0.066), wristR(0.030, 0.020, 0.066)
     tuck_l, tuck_r = wrist(0.018, -0.026, 0.090), wristR(0.018, -0.026, 0.090)
@@ -303,6 +303,7 @@ def clip_wild_herb():
                               (3.0, (14, 8 * sg, 0), "hit"), (4.75, (-26, -10 * sg, 0), "fast"), (5.0, (30, 14 * sg, 0), "hit"), (5.25, (-10, 0, 0)), (5.5, (26, 12 * sg, 0), "hit"),
                               (6.5, (-10, -18 * sg, 0)), (7.0, (18, 10 * sg, 0), "hit")])
     c.springs["ears"] = 1.3
+    c.springs["belly"] = 0.5
     face_base(c, 0.9, 0.6)
     c.poses([(0.5, {"face.mouth_open": 0.1}), (0.75, {"face.mouth_open": 0.8, "face.brow_up": 1.0}, "fast"), (1.0, {"face.mouth_open": 0.3, "face.brow_up": 0.5}, "hit"),
              (2.0, {"face.mouth_open": 0.6}, "hit"), (3.0, {"face.mouth_open": 0.3}), (4.75, {"face.mouth_open": 1.0, "face.brow_up": 1.0}, "fast"), (5.0, {"face.mouth_open": 0.4, "face.brow_up": 0.6}, "hit"),
@@ -341,7 +342,7 @@ def clip_wake_up_join():
     # eyes open on 4, yawn + stretch 4.5 -> 5.5, flop on 6
     stretch = {"hips.loc": (0.0, -0.001, CROUCH + 0.0042), "hips": (-6, 0, 0), "spine_01": (-8, 0, 0), "spine_02": (-8, 0, 0), "chest": (-14, 0, 0),
                "neck": (-12, 0, 0), "head": (-26, 0, 0), "foot.L": add(st, (0, 0, 0, 0, 24, 0)), "foot.R": add(MF(st), (0, 0, 0, 0, 24, 0)),
-               "arm.L": wrist(0.030, 0.000, 0.132), "arm.R": wristR(0.030, 0.000, 0.132), "hand.L": (0, -90, 0), "hand.R": ME((0, -90, 0)),
+               "arm.L": wrist(0.024, 0.002, 0.133), "arm.R": wristR(0.024, 0.002, 0.133), "hand.L": (0, -90, 0), "hand.R": ME((0, -90, 0)),
                "curl.L": CURL_OPEN, "curl.R": CURL_OPEN, "elbow.L": ELBOW_OUT, "elbow.R": MX(ELBOW_OUT), "tail6": (20, 0, -10, 0, -6, 0),
                "ear_01.L": (-20, -10, 0), "ear_01.R": (-20, 10, 0), "ear_02.L": (-10, 0, 0), "ear_02.R": (-10, 0, 0), "jaw": (26, 0, 0)}
     c.poses([(4, {"head": (12, 2, 2), "neck": (8, 0, 0), "spine_02": (6, 0, 0)}, "ease"), (4.5, {**{k: slump[k] for k in ("foot.L", "foot.R", "arm.L", "arm.R", "hand.L", "hand.R", "curl.L", "curl.R", "elbow.L", "elbow.R")}, "jaw": (8, 0, 0)}, "ease"),
@@ -371,9 +372,12 @@ def clip_wake_up_join():
     # foot.R lifts during the catch step
     c.poses([(7.8, {"foot.R": add(MF(st), (0, -0.008, 0.006, -4, 10, 0))}, "fast"), (8.75, {"foot.R": add(MF(st), (0, -0.008, 0.005, -2, 10, 0))}, "ease")])
     # bounce into the groove: 9, 10, 11 growing, GROOVE_DOWN at 12
-    for b, k in ((9, 0.4), (10, 0.7), (11, 1.0)):
-        c.poses([(b + 0.5, {"hips.loc": (0.0, 0.0003, UP_Z), "hips": (6, 0, 0), "head": (-10 * k, 0, 0)}, "ease"),
-                 (b + 1, {"hips.loc": (0.0, 0.0006, DOWN_Z - 0.0012 * k), "hips": (9 + 2 * k, 0, 0), "head": (12 + 10 * k, 0, 0)}, "hit")])
+    for b, k in ((9, 0.6), (10, 0.85), (11, 1.0)):
+        sd = 1 if b % 2 else -1
+        c.poses([(b + 0.5, {"hips.loc": (0.002 * sd, 0.0003, UP_Z + 0.001), "hips": (4, 4 * sd, 6 * sd), "head": (-14 * k, 4 * sd, 0),
+                            "arm.L": wrist(0.031, -0.024, 0.088), "arm.R": wristR(0.031, -0.024, 0.088)}, "ease"),
+                 (b + 1, {"hips.loc": (0.0, 0.0006, DOWN_Z - 0.003 * k), "hips": (12 + 4 * k, 0, 0), "head": (16 + 14 * k, 0, 0),
+                          "arm.L": wrist(0.040, 0.006, 0.064), "arm.R": wristR(0.040, 0.006, 0.064)}, "hit")])
     c.poses([(9.0, {"foot.L": FOOT_L, "foot.R": FOOT_R}, "hit"), (12, G, "hit")])
     c.poses([(9.5, {"ear_01.L": (-6, -4, 0), "ear_01.R": (-6, 4, 0)}), (10, {"ear_01.L": (16, 8, 0), "ear_01.R": (16, -8, 0)}, "hit"), (10.5, {"ear_01.L": (-6, -4, 0), "ear_01.R": (-6, 4, 0)}),
              (11, {"ear_01.L": (20, 10, 0), "ear_01.R": (20, -10, 0)}, "hit"), (11.5, {"ear_01.L": (-6, -4, 0), "ear_01.R": (-6, 4, 0)})])
@@ -412,9 +416,9 @@ def clip_shake_off():
         t = 0.3 + i * 0.125
         a = (1 - i / n) ** 1.3
         sd = 1 if i % 2 == 0 else -1
-        hd.append((t, (12, 10 * sd * a, 34 * sd * a), "fast"))
-        ch.append((t, (2, 6 * sd * a, 22 * sd * a), "fast"))
-        hp.append((t, (10, 4 * sd * a, 14 * sd * a), "fast"))
+        hd.append((t, (12, 14 * sd * a, 48 * sd * a), "fast"))
+        ch.append((t, (2, 9 * sd * a, 30 * sd * a), "fast"))
+        hp.append((t, (10, 6 * sd * a, 18 * sd * a), "fast"))
         tl.append((t, (0, 40 * sd * a, 20, 60 * sd * a, 30, 80 * sd * a), "fast"))
     c.poses([(t, {"head": (v, m)}) for t, v, m in hd] + [(t, {"chest": (v, m)}) for t, v, m in ch] + [(t, {"hips": (v, m)}) for t, v, m in hp] + [(t, {"tail6": (v, m)}) for t, v, m in tl])
     c.lags.update({"head": 0.0, "chest": 0.05, "hips": 0.1})
@@ -461,7 +465,7 @@ def clip_whisker_wave():
            "elbow.L": (1, 0.6, -0.6), "elbow.R": (-1, 0.6, -0.6)}
     peak = {"hips.loc": (0, -0.0008, CROUCH + 0.0040), "hips": (-2, 0, 0), "spine_01": (-4, 0, 0), "chest": (-14, 0, 0), "neck": (-10, 0, 0), "head": (-16, 0, 0),
             "foot.L": add(FOOT_L, (0, 0, 0, 0, 22, 0)), "foot.R": add(FOOT_R, (0, 0, 0, 0, 22, 0)),
-            "arm.L": wrist(0.042, -0.010, 0.124), "arm.R": wristR(0.042, -0.010, 0.124), "hand.L": JAZZ_L, "hand.R": ME(JAZZ_L), "curl.L": CURL_OPEN, "curl.R": CURL_OPEN,
+            "arm.L": wrist(0.050, -0.010, 0.118), "arm.R": wristR(0.050, -0.010, 0.118), "hand.L": JAZZ_L, "hand.R": ME(JAZZ_L), "curl.L": CURL_OPEN, "curl.R": CURL_OPEN,
             "elbow.L": ELBOW_OUT, "elbow.R": MX(ELBOW_OUT), "tail6": (34, 0, 30, 0, 30, 0),
             "ear_01.L": (-22, -10, 0), "ear_01.R": (-22, 10, 0), "whiskers.L": (-18, 0, 20), "whiskers.R": (-18, 0, -20)}
     roll = {"hips.loc": (0, 0.0006, DOWN_Z - 0.0012), "hips": (12, 0, 4), "spine_01": (6, 0, 0), "chest": (10, 0, 8), "neck": (-4, 0, 8), "head": (10, -6, 26),
@@ -469,10 +473,18 @@ def clip_whisker_wave():
             "curl.L": CURL_LOOSE, "curl.R": CURL_LOOSE, "elbow.L": ELBOW_BACK, "elbow.R": MX(ELBOW_BACK), "tail6": (-2, 10, 14, 20, 30, 30),
             "ear_01.L": (14, 6, 0), "ear_01.R": (14, -6, 0), "whiskers.L": (0, 0, 0), "whiskers.R": (0, 0, 0)}
     c.poses([(0, {"foot.L": FOOT_L, "foot.R": FOOT_R, "whiskers.L": (0, 0, 0), "whiskers.R": (0, 0, 0), "spine_01": (3, 0, 0)}, "ease"),
-             (0.45, low, "ease"), (1.0, peak, "hit"), (1.3, {"arm.L": wrist(0.046, -0.008, 0.126), "arm.R": wristR(0.046, -0.008, 0.126), "head": (-18, 0, 4)}, "ease"),
+             (0.45, low, "ease"), (1.0, peak, "hit"), (1.3, {"arm.L": wrist(0.052, -0.008, 0.120), "arm.R": wristR(0.052, -0.008, 0.120), "head": (-18, 0, 4)}, "ease"),
              (2.0, roll, "hit")])
     # back to the plain groove arms afterwards
-    c.poses([(2.6, {"arm.L": ARM_L_GROOVE, "arm.R": MX(ARM_L_GROOVE), "hand.L": HAND_L_GROOVE, "hand.R": ME(HAND_L_GROOVE)}, "ease"), (7.7, {"arm.L": ARM_L_GROOVE, "arm.R": MX(ARM_L_GROOVE)}, "ease")])
+    arms_pump(c, 8, skip={"L": (0, 1, 2), "R": (0, 1, 2)})
+    ears_offbeat(c, 8, 0.9)
+    for k_ in ("ear_01.L", "ear_01.R", "ear_02.L", "ear_02.R"):  # the peak pose owns the ears on 0-2
+        c._raw[k_] = [k for k in c._raw[k_] if k[0] > 2.4]
+    tail_swish(c, 8, amp=1.0, lift=4)
+    c._raw["tail6"] = [k for k in c._raw["tail6"] if k[0] > 2.4]
+    c.poses([(0.45, {"arm.L": low["arm.L"], "arm.R": low["arm.R"]}, "ease"), (1.0, {"arm.L": peak["arm.L"], "arm.R": peak["arm.R"], "ear_01.L": peak["ear_01.L"], "ear_01.R": peak["ear_01.R"], "tail6": peak["tail6"]}, "hit"),
+             (2.0, {"arm.L": roll["arm.L"], "arm.R": roll["arm.R"], "ear_01.L": roll["ear_01.L"], "ear_01.R": roll["ear_01.R"], "tail6": roll["tail6"]}, "hit"),
+             (0, {"ear_01.L": (4, 0, 0), "ear_01.R": (4, 0, 0), "ear_02.L": (0, 0, 0), "ear_02.R": (0, 0, 0), "tail6": (-2, 0, 14, 0, 30, 0)})])
     c.lags.update({"arm.L": 0.06, "arm.R": 0.06, "head": 0.08})
     c.springs["whiskers"] = 1.3
     face_base(c, 0.6)
@@ -512,8 +524,8 @@ def clip_solo_spotlight():
     # ---------------- bar 1 (0-4): swagger
     for b in range(4):
         sd = 1 if b % 2 == 0 else -1
-        k(b, hips__loc=((0.002 * sd, 0.0006, DOWN_Z - 0.001), "hit"), hips=((10, -5 * sd, 8 * sd), "hit"), chest=((-4, 6 * sd, -10 * sd), "hit"),
-          shoulder__L=((0, -12 if sd > 0 else 4, 0), "hit"), shoulder__R=((0, -4 if sd > 0 else 12, 0), "hit"))
+        k(b, hips__loc=((0.004 * sd, 0.0006, DOWN_Z - 0.002), "hit"), hips=((12, -9 * sd, 14 * sd), "hit"), chest=((-6, 10 * sd, -18 * sd), "hit"),
+          shoulder__L=((0, -20 if sd > 0 else 6, 0), "hit"), shoulder__R=((0, -6 if sd > 0 else 20, 0), "hit"))
         k(b + 0.5, hips__loc=((0.002 * sd, 0.0002, UP_Z), "ease"), hips=((7, -3 * sd, 5 * sd), "ease"), chest=((-2, 3 * sd, -6 * sd), "ease"),
           shoulder__L=((0, 0, 0), "ease"), shoulder__R=((0, 0, 0), "ease"))
     k(0, foot__L=(FL, "ease"), foot__R=(FR, "ease"), head=((14, 0, 0), "hit"), neck=((-6, 0, 0), "ease"),
@@ -526,17 +538,17 @@ def clip_solo_spotlight():
       arm__L=(wrist(0.006, -0.026, 0.094), "hit"), hand__L=((0, -40, -100), "hit"), curl__L=((0, 95, 95, 95), "hit"), head=((16, -4, 4), "hit"), elbow__L=((1, 0.4, -0.6), "hit"))
     k(3.6, arm__L=(wrist(0.006, -0.026, 0.094), "ease"))
     # ---------------- bar 2 (4-8): the slide (feet glide; not planted)
-    sl = 0.016
+    sl = 0.030
     k(4, arm__L=(wrist(0.044, -0.010, 0.090), "ease"), arm__R=(wristR(0.040, -0.004, 0.084), "ease"), hand__L=((-90, -20, 0), "ease"), hand__R=(ME((-90, -20, 0)), "ease"),
       curl__L=(CURL_OPEN, "ease"), curl__R=(CURL_OPEN, "ease"), elbow__L=(ELBOW_OUT, "ease"), elbow__R=(MX(ELBOW_OUT), "ease"),
       hips__loc=((0.0, 0.0006, DOWN_Z - 0.001), "hit"), foot__L=(FL, "hit"), foot__R=(FR, "hit"), hips=((8, 0, 0), "hit"), head=((10, 0, 0), "hit"))
     k(4.25, foot__L=(add(FL, (0.004, 0, 0.002, 0, 10, 0)), "fast"))
-    k(5.5, foot__L=(add(FL, (sl, 0, 0, 0, 0, 0)), "ease"), foot__R=(add(FR, (sl * 0.9, 0, 0, 0, 10, 0)), "ease"), hips__loc=((sl * 0.95, 0.0006, DOWN_Z + 0.001), "ease"),
-      hips=((6, 10, 6), "ease"), chest=((-4, -12, -6), "ease"), head=((-2, -14, 10), "ease"), arm__L=(wrist(0.046, -0.014, 0.094), "ease"))
+    k(5.5, foot__L=(add(FL, (sl, 0, 0, 0, 0, 0)), "ease"), foot__R=(add(FR, (sl * 0.55, 0.004, 0, 0, 22, -10)), "ease"), hips__loc=((sl * 0.95, 0.0006, DOWN_Z + 0.001), "ease"),
+      hips=((-4, 14, 8), "ease"), chest=((-10, -16, -6), "ease"), head=((-6, -16, 12), "ease"), arm__L=(wrist(0.048, -0.014, 0.100), "ease"))
     k(6, foot__R=(add(FR, (sl * 0.95, 0, 0, 0, 0, 0)), "hit"), hips__loc=((sl, 0.0006, DOWN_Z - 0.001), "hit"))
     k(6.25, foot__R=(add(FR, (sl - 0.004, 0, 0.002, 0, 10, 0)), "fast"))
-    k(7.5, foot__R=(FR, "ease"), foot__L=(add(FL, (0, 0, 0, 0, 10, 0)), "ease"), hips__loc=((0.0005, 0.0006, DOWN_Z + 0.001), "ease"),
-      hips=((6, -10, -6), "ease"), chest=((-4, 12, 6), "ease"), head=((-2, 14, -10), "ease"), arm__R=(wristR(0.046, -0.014, 0.094), "ease"), arm__L=(wrist(0.040, -0.004, 0.084), "ease"))
+    k(7.5, foot__R=(FR, "ease"), foot__L=(add(FL, (sl * 0.45, 0.004, 0, 0, 22, -10)), "ease"), hips__loc=((0.0005, 0.0006, DOWN_Z + 0.001), "ease"),
+      hips=((-4, -14, -8), "ease"), chest=((-10, 16, 6), "ease"), head=((-6, 16, -12), "ease"), arm__R=(wristR(0.048, -0.014, 0.100), "ease"), arm__L=(wrist(0.040, -0.004, 0.084), "ease"))
     k(8, foot__L=(FL, "hit"), foot__R=(FR, "hit"), hips__loc=((0, 0.0008, DOWN_Z - 0.003), "hit"))
     # ---------------- bar 3 (8-12): wind-up, double turn, lunge
     k(8, hips=((14, 0, 26), "hit"), chest=((6, 0, 20), "hit"), head=((14, 0, 10), "hit"), arm__L=(wrist(0.040, 0.012, 0.070), "hit"), arm__R=(wristR(0.010, -0.030, 0.088), "hit"),
@@ -573,11 +585,11 @@ def clip_solo_spotlight():
         k(b + 0.5, hips__loc=((0.001 * sd, 0.0003, UP_Z), "ease"), hips=((6, -4 * sd, 4 * sd), "ease"), head=((2, 2 * sd, 0), "ease"))
     # ---------------- bar 6 (20-24): knee drops, lower every beat, pop up on 23.5
     for i, b in enumerate(range(20, 23)):
-        k(b, hips__loc=((0, 0.001, DOWN_Z - 0.003 - 0.003 * i), "hit"), hips=((12 + 3 * i, 0, 0), "hit"), head=((18, 0, 0), "hit"),
+        k(b, hips__loc=((0, 0.001, DOWN_Z - 0.004 - 0.005 * i), "hit"), hips=((14 + 5 * i, 0, 0), "hit"), head=((24, 0, 0), "hit"),
           arm__L=(wrist(0.036 + 0.004 * i, -0.010, 0.072 - 0.004 * i), "hit"), arm__R=(wristR(0.036 + 0.004 * i, -0.010, 0.072 - 0.004 * i), "hit"),
           hand__L=((0, 60, -10), "hit"), hand__R=(ME((0, 60, -10)), "hit"), curl__L=(CURL_LOOSE, "hit"), curl__R=(CURL_LOOSE, "hit"), elbow__L=(ELBOW_BACK, "hit"), elbow__R=(MX(ELBOW_BACK), "hit"))
         k(b + 0.5, hips__loc=((0, 0.001, DOWN_Z - 0.0015 - 0.003 * i), "ease"), head=((-4, 0, 0), "ease"))
-    k(23, hips__loc=((0, 0.0012, DOWN_Z - 0.0105), "hit"), hips=((20, 0, 0), "hit"), head=((24, 0, 0), "hit"))
+    k(23, hips__loc=((0, 0.0012, DOWN_Z - 0.016), "hit"), hips=((26, 0, 0), "hit"), head=((28, 0, 0), "hit"))
     k(23.5, hips__loc=((0, 0.0, UP_Z + 0.001), "fast"), hips=((2, 0, 0), "fast"), head=((-14, 0, 0), "fast"),
       arm__L=(wrist(*OVERHEAD), "fast"), arm__R=(wristR(*OVERHEAD), "fast"), hand__L=(JAZZ_L, "fast"), hand__R=(ME(JAZZ_L), "fast"), curl__L=(CURL_OPEN, "fast"), curl__R=(CURL_OPEN, "fast"),
       elbow__L=(ELBOW_OUT, "fast"), elbow__R=(MX(ELBOW_OUT), "fast"))
@@ -586,7 +598,7 @@ def clip_solo_spotlight():
       arm__L=(wrist(0.030, 0.018, 0.066), "hit"), arm__R=(wristR(0.030, 0.018, 0.066), "hit"), hand__L=((0, 60, 40), "hit"), hand__R=(ME((0, 60, 40)), "hit"))
     k(24.4, hips__loc=((0, 0.001, DOWN_Z - 0.0045), "ease"), foot__L=(FL, "ease"), foot__R=(FR, "ease"))
     k(24.5, hips__loc=((0, 0.0, -0.006), "fast"), hips=((-6, 0, 0), "fast"), foot__L=(add(FL, (0, 0, 0, 0, 28, 0)), "fast"), foot__R=(add(FR, (0, 0, 0, 0, 28, 0)), "fast"))
-    k(24.75, hips__loc=((0, 0.0, 0.019), "ease"), foot__L=(add(FL, (0, -0.016, 0.016, 0, 30, -20)), "ease"), foot__R=(add(FR, (0, 0.014, 0.010, 0, -10, -20)), "ease"),
+    k(24.75, hips__loc=((0, 0.0, 0.030), "ease"), foot__L=(add(FL, (0, -0.020, 0.026, 0, 30, -20)), "ease"), foot__R=(add(FR, (0, 0.016, 0.016, 0, -10, -20)), "ease"),
       hips=((-10, 0, 0), "ease"), chest=((-16, 0, 0), "ease"), head=((-24, 0, 0), "ease"), arm__L=(wrist(0.044, -0.010, 0.122), "ease"), arm__R=(wristR(0.044, -0.010, 0.122), "ease"),
       hand__L=(JAZZ_L, "ease"), hand__R=(ME(JAZZ_L), "ease"), knee__L=((0.3, -1, 0.5), "ease"), knee__R=((-0.3, -1, -0.2), "ease"))
     k(24.96, hips__loc=((0, 0.0, -0.008), "fast"), foot__L=(add(FL, (0, 0, 0.0012, 0, -6, 0)), "fast"), foot__R=(add(FR, (0, 0, 0.0012, 0, -6, 0)), "fast"))

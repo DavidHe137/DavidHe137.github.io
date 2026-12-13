@@ -153,7 +153,7 @@ class DanceClip(Clip):
         self.arm_space = {"L": "chest", "R": "chest"}
         self.tail_fn = None  # (t, s) -> (pitch, yaw) degrees or Vector
         self.tail_seg_lag = 0.035  # beats of lag per tail segment
-        self.springs = dict(ears=1.0, whiskers=1.0, tail=1.0)
+        self.springs = dict(ears=1.0, whiskers=1.0, tail=1.0, belly=1.0)
         self.meta = dict(
             beats=beats, loop=loop, accents=[], downbeat=[], energy="mid", kind=kind,
             travel=[0.0, 0.0], turn=0.0, space=0.06, personality=[], source="rat", credit="original",
@@ -417,6 +417,33 @@ def sample_times(clip):
 FACE_BONES = ("eye.", "lid_", "brow.", "jaw", "nose")
 
 
+def belly_track(clip, all_t, start, M, dt):
+    """Belly squash amount per output sample: authored 'belly' channel plus a damped spring
+    driven by the hips' vertical acceleration (the belly lands a moment after the body).
+    + = squashed wide and short, - = stretched. None when nothing moves."""
+    amt = clip.springs.get("belly", 1.0)
+    z = [clip.get("hips.loc", t, (0, 0, 0))[2] for t in all_t]
+    w, zeta, gain = 2 * math.pi * 3.0, 0.3, 60.0 * amt
+    x = v = 0.0
+    out = []
+    for i in range(len(z)):
+        a = 0.0
+        if 0 < i < len(z) - 1:
+            a = (z[i + 1] - 2 * z[i] + z[i - 1]) / (dt * dt)
+        for _ in range(4):
+            h = dt / 4
+            acc = -w * w * x - 2 * zeta * w * v + a * gain
+            v += acc * h
+            x += v * h
+        out.append(x + (clip.get("belly", all_t[i], 0.0) or 0.0))
+    out = out[start:]
+    if clip.loop:
+        out[-1] = out[0]
+    if max(abs(k) for k in out) < 0.02:
+        return None
+    return [max(-1.0, min(1.0, k)) for k in out]
+
+
 def bake(clip, arm_obj):
     rest = L.Rest(arm_obj)
     set_rig(rest)
@@ -436,6 +463,8 @@ def bake(clip, arm_obj):
         poses[-1] = poses[0]
     clip._poses = poses
     clip._rest = rest
+    belly = belly_track(clip, all_t, warm * M, M, dt)
+    print("BELLY", clip.name, "none" if belly is None else (round(min(belly), 2), round(max(belly), 2)))
 
     if arm_obj.animation_data is None:
         arm_obj.animation_data_create()
@@ -489,6 +518,20 @@ def bake(clip, arm_obj):
         for kp in fc.keyframe_points:
             kp.interpolation = "LINEAR"
         fc.update()
+    if belly is not None and rest.has("spine_02"):
+        for bn, inv in (("spine_01", False), ("spine_02", True)):
+            dp = f'pose.bones["{bn}"].scale'
+            for ci in range(3):
+                fc = act.fcurve_ensure_for_datablock(arm_obj, dp, index=ci, group_name=bn)
+                fc.keyframe_points.add(len(frames))
+                co = []
+                for f, k in zip(frames, belly):
+                    sc = (1 + 0.10 * k, 1 - 0.08 * k, 1 + 0.10 * k)[ci]  # bone-local: Y runs up the spine
+                    co += [f, 1.0 / sc if inv else sc]
+                fc.keyframe_points.foreach_set("co", co)
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "LINEAR"
+                fc.update()
     act.frame_range = (0, frames[-1])
     act.use_frame_range = True
     tr = arm_obj.animation_data.nla_tracks.new()

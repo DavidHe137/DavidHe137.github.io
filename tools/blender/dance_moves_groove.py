@@ -15,11 +15,11 @@ from dance_moves_lib import (DanceClip, MX, ME, MF, add, lerp, scl, wrist, wrist
 # ---------------------------------------------------------------------------------
 FOOT_L = (0.003, -0.001, 0, 13, 0, 0)
 FOOT_R = MF(FOOT_L)
-DOWN_Z = CROUCH - 0.0062
-UP_Z = CROUCH - 0.0010
-ARM_L_GROOVE = wrist(0.031, -0.014, 0.072)
-HAND_L_GROOVE = (0, 65, -35)
-CURL_LOOSE = (45, 50, 55, 60)
+DOWN_Z = CROUCH - 0.0105
+UP_Z = CROUCH + 0.0006
+ARM_L_GROOVE = wrist(0.036, -0.010, 0.074)
+HAND_L_GROOVE = (0, 60, -20)
+CURL_LOOSE = (25, 35, 45, 55)
 CURL_FIST = (85, 90, 95, 95)
 CURL_OPEN = (5, 5, 8, 10)
 JAZZ_L = (-90, -90, 0)  # hand up, palm forward (left; mirror with ME)
@@ -64,8 +64,8 @@ def finish_blinks(c):
         c.poses([(f, {ch: (v, "ease")}) for f, v in ks])
 
 
-def pump(c, beats, deep=lambda b: b % 2 == 0, sway_period=2, sway=0.0024, down=DOWN_Z, up=UP_Z, deep_extra=0.0016,
-         tilt=(12, 8), side=6, twist=9, nod=(26, 8), nod_up=-12, chest_counter=True, only=None):
+def pump(c, beats, deep=lambda b: b % 2 == 0, sway_period=2, sway=0.0042, down=DOWN_Z, up=UP_Z, deep_extra=0.0030,
+         tilt=(17, 11), side=9, twist=14, nod=(34, 14), nod_up=-18, chest_counter=True, only=None):
     """Weighted knee pump: the body drops *onto* every beat (arrives fast, broken tangent) and
     floats up lazily on the off-beat; half-time accents (deep) drop further and nod harder.
     Hips sway over `sway_period` beats; chest counter-twists, neck and head trail."""
@@ -96,13 +96,34 @@ def pump(c, beats, deep=lambda b: b % 2 == 0, sway_period=2, sway=0.0024, down=D
     c.lags.update({"chest": 0.06, "neck": 0.1, "head": 0.14})
 
 
+def arms_pump(c, beats, sides=("L", "R"), amp=1.0, skip=None):
+    """Loose arm swing that rides the knee pump: wrists drop back on the beat, swing
+    forward and up on the rebound; left and right alternate in depth."""
+    skip = skip or {}
+    for s in sides:
+        keys = []
+        for b in range(beats):
+            if b in skip.get(s, ()):
+                continue
+            lead = (b % 2 == 0) == (s == "L")
+            dn = (0.040, 0.006 if lead else 0.0, 0.064)
+            up = (0.031, -0.026 if lead else -0.018, 0.088 if lead else 0.082)
+            dn = lerp((0.036, -0.010, 0.074), dn, amp)
+            up = lerp((0.036, -0.010, 0.074), up, amp)
+            f = wrist if s == "L" else wristR
+            keys += [(b, f(*dn), "hit"), (b + 0.55, f(*up), "ease")]
+        c.key(f"arm.{s}", keys)
+        c.key(f"hand.{s}", [(0, HAND_L_GROOVE if s == "L" else ME(HAND_L_GROOVE))])
+    c.lags.update({"arm.L": 0.1, "arm.R": 0.13})
+
+
 def ears_offbeat(c, beats, amt=1.0, every=1.0):
     for s, sg in (("L", 1), ("R", -1)):
         ek, ek2 = [], []
         b = 0.0
         while b < beats - 1e-6:
-            ek += [(b, (-6 * amt, -4 * sg * amt, 0), "ease"), (b + every / 2, (20 * amt, 12 * sg * amt, 0), "hit")]
-            ek2 += [(b, (-4 * amt, 0, 0), "ease"), (b + every / 2, (22 * amt, 8 * sg * amt, 0), "hit")]
+            ek += [(b, (-12 * amt, -8 * sg * amt, 0), "ease"), (b + every / 2, (34 * amt, 24 * sg * amt, 0), "hit")]
+            ek2 += [(b, (-6 * amt, 0, 0), "ease"), (b + every / 2, (30 * amt, 12 * sg * amt, 0), "hit")]
             b += every
         c.key(f"ear_01.{s}", ek)
         c.key(f"ear_02.{s}", ek2)
@@ -129,21 +150,18 @@ def clip_ear_bop():
     c.poses([(0, groove_down(), "ease")])
     pump(c, 8)
     ears_offbeat(c, 8, 1.15)
-    al, ar, hr, cr = [], [], [], []
-    for b in range(8):
-        sd = 1 if (b // 2) % 2 == 0 else -1
-        al += [(b, wrist(0.032 + 0.003 * sd, -0.017, 0.068), "hit"), (b + 0.55, wrist(0.030, -0.011, 0.077), "ease")]
-        if b in (2, 6):  # snap: wrist up in front of the shoulder, thumb-finger flick open
-            ar += [(b - 0.5, wristR(0.030, -0.022, 0.086), "ease"), (b, wristR(0.030, -0.028, 0.098), "hit"), (b + 0.6, wristR(0.030, -0.016, 0.078), "ease")]
-            hr += [(b - 0.5, ME((-10, 40, -60)), "ease"), (b, ME((-40, 10, -85)), "hit"), (b + 0.7, ME(HAND_L_GROOVE), "ease")]
-            cr += [(b - 0.12, (75, 95, 95, 95), "ease"), (b, (5, 95, 95, 95), "hit"), (b + 0.45, CURL_LOOSE, "ease")]
-        elif b not in (1, 5):
-            ar += [(b, wristR(0.032 - 0.003 * sd, -0.017, 0.068), "hit"), (b + 0.55, wristR(0.030, -0.011, 0.077), "ease")]
-    c.key("arm.L", al)
+    arms_pump(c, 8, skip={"R": (1, 2, 5, 6)})
+    ar = list(c._raw["arm.R"])
+    hr, cr = [(0, ME(HAND_L_GROOVE))], [(0, CURL_LOOSE)]
+    for b in (2, 6):  # snap: paw up beside the shoulder, wrist cocked, thumb-finger flick
+        ar += [(b - 1, wristR(0.040, 0.004, 0.066), "hit"), (b - 0.45, wristR(0.034, -0.020, 0.096), "ease"), (b, wristR(0.034, -0.024, 0.106), "hit"),
+               (b + 0.14, wristR(0.034, -0.024, 0.105), "ease"), (b + 0.7, wristR(0.032, -0.018, 0.084), "ease")]
+        hr += [(b - 0.45, ME((-30, 0, -60)), "ease"), (b, ME((-60, -40, -80)), "hit"), (b + 0.14, ME((-60, -40, -80))), (b + 0.8, ME(HAND_L_GROOVE), "ease")]
+        cr += [(b - 0.12, (75, 95, 95, 95), "ease"), (b, (0, 95, 95, 95), "hit"), (b + 0.5, CURL_LOOSE, "ease")]
     c.key("arm.R", ar)
     c.key("hand.R", hr)
     c.key("curl.R", cr)
-    c.lags.update({"arm.L": 0.12, "arm.R": 0.1})
+    c.poses([(2, {"head": (40, 14, 10)}, "hit"), (6, {"head": (40, -14, -10)}, "hit")])
     tail_swish(c, 8)
     face_base(c, 0.6)
     c.poses([(2, {"face.brow_up": 0.15}), (2.08, {"face.brow_up": 0.6}, "hit"), (3, {"face.brow_up": 0.15}, "ease"),
@@ -165,12 +183,12 @@ def clip_paw_roll():
     pump(c, 8, tilt=(10, 7), side=8, twist=12, nod=(16, 6), sway=0.003)
     ears_offbeat(c, 8, 0.8)
     # centre of the roll (chest space, left-style x = 0 is the midline)
-    centres = [(0, (0.0, -0.026, 0.076)), (4, (0.0, -0.026, 0.076)), (5, (0.012, -0.024, 0.100)),
-               (6, (-0.012, -0.024, 0.100)), (7, (0.0, -0.027, 0.084))]
+    centres = [(0, (0.0, -0.030, 0.078)), (4, (0.0, -0.030, 0.078)), (5, (0.016, -0.026, 0.102)),
+               (6, (-0.016, -0.026, 0.102)), (7, (0.0, -0.030, 0.086))]
     cc = [(b, v, "auto") for b, v in centres]
     from anim_lib import Curve
     centre = Curve(cc, 8)
-    R = 0.0075
+    R = 0.0125
 
     def ph(t):  # roll phase: accelerates into each beat (the paws "land" the roll on the beat)
         return t + 0.09 * math.sin(2 * math.pi * t)
@@ -181,7 +199,7 @@ def clip_paw_roll():
         # rolling toward the body on top, away at the bottom (forward roll)
         y = cy - R * 0.9 * math.cos(a)
         z = cz + R * math.sin(a)
-        x = cx + side * 0.0105
+        x = cx + side * 0.012
         return (x, y, z)
 
     c.fn("arm.L", lambda t: wrist(*roll(t, 0.0, 1)))
@@ -225,9 +243,9 @@ def clip_shimmy_sniff():
         t = i * 0.5
         sd = 1 if i % 2 == 0 else -1
         a = 0.7 + 0.1 * i
-        chk.append((t, (-2, 3 * sd * a, 14 * sd * a), "fast"))
-        shL.append((t, (0, -14 * a if sd > 0 else 6, 10 * sd * a), "fast"))
-        shR.append((t, (0, (-6 if sd > 0 else 14 * a), 10 * sd * a), "fast"))
+        chk.append((t, (-2, 5 * sd * a, 24 * sd * a), "fast"))
+        shL.append((t, (0, -18 * a if sd > 0 else 8, 18 * sd * a), "fast"))
+        shR.append((t, (0, (-8 if sd > 0 else 18 * a), 18 * sd * a), "fast"))
     chk += [(3.55, (8, 0, 0), "ease"), (4, (-22, 0, 0), "hit"), (4.6, (-20, 2, 4), "ease"), (5.0, (-16, 2, 14), "auto"), (5.5, (-16, -2, -14), "auto"), (6, (-3, 0, 0), "hit"), (7, (-2, 0, 0), "auto")]
     shL += [(3.55, (0, -4, 0), "ease"), (4, (0, -16, 0), "hit"), (6, (0, 0, 0), "ease")]
     shR += [(3.55, (0, 4, 0), "ease"), (4, (0, 16, 0), "hit"), (6, (0, 0, 0), "ease")]
@@ -239,7 +257,7 @@ def clip_shimmy_sniff():
     # head: low and bopping during the shimmy, tucked, then NOSE UP on 4, two side sniffs
     c.key("neck", [(0, (-4, 0, 0)), (3.55, (6, 0, 0), "ease"), (4, (-22, 0, 0), "hit"), (5, (-14, 0, 10), "auto"), (5.5, (-14, 0, -10), "auto"), (6, (-6, 0, 0), "hit")])
     hd = [(t, (14 if i % 2 == 0 else 8, 0, 0), "hit" if i % 2 == 0 else "ease") for i, t in enumerate([0, 0.5, 1, 1.5, 2, 2.5, 3])]
-    hd += [(3.55, (24, 0, 0), "ease"), (4, (-34, 0, 0), "hit"), (4.25, (-30, 0, 0), "ease"), (4.5, (-34, 4, 6), "hit"), (5, (-24, 6, 24), "hit"), (5.5, (-24, -6, -24), "hit"), (6, (14, 0, 0), "hit"), (6.6, (-6, 0, 0), "ease"), (7, (16, 3, 3), "hit"), (7.6, (-8, 0, 0), "ease")]
+    hd += [(3.55, (30, 0, 0), "ease"), (4, (-44, 0, 0), "hit"), (4.12, (-40, 0, 0), "ease"), (4.5, (-34, 4, 6), "hit"), (5, (-24, 6, 24), "hit"), (5.5, (-24, -6, -24), "hit"), (6, (14, 0, 0), "hit"), (6.6, (-6, 0, 0), "ease"), (7, (16, 3, 3), "hit"), (7.6, (-8, 0, 0), "ease")]
     c.key("head", hd)
     c.lags.update({"neck": 0.06, "head": 0.08, "chest": 0.03})
     # feet: planted; up on the balls of the feet for the sniff
@@ -248,8 +266,9 @@ def clip_shimmy_sniff():
     c.key("foot.R", [(0, FOOT_R, "ease"), (3.6, FOOT_R, "ease"), (4, add(FOOT_R, (0, 0, 0, 0, up, 0)), "hit"), (5.6, add(FOOT_R, (0, 0, 0, 0, up * 0.7, 0)), "ease"), (6, FOOT_R, "hit")])
     # arms: loose low shake during the shimmy, then paws up by the chest like a begging rat for the sniff
     beg = wrist(0.016, -0.027, 0.096)
-    c.key("arm.L", [(0, wrist(0.034, -0.010, 0.068), "ease"), (3.55, wrist(0.030, -0.006, 0.062), "ease"), (4, beg, "hit"), (5.6, add(beg, (0, 0, -0.002)), "ease"), (6, ARM_L_GROOVE, "hit")])
-    c.key("arm.R", [(0, MX(wrist(0.034, -0.010, 0.068)), "ease"), (3.55, MX(wrist(0.030, -0.006, 0.062)), "ease"), (4, MX(beg), "hit"), (5.6, MX(add(beg, (0, 0, -0.002))), "ease"), (6, MX(ARM_L_GROOVE), "hit")])
+    shk = [(i * 0.5, wrist(0.036, (-0.020 if i % 2 == 0 else 0.008), 0.068 + (0.006 if i % 2 == 0 else 0)), "fast") for i in range(7)]
+    c.key("arm.L", shk + [(3.55, wrist(0.030, -0.006, 0.062), "ease"), (4, beg, "hit"), (5.6, add(beg, (0, 0, -0.002)), "ease"), (6, ARM_L_GROOVE, "hit")])
+    c.key("arm.R", [(t, MX(wrist(0.036, (0.008 if i % 2 == 0 else -0.020), 0.068 + (0 if i % 2 == 0 else 0.006))), "fast") for i, t in enumerate([k[0] for k in shk])] + [(3.55, MX(wrist(0.030, -0.006, 0.062)), "ease"), (4, MX(beg), "hit"), (5.6, MX(add(beg, (0, 0, -0.002))), "ease"), (6, MX(ARM_L_GROOVE), "hit")])
     begh = (0, 30, -60)
     c.key("hand.L", [(0, (0, 75, 0), "ease"), (3.55, (0, 75, 0)), (4, begh, "hit"), (6, HAND_L_GROOVE)])
     c.key("hand.R", [(0, ME((0, 75, 0)), "ease"), (3.55, ME((0, 75, 0))), (4, ME(begh), "hit"), (6, ME(HAND_L_GROOVE))])
@@ -265,8 +284,8 @@ def clip_shimmy_sniff():
     c.key("nose", [(0, (0, 0, 0)), (3.8, (0, 0, 0)), (4, (-10, 0, 0), "hit"), (4.12, (-2, 0, 0)), (4.25, (-10, 0, 0), "hit"), (4.5, (-2, 0, 0)), (4.6, (-9, 0, 0), "hit"), (5.6, (0, 0, 0), "ease")])
     c.key("tail6", [(0, (-2, 6, 14, 10, 30, 20), "auto"), (1, (-2, -6, 14, -10, 30, -20), "auto"), (2, (-2, 6, 14, 10, 30, 20), "auto"), (3, (-2, -6, 14, -10, 30, -20), "auto"),
                     (3.55, (-6, 0, 6, 0, 20, 0), "ease"), (4, (30, 0, 50, 0, 70, 0), "hit"), (5.6, (24, 0, 40, 0, 60, 30), "ease"), (6.2, (-2, 0, 14, 0, 30, 0), "auto"), (7, (-2, -8, 14, -14, 34, -26), "auto")])
-    face_base(c, 0.45)
-    c.poses([(3.55, {"face.smile": 0.2, "face.brow_up": 0.0}), (4, {"face.sniff": 1.0, "face.brow_up": 0.9, "face.smile": 0.35}, "hit"), (4.15, {"face.sniff": 0.3}), (4.3, {"face.sniff": 1.0}, "hit"),
+    face_base(c, 0.25, 0.45)
+    c.poses([(3.55, {"face.smile": 0.15, "face.brow_up": 0.1}), (4, {"face.sniff": 1.0, "face.brow_up": 0.9, "face.smile": 0.35}, "hit"), (4.15, {"face.sniff": 0.3}), (4.3, {"face.sniff": 1.0}, "hit"),
              (4.5, {"face.sniff": 0.3}), (4.6, {"face.sniff": 0.9}, "hit"), (5.6, {"face.sniff": 0.2, "face.brow_up": 0.6}), (6, {"face.sniff": 0.0, "face.brow_up": 0.2, "face.smile": 0.75}, "hit"), (0, {"face.sniff": 0.0})])
     blink(c, 3.55, 0.18)
     blink(c, 6.9)
@@ -294,7 +313,7 @@ def clip_belly_bounce():
     for b in range(8):
         snare = b in (2, 6)
         sd = 1 if b % 2 == 0 else -1
-        drop = 0.0085 if snare else 0.0065
+        drop = 0.0150 if snare else 0.0120
         hz += [(b, (0.0012 * sd, 0.0008, CROUCH - drop), "hit"), (b + 0.5, (0.0006 * sd, -0.0004, CROUCH - 0.0015), "ease")]
         # belly push: pelvis tips back (negative x) on the snare so the belly leads
         hk += [(b, ((-10 if snare else 2), 0, 5 * sd), "hit"), (b + 0.5, (6, 0, 2 * sd), "ease")]
@@ -310,8 +329,8 @@ def clip_belly_bounce():
     c.key("head", dk)
     c.lags.update({"chest": 0.06, "neck": 0.1, "head": 0.16})
     # paws drum the belly: alternate hands on each beat; both together on the snare
-    belly_L = wrist(0.012, -0.030, 0.066)
-    lift_L = wrist(0.022, -0.034, 0.082)
+    belly_L = wrist(0.024, -0.034, 0.062)
+    lift_L = wrist(0.034, -0.040, 0.082)
     al, ar = [], []
     for b in range(8):
         snare = b in (2, 6)
@@ -331,8 +350,13 @@ def clip_belly_bounce():
             ar.append((b + 0.5, MX(lift_L), "ease"))
     c.key("arm.L", al)
     c.key("arm.R", ar)
-    hb = (0, 20, -80)
+    hb = (-90, 25, 180)  # fingers point across the belly front, palm on the fur
     c.poses([(0, {"hand.L": hb, "hand.R": ME(hb), "curl.L": (25, 30, 35, 40), "curl.R": (25, 30, 35, 40), "elbow.L": (1, 0.4, -0.5), "elbow.R": (-1, 0.4, -0.5)})])
+    bl = []
+    for b in range(8):
+        snare = b in (2, 6)
+        bl += [(b, 0.9 if snare else 0.6, "hit"), (b + 0.3, -0.35, "ease"), (b + 0.6, 0.1, "ease")]
+    c.key("belly", bl)
     ears_offbeat(c, 8, 1.0)
     c.key("tail6", [(b, (4, (14 if b % 2 == 0 else -14), 18, (22 if b % 2 == 0 else -22), 40, (30 if b % 2 == 0 else -30)), "hit" if b % 2 == 0 else "auto") for b in range(8)])
     c.tail_seg_lag = 0.045
@@ -355,7 +379,7 @@ def clip_polite_bop():
     G = groove_down()
     st_L = (0.0015, 0.0, 0, 10, 0, 0)
     behind = wrist(0.010, 0.022, 0.072)
-    G.update({"hips.loc": (0, 0, CROUCH - 0.002), "hips": (4, 0, 0), "spine_01": (2, 0, 0), "chest": (6, 0, 0), "neck": (-6, 0, 0), "head": (4, 0, 0),
+    G.update({"hips.loc": (0, 0, CROUCH - 0.003), "hips": (6, 0, 0), "spine_01": (6, 0, 0), "chest": (14, 0, 0), "neck": (-12, 0, 0), "head": (4, 0, 0),
               "foot.L": st_L, "foot.R": MF(st_L), "arm.L": behind, "arm.R": MX(behind), "hand.L": (0, 60, 60), "hand.R": ME((0, 60, 60)),
               "elbow.L": (1, 0.8, -0.3), "elbow.R": (-1, 0.8, -0.3), "tail6": (-10, 10, 4, 20, 10, 50)})
     c.poses([(0, G, "ease")])
@@ -366,19 +390,19 @@ def clip_polite_bop():
         hz += [(b, (0.0008 * (1 if b % 2 == 0 else -1), 0.0, CROUCH - (0.0034 if big else 0.0026)), "hit"), (b + 0.5, (0.0006 * (1 if b % 2 == 0 else -1), 0.0, CROUCH - 0.0012), "ease")]
         if b in (3, 7):
             continue
-        dk += [(b, (12 if big else 9, 3 * (1 if b % 2 == 0 else -1), 2), "hit"), (b + 0.5, (0, 2 * (1 if b % 2 == 0 else -1), 2), "ease")]
+        dk += [(b, (18 if big else 13, 5 * (1 if b % 2 == 0 else -1), 3), "hit"), (b + 0.5, (-4, 3 * (1 if b % 2 == 0 else -1), 2), "ease")]
     # glasses beats: look down to meet the hand (3), and a bow on 7
     dk += [(2.7, (2, 0, -2), "ease"), (3, (16, -4, -8), "hit"), (3.3, (-6, -2, -4), "auto"), (3.6, (-10, 0, 0), "ease"),
            (6.7, (2, 0, 2), "ease"), (7, (18, 6, 6), "hit"), (7.25, (26, 4, 6), "ease"), (7.6, (6, 2, 2), "ease")]
     c.key("hips.loc", hz)
     c.key("head", dk)
-    ck = [(0, (6, 0, 0)), (2.7, (6, 0, -2), "ease"), (3, (10, -2, -6), "hit"), (3.6, (5, 0, 0), "ease"), (6.7, (6, 0, 0)), (7, (14, 0, 0), "hit"), (7.3, (16, 0, 2), "ease"), (7.75, (6, 0, 0), "ease")]
+    ck = [(0, (14, 0, 0)), (2.7, (14, 0, -2), "ease"), (3, (18, -4, -8), "hit"), (3.6, (13, 0, 0), "ease"), (6.7, (14, 0, 0)), (7, (22, 0, 0), "hit"), (7.3, (24, 0, 2), "ease"), (7.75, (14, 0, 0), "ease")]
     c.key("chest", ck)
     c.key("hips", [(0, (4, 0, 2)), (2, (4, 0, -2)), (4, (4, 0, 2)), (6, (4, 0, -2)), (7, (8, 0, 0), "hit"), (7.6, (5, 0, 0))])
     c.lags.update({"head": 0.08, "chest": 0.05})
     # right hand: comes out from behind on 1, index taps the air on 1-2-3... wait, glasses are the LEFT hand
-    tap_hi = wristR(0.026, -0.030, 0.090)
-    tap_lo = wristR(0.027, -0.032, 0.082)
+    tap_hi = wristR(0.024, -0.030, 0.098)
+    tap_lo = wristR(0.027, -0.033, 0.082)
     ar = [(0, MX(behind), "ease"), (0.6, wristR(0.026, -0.022, 0.084), "ease")]
     for b in (1, 2, 4, 5, 6):
         ar += [(b - 0.35, tap_hi, "ease"), (b, tap_lo, "hit")]
@@ -389,7 +413,7 @@ def clip_polite_bop():
     c.key("elbow.R", [(0, (-1, 0.8, -0.3)), (0.6, (-1, 0.5, -0.8), "ease"), (7.2, (-1, 0.5, -0.8)), (7.8, (-1, 0.8, -0.3), "ease")])
     # left hand: glasses push on 3 (and on 7), otherwise behind the back
     glasses = wrist(0.016, -0.036, 0.118)
-    al = [(0, behind, "ease"), (2.2, behind, "ease"), (2.75, add(glasses, (0.004, 0.006, -0.010)), "ease"), (3, glasses, "hit"), (3.25, add(glasses, (0.001, 0.002, 0.003)), "ease"), (3.8, behind, "ease"),
+    al = [(0, behind, "ease"), (2.2, behind, "ease"), (2.75, add(glasses, (0.004, 0.006, -0.010)), "ease"), (3, glasses, "hit"), (3.4, add(glasses, (0.001, 0.002, 0.003)), "ease"), (3.85, behind, "ease"),
           (6.2, behind, "ease"), (6.75, add(glasses, (0.004, 0.006, -0.010)), "ease"), (7, glasses, "hit"), (7.25, add(glasses, (0.001, 0.002, 0.002)), "ease"), (7.85, behind, "ease")]
     c.key("arm.L", al)
     c.key("hand.L", [(0, (0, 60, 60)), (2.2, (0, 60, 60)), (2.75, (-40, -70, -30), "ease"), (3, (-30, -80, -60), "hit"), (3.6, (-30, -70, -40)), (3.8, (0, 60, 60), "ease"),
@@ -413,7 +437,8 @@ def clip_polite_bop():
     c.poses([(2.8, {"face.brow_up": 0.25}), (3, {"face.brow_up": 0.7, "face.smile": 0.3}, "hit"), (3.6, {"face.brow_up": 0.3, "face.smile": 0.45}),
              (6.8, {"face.smile": 0.45}), (7, {"face.smile": 0.85}, "hit"), (7.7, {"face.smile": 0.5})])
     blink(c, 1.6)
-    blink(c, 3.05, 0.15)
+    c._blinks.setdefault("face.blink_L", []).extend([(2.85, 0.0), (3.0, 0.55), (3.35, 0.55), (3.55, 0.0)])
+    c._blinks.setdefault("face.blink_R", []).extend([(2.85, 0.0), (3.0, 0.45), (3.35, 0.45), (3.55, 0.0)])
     blink(c, 5.7)
     finish_blinks(c)
     c.events += [(3, "glasses", {}), (7, "glasses", {})]
@@ -428,16 +453,16 @@ def clip_drop_to_groove():
     c = new("drop_to_groove", 2, loop=False, kind="transition")
     N = neutral()
     G = groove_down()
-    up = {"hips.loc": (0.0, 0.0, CROUCH + 0.0030), "hips": (-2, 0, 0), "spine_01": (-2, 0, 0), "chest": (-7, 0, 0),
-          "neck": (-6, 0, 0), "head": (-14, 0, 0), "foot.L": (0.0015, -0.0005, 0, 11, 12, 0), "foot.R": MF((0.0015, 0.002, 0, 11, 12, 0)),
+    up = {"hips.loc": (0.0, 0.0, CROUCH + 0.0050), "hips": (-4, 0, 0), "spine_01": (-4, 0, 0), "chest": (-14, 0, 0),
+          "neck": (-10, 0, 0), "head": (-22, 0, 0), "shoulder.L": (0, -14, 0), "shoulder.R": (0, 14, 0), "foot.L": (0.0015, -0.0005, 0, 11, 12, 0), "foot.R": MF((0.0015, 0.002, 0, 11, 12, 0)),
           "arm.L": wrist(0.036, -0.006, 0.084), "arm.R": wristR(0.036, -0.006, 0.084), "hand.L": (0, 55, -20), "hand.R": ME((0, 55, -20)),
           "curl.L": (20, 25, 30, 35), "curl.R": (20, 25, 30, 35), "ear_01.L": (-16, -8, 0), "ear_01.R": (-16, 8, 0),
           "tail6": (12, 0, 24, 0, 34, 0)}
     hit = dict(G)
-    hit.update({"hips.loc": (0.0, 0.0008, DOWN_Z - 0.0024), "hips": (13, 0, 0), "head": (20, 0, 0), "chest": (1, 0, 0),
+    hit.update({"hips.loc": (0.0, 0.0008, DOWN_Z - 0.0050), "hips": (18, 0, 0), "head": (30, 0, 0), "chest": (4, 0, 0), "shoulder.L": (0, 6, 0), "shoulder.R": (0, -6, 0),
                 "ear_01.L": (20, 10, 0), "ear_01.R": (20, -10, 0), "ear_02.L": (18, 0, 0), "ear_02.R": (18, 0, 0)})
-    reb = {"hips.loc": (0.0, 0.0004, UP_Z), "hips": (6, 0, 0), "head": (-8, 0, 0), "ear_01.L": (-4, 0, 0), "ear_01.R": (-4, 0, 0)}
-    c.poses([(0, N, "ease"), (0.25, {"head": (0, -2, 3)}, "ease"), (0.75, up, "ease"), (1.0, hit, "hit"), (1.5, reb, "ease"), (2.0, G, "hit")])
+    reb = {"hips.loc": (0.0, 0.0004, UP_Z), "hips": (6, 0, 0), "head": (-12, 0, 0), "ear_01.L": (-4, 0, 0), "ear_01.R": (-4, 0, 0), "shoulder.L": (0, 0, 0), "shoulder.R": (0, 0, 0)}
+    c.poses([(0, dict(N, **{"shoulder.L": (0, 0, 0), "shoulder.R": (0, 0, 0)}), "ease"), (0.25, {"head": (0, -2, 3)}, "ease"), (0.75, up, "ease"), (1.0, hit, "hit"), (1.5, reb, "ease"), (2.0, G, "hit")])
     c.lags.update({"head": 0.08, "arm.L": 0.08, "arm.R": 0.1})
     face_base(c, 0.3)
     c.poses([(0.75, {"face.brow_up": 0.8, "face.smile": 0.5, "face.mouth_open": 0.3}, "ease"), (1.0, {"face.brow_up": 0.2, "face.smile": 0.75, "face.mouth_open": 0.0}, "hit"), (2, {"face.smile": 0.6, "face.brow_up": 0.15})])
@@ -449,13 +474,19 @@ def clip_groove_to_idle():
     c = new("groove_to_idle", 2, loop=False, kind="transition")
     N = neutral()
     G = groove_down()
-    reb = {"hips.loc": (0.0, 0.0004, UP_Z), "hips": (5, 0, 0), "head": (-8, 0, 0)}
-    settle = {"hips.loc": (0.0012, 0.0, CROUCH - 0.002), "hips": (4, 2, 1), "chest": (3, 0, 0), "neck": (-2, 0, 0), "head": (6, -2, 2),
-              "arm.L": wrist(0.026, -0.004, 0.066), "arm.R": wristR(0.026, -0.004, 0.066)}
-    c.poses([(0, G, "hit"), (0.5, reb, "ease"), (1.0, settle, "ease"), (2.0, N, "ease")])
+    c.poses([(0, dict(G, **{"shoulder.L": (0, 0, 0), "shoulder.R": (0, 0, 0)}), "hit")])
+    # rebound up, then the spine unrolls from the hips, head arriving last
+    c.poses([(0.5, {"hips.loc": (0.0, 0.0004, UP_Z), "hips": (2, 0, 0), "head": (-10, 0, 0)}, "ease"),
+             (0.75, {"spine_01": (-2, 0, 0)}, "ease"), (0.9, {"spine_02": (-3, 0, 0), "chest": (-6, 0, 0)}, "ease"),
+             (1.05, {"neck": (-10, 0, 0), "head": (-14, 0, 0), "shoulder.L": (0, -12, 0), "shoulder.R": (0, 12, 0)}, "ease"),
+             (1.15, {"hips.loc": (0.0, 0.0, CROUCH + 0.002)}, "ease"),
+             (1.5, {"hips.loc": (0.0016, 0.0, CROUCH - 0.0018), "chest": (5, 0, 0), "head": (8, -2, 3), "shoulder.L": (0, 6, 0), "shoulder.R": (0, -6, 0),
+                    "arm.L": wrist(0.026, -0.004, 0.064), "arm.R": wristR(0.026, -0.004, 0.064), "tail6": (-14, 4, 4, 8, 6, 10)}, "ease"),
+             (2.0, dict(N, **{"shoulder.L": (0, 0, 0), "shoulder.R": (0, 0, 0)}), "ease")])
     c.lags.update({"head": 0.1, "arm.L": 0.1, "arm.R": 0.12})
     face_base(c, 0.6)
-    c.poses([(1.0, {"face.smile": 0.45, "face.mouth_open": 0.1}), (2, {"face.smile": 0.2, "face.mouth_open": 0.0, "face.brow_up": 0.0})])
+    c.poses([(1.0, {"face.smile": 0.55, "face.mouth_open": 0.0, "face.cheek_puff": 0.0, "face.brow_up": 0.3}), (1.3, {"face.cheek_puff": 0.5}, "ease"), (1.6, {"face.cheek_puff": 0.0, "face.mouth_open": 0.2}, "fast"),
+             (2, {"face.smile": 0.3, "face.mouth_open": 0.0, "face.brow_up": 0.0, "face.cheek_puff": 0.0})])
     c.meta.update(accents=[0], downbeat=[0], energy="low", space=0.05, personality=["polite", "shy", "bold", "wild", "sleepy"])
     return c
 

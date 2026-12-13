@@ -26,8 +26,8 @@ def clip_clap_step():
     G = groove_down()
     c.poses([(0, G, "ease")])
     fl, fr = (0.0, 0.0, 0, 10, 0, 0), MF((0.0, 0.0, 0, 10, 0, 0))
-    R_out = add(fr, (-0.010, 0, 0, 0, 0, 0))
-    L_touch = add(fl, (-0.007, -0.002, 0, 0, 22, 0))
+    R_out = add(fr, (-0.016, 0, 0, 0, 0, 0))
+    L_touch = add(fl, (-0.012, -0.002, 0, 0, 24, 0))
     R_touch = add(fr, (-0.002, -0.002, 0, 0, 22, 0))
     lift = lambda f, h=0.006: add(f, (0, 0, h, 0, 10, 0))
     FR, FLk = [], []
@@ -40,12 +40,13 @@ def clip_clap_step():
     hz, hk, ck, dk = [], [], [], []
     for b in range(8):
         right = (b % 4) < 2
-        x = -0.0055 if right else -0.0005
+        x = -0.0085 if right else -0.0005
         big = b % 4 == 0
         hz += [(b, (x, 0.0006, DOWN_Z - (0.0016 if big else 0)), "hit"), (b + 0.5, (x * 0.9, 0.0003, UP_Z), "ease")]
         hk += [(b, (11 if big else 8, (5 if right else -5), (-7 if right else 7)), "hit"), (b + 0.5, (6, (3 if right else -3), (-5 if right else 5)), "ease")]
         ck += [(b, (-2, (-4 if right else 4), (6 if right else -6)), "auto"), (b + 0.5, (-1, (-2 if right else 2), (4 if right else -4)), "ease")]
-        dk += [(b, (18 if big else 10, (6 if right else -6), (-6 if right else 6)), "hit"), (b + 0.55, (-8 if big else -4, (3 if right else -3), (-4 if right else 4)), "ease")]
+        clap = b % 2 == 0
+        dk += [(b, (30 if big else (22 if clap else 10), (8 if right else -8), (-8 if right else 8)), "hit"), (b + 0.55, (-12 if big else -6, (4 if right else -4), (-4 if right else 4)), "ease")]
     c.key("hips.loc", hz)
     c.key("hips", hk)
     c.key("chest", ck)
@@ -54,8 +55,8 @@ def clip_clap_step():
     # claps: downbeat high (0, 4), backbeat at the chest (2, 6); open between
     AL, HLk, CUk = [], [], []
     for o in (0, 4):
-        AL += [(o - 0.3, clap_pt(0.104, gap=0.020), "ease"), (o, clap_pt(0.112), "hit"), (o + 0.2, clap_pt(0.114, gap=0.004), "ease"),
-               (o + 1, wrist(0.036, -0.018, 0.084), "ease"), (o + 1.7, clap_pt(0.090, gap=0.016), "ease"), (o + 2, clap_pt(0.088), "hit"), (o + 2.2, clap_pt(0.090, gap=0.004), "ease"),
+        AL += [(o - 0.3, clap_pt(0.098, y=-0.030, gap=0.026), "ease"), (o, clap_pt(0.096, y=-0.032), "hit"), (o + 0.2, clap_pt(0.098, y=-0.032, gap=0.006), "ease"),
+               (o + 1, wrist(0.036, -0.018, 0.084), "ease"), (o + 1.7, clap_pt(0.082, y=-0.032, gap=0.022), "ease"), (o + 2, clap_pt(0.080, y=-0.033), "hit"), (o + 2.2, clap_pt(0.082, y=-0.033, gap=0.005), "ease"),
                (o + 3, wrist(0.034, -0.016, 0.078), "ease")]
         HLk += [(o - 0.3, CLAP_L, "ease"), (o + 0.25, CLAP_L), (o + 1, (0, 50, -40), "ease"), (o + 1.7, (180, -40, 0), "ease"), (o + 2.25, (180, -40, 0)), (o + 3, (0, 50, -40), "ease")]
         CUk += [(o - 0.3, CURL_OPEN), (o + 0.3, CURL_OPEN), (o + 1, CURL_LOOSE, "ease"), (o + 1.7, CURL_OPEN, "ease"), (o + 2.3, CURL_OPEN), (o + 3, CURL_LOOSE, "ease")]
@@ -93,10 +94,10 @@ def clip_hand_jive():
     c.poses([(0, G, "ease")])
     c.key("foot.L", [(0, st)])
     c.key("foot.R", [(0, MF(st))])
-    pump(c, 8, sway=0.0012, tilt=(14, 12), side=3, twist=4, nod=(14, 10), nod_up=-4, deep=lambda b: b % 4 == 0)
+    pump(c, 8, sway=0.002, tilt=(20, 16), side=5, twist=6, nod=(20, 14), nod_up=-6, deep=lambda b: b % 4 == 0)
     thigh = wrist(0.020, -0.020, 0.056)
     clap = clap_pt(0.082)
-    over_hi, over_lo = wrist(0.003, -0.030, 0.076), wrist(0.005, -0.028, 0.070)
+    over_hi, over_lo = wrist(-0.006, -0.032, 0.078), wrist(-0.004, -0.029, 0.069)
     fist_top, fist_bot = wrist(0.004, -0.030, 0.080), wrist(0.006, -0.028, 0.071)
     thumb = wrist(0.022, -0.010, 0.112)
     L, R, HL, HR, CL, CR = [], [], [], [], [], []
@@ -130,10 +131,11 @@ def clip_hand_jive():
     c.lags.update({"arm.L": 0.02, "arm.R": 0.02})
     # head looks at the hands, nods with the hits; glances over the shoulder for the thumbs
     c.key("head", [(0, (24, 0, 0), "hit"), (0.5, (26, 0, 0), "hit"), (1, (16, 0, 0), "hit"), (2, (18, 0, -4), "hit"), (3, (18, 0, 4), "hit"), (4, (20, 0, 0), "hit"),
-                   (6, (2, -8, -30), "hit"), (6.5, (0, -8, -32), "hit"), (7, (2, 8, 30), "hit"), (7.5, (0, 8, 32), "hit")])
+                   (6, (0, -12, -44), "hit"), (6.5, (-4, -12, -46), "hit"), (7, (0, 12, 44), "hit"), (7.5, (-4, 12, 46), "hit")])
     c.key("neck", [(0, (-4, 0, 0)), (6, (-6, 0, -10), "hit"), (7, (-6, 0, 10), "hit"), (7.75, (-4, 0, 0), "ease")])
     ears_offbeat(c, 8, 0.8, every=0.5)
     tail_swish(c, 8, period=1, amp=0.8, lift=4)
+    c.poses([(6, {"tail6": (20, -40, 20, -60, 60, -90)}, "hit"), (7, {"tail6": (20, 40, 20, 60, 60, 90)}, "hit")])
     face_base(c, 0.7)
     blink(c, 3.25)
     blink(c, 6.25)
@@ -155,7 +157,7 @@ PARTNER_DX = 0.085
 def joined(t):
     """Shared paw point in A's armature space (Blender axes)."""
     keys = [(0, (0.0425, -0.004, 0.074), "hit"), (0.5, (0.0425, -0.014, 0.080), "ease"), (1, (0.0425, 0.002, 0.072), "hit"), (1.5, (0.0425, -0.012, 0.080), "ease"),
-            (2, (0.0425, -0.010, 0.104), "hit"), (2.4, (0.0425, -0.008, 0.120), "ease"), (4.5, (0.0425, -0.008, 0.120), "ease"), (5.0, (0.0425, -0.010, 0.100), "ease"),
+            (2, (0.040, -0.010, 0.108), "hit"), (2.4, (0.034, -0.006, 0.128), "ease"), (4.5, (0.036, -0.006, 0.126), "ease"), (5.0, (0.0425, -0.010, 0.100), "ease"),
             (6, (0.0425, -0.012, 0.088), "hit"), (6.5, (0.0425, -0.014, 0.080), "ease"), (7, (0.0425, 0.002, 0.072), "hit"), (7.5, (0.0425, -0.014, 0.080), "ease")]
     return Curve(keys, 8)(t)
 
@@ -228,8 +230,8 @@ def clip_partner_spin_b():
     hz = partner_body(c, -1)
     # duck on 2 -> spin 2.5..4.5 with small stepping turns, ta-da on 6 leaning away (to B's left)
     hz = [k for k in hz if not (1.9 < k[0] < 4.6 or 5.9 < k[0] < 6.6)]
-    hz += [(2, (0, 0.0008, DOWN_Z - 0.0035), "hit"), (2.4, (0, 0.0006, DOWN_Z - 0.004), "ease"), (3.0, (0, 0.0004, DOWN_Z - 0.002), "auto"), (3.5, (0, 0.0004, DOWN_Z - 0.0025), "auto"),
-           (4.0, (0, 0.0004, DOWN_Z - 0.002), "auto"), (4.5, (0, 0.0006, DOWN_Z - 0.0025), "hit"), (6, (0.004, 0.0008, DOWN_Z - 0.002), "hit"), (6.5, (0.003, 0.0004, UP_Z), "ease")]
+    hz += [(2, (0.002, 0.0008, DOWN_Z - 0.006), "hit"), (2.4, (0.002, 0.0006, DOWN_Z - 0.007), "ease"), (3.0, (0.002, 0.0004, DOWN_Z - 0.005), "auto"), (3.5, (0.002, 0.0004, DOWN_Z - 0.0055), "auto"),
+           (4.0, (0.002, 0.0004, DOWN_Z - 0.005), "auto"), (4.5, (0, 0.0006, DOWN_Z - 0.0025), "hit"), (6, (0.004, 0.0008, DOWN_Z - 0.002), "hit"), (7.2, (0.004, 0.0006, DOWN_Z - 0.0015), "ease")]
     c.key("hips.loc", hz)
     c.key("hips", [(b, (10 if b % 2 == 0 else 8, 0, -4 if b % 2 == 0 else 4), "hit") for b in (0, 1, 5, 7)] + [(2, (16, 0, 0), "hit"), (2.4, (18, 0, 0), "ease"), (4.5, (12, 0, 0), "hit"), (6, (8, 8, 6), "hit")])
     c.key("chest", [(0, (-2, 0, 0)), (2, (10, 0, 0), "hit"), (2.4, (12, 0, 0), "ease"), (4.4, (6, 0, 0)), (5, (-2, 0, 0), "ease"), (6, (-4, 10, 8), "hit"), (7, (-2, 0, 0), "ease")])
@@ -289,7 +291,7 @@ def clip_partner_spin_b():
 # loop at constant speed; planted feet slide back in clip space at exactly that speed.
 # ---------------------------------------------------------------------------------
 CONGA_TRAVEL = 0.048
-CONGA_SPACING = 0.058
+CONGA_SPACING = 0.052
 
 
 def travel_foot(base, plants, kicks, v, N, side):
@@ -308,7 +310,7 @@ def travel_foot(base, plants, kicks, v, N, side):
         if i in kicks:
             kb = kicks[i]
             keys += [(t0 + 0.12, add(base, (0, y_lift * 0.6, 0.004, 0, 26, 0)), "fast"),
-                     (kb, add(base, (0.013 * sg, -0.004, 0.012, 24 * sg, -24, -16)), "hit"),
+                     (kb, add(base, (0.017 * sg, -0.016, 0.022, 30 * sg, -30, -20)), "hit"),
                      (kb + 0.35, add(base, (0.004 * sg, y_next * 0.5, 0.006, 6 * sg, 8, 0)), "ease"),
                      (t0 + sw - 0.04, add(base, (0, y_next, 0.0012, 0, -6, 0)), "fast")]
         else:
@@ -338,7 +340,7 @@ def clip_conga_step():
         sd = 1 if lfoot else -1  # weight side
         if kick:
             sd = -1 if b == 3 else 1  # kicking right -> weight on left
-        hz += [(b, (0.0018 * sd, 0.0, DOWN_Z - (0.0022 if kick else 0.0008)), "hit"), (b + 0.5, (0.0014 * sd, 0.0, UP_Z), "ease")]
+        hz += [(b, (0.003 * sd, 0.0, DOWN_Z - (0.004 if kick else 0.0015)), "hit"), (b + 0.5, (0.0024 * sd, 0.0, UP_Z), "ease")]
         hk += [(b, (12, (10 if kick else 5) * -sd, (8 if kick else 4) * sd), "hit"), (b + 0.5, (10, 3 * -sd, 2 * sd), "ease")]
         ck += [(b, (8, (6 if kick else 3) * sd, -4 * sd), "auto"), (b + 0.5, (8, 2 * sd, -2 * sd), "ease")]
     c.key("hips.loc", hz)
@@ -350,10 +352,10 @@ def clip_conga_step():
     c.key("head", [(b, (8 if b % 2 == 0 else 2, (10 if b < 4 else -10), (18 if b < 4 else -18)), "hit") for b in range(8)] + [(3, (-6, 12, 26), "hit"), (7, (-6, -12, -26), "hit")])
     c.lags.update({"chest": 0.05, "neck": 0.1, "head": 0.12})
     # paws on the shoulders of the rat ahead (chest space, nearly straight arms), squeezing on the kicks
-    sh = wrist(0.019, -0.0355, 0.096)
+    sh = wrist(0.022, -0.029, 0.102)
     c.key("arm.L", [(b, add(sh, (0, 0, 0.0015 if b in (3, 7) else 0)), "hit") for b in range(8)])
     c.key("arm.R", [(b, MX(add(sh, (0, 0, 0.0015 if b in (3, 7) else 0))), "hit") for b in range(8)])
-    c.poses([(0, {"hand.L": (0, 10, -90), "hand.R": ME((0, 10, -90)), "curl.L": (40, 45, 50, 55), "curl.R": (40, 45, 50, 55), "elbow.L": (1, 0, -1), "elbow.R": (-1, 0, -1)})])
+    c.poses([(0, {"hand.L": (0, 30, -90), "hand.R": ME((0, 30, -90)), "curl.L": (50, 55, 60, 65), "curl.R": (50, 55, 60, 65), "elbow.L": (1, 0.3, -1), "elbow.R": (-1, 0.3, -1)})])
     # tail up in an S, flicks to the kick side
     c.key("tail6", [(0, (30, 0, 10, 0, 60, 0), "auto"), (3, (34, -20, 10, -30, 70, -60), "hit"), (4, (30, 0, 10, 0, 60, 0), "auto"), (7, (34, 20, 10, 30, 70, 60), "hit")])
     c.tail_seg_lag = 0.05
