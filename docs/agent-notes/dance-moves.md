@@ -60,3 +60,35 @@ A general-purpose subagent gets only the JPEG sheet paths plus SPEC §1/§2/§20
 - **Sheet framing decides the score.** ear_flop's ear_01 swings 142° in the bake, yet critics scored "ears hardly move" from a 220 px cell. In `qf.sh` the URL's first `zoom=` wins, so a later `&zoom=` override in the extras is ignored; set Z/CY per row instead. Sample the extremes (ear peak at b+0.4, not b+0.5).
 - **Critic plateau.** With 10 small frames per clip, fresh critics converge at 5–7 and start asking for things already present between samples (recoil, look-back, gait bob). Diminishing returns: verify a complaint against the baked data (`node` glb reader: rotation/translation ranges) before re-keying.
 - **Accent lists must match the hits.** "Every beat is an accent, but only two hit" cost points, and it misleads the choreographer. hop_bounce is now [0,2,4,6] and tail_twirl [3,7].
+
+## §23a "nothing sloppy": automated check + onion skin (learnings)
+
+- **`tools/blender/dance_moves_check.py`** checks the EXPORTED tracks (moves.glb on the rig) in about 6 s for all 25 clips. Body = one inner-core capsule per torso bone (0.9 × nearest rest-mesh distance to the vertices the bone dominates). It reports:
+  - paws, toes and tail joints inside a core;
+  - tail joints (minus their radius), toes, fingertips and core bottoms below z = 0;
+  - contact-point slide over 2.5 mm or float over 3 mm inside the meta contact ranges (travel compensated);
+  - partner core overlap over 3 mm.
+  Run it after every bake. It writes per-hit JSON with `--json`.
+- **The check found a 3-month-old bug at once.** `apply_tail` used the tail_follow-blended hips rotation as the FK parent of tail_01, so every reared clip's tail pointed about 40° into the floor (tip −49 mm). That's why critics kept saying "tail barely visible" on reared clips. Lesson: measure, don't eyeball.
+- **Generic guards in the solver** (better than per-clip nudges):
+  - held paws are pushed out of the head/neck/chest cores (margin 7.5 mm, because the fingertips reach past the wrist);
+  - planted paws are pushed out sideways only, never lifted;
+  - the wrist never goes below its rest height;
+  - near the floor, the paw keeps its flat ground orientation (a half-blended paw digs its fingers in);
+  - the tail is re-clamped to the floor after the springs.
+- **Slides are usually authoring glides.** A foot keyed at beat 13 and next at beat 16 glides for 3 beats: hold it, then hop it. A paw at the edge of arm reach gets dragged by breathing: move the target inside reach.
+- **Onion-skin sheets** (`dance_sheet.html?mode=onion&beats=…&span=…`) are what let critics judge timing: ghosted sub-frames, arcs with spacing dots, and a timing chart with real ranges. They exposed timing faults the 10-still sheets hid: hop accents one beat off the landings, a rear-up hit lower than its settle, a two-bump scurry bob, and a sawtooth shake tail.
+
+## §23a round 2: mesh-level check, floor lift, pops (learnings)
+
+- **Bone cores under-report.** Critics saw paws in cheeks and bellies through the floor while the core check said 0. `dance_moves_check.py --mesh 1` deforms the REAL skinned body (plus the separate `mouth`/`nose` objects, joined) and tests paw, toe and tail vertices against a torso shell by 5-ray parity majority. Nearest-face normals are unreliable near the mouth and eye cavities, and the shell is open at the limb roots. It also tests every vertex against z = 0, and partner heads/paws against the other rat's shell. About 35 s for 25 clips.
+- **Body proxy in the solver:** per-bone AABB ellipsoids of the rest-mesh vertices each bone dominates (rigid with the bone).
+  - Paws are pushed out of the head/jaw/neck/chest/belly ellipsoids; planted paws slide sideways only.
+  - A floor lift raises the hips when the torso or upper-limb ellipsoids would sink. Two pitfalls:
+    1. The rule must be RELATIVE to the rest pose. An absolute rule lifted 100% of frames and ate every bounce.
+    2. Distal limbs (forearm, shin) must be excluded: their tilted ellipsoid "bottom" dips below the planted paw.
+  - The lift is computed for all samples first, then dilated and blurred over time. A per-frame lift popped.
+- **A reared base that needs a constant lift is a base that sits too low.** The fix was to raise `rear()` itself by 5.5 mm, after which reared bounces read again.
+- **A spin plus partial tail_follow = a one-frame tail pop.** Slerping a yaw over 180° from identity flips the short way. Apply the spin yaw in full, then blend only the remaining pitch/roll.
+- **Pop detector:** an isolated second-difference spike over 8 mm and over 2.5× its neighbours, on the nose, paws and tail tip, using in-place positions (travel offsets wrap at the loop seam). Authored hip "hit" keys are not pops.
+- **Stale side files lie.** The checker read an old `moves_meta.json`, so partner spacing looked wrong. Read the meta baked into the glb, and always bake with `--meta`.
