@@ -1,5 +1,7 @@
 """Room-shell generators (environment track, SPEC §13): floor, ceiling, walls, baseboards, timber beams,
 the thick painted-brick back wall with its window opening, and the tiled backsplash."""
+import math
+
 import kitchen_lib as K
 from kitchen_lib import box, tube
 
@@ -50,30 +52,236 @@ def baseboards(r, z_right_start, G="room"):
             "paint_trim", G, bevel=0.004, segs=3)
 
 
+def materials():
+    """Materials introduced by the window-wall unit (the lead's kitchen_build calls this after its own materials()).
+    Redefines brick_paint with the real-size common-bond texture from tools/blender/tex_window.py."""
+    d = K.define
+    d("brick_paint", col="window_brick_col.jpg", orm="window_brick_orm.jpg", nrm="window_brick_nrm.jpg", nrm_strength=1.0, vcol=True)
+    d("brick_exterior", col="window_brick_ext_col.jpg", orm="window_brick_ext_orm.jpg", nrm="window_brick_ext_nrm.jpg")
+    d("bluestone", base=(0.055, 0.06, 0.066, 1), rough=0.3, orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.5, ao=False)
+    d("steel_lintel", col="window_steel_col.jpg", orm="window_steel_orm.jpg", nrm="window_steel_nrm.jpg", nrm_strength=0.8, ao=False,
+      tint=(2.4, 2.1, 1.9, 1))
+    d("beam_timber", col="window_beam_col.jpg", orm="window_beam_orm.jpg", nrm="window_beam_nrm.jpg", nrm_strength=1.0)
+    import gen_steel_window as GW
+    GW.materials()
+
+
+BRICK_UV = 1.2768        # = tex_window.BRICK_TILE (6 stretchers x 18 courses)
+BEAM_UV = 1.6
+
+
+def brick_uv_offset(r, w):
+    """UV offset so that a bed joint lands exactly on the window sill and a perpend on the left jamb (masonry openings
+    are laid to whole courses)."""
+    c = 18.0
+    ov = (math.ceil(w["y0"] / BRICK_UV * c) / c) - w["y0"] / BRICK_UV
+    ou = (math.ceil(w["x0"] / BRICK_UV * 6) / 6) - w["x0"] / BRICK_UV + 0.5 / 6 * 0.5
+    return (ou, ov)
+
+
+def brick_uv(o, size, offset, wall_z, x_left, x_right):
+    """UV0 for brick that wraps the window arrises like real header/stretcher returns: the room face maps (x, y), the
+    reveals continue u from the arris into the wall depth, so bed joints and perpends run unbroken round the corner."""
+    me = o.data
+    uvl = me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
+    ou, ov = offset
+    for p in me.polygons:
+        nx, ny, nz = p.normal.x, p.normal.z, -p.normal.y
+        for li in p.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co
+            x, y, z = co.x, co.z, -co.y
+            if abs(nx) > max(abs(ny), abs(nz)):
+                u = x_left + (wall_z - z) if nx > 0 else x_right - (wall_z - z)
+                v = y
+            elif abs(ny) > abs(nz):
+                u, v = x, z
+            else:
+                u, v = x, y
+            uvl.data[li].uv = (u / size + ou, v / size + ov)
+
+
+def _rng_jitter(seed):
+    import random
+    return random.Random(seed)
+
+
 def beams(r, G="room"):
+    """Rough-sawn timber beams: subdivided along the span and bowed/twisted a few mm (hand-hewn tolerance, 120 years of
+    creep), checked faces from the texture, a steel flitch-plate repair with through-bolts, and strap hangers at the walls."""
+    import bmesh
+    import gen_steel_window as GW
     c = r["ceiling"]
+    bw, bh = r["beam_w"], r["beam_h"]
     for i, z in enumerate(r["beams_z"]):
-        box(f"beam_{i}", r["x0"], r["x1"], c - r["beam_h"], c, z - r["beam_w"] / 2, z + r["beam_w"] / 2, "beam_wood", G, bevel=0.01, segs=3,
-            uv=dict(size=1.83, grain="x"), cull="+y,-x,+x")
+        rnd = _rng_jitter(100 + i)
+        o = box(f"beam_{i}", r["x0"], r["x1"], c - bh, c, z - bw / 2, z + bw / 2, "beam_timber", G, bevel=0.014, segs=3,
+                uv=dict(size=BEAM_UV, grain="x"), cull="+y,-x,+x")
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        x = r["x0"] + 0.12
+        while x < r["x1"] - 0.05:
+            geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+            bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(x, 0, 0), plane_no=(1, 0, 0))
+            x += 0.12
+        span = r["x1"] - r["x0"]
+        ph = [rnd.uniform(0, 6.3) for _ in range(6)]
+        for v in bm.verts:
+            gx, gy, gz = v.co.x, v.co.z, -v.co.y
+            t = (gx - r["x0"]) / span
+            sag = 0.012 * math.sin(math.pi * t)                       # creep sag at mid-span
+            tw = 0.004 * math.sin(2 * math.pi * t + ph[0])            # twist
+            wob = 0.002 * math.sin(gx * 3.1 + ph[1]) + 0.0015 * math.sin(gx * 7.3 + ph[2])
+            if gy < c - 0.001:                                        # leave the top tight to the ceiling
+                v.co.z -= sag * (1 - (gy - (c - bh)) / bh * 0.0) * min(1.0, (c - gy) / 0.05)
+            side = (gz - z) / (bw / 2)
+            v.co.z += tw * side * min(1.0, (c - gy) / 0.05)
+            v.co.y -= wob * side * 0.5
+        bm.to_mesh(o.data)
+        bm.free()
+        K.world_uv(o, size=BEAM_UV, grain="x", offset=(0.37 * i, 0.21 * i))
+        for p in o.data.polygons:
+            p.use_smooth = True
+        o.data.set_sharp_from_angle(angle=math.radians(40))
+        # steel flitch plates (a 1920s repair over a split) on both faces, through-bolted
+        fx = r.get("flitch_x", [0.35, -0.6, 0.9])[i % 3]
+        fl = 0.9
+        yb, yt = c - bh + 0.035, c - 0.035
+        for sgn in (-1, 1):
+            zf = z + sgn * (bw / 2 + 0.001)
+            zo = zf + sgn * 0.008
+            box(f"beam_{i}_flitch_{sgn}", fx - fl / 2, fx + fl / 2, yb, yt, min(zf, zo), max(zf, zo), "steel_window", G,
+                bevel=0.003, segs=2, uv=dict(size=GW.STEEL_UV))
+            for k in range(4):
+                bx = fx - fl / 2 + 0.09 + k * (fl - 0.18) / 3
+                for by in (yb + 0.04, yt - 0.04):
+                    GW.hex_bolt(f"beam_{i}_bolt_{sgn}_{k}_{by:.2f}", (bx, by, zo), "+z" if sgn > 0 else "-z", 0.011, "steel_window", G)
+        # strap hangers where the beam meets the side walls
+        for ex, sg in ((r["x0"] + 0.002, 1), (r["x1"] - 0.002, -1)):
+            xa, xb = sorted((ex, ex + sg * 0.07))
+            box(f"beam_{i}_strap_b_{sg}", xa, xb, c - bh - 0.007, c - bh, z - bw / 2 - 0.007, z + bw / 2 + 0.007, "steel_window", G,
+                bevel=0.002, uv=dict(size=GW.STEEL_UV))
+            for s2 in (-1, 1):
+                zz = z + s2 * (bw / 2 + 0.0035)
+                box(f"beam_{i}_strap_{sg}_{s2}", xa, xb, c - bh - 0.007, c - 0.06, zz - 0.0035, zz + 0.0035, "steel_window", G,
+                    bevel=0.002, uv=dict(size=GW.STEEL_UV))
+                GW.bolt_head(f"beam_{i}_strap_rv_{sg}_{s2}", ((xa + xb) / 2, c - 0.1, zz + s2 * 0.0035), "+z" if s2 > 0 else "-z",
+                             0.009, 0.006, "steel_window", G)
 
 
 def back_wall(r, bw, w, G="wall"):
+    """The 0.30 m painted-brick back wall and its window opening.
+    - room face: grid planes (COLOR_0 grime needs vertices), trimmed by the arris radius around the opening
+    - reveals: painted brick inside the glass line, unpainted exterior brick outside it (seen obliquely through the glass)
+    - arrises: worn quarter-rounds with lost brick corners at random courses (breaks the CG-perfect edge)
+    - head: a riveted steel angle lintel (vertical leg proud of the face, horizontal leg forming the head soffit)"""
+    import bmesh
+    import gen_steel_window as GW
     t, back = bw["z"], bw["z"] - bw["thickness"]
-    pieces = [("bw_left", r["x0"], w["x0"], 0, r["ceiling"]), ("bw_below", w["x0"], w["x1"], 0, w["y0"]),
-              ("bw_above", w["x0"], w["x1"], w["y1"], r["ceiling"]), ("bw_right", w["x1"], r["x1"], 0, r["ceiling"])]
-    for nm, x0, x1, y0, y1 in pieces:
-        o = box(nm, x0, x1, y0, y1, back, t, bw["material"], G, bevel=0, uv=dict(size=1.3, offset=(0.13, 0.37)), cull="-z,+z")
-        K.grid_plane(nm + "_face", x0, x1, y0, y1, t, bw["material"], G, step=0.06, uv=dict(size=1.3, offset=(0.13, 0.37)))
-        o.data.materials.append(K.mat("plaster"))
+    gz = w["glass_z"]
+    zg = gz - 0.03                     # painted/exterior split, just behind the frame's back leg
+    ar = bw.get("arris_radius", 0.014)
+    mat = bw["material"]
+    uvo = brick_uv_offset(r, w)
+    UV = dict(size=BRICK_UV, offset=uvo)
+    x0, x1, y0, y1 = w["x0"], w["x1"], w["y0"], w["y1"]
+    L = bw.get("lintel", dict(height=0.14, overhang=0.20, thick=0.012))
+    yl = y1 + L["height"]
+    # ---- room face
+    step = bw.get("grid_step", 0.05)
+    faces = [("bw_face_left", r["x0"], x0 - ar, 0, r["ceiling"]), ("bw_face_right", x1 + ar, r["x1"], 0, r["ceiling"]),
+             ("bw_face_below", x0 - ar, x1 + ar, 0, y0), ("bw_face_above", x0 - ar, x1 + ar, y1, r["ceiling"])]
+    for nm, a, b, c0, c1 in faces:
+        brick_uv(K.grid_plane(nm, a, b, c0, c1, t, mat, G, step=step, uv=UV), BRICK_UV, uvo, t, x0, x1)
+    # ---- reveals (jambs + head soffit outside the lintel) and the hidden wall-thickness faces
+    def quad(nm, pts, material):
+        bm = bmesh.new()
+        vs = [bm.verts.new(K.B(*p)) for p in pts]
+        bm.faces.new(vs)
+        o = K.obj_from_bm(nm, bm, [material], G)
+        brick_uv(o, BRICK_UV, uvo, t, x0, x1)
+        return o
+
+    def jamb(nm, x, sgn, za, zb, ya, yb, material, nz=6):
+        """Reveal face at x, facing +sgn x, subdivided for grime."""
+        bm = bmesh.new()
+        ny = max(1, round((yb - ya) / step))
+        vs = [[bm.verts.new(K.B(x, ya + (yb - ya) * j / ny, za + (zb - za) * k / nz)) for k in range(nz + 1)] for j in range(ny + 1)]
+        for j in range(ny):
+            for k in range(nz):
+                f = [vs[j][k], vs[j][k + 1], vs[j + 1][k + 1], vs[j + 1][k]]
+                bm.faces.new(f if sgn < 0 else f[::-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        o = K.obj_from_bm(nm, bm, [material], G)
+        # recalc may point inward for an open sheet: force the normal toward +sgn x
         for p in o.data.polygons:
+            if p.normal.x * sgn < 0:
+                p.flip()
+        brick_uv(o, BRICK_UV, uvo, t, x0, x1)
+        return o
+    jamb("bw_jamb_l_in", x0, +1, zg, t - ar, y0 - 0.04, y1, mat)
+    jamb("bw_jamb_r_in", x1, -1, zg, t - ar, y0 - 0.04, y1, mat)
+    jamb("bw_jamb_l_out", x0, +1, back, zg, y0 - 0.2, y1, "brick_exterior", nz=2)
+    jamb("bw_jamb_r_out", x1, -1, back, zg, y0 - 0.2, y1, "brick_exterior", nz=2)
+    quad("bw_head_out", [(x0, y1, back), (x1, y1, back), (x1, y1, zg), (x0, y1, zg)], "brick_exterior")
+    # exterior sill: a sloped bluestone slab outside the glass, wet
+    box("ext_sill", x0 - 0.002, x1 + 0.002, y0 - 0.12, y0 - 0.06, back - 0.06, zg, "bluestone", G, bevel=0.006, segs=2,
+        uv=dict(size=0.9), cull="-y")
+    # ---- worn arrises (quarter-rounds) on both jambs, with lost corners at random courses
+    rnd = _rng_jitter(7)
+    course = BRICK_UV / 18
+    for nm, xe, sgn in (("l", x0, -1), ("r", x1, +1)):
+        # centre of the quarter-round sits inside the masonry: (xe + sgn*ar, t - ar)
+        cx, cz = xe + sgn * ar, t - ar
+        ny = int((y1 - y0 + 0.04) / 0.01)
+        na = 5
+        bm = bmesh.new()
+        chips = {}
+        for j in range(ny + 1):
+            yy = y0 - 0.04 + (y1 - y0 + 0.04) * j / ny
+            ci = math.floor((yy / BRICK_UV + uvo[1]) * 18)
+            if ci not in chips:
+                chips[ci] = rnd.random() < 0.28 and rnd.uniform(0.004, 0.011) or 0.0
+        verts = []
+        for j in range(ny + 1):
+            yy = y0 - 0.04 + (y1 - y0 + 0.04) * j / ny
+            ci = math.floor((yy / BRICK_UV + uvo[1]) * 18)
+            frac = (yy / BRICK_UV + uvo[1]) * 18 - ci
+            joint = min(frac, 1 - frac) * course                                   # distance to the bed joint (m)
+            depth = chips[ci] * math.sin(math.pi * min(1.0, max(0.0, frac))) ** 0.6
+            if joint < 0.006:                                                      # the mortar joint dips the arris
+                depth = max(depth, 0.0035 * (1 - joint / 0.006))
+            ring = []
+            for k in range(na + 1):
+                a = (math.pi / 2) * k / na                                          # 0: along the reveal, pi/2: along the face
+                dx, dz = -sgn * math.cos(a), math.sin(a)
+                rr = ar - depth * math.sin(math.pi * k / na) ** 0.5 + rnd.uniform(-0.0006, 0.0006)
+                ring.append(bm.verts.new(K.B(cx + dx * rr, yy, cz + dz * rr)))
+            verts.append(ring)
+        for j in range(ny):
+            for k in range(na):
+                f = [verts[j][k], verts[j][k + 1], verts[j + 1][k + 1], verts[j + 1][k]]
+                bm.faces.new(f if sgn > 0 else f[::-1])
+        o = K.obj_from_bm(f"bw_arris_{nm}", bm, [mat], G, smooth_angle=70)
+        for p in o.data.polygons:
+            # outward = away from the masonry centre line
             c = p.center
-            # reveal returns are brick too (warehouse openings), only the far/hidden faces get plaster
-            if p.normal.y > 0.9:
-                p.material_index = 1
-        K.world_uv(o, size=1.3, offset=(0.13, 0.37))
-    for nm, pts in (("bead_l", [(w["x0"], w["y0"], t), (w["x0"], w["y1"], t)]), ("bead_r", [(w["x1"], w["y0"], t), (w["x1"], w["y1"], t)]),
-                    ("bead_t", [(w["x0"], w["y1"], t), (w["x1"], w["y1"], t)])):
-        tube(nm, pts, 0.008, "plaster", G, segs=12, caps=True)
+            ox, oz = c.x - cx, (-c.y) - cz
+            if p.normal.x * ox + (-p.normal.y) * oz < 0:
+                p.flip()
+        brick_uv(o, BRICK_UV, uvo, t, x0, x1)
+    # ---- steel angle lintel: face leg proud of the brick, soffit leg back to the frame, rivets
+    lx0, lx1 = x0 - L["overhang"], x1 + L["overhang"]
+    th = L["thick"]
+    GW.prism("lintel_face", [(lx0, y1 - th), (lx1, y1 - th), (lx1, yl), (lx0, yl)], "z", t - 0.001, t + th, "steel_lintel", G,
+             bevel=0.002, grain="x")
+    GW.prism("lintel_soffit", [(x0 - 0.002, y1 - th), (x1 + 0.002, y1 - th), (x1 + 0.002, y1), (x0 - 0.002, y1)], "z",
+             zg, t + th, "steel_lintel", G, bevel=0.002, grain="x")
+    # the head arris above the lintel face is hidden; bearing ends sit on the brick with a little mortar bed
+    n = int((lx1 - lx0) / 0.15)
+    for k in range(n + 1):
+        xk = lx0 + 0.04 + (lx1 - lx0 - 0.08) * k / n
+        for yk in (y1 + 0.035, yl - 0.035):
+            GW.bolt_head(f"lintel_rv_{k}_{yk:.2f}", (xk, yk, t + th), "+z", 0.008, 0.0055, "steel_lintel", G)
 
 
 def backsplash(spec, counter_y, wall_z, G="counter"):
@@ -83,21 +291,56 @@ def backsplash(spec, counter_y, wall_z, G="counter"):
             uv=dict(size=1.27, grain="x", offset=(0.31, 0.0)), cull="-z,-y")
 
 
-def wall_grime(x, y, ceiling, hood):
-    """Multiplier for the painted brick: soot plume above the range, dust toward the ceiling, gentle mottling."""
-    import math
-    g = 1.0
-    hx = (hood["x0"] + hood["x1"]) / 2
-    if y > hood["y0"]:
-        k = math.exp(-((x - hx) / (0.45 + 0.25 * (y - hood["y0"]))) ** 2) * min(1.0, (y - hood["y0"]) / 0.5)
-        g *= 1 - 0.22 * k
-    g *= 1 - 0.14 * max(0.0, (y - (ceiling - 0.6)) / 0.6) ** 1.5
-    g *= 1 - 0.05 * max(0.0, 1 - y / 0.35)
-    g *= 1 + 0.035 * math.sin(x * 2.1 + 0.7 * math.sin(y * 1.3)) * math.sin(y * 1.7 + x * 0.4)
-    return g
+GRIME = dict(base=0.95, soot=0.24, ceiling_dust=0.18, floor=0.06, corner=0.10, rust=0.10, damp=0.12, hand=0.08,
+             patches=[(-2.3, 0.35, 0.5, 0.45), (0.45, 2.3, 0.6, 0.4), (2.2, 0.6, 0.5, 0.7)])   # repaint patches: x, y, w, h
 
 
-def apply_wall_grime(o, ceiling, hood, brick_name="brick_paint"):
+def wall_grime(x, y, z, L):
+    """Large-scale tone of the painted brick as an (r, g, b) multiplier <= 1 (COLOR_0): kitchen soot rising from the
+    hood, dust/smoke toward the ceiling, kick marks low, darker room corners, brighter later repaint patches, rust
+    bleeding from the lintel's bearing ends, damp/condensation on the lower reveals, hand grime round the brick outlet."""
+    G = GRIME
+    r, h, w, bw = L["room"], L["hood"], L["window"], L["back_wall"]
+    c = r["ceiling"]
+    g = G["base"]
+    rgb = [1.0, 1.0, 1.0]
+    # soot plume: rises from the hood canopy, hugging the chimney, spreading under the ceiling
+    hx = (h["x0"] + h["x1"]) / 2
+    if y > h["y0"]:
+        spread = 0.40 + 0.35 * (y - h["y0"])
+        k = math.exp(-((x - hx) / spread) ** 2) * min(1.0, (y - h["y0"]) / 0.6)
+        g *= 1 - G["soot"] * k
+        rgb = [1.0, 0.985, 0.95]
+    g *= 1 - G["ceiling_dust"] * max(0.0, (y - (c - 0.55)) / 0.55) ** 1.4
+    g *= 1 - G["floor"] * max(0.0, 1 - y / 0.3)
+    dc = min(x - r["x0"], r["x1"] - x)
+    g *= 1 - G["corner"] * max(0.0, 1 - dc / 0.45) ** 2
+    for px, py, pw, ph in G["patches"]:
+        if px <= x <= px + pw and py <= y <= py + ph:
+            g = min(1.0, g * 1.05)
+    # rust bleeding down the brick from the lintel's bearing ends
+    lov = bw.get("lintel", {}).get("overhang", 0.2)
+    for ex in (w["x0"] - lov + 0.06, w["x1"] + lov - 0.06):
+        if y < w["y1"]:
+            k = math.exp(-((x - ex) / 0.035) ** 2) * max(0.0, 1 - (w["y1"] - y) / 0.5)
+            rgb = [1 - G["rust"] * k * 0.3, 1 - G["rust"] * k * 0.7, 1 - G["rust"] * k]
+    # damp on the lower reveals near the glass (condensation runs off the steel)
+    if z < bw["z"] - 0.03 and w["x0"] - 0.02 <= x <= w["x1"] + 0.02 and y < w["y0"] + 0.35:
+        k = max(0.0, 1 - (y - w["y0"]) / 0.35) * min(1.0, (bw["z"] - 0.03 - z) / 0.1)
+        g *= 1 - G["damp"] * k
+        rgb = [rgb[0] * 0.99, rgb[1], rgb[2] * 0.985]
+    for o in L.get("outlets", []):
+        if o.get("on") == "brick":
+            d = math.hypot(x - o["x"], y - o["y"])
+            g *= 1 - G["hand"] * max(0.0, 1 - d / 0.14)
+    g *= 1 + 0.03 * math.sin(x * 2.1 + 0.7 * math.sin(y * 1.3)) * math.sin(y * 1.7 + x * 0.4)
+    return (min(1.0, g * rgb[0]), min(1.0, g * rgb[1]), min(1.0, g * rgb[2]))
+
+
+def apply_wall_grime(o, ceiling=None, hood=None, brick_name="brick_paint", L=None):
+    """Write COLOR_0 on the joined wall group (signature kept for kitchen_build: ceiling/hood are read from L now)."""
+    if L is None:
+        from kitchen_build import L
     me = o.data
     ca = me.color_attributes.get("Col") or me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
     idx = [i for i, m in enumerate(me.materials) if m and m.name == brick_name]
@@ -105,7 +348,6 @@ def apply_wall_grime(o, ceiling, hood, brick_name="brick_paint"):
         for li in p.loop_indices:
             if p.material_index in idx:
                 co = me.vertices[me.loops[li].vertex_index].co
-                g = wall_grime(co.x, co.z, ceiling, hood)
-                ca.data[li].color = (g, g * 0.985, g * 0.96, 1.0)
+                ca.data[li].color = (*wall_grime(co.x, co.z, -co.y, L), 1.0)
             else:
                 ca.data[li].color = (1, 1, 1, 1)
