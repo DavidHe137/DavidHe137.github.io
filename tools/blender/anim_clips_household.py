@@ -783,16 +783,24 @@ def clip_door_hold_b():
 # the ground plane (each segment yawed further round), paws tucked under the chin, the tail
 # wrapped round the front. Slow breaths, an ear twitch, a dream (nose and whiskers), a kick.
 # =================================================================================
+SLEEP_YAWS = [-80, -38, 12, 66, 124]   # curl: spine segment headings (hips, spine_01, spine_02, chest, neck; deg, left = +)
+SLEEP_HEAD_YAW = 172.0                  # the nose tucks round to the haunch
+SLEEP_TAIL = (0, 0, -4, -150, -2, -60)  # tail curve: wraps round the front of the ball (turning right)
+SLEEP_TAIL_DIR = (0.30, -0.90, -0.30)    # tail root heads forward along the left flank
+
+
 def sleep_pose(R, m, br=0.0, dream=0.0, kick=0.0, uncurl=0.0):
     F = Q.fours_keys(R, m)
     out = dict(F)
     k = 1 - uncurl
-    yaws = [-55, -20, 20, 60, 105]   # hips, spine_01, spine_02, chest, neck (deg, left = +)
-    for n, yw in zip(Q.SPINE + ["neck"], yaws):
-        out["aim." + n] = rotz(head_dir(-8 * k, 0), yw * k) if k > 0 else F["aim." + n]
-    out["aim.head"] = rotz(head_dir(-18 * k + 2 * dream, 0), 150 * k + 4 * br)
+    yaws = SLEEP_YAWS
+    for i, (n, yw) in enumerate(zip(Q.SPINE + ["neck"], yaws)):
+        out["aim." + n] = rotz(head_dir(-8 * k + (5 * br if i in (2, 3) else 0), 0), yw * k) if k > 0 else F["aim." + n]
+    out["aim.head"] = rotz(head_dir(-34 * k + 4 * dream, 0), SLEEP_HEAD_YAW * k + 4 * br)
+    t0 = F["aim.tail_01"]
+    out["aim.tail_01"] = tuple(a + (b - a) * k for a, b in zip(t0, SLEEP_TAIL_DIR))
     hz = F["hips.loc"]
-    out["hips.loc"] = (hz[0] + 0.010 * k, hz[1] + 0.010 * k, hz[2] - 0.020 * k + 0.0012 * br)
+    out["hips.loc"] = (hz[0] + 0.010 * k, hz[1] + 0.010 * k, hz[2] - 0.020 * k + 0.0024 * br)
     for s, sg in (("L", 1), ("R", -1)):
         w = R.head(f"hand.{s}")
         tgt = Vector((0.030 + 0.006 * sg, 0.004 + 0.004 * sg, 0.004))
@@ -820,7 +828,8 @@ def clip_sleep():
         p = sleep_pose(R, m, br=b, dream=dr, kick=kk)
         p.update(ears_d(-30 + 26 * ear(fr % N), 18, -30, -18))
         p.update(face(blink=1.0, mouth=0.04 + 0.04 * b, twitch=0.8 * dr * max(0.0, math.sin(fr * 1.3))))
-        p.update(tail_ch(14, 70, 6, 200 + 10 * dr * math.sin(fr * 0.5), 6, 40))
+        tb = SLEEP_TAIL
+        p.update(tail_ch(tb[0], tb[1], tb[2], tb[3] + 10 * dr * math.sin(fr * 0.5), tb[4], tb[5] + 6 * b))
         return p
 
     drive(c, f)
@@ -834,50 +843,68 @@ def clip_sleep():
 
 
 # =================================================================================
-# WAKE (one-shot) — an ear flick, the head lifts, uncurls onto all fours; a big stretch (front
-# paws walk forward, chest down, rump up, toes spread), a yawn with the head up; then the
-# full-body shake (head first, the wave running down the spine to the tail, ears flapping);
-# blink-blink, an alert sniff. Ends in the neutral fours pose.
+# WAKE (one-shot, 7 s) — a sleepy beat (an ear flick, one eye cracks), the head lifts groggily and
+# looks round; uncurls onto all fours; the big front stretch (paws walk forward, chest low, rump
+# high, toes spread, held); a hind-leg stretch back; a huge yawn (head up, jaw wide, eyes
+# squeezed, ears back, held); a wet-dog shake from the head down the spine to the tail (ears
+# flapping); blink-blink, an alert sniff, a look left and right. Ends in the neutral fours pose.
 # =================================================================================
 def clip_wake():
     R, m = RM()
-    N = 170
+    N = 210
     c = Clip("wake", N, loop=False)
     setup(c, "fours")
-    unc = C([(0, 0.0), (14, 0.0, EASE), (24, 0.15, EASE), (46, 1.0, EASE), (170, 1.0)], None)
-    stretch = C([(0, 0.0), (50, 0.0, EASE), (66, 1.0, EASE), (84, 1.0, EASE), (96, 0.0, EASE), (170, 0.0)], None)
-    yawn = C([(0, 0.0), (70, 0.0, EASE), (80, 1.0, EASE), (90, 1.0, EASE), (96, 0.0, FAST), (170, 0.0)], None)
-    shake = lambda fr: (math.sin((fr - 108) * 2 * math.pi / 5) * min(1, (fr - 108) / 3) * max(0.0, 1 - (fr - 108) / 22)) if 108 <= fr < 130 else 0.0
-    sniff = pulse([146, 149, 152], 1.5)
-    flick = pulse([9], 3)
-    blinks = pulse([138, 142], 2)
+    lift = C([(0, 0.0), (24, 0.0, EASE), (34, 1.0, EASE), (44, 0.8, EASE), (50, 1.0, EASE), (64, 0.0, EASE), (210, 0.0)], None)
+    unc = C([(0, 0.0), (48, 0.0, EASE), (58, 0.35, EASE), (74, 1.04, EASE), (80, 1.0, EASE), (210, 1.0)], None)
+    stretch = C([(0, 0.0), (80, 0.0, EASE), (92, 1.0, EASE), (106, 1.0, EASE), (114, 0.0, EASE), (210, 0.0)], None)
+    hind = C([(0, 0.0), (110, 0.0, EASE), (118, 1.0, EASE), (126, 1.0, EASE), (132, 0.0, EASE), (210, 0.0)], None)
+    yawn = C([(0, 0.0), (126, 0.0, EASE), (136, 1.0, EASE), (148, 1.0, EASE), (154, 0.0, FAST), (210, 0.0)], None)
+    S0, S1 = 158, 180
+    shake = lambda fr: (math.sin((fr - S0) * 2 * math.pi / 4.5) * min(1, (fr - S0) / 3) * max(0.0, 1 - (fr - S0) / (S1 - S0))) if S0 <= fr < S1 else 0.0
+    look = C([(0, 0.0), (186, 0.0, EASE), (192, 1.0, EASE), (198, -1.0, EASE), (205, 0.0, EASE), (210, 0.0)], None)
+    sniff = pulse([188, 191, 194], 1.5)
+    flick = pulse([9, 40], 3)
+    blinks = pulse([182, 186], 2)
+    crack = C([(0, 1.0), (14, 1.0, EASE), (18, 0.5, EASE), (24, 1.0, EASE), (34, 0.6, EASE), (48, 0.8), (210, 0.8)], None)
 
     def f(fr):
-        u, st, yw, sh = unc(fr), stretch(fr), yawn(fr), shake(fr)
+        u, lf, st, hd, yw, sh, lk = unc(fr), lift(fr), stretch(fr), hind(fr), yawn(fr), shake(fr), look(fr)
         if u < 1:
-            p = sleep_pose(R, m, uncurl=u)
-            lift = max(0.0, min(1.0, (fr - 14) / 10))
-            p["aim.head"] = rotz(head_dir(-18 * (1 - u) + 30 * lift * (1 - u), 0), 150 * (1 - u))
+            p = sleep_pose(R, m, uncurl=max(0.0, u), br=0.6 + 0.4 * math.sin(fr * 0.12) if fr < 24 else 0.0)
+            k = 1 - max(0.0, u)
+            p["aim.head"] = rotz(head_dir(-34 * k + 40 * lf * k, 0), SLEEP_HEAD_YAW * k - 30 * lf * k)
         else:
-            p = fours(R, m, flex=-10 * st, head_pitch=-14 + 40 * yw - 12 * st + 6 * sh, head_yaw=30 * sh, sway=1.2 * sh, dz=-0.012 * st)
+            p = fours(R, m, flex=-12 * st, head_pitch=-14 + 48 * yw + 14 * st + 6 * sh, head_yaw=40 * sh + 30 * lk, sway=2.0 * sh, dz=0.004 * st)
             if st > 0:
-                for s in "LR":
-                    p[f"arm.{s}"] = tuple(x + y for x, y in zip(p[f"arm.{s}"], (0, -0.022 * st, 0)))
-                    fo = p[f"foot.{s}"]
-                    p[f"foot.{s}"] = fo[:4] + (10 * st, -10 * st)
+                for s_ in "LR":
+                    p[f"arm.{s_}"] = tuple(x + y for x, y in zip(p[f"arm.{s_}"], (0, -0.030 * st, -0.004 * st)))
+                    fo = p[f"foot.{s_}"]
+                    p[f"foot.{s_}"] = fo[:4] + (14 * st, -14 * st)
                 hz = p["hips.loc"]
-                p["hips.loc"] = (hz[0], hz[1] + 0.006 * st, hz[2] + 0.006 * st)
-        p.update(ears_d(-30 * (1 - u) + 30 * sh - 20 * yw + 30 * flick(fr), 14, -30 * (1 - u) - 30 * sh - 20 * yw, -14))
-        p.update(face(blink=max(1 - u, yw, blinks(fr)), mouth=0.9 * yw, twitch=sniff(fr)))
-        p.update(tail_ch(-6 - 4 * st, 40 * (1 - u) + 30 * sh, 6, 180 * (1 - u) + 40 * sh, 8, 40 * (1 - u) + 60 * sh))
-        p["jaw"] = (16 * yw, 0, 0)
+                p["hips.loc"] = (hz[0], hz[1] + 0.008 * st, hz[2] + 0.008 * st)
+                # chest low between the shoulders, rump high
+                p["aim.chest"] = (0.0, -0.92, -0.38 * st - 0.1)
+                p["aim.spine_02"] = (0.0, -0.95, -0.25 * st)
+            if hd > 0:
+                fo = p["foot.R"]
+                p["foot.R"] = (fo[0] - 0.004 * hd, fo[1] + 0.030 * hd, 0.010 * hd, fo[3], -30 * hd, -20 * hd)
+                hz = p["hips.loc"]
+                p["hips.loc"] = (hz[0] + 0.003 * hd, hz[1] - 0.004 * hd, hz[2])
+        p.update(ears_d(-30 * (1 - min(u, 1.0)) + 34 * sh - 28 * yw + 30 * flick(fr) + 10 * lf, 14, -30 * (1 - min(u, 1.0)) - 34 * sh - 28 * yw + 10 * lf, -14))
+        p.update(face(blink=max(crack(fr) * (1 - min(u, 1.0)) + 0.6 * st * (1 - u if u < 1 else 0), yw, blinks(fr)), mouth=1.0 * yw, twitch=sniff(fr)))
+        p.update(tail_ch(-6 - 4 * st, 30 * sh, 6, 50 * sh, 8, 70 * sh))
+        if u < 1:
+            k = 1 - max(0.0, u)
+            tb = SLEEP_TAIL
+            p.update(tail_ch(tb[0] * k, tb[1] * k, tb[2] * k + 6 * (1 - k), tb[3] * k, tb[4] * k, tb[5] * k))
+        p["jaw"] = (24 * yw, 0, 0)
         return p
 
     drive(c, f, loop=False)
     c.lags.update({"aim.head": 1.2, "aim.neck": 1.0, "aim.chest": 2, "aim.spine_02": 3, "aim.spine_01": 4, "ear_01.L": 1, "ear_01.R": 1.5})
     c.tail_lag = 1.5
-    c.extras["noBlink"] = [[0, 150 / FPS]]
-    c.events += [(46, "stand", {}), (80, "yawn", {}), (108, "shake", {})]
+    c.extras["noBlink"] = [[0, 186 / FPS]]
+    c.events += [(74, "stand", {}), (136, "yawn", {}), (S0, "shake", {})]
     c.extras["station"] = dict(kind="towel", size=(0.13, 0.014, 0.11))
     return c
 
