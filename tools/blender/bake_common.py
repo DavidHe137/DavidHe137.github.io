@@ -50,17 +50,17 @@ def rig():
     from kitchen_build import CEIL, DOWNLIGHTS, L, PENDANT_Y, PENDANTS, WALL_Z
     R = []
     for i, (x, z) in enumerate(PENDANTS):
-        R.append(dict(name=f"pendant_{i}", type="spot", pos=(x, PENDANT_Y + 0.10, z), target=(x, 0.0, z), power=80.0,
-                      kelvin=2900, radius=0.035, spot=math.radians(110), blend=0.3, realtime=True, castShadow=True))
+        R.append(dict(name=f"pendant_{i}", type="spot", pos=(x, PENDANT_Y + 0.10, z), target=(x, 0.0, z), power=170.0,
+                      kelvin=2800, radius=0.035, spot=math.radians(84), blend=0.35, realtime=True, castShadow=True))
     for i, (x, z) in enumerate(DOWNLIGHTS):
-        R.append(dict(name=f"downlight_{i}", type="spot", pos=(x, CEIL - 0.045, z), target=(x, 0.0, z), power=14.0 if z < 0.5 else 32.0,
+        R.append(dict(name=f"downlight_{i}", type="spot", pos=(x, CEIL - 0.045, z), target=(x, 0.0, z), power=7.0 if z < 0.5 else 18.0,
                       kelvin=3200, radius=0.03, spot=math.radians(80), blend=0.55, realtime=False))
     for k, s in enumerate(L["shelves"]):
         if not s.get("led"):
             continue
         a, b = s["x0"] + 0.02, s["x1"] - 0.02
         R.append(dict(name=f"shelf_led_{k}", type="area", pos=((a + b) / 2, s["top"] - 0.045 - 0.01, WALL_Z + s["depth"] - 0.04),
-                      size=(b - a, 0.014), power=10.0 * (b - a), kelvin=2900, realtime=False))
+                      size=(b - a, 0.014), power=4.5 * (b - a), kelvin=2900, realtime=False))
     h = L["hood"]
     for i, lx in enumerate((h["x0"] + 0.12, h["x1"] - 0.12)):
         R.append(dict(name=f"hood_lamp_{i}", type="spot", pos=(lx, h["y0"] - 0.006, WALL_Z + h["depth"] - 0.07),
@@ -68,19 +68,19 @@ def rig():
     # cool night fill through the glazing: the rain-dimmed city sky (soft, baked; carried by the probe for the rats)
     W = L["window"]
     R.append(dict(name="window_fill", type="area", pos=((W["x0"] + W["x1"]) / 2, (W["y0"] + W["y1"]) / 2, W["glass_z"] - 0.05),
-                  target=((W["x0"] + W["x1"]) / 2, 1.0, 2.0), size=(W["x1"] - W["x0"], W["y1"] - W["y0"]), power=60.0, kelvin=9000,
-                  realtime=False))
+                  target=((W["x0"] + W["x1"]) / 2, 1.0, 2.0), size=(W["x1"] - W["x0"], W["y1"] - W["y0"]), power=45.0, kelvin=11000,
+                  realtime=True, castShadow=False))   # live: gives rats/props a cool window rim; its direct light is subtracted from the lightmaps
     # a dim warm lamp somewhere down the hallway, so the doorway reads as the rest of the apartment
     dw = L["room"].get("doorway")
     if dw:
-        R.append(dict(name="hall_glow", type="point", pos=(L["room"]["x0"] - 1.2, 1.9, (dw["z0"] + dw["z1"]) / 2), power=12.0, kelvin=2600,
+        R.append(dict(name="hall_glow", type="point", pos=(L["room"]["x0"] - 1.2, 1.9, (dw["z0"] + dw["z1"]) / 2), power=30.0, kelvin=2600,
                       radius=0.1, realtime=False))
     bx, bz = L["range"]["burners"][2]   # the chef's pot, front-left burner
     R.append(dict(name="burner_glow", type="point", pos=(bx, 0.95, bz), power=3.0, kelvin=1700, radius=0.05, realtime=True, castShadow=False))
     return R
 
 
-SKY = dict(zenith=(0.012, 0.016, 0.030), mid=(0.040, 0.042, 0.055), horizon=(0.115, 0.085, 0.070), glow=(0.30, 0.17, 0.09), ground=(0.010, 0.010, 0.014), strength=3.0)
+SKY = dict(zenith=(0.008, 0.013, 0.032), mid=(0.022, 0.034, 0.065), horizon=(0.085, 0.075, 0.085), glow=(0.26, 0.15, 0.08), ground=(0.008, 0.009, 0.014), strength=3.0)
 
 
 def build_world(strength=1.0):
@@ -202,6 +202,10 @@ def prepare_objects(bake=False):
             o.visible_shadow = False
 
 
+# props that move / change state during the recipe loop: kept out of the bake (props track request)
+MOVABLE_PROPS = ("egg_bowl", "bowls", "sugar_jar", "compost", "egg_carton", "colander", "ice_bath")
+
+
 def import_neighbours():
     """Pull in other tracks' committed glbs when present (read-only): skyline outside, static props on the counter.
     Expects assets/build/neighbours/<name>.plain.glb (see bake_decode.mjs). dyn_* props (held/animated) are dropped."""
@@ -218,7 +222,7 @@ def import_neighbours():
         for o in new:
             a = o
             while a is not None:
-                if a.name.startswith("dyn_"):
+                if a.name.startswith("dyn_") or any(k in a.name for k in MOVABLE_PROPS):
                     drop.add(o)
                     break
                 a = a.parent
@@ -271,12 +275,27 @@ def clip_skyline(c):
         bm.free()
 
 
+def neighbour_lights():
+    """Lights implied by other tracks' props, resolved by node name (SPEC §21): the props candle gets a flame light."""
+    out = []
+    o = bpy.data.objects.get("prop_candle")
+    if o:
+        from mathutils import Vector
+        top = max(((o.matrix_world @ Vector(c)).z for ch in [o] + list(o.children_recursive) if ch.type == "MESH" for c in ch.bound_box), default=o.location.z)
+        p = o.matrix_world.translation
+        out.append(dict(name="candle", type="point", pos=(p.x, top + 0.02, -p.y), power=1.6, kelvin=1850, radius=0.012,
+                        realtime=True, castShadow=False, flicker=0.2))
+    return out
+
+
 def three_lights(rig_list):
     out = []
     for L in rig_list:
         c = kelvin(L["kelvin"])
         d = dict(name=L["name"], type=L["type"], position=list(L["pos"]), color=[round(v, 4) for v in c],
                  realtime=L["realtime"], castShadow=L.get("castShadow", False))
+        if L.get("flicker"):
+            d["flicker"] = L["flicker"]
         if L["type"] in ("spot", "point"):
             d["intensity"] = round(L["power"] / (4 * math.pi), 4)
             d["radius"] = L.get("radius", 0.02)
@@ -286,9 +305,10 @@ def three_lights(rig_list):
             d["penumbra"] = L["blend"]
         if L["type"] == "area":
             w, h = L["size"]
+            d["type"] = "rect"   # three.js RectAreaLight (no shadows)
             d["width"], d["height"] = w, h
             d["intensity"] = round(L["power"] / (math.pi * w * h), 4)
-            d["normal"] = [0, -1, 0]
+            d["target"] = list(L.get("target", (L["pos"][0], L["pos"][1] - 1, L["pos"][2])))
         out.append(d)
     return out
 

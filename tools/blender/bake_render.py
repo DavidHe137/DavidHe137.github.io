@@ -66,7 +66,7 @@ def main():
     C.import_neighbours()
     C.prepare_objects(bake=False)
     C.build_world()
-    C.build_lights(C.rig())
+    C.build_lights(C.rig() + C.neighbour_lights())
     C.window_portal()
     custom = None
     if "pos" in a:  # free camera: --pos x,y,z --target x,y,z [--fov deg]
