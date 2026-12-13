@@ -102,8 +102,13 @@ movesG.scene.traverse((o) => { if (o.userData?.dance_meta) meta = typeof o.userD
 // (pink hands/feet/tail/ears/nose, glossy eyes, lighter belly) so silhouettes and acting read
 function paintRat(root, furHex = "#7d8694", bellyHex = "#c9c3bb") {
 	root.traverse((o) => {
+		if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; }
 		if (!o.isSkinnedMesh) return;
-		o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+		if (o.geometry.attributes.color) { // already painted (e.g. the quadruped proxy): keep its colours
+			o.material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.7, sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color("#fff4e6"), side: q.get("dside") ? THREE.DoubleSide : THREE.FrontSide });
+			return;
+		}
+		if (o.material?.name) return; // meshes that bring their own material (proxy legs, tail) keep it
 		const g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, pos = g.attributes.position, nor = g.attributes.normal;
 		const names = o.skeleton.bones.map((b) => b.name);
 		const cat = names.map((nm) => /^(hand|finger|foot|toe|tail|nose)/.test(nm) ? "pink" : /^ear_02/.test(nm) ? "ear" : /^ear_01/.test(nm) ? "ear1" : /^eye/.test(nm) ? "eye" : /^(lid)/.test(nm) ? "fur" : "fur");
