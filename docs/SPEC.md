@@ -463,3 +463,14 @@ Each rat gets a size and chubbiness variant. Accessories are minimal and optiona
 - **Props:** keep the real-world kitchen scale (§16). Tools stay real-sized; the rats adapt cooperatively. Add grip sockets for multiple rats on large tools (e.g. `socket_grip_0..3` on the knife, spoon and chopsticks).
 - **Dance:** favour authored rat moves: hops, bounce-in-place, reared paw-waves and paw-rolls, tail swish and twirl, spins, butt wiggles, ear flops, a conga on all fours, a chain of rats rearing in sequence. Use human mocap only where it maps onto reared upper-body grooves. Licensing rules are unchanged.
 - **Engine:** shell fur and TAA matter less with looks (a) and (c). Keep the LOD tiers.
+
+### §20b decision (user, 2026-12-13 ~01:00 UTC)
+- **Look: faceted low-poly (c)** is the default (`createRat(id, {look:'lowpoly'})`). Matte and fur stay available as switches, but polish effort goes to low-poly.
+- **Less chubby:** slim the base by about 15–20%. Most rats are "softly plump" and only 2–3 are truly chubby. Even those keep a rat silhouette.
+- **Low-poly art direction:**
+  - clean, deliberate facets on gently flat-shaded planes, so the forms still read as soft and round
+  - coat patterns follow the facet edges crisply rather than as blurry gradients
+  - bead eyes stay smooth and glossy, the only non-faceted part along with the nose tip, to catch light
+  - whiskers are thin and minimal
+  - the facet density is consistent across the rats
+- **Consistency:** consider a matching low-poly treatment for the food and props hero items only if it suits them. The kitchen itself stays as is unless the user asks.
