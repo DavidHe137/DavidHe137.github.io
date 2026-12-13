@@ -404,20 +404,21 @@ def _slide(name, partner):
     rel = SLIDE_REL
     c = Clip(name, N, loop=False)
     setup(c, "reared")
-    pushk = Curve([(0, 0.0, EASE), (10, 1.0, EASE), (16, 0.0, FAST), (28, 1.0, EASE), (34, 0.0, FAST), (N, 0.0)])
-    squat = Curve([(0, 0.0), (36, 0.0, EASE), (42, 1.0, EASE), (rel - 3, 1.0, EASE), (rel + 1, -1.0, FAST), (rel + 8, -0.7, EASE), (rel + 16, 0.15, "auto"), (rel + 26, 0.0, EASE), (N, 0.0)])
-    bowlk = Curve([(0, (0.150, 0.010, 0.0), EASE), (10, (0.108, 0.016, 0.002), EASE), (16, (0.146, 0.008, 0.012), FAST), (28, (0.106, 0.018, 0.002), EASE), (34, (0.144, 0.010, 0.012), FAST),
-                   (42, (0.104, 0.016, 0.004), EASE), (rel - 3, (0.100, 0.016, 0.004), EASE), (rel + 1, (0.086, 0.022, 0.050), FAST), (rel + 8, (0.094, 0.018, 0.040), EASE),
+    pushk = Curve([(0, 0.0, EASE), (10, 0.8, EASE), (16, 0.0, FAST), (28, 1.3, EASE), (34, 0.0, FAST), (N, 0.0)])
+    squat = Curve([(0, 0.0), (36, 0.0, EASE), (43, 1.0, EASE), (rel - 3, 1.1, EASE), (rel + 1, -1.0, FAST), (rel + 4, -1.15, "auto"), (rel + 10, -0.5, EASE), (rel + 17, 0.2, "auto"), (rel + 26, 0.0, EASE), (N, 0.0)])
+    bowlk = Curve([(0, (0.150, 0.010, 0.0), EASE), (10, (0.108, 0.016, 0.002), EASE), (16, (0.146, 0.008, 0.012), FAST), (28, (0.100, 0.018, 0.002), EASE), (34, (0.150, 0.010, 0.020), FAST),
+                   (42, (0.104, 0.016, 0.004), EASE), (rel - 3, (0.100, 0.016, 0.004), EASE), (rel + 1, (0.086, 0.022, 0.050), FAST), (rel + 4, (0.084, 0.024, 0.060), "auto"), (rel + 10, (0.094, 0.018, 0.036), EASE),
                    (rel + 24, (0.120, 0.010, 0.0), EASE), (N, (0.124, 0.008, 0.0), EASE)])
     mirror = -1.0 if partner else 1.0
-    lag = 2.5 if partner else 0.0
+    lag = 1.0 if partner else 0.0
 
     def body(fr):
         p, s = pushk(fr - lag), squat(fr - lag)
         sq, hv = max(s, 0.0), max(-s, 0.0)
-        return rig.rear(lean=STIR_LEAN + 8 * p + 6 * sq - 12 * hv, curl=1 + 3 * p + 3 * sq - 3 * hv, yaw=-6 * mirror, pelvis=24 + 6 * p + 6 * sq - 10 * hv,
-                        head=STIR_HEAD + 2 * p - 4 * sq + 14 * hv, head_yaw=STIR_HYAW * mirror, dz=-0.002 - 0.004 * p - 0.009 * sq + 0.006 * hv, dy=-0.003 * p,
-                        tail=dict(lift=0.25 * hv - 0.05 * sq, sway=-0.3 * hv * mirror), feet={"L": (14 * hv, -4 * hv), "R": (14 * hv, -4 * hv)})
+        # gather: deep coil (hips down 1.3 cm, head down, tail planted); heave: unfold from the hind toes to the nose, overshoot, settle
+        return rig.rear(lean=STIR_LEAN + 10 * p + 10 * sq - 16 * hv, curl=1 + 3 * p + 4 * sq - 4 * hv, yaw=-6 * mirror - 6 * hv * mirror, pelvis=24 + 8 * p + 10 * sq - 14 * hv,
+                        head=STIR_HEAD + 2 * p - 8 * sq + 18 * hv, head_yaw=STIR_HYAW * mirror * (1 - 0.4 * hv), dz=-0.002 - 0.005 * p - 0.013 * sq + 0.012 * hv, dy=-0.006 * p + 0.003 * sq,
+                        tail=dict(lift=0.35 * hv - 0.2 * sq, sway=-0.3 * hv * mirror), feet={"L": (24 * hv, -10 * hv), "R": (24 * hv, -10 * hv)})
 
     if partner:
         w = Work(rig, body, want=lambda fr, P: chin_paws(rig, P, p=(0.040, -0.016, 0.078)))
@@ -486,14 +487,17 @@ def wok_sniff():
     N = 90
     c = Clip("wok_sniff", N, loop=False)
     setup(c, "reared")
-    lean = Curve([(0, 40, EASE), (8, 36, EASE), (18, 48, "auto"), (36, 48, EASE), (46, 38, "auto"), (60, 36, EASE), (74, 42, "auto"), (N, 40, EASE)])
-    rise = Curve([(0, 0.0), (8, 0.004, EASE), (18, -0.004, "auto"), (36, -0.004), (46, 0.006, EASE), (60, 0.007, EASE), (68, 0.0, "auto"), (74, -0.002), (N, 0.0, EASE)])
-    head = Curve([(0, 2), (8, 6), (18, 8), (46, 26, EASE), (60, 30, EASE), (74, 4), (N, 2, EASE)])
+    # lean in over the rim for quick sniffs, then the big inhale stays OVER the steam (chest swells, chin lifts),
+    # a held breath, and a slumping sigh
+    lean = Curve([(0, 40, EASE), (8, 36, EASE), (18, 50, "auto"), (36, 50, EASE), (46, 45, "auto"), (60, 44, EASE), (66, 50, FAST), (74, 46, "auto"), (N, 40, EASE)])
+    rise = Curve([(0, 0.0), (8, 0.004, EASE), (18, -0.004, "auto"), (36, -0.004), (46, 0.005, EASE), (60, 0.006, EASE), (66, -0.005, FAST), (74, -0.002, "auto"), (N, 0.0, EASE)])
+    head = Curve([(0, 2), (8, 6), (18, 6), (40, 8), (46, 24, EASE), (60, 28, EASE), (66, -2, FAST), (74, 4), (N, 2, EASE)])
     darts = [21, 25, 29, 33]
 
     def body(fr):
         dart = sum(max(0.0, 1 - abs(fr - d - 1) / 1.5) for d in darts)
-        return rig.rear(lean=lean(fr), curl=1 - 3 * (40 < fr < 66), pelvis=28, head=head(fr) - 6 * dart, head_roll=6 * math.sin(fr / 5.0) * (52 < fr < 70),
+        swell = smooth((fr - 40) / 6.0) * (1 - smooth((fr - 62) / 4.0))
+        return rig.rear(lean=lean(fr), curl=1 - 4 * swell, pelvis=28 - 4 * swell, head=head(fr) - 6 * dart, head_roll=6 * math.sin(fr / 5.0) * (52 < fr < 66),
                         dz=rise(fr), dy=-0.002 * dart, tail=dict(lift=0.25 * (46 < fr < 66), curl=0.3))
 
     Work(rig, body, want=lambda fr, P: rim_paws(0.002 if 18 < fr < 40 else 0.0)).install(c)
@@ -668,9 +672,12 @@ def _plate(name, N, partner, reachk, tiltk, effk, lookk, events):
 
     def body(fr):
         r, e, lk = reach(fr - lag), eff(fr - lag), look(fr - lag)
-        return rig.rear(lean=18 + 18 * r + 6 * e, curl=1 + 3 * e, yaw=10 * mirror, pelvis=24 + 8 * r, head=16 + 16 * lk - 4 * e, head_yaw=-22 * mirror * (1 - lk),
-                        dz=-0.002 * r - 0.008 * max(e, 0) + 0.003 * max(-e, 0), dy=-0.002 * r, tail=dict(lift=0.2 * max(e, 0), sway=0.2 * mirror),
-                        feet={"L": (3 * max(e, 0), 0), "R": (3 * max(e, 0), 0)})
+        ep, en = max(e, 0.0), max(-e, 0.0)
+        idle = math.sin(2 * math.pi * fr / 46.0) * (1 - lk) * (1 - ep)   # a slow weight shift while waiting
+        # loads are absorbed by pitching the trunk forward over planted soles, not by dropping the hips (no rump-sit)
+        return rig.rear(lean=18 + 18 * r + 12 * ep, curl=1 + 4 * ep, yaw=10 * mirror + 3 * idle, side=3 * idle, pelvis=24 + 8 * r + 8 * ep, head=16 + 16 * lk - 6 * e, head_yaw=-22 * mirror * (1 - lk),
+                        dz=-0.002 * r - 0.004 * ep + 0.006 * en, dy=-0.002 * r + 0.003 * ep, dx=0.002 * idle, tail=dict(lift=0.3 * ep, sway=0.2 * mirror + 0.2 * idle),
+                        feet={"L": (3 * ep, 0), "R": (3 * ep, 0)})
 
     def want(fr, P):
         r = reach(fr)
@@ -698,7 +705,7 @@ def _plate(name, N, partner, reachk, tiltk, effk, lookk, events):
 
 PT_N = 66
 PT = dict(reachk=[(0, 0.0, EASE), (14, 1.0, "auto"), (52, 1.0, EASE), (PT_N, 0.0, EASE)],
-          tiltk=[(0, 0, EASE), (14, 2, EASE), (34, 22, "auto"), (38, 26, EASE), (40, 34, FAST), (43, 30, "auto"), (52, 6, EASE), (PT_N, 0, EASE)],
+          tiltk=[(0, 0, EASE), (14, 2, EASE), (30, 18, "auto"), (34, 24, EASE), (38, 30, EASE), (40, 42, FAST), (44, 44, EASE), (47, 36, "auto"), (52, -4, EASE), (56, 2, "auto"), (PT_N, 0, EASE)],
           effk=[(0, 0.0), (14, 0.4), (34, 0.9), (38, 1.0), (40, 0.6, FAST), (44, -0.6, FAST), (50, 0.0, EASE), (PT_N, 0.0)],
           lookk=[(0, 0.0), (PT_N, 0.0)])
 
@@ -714,7 +721,7 @@ def plate_tip_partner():
 CATCH = SLIDE_REL + 15
 PC_N = 100
 PC = dict(reachk=[(0, 0.2), (CATCH - 20, 0.2, EASE), (CATCH - 4, 0.7, "auto"), (CATCH, 0.6), (CATCH + 12, 0.3, EASE), (PC_N, 0.2, EASE)],
-          tiltk=[(0, -2), (CATCH, -2, EASE), (CATCH + 3, 7, HIT), (CATCH + 9, -3, "auto"), (CATCH + 14, 1, "auto"), (PC_N, -2, EASE)],
+          tiltk=[(0, -2), (CATCH, -2, EASE), (CATCH + 3, 3, HIT), (CATCH + 9, -3, "auto"), (CATCH + 14, 0, "auto"), (PC_N, -2, EASE)],
           effk=[(0, 0.0), (CATCH - 20, 0.0), (CATCH - 6, -0.4, EASE), (CATCH, -0.3), (CATCH + 3, 1.0, HIT), (CATCH + 8, 0.8, EASE), (CATCH + 14, -0.2, "auto"), (CATCH + 22, 0.0, EASE), (PC_N, 0.0)],
           lookk=[(0, 0.0), (CATCH - 22, 0.0), (CATCH - 18, 1.0, FAST), (CATCH - 4, 0.6, "auto"), (CATCH + 2, 0.0, EASE), (CATCH + 20, 0.2), (PC_N, 0.0, EASE)])
 
