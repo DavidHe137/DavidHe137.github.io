@@ -81,3 +81,25 @@ Format: **Problem → Workaround → Where it applies.**
   - WIP props.glb collision boxes don't match the visible props (the bread's `col_box_3` sits off the counter).
   - The live `danceData()` at the scripted start differs from the fixture (different parked items).
   - The racetrack now prefers the run nearest the camera's x that still holds the whole lap.
+
+## Milestone 5 (in-frame conga, capsule statics, live framing)
+- **Problem:** conga slots are `conga_gap` 0.185 m apart along a lane and on all fours a body is 0.15 m long, so a filled lane is a wall: no walker fits through. Line-up and peel walkers kept cutting through other rats.
+  **Workaround:** fill the lanes in order. The front lane goes in first; the back lane fills from upstage.
+  **Applies to:** any racetrack or line whose slot gap is smaller than body length plus a walker's width.
+- **Problem:** a rat on the front lane that turns in place to leave swings its rump (or its nose on arrival) past the counter lip.
+  **Workaround:** front-lane rats sidestep upstage into the empty back lane with their yaw held (a walk seg with `face:{mode:"yaw"}`), then turn (`pushWalk`).
+- **Problem:** on a U-turn the nose leads along the tangent and reaches `sqrt(r² + nose²)` from the turn centre, about 8 mm past the lip with r = 0.034.
+  **Workaround:** the front lane sits `max(cs+0.006, sqrt(r²+nose²) − r + 0.002)` from the edge.
+- **Problem:** there isn't room for two turn-safe lanes plus prop clearance in front of the board (0.169 m deep; 0.203 m needed).
+  **Workaround:** the lanes pass body to body (gap `2·half_width + conga_lane_clear` = 0.066 m). Because every compact clip has space ≥ 0.041, two standing rats in facing lanes always clash. So the back lane peels home the moment the line stops (`conga_back_peel_beats` 6), and only the front lane (nearest the camera) dances the rear-up ripple, the spin canon and the hit. The front lane peels last, across the empty back lane. The back peel treats front-lane capsules as statics.
+- **Problem:** conga riders were chosen by distance to the loop's corner points only, so rats beside the middle of a lane stayed home and got brushed.
+  **Workaround:** measure against the loop sampled every 2 cm.
+- **Scheduler statics are capsules now:** 5 circles along each standing rat's home yaw (centre at full radius, the rest reduced by `spacing.capsule_static_shrink` 0.03). Line-up versus canon failures dropped by about 2×.
+- **Peel window:** the apex formation used to gather 12 beats after the line broke up. Peak B events moved 4 beats later (formation at 120, gather_from 104, leave 142; unison 120; hit 136). `conga_peel_beats` is 28 and `conga_lap_beats` is 56 (12 rats, 2.72 m route, x −0.56…0.89).
+- **Path clearance** is 0.042 (`spacing.path_clearance`). 0.040 gave 1 mm prop misses; 0.045 forced more A* fallbacks.
+- **Tests (fd97708):** fixture 120 / 30 / 300 = 963 / 1091 / 1221 failing samples (was 3336 / 1453 / 1907). The rest is a long tail: formation entries past "makes way" rats, walkers 0.04 m from a prop, reader solo walks.
+- **Live page:**
+  - `?cams=dance_wide,dance_mid,dance_close` gives one row per time.
+  - mid/close aim at the active plan mark's rats (`timeline[].who`). Close picks the smallest solo/partner/feature group; mid picks the biggest formation/unison/conga group.
+  - `?kitchen=` loads kitchen.glb plus the engine's `setupEnvironment`/`setupLights`/`applyLightmaps` (read-only import; `&engine=0` skips it).
+  - Collision boxes that miss their prop's visible mesh AABB are swapped for the visible AABB and logged (`window.__colFixed`).
