@@ -550,7 +550,7 @@ def build():
     M["cream_tile"] = tolex_tile("MAT_tolex_cream_tile", cream_stops, 12)
     M["chrome"] = metal_tile("MAT_chrome", "#e4e6e9", 0.12, 0.2, 21)
     M["alu"] = metal_tile("MAT_alu_platter", "#b8b6b2", 0.36, 0.12, 22, brushed=True)
-    M["brass"] = metal_tile("MAT_brass", "#c9a866", 0.34, 0.3, 23, tarnish="#6a5228", brushed=True)
+    M["brass"] = metal_tile("MAT_brass", "#b89a68", 0.40, 0.3, 23, tarnish="#5a4626", brushed=True)
 
     M["ivory"] = bakelite("MAT_bakelite_ivory", ("#d8ccb0", "#e8dec6"), 31)
     M["black"] = bakelite("MAT_black", ("#0e0d0c", "#1a1816"), 32, rough=0.42)
@@ -1028,6 +1028,70 @@ def build():
 
 
 KEEP = {"record", "record_label", "pilot_jewel", "col_record_player"}
+AO_BAKE = {"deck_plate": 0.012, "case_shell": 0.02, "lid_shell": 0.02}   # object -> AO distance (m)
+AO_SAMPLES = 48
+
+
+def bake_ao(root):
+    """Cycles AO into the ORM occlusion (R) channel of uniquely-UV'd materials: contact darkening
+    under knobs, turret, rest, latches, handle, corner caps. Moving parts and helpers don't occlude."""
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.samples = AO_SAMPLES
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new("bake_world")
+    hidden = []
+    for o in bpy.data.objects:
+        anc, p = False, o
+        while p is not None:
+            if p.name in ("rp_tonearm", "rp_cue_lever") or p.name.startswith(("col_", "rp_contact_shadow")):
+                anc = True
+            p = p.parent
+        if anc and not o.hide_render:
+            o.hide_render = True
+            hidden.append(o)
+    for name, dist in AO_BAKE.items():
+        ob = bpy.data.objects.get(name)
+        if ob is None or not ob.data.materials:
+            continue
+        m = ob.data.materials[0]
+        orm = next((n.image for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image and n.image.name.endswith("_orm")), None)
+        if orm is None:
+            print("AO: no ORM on", name)
+            continue
+        W_, H_ = orm.size
+        sc.world.light_settings.distance = dist
+        aoimg = bpy.data.images.new(name + "_ao", W_, H_, float_buffer=True)
+        aoimg.colorspace_settings.name = "Non-Color"
+        tn = m.node_tree.nodes.new("ShaderNodeTexImage")
+        tn.image = aoimg
+        m.node_tree.nodes.active = tn
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.bake(type="AO", margin=6, use_clear=True)
+        ao = np.empty(W_ * H_ * 4, np.float32)
+        aoimg.pixels.foreach_get(ao)
+        ao = ao.reshape(H_, W_, 4)[..., 0]
+        px = np.empty(W_ * H_ * 4, np.float32)
+        orm.pixels.foreach_get(px)
+        px = px.reshape(H_, W_, 4)
+        px[..., 0] = px[..., 0] * np.clip(0.3 + 0.7 * ao, 0.3, 1.0)
+        orm.pixels.foreach_set(px.ravel())
+        orm.pack()
+        m.node_tree.nodes.remove(tn)
+        bpy.data.images.remove(aoimg)
+        # make sure the occlusion channel is exported (glTF Material Output group, Occlusion input)
+        nt = m.node_tree
+        if not any(n.type == "GROUP" and n.node_tree and n.node_tree.name == "glTF Material Output" for n in nt.nodes):
+            sep = next(n for n in nt.nodes if n.type == "SEPARATE_COLOR")
+            gn = nt.nodes.new("ShaderNodeGroup")
+            gn.node_tree = T._gltf_settings_group()
+            nt.links.new(sep.outputs[0], gn.inputs["Occlusion"])
+        print("AO baked", name, W_, H_, "mean", float(ao.mean()))
+    for o in hidden:
+        o.hide_render = False
 
 
 def merge_by_material(root):
@@ -1060,6 +1124,8 @@ def merge_by_material(root):
 
 if __name__ == "__main__":
     root, meta = build()
+    if "--no-ao" not in argv:
+        bake_ao(root)
     merge_by_material(root)
     G.export_glb(root, os.path.join(REPO, OUT) if not os.path.isabs(OUT) else OUT)
     print("RP_META", json.dumps(meta))
