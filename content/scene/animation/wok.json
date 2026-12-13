@@ -1,10 +1,74 @@
 {
  "note": "wok unit fragment (animation-wok). Places, objects and tasks here replace/extend content/scene/animation.json by id. Station geometry matches the constants at the top of tools/blender/anim_clips_wok.py.",
  "places": {
-  "wok_crate": {"stand": "chef", "at": [1.03, 0.962, -0.17], "offset": [0.01, 0, 0.025]},
-  "crate_taster": {"stand": "chef", "at": [1.03, 0.962, -0.17], "offset": [-0.005, 0, -0.045]}
+  "wok_crate": {
+   "stand": "chef",
+   "at": [
+    1.03,
+    0.962,
+    -0.17
+   ],
+   "offset": [
+    0.01,
+    0,
+    0.025
+   ]
+  },
+  "crate_taster": {
+   "stand": "chef",
+   "at": [
+    1.03,
+    0.962,
+    -0.17
+   ],
+   "offset": [
+    -0.005,
+    0,
+    -0.045
+   ]
+  },
+  "wok_side": {
+   "stand": "chef",
+   "at": [
+    1.035,
+    0.92,
+    -0.29
+   ],
+   "offset": [
+    0.005,
+    0,
+    -0.12
+   ],
+   "y": 0.92
+  },
+  "season_wok": {
+   "stand": "chef",
+   "at": [
+    1.04,
+    0.92,
+    -0.065
+   ],
+   "offset": [
+    0.01,
+    0,
+    0.105
+   ],
+   "y": 0.92
+  }
  },
- "surfaces": [{"x": [0.975, 1.085], "z": [-0.246, -0.094], "top": 0.962}],
+ "surfaces": [
+  {
+   "x": [
+    0.975,
+    1.085
+   ],
+   "z": [
+    -0.246,
+    -0.094
+   ],
+   "top": 0.962
+  }
+ ],
  "objects": [],
  "tasks": []
 }

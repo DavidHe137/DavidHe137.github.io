@@ -60,7 +60,8 @@ const [model, anims, propsG, frag] = await Promise.all([
 	loader.loadAsync(q.get("model") || "/assets/models/rat.glb"),
 	loader.loadAsync(q.get("anims") || "/assets/models/rat_anims.glb"),
 	loader.loadAsync(q.get("propsglb") || "/assets/build/ext/props.glb"),
-	fetch("/content/scene/animation/wok.json").then((r) => r.json()).catch(() => ({ places: {} })),
+	Promise.all([fetch("/content/scene/animation.json").then((r) => r.json()).catch(() => ({})), fetch("/content/scene/animation/wok.json").then((r) => r.json()).catch(() => ({}))])
+		.then(([b, f]) => ({ places: { ...(b.places || {}), ...(f.places || {}) }, surfaces: f.surfaces || [] })),
 ]);
 propsG.scene.updateMatrixWorld(true);
 const pn = (n) => propsG.scene.getObjectByName(n);
@@ -70,7 +71,8 @@ const wpos = (o) => o.getWorldPosition(new THREE.Vector3());
 function placeW(name) {
 	const d = frag.places?.[name] || {};
 	let p = null;
-	if (d.stand) { const st = pn("stand_" + d.stand); const top = st?.getObjectByName("socket_stand_top") || st?.children.find((c) => /socket_stand_top/.test(c.name)); if (top) p = wpos(top); }
+	if (d.ref) { const p0 = placeW(d.ref); p = p0; }
+	if (!p && d.stand) { const st = pn("stand_" + d.stand); const top = st?.getObjectByName("socket_stand_top") || st?.children.find((c) => /socket_stand_top/.test(c.name)); if (top) p = wpos(top); }
 	if (!p && (d.socket || d.node)) { const o = pn(d.socket || d.node); if (o) p = wpos(o); }
 	if (!p) p = new THREE.Vector3(...(d.at || [1.04, 0.962, -0.145]));
 	if (d.offset) p.add(new THREE.Vector3(...d.offset));
@@ -78,8 +80,9 @@ function placeW(name) {
 	return p;
 }
 const rootW = placeW(q.get("at") || "wok_crate");
-const faceN = pn(q.get("face") || "socket_wok_center");
-const fp = faceN ? wpos(faceN) : new THREE.Vector3(1.23, 0.967, -0.17);
+const faceQ = q.get("face") || "socket_wok_center";
+const faceN = pn(faceQ);
+const fp = faceN ? wpos(faceN) : frag.places[faceQ] ? placeW(faceQ) : new THREE.Vector3(1.23, 0.967, -0.17);
 const yaw = Math.atan2(fp.x - rootW.x, fp.z - rootW.z);
 const rootM = new THREE.Matrix4().compose(rootW, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1));
 const invRoot = rootM.clone().invert();
@@ -198,7 +201,7 @@ const trails = trailNames.map((nm, k) => {
 if (q.get("trails") === "0") trails.forEach((t) => (t.line.visible = t.dot.visible = false));
 
 const cam = new THREE.PerspectiveCamera(24, cw / ch, 0.01, 10);
-const dirs = { side: [-1, 0.15, 0.1], other: [1, 0.15, 0.1], front: [0, 0.18, 1], tq: [-0.75, 0.35, 0.9], tqr: [0.75, 0.35, 0.9], back: [0.2, 0.35, -1], top: [0.001, 1, 0.02], over: [-0.35, 0.8, -0.5] };
+const dirs = { fl: [0.55, 0.7, 0.75], fr: [-0.6, 0.55, 0.75], side: [-1, 0.15, 0.1], other: [1, 0.15, 0.1], front: [0, 0.18, 1], tq: [-0.75, 0.35, 0.9], tqr: [0.75, 0.35, 0.9], back: [0.2, 0.35, -1], top: [0.001, 1, 0.02], over: [-0.35, 0.8, -0.5] };
 const zoom = Number(q.get("zoom") || 1);
 const cy = Number(q.get("cy") || 0.08), cz = Number(q.get("cz") || 0.07);
 const lab = document.getElementById("lab");
