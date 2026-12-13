@@ -61,7 +61,7 @@ World positions are in `content/scene/props.json` (static props) — read them f
 | `prop_colander` | in the sink (−1.58, 0.71, −0.31) | — | `socket_colander` |
 | `prop_bowls` | 4 serving bowls `bowl_0..3` (movable, extras.movable) | — | `socket_bowl_contents` each |
 | `prop_compost` | compost bowl (0.06, −0.50) | contents morph `level` | `socket_compost_drop` |
-| `prop_sugar_jar` | on the 1.72 shelf (0.85, −0.55), movable | contents morph `level` | `socket_rope_anchor` |
+| `prop_sugar_jar` | on the 1.72 shelf (0.42, −0.49) under the environment's `socket_rope_anchor` (0.36, 1.72, −0.42), movable | contents morph `level` | `socket_jar_twine` (twine loop on the lid) |
 | `prop_salt` | salt cellar (0.92, −0.55) | — | — |
 | `prop_tool_rests` | — | — | `socket_rest_spider`, `socket_rest_ladle`, `socket_rest_chopsticks_long`, `socket_rest_knife`, `socket_rest_spoon` |
 

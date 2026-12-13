@@ -419,7 +419,7 @@ def build_sugar():
     coil = [(0.05 + 0.012 * math.cos(a), 0.02 + 0.012 * math.sin(a), 0.0015 + 0.0024 * a / 6.28) for a in np.linspace(0, 6.28 * 3, 80)]
     cl, _ = L.sweep("twine_coil", coil, 0.0012, seg=6, parent=root)
     L.set_mat(cl, twine)
-    L.empty("socket_rope_anchor", (0, 0, H + 0.035), root)
+    L.empty("socket_jar_twine", (0, 0, H + 0.035), root)  # the rope anchor itself is the environment's socket_rope_anchor
     L.collider(root, "capsule", (R, H), offset=(0, H / 2, 0), mass=0.35)
     root["movable"] = 1
     return root
