@@ -78,7 +78,7 @@ for (const tier of opt.tiers.split(",")) for (const cam of opt.cams.split(",")) 
 	const page = await browser.newPage({ viewport: { width: opt.w, height: opt.h }, deviceScaleFactor: 1 });
 	page.on("pageerror", (e) => console.error("pageerror:", e.message));
 	const tl = Date.now();
-	await page.goto(`${base}/?quality=${tier}&cam=${cam}&nointro=1&dynres=0${opt.q ? "&" + opt.q : ""}`, { waitUntil: "load", timeout: opt.timeout });
+	await page.goto(`${base}/kitchen.html?quality=${tier}&cam=${cam}&nointro=1&dynres=0${opt.q ? "&" + opt.q : ""}`, { waitUntil: "load", timeout: opt.timeout });
 	await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.timeout, polling: 500 });
 	const load = (Date.now() - tl) / 1000;
 	let r = [16.7];

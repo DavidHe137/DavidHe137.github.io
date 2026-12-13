@@ -45,7 +45,7 @@ await page.addInitScript(() => {
 	window.YT = { Player, PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 } };
 });
 const t0 = Date.now();
-await page.goto(base + `/?quality=${quality}&rats=${rats}&cam=${cam}&nointro=1&dynres=0`, { waitUntil: "load" });
+await page.goto(base + `/kitchen.html?quality=${quality}&rats=${rats}&cam=${cam}&nointro=1&dynres=0`, { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true && window.__dance, null, { timeout: 900000, polling: 500 });
 // the director only exists once the brigade streamed in
 await page.waitForFunction(() => window.__engine?.director && window.__frames > 3, null, { timeout: 900000, polling: 500 });

@@ -1,5 +1,5 @@
 // Per-area render cost breakdown. Usage:
-//   node tools/profile_areas.mjs "/index.html?t=30&quality=low" [out.json]
+//   node tools/profile_areas.mjs "/kitchen.html?t=30&quality=low" [out.json]
 // Loads the page, waits for window.__ready, then for each top-level object in scene + skyScene measures
 // draw calls / triangles (renderer.info) and the frame-time saved by hiding it (wall time of post.render()
 // forced to finish with a 1px readPixels; SwiftShader here, so absolute ms are CPU-raster, ratios matter).
@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const [, , urlPath = "/index.html?t=30&quality=low", out = ".shots/profile.json"] = process.argv;
+const [, , urlPath = "/kitchen.html?t=30&quality=low", out = ".shots/profile.json"] = process.argv;
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".glb": "model/gltf-binary", ".wasm": "application/wasm", ".svg": "image/svg+xml" };
 const sizes = {};
 const server = http.createServer((req, res) => {

@@ -29,7 +29,7 @@ fs.mkdirSync(tmp, { recursive: true });
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: opt.w, height: opt.h }, deviceScaleFactor: 1 });
 page.on("pageerror", (e) => console.error("pageerror", e.message));
-await page.goto(`${base}/?cam=film&t=${opt.start}&quality=${opt.quality}&nointro=1&dynres=0`, { waitUntil: "load" });
+await page.goto(`${base}/kitchen.html?cam=film&t=${opt.start}&quality=${opt.quality}&nointro=1&dynres=0`, { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 600000, polling: 500 });
 await page.evaluate(() => document.getElementById("loader")?.remove());
 const cdp = await page.context().newCDPSession(page);

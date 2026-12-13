@@ -32,7 +32,7 @@ page.on("console", (m) => {
 });
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
 
-await page.goto(`${base}/?t=${opt.song + 20}&song=${opt.song}&rats=${opt.rats}&quality=${opt.quality}&nointro=1&dynres=0&post=0${opt.extra}`, { waitUntil: "load" });
+await page.goto(`${base}/kitchen.html?t=${opt.song + 20}&song=${opt.song}&rats=${opt.rats}&quality=${opt.quality}&nointro=1&dynres=0&post=0${opt.extra}`, { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true && window.__dance?.debug && window.__engine?.director, null, { timeout: opt.timeout, polling: 500 });
 const r = await page.evaluate((s) => {
 	const d = window.__engine.director;

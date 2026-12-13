@@ -33,7 +33,7 @@ page.on("console", (m) => {
 });
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
 const times = String(opt.times).split(",").map(Number);
-await page.goto(`${base}/?t=${times[0]}&quality=${opt.quality}&nointro=1&dynres=0&post=0${opt.extra}`, { waitUntil: "load" });
+await page.goto(`${base}/kitchen.html?t=${times[0]}&quality=${opt.quality}&nointro=1&dynres=0&post=0${opt.extra}`, { waitUntil: "load" });
 let ready = true;
 try { await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.timeout, polling: 500 }); } catch { ready = false; }
 const samples = [];

@@ -23,7 +23,7 @@ const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=sw
 const page = await browser.newPage({ viewport: { width: 1200, height: 750 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
-await page.goto(base + "/?quality=low&cam=posters&nointro=1", { waitUntil: "load" });
+await page.goto(base + "/kitchen.html?quality=low&cam=posters&nointro=1", { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 240000 });
 // find a poster's screen position by projecting its anchor
 const pt = await page.evaluate(() => {

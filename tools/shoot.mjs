@@ -1,5 +1,5 @@
 // Deterministic screenshot harness. Usage:
-//   node tools/shoot.mjs "/?cam=default&t=3" .shots/x.png [--w 1600 --h 1000 --wait 4000 --timeout 180000]
+//   node tools/shoot.mjs "/kitchen.html?cam=default&t=3" .shots/x.png [--w 1600 --h 1000 --wait 4000 --timeout 180000]
 // Serves the repo root on a free port, waits for window.__ready (or --wait ms fallback), screenshots via CDP.
 import http from "node:http";
 import fs from "node:fs";
@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const [, , urlPath = "/", out = ".shots/shot.png", ...rest] = process.argv;
+const [, , urlPath = "/kitchen.html", out = ".shots/shot.png", ...rest] = process.argv;
 const opt = { w: 1600, h: 1000, wait: 4000, timeout: 240000 };
 for (let i = 0; i < rest.length; i += 2) opt[rest[i].replace(/^--/, "")] = Number(rest[i + 1]);
 
