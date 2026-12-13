@@ -272,9 +272,13 @@ for (let i = 0; i < n; i++) {
 	if (rig) placeTool(t);
 	for (const tr of trails) tr.dot.position.copy(tr.b.getWorldPosition(tmp));
 	views.forEach((v, r) => {
-		const c = new THREE.Vector3(...(cm.focus ? [cm.focus[0], cm.focus[2], -cm.focus[1]] : [0, 0.085, 0])); c.z += root.position.z; if (!cm.focus) c.y += ground.position.y;
-		const d = new THREE.Vector3(...(dirs[v] || dirs.side)).normalize();
-		cam.position.copy(c).addScaledVector(d, 0.62 / zoom);
+		let c = new THREE.Vector3(...(cm.focus ? [cm.focus[0], cm.focus[2], -cm.focus[1]] : [0, 0.085, 0])); c.z += root.position.z; if (!cm.focus) c.y += ground.position.y;
+		let d = new THREE.Vector3(...(dirs[v] || dirs.side)).normalize(), dist = 0.62 / zoom;
+		if (v === "face") {   // close-up on the face: the camera sits in front of the head, turned with it
+			const hb = bone("head"); c = hb.localToWorld(new THREE.Vector3(0, 0.025, 0.02));
+			const fw = new THREE.Vector3(0, 0, 1).transformDirection(rat.matrixWorld); d = fw.add(new THREE.Vector3(0.35, 0.25, 0)).normalize(); dist = 0.2;
+		}
+		cam.position.copy(c).addScaledVector(d, dist);
 		cam.lookAt(c);
 		key.target.position.copy(c); key.position.copy(c).add(new THREE.Vector3(0.25, 0.5, 0.35));
 		const x = i * cw, y = H - 28 - (r + 1) * ch;

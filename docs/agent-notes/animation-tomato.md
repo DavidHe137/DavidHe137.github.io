@@ -57,5 +57,16 @@ The layout in `content/scene/animation/tomato.json` is computed from the clip st
   5. The tomato sat at the basket's rim plane like a Saturn ring: the props spider basket is only 12 mm deep. → SPIDER_SLOT z −0.018 sinks the tomato. Asked props for a deeper basket.
   6. Preview artifacts read as bugs: the tomato tipped off-frame looked like it "vanished"; a stand-in board box looked wrong. → Frame every object and use the real props nodes in the sheet.
 
+- **Round 2**: scores rose to 3–6 (critic A rated dip 4/5/5/5, peel 4/5/4/5, wedge 5/3/5/6; critic B stayed at 3–4). Consensus:
+  - whole-body engagement on every load/effort (lean into strokes, counter-lean against the long spider, a hitch when the load arrives, a settle at the end instead of snapping back to f0);
+  - each named beat (shield, fan, toe-tap, flinch, shiver, drip shake, peel strips) needs its own silhouette, held 6–8 frames, and the 10-frame sheet sampling misses anything shorter;
+  - blade contact: score's tip must be visibly *in* the skin when sampled (strokes lengthened to 10 frames); the wedge strike through a whole stand-in sphere reads as a sideways stab until props ship halved/quartered states;
+  - faces were invisible at sheet scale, so I added a `face` close-up view to the tomato sheet.
+- **Gotchas found in round 2**:
+  - **Contents of a tool inherit the tool's axes** (director `in` mode): the tomato's up axis points along the spider handle, so the slot must compensate (SPIDER_SLOT).
+  - **The swirl generator emitted keys past the hold**, colliding with the lift keys a frame apart. Always filter generated keys against hand-placed ones.
+  - **A whole-body recoil pulls the shoulder off a one-handed tool.** Move the tool *with* the body (the spider jerks back on a flinch), which also reads as acting.
+  - **The core HOLD point (4 cm ahead, chest height) puts a 56 mm tomato inside the chest.** With 3.8 cm arms no clear hold exists, so a belly hug is the honest pose. Reported to the lead.
+
 ## Critic prompts that worked
 - Give the critic: the SPEC excerpt path, the sheet paths each with a one-line description of the intended action, the sheet legend (frames left→right; rows side/tq/front; trail colours; 1 cm grid), and the caveats (untextured, stand-in props, big head and 3.8 cm reach, runtime secondary shown). Ask for WEIGHT/CONTACT/TIMING/APPEAL 1–10 per clip, flaws as frame + view + concrete fix, top 3 fixes, under 700 words, "be blunt". Three critics with differently worded prompts gave consistent, actionable notes.
