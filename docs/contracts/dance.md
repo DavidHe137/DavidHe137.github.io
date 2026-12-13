@@ -17,7 +17,7 @@
 > | job signatures (reared pantomime) | `sig_stir` `sig_chop` `sig_scrub` |
 > | special | `wake_up_join` `shake_off` `bow_tableau` `drop_to_groove` `groove_to_idle` |
 >
-> \* = mocap. Every clip is `dance_<name>`. New clip names go through the lead.
+> \* = mocap; the actual clips are `rear_sway_hiphop`, `rear_sway_la`, `rear_pump_waack` and `rear_pop` (mocap @ 273463d, all AIST++ CC BY 4.0), mapped to the slots in choreo.json. Every clip is `dance_<name>`. New clip names go through the lead.
 >
 > Contacts cover 4 feet: front `hand.L/R`, hind `foot.L/R`. Faces are only blink, nose_twitch, ear_* and mouth_open. Footprints are oriented capsules (length ≈ 2× shoulder height). The biped clips listed below (v0.1) are retired once the quadruped set lands.
 
