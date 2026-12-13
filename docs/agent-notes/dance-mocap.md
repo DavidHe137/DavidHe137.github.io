@@ -95,3 +95,11 @@ human full-body dancing is out. Mocap now drives only the reared upper body:
   This is a placeholder until the moves unit publishes its reared pose / quadruped proxy. `base_from_pose()` already accepts pose-basis data.
 - **Clips (4, all AIST++ CC BY 4.0):** rear_sway_hiphop (gMH d23), rear_sway_la (gLH d17), rear_pump_waack (gWA d27), rear_pop (gPO d12). The 10 full-body clips are dropped. The full-body solver `solve_rat` stays in the lib for reference (`mode: "full"`).
 - **What carried over unchanged:** fetcher, readers, beat fit + time-warp + loop, hit-hold-release retime + pickup, the tail/ear modules, the bake/export/prune with the duration assert, the 3-view 400 px sheets with trails, and the mesh intersection check.
+- **v2 `rat.glb` (character af232c7) is meshopt-compressed and Blender can't import it.** → Decompress with gltf-transform first: `NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder': MeshoptDecoder})`, read, dispose `EXT_meshopt_compression`, write → `assets/build/rat_quad_raw.glb`, then `--rat assets/build/rat_quad_raw.glb`.
+- **The quadruped rig's spine runs forward along the body (Blender −Y) and its legs rest pointing down**, so the D-space conjugation of human torso deltas onto rat-rest axes would turn a side-bend into a twist. → For reared grooves, take the source deviations in **world axes** (`G_child·G_parentᵀ` of the upright human, minus the clip mean) and left-multiply them onto the reared base totals (`total = exp(dev_cum) · B_total`). A reared rat is near-upright, so world axes are the right frame, and this works for any rest convention. The limb IK rest frames use `rest_perp()`: down for T-pose limbs, back for vertical limbs.
+- **Reared base until `dance_rear_base` lands:** `rear_base_quad()` builds it from the contract:
+  - hips pitched up 62° (`Rx(−62°)`), chest +10°, neck halfway back, head level
+  - hind feet IK'd to their rest spots, flat
+  - paws together at (±0.007, chest − 0.028, 0.085), drooped 40°
+  - tail_01 lifted +62° to counter the hip pitch
+  The paws are capped 12 mm below the chin, soft (tanh): human waack arms would otherwise put the paws over the face.
