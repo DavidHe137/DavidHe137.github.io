@@ -1,5 +1,7 @@
 # Animation, tomato unit: agent notes (§22)
 
+> **§20b PIVOT (01:15).** The rats became chubby quadrupeds that rear up and use both paws together, and the big tools became crew jobs. The upright v1 clips (score/scoop/dip/dip_ice/peel/put_board/wedge/carry_spider) were retired; they're in git history before 4281870, and the v1 notes below are kept for the lessons. **v2 (first pass)**: score_lead/partner, scoop_lead/partner, dip_lead/partner, ice_lead/partner, peel_tug, wedge_lead/wedge_rock. Built rest-agnostic on rat v2 (Body/aim helpers in the eggs-unit pattern; lead paws ride grips 0/1 of the tool frame; partners are body rhythm with paws IK'd by the director's crew step; meta.crew.partnerAt). Bake with `--rig assets/build/ext/rat_v2.glb --units quad,tomato`. The fragment is rewritten as crew/carry steps (positions from the clips' station meta). Open issues: the dip partner stands on the deck below the 1-rat stand (needs a 2-rat platform); score and scoop crews brush against earlier tomatoes; pair carries ride on the heads.
+
 Owner: tomato sub-session of the animation track (branch `claude/kitchen-animation-tomato`).
 Files: `tools/blender/anim_clips_tomato.py`, `content/scene/animation/tomato.json`, `tools/web/anim_tomato_sheet.html`, the `t_*` cams in `tools/web/anim_director.html`, and `docs/shots/animation/tomato/`.
 
