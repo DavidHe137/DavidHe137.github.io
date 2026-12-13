@@ -28,9 +28,9 @@ EASE, FAST, HIT = "ease", "fast", "hit"
 # tunables (§21): station geometry relative to the acting rat's root (metres, Blender axes:
 # forward is -Y, up +Z) and acting amounts
 # ---------------------------------------------------------------------------------
-BOWL_R, BOWL_H = 0.060, 0.057   # serving bowl (director stand-in) radius and rim height
+BOWL_R, BOWL_H = 0.0765, 0.065  # noodle bowl (props noodle_bowl 0.153 x 0.065): radius, rim height
 EAT_D = 0.105                   # reared eater root -> bowl centre
-DRY_D = 0.098                   # dryer root -> bowl centre (near rim under the paws)
+DRY_D = 0.112                   # dryer root -> bowl centre (near rim under the paws)
 GLASS = 0.030                   # lookout root -> window glass (reared paws reach ~1-3 cm ahead of the root)
 ROPE_EDGE = 0.13                # front rope rat -> shelf edge
 ROPE_GAP = 0.085                # anchor rat behind the front rat
@@ -190,38 +190,48 @@ def eat_station(c, d=EAT_D):
 #          paw then the other, leans in for more.
 # =================================================================================
 def clip_eat():
+    """the nibbler: bursts of quick nibbles (the paws turn the noodle and draw it to the mouth on
+    each bite), a pause and a swallow with a chin dip, breathing in the chest, a slow weight shift
+    between the haunches; an ear flick leads a glance at the neighbour (the chest follows late);
+    a rise-then-dip to the bowl for the next strand."""
     R, m = RM()
     N = 132
     c = Clip("eat", N)
     setup(c, "reared")
-    nib = lambda fr: (0.5 + 0.5 * math.sin(fr * 2 * math.pi / 5)) * (1 if (fr % N) < 40 or 60 < (fr % N) < 84 else 0)
+    bursts = [(0, 14), (22, 34), (60, 72), (78, 86)]
+    on = lambda f_: any(a <= f_ < b for a, b in bursts)
+    nib = lambda fr: (0.5 + 0.5 * math.sin((fr % N) * 2 * math.pi / 3.5)) if on(fr % N) else 0.0
+    swallow = C([(0, 0.0), (14, 0.0, EASE), (17, 1.0, EASE), (21, 0.0, EASE), (34, 0.0, EASE), (37, 1.0, EASE), (41, 0.0, EASE), (72, 0.0, EASE), (75, 1.0, EASE), (78, 0.0, EASE), (131.9, 0.0)], N)
     turn = C([(0, 0.0, EASE), (40, 0.0, EASE), (48, 1.0, EASE), (56, 0.0, EASE), (131.9, 0.0)], N)
-    look = C([(0, 0.0, EASE), (84, 0.0, EASE), (92, 1.0, EASE), (104, 1.0, EASE), (110, 0.0, EASE), (131.9, 0.0)], N)
-    dip = C([(0, 0.0, EASE), (110, 0.0, EASE), (118, 1.0, EASE), (122, 1.0, EASE), (131.9, 0.0, EASE)], N)
-    flick = pulse([95, 99], 2.0)
+    look = C([(0, 0.0, EASE), (88, 0.0, EASE), (96, 1.0, EASE), (106, 1.0, EASE), (112, 0.0, EASE), (131.9, 0.0)], N)
+    chest_look = C([(0, 0.0, EASE), (92, 0.0, EASE), (100, 1.0, EASE), (108, 1.0, EASE), (114, 0.0, EASE), (131.9, 0.0)], N)
+    rise = C([(0, 0.0), (112, 0.0, EASE), (116, 1.0, EASE), (118, 0.0, EASE), (131.9, 0.0)], N)
+    dip = C([(0, 0.0, EASE), (116, 0.0, EASE), (121, 1.0, FAST), (125, 1.0, EASE), (131.9, 0.0, EASE)], N)
+    flick = pulse([86, 90], 2.0)
 
     def f(fr):
-        n, t, lk, dp = nib(fr), turn(fr), look(fr), dip(fr)
-        lean = Q.REAR_LEAN + 4 + 22 * dp + 3 * t
-        bob = math.sin(fr * 2 * math.pi / 5) * (1 if n > 0 else 0)
-        shift = math.sin(fr * 2 * math.pi / 44)
-        p = reared(R, m, lean=lean + 3 * bob, curl=0.5 * n, head_pitch=-26 - 6 * bob + 4 * t - 14 * dp + 18 * lk, head_yaw=28 * lk, twist=10 * lk, side=-3 * t + 4 * shift, dz=-0.002 * dp + 0.001 * shift, pawaim=(-0.15 + 0.4 * t, -0.55, 0.82))
+        n, sw, t, lk, cl, rs, dp = nib(fr), swallow(fr), turn(fr), look(fr), chest_look(fr), rise(fr), dip(fr)
+        breath = math.sin(fr * 2 * math.pi / 44)
+        shift = math.sin(fr * 2 * math.pi / 66)
+        lean = Q.REAR_LEAN + 4 + 24 * dp + 3 * t - 8 * rs
+        p = reared(R, m, lean=lean + 2 * n, curl=0.4 + 0.3 * breath + 0.4 * n, head_pitch=-24 - 5 * n - 10 * sw + 4 * t - 14 * dp + 18 * lk + 6 * rs, head_yaw=30 * lk, twist=12 * cl, side=-3 * t + 5 * shift, dz=-0.002 * dp + 0.001 * shift + 0.004 * rs,
+                   pawaim=(-0.15 + 0.4 * t, -0.55, 0.82))
         ch = chest_point(R, p)
-        py = ch.y - 0.028 - 0.012 * dp
-        pz = ch.z + 0.008 + 0.002 * bob - 0.030 * dp
+        py = ch.y - 0.028 + 0.004 * n - 0.012 * dp
+        pz = ch.z + 0.008 + 0.003 * n - 0.030 * dp + 0.004 * rs
         gap = Q.PAWS_TOGETHER * (1 - 0.3 * t)
-        p["arm.L"], p["arm.R"] = arm_to(R, "L", (gap - 0.004 * t, py, pz + 0.004 * t)), arm_to(R, "R", (-gap - 0.004 * t, py, pz - 0.004 * t))
-        p.update(ears_d(-10 + 22 * flick(fr % N) + 6 * lk, 6, -10 + 18 * flick(fr % N - 1), -6))
-        p.update(face(blink=0.6 * lk, mouth=0.25 * n, twitch=0.7 * n, smile=0.6 + 0.3 * lk))
-        p.update(tail_ch(-10, 14 + 10 * lk, 8, 20 + 10 * lk, 10, 30 + 20 * lk))
-        p["jaw"] = (6 * n, 0, 0)
+        p["arm.L"], p["arm.R"] = arm_to(R, "L", (gap - 0.004 * t + 0.003 * cl, py, pz + 0.004 * t)), arm_to(R, "R", (-gap - 0.004 * t + 0.003 * cl, py, pz - 0.004 * t))
+        p.update(ears_d(-10 + 24 * flick(fr % N) + 8 * lk + 4 * n, 6 + 8 * lk, -10 + 20 * flick(fr % N - 1) + 4 * n, -6 + 8 * lk))
+        p.update(face(blink=0.6 * lk + 0.5 * sw, mouth=0.3 * n, twitch=0.8 * n + 0.6 * rs, smile=0.6 + 0.3 * lk))
+        p.update(tail_ch(-10, 14 + 10 * lk + 8 * shift, 8, 20 + 10 * lk, 10, 30 + 20 * lk + 10 * breath))
+        p["jaw"] = (7 * n, 0, 0)
         return p
 
     drive(c, f)
-    c.lags.update({"aim.head": 1.5, "aim.neck": 1.0, "ear_01.L": 1.5, "ear_01.R": 2.5})
+    c.lags.update({"aim.head": 1.5, "aim.neck": 1.0, "aim.chest": 2.5, "ear_01.L": 1.5, "ear_01.R": 2.5})
     c.tail_lag = 3
-    c.events += [(4, "nibble", {}), (48, "turn", {}), (92, "glance", {}), (118, "pick", {})]
-    c.extras["noBlink"] = [[90 / FPS, 106 / FPS]]
+    c.events += [(2, "nibble", {}), (48, "turn", {}), (96, "glance", {}), (121, "pick", {})]
+    c.extras["noBlink"] = [[94 / FPS, 108 / FPS]]
     eat_station(c)
     return c
 
@@ -262,45 +272,58 @@ def clip_eat_b():
 
 
 def clip_eat_c():
+    """the greedy one: hunched low over its paws, elbows out, head pushed into the noodle, quick
+    choppy bites; a big stuffed bite (cheeks bulge), a hop of joy (squash, airborne, land with a
+    belly bounce), licks one paw (raised to the mouth) then dips its head to the other, a
+    blissful lean back with an eye-squeeze, leans in for more."""
     R, m = RM()
     N = 120
     c = Clip("eat_c", N)
     setup(c, "reared")
-    stuff = C([(0, 0.0, EASE), (8, 1.0, FAST), (14, 0.6, EASE), (40, 0.0, EASE), (119.9, 0.0)], N)
-    cheeks = C([(0, 0.0), (10, 1.0, FAST), (40, 0.6, EASE), (70, 0.0, EASE), (119.9, 0.0)], N)
-    hop = C([(0, 0.0), (42, 0.0, EASE), (46, -0.6, EASE), (50, 1.0, FAST), (55, 0.0, HIT), (58, -0.3, EASE), (64, 0.0, EASE), (119.9, 0.0)], N)
-    lick = C([(0, 0.0), (66, 0.0, EASE), (72, 1.0, EASE), (82, 1.0), (86, -1.0, EASE), (96, -1.0), (102, 0.0, EASE), (119.9, 0.0)], N)
-    lean_in = C([(0, 0.2, EASE), (8, 0.0, EASE), (104, 0.0, EASE), (114, 1.0, EASE), (119.9, 0.2, EASE)], N)
+    stuff = C([(0, 0.0, EASE), (6, 1.0, FAST), (12, 0.6, EASE), (34, 0.0, EASE), (119.9, 0.0)], N)
+    cheeks = C([(0, 0.0), (8, 1.0, FAST), (34, 0.7, EASE), (62, 0.0, EASE), (119.9, 0.0)], N)
+    hop = C([(0, 0.0), (36, 0.0, EASE), (41, -0.8, EASE), (44, 1.0, FAST), (49, 1.0, EASE), (52, -0.5, HIT), (57, 0.1, EASE), (60, 0.0, EASE), (119.9, 0.0)], N)
+    lick = C([(0, 0.0), (62, 0.0, EASE), (67, 1.0, EASE), (76, 1.0), (80, -1.0, EASE), (90, -1.0), (94, 0.0, EASE), (119.9, 0.0)], N)
+    bliss = C([(0, 0.0), (94, 0.0, EASE), (100, 1.0, EASE), (106, 1.0, EASE), (110, 0.0, EASE), (119.9, 0.0)], N)
+    lean_in = C([(0, 0.3, EASE), (6, 0.0, EASE), (108, 0.0, EASE), (116, 1.0, EASE), (119.9, 0.3, EASE)], N)
+    choppy = lambda fr: 1.0 if (int(fr) % 4) < 2 else 0.0
 
     def f(fr):
-        st, ck, hp, lk, li = stuff(fr), cheeks(fr), hop(fr), lick(fr), lean_in(fr)
-        chew = (0.5 + 0.5 * math.sin(fr * 2 * math.pi / 6)) * ck
-        p = reared(R, m, lean=Q.REAR_LEAN + 10 + 24 * li - 4 * st, curl=1.2 + 0.6 * st, head_pitch=-12 - 6 * st - 16 * li + 4 * abs(lk), head_yaw=-14 * lk, twist=-8 * lk, dz=0.010 * max(0.0, hp) - 0.003 * max(0.0, -hp))
+        st, ck, hp, lk, bl, li = stuff(fr), cheeks(fr), hop(fr), lick(fr), bliss(fr), lean_in(fr)
+        chew = choppy(fr) * (0.4 + 0.6 * ck) * (1 - abs(lk)) * (1 - bl) if (fr % N) < 62 or (fr % N) > 108 else 0.0
+        hunch = 1 - max(abs(lk), bl, max(0.0, hp))
+        p = reared(R, m, lean=Q.REAR_LEAN + 20 * hunch + 24 * li - 4 * st - 14 * bl, curl=1.0 + 0.8 * hunch + 0.6 * st, head_pitch=-20 * hunch - 6 * st - 16 * li + 4 * abs(lk) + 24 * bl - (14 if lk < 0 else 0) * abs(lk), head_yaw=-16 * lk,
+                   twist=-10 * lk, dz=0.016 * max(0.0, hp) - 0.004 * max(0.0, -hp))
         ch = chest_point(R, p)
-        py, pz = ch.y - 0.024 - 0.012 * li, ch.z - 0.004 + 0.012 * st - 0.02 * li
-        if lk > 0:
-            pl, pr = (0.010, py + 0.004, pz - 0.006 * lk), (-0.004, py - 0.004 * lk, pz + 0.014 * lk)
+        gap = 0.012 * hunch + Q.PAWS_TOGETHER * (1 - hunch)
+        py, pz = ch.y - 0.020 - 0.012 * li, ch.z - 0.002 + 0.010 * st - 0.02 * li
+        if lk > 0:     # left paw up to the mouth
+            pl, pr = (0.006, py - 0.006 * lk, pz + 0.020 * lk), (-gap, py + 0.004, pz - 0.010 * lk)
+        elif lk < 0:   # head down to the right paw
+            pl, pr = (gap, py + 0.004, pz - 0.010 * -lk), (-0.006, py - 0.010 * -lk, pz)
         else:
-            pl, pr = (0.004, py + 0.004 * lk, pz - 0.014 * lk), (-0.010, py + 0.004, pz + 0.006 * lk)
+            pl, pr = (gap, py, pz), (-gap, py, pz)
         p["arm.L"], p["arm.R"] = arm_to(R, "L", pl), arm_to(R, "R", pr)
         p["handaim.L"], p["handaim.R"] = (-0.15, -0.55, 0.82), (0.15, -0.55, 0.82)
-        p.update(ears_d(-8 + 24 * max(0.0, hp) - 10 * ck, 6, -8 + 24 * max(0.0, hp) - 10 * ck, -6))
-        p.update(face(blink=0.85 * ck * (1 if (fr % N) < 40 else 0) + 0.6 * max(0.0, hp), mouth=0.5 * st + 0.15 * chew + 0.3 * abs(lk) * (0.5 + 0.5 * math.sin(fr * 1.8)), twitch=0.6 * chew, smile=0.7 + 0.3 * max(0.0, hp)))
+        for sd, sg in (("L", 1), ("R", -1)):
+            p[f"elbow.{sd}"] = (1.0 * sg * hunch + 0.6 * sg * (1 - hunch), 0.3, -1.0)   # elbows out over the food
+        p.update(ears_d(-12 + 26 * max(0.0, hp) - 14 * ck - 10 * bl, 6, -12 + 26 * max(0.0, hp) - 14 * ck - 10 * bl, -6))
+        p.update(face(blink=max(0.85 * ck * (1 if (fr % N) < 34 else 0), 0.6 * max(0.0, hp), bl), mouth=0.5 * st + 0.3 * chew + 0.3 * abs(lk) * (0.5 + 0.5 * math.sin(fr * 1.8)), twitch=0.6 * chew, smile=0.7 + 0.3 * max(0.0, hp) + 0.3 * bl))
         p["face.cheek_puff"] = ck
-        air = 0.010 * max(0.0, hp)
+        air = 0.016 * max(0.0, hp)
         for sd in "LR":
             fo = p[f"foot.{sd}"]
-            p[f"foot.{sd}"] = (fo[0], fo[1], air, fo[3], -10 * max(0.0, hp), 10 * max(0.0, hp))
-        p.update(tail_ch(-10, 10 + 30 * max(0.0, hp), 8, 20, 10, 30 + 40 * hp))
-        p["jaw"] = (7 * chew + 8 * st, 0, 0)
+            p[f"foot.{sd}"] = (fo[0], fo[1], air, fo[3], -14 * max(0.0, hp), 14 * max(0.0, hp))
+        p.update(tail_ch(-10, 10 + 30 * max(0.0, hp) + 20 * bl, 8, 20 + 20 * bl, 10, 30 + 40 * hp + 40 * bl))
+        p["jaw"] = (8 * chew + 9 * st, 0, 0)
         return p
 
     drive(c, f)
-    c.lags.update({"aim.head": 1.5, "aim.neck": 1.0, "ear_01.L": 1.5, "ear_01.R": 2.0})
+    c.lags.update({"aim.head": 1.5, "aim.neck": 1.0, "aim.chest": 2.0, "ear_01.L": 1.5, "ear_01.R": 2.0})
     c.tail_lag = 2.5
-    c.events += [(8, "bite", {}), (50, "hop", {}), (72, "lick", {}), (114, "pick", {})]
+    c.events += [(6, "bite", {}), (44, "hop", {}), (67, "lick", {}), (116, "pick", {})]
     c.extras["noPlant"] = True
-    c.extras["noBlink"] = [[8 / FPS, 40 / FPS]]
+    c.extras["noBlink"] = [[6 / FPS, 34 / FPS], [96 / FPS, 108 / FPS]]
     eat_station(c)
     return c
 
@@ -324,15 +347,19 @@ def clip_dry():
         a, ck = ph(fr % N), check(fr)
         u = math.cos(a)
         press = 0.5 + 0.5 * math.sin(a)
-        p = reared(R, m, lean=34 + 4 * press - 26 * ck, head_pitch=-26 + 18 * ck, head_yaw=10 * u + 14 * ck, side=-5 * u, twist=-10 * u, dy=-0.004)
+        p = reared(R, m, lean=34 + 7 * press - 26 * ck, curl=0.4 * press, head_pitch=-26 + 18 * ck - 4 * press, head_yaw=10 * u * (1 - ck) + 18 * ck, side=-9 * u * (1 - ck), twist=-14 * u * (1 - ck), dy=-0.004 - 0.003 * press, dz=0.001 * press)
         ang = math.radians(24 * u)
         cx, cy = math.sin(ang) * (BOWL_R + 0.004), -DRY_D + math.cos(ang) * (BOWL_R + 0.004)
         z = BOWL_H + 0.008 - 0.004 * press + 0.03 * ck
         cy = cy * (1 - ck) - 0.040 * ck
+        cx = cx * (1 - ck)   # the inspect beat: the wad held up centred in both paws
         p["arm.L"], p["arm.R"] = arm_to(R, "L", (cx + 0.010, cy, z)), arm_to(R, "R", (cx - 0.010, cy, z))
         p["handaim.L"], p["handaim.R"] = (-0.2, -0.85, -0.45), (0.2, -0.85, -0.45)
         p["tool"] = tool_from_dir((cx, cy, z - 0.004), (math.cos(ang), -math.sin(ang), 0), (0, 0.3, 1))
-        p.update(ears_d(-6 + 10 * ck - 6 * press, 4 + 6 * u, -6 + 10 * ck - 6 * press, -4 + 6 * u))
+        p.update(ears_d(-6 + 10 * ck - 8 * press, 4 + 6 * u, -6 + 10 * ck - 8 * press, -4 + 6 * u))
+        for sd, sg in (("L", 1), ("R", -1)):
+            fo = p[f"foot.{sd}"]
+            p[f"foot.{sd}"] = fo[:4] + (8 * max(0.0, sg * u) * (1 - ck), 0)   # weight rocks foot to foot against the strokes
         p.update(face(blink=0.0, mouth=0.1 * press, twitch=twitch(fr % N), smile=0.4 + 0.3 * ck))
         p.update(tail_ch(-8, -20 * u, 10, -30 * u, 10, -40 * u))
         return p
@@ -352,6 +379,11 @@ def clip_dry():
 # swapped, wipes the fog with one paw.
 # =================================================================================
 def clip_lookout():
+    """reared tall at the rainy glass, front paws flat on it: breath fogs it, follows a light
+    with the head then the shoulders, a nose bump on the glass (blink, recoil), drops onto the
+    haunches for a contented settle (weight shifting foot to foot), perks both ears at a sound,
+    rises again with the paws swapped, wipes the fog with one paw. The glass plane is measured
+    from the posed nose (3 mm clear)."""
     R, m = RM()
     N = 300
     c = Clip("lookout", N)
@@ -360,34 +392,45 @@ def clip_lookout():
     yaw = C([(0, -4.0, EASE), (40, -10.0, EASE), (70, 16.0, EASE), (110, 24.0, EASE), (140, 8.0, EASE), (180, 0.0, EASE), (230, -6.0, EASE), (260, 4.0, EASE), (300, -4.0)], N)
     fog = pulse([20, 22, 24, 92, 94, 236, 238], 2.0)
     wipe = C([(0, 0.0), (244, 0.0, EASE), (250, 1.0, EASE), (270, 1.0, EASE), (278, 0.0, EASE), (300, 0.0)], N)
-    tw2 = pulse([120, 123, 126], 1.5)
+    bump = C([(0, 0.0), (52, 0.0, EASE), (58, 1.0, EASE), (60, -0.6, FAST), (68, 0.0, EASE), (300, 0.0)], N)
+    perk = C([(0, 0.0), (176, 0.0, EASE), (179, 1.0, FAST), (192, 1.0, EASE), (200, 0.0, EASE), (300, 0.0)], N)
+    tw2 = pulse([120, 123, 126, 182, 185], 1.5)
+    blinkp = pulse([61, 63], 1.5)
+    G = [-GLASS]
 
     def f(fr):
-        tl, yw, wp = tall(fr), yaw(fr), wipe(fr)
-        p = reared(R, m, lean=8 + 8 * tl, head_pitch=4 + 6 * tl, head_yaw=yw, twist=0.4 * yw, side=0.1 * yw, dz=0.004 * tl)
-        G = -GLASS
+        tl, yw, wp, bp, pk = tall(fr), yaw(fr), wipe(fr), bump(fr), perk(fr)
+        shift = math.sin(fr * 2 * math.pi / 150) * (1.2 - tl)
+        p = reared(R, m, lean=8 + 8 * tl + 5 * max(0.0, bp) - 3 * max(0.0, -bp), head_pitch=4 + 6 * tl + 6 * pk, head_yaw=yw + 10 * pk, twist=0.4 * yw, side=0.1 * yw + 6 * shift, dz=0.004 * tl)
+        g = G[0]
         swap = (fr % N) >= 200
-        hiL = 0.100 + 0.006 * tl + (-0.004 if swap else 0.006)
-        hiR = 0.096 + 0.006 * tl + (0.006 if swap else -0.004)
+        hiL = 0.100 + 0.008 * tl + (-0.003 if swap else 0.004)
+        hiR = 0.098 + 0.008 * tl + (0.004 if swap else -0.003)
         rw = 0.010 * math.sin(fr * 0.6) * wp
-        pl = (0.012, G + 0.003, hiL - 0.01 * (1 - tl))
-        pr = (-0.012 + rw, G + 0.003 + 0.002 * wp, hiR - 0.01 * (1 - tl) + 0.010 * wp + 0.005 * math.cos(fr * 0.6) * wp)
+        # wrists 4 mm off the glass: the pads lie flat on it (paw direction straight up the pane)
+        pl = (0.019, g + 0.004, hiL - 0.01 * (1 - tl))
+        pr = (-0.019 + rw, g + 0.004 + 0.003 * wp, hiR - 0.01 * (1 - tl) + 0.010 * wp + 0.005 * math.cos(fr * 0.6) * wp)
         p["arm.L"], p["arm.R"] = arm_to(R, "L", pl), arm_to(R, "R", pr)
-        p["handaim.L"], p["handaim.R"] = (0.1, -0.2, 0.97), (-0.1, -0.2, 0.97)
-        for s in "LR":
-            fo = p[f"foot.{s}"]
-            p[f"foot.{s}"] = fo[:4] + (10 * tl, -6 * tl)
-        p.update(ears_d(4 + 10 * tl, 4 + 0.2 * yw, 4 + 10 * tl, -4 + 0.2 * yw))
-        p.update(face(blink=0.6 * (1 - tl), mouth=0.25 * fog(fr % N), twitch=fog(fr % N) + 0.5 * tw2(fr % N), smile=0.3 + 0.3 * (1 - tl)))
-        p.update(tail_ch(-6, 30, 6, 60 + 10 * math.sin(fr * 0.05), 10, 60))
+        p["handaim.L"], p["handaim.R"] = (0.05, -0.08, 1.0), (-0.05, -0.08 - 0.3 * wp, 1.0)
+        for s_, sg in (("L", 1), ("R", -1)):
+            fo = p[f"foot.{s_}"]
+            p[f"foot.{s_}"] = fo[:4] + (10 * tl + 6 * max(0.0, sg * shift), -6 * tl)
+        p.update(ears_d(4 + 10 * tl + 18 * pk - 14 * max(0.0, -bp), 4 + 0.2 * yw + 5 * pk, 4 + 10 * tl + 18 * pk - 14 * max(0.0, -bp), -4 + 0.2 * yw + 5 * pk))
+        p.update(face(blink=max(0.6 * (1 - tl), blinkp(fr % N)), mouth=0.25 * fog(fr % N), twitch=fog(fr % N) + 0.5 * tw2(fr % N), smile=0.3 + 0.3 * (1 - tl)))
+        p.update(tail_ch(-6, 30 + 10 * shift, 6, 60 + 10 * math.sin(fr * 0.05), 10, 60 + 30 * math.sin(fr * 0.031)))
         return p
 
+    # place the glass from the posed nose (the paws are on the pane, so measure before binding them)
+    drive(c, f)
+    ny = min(L.solve_frame(c, R, fr).fk()[1]["nose"].y for fr in range(0, N, 3))
+    G[0] = round(ny - 0.003, 4)
     drive(c, f)
     c.lags.update({"aim.head": 3, "aim.neck": 2, "aim.chest": 1.5, "ear_01.L": 2, "ear_01.R": 3})
     c.tail_lag = 3
-    c.events += [(20, "fog", {}), (92, "fog", {}), (236, "fog", {}), (250, "wipe", {})]
+    c.events += [(20, "fog", {}), (58, "bump", {}), (92, "fog", {}), (179, "perk", {}), (236, "fog", {}), (250, "wipe", {})]
     c.extras["noBlink"] = [[160 / FPS, 200 / FPS]]
-    c.extras["station"] = dict(kind="glass", y=-GLASS)
+    c.extras["glassDist"] = -G[0]
+    c.extras["station"] = dict(kind="glass", y=G[0])
     return c
 
 
@@ -485,7 +528,7 @@ def clip_rope_haul_b():
 # tall) and the kitchen sponge (9 x 6 x ~2.7 cm: nearly half a rat), which goes in end-first,
 # tilted down across the bowl, the paws shoving its top end.
 # =================================================================================
-WASH_R, WASH_H = 0.0765, 0.065    # noodle bowl (props: noodle_bowl 0.153 x 0.065)
+WASH_R, WASH_H = BOWL_R, BOWL_H  # the washed bowl is a noodle bowl
 SPONGE_LEN = 0.09                 # props sponge long side
 SPONGE_TILT = 42.0                # degrees below horizontal, pointing into the bowl
 SCRUB_TOP = (-0.050, 0.078)       # sponge top end (y, z) in root space: just inside the rim, paw height
@@ -576,22 +619,29 @@ def shove_clip(name, load):
     def f(fr):
         s = shove(fr)
         sw = math.sin(fr * 2 * math.pi / N)
-        p = fours(R, m, flex=-3 * s + 3 * (1 - s), head_pitch=(-34 if load == COMPOST else -20) + 6 * s, dy=-0.006 * s, dz=0.002 - 0.002 * s, sway=0.3 * sw)
+        # bulldozing: head and shoulders down behind the brush, rump up, a surge on each push-off
+        p = fours(R, m, flex=-6 * s + 2 * (1 - s), head_pitch=(-34 if load == COMPOST else -32) + 4 * s, head_yaw=4 * sw, dy=-0.008 * s, dz=0.003 - 0.002 * s, sway=0.35 * sw)
+        p["aim.chest"] = (p["aim.chest"][0], p["aim.chest"][1], p["aim.chest"][2] - 0.12)   # shoulders low
         p["foot.L"], p["foot.R"] = footL(fr), footR(fr)
         w = {sd: Vector(p[f"arm.{sd}"]) + R.head(f"hand.{sd}") for sd in "LR"}
         if load == BRUSH:
-            mid = (w["L"] + w["R"]) * 0.5 + Vector((0, -0.010 - 0.006 * s, 0.006))
-            p["arm.L"], p["arm.R"] = arm_to(R, "L", mid + Vector((0.008, 0, 0))), arm_to(R, "R", mid + Vector((-0.008, 0, 0)))
-            p["handaim.L"], p["handaim.R"] = (0.0, -0.9, -0.4), (0.0, -0.9, -0.4)
-            p["tool"] = tool_from_dir((0.0, mid.y + 0.004, 0.004), (0, -1, 0), (0, 0, 1))
+            # both paws pressed on the handle (elbows bent, taking the load); the brush scoots
+            # ahead in pulses with each surge
+            mid = (w["L"] + w["R"]) * 0.5 + Vector((0, -0.008 - 0.006 * s, 0.0))
+            p["arm.L"], p["arm.R"] = arm_to(R, "L", mid + Vector((0.007, 0, 0.004))), arm_to(R, "R", mid + Vector((-0.007, 0.006, 0.004)))
+            p["handaim.L"], p["handaim.R"] = (0.1, -0.7, -0.7), (-0.1, -0.7, -0.7)
+            for sd, sg in (("L", 1), ("R", -1)):
+                p[f"elbow.{sd}"] = (0.8 * sg, 0.6, 0.2)
+            p["tool"] = tool_from_dir((0.0, mid.y + 0.006, 0.004), (0, -1, 0), (0, 0, 1))
         else:
             # forehead against the bowl wall; the front paws stay on the counter, digging in
             for sd, sg in (("L", 1), ("R", -1)):
                 p[f"arm.{sd}"] = arm_to(R, sd, w[sd] + Vector((0.002 * sg, -0.004 * s, 0.0)))
-        p.update(ears_d(-20 - 10 * s, 12, -20 - 10 * s, -12))
-        p.update(face(blink=0.7 * s, mouth=0.1 * (1 - s), twitch=0.0))
-        p["face.cheek_puff"] = 0.6 * s
-        p.update(tail_ch(10 + 8 * s, 10 * sw, 10, 20 * math.sin(fr * 2 * math.pi / N - 0.5), 10, 30 * math.sin(fr * 2 * math.pi / N - 1)))
+        p.update(ears_d(-22 - 10 * s, 12, -22 - 10 * s, -12))
+        p.update(face(blink=0.6 * s, mouth=0.1 * (1 - s), twitch=0.3 * (1 - s)))
+        p["face.cheek_puff"] = 0.5 * s
+        # tail low and loose, dragging
+        p.update(tail_ch(-10, 8 * sw, -4, 16 * math.sin(fr * 2 * math.pi / N - 0.5), -2, 26 * math.sin(fr * 2 * math.pi / N - 1)))
         return p
 
     drive(c, f)
@@ -694,6 +744,9 @@ def clip_tip_bin():
 # late, its pop is a sit-down). meta.doorOpen = [[t, rad], ...] for the director's drive step on
 # the fridge door; meta.cord gives the cord geometry (mouth end).
 # =================================================================================
+DOOR_TRAVEL = 0.030   # the porters scrabble back this far over the heaves + pop (door_hold starts here)
+
+
 def door_clip(name, back):
     R, m = RM()
     N = 120
@@ -701,64 +754,90 @@ def door_clip(name, back):
     setup(c, "fours")
     d = 3 if back else 0
     K = lambda keys: [((f + d) if f > 0 else f, v) + tuple(r) for f, v, *r in keys]
+    T = DOOR_TRAVEL
     if not back:
         heave = C(K([(0, 0.0), (10, 0.0, EASE), (18, 1.0, FAST), (24, 0.7, EASE), (28, 0.2, EASE), (36, 1.1, FAST), (42, 0.8, EASE), (46, 0.0, EASE), (52, -0.3, EASE), (64, 1.4, FAST), (68, 1.4)]), None)
-    else:   # the partner: two long grinding heaves instead of three
+        travel = C(K([(0, 0.0), (12, 0.0), (18, 0.10, FAST), (28, 0.12), (36, 0.24, FAST), (48, 0.26), (64, 0.40, FAST), (68, 0.42), (72, 1.25, FAST), (82, 1.3, EASE), (100, 1.05, EASE), (120, 1.0, EASE)]), None)
+        # pop: the door gives, the rat sits down hard on its rump, front paws up, then scrambles up
+        sit = C(K([(0, 0.0), (68, 0.0), (72, 1.0, FAST), (84, 1.0, EASE), (92, 0.4, EASE), (98, 0.5, EASE), (108, 0.0, EASE), (120, 0.0)]), None)
+        roll = C([(0, 0.0), (120, 0.0)], None)
+    else:   # the partner: two long grinding heaves; the pop tips it onto its side, two-step recovery
         heave = C(K([(0, 0.0), (12, 0.0, EASE), (28, 1.2, EASE), (36, 0.9, EASE), (44, 0.1, EASE), (50, -0.2, EASE), (62, 1.5, FAST), (68, 1.5)]), None)
-    pop = C(K([(0, 0.0), (68, 0.0), (72, 1.0, FAST), (84, 0.6, EASE), (100, 0.0, EASE), (120, 0.0)]), None)
-    hold = C(K([(0, 0.0), (90, 0.0, EASE), (104, 1.0, EASE), (120, 1.0)]), None)
-    scrab = lambda fr: math.sin(fr * 2 * math.pi / 6) * (1 if 10 < fr < 68 + d else 0)
+        travel = C(K([(0, 0.0), (14, 0.0), (28, 0.18, EASE), (44, 0.2), (62, 0.42, FAST), (68, 0.44), (72, 1.2, FAST), (84, 1.25, EASE), (104, 1.05, EASE), (120, 1.0, EASE)]), None)
+        sit = C(K([(0, 0.0), (68, 0.0), (72, 0.6, FAST), (100, 0.6, EASE), (110, 0.0, EASE), (120, 0.0)]), None)
+        roll = C(K([(0, 0.0), (68, 0.0), (73, 1.0, FAST), (84, 1.0, EASE), (92, 0.45, EASE), (98, 0.5, EASE), (108, 0.0, EASE), (120, 0.0)]), None)
+    scr_on = C(K([(0, 0.0), (10, 0.0), (12, 1.0), (66, 1.0), (68, 0.0), (90, 0.0), (92, 0.8), (104, 0.8), (106, 0.0), (120, 0.0)]), None)
+    scrab = lambda fr: math.sin(fr * 2 * math.pi / 5) * scr_on(fr)
     door = C(K([(0, 0.0), (68, 0.0), (72, 0.10, FAST), (84, 0.55, "auto"), (100, 0.95, EASE), (120, 1.0, EASE)]), None)
+    cord_tension = C(K([(0, 0.0), (8, 0.0), (12, 1.0), (68, 1.0), (72, 0.0, FAST), (100, 0.0), (110, 1.0, EASE), (120, 1.0)]), None)
 
     def f(fr):
-        h, pp, hd, sc = heave(fr), pop(fr), hold(fr), scrab(fr)
-        sit = pp * (1.0 if back else 0.6)
-        p = fours(R, m, flex=8 * h - 14 * pp, head_pitch=-6 + 22 * h + 20 * pp, head_yaw=4 * sc + (24 * pp if back else -10 * pp), dy=0.008 * h + 0.016 * pp + 0.008 * hd, dz=0.002 - 0.014 * sit, sway=0.2 * sc + (1.6 * pp if back else 0.0))
-        for s, sg in (("L", 1), ("R", -1)):
+        h, tv, st, rl, sc = heave(fr), travel(fr) * T, sit(fr), roll(fr), scrab(fr)
+        p = fours(R, m, flex=8 * h - 10 * st, head_pitch=-6 + 16 * h + 8 * st, head_yaw=4 * sc + 8 * rl, dy=tv + 0.004 * h, dz=0.002 - 0.007 * st, sway=0.25 * sc + 1.3 * rl)
+        for s_, sg in (("L", 1), ("R", -1)):
             ph = sc * sg
-            fo = p[f"foot.{s}"]
-            p[f"foot.{s}"] = (fo[0] + 0.004 * sg * h, fo[1] + 0.014 * h + 0.005 * ph - 0.012 * pp, max(0.0, 0.006 * ph), fo[3], 18 * h + 10 * max(0.0, ph), -8 * h)
-            p[f"arm.{s}"] = tuple(x + y for x, y in zip(p[f"arm.{s}"], (0, -0.010 * h - 0.004 * pp, max(0.0, 0.006 * -ph) + 0.010 * pp)))
-        p.update(ears_d(-24 - 6 * h + 30 * pp, 12, -24 - 6 * h + 30 * pp, -12))
-        p.update(face(blink=0.8 * h * (1 - pp), mouth=0.35 + 0.1 * h - 0.2 * pp + 0.5 * pp * (1 - hd), twitch=0.0))
-        p.update(tail_ch(14 + 10 * h - 20 * pp, 10 * sc, 10, 20 * sc, 10, 30 * sc))
+            fo = p[f"foot.{s_}"]
+            # hind feet: planted behind, skidding back with the body, paddling; forward under the sit
+            p[f"foot.{s_}"] = (fo[0] + 0.004 * sg * h, fo[1] + tv + 0.012 * h + 0.006 * ph - 0.016 * st, max(0.0, 0.007 * ph), fo[3], 18 * h + 12 * max(0.0, ph), -8 * h)
+            # front paws scrabble; up in the air on the sit-down
+            p[f"arm.{s_}"] = tuple(x + y for x, y in zip(p[f"arm.{s_}"], (0.002 * sg * st, tv - 0.010 * h - 0.010 * st, max(0.0, 0.007 * -ph) + 0.020 * st)))
+        p.update(ears_d(-24 - 6 * h + 34 * st + 20 * rl, 12, -24 - 6 * h + 34 * st + 20 * rl, -12))
+        p.update(face(blink=0.8 * h * (1 - st) + 0.3 * st, mouth=0.35 + 0.1 * h + 0.4 * st * (1 - cord_tension(fr)), twitch=0.0))
+        p["jaw"] = (6 * cord_tension(fr) + 12 * st * (1 - cord_tension(fr)), 0, 0)
+        p.update(tail_ch(14 + 10 * h - 24 * st, 10 * sc + 30 * rl, 10, 20 * sc + 40 * rl, 10, 30 * sc))
         return p
 
     drive(c, f, loop=False)
-    c.lags.update({"aim.head": 1.2, "aim.neck": 0.8, "ear_01.L": 1.5, "ear_01.R": 2.2})
+    c.lags.update({"aim.head": 1.5, "aim.neck": 1.0, "ear_01.L": 1.5, "ear_01.R": 2.2})
     c.tail_lag = 1.5
-    c.events += [(8 + d, "grab", {"mouth": True}), (68 + d, "pop", {}), (74 + d, "contact", {})]
+    c.events += [(8 + d, "grab", {"mouth": True}), (68 + d, "pop", {}), (72 + d, "contact", {})]
     c.extras["doorOpen"] = [[round(fr / FPS, 4), round(1.15 * door(fr), 4)] for fr in range(0, N + 1, 2)]
+    c.extras["cordTension"] = [[round(fr / FPS, 4), round(cord_tension(fr), 3)] for fr in range(0, N + 1, 2)]
     c.extras["cord"] = dict(far=(0, -(CORD_FAR + back * 0.08), CORD_H), back=back, mouth=True)
     c.extras["station"] = dict(kind="cord", far=(0, -(CORD_FAR + back * 0.08), CORD_H), mouth=True)
     return c
 
 
 def door_hold_clip(name, back):
+    """braced against the closing door: raked back, forelegs stiff, the cord clamped in the teeth;
+    strain tremors, a surge where the door gains (slides 3 mm, re-plants a hind foot), a jaw
+    re-grip with a head shake, an ear swivel and a glance."""
     R, m = RM()
     N = 90
     c = Clip(name, N)
     setup(c, "fours")
-    tug = C([(0, 0.0, EASE), (24, 0.0, EASE), (30, 1.0, FAST), (40, 0.1, EASE), (68, 0.0, EASE), (73, 0.8, FAST), (82, 0.0, EASE), (90, 0.0)], N)
-    glance = C([(0, 0.0, EASE), (48, 0.0, EASE), (54, 1.0, EASE), (62, 1.0, EASE), (66, 0.0, EASE), (90, 0.0)], N)
+    o = 7 * back
+    tug = C([(0, 0.0, EASE), (20, 0.0, EASE), (26, 1.0, FAST), (34, 0.3, EASE), (40, 0.1, EASE), (90, 0.0)], N)       # the door gains
+    regrip = C([(0, 0.0), (50, 0.0, EASE), (54, 1.0, FAST), (58, 0.0, EASE), (61, 0.8, FAST), (66, 0.0, EASE), (90, 0.0)], N)
+    step = C([(0, 0.0), (34, 0.0, EASE), (38, 1.0, FAST), (42, 0.0, HIT), (90, 0.0)], N)
+    glance = C([(0, 0.0, EASE), (72, 0.0, EASE), (77, 1.0, EASE), (84, 1.0, EASE), (88, 0.0, EASE), (90, 0.0)], N)
+    trem = lambda fr: math.sin(fr * 2.7) * math.sin(fr * 1.1)
+    T = DOOR_TRAVEL
 
     def f(fr):
-        t, g = tug(fr), glance(fr)
-        p = fours(R, m, flex=10 - 8 * t, head_pitch=18 - 14 * t, head_yaw=10 * g, dy=0.018 - 0.008 * t, dz=-0.008 + 0.003 * t)
-        for s in "LR":
-            fo = p[f"foot.{s}"]
-            p[f"foot.{s}"] = (fo[0], fo[1] - 0.010, 0.0, fo[3], -12 + 10 * t, 6)
-        p.update(ears_d(-20 + 14 * t + 10 * g, 10, -20 + 14 * t + 10 * g, -10))
-        p.update(face(blink=0.3 * (1 - t), mouth=0.35, twitch=0.0))
-        p.update(tail_ch(16 - 12 * t, 6, 10, 10, 10, 20 - 30 * t))
+        t = (fr - o) % N
+        g, rg, st, gl, tr = tug(t), regrip(t), step(t), glance(t), trem(fr)
+        slide = -0.003 * g
+        p = fours(R, m, flex=-6 - 6 * g + 1.5 * tr, head_pitch=8 - 10 * g + 8 * rg, head_yaw=10 * gl + 10 * math.sin(rg * math.pi) * (1 if t < 58 else -1), dy=T + slide + 0.004, dz=0.001, sway=0.15 * tr)
+        for s_, sg in (("L", 1), ("R", -1)):
+            fo = p[f"foot.{s_}"]
+            lift = st if s_ == ("R" if back else "L") else 0.0
+            p[f"foot.{s_}"] = (fo[0] + 0.004 * sg, fo[1] + T + slide + 0.010 - 0.004 * lift, 0.006 * lift, fo[3], -16 + 12 * g + 10 * lift, 8)
+            # forelegs stiff, braced forward, claws in
+            p[f"arm.{s_}"] = tuple(x + y for x, y in zip(p[f"arm.{s_}"], (0.002 * sg, T + slide - 0.012, 0.0)))
+        p.update(ears_d(-26 + 10 * g + 14 * gl, 10 + 8 * gl, -26 + 10 * g, -10))
+        p.update(face(blink=0.5 * g + 0.2, mouth=0.3 + 0.2 * rg, twitch=0.0))
+        p["jaw"] = (6 + 10 * rg, 0, 0)
+        p["face.cheek_puff"] = 0.5 * g
+        p.update(tail_ch(10 - 10 * g, 6, 10, 10 + 8 * tr, 10, 20 - 30 * g))
         return p
 
     drive(c, f)
-    c.lags.update({"aim.head": 2, "ear_01.L": 2, "ear_01.R": 3})
+    c.lags.update({"aim.head": 1.5, "ear_01.L": 2, "ear_01.R": 3})
     c.tail_lag = 2
     c.extras["cord"] = dict(far=(0, -(CORD_FAR + back * 0.08) + 0.12, CORD_H), back=back, mouth=True)
     c.extras["station"] = dict(kind="cord", far=(0, -(CORD_FAR + back * 0.08) + 0.12, CORD_H), mouth=True)
-    c.events += [(30, "tug", {}), (73, "tug", {})]
+    c.events += [((26 + o) % N, "tug", {}), ((54 + o) % N, "regrip", {})]
     return c
 
 
