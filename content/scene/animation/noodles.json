@@ -229,15 +229,16 @@
   "faucet_ride_at": {
    "ref": "faucet_lever",
    "at": [
-    -1.5,
+    -1.53,
     0.92,
     -0.45
    ],
    "offset": [
-    0,
+    -0.03,
     0,
     0.07
-   ]
+   ],
+   "note": "7 cm off the lever base and 3 cm aside: the rod passes beside the rat's head on the hang"
   },
   "slice_spot": {
    "at": [

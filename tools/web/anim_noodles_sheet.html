@@ -187,8 +187,8 @@ if (q.get("props") !== "0") {
 		m.position.copy(d.clone().multiplyScalar(0.5)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); rod.add(m);
 		const knob = new THREE.Mesh(new THREE.SphereGeometry(0.007, 12, 10), m.material); knob.position.copy(d); rod.add(knob);
 		add(new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.03, 16), m.material), piv.x, piv.y, piv.z).rotation.x = Math.PI / 2;
-		add(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.10, 0.03), new THREE.MeshStandardMaterial({ color: "#b0b4b8", metalness: 1, roughness: 0.3 })), 0, 0.05, piv.z + 0.018);
-		const water = add(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.06, 10), new THREE.MeshStandardMaterial({ color: "#cfe6f5", transparent: true, opacity: 0.6 })), 0, 0.03, piv.z + 0.048);
+		add(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.10, 0.03), new THREE.MeshStandardMaterial({ color: "#b0b4b8", metalness: 1, roughness: 0.3 })), piv.x, 0.05, piv.z + 0.018);
+		const water = add(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.06, 10), new THREE.MeshStandardMaterial({ color: "#cfe6f5", transparent: true, opacity: 0.6 })), piv.x, 0.03, piv.z + 0.048);
 		leverRig = { rod, water };
 	}
 	if (/sprinkle/.test(clipName)) {
