@@ -1214,7 +1214,21 @@ export async function createDirector(opts) {
 			if (iv.mode === "at") {
 				h.position.copy(iv.p);
 				if (PROP_AXES[o.type] && !o.restUpright) { h.quaternion.setFromAxisAngle(_up, iv.yaw || 0).multiply(LAY_FLAT); h.position.y += o.restLift ?? 0.003; } // a tool at rest lies on its side, tip along the place yaw
-				else h.rotation.set(0, iv.yaw || 0, 0);
+				else {
+					h.rotation.set(0, iv.yaw || 0, 0);
+					// seat it on the surface by its lowest point (props food has its origin at the centre
+					// of mass; stand-ins at the bottom). Cached per object and state.
+					if (!o.adopted && o.seat !== false) {
+						const key = st || "_";
+						o.seatY ||= {};
+						if (o.seatY[key] === undefined) {
+							h.updateMatrixWorld(true);
+							const bx = new THREE.Box3().setFromObject(vis.isObject3D ? vis : h);
+							o.seatY[key] = bx.isEmpty() ? 0 : bx.min.y - h.position.y;
+						}
+						h.position.y -= o.seatY[key];
+					}
+				}
 			}
 			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); } }
 			else if (iv.mode === "held") {
