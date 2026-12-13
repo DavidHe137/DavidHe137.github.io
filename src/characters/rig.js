@@ -406,7 +406,9 @@ export function createRig(root, opts = {}) {
 		}
 
 		// 3. foot IK + planting
-		const seated = meta[current]?.noPlant;
+		// reared work clips keep their hind feet still by construction; runtime planting fought rolled
+		// (tiptoe) feet and stretched the legs, so it only runs for them when a clip asks (plant: true)
+		const seated = meta[current]?.noPlant || (meta[current]?.posture === "reared" && !meta[current]?.plant);
 		if (plantEnabled && !seated && !off.has("feet")) {
 			const rootY = root.getWorldPosition(_v3).y;
 			for (const s of ["L", "R"]) {

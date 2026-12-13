@@ -80,6 +80,11 @@ function placeW(name) {
 	return p;
 }
 const rootW = placeW(q.get("at") || "wok_crate");
+// &raise=<m>: preview a taller stand_chef (requested v2 crate height); lifts crate-top places and stretches the crate
+const raise = Number(q.get("raise") || 0);
+const onCrate = /crate/.test(q.get("at") || "wok_crate");
+if (raise && onCrate) rootW.y += raise;
+if (raise) { const st = pn("stand_chef"); if (st) { st.scale.y *= (0.042 + raise) / 0.042; st.updateMatrixWorld(true); } }
 const faceQ = q.get("face") || "socket_wok_center";
 const faceN = pn(faceQ);
 const fp = faceN ? wpos(faceN) : frag.places[faceQ] ? placeW(faceQ) : new THREE.Vector3(1.23, 0.967, -0.17);
