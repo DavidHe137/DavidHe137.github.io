@@ -21,6 +21,7 @@ import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 
 const q = new URLSearchParams(location.search);
 const on = (k, d = true) => (q.has(k) ? q.get(k) !== "0" : d);
@@ -28,7 +29,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(1);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = Number(q.get("exposure") || 1);
 document.body.appendChild(renderer.domElement);
@@ -67,11 +68,27 @@ const LM = "/assets/textures/lightmaps/";
 let manifest = null;
 try { const r = await fetch(LM + "lightmaps.json"); if (r.ok) manifest = await r.json(); } catch {}
 if (manifest?.exposure && !q.has("exposure")) renderer.toneMappingExposure = manifest.exposure.toneMappingExposure;
+// Lightmap chunk: (1) no IBL diffuse (the lightmap already holds all indirect diffuse), (2) specular occlusion:
+// a single probe can't know that a corner is dark, so scale IBL reflections by the local baked irradiance.
+const SPEC_REF = (manifest?.specularOcclusion?.reference ?? 0.5).toFixed(4);
+const LM_BASE = THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", "");
+const LM_END = LM_BASE.lastIndexOf("#endif"); // closes the RE_IndirectSpecular block
+const LM_CHUNK = LM_BASE.slice(0, LM_END) + `
+	#ifdef USE_LIGHTMAP
+		float lmSpecOcc = clamp( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) / ${SPEC_REF}, 0.0, 1.0 );
+		radiance *= lmSpecOcc;
+		#ifdef USE_CLEARCOAT
+			clearcoatRadiance *= lmSpecOcc;
+		#endif
+	#endif
+` + LM_BASE.slice(LM_END);
 if (manifest && on("lm")) {
 	const exr = new EXRLoader().setDataType(THREE.HalfFloatType);
 	const maps = {};
 	await Promise.all(Object.entries(manifest.lightmaps).map(async ([node, m]) => {
-		const t = await exr.loadAsync(LM + m.file);
+		const file = q.get("lmexr") === "1" && m.file_exr ? m.file_exr : m.file;
+		const t = /\.exr$/.test(file) ? await exr.loadAsync((file === m.file_exr ? "/assets/build/lightmaps/" : LM) + file) : await new THREE.TextureLoader().loadAsync(LM + file);
+		m.__sqrt = !/\.exr$/.test(file) && m.encoding === "sqrt";
 		t.channel = 1; // UV1
 		t.flipY = false;
 		t.colorSpace = THREE.LinearSRGBColorSpace;
@@ -91,10 +108,10 @@ if (manifest && on("lm")) {
 		o.material.aoMapIntensity = 0.5;
 		// the lightmap already holds ALL diffuse indirect light: keep the probe for specular only
 		o.material.onBeforeCompile = (sh) => {
-			sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>",
-				THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", ""));
+			sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>", m.__sqrt
+				? LM_CHUNK.replace("lightMapTexel.rgb * lightMapIntensity", "lightMapTexel.rgb * lightMapTexel.rgb * 2.0 * lightMapIntensity") : LM_CHUNK);
 		};
-		o.material.customProgramCacheKey = () => "lm-noibl";
+		o.material.customProgramCacheKey = () => "lm-noibl-specocc" + (m.__sqrt ? "-sqrt" : "");
 		o.material.needsUpdate = true;
 	});
 	info.push(`lightmaps: ${Object.keys(maps).join(", ")}`);
@@ -122,7 +139,10 @@ if (lights && on("rt")) {
 			l.target.position.set(...L.target);
 			scene.add(l.target);
 		} else if (L.type === "point") l = new THREE.PointLight(c, L.intensity, L.distance || 0, 2);
+		else if (L.type === "rect") { RectAreaLightUniformsLib.init(); l = new THREE.RectAreaLight(c, L.intensity, L.width, L.height); }
+		else continue;
 		l.position.set(...L.position);
+		if (L.type === "rect") l.lookAt(...L.target);
 		if (L.castShadow) {
 			l.castShadow = true;
 			l.shadow.mapSize.set(2048, 2048);
@@ -162,7 +182,8 @@ if (!q.get("skyline") && on("sky")) {
 	// blue-hour backdrop card far outside the window (the skyline track replaces this)
 	const c = document.createElement("canvas"); c.width = 4; c.height = 256;
 	const g = c.getContext("2d"); const gr = g.createLinearGradient(0, 0, 0, 256);
-	gr.addColorStop(0, "#0d1f45"); gr.addColorStop(0.55, "#2f4f8f"); gr.addColorStop(0.75, "#6f78a8"); gr.addColorStop(0.86, "#c08f84"); gr.addColorStop(1, "#1a1c26");
+	// rainy night overcast: dark slate zenith, cloud base lit orange-grey by the city (matches lights.json -> sky)
+	gr.addColorStop(0, "#0b0e16"); gr.addColorStop(0.55, "#1e2129"); gr.addColorStop(0.78, "#4a3f3a"); gr.addColorStop(0.86, "#7a5538"); gr.addColorStop(1, "#0d0e12");
 	g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
 	const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
 	const card = new THREE.Mesh(new THREE.PlaneGeometry(600, 300), new THREE.MeshBasicMaterial({ map: tex, toneMapped: true }));
@@ -179,7 +200,7 @@ let frames = 0;
 renderer.setAnimationLoop(() => {
 	controls.update();
 	renderer.render(scene, camera);
-	if (++frames === 3) { window.__stats = { tris, calls: renderer.info.render.calls, info }; window.__ready = true; }
+	if (++frames === 3) { window.__stats = { tris, calls: renderer.info.render.calls, info, dbg: (q.get("dbg") || "").split(",").filter(Boolean).map((n) => { const o = kitchen.getObjectByName(n); if (!o) return n + " missing"; const v = new THREE.Vector3(); o.getWorldPosition(v); return n + " " + o.type + " " + v.toArray().map((x) => x.toFixed(3)) + " parent=" + o.parent?.name; }) }; window.__ready = true; }
 });
 </script>
 </body>

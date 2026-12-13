@@ -1,0 +1,40 @@
+# Props track: agent notes (SPEC §22)
+
+## Pipeline
+- Blender 5.3 headless + numpy textures (`props_tex.py`, row 0 = v 0). Per-prop GLBs in `assets/build/props/`, merged by `props_pack.mjs` (gltf-transform: mergeDocuments → single buffer → dedup → WebP per size tier → meshopt "high").
+- Placement is data: `content/scene/props.json`; `props_build.py` applies the manifest to every root it knows after building.
+
+## Problem → Workaround → Where it applies
+- **mergeDocuments leaves one buffer per source** → GLB write fails ("GLB must have 0–1 buffers") → move every accessor to buffer 0 and dispose the rest before writing. (props_pack.mjs)
+- **Scene named like the root node**: `root.getObjectByName("props")` returns the glTF scene itself → find the first *descendant* named `props`; pack names the scene `props_scene`. (props.js)
+- **GLTFLoader suffixes duplicate node names** (`socket_hand_L_1`, `state_whole_2`) → look sockets up from their prop node; state matching uses `^state_<name>(_\d+)?$`.
+- **Blender `img()` reusing an image name** silently dropped the first material's texture → never delete images by name; let Blender suffix them.
+- **Join keeps world positions**: parts created without a parent get offset when joined into a parented object → create all parts unparented, join, then parent. (rain jacket bug)
+- **Shared mesh data + bake_transform** moves geometry twice (copied rivets floated above the pot) → `instance_copy(..., share=False)` before baking transforms.
+- **Lathe profile direction sets the normal side**: a disc profile running centre → rim faces down; run rim → centre for upward surfaces (wok sauce).
+- **Transmission objects can't see each other** (three.js renders transmission against the opaque pass only): ice inside water vanished → make the inner object opaque/alpha (ICE_cubes), keep only the outer liquid transmissive. Same for liquids inside glass bottles (opaque LIQUID_ inside GLASS_).
+- **Point light under a vessel lights its interior** (no shadows): flame light distance 0.06 m so it only reaches the grate.
+- **Lab stand-in geometry casts confusing shadows** (a straight shadow edge read as a "seam" by critics) → stand-ins don't cast.
+- **meshopt skips TEXCOORD outside [0,1]** → shift by whole tiles where the span fits (repeat sampling is unchanged); wide metric UVs still stay float.
+
+## Tuned values
+- Steam: 56 sprites (high), life 4.2 s, rise 0.36 m, size 0.045→0.19 m, fade-in at age 0.08–0.3 so it starts above the liquid; forward-scatter pow 4 toward the key light.
+- Gas flames: ring radius 0.038 (front-left small burner), tongue length 0.02 m, width 4.5 mm, flicker 0.82 ± 0.18.
+- FOOD SSS: wrap 0.6, back-light pow 3, strength from material extras.
+- Budget: lathe SEG_K 0.6, profile decimation 4 mm / 14°; texture tiers 2048 (pot copper, board top, wok) / 1024 / 512 small dressing; WebP q82, normals q90.
+
+## Critic prompts that worked
+- "Blind art-direction critic … score 1–10 'would these props pass in a frame from a feature-animation film', list concrete flaws + fixes, overall + ranked top 8, be harsh, under 900 words" with SPEC §1–4 and a note that walls/counter/window are placeholders. Round 1 (old dish): 3/10 and 4/10. Biggest flags: contact/floating, procedural wood aliasing, plastic food, steam source ambiguity.
+
+## Food look, rounds 3-6 (SPEC §23)
+- **AgX eats bright warm albedo.** Even a flat #f2a800 rendered as tan (208,160,99), and the engine's punchy AgX (src/engine/post.js) only helps a little. Two fixes, both needed:
+  - Push yolk albedo toward lemon (#f4ca00..#ffe240), because AgX shifts the hue toward orange.
+  - Use the FOOD_ shader saturation lift in props.js (extras.food_sat, default 1.35).
+  Bright yellows are very sensitive: #f2c000 already reads tan again.
+- **The lab now defaults to the engine's AgX look** (`?tm=agx` gives three's stock AgX). Judge colour there, not in Blender.
+- **Wok contents are one mound** (`STATES` table in build_wok): pieces stack on hm(r), and a glossy sauce dome (glaze) rises through them so the egg reads coated. `drape()` conforms every piece to the curved wok floor, which fixed curds clipping through the steel.
+- **Shapes that failed with critics:**
+  - uv-sphere lumps: "rocky, dough"
+  - folded sheets: "tortilla chips"
+  - pointed ellipsoid wedges: "chillies / jelly beans"
+- **What works: metaballs** (`meta_blob`, built at 100x because metaballs misbehave at mm scale). They give soft unions of flattened ellipsoids, with UV v = height fraction so v-ramps brown the bottom (egg) or split skin/pulp (tomato). Keep the egg flat (z 0.42-0.52 of r) and the tomato matte (rough 0.45), or they read as nuggets or jelly beans.

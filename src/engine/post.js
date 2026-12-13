@@ -215,7 +215,7 @@ void main(){
 		// near-field blur spreads over sharper backgrounds: remember how far it reaches
 		if (s.a < 0.0) nearSpread = max(nearSpread, abs(s.a) * smoothstep(rad - 1.0, rad + 1.0, abs(s.a)));
 		// highlight boost makes bokeh balls read
-		float hb = 1.0 + 1.5 * smoothstep(1.0, 6.0, luma(s.rgb)) * smoothstep(2.0, 6.0, sc);
+		float hb = 1.0 + 0.6 * smoothstep(1.0, 6.0, luma(s.rgb)) * smoothstep(2.0, 6.0, sc);
 		acc += mix(acc / tot, s.rgb * hb, m);
 		tot += 1.0;
 	}
@@ -227,11 +227,13 @@ void main(){
 const DOF_COMPOSITE = HEADER + /* glsl */ `
 #include <packing>
 uniform sampler2D tColor, tBlur, tDepth;
-uniform vec2 halfTexel;
+uniform vec2 halfTexel0;
 uniform float near, far, focus, cocScale, maxCoc;
 void main(){
 	vec3 sharp = texture(tColor, vUv).rgb;
 	// 9-tap tent upsample of the half-res bokeh
+	// fill: widen the tent with the CoC so sparse gather samples merge into smooth discs
+	vec2 halfTexel = halfTexel0 * (1.0 + clamp(abs(texture(tBlur, vUv).a) / 6.0, 0.0, 1.5));
 	vec4 b = vec4(0.0);
 	b += texture(tBlur, vUv) * 4.0;
 	b += texture(tBlur, vUv + vec2(halfTexel.x, 0.0)) * 2.0 + texture(tBlur, vUv - vec2(halfTexel.x, 0.0)) * 2.0;
@@ -280,6 +282,7 @@ void main(){
 const FINAL = HEADER + /* glsl */ `
 uniform sampler2D tColor, tBloom;
 uniform highp sampler3D tLut;
+uniform vec3 wb;
 uniform float exposure, bloomStrength, ca, vignette, grain, frame, sharpen, lutSize, lutMix;
 uniform vec2 texel, aspect;
 // AgX (Troy Sobotka), Filament matrices, with a mild "punchy" look
@@ -313,9 +316,10 @@ void main(){
 	vec3 c = vec3(hdr(vUv - dir).r, hdr(vUv).g, hdr(vUv + dir).b);
 	// light sharpen to recover TAA softness
 	vec3 n = hdr(vUv + vec2(texel.x, 0)) + hdr(vUv - vec2(texel.x, 0)) + hdr(vUv + vec2(0, texel.y)) + hdr(vUv - vec2(0, texel.y));
-	vec3 hp = c - n * 0.25;
-	c = max(c + hp * sharpen / (1.0 + luma(abs(hp)) * 4.0), 0.0);
-	c *= exposure;
+	float hp = luma(c) - luma(n) * 0.25;
+	float lumc = max(luma(c), 1e-4);
+	c *= clamp(1.0 + sharpen * hp / (lumc + 0.05), 0.85, 1.15);
+	c *= exposure * wb;
 	c = agx(c);
 	vec3 enc = srgbEncode(c);
 	// 3D LUT grade (display-referred)
@@ -354,10 +358,10 @@ export class Post {
 			focus: 0.85,
 			sensorHeight: 0.024,
 			maxCocFrac: 0.028, // of internal height
-			ca: 0.0035,
+			ca: 0.0022,
 			vignette: 0.42,
-			grain: 0.028,
-			sharpen: 0.35,
+			grain: 0.018,
+			sharpen: 0.15,
 			aoIntensity: 0.85,
 			aoRadius: 0.12,
 			contact: 0.6,
@@ -381,10 +385,10 @@ export class Post {
 			taa: mat(TAA, { tCurrent: T(), tHistory: T(), tDepth: T(), reproj: { value: new THREE.Matrix4() }, blend: { value: 0.1 }, reset: { value: 1 }, texel: { value: new THREE.Vector2() } }),
 			pre: mat(DOF_PREFILTER, { tColor: T(), tDepth: T(), texel: { value: new THREE.Vector2() }, near: { value: 0.01 }, far: { value: 100 }, focus: { value: 1 }, cocScale: { value: 1 }, maxCoc: { value: 16 } }),
 			gather: mat(DOF_GATHER, { tPre: T(), texel: { value: new THREE.Vector2() }, maxCoc: { value: 16 }, frame: { value: 0 }, catEye: { value: 0.3 }, bladeRot: { value: 0 }, samples: { value: 48 } }),
-			dofc: mat(DOF_COMPOSITE, { tColor: T(), tBlur: T(), tDepth: T(), halfTexel: { value: new THREE.Vector2() }, near: { value: 0.01 }, far: { value: 100 }, focus: { value: 1 }, cocScale: { value: 1 }, maxCoc: { value: 16 } }),
+			dofc: mat(DOF_COMPOSITE, { tColor: T(), tBlur: T(), tDepth: T(), halfTexel0: { value: new THREE.Vector2() }, near: { value: 0.01 }, far: { value: 100 }, focus: { value: 1 }, cocScale: { value: 1 }, maxCoc: { value: 16 } }),
 			down: mat(BLOOM_DOWN, { tSrc: T(), texel: { value: new THREE.Vector2() }, karis: { value: 0 } }),
 			up: mat(BLOOM_UP, { tSrc: T(), tBase: T(), texel: { value: new THREE.Vector2() }, radius: { value: 1 }, baseWeight: { value: 1 } }),
-			final: mat(FINAL, { tColor: T(), tBloom: T(), tLut: { value: makeGradeLUT(32) }, lutSize: { value: 32 }, lutMix: { value: 1 }, exposure: { value: 1 }, bloomStrength: { value: 0.05 }, ca: { value: 0.003 }, vignette: { value: 0.4 }, grain: { value: 0.03 }, frame: { value: 0 }, sharpen: { value: 0.3 }, texel: { value: new THREE.Vector2() }, aspect: { value: new THREE.Vector2(1, 1) } }),
+			final: mat(FINAL, { wb: { value: new THREE.Vector3(1, 1, 1) }, tColor: T(), tBloom: T(), tLut: { value: makeGradeLUT(32) }, lutSize: { value: 32 }, lutMix: { value: 1 }, exposure: { value: 1 }, bloomStrength: { value: 0.05 }, ca: { value: 0.003 }, vignette: { value: 0.4 }, grain: { value: 0.03 }, frame: { value: 0 }, sharpen: { value: 0.3 }, texel: { value: new THREE.Vector2() }, aspect: { value: new THREE.Vector2(1, 1) } }),
 			copy: mat(COPY, { tSrc: T() }),
 		};
 		this.scale = quality.scale;
@@ -400,6 +404,9 @@ export class Post {
 		const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
 		this.sceneRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true, depthTexture, samples: 0 });
 		this.combineRT = rt(w, h);
+		// screen-space copy of everything behind the window glass (for rain.js refraction), mipmapped
+		this.bgRT = rt(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+		this.onRebuild?.(this.bgRT.texture);
 		this.taaRT = [rt(w, h), rt(w, h)];
 		this.hw = Math.max(1, w >> 1); this.hh = Math.max(1, h >> 1);
 		this.preRT = rt(this.hw, this.hh);
@@ -443,6 +450,16 @@ export class Post {
 		this.quad.render(this.renderer);
 	}
 
+	applyData(data) {
+		if (!data) return;
+		for (const [k, val] of Object.entries(data.post || {})) {
+			if (k === "hazeColor") this.params.hazeColor.set(val);
+			else if (k === "whiteBalance") this.m.final.uniforms.wb.value.set(...val);
+			else if (k in this.params && typeof val === "number") this.params[k] = val;
+		}
+		if (data.grade) { this.m.final.uniforms.tLut.value.dispose(); this.m.final.uniforms.tLut.value = makeGradeLUT(32, data.grade); }
+	}
+
 	render() {
 		const { renderer, scene, camera, params: P, m } = this;
 		const w = this.width, h = this.height;
@@ -473,7 +490,22 @@ export class Post {
 			renderer.render(this.background.scene, bc);
 			renderer.clearDepth();
 		}
-		renderer.render(scene, camera);
+		if (this.glassLayer) {
+			// opaque + everything but the glass, then copy as the glass background, then the glass on top
+			camera.layers.disable(this.glassLayer);
+			renderer.render(scene, camera);
+			camera.layers.enable(this.glassLayer);
+			const bg = scene.background; scene.background = null;
+			this.m.copy.uniforms.tSrc.value = this.sceneRT.texture;
+			this._pass(this.m.copy, this.bgRT);
+			renderer.setRenderTarget(this.sceneRT);
+			const mask = camera.layers.mask;
+			camera.layers.set(this.glassLayer);
+			const ov = scene.overrideMaterial;
+			renderer.render(scene, camera);
+			camera.layers.mask = mask;
+			scene.background = bg;
+		} else renderer.render(scene, camera);
 		renderer.autoClear = ac;
 
 		if (P.enabled.ao) {
@@ -562,7 +594,7 @@ export class Post {
 			gu.maxCoc.value = maxCoc; gu.frame.value = f % 64; gu.catEye.value = P.catEye; gu.samples.value = this.q.dofSamples;
 			this._pass(m.gather, this.gatherRT);
 			const du = m.dofc.uniforms;
-			du.tColor.value = current.texture; du.tBlur.value = this.gatherRT.texture; du.halfTexel.value.set(1 / this.hw, 1 / this.hh);
+			du.tColor.value = current.texture; du.tBlur.value = this.gatherRT.texture; du.halfTexel0.value.set(1 / this.hw, 1 / this.hh);
 			du.tDepth.value = this.sceneRT.depthTexture; du.near.value = camera.near; du.far.value = camera.far; du.focus.value = P.focus; du.cocScale.value = cocScale; du.maxCoc.value = maxCoc;
 			this._pass(m.dofc, this.dofRT);
 			current = this.dofRT;
@@ -603,7 +635,7 @@ export class Post {
 	}
 
 	dispose(keepMaterials) {
-		for (const k of ["sceneRT", "combineRT", "preRT", "gatherRT", "dofRT"]) this[k]?.dispose();
+		for (const k of ["sceneRT", "bgRT", "combineRT", "preRT", "gatherRT", "dofRT"]) this[k]?.dispose();
 		this.sceneRT?.depthTexture?.dispose();
 		this.taaRT?.forEach((r) => r.dispose());
 		this.bloomRT?.forEach((r) => r.dispose());

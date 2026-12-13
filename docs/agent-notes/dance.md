@@ -1,18 +1,18 @@
 # Dance track: contract and agent notes
 
 Lead session: the dance lead (branch `claude/kitchen-dance`). Units report to the lead.
-Read `docs/SPEC.md` (§2, §9, §11, §16–§19) and `docs/AGENT_NOTES.md` first.
+Read `docs/SPEC.md` (§2, §9, §11, §16–§22; §21 design for change and §22 knowledge capture are binding) and `docs/AGENT_NOTES.md` first.
 
 ## 0. Units, branches, file ownership
 
 | Unit | Branch | Owns (only write these) |
 |---|---|---|
-| lead | `claude/kitchen-dance` | `docs/agent-notes/dance.md`, `tools/dance_assemble.mjs`, `assets/models/rat_dances.glb`, `content/music/*`, `docs/shots/dance/*.jpg` (top level) |
+| lead | `claude/kitchen-dance` | `docs/agent-notes/dance.md`, `tools/dance_assemble.mjs`, `assets/models/rat_dances.glb`, `content/music/*` (except unit files below), `content/music/playlist.json`, `docs/contracts/dance.md`, `docs/shots/dance/*.jpg` (top level) |
 | record | `claude/kitchen-dance-record` | `tools/blender/music_record_player.py`, `tools/blender/music_lib_*.py`, `assets/models/record_player.glb`, `assets/textures/record_player/`, `src/world/record_player.js`, `tools/web/dance_record*.html`, `docs/shots/dance/record/`, `docs/agent-notes/dance-record.md` |
 | music | `claude/kitchen-dance-music` | `src/world/music.js`, `tools/music_*.py` / `tools/music_*.mjs`, `content/music/worlds_end_rhapsody.beats.json` (beat map refinement only; lead merges), `tools/web/dance_music*.html`, `docs/shots/dance/music/`, `docs/agent-notes/dance-music.md` |
 | mocap | `claude/kitchen-dance-mocap` | `tools/blender/dance_mocap*.py`, `tools/dance_fetch_mocap.py`, `assets/models/dance_parts/mocap.glb`, `docs/shots/dance/mocap/`, `docs/agent-notes/dance-mocap.md` |
 | moves | `claude/kitchen-dance-moves` | `tools/blender/dance_moves*.py`, `assets/models/dance_parts/moves.glb`, `tools/web/dance_sheet*.html`, `docs/shots/dance/moves/`, `docs/agent-notes/dance-moves.md` |
-| choreo | `claude/kitchen-dance-choreo` | `src/characters/dance.js`, `src/characters/dance_*.js`, `tools/web/dance_choreo*.html`, `tools/dance_test*.mjs`, `tools/dance_choreo*.mjs`, `docs/shots/dance/choreo/`, `docs/agent-notes/dance-choreo.md` |
+| choreo | `claude/kitchen-dance-choreo` | `src/characters/dance.js`, `src/characters/dance_*.js`, `content/music/*.choreo.json`, `tools/web/dance_choreo*.html`, `tools/dance_test*.mjs`, `tools/dance_choreo*.mjs`, `docs/shots/dance/choreo/`, `docs/agent-notes/dance-choreo.md` |
 
 Each unit may append rows to `docs/CREDITS.md` (append only, never reorder).
 Never edit other tracks' or other units' files. No pull requests. Commit + push often.
@@ -109,6 +109,8 @@ safe drop), `exitDance()` blends back and resumes. `joined` lets late joiners (t
   while `raw.githubusercontent.com` and `mocap.cs.cmu.edu` answer 200.** → Fetch Bandai Namco BVH via
   raw.githubusercontent.com / the GitHub API; for AIST++ try the `aistdancedb.ongaaccel.jp`
   mirror or the GitHub API; CMU directly. → mocap unit.
-- **rat.glb is meshopt-compressed (EXT_meshopt_compression); Blender's glTF importer can't read it.**
+- **rat.glb is meshopt-compressed (EXT_meshopt_compression); Blender's glTF importer can't read it.** *(Corrected by the moves unit: Blender 5.3.1 does import EXT_meshopt_compression directly. Use `bone_heuristic="BLENDER"` so the rest TRS matches exactly; TEMPERANCE re-orients bones.)*
   → Decompress first: `node -e` with gltf-transform `NodeIO` + `MeshoptDecoder`, write without the extension,
   then import into Blender. The assembler `tools/dance_assemble.mjs` reads either form. → mocap, moves.
+- **Blender's default scene fps is 24.** A clip keyed on frames for 30 fps exports 25% too long (117 frames → 4.875 s). → Set `scene.render.fps=30, fps_base=1` before export, and assert duration = beats·60/123. `dance_assemble.mjs` flags mismatches. → mocap, moves.
+- **CREDITS.md conflicts on every unit merge,** because every unit appends rows at the end of the table. And `git add -A && git commit` happily commits conflict markers. → After every merge, run `grep -rn '^<<<<<<<\|^>>>>>>>' docs src content tools` before committing. Resolve CREDITS by keeping both sides and dropping rows for assets a unit has removed. → lead merges.

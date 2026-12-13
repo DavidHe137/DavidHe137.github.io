@@ -6,13 +6,13 @@ import path from "node:path";
 import { createRequire } from "node:module";
 const require = createRequire(path.resolve("tools/package.json"));
 const { NodeIO } = require("@gltf-transform/core");
-const { ALL_EXTENSIONS } = require("@gltf-transform/extensions");
+const { ALL_EXTENSIONS, EXTTextureWebP } = require("@gltf-transform/extensions");
 const { mergeDocuments, dedup, prune, meshopt, textureCompress, weld } = require("@gltf-transform/functions");
 const { MeshoptEncoder, MeshoptDecoder } = require("meshoptimizer");
 const sharp = require("sharp");
 
 const args = process.argv.slice(2);
-const opt = { in: "assets/build/props", out: "assets/models/props.glb", max: 2048, q: 88, raw: false };
+const opt = { in: "assets/build/props", out: "assets/models/props.glb", max: 2048, q: 82, raw: false };
 for (let i = 0; i < args.length; i++) {
 	const k = args[i].replace(/^--/, "");
 	if (k === "raw") opt.raw = true;
@@ -37,18 +37,57 @@ main.addChild(top);
 const buf = root.listBuffers()[0];
 for (const a of root.listAccessors()) a.setBuffer(buf);
 for (const b of root.listBuffers()) if (b !== buf) b.dispose();
-main.setName("props");
+main.setName("props_scene");
 root.setDefaultScene(main);
 
 await doc.transform(dedup(), prune({ keepLeaves: true, keepAttributes: true }));
+// Metric/tiled UVs often sit outside [0,1], which stops meshopt from quantising them. Textures repeat,
+// so shift each UV set by whole tiles into [0,1] where its span allows (exact for REPEAT sampling).
+let shifted = 0, tooWide = 0;
+const seen = new Set();
+for (const mesh of root.listMeshes()) for (const prim of mesh.listPrimitives()) for (const sem of prim.listSemantics().filter((x) => x.startsWith("TEXCOORD"))) {
+	const acc = prim.getAttribute(sem);
+	if (seen.has(acc)) continue;
+	seen.add(acc);
+	const min = acc.getMin([]), max = acc.getMax([]);
+	const off = min.map((m) => -Math.floor(m));
+	if (off.every((o) => o === 0) && max.every((m) => m <= 1)) continue;
+	if (max.some((m, i) => m + off[i] > 1)) { tooWide++; continue; }
+	const a = acc.getArray().slice();
+	for (let i = 0; i < a.length; i += 2) { a[i] += off[0]; a[i + 1] += off[1]; }
+	acc.setArray(a);
+	shifted++;
+}
+console.error("uv sets shifted into [0,1]:", shifted, "too wide:", tooWide);
 if (!opt.raw) {
 	// normal maps: higher quality; colour: q; ORM: q
 	const isNormal = (t) => /_nrm/.test(t.getName() || t.getURI() || "");
-	await doc.transform(
-		textureCompress({ encoder: sharp, targetFormat: "webp", resize: [opt.max, opt.max], quality: 95, slots: /normalTexture/ }),
-		textureCompress({ encoder: sharp, targetFormat: "webp", resize: [opt.max, opt.max], quality: opt.q }),
-		meshopt({ encoder: MeshoptEncoder, level: "medium" }),
-	);
+	// per-texture size tiers: hero surfaces 2048, small dressing 512, everything else 1024
+	const HERO = /MET_pot_copper|WOOD_board_top|MET_wok/;
+	const SMALL = /magnet|fridge|spice|bean|corn|crumb|salt|candle|cork|lid|tag|wick|twine|stand|rivet|nail|PAPER_photo|PAPER_spine|cover|pages|ICE|knob|hook|umbrella|puddle|jacket|garlic|onion|pepper|soil|succulent|shelf_plant|pothos|guitar|frame|match|mug|crock|bowl|oil|wine|sugar|compost|ladle|spider|chopstick|carton|shell|egg_bowl|towel/i;
+	const tierOf = (tex) => {
+		const mats = tex.listParents().filter((p) => p.propertyType === "Material").map((m) => m.getName()).join(" ");
+		const nm = mats + " " + (tex.getName() || "");
+		return HERO.test(nm) ? 2048 : SMALL.test(nm) ? 512 : 1024;
+	};
+	const sharpLib = sharp;
+	for (const tex of root.listTextures()) {
+		const size = tex.getSize();
+		if (!size) continue;
+		let max = Math.min(opt.max, tierOf(tex));
+		const isNormal = tex.listParents().some((p) => p.propertyType === "Material" && p.getNormalTexture() === tex);
+		const isOrm = tex.listParents().some((p) => p.propertyType === "Material" && (p.getMetallicRoughnessTexture() === tex || p.getOcclusionTexture() === tex));
+		// budget (≈4 MB target): roughness/AO detail reads at half the colour resolution; normals cap at 1024
+		if (isOrm) max = Math.max(256, max / 2);
+		if (isNormal) max = Math.min(max, 1024);
+		let img = sharpLib(tex.getImage());
+		if (Math.max(...size) > max) img = img.resize({ width: size[0] >= size[1] ? max : null, height: size[1] > size[0] ? max : null, fit: "inside" });
+		const buf = await img.webp({ quality: isNormal ? 90 : opt.q, effort: 5 }).toBuffer();
+		tex.setImage(new Uint8Array(buf)).setMimeType("image/webp");
+		if (tex.getURI()) tex.setURI(tex.getURI().replace(/\.(png|jpe?g)$/i, ".webp"));
+	}
+	doc.createExtension(EXTTextureWebP).setRequired(true);
+	await doc.transform(meshopt({ encoder: MeshoptEncoder, level: "high" }));
 }
 await io.write(opt.out, doc);
 const stat = fs.statSync(opt.out);

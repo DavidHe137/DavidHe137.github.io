@@ -1,43 +1,53 @@
 {
  "lightmaps": {
   "kitchen_counter": {
-   "file": "lm_counter.exr",
-   "size": 512,
-   "samples": 48,
-   "uv": "TEXCOORD_1"
+   "file": "lm_counter.webp",
+   "size": 2048,
+   "samples": 160,
+   "uv": "TEXCOORD_1",
+   "file_exr": "lm_counter.exr",
+   "encoding": "sqrt"
   },
   "kitchen_room": {
-   "file": "lm_room.exr",
-   "size": 512,
-   "samples": 48,
-   "uv": "TEXCOORD_1"
+   "file": "lm_room.webp",
+   "size": 2048,
+   "samples": 160,
+   "uv": "TEXCOORD_1",
+   "file_exr": "lm_room.exr",
+   "encoding": "sqrt"
   },
   "kitchen_wall": {
-   "file": "lm_wall.exr",
-   "size": 512,
-   "samples": 48,
-   "uv": "TEXCOORD_1"
+   "file": "lm_wall.webp",
+   "size": 2048,
+   "samples": 160,
+   "uv": "TEXCOORD_1",
+   "file_exr": "lm_wall.exr",
+   "encoding": "sqrt"
   },
   "kitchen_cabinets": {
-   "file": "lm_cabinets.exr",
-   "size": 512,
-   "samples": 48,
-   "uv": "TEXCOORD_1"
+   "file": "lm_cabinets.webp",
+   "size": 2048,
+   "samples": 160,
+   "uv": "TEXCOORD_1",
+   "file_exr": "lm_cabinets.exr",
+   "encoding": "sqrt"
   }
  },
  "lightMapIntensity": 3.141592653589793,
- "encoding": "linear half-float EXR (PIZ), values = Cycles diffuse light pass (irradiance / pi)",
+ "encoding": "8-bit WebP, sqrt: texel = rgb^2 * 2 (then * lightMapIntensity = pi). file_exr = linear half-float reference, kept in assets/build/lightmaps/ (not committed; re-bake to regenerate)",
  "realtime_lights_excluded": [
   "burner_glow",
+  "candle",
   "pendant_0",
-  "pendant_1"
+  "pendant_1",
+  "window_fill"
  ],
  "probe": {
   "file": "kitchen_probe.hdr",
   "position": [
-   0.0,
-   1.1,
-   -0.32
+   0.2,
+   1.45,
+   0.1
   ],
   "intensity": 1.0
  },
@@ -45,5 +55,33 @@
   "agx_exposure_stops": 1.0,
   "toneMappingExposure": 2.0
  },
- "neighbours": []
+ "neighbours": [
+  "skyline",
+  "props"
+ ],
+ "specularOcclusion": {
+  "reference": 0.5,
+  "note": "scale IBL specular by clamp(lum(lightMap*lightMapIntensity)/reference,0,1); see README"
+ },
+ "windowReflection": {
+  "file": "kitchen_window_reflection.hdr",
+  "capture": [
+   -0.6,
+   1.4,
+   1.0
+  ],
+  "box_min": [
+   -2.6,
+   0.0,
+   -0.87
+  ],
+  "box_max": [
+   3.05,
+   3.0,
+   4.0
+  ],
+  "intensity": 1.0,
+  "surfaces": 2,
+  "f0": 0.04
+ }
 }

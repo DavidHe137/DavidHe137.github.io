@@ -1,0 +1,1 @@
+Milestone 3 (Cycles 64-96 spp, AgX +1): satin black steel with restrained wear, bronze cam lever + hooked keep + hinge knuckles, perimeter sealant bead, bulb-toe lintel with irregular rivets, stool without apron (proposed kitchen.json sill.apron=false), beams_x layout (proposed). Placeholder: stand-in skyline, no rain/post.

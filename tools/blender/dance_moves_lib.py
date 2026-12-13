@@ -1,0 +1,658 @@
+"""Beat-domain authoring layer for the stylised rat dance moves (dance track, moves unit).
+
+Builds on the animation track's D-space solver (tools/blender/anim_lib.py, checked out
+locally, not committed): clips are key-posed on a small control rig (FK spine/head, IK
+legs with heel/ball roll, IK arms in chest or root space) and solved per sample.
+
+What this layer adds:
+  * **Beats are the time unit.** Keys, lags and clip length are written in beats at
+    123 BPM; the bake samples 15 times per beat (30.75 Hz, ~= the 30 fps authoring rate)
+    so every beat and half-beat lands exactly on a key and N-beat clips last exactly
+    N * 60/123 s.
+  * **Spline tail.** The tail is posed as a direction field along its length,
+    (pitch, yaw) per arclength s in [0,1], or a direction vector (lassos, flicks), sampled
+    with a per-segment time lag (ripple). It is carried by the hips and kept off the
+    ground.
+  * **Baked secondary motion.** Ears, whiskers and the tail tip are damped springs that
+    chase the authored pose, so head hits make ears flop and hips bounces make the tail
+    ripple. Loops are simulated for two warm-up cycles so the seam is clean.
+  * **dance_meta** helpers: contacts derived from the solved feet, face curves, accents.
+"""
+
+import math
+import bpy
+from mathutils import Vector, Quaternion
+
+import anim_lib as L
+from anim_lib import Clip, Curve, E
+
+BPM = 123.0
+SPB = 15  # samples per beat
+SEC_PER_BEAT = 60.0 / BPM
+FPS = 30
+FPB = FPS * SEC_PER_BEAT  # Blender frames per beat at 30 fps (14.634)
+
+# ---------------------------------------------------------------------------------
+# small helpers (mirror conventions copied from the animation track)
+# ---------------------------------------------------------------------------------
+
+
+def MX(v):
+    return (-v[0],) + tuple(v[1:])
+
+
+def ME(v):
+    return (v[0], -v[1], -v[2])
+
+
+def MF(v):
+    v = tuple(v) + (0,) * (6 - len(v))
+    return (-v[0], v[1], v[2], -v[3], v[4], v[5])
+
+
+def add(a, b):
+    return tuple(x + y for x, y in zip(a, b))
+
+
+def lerp(a, b, t):
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def scl(a, k):
+    return tuple(x * k for x in a)
+
+
+# Rig landmarks. Clips are authored on the quadruped proxy (dance_moves_proxy.py: shoulder
+# joint 0.046 m, hip joint 0.040 m on all fours). set_rig() reads the rig being baked and
+# metric channels are mapped onto it (DanceClip.get), so a re-proportioned rat.glb only
+# needs a re-run. Call set_rig() BEFORE building clips so helpers can read RIG.
+REF = dict(shoulder_z=0.046, thigh_z=0.040)
+RIG = dict(s_arm=1.0, s_leg=1.0, rump=Vector((0, 0.034, 0.044)), center=Vector((0, -0.004, 0.0)),
+           hand_L=Vector((0.0125, -0.029, 0.0045)), foot_L=Vector((0.016, 0.032, 0.0055)), chest=Vector((0, -0.014, 0.052)))
+NEUTRAL_TAIL = (-2, 0, 14, 0, 30, 0)  # tail6: (pitch0, yaw0, bend_pitch, bend_yaw, tip_pitch, tip_yaw)
+REAR_TILT = -60.0  # canonical reared spine pitch (hips + spine), degrees about X
+
+
+def set_rig(rest):
+    RIG["s_arm"] = rest.head("upper_arm.L").z / REF["shoulder_z"]
+    RIG["s_leg"] = rest.head("thigh.L").z / REF["thigh_z"]
+    RIG["rump"] = rest.head("hips")
+    RIG["hand_L"] = rest.head("hand.L")
+    RIG["foot_L"] = rest.head("foot.L")
+    RIG["chest"] = rest.head("chest")
+    c = (rest.head("hand.L") + rest.head("foot.L")) * 0.5
+    RIG["center"] = Vector((0.0, c.y, 0.0))
+    return dict(RIG)
+
+
+def foot_spin(foot, deg, side, kind="foot"):
+    """Limb channel (x,y,z,yaw,...) carried round the body centre by a whole-body turn."""
+    foot = tuple(foot) + (0,) * (6 - len(foot))
+    ref = RIG["hand_L"] if kind == "paw" else RIG["foot_L"]
+    gp = Vector((ref.x if side == "L" else -ref.x, ref.y, 0.0))
+    r = E(0, 0, deg)
+    C = RIG["center"]
+    p = r @ (gp + Vector(foot[:3]) - C) + C - gp
+    return (p.x, p.y, foot[2], foot[3] + deg, foot[4], foot[5])
+
+
+# ---------------------------------------------------------------------------------
+# Clip
+# ---------------------------------------------------------------------------------
+class DanceClip(Clip):
+    def __init__(self, name, beats, loop=True, kind="groove"):
+        super().__init__("dance_" + name, beats, loop)
+        self.short = name
+        self.beats = beats
+        self.arm_mode = {"L": "fk", "R": "fk"}  # front legs are solved by solve_front_legs()
+        self.arm_space = {"L": "chest", "R": "chest"}
+        self.tail_follow = 0.4  # how much the tail direction field turns with the hips
+        self.tail_fn = None  # (t, s) -> (pitch, yaw) degrees or Vector
+        self.tail_seg_lag = 0.05  # beats of lag per tail segment
+        self.springs = dict(ears=1.0, whiskers=1.0, tail=1.0, belly=1.0)
+        self.meta = dict(
+            beats=beats, loop=loop, accents=[], downbeat=[], energy="mid", kind=kind,
+            travel=[0.0, 0.0], turn=0.0, space=0.06, personality=[], source="rat", credit="original",
+        )
+
+    def get(self, c, fr, default=None):
+        v = super().get(c, fr, default)
+        if v is None or (RIG["s_arm"] == 1.0 and RIG["s_leg"] == 1.0):
+            return v
+        if c == "hips.loc":
+            return tuple(x * RIG["s_leg"] for x in v)
+        if c in ("foot.L", "foot.R"):
+            v = tuple(v)
+            return tuple(x * RIG["s_leg"] for x in v[:3]) + v[3:]
+        if c in ("paw.L", "paw.R"):  # chest-held paw targets (pawc) are authored for the character rig's reach
+            v = tuple(v)
+            return tuple(x * RIG["s_arm"] for x in v[:3]) + v[3:]
+        return v
+
+    # key() replaces a channel; poses() merges keys into it (same beat -> later wins)
+    def key(self, channel, keys):
+        self._raw = getattr(self, "_raw", {})
+        self._raw[channel] = list(keys)
+        self._rebuild(channel)
+
+    def _rebuild(self, channel):
+        byf = {}
+        for k in self._raw[channel]:
+            byf[round(k[0], 5)] = k
+        keys = [byf[f] for f in sorted(byf)]
+        if self.loop:
+            keys = [k for k in keys if k[0] < self.length - 1e-6] or keys[:1]
+        cur = Curve(keys, self.length if self.loop else None)
+        if channel.startswith("face."):
+            self.face[channel[5:]] = cur
+        else:
+            self.ch[channel] = cur
+
+    def poses(self, frames_poses):
+        self._raw = getattr(self, "_raw", {})
+        touched = set()
+        for item in frames_poses:
+            fr, pd = item[0], item[1]
+            mode = item[2] if len(item) > 2 else "auto"
+            for c, v in pd.items():
+                if isinstance(v, tuple) and len(v) == 2 and isinstance(v[1], str):
+                    v, m = v
+                else:
+                    m = mode
+                self._raw.setdefault(c, []).append((fr, v, m))
+                touched.add(c)
+        for c in touched:
+            self._rebuild(c)
+
+    # tail6 channel -> default tail fn
+    def tail_dir(self, t, s):
+        if self.tail_fn is not None:
+            return self.tail_fn(t, s)
+        v = self.get("tail6", t, NEUTRAL_TAIL)
+        p0, y0, bp, by, tp, ty = tuple(v) + (0,) * (6 - len(v))
+        p0, bp = p0 + TAIL_ARC[0], bp + TAIL_ARC[1]  # base droops toward the floor, length arcs up
+        w = max(0.0, (s - 0.5) / 0.5)
+        return (p0 + bp * s + tp * TAIL_TIP * w * w, y0 + by * s + ty * w * w)
+
+
+def _dir(pv):
+    if isinstance(pv, Vector):
+        return pv.normalized()
+    p, y = math.radians(pv[0]), math.radians(pv[1])
+    return Vector((math.sin(y) * math.cos(p), math.cos(y) * math.cos(p), math.sin(p))).normalized()
+
+
+TAIL = L.TAIL
+TAIL_ARC = (-24.0, 12.0)
+TAIL_TIP = 0.6  # tip curl gain: the character rig's long thin tail turns into a pole at full curl
+
+
+def _fabrik(pts, lens, target, iters=14):
+    root = pts[0].copy()
+    if (target - root).length >= sum(lens) * 0.999:
+        d = (target - root).normalized()
+        out = [root]
+        for L_ in lens:
+            out.append(out[-1] + d * L_)
+        return out
+    pts = [p.copy() for p in pts]
+    for _ in range(iters):
+        pts[-1] = target.copy()
+        for i in range(len(pts) - 2, -1, -1):
+            pts[i] = pts[i + 1] + (pts[i] - pts[i + 1]).normalized() * lens[i]
+        pts[0] = root.copy()
+        for i in range(1, len(pts)):
+            pts[i] = pts[i - 1] + (pts[i] - pts[i - 1]).normalized() * lens[i - 1]
+    return pts
+
+
+def apply_tail(clip, rest, pose, t):
+    """Write tail D rotations from the clip's direction field (with per-segment lag).
+    clip.tail_reach(t) -> (weight, k, target_fn(pose) -> Vector) pulls the head of tail bone
+    k+1 (i.e. the end of the first k+1 segments) to a target (e.g. the hands) with FABRIK."""
+    tails = [n for n in TAIL if rest.has(n)]
+    Dc, P = pose.fk()
+    n = len(tails)
+    hips_q = Quaternion().slerp(Dc["hips"], getattr(clip, "tail_follow", 1.0))
+    gz = 0.0055  # tail bone tips stay this far above the floor (the tail mesh has thickness)
+    lens, dirs = [], []
+    for i, tn in enumerate(tails):
+        s = i / (n - 1)
+        tt = t - clip.tail_seg_lag * i
+        if not clip.loop:
+            tt = max(tt, 0.0)
+        dirs.append(hips_q @ _dir(clip.tail_dir(tt, s)))
+        b = rest.bones[tn]
+        lens.append((b["tail"] - b["head"]).length)
+    reach = clip.tail_reach(t) if getattr(clip, "tail_reach", None) else None
+    if reach and reach[0] > 1e-4:
+        w, k, fn = reach
+        target = fn(pose)
+        pts = [P[tails[0]].copy()]
+        for i in range(k + 1):
+            pts.append(pts[-1] + dirs[i] * lens[i])
+        sol = _fabrik(pts, lens[: k + 1], target)
+        for i in range(k + 1):
+            dn = (sol[i + 1] - sol[i]).normalized()
+            dirs[i] = dirs[i].lerp(dn, min(1.0, w)).normalized()
+    head = P[tails[0]].copy()
+    prev_total = hips_q
+    for i, tn in enumerate(tails):
+        d = dirs[i]
+        b = rest.bones[tn]
+        r = (b["tail"] - b["head"]).normalized()
+        ln = lens[i]
+        tip = head + d * ln
+        if tip.z < gz:  # lie along the ground instead of piercing it
+            dz = max(-1.0, min(1.0, (gz - head.z) / ln))
+            hor = Vector((d.x, d.y, 0.0))
+            if hor.length < 1e-6:
+                hor = Vector((0, 1, 0))
+            hor.normalize()
+            d = hor * math.sqrt(max(0.0, 1 - dz * dz)) + Vector((0, 0, dz))
+        total = r.rotation_difference(d)
+        pose.D[tn] = prev_total.inverted() @ total
+        prev_total = total
+        head = head + d * ln
+    pose._cache = None
+
+
+def apply_spin(c, keys, steps=None):
+    """Whole-body turn (degrees, + = turn to the rat's left) about the body centre: hips yaw
+    (pivoting at the rump) plus a hips.loc correction, and all four keyed limbs carried round.
+    Call after keying hips/hips.loc/foot.*/paw.*."""
+    # never a looping curve: a full turn ends at -360 == 0, and a looping curve would unwind it
+    sc = Curve(keys, None)
+    hb, hl = c.ch.pop("hips"), c.ch.pop("hips.loc")
+    rump, C = RIG["rump"], RIG["center"]
+    off = Vector((rump.x - C.x, rump.y - C.y, 0.0))
+
+    def hloc(t):
+        r = E(0, 0, sc(t)) @ off
+        return add(hl(t), tuple(r - off))
+
+    c.ch["hips"] = lambda t: add(hb(t), (0, 0, sc(t)))
+    c.ch["hips.loc"] = hloc
+    def stepped(windows):
+        """Limb yaw that holds while planted (no skating) and catches up to the body's spin
+        angle only during the limb's swing windows [(lift, land), ...]."""
+        windows = sorted(windows)
+
+        def ang(t):
+            prev = sc(0.0)
+            for a, b_ in windows:
+                if t < a:
+                    return prev
+                if t < b_:
+                    u = (t - a) / (b_ - a)
+                    u = u * u * (3 - 2 * u)
+                    return prev + (sc(b_) - prev) * u
+                prev = sc(b_)
+            return prev
+        return ang
+
+    for ch, side, kind in (("foot.L", "L", "foot"), ("foot.R", "R", "foot"), ("paw.L", "L", "paw"), ("paw.R", "R", "paw")):
+        if ch in c.ch:
+            f = c.ch.pop(ch)
+            la = stepped(steps[ch]) if steps and ch in steps else sc
+            c.ch[ch] = (lambda f, side, kind, la: lambda t: foot_spin(f(t), la(t), side, kind))(f, side, kind, la)
+    c.spin = sc
+    return sc
+
+
+def hands_mid(pose):
+    Dc, P = pose.fk()
+    return (P["prop.L"] + P["prop.R"]) * 0.5
+
+
+def hand_pt(side):
+    def f(pose):
+        Dc, P = pose.fk()
+        return P[f"prop.{side}"].copy()
+    return f
+
+
+def solve_front_legs(clip, rest, pose, t):
+    """Front legs: blend between a planted paw on the ground ('paw.<s>' = x,y,z offset from the
+    rest paw, yaw, roll; root space) and a paw held up in front of the reared chest
+    ('pawc.<s>' = offset from the chest joint in upright-chest axes, 'pawh.<s>' = paw euler in
+    those axes). 'pawr.<s>' is the blend (0 ground, 1 chest). 'elbow.<s>' is the pole."""
+    if not rest.has("upper_arm.L"):
+        return
+    Dc, P = pose.fk()
+    R0i = E(REAR_TILT, 0, 0).inverted()
+    for s in ("L", "R"):
+        sg = 1 if s == "L" else -1
+        w = max(0.0, min(1.0, clip.get(f"pawr.{s}", t, 0.0) or 0.0))
+        g = tuple(clip.get(f"paw.{s}", t, (0, 0, 0, 0, 0))) + (0,) * 5
+        rest_paw = rest.head(f"hand.{s}")
+        gw = rest_paw + Vector(g[:3])
+        gq = E(0, 0, g[3]) @ E(g[4], 0, 0)
+        if w > 1e-4:
+            cv = Vector(tuple(clip.get(f"pawc.{s}", t, (0.008 * sg, -0.018, -0.006)))[:3])
+            hv = tuple(clip.get(f"pawh.{s}", t, (0, 0, 0)))
+            Dch = Dc["chest"] @ R0i
+            cw = P["chest"] + Dch @ cv
+            cq = Dch @ E(*hv)
+            wpos = gw.lerp(cw, w)
+            wq = gq.slerp(cq, w)
+        else:
+            wpos, wq = gw, gq
+        # elbow pole: keyed 'elbow.<s>' (ground default: back) blended by the rear weight toward
+        # the held pole -- out/down-back for paws at the chest, out and down-forward as the paw
+        # rises past the chin (a backward pole folds a raised arm behind the head)
+        pole = Vector(tuple(clip.get(f"elbow.{s}", t, (0.3 * sg, 1.0, 0.1)))[:3])
+        if w > 1e-4:
+            up = min(1.0, max(0.0, (cv.z - 0.010) / 0.014))
+            up = up * up * (3 - 2 * up)
+            held = Vector((0.7 * sg, 0.6, -0.5)).lerp(Vector((1.0 * sg, -0.2, -0.8)), up)
+            pole = pole.lerp(held, w)
+        pose.solve_chain(f"upper_arm.{s}", f"forearm.{s}", f"hand.{s}", wpos, pole, Dc, P)
+        pose.set_total(f"hand.{s}", wq, Dc)
+        Dc, P = pose.fk()
+    pose._cache = None
+
+
+def solve(clip, rest, t):
+    p = L.solve_frame(clip, rest, t)
+    solve_front_legs(clip, rest, p, t)
+    apply_tail(clip, rest, p, t)
+    return p
+
+
+# ---------------------------------------------------------------------------------
+# secondary springs (baked follow-through)
+# ---------------------------------------------------------------------------------
+SPRING_CHAINS = {
+    # chains, omega, zeta, max deviation per segment (deg), base inertia
+    # (per-segment deviations compose down the chain: 12 tail segments x 10 deg = a 120 deg pole,
+    # so the tail clamp is small per segment)
+    "ears": ([["ear_01.L", "ear_02.L"], ["ear_01.R", "ear_02.R"]], 2 * math.pi * 1.9, 0.22, 35.0, 1.0),
+    "whiskers": ([["whiskers.L"], ["whiskers.R"]], 2 * math.pi * 4.5, 0.28, 20.0, 1.0),
+    "tail": ([[f"tail_{i:02d}" for i in range(3, 15)]], 2 * math.pi * 1.6, 0.45, 4.5, 0.55),
+}
+
+
+def _tip(rest, n, P, Dc):
+    b = rest.bones[n]
+    return P[n] + Dc[n] @ (b["tail"] - b["head"])
+
+
+def apply_springs(clip, rest, poses, dt):
+    """poses: list of Pose for consecutive samples (already includes warm-up cycles).
+    Modifies D of the spring bones in place."""
+    fks = [p.fk() for p in poses]
+    sub = 4
+    h = dt / sub
+    for key, (chains, w, z, maxdeg, inertia) in SPRING_CHAINS.items():
+        amt = clip.springs.get(key, 1.0)
+        if amt <= 0:
+            continue
+        for chain in chains:
+            chain = [c for c in chain if rest.has(c)]
+            if not chain:
+                continue
+            # desired heads/tips per sample
+            state = None
+            for fi, (pose, (Dc, P)) in enumerate(zip(poses, fks)):
+                Dc = {k: v.copy() for k, v in Dc.items()}
+                P = {k: v.copy() for k, v in P.items()}
+                tgt = [(P[c], _tip(rest, c, P, Dc)) for c in chain]
+                if state is None:
+                    state = [[(tp - hp), Vector()] for hp, tp in tgt]  # relative tip offset, velocity
+                    prev_tgt = tgt
+                # integrate substeps toward the interpolated target (relative tip vectors);
+                # the base acceleration (head motion) enters as an inertial force
+                for k in range(sub):
+                    a = (k + 1) / sub
+                    for j, (hp, tp) in enumerate(tgt):
+                        ph, pt = prev_tgt[j]
+                        cur_rel = (pt - ph).lerp(tp - hp, a)
+                        x, v = state[j]
+                        acc = (cur_rel - x) * (w * w) - v * (2 * z * w)
+                        v = v + acc * h
+                        x = x + v * h
+                        x = x.normalized() * cur_rel.length
+                        state[j] = [x, v]
+                # base inertia: shift of the head between samples pushes the tips back
+                for j, (hp, tp) in enumerate(tgt):
+                    ph, pt = prev_tgt[j]
+                    base_move = hp - ph
+                    x, v = state[j]
+                    x = (x - base_move * inertia * amt)
+                    x = x.normalized() * (tp - hp).length
+                    state[j] = [x, v]
+                prev_tgt = tgt
+                # write rotations: blend desired -> dynamic by amt
+                parent_total = None
+                for j, c in enumerate(chain):
+                    hp, tp = tgt[j]
+                    des = (tp - hp).normalized()
+                    dyn = state[j][0].normalized()
+                    rd = des.rotation_difference(dyn)
+                    if rd.angle > math.radians(maxdeg):
+                        rd = Quaternion(rd.axis, math.radians(maxdeg))
+                    corr = Quaternion().slerp(rd, min(1.0, amt))
+                    newtot = corr @ Dc[c]
+                    par = rest.bones[c]["parent"]
+                    ptot = parent_total if parent_total is not None else Dc[par]
+                    pose.D[c] = ptot.inverted() @ newtot
+                    parent_total = newtot
+                pose._cache = None
+
+
+# ---------------------------------------------------------------------------------
+# bake
+# ---------------------------------------------------------------------------------
+def sample_times(clip):
+    n = int(round(clip.beats * SPB))
+    return [i / SPB for i in range(n + 1)]
+
+
+FACE_BONES = ("eye.", "lid_", "brow.", "jaw", "nose", "ik_")  # left unkeyed when untouched (face rig, IK targets)
+
+
+def belly_track(clip, all_t, start, M, dt):
+    """Belly squash amount per output sample: authored 'belly' channel plus a damped spring
+    driven by the hips' vertical acceleration (the belly lands a moment after the body).
+    + = squashed wide and short, - = stretched. None when nothing moves."""
+    amt = clip.springs.get("belly", 1.0)
+    z = [clip.get("hips.loc", t, (0, 0, 0))[2] for t in all_t]
+    w, zeta, gain = 2 * math.pi * 3.0, 0.3, 60.0 * amt
+    x = v = 0.0
+    out = []
+    for i in range(len(z)):
+        a = 0.0
+        if 0 < i < len(z) - 1:
+            a = (z[i + 1] - 2 * z[i] + z[i - 1]) / (dt * dt)
+        for _ in range(4):
+            h = dt / 4
+            acc = -w * w * x - 2 * zeta * w * v + a * gain
+            v += acc * h
+            x += v * h
+        out.append(x + (clip.get("belly", all_t[i], 0.0) or 0.0))
+    out = out[start:]
+    if clip.loop:
+        out[-1] = out[0]
+    if max(abs(k) for k in out) < 0.02:
+        return None
+    return [max(-1.0, min(1.0, k)) for k in out]
+
+
+def bake(clip, arm_obj):
+    rest = L.Rest(arm_obj)
+    set_rig(rest)
+    times = sample_times(clip)
+    M = len(times) - 1
+    dt = SEC_PER_BEAT / SPB
+    if clip.loop:
+        warm = 2
+        all_t = [((k % M) / SPB) for k in range(warm * M)] + times
+    else:
+        warm = 0
+        all_t = list(times)
+    poses = [solve(clip, rest, t) for t in all_t]
+    apply_springs(clip, rest, poses, dt)
+    poses = poses[warm * M:]
+    if clip.loop:
+        poses[-1] = poses[0]
+    clip._poses = poses
+    clip._rest = rest
+    belly = belly_track(clip, all_t, warm * M, M, dt)
+    print("BELLY", clip.name, "none" if belly is None else (round(min(belly), 2), round(max(belly), 2)))
+
+    if arm_obj.animation_data is None:
+        arm_obj.animation_data_create()
+    act = bpy.data.actions.new(clip.name)
+    act.use_fake_user = True
+    slot = act.slots.new(id_type="OBJECT", name=arm_obj.name)
+    arm_obj.animation_data.action = act
+    arm_obj.animation_data.action_slot = slot
+    frames = [t * FPB for t in times]
+    data = {n: [] for n in rest.order}
+    hips = []
+    for p in poses:
+        for n in rest.order:
+            qr = rest.bones[n]["q"]
+            data[n].append(qr.inverted() @ p.D[n] @ qr)
+        hq = rest.bones["hips"]["q"]
+        hips.append(hq.inverted() @ p.hips_loc)
+    for n, qs in data.items():
+        for i in range(1, len(qs)):
+            if qs[i].dot(qs[i - 1]) < 0:
+                qs[i].negate()
+    for n in rest.order:
+        pb = arm_obj.pose.bones[n]
+        pb.rotation_mode = "QUATERNION"
+        if n.startswith("prop.") or n == "root":
+            continue
+        qs, frs = data[n], frames
+        if all(abs(q.w - 1) < 1e-7 for q in qs):
+            if n.startswith(FACE_BONES):
+                continue  # leave the face rig alone (its rest differs between rat.glb versions)
+            qs, frs = qs[:1], frames[:1]
+        dp = f'pose.bones["{n}"].rotation_quaternion'
+        for c in range(4):
+            fc = act.fcurve_ensure_for_datablock(arm_obj, dp, index=c, group_name=n)
+            fc.keyframe_points.add(len(frs))
+            co = []
+            for f, q in zip(frs, qs):
+                co += [f, q[c]]
+            fc.keyframe_points.foreach_set("co", co)
+            for kp in fc.keyframe_points:
+                kp.interpolation = "LINEAR"
+            fc.update()
+    dp = 'pose.bones["hips"].location'
+    for c in range(3):
+        fc = act.fcurve_ensure_for_datablock(arm_obj, dp, index=c, group_name="hips")
+        fc.keyframe_points.add(len(frames))
+        co = []
+        for f, v in zip(frames, hips):
+            co += [f, v[c]]
+        fc.keyframe_points.foreach_set("co", co)
+        for kp in fc.keyframe_points:
+            kp.interpolation = "LINEAR"
+        fc.update()
+    if belly is not None and rest.has("spine_02"):
+        for bn, inv in (("spine_01", False), ("spine_02", True)):
+            dp = f'pose.bones["{bn}"].scale'
+            for ci in range(3):
+                fc = act.fcurve_ensure_for_datablock(arm_obj, dp, index=ci, group_name=bn)
+                fc.keyframe_points.add(len(frames))
+                co = []
+                for f, k in zip(frames, belly):
+                    sc = (1 + 0.10 * k, 1 - 0.08 * k, 1 + 0.10 * k)[ci]  # bone-local: Y runs up the spine
+                    co += [f, 1.0 / sc if inv else sc]
+                fc.keyframe_points.foreach_set("co", co)
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "LINEAR"
+                fc.update()
+    act.frame_range = (0, frames[-1])
+    act.use_frame_range = True
+    tr = arm_obj.animation_data.nla_tracks.new()
+    tr.name = clip.name
+    strip = tr.strips.new(clip.name, 0, act)
+    strip.action_slot = slot
+    arm_obj.animation_data.action = None
+    return act
+
+
+# ---------------------------------------------------------------------------------
+# meta
+# ---------------------------------------------------------------------------------
+def contacts(clip):
+    """Planted beat ranges per foot, from the solved feet: sole flat on the ground
+    (heel and ball both within 0.6 mm of y=0) and not sliding (< 0.25 mm per sample)."""
+    rest, poses = clip._rest, clip._poses
+    tr = clip.meta.get("travel", [0.0, 0.0])
+    # root travel (three.js x, z-forward) -> expected backward drift of a planted foot per sample
+    drift = Vector((-tr[0], tr[1], 0.0)) * RIG["s_leg"] / (clip.beats * SPB)
+    out = {}
+    limbs = [("foot.L", "foot.L", "toe.L"), ("foot.R", "foot.R", "toe.R"), ("hand.L", "hand.L", "finger_2_01.L"), ("hand.R", "hand.R", "finger_2_01.R")]
+    for s, a_b, b_b in limbs:
+        if not rest.has(b_b):
+            continue
+        flags = []
+        prev = None
+        for p in poses:
+            Dc, P = p.fk()
+            ank = P[a_b]
+            ball = P[b_b]
+            ok = ball.z < rest.head(b_b).z + 0.0008 and ank.z < rest.head(a_b).z + 0.0008
+            if prev is not None and (ball - prev - drift).length > 0.00025:
+                ok = False
+            prev = ball
+            flags.append(ok)
+        if clip.loop:
+            flags[0] = flags[0] and flags[-1]
+        ranges = []
+        start = None
+        for i, f in enumerate(flags):
+            if f and start is None:
+                start = i
+            if (not f or i == len(flags) - 1) and start is not None:
+                end = i if f else i - 1
+                if end > start:
+                    ranges.append([round(start / SPB, 3), round(end / SPB, 3)])
+                start = None
+        out[s] = ranges
+    out["L"], out["R"] = out.get("foot.L", []), out.get("foot.R", [])  # v0.1 aliases (hind feet)
+    return out
+
+
+# Optional gain per face curve (e.g. if a rig's shape key is too strong).
+FACE_GAIN = {}
+
+
+def face_curves(clip):
+    out = {}
+    times = sample_times(clip)
+    for k, cur in clip.face.items():
+        g = FACE_GAIN.get(k, 1.0)
+        out[k] = [round(max(0.0, min(1.0, cur(t) * g)), 3) for t in times]
+    if "blink" in out:  # the rig has per-eye keys; drive both from a plain blink
+        out.setdefault("blink_L", out["blink"])
+        out.setdefault("blink_R", out["blink"])
+    return out
+
+
+def build_meta(clip):
+    m = dict(clip.meta)
+    m["beats"] = clip.beats
+    m["loop"] = clip.loop
+    m["duration"] = round(clip.beats * SEC_PER_BEAT, 6)
+    m["samples_per_beat"] = SPB
+    # metric fields follow the rig the clip was baked on (authored on rat v0)
+    k = RIG["s_leg"]
+    m["travel"] = [round(x * k, 5) for x in m.get("travel", [0, 0])]
+    m["space"] = round(m.get("space", 0.06) * k, 5)
+    # line_spacing / partner_offset are measured on the baked rig (meta_fn): already in rig metres
+    m["rig_scale"] = {"arm": round(RIG["s_arm"], 4), "leg": round(RIG["s_leg"], 4)}
+    m.setdefault("contacts", None)
+    if not m.get("contacts"):
+        m["contacts"] = contacts(clip)
+    if clip.face:
+        m["face"] = face_curves(clip)
+    if clip.events:
+        m["events"] = [dict(beat=b, name=n, **(d or {})) for b, n, d in clip.events]
+    return m

@@ -14,6 +14,28 @@ import numpy as np
 from mathutils import Vector, Matrix, Euler
 
 TEX_SCALE = 1.0  # global multiplier on texture resolutions (--fast sets 0.25)
+SEG_K = 0.5      # global multiplier on lathe segment counts (budget: SPEC asks ~400k tris for props.glb)
+PROF_MIN = 0.004 # lathe profiles drop points closer than this unless the profile turns > PROF_TURN degrees
+PROF_TURN = 14.0
+
+
+def decimate_profile(prof):
+    if len(prof) < 4:
+        return prof
+    out = [prof[0]]
+    for i in range(1, len(prof) - 1):
+        a, b, c = out[-1], prof[i], prof[i + 1]
+        d = math.dist(a, b)
+        v1 = (b[0] - a[0], b[1] - a[1])
+        v2 = (c[0] - b[0], c[1] - b[1])
+        n1, n2 = math.hypot(*v1), math.hypot(*v2)
+        turn = 0.0
+        if n1 > 1e-9 and n2 > 1e-9:
+            turn = math.degrees(math.acos(max(-1, min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / (n1 * n2)))))
+        if d >= PROF_MIN or turn > PROF_TURN:
+            out.append(b)
+    out.append(prof[-1])
+    return out
 
 
 def W(x, y, z):
@@ -119,7 +141,8 @@ def lathe(name, prof, seg=96, parent=None, radial_fn=None, smooth=True):
     """Revolve profile [(r, z), ...] about Z. UV u = angle/2pi, v = arc length / total.
     radial_fn(theta, t, r, z) -> (dr, dz) optional deformation (t = profile param 0..1).
     Returns (obj, meta) with meta = dict(L=length, C=max circumference)."""
-    prof = [(max(r, 1e-5), z) for r, z in prof]
+    prof = [(max(r, 1e-5), z) for r, z in decimate_profile(prof)]
+    seg = max(12, int(round(seg * SEG_K / 4)) * 4)
     n = len(prof)
     lens = [0.0]
     for a, b in zip(prof, prof[1:]):
@@ -347,9 +370,6 @@ def img(name, arr, non_color=False, alpha=None):
         arr = np.concatenate([arr[..., :3], a], -1)
     elif C == 3:
         arr = np.concatenate([arr, np.ones((H, Wd, 1), np.float32)], -1)
-    old = bpy.data.images.get(name)
-    if old:
-        bpy.data.images.remove(old)
     im = bpy.data.images.new(name, Wd, H, alpha=True, float_buffer=False)
     if non_color:
         im.colorspace_settings.name = "Non-Color"
@@ -579,3 +599,35 @@ def instance_copy(src, name, parent=None, loc=None, rot=None, scale=None, share=
     link(ob, parent)
     transform(ob, loc, rot, scale)
     return ob
+
+
+# ---------------------------------------------------------------- contracts: colliders, mass, states, levels
+def collider(root, shape, dims, offset=(0, 0, 0), mass=None):
+    """Collision proxy child `col_<shape>` (SPEC NEXT_PHASE). dims in glTF metres:
+    box -> (x, y, z) full size; sphere -> (r,); capsule -> (r, h) along glTF Y (h = cylinder length);
+    hull -> ignored (engine builds a hull from the visual mesh). offset in glTF coords from the root origin.
+    mass (kg) is written to the root's extras."""
+    e = empty(f"col_{shape}", W(*offset), root, size=0.01)
+    e["shape"] = shape
+    e["dims"] = [float(d) for d in dims]
+    if mass is not None:
+        root["mass"] = float(mass)
+    return e
+
+
+def state_group(root, name):
+    """Container for one visual state of a food item: child `state_<name>` (only one visible at a time).
+    props.js: setState(node, name)."""
+    return empty(f"state_{name}", (0, 0, 0), root, size=0.005)
+
+
+def level_shape(ob, fn, key="level"):
+    """Add a 'level' shape key (morph) to a liquid/fill mesh. The basis is the EMPTY/low state;
+    fn(co) -> new co (Vector) gives the FULL state. glTF exports it as morph target 0 named `level`;
+    props.js setLevel(node, 0..1) drives morphTargetInfluences."""
+    if not ob.data.shape_keys:
+        ob.shape_key_add(name="Basis", from_mix=False)
+    sk = ob.shape_key_add(name=key, from_mix=False)
+    for i, v in enumerate(ob.data.vertices):
+        sk.data[i].co = fn(v.co.copy())
+    return sk

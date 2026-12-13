@@ -40,6 +40,7 @@ function grade(r, g, b, G = GRADE) {
 }
 
 export function makeGradeLUT(size = 32, G = GRADE) {
+	G = { ...GRADE, ...G };
 	const data = new Uint8Array(size * size * size * 4);
 	let i = 0;
 	for (let z = 0; z < size; z++) for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {

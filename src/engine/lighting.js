@@ -256,7 +256,7 @@ export function lightsFromManifest(m) {
 		else if (L.type === "point") l = new THREE.PointLight(c, L.intensity, L.distance || 0, 2);
 		else if (L.type === "rect") { l = new THREE.RectAreaLight(c, L.intensity, L.width || 1, L.height || 0.05); if (L.target) l.lookAt(...L.target); }
 		else continue;
-		l.name = L.name || `light_${L.type}_${i}`;
+		l.name = L.name ? (L.name.startsWith("light_") ? L.name : `light_${L.name}`) : `light_${L.type}_${i}`;
 		l.position.set(...L.position);
 		if (L.type === "rect" && L.target) l.lookAt(...L.target);
 		l.castShadow = !!L.castShadow && l.type !== "RectAreaLight";

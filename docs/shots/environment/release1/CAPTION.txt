@@ -1,0 +1,1 @@
+Release 1 (all 5 units, full 2K bake, sqrt-WebP lightmaps): webgl_* = tools/web/kitchen_preview.html (lightmaps + probe + realtime lights), cycles_* = Cycles 48 spp preview of the same build with other tracks' props/skyline.

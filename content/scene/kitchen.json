@@ -1,53 +1,416 @@
 {
- "note": "Environment-track placement manifest (SPEC §13). Units: metres, glTF space (+Y up, camera looks -Z, origin on the floor under the counter's front-centre). tools/blender/kitchen_build.py reads this file; every placed thing below names its generator in tools/blender/gen_*.py. Facts behind the numbers: docs/facts/environment.json.",
- "room": {"gen": "gen_room.shell", "x0": -2.6, "x1": 3.05, "z1": 4.0, "ceiling": 3.0, "beams_z": [0.95, 2.45], "beam_w": 0.18, "beam_h": 0.24},
- "back_wall": {"gen": "gen_room.back_wall", "z": -0.66, "thickness": 0.30, "material": "brick_paint"},
- "window": {"gen": "gen_steel_window.window", "x0": -1.9, "x1": 0.15, "y0": 1.0, "y1": 2.85, "glass_z": -0.87, "bays": 4, "transom_y": 2.10, "muntin_y": 1.62, "latch_bay": 2,
-  "sill": {"depth_into_room": 0.03, "thickness": 0.035}},
- "counter": {"gen": "gen_cabinetry.butcher_block_top", "y": 0.92, "thickness": 0.04, "x0": -2.0, "x1": 2.0, "z0": -0.64, "z1": 0.0, "range_gap": [1.05, 1.80], "nosing_radius": 0.009},
- "sink": {"gen": "gen_fixtures.undermount_sink", "x0": -1.86, "x1": -1.30, "z0": -0.52, "z1": -0.10, "depth": 0.21},
- "faucet": {"gen": "gen_fixtures.gooseneck_faucet", "x": -1.58, "z": -0.585},
- "cabinet_run": {"gen": "gen_cabinetry.cabinet_run", "toe": 0.10, "face_z": -0.02, "reveal": 0.0035,
-  "units": [
-   {"x0": -2.0, "x1": -1.2, "type": "doors2"},
-   {"x0": -1.2, "x1": -0.6, "type": "panel"},
-   {"x0": -0.6, "x1": 0.0, "type": "drawers3"},
-   {"x0": 0.0, "x1": 0.5, "type": "door_drawer"},
-   {"x0": 0.5, "x1": 1.045, "type": "drawers3"},
-   {"x0": 1.805, "x1": 2.0, "type": "pullout"}
+ "note": "Environment-track placement manifest (SPEC \u00a713). Units: metres, glTF space (+Y up, camera looks -Z, origin on the floor under the counter's front-centre). tools/blender/kitchen_build.py reads this file; every placed thing below names its generator in tools/blender/gen_*.py. Facts behind the numbers: docs/facts/environment.json.",
+ "room": {
+  "gen": "gen_room.shell",
+  "x0": -2.6,
+  "x1": 3.05,
+  "z1": 4.0,
+  "ceiling": 3.0,
+  "beams_z": [
+   0.1,
+   1.35,
+   2.6
   ],
-  "end_panel_x": -2.0},
- "range": {"gen": "gen_fixtures.pro_range", "x0": 1.05, "x1": 1.80, "burners": [[1.23, -0.47], [1.62, -0.47], [1.23, -0.17], [1.62, -0.17]], "grate_top": 0.955},
- "hood": {"gen": "gen_fixtures.slim_hood", "x0": 1.02, "x1": 1.83, "y0": 1.78, "depth": 0.50, "chimney": [1.27, 1.58]},
- "backsplash": {"gen": "gen_room.backsplash", "material": "tile_cream", "bands": [[-2.0, -1.9, 0.965], [-1.9, 0.15, 0.965], [0.15, 1.0, 1.02], [1.0, 2.0, 1.78]]},
+  "beam_w": 0.18,
+  "beam_h": 0.24,
+  "ceiling_material": "ceiling_planks",
+  "doorway": {
+   "z0": 0.95,
+   "z1": 1.85,
+   "height": 2.15
+  }
+ },
+ "back_wall": {
+  "gen": "gen_room.back_wall",
+  "z": -0.66,
+  "thickness": 0.3,
+  "material": "brick_paint"
+ },
+ "window": {
+  "gen": "gen_steel_window.window",
+  "x0": -1.9,
+  "x1": 0.15,
+  "y0": 1.0,
+  "y1": 2.85,
+  "glass_z": -0.87,
+  "bays": 4,
+  "transom_y": 2.1,
+  "muntin_y": 1.62,
+  "latch_bay": 2,
+  "sill": {
+   "depth_into_room": 0.045,
+   "thickness": 0.035,
+   "apron": true
+  }
+ },
+ "counter": {
+  "gen": "gen_cabinetry.butcher_block_top",
+  "y": 0.92,
+  "thickness": 0.04,
+  "x0": -2.025,
+  "x1": 2.0,
+  "z0": -0.64,
+  "z1": 0.0,
+  "range_gap": [
+   1.05,
+   1.8
+  ],
+  "nosing_radius": 0.009
+ },
+ "sink": {
+  "gen": "gen_sink.undermount_sink",
+  "x0": -1.86,
+  "x1": -1.3,
+  "z0": -0.52,
+  "z1": -0.1,
+  "depth": 0.21
+ },
+ "faucet": {
+  "gen": "gen_sink.gooseneck_faucet",
+  "x": -1.58,
+  "z": -0.585
+ },
+ "cabinet_run": {
+  "gen": "gen_cabinetry.cabinet_run",
+  "toe": 0.1,
+  "face_z": -0.02,
+  "reveal": 0.0035,
+  "units": [
+   {
+    "x0": -2.0,
+    "x1": -1.2,
+    "type": "doors2"
+   },
+   {
+    "x0": -1.2,
+    "x1": -0.6,
+    "type": "panel"
+   },
+   {
+    "x0": -0.6,
+    "x1": 0.0,
+    "type": "drawers3"
+   },
+   {
+    "x0": 0.0,
+    "x1": 0.5,
+    "type": "door_drawer"
+   },
+   {
+    "x0": 0.5,
+    "x1": 1.045,
+    "type": "drawers3"
+   },
+   {
+    "x0": 1.805,
+    "x1": 2.0,
+    "type": "pullout"
+   }
+  ],
+  "end_panel_x": -2.0
+ },
+ "range": {
+  "gen": "gen_fixtures.pro_range",
+  "x0": 1.05,
+  "x1": 1.8,
+  "burners": [
+   [
+    1.23,
+    -0.47
+   ],
+   [
+    1.62,
+    -0.47
+   ],
+   [
+    1.23,
+    -0.17
+   ],
+   [
+    1.62,
+    -0.17
+   ]
+  ],
+  "grate_top": 0.955
+ },
+ "hood": {
+  "gen": "gen_fixtures.slim_hood",
+  "x0": 1.02,
+  "x1": 1.83,
+  "y0": 1.78,
+  "depth": 0.5,
+  "chimney": [
+   1.27,
+   1.58
+  ]
+ },
+ "backsplash": {
+  "gen": "gen_room.backsplash",
+  "material": "tile_cream",
+  "bands": [
+   [
+    1.0,
+    2.0,
+    1.78
+   ]
+  ]
+ },
  "shelves": [
-  {"gen": "gen_cabinetry.open_shelf", "x0": 0.17, "x1": 1.0, "top": 1.72, "depth": 0.26, "led": true},
-  {"gen": "gen_cabinetry.open_shelf", "x0": 0.17, "x1": 1.0, "top": 2.18, "depth": 0.22, "led": false}
+  {
+   "gen": "gen_cabinetry.open_shelf",
+   "x0": 0.21,
+   "x1": 1.0,
+   "top": 1.72,
+   "depth": 0.26,
+   "led": true
+  },
+  {
+   "gen": "gen_cabinetry.open_shelf",
+   "x0": 0.21,
+   "x1": 1.0,
+   "top": 2.18,
+   "depth": 0.22,
+   "led": false
+  }
  ],
- "picture_ledge": {"gen": "gen_cabinetry.picture_ledge", "x0": 0.17, "x1": 1.02, "top": 1.05, "depth": 0.085},
+ "picture_ledge": {
+  "gen": "gen_cabinetry.picture_ledge",
+  "x0": 0.21,
+  "x1": 1.02,
+  "top": 1.05,
+  "depth": 0.13
+ },
  "outlets": [
-  {"gen": "gen_fixtures.wall_plate", "x": 1.90, "y": 1.14, "kind": "outlet"},
-  {"gen": "gen_fixtures.wall_plate", "x": 1.90, "y": 1.33, "kind": "switch"},
-  {"gen": "gen_fixtures.wall_plate", "x": -1.95, "y": 1.38, "kind": "outlet", "on": "brick"}
+  {
+   "gen": "gen_fixtures.wall_plate",
+   "x": 1.9,
+   "y": 1.14,
+   "kind": "outlet"
+  },
+  {
+   "gen": "gen_fixtures.wall_plate",
+   "x": 1.9,
+   "y": 1.33,
+   "kind": "switch"
+  },
+  {
+   "gen": "gen_fixtures.wall_plate",
+   "x": -1.95,
+   "y": 1.38,
+   "kind": "outlet",
+   "on": "brick"
+  }
  ],
- "fridge": {"gen": "gen_fixtures.french_door_fridge", "x0": 2.05, "x1": 2.95, "height": 1.80, "front_z": 0.08},
- "pendants": {"gen": "gen_fixtures.enamel_pendant", "at": [[-0.55, -0.30], [0.55, -0.30]], "rim_y": 1.88, "radius": 0.17},
- "downlights": {"gen": "gen_fixtures.recessed_downlight", "at": [[-1.5, -0.25], [0.0, -0.25], [1.42, -0.12], [-1.3, 1.6], [0.6, 1.6], [2.3, 1.6], [-0.4, 3.2], [1.6, 3.2]]},
- "rug": {"gen": "gen_fixtures.runner_rug", "x0": -1.65, "x1": 0.85, "z0": 0.22, "z1": 0.92},
- "radiator": {"gen": "gen_fixtures.column_radiator", "x": -2.54, "z0": 1.35, "sections": 14},
+ "fridge": {
+  "gen": "gen_fixtures.french_door_fridge",
+  "x0": 2.05,
+  "x1": 2.95,
+  "height": 1.8,
+  "front_z": 0.08
+ },
+ "pendants": {
+  "gen": "gen_fixtures.enamel_pendant",
+  "at": [
+   [
+    -0.55,
+    -0.3
+   ],
+   [
+    0.55,
+    -0.3
+   ]
+  ],
+  "rim_y": 1.88,
+  "radius": 0.17
+ },
+ "downlights": {
+  "gen": "gen_fixtures.recessed_downlight",
+  "at": [
+   [
+    -1.5,
+    -0.25
+   ],
+   [
+    1.42,
+    0.12
+   ],
+   [
+    -1.3,
+    1.6
+   ],
+   [
+    0.6,
+    1.6
+   ],
+   [
+    2.3,
+    1.6
+   ],
+   [
+    -0.4,
+    3.2
+   ],
+   [
+    1.6,
+    3.2
+   ],
+   [
+    0.2,
+    0.75
+   ]
+  ]
+ },
+ "rug": {
+  "gen": "gen_fixtures.runner_rug",
+  "x0": -1.65,
+  "x1": 0.85,
+  "z0": 0.22,
+  "z1": 0.92
+ },
+ "radiator": {
+  "gen": "gen_fixtures.column_radiator",
+  "x": -2.54,
+  "z0": 1.35,
+  "sections": 14
+ },
  "sockets": {
   "posters": [
-   {"x": 0.36, "y": 1.21, "w": 0.24, "h": 0.32, "dz": 0.03, "lean_deg": 5},
-   {"x": 0.585, "y": 1.20, "w": 0.30, "h": 0.30, "dz": 0.0, "lean_deg": 5},
-   {"x": 0.80, "y": 1.22, "w": 0.23, "h": 0.34, "dz": 0.025, "lean_deg": 5},
-   {"x": 0.935, "y": 1.17, "w": 0.18, "h": 0.24, "dz": 0.0, "lean_deg": 5},
-   {"x": 0.42, "y": 1.52, "w": 0.34, "h": 0.26, "dz": 0.0, "lean_deg": 0},
-   {"x": 0.81, "y": 1.51, "w": 0.24, "h": 0.24, "dz": 0.0, "lean_deg": 0}
+   {
+    "x": 0.36,
+    "y": 1.21,
+    "w": 0.24,
+    "h": 0.32,
+    "dz": 0.03,
+    "lean_deg": 5
+   },
+   {
+    "x": 0.585,
+    "y": 1.2,
+    "w": 0.3,
+    "h": 0.3,
+    "dz": 0.0,
+    "lean_deg": 5
+   },
+   {
+    "x": 0.8,
+    "y": 1.22,
+    "w": 0.23,
+    "h": 0.34,
+    "dz": 0.025,
+    "lean_deg": 5
+   },
+   {
+    "x": 0.935,
+    "y": 1.17,
+    "w": 0.18,
+    "h": 0.24,
+    "dz": 0.0,
+    "lean_deg": 5
+   },
+   {
+    "x": 0.42,
+    "y": 1.52,
+    "w": 0.34,
+    "h": 0.26,
+    "dz": 0.0,
+    "lean_deg": 0
+   },
+   {
+    "x": 0.81,
+    "y": 1.51,
+    "w": 0.24,
+    "h": 0.24,
+    "dz": 0.0,
+    "lean_deg": 0
+   }
   ],
-  "letterboard": {"x": 0.62, "y": 0.92, "z": -0.60, "lean_deg": 8, "w": 0.26, "h": 0.20},
-  "fridge_overflow": [[2.18, 1.52], [2.81, 1.45], [2.20, 1.18], [2.82, 1.12]],
-  "window_sill": [-0.3, 1.0, -0.75],
-  "board_center": [-0.35, 0.92, -0.30]
+  "letterboard": {
+   "x": 0.02,
+   "y": 0.92,
+   "z": -0.592,
+   "lean_deg": 14,
+   "w": 0.22,
+   "h": 0.17
+  },
+  "fridge_overflow": [
+   [
+    2.18,
+    1.52
+   ],
+   [
+    2.81,
+    1.45
+   ],
+   [
+    2.2,
+    1.18
+   ],
+   [
+    2.82,
+    1.12
+   ]
+  ],
+  "window_sill": [
+   -1.2,
+   1.0,
+   -0.75
+  ],
+  "board_center": [
+   -0.35,
+   0.92,
+   -0.3
+  ],
+  "rope_anchor": [
+   0.36,
+   1.72,
+   -0.42
+  ],
+  "record_player_zone": [
+   -0.55,
+   1.0,
+   -0.75
+  ],
+  "napper_towel": [
+   -1.8,
+   1.0,
+   -0.74
+  ],
+  "sink_rim": [
+   -1.58,
+   0.92,
+   -0.05
+  ],
+  "dish_rack": [
+   -1.08,
+   0.92,
+   -0.3
+  ]
  },
- "probe": {"position": [0.0, 1.10, -0.32]}
+ "probe": {
+  "position": [
+   0.2,
+   1.45,
+   0.1
+  ]
+ },
+ "coat_rail": {
+  "gen": "gen_fixtures.coat_rail",
+  "x": -2.6,
+  "z0": 2.05,
+  "z1": 2.75,
+  "y": 1.62
+ },
+ "soap_dispenser": {
+  "gen": "gen_sink.soap_dispenser",
+  "x": -1.77,
+  "z": -0.59
+ },
+ "compost_bin": {
+  "gen": "gen_sink.compost_bin",
+  "x": -2.3,
+  "z": -0.3,
+  "radius": 0.1465,
+  "height": 0.63,
+  "open_rad": -1.25
+ }
 }

@@ -6,7 +6,8 @@ import { Time } from "./engine/time.js";
 import { detectQuality } from "./engine/quality.js";
 import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader } from "./engine/assets.js";
 import { Post } from "./engine/post.js";
-import { CameraRig, BOOKMARKS } from "./engine/camera.js";
+import { FurLOD } from "./engine/lod.js";
+import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
 import { setupEnvironment, setupLights, tickShadowNoise } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
 import { loadKitchen, prepare } from "./world/kitchen.js";
@@ -14,6 +15,10 @@ import { buildPosters, updatePosters, posterPose, buildLetterboard } from "./wor
 import { renderContent } from "./ui/content.js";
 import { Overlay } from "./ui/overlay.js";
 import { Loader } from "./ui/loader.js";
+import { Ambience } from "./ui/audio.js";
+import { loadBrigade } from "./engine/brigade.js";
+import { setupDance } from "./engine/dance_bridge.js";
+import { setupFX } from "./engine/fx.js";
 
 const params = new URLSearchParams(location.search);
 const time = new Time(params);
@@ -23,7 +28,8 @@ const stats = (window.__stats = { phase: "boot" });
 window.__ready = false;
 
 // ------------------------------------------------------------------ content first (SEO / a11y)
-const [site, papers] = await Promise.all([json("/content/site.json"), json("/content/papers.json")]);
+const [site, papers, engineData] = await Promise.all([json("/content/site.json"), json("/content/papers.json"), json("/content/scene/engine.json").catch(() => ({}))]);
+applyCameraData(engineData);
 renderContent(document.getElementById("content"), site, papers);
 const loader = new Loader(site.name);
 
@@ -56,12 +62,15 @@ if (params.has("campos")) {
 	BOOKMARKS.custom = { pos: vec("campos"), target: vec("camtarget"), fov: Number(params.get("fov") || 30), fStop: Number(params.get("fstop") || 2) };
 	params.set("cam", "custom");
 }
+const film = params.get("cam") === "film";
+if (film) BOOKMARKS.film = filmPose(time.t);
 const startCam = BOOKMARKS[params.get("cam")] ? params.get("cam") : "default";
 rig.home = startCam;
 rig.set(BOOKMARKS[startCam]);
 rig.update(0);
 
 const post = new Post(renderer, scene, camera, quality);
+post.applyData(engineData);
 post.background = { scene: skyScene, camera: skyCam };
 const usePost = params.get("post") !== "0";
 
@@ -78,6 +87,7 @@ resize();
 
 // ------------------------------------------------------------------ hook context for other tracks
 const updaters = [];
+const furLod = new FurLOD(quality);
 const ctx = { THREE, scene, skyScene, renderer, camera, quality: quality.name, tier: quality, t: time.t, time, viewer: false, post, sockets: {}, gltf: null };
 window.__engine = ctx; // debugging aid
 async function runHook(mod, root, label, extra = {}) {
@@ -91,18 +101,21 @@ async function runHook(mod, root, label, extra = {}) {
 	} catch (e) { console.error(`[engine] ${label} hook failed`, e); return false; }
 }
 const standins = [];
+// Everything the unit-owned modules (brigade, dance_bridge, fx) need. They push to env.updaters.
+const env = { THREE, ctx, scene, skyScene, renderer, camera, post, quality, params, time, frozen, updaters, furLod, stats, standins, json, tryGLTF, tryImport, prepare, STATIONS, buildRatStandin, runHook, propsRoot: null };
+let fx = null;
 
 // ------------------------------------------------------------------ 1) environment (priority)
 stats.phase = "environment";
 loader.progress(0.08);
 const kitchen = await loadKitchen(quality);
-const env = await setupEnvironment(renderer, scene, kitchen.manifest);
+const envMap = await setupEnvironment(renderer, scene, kitchen.manifest);
 scene.add(kitchen.root);
 ctx.sockets = kitchen.sockets;
 if (kitchen.standin) standins.push("kitchen");
 const lights = setupLights(scene, quality, kitchen.gltfLights, { pendantPositions: kitchen.pendants, manifest: kitchen.lightsManifest });
 post.spots = lights.spots;
-if (lights.baked) post.params.exposure = 2.0; // environment bake is graded at AgX +1 stop (lightmaps README)
+post.params.exposure = lights.baked ? engineData.exposure?.baked ?? 1.7 : engineData.exposure?.standin ?? 1.0; // bake is graded at AgX +1 stop
 post.points = lights.points;
 
 // skyline (skyline track: createSkyline() from src/world/skyline.js + assets/models/skyline.glb), far scene
@@ -120,6 +133,25 @@ if (skyMod?.createSkyline && (await head("/assets/models/skyline.glb"))) {
 if (!skylineOk) {
 	skyScene.add(buildSkylineStandin());
 	standins.push("skyline");
+}
+
+// §12 rain on the window glass (skyline track: src/world/rain.js install(root, ctx)). The engine renders the
+// glass in its own layer after the opaques and hands rain.js a mipmapped HDR copy of what's behind it.
+{
+	const rainMod = await tryImport("/src/world/rain.js");
+	const wins = kitchen.root.userData.windowMeshes || [];
+	if (rainMod?.install && wins.length) {
+		try {
+			const rainCtx = { ...ctx, t: time.t, backgroundTexture: post.bgRT.texture };
+			const h = await rainMod.install(scene, rainCtx);
+			if (h?.handles?.length) {
+				for (const m of wins) m.layers.set(2);
+				post.glassLayer = 2;
+				post.onRebuild = (tex) => { rainCtx.backgroundTexture = tex; };
+				updaters.push(h);
+			}
+		} catch (e) { console.error("[engine] rain.js failed", e); }
+	}
 }
 
 // letterboard + posters (data-driven)
@@ -154,88 +186,34 @@ if (!propsRoot) {
 	standins.push("props");
 }
 ctx.props = propsRoot;
+env.propsRoot = propsRoot;
 
-// createRat with graceful degradation (fur needs a matching rat.glb; fall back to no fur)
-async function makeRat(ratMod, id) {
-	try { return await ratMod.createRat(id, { quality: quality.name, fur: true }); }
-	catch (e) { console.warn(`[engine] createRat(${id}) with fur failed, retrying without`, e.message); return await ratMod.createRat(id, { quality: quality.name, fur: false }); }
-}
-// Characters: rat.glb + rat_anims.glb through src/characters/{rat,fur,rig,director}.js
-const [animGltf, ratMod, furMod, rigMod, dirMod] = await Promise.all([
-	tryGLTF("/assets/models/rat_anims.glb"),
-	tryImport("/src/characters/rat.js"), tryImport("/src/characters/fur.js"), tryImport("/src/characters/rig.js"), tryImport("/src/characters/director.js"),
-]);
-let charactersReal = false;
-const clips = animGltf?.animations || [];
-if (ratMod?.createRat) {
-	// Character track API: createRat(variant, { quality, fur }) -> { object, skeleton, root, morphs, sockets, mixer, update(t, camera) }
-	try {
-		if (dirMod?.createDirector && animGltf) {
-			// Animation track director owns placement/choreography of createRat() clones.
-			const group = new THREE.Group();
-			group.name = "rats";
-			scene.add(group);
-			const rats = {}, ratObjs = [];
-			for (const id of Object.keys(STATIONS)) {
-				const rat = await makeRat(ratMod, id);
-				group.add(rat.object);
-				rats[id] = rat.object;
-				ratObjs.push(rat);
-			}
-			const pa = ctx.propsApi;
-			const director = await dirMod.createDirector({ scene, rats, anims: animGltf, props: pa?.dyn || {}, stands: pa?.stands || {}, quality: quality.name, seed: 7, ratApi: ratObjs });
-			ctx.director = director;
-			director.setTime(time.t);
-			updaters.push({ update: (dt, t) => {
-				if (!frozen) director.update(dt);
-				for (const r of ratObjs) r.update(t, camera);
-			} });
-		} else {
-			const group = new THREE.Group();
-			group.name = "rats";
-			for (const [id, st] of Object.entries(STATIONS)) {
-				const rat = await makeRat(ratMod, id);
-				rat.object.position.set(...st.pos);
-				rat.object.rotation.y = st.rotY;
-				if (ratMod.applyPose) ratMod.applyPose(rat, "stand");
-				const idle = clips.find((c) => /^idle_breathe$|^idle$/.test(c.name));
-				if (idle) rat.mixer.clipAction(idle).play();
-				group.add(rat.object);
-				updaters.push({ update: (dt, t) => { if (idle) rat.mixer.setTime(t + st.pos[0] * 3); rat.update(t, camera); } });
-			}
-			scene.add(group);
-		}
-		charactersReal = true;
-	} catch (e) { console.error("[engine] characters failed, using stand-ins", e); }
-} else if (ratMod) {
-	const ratGltf = await tryGLTF("/assets/models/rat.glb");
-	const extra = { gltf: ratGltf, clips, animGltf, props: propsRoot, modules: { rat: ratMod, fur: furMod, rig: rigMod, director: dirMod } };
-	if (ratGltf) charactersReal = await runHook(ratMod, ratGltf.scene, "rat", extra);
-}
-if (!charactersReal) {
-	standins.push("characters");
-	const rats = new THREE.Group();
-	rats.name = "rats_standin";
-	for (const [id, st] of Object.entries(STATIONS)) {
-		const r = buildRatStandin(id);
-		r.position.set(...st.pos);
-		r.rotation.y = st.rotY;
-		rats.add(r);
-	}
-	scene.add(rats);
-	updaters.push({ update: (dt, t) => rats.children.forEach((r, i) => { r.children[0].scale.y = 0.06 * (1 + 0.025 * Math.sin(t * 2.6 + i)); }) });
-}
+// Characters (owned by the brigade unit: src/engine/brigade.js)
+await loadBrigade(env);
+fx = await setupFX(env);
 stats.standins = standins;
+// bookmarks that follow live objects (only when the user hasn't moved off the start pose yet)
+resolveBookmarkTargets(engineData, scene);
+if (!film && !params.has("campos") && startCam !== "default" && !rig.anim) rig.set(BOOKMARKS[startCam]);
+
+// ------------------------------------------------------------------ record player + music + dance (owned by the dance-wiring unit)
+const dance = await setupDance(env);
 
 // ------------------------------------------------------------------ interaction: posters
 const overlay = new Overlay(() => closePoster());
+if (!frozen) new Ambience();
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const hitMeshes = posters.items.flatMap((it) => it.obj.userData.hit);
+const rpHits = dance.hits || [];
 let hovered = null, openItem = null, pointerDirty = false;
 renderer.domElement.addEventListener("pointermove", (e) => { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); pointerDirty = true; });
 renderer.domElement.addEventListener("click", (e) => {
 	ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+	if (rpHits.length && !openItem) {
+		raycaster.setFromCamera(ndc, camera);
+		if (raycaster.intersectObjects(rpHits, true).length) { dance.toggle(); return; } // inside the user gesture (autoplay policy)
+	}
 	const it = pick();
 	if (it && it !== openItem) openPoster(it);
 	else if (!it && openItem) overlay.close();
@@ -274,6 +252,7 @@ let ema = 16.7, frames = 0, lastScaleCheck = 0;
 const dynres = params.get("dynres") !== "0" && !frozen;
 
 function renderFrame(realDt) {
+	if (film) rig.set(filmPose(time.t));
 	rig.update(realDt);
 	skyCam.position.copy(camera.position);
 	skyCam.quaternion.copy(camera.quaternion);
@@ -283,6 +262,11 @@ function renderFrame(realDt) {
 	let best = Infinity;
 	for (const l of lights.spots) { if (!l.castShadow) continue; const d = l.position.distanceToSquared(rig.target); if (d < best) { best = d; post.key = l; } }
 	tickShadowNoise(lights.spots, post.frame);
+	// shadow cadence per tier (moving rats update at 60/30/20 Hz; TAA hides the step)
+	renderer.shadowMap.autoUpdate = false;
+	if (post.frame % (quality.shadowEvery || 1) === 0 || frozen) renderer.shadowMap.needsUpdate = true;
+	const lodStats = furLod.update(camera, post.height);
+	if (lodStats) Object.assign(stats, lodStats);
 	post.params.focus = rig.focus;
 	post.params.fStop = rig.fStop;
 	if (usePost) post.render();
@@ -296,6 +280,7 @@ function loop() {
 	if (pointerDirty && !frozen) {
 		pointerDirty = false;
 		const it = pick();
+		if (!it && rpHits.length) { raycaster.setFromCamera(ndc, camera); renderer.domElement.style.cursor = raycaster.intersectObjects(rpHits, true).length ? "pointer" : hovered ? "pointer" : ""; }
 		if (it !== hovered) {
 			if (hovered) hovered.hoverTarget = 0;
 			hovered = it;
@@ -304,8 +289,11 @@ function loop() {
 		}
 	}
 	updatePosters(posters.items, frozen ? 0 : time.realDt);
+	dance.update(time.dt, time.t);
+	fx?.update?.(time.dt, time.t);
 	renderFrame(frozen ? 0 : time.realDt);
 	frames++;
+	window.__frames = frames;
 	// stats + dynamic resolution
 	ema = ema * 0.95 + time.realDt * 1000 * 0.05;
 	if (dynres && frames - lastScaleCheck > 45 && frames > 90) {
@@ -325,3 +313,10 @@ renderer.info.autoReset = false;
 const origRender = post.render.bind(post);
 post.render = () => { renderer.info.reset(); origRender(); };
 renderer.setAnimationLoop(loop);
+// Deterministic seek for tools/film.mjs: freeze at t, render `frames` frames (TAA settles), resolve.
+window.__seek = (t, frames = 6) => new Promise((resolve) => {
+	time.frozen = t; time.t = t;
+	const target = window.__frames + frames;
+	const check = () => (window.__frames >= target ? resolve(window.__frames) : requestAnimationFrame(check));
+	check();
+});
