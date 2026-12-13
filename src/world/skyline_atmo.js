@@ -109,9 +109,9 @@ vec3 nightSky(vec3 d) {
 	float e = max(el, 0.0);
 	float lum = dot(GLOW, vec3(0.3, 0.55, 0.15));
 	// cool base: blue-grey, brighter toward the horizon, dark and cold overhead
-	vec3 c = COOL * lum * mix(0.034, 0.005, smoothstep(0.0, 0.7, e));
+	vec3 c = COOL * lum * mix(0.036, 0.011, smoothstep(0.0, 0.7, e));   // calm cool top, not a black void
 	// warm underglow of the deck over the city: orange-pink low over Manhattan only
-	c += GLOW * 0.13 * ca * exp(-e / 0.16) + GLOW * 0.10 * ca * exp(-e / 0.06);   // warm sodium band hugging the skyline
+	c += GLOW * 0.20 * ca * exp(-e / 0.20) + GLOW * 0.10 * ca * exp(-e / 0.06);   // warm city glow on the deck, up to ~1/3 of the sky   // warm sodium band hugging the skyline
 	// luminous mist band right on the horizon, where the line of sight runs through the most lit wet air
 	c += GLOW * 0.06 * (0.25 + ca) * exp(-e / 0.035);
 	// extra glow of the deck right above the Lower Manhattan core (the densest light under it), slowly breathing
@@ -122,8 +122,8 @@ vec3 nightSky(vec3 d) {
 	// the low veil in front of the city is thinner than the glow it sees, and cooler: the warm colour belongs to the
 	// deck and the lamps; the wet air at the far bank is a dim blue-grey (keeps the far bank's blacks down)
 	float lowv = 1.0 - smoothstep(0.015, 0.10, e);
-	c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * COOL, 0.65 * lowv);
-	c *= mix(1.0, 0.55, lowv);
+	c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * COOL, 0.8 * lowv);
+	c *= mix(1.0, 0.68, lowv);   // a blue-grey waterline veil that separates the skyline from the water
 	return c;
 }
 // cool+warm ambient irradiance from the overcast for a surface with normal n (for the near field / facades):
@@ -204,7 +204,7 @@ float deckLump(vec3 d, out float n, out vec2 w) {
 	// water and the dark Brooklyn blocks (positions relative to the camera, world -Z ~ 318 deg)
 	b *= deckLightMap(p - cameraPosition.xz);
 	// near the horizon the deck plane is seen so obliquely that lumps smear into horizontal streaks: fade them there
-	return mix(1.0, b, exp(-dist / 3000.0) * smoothstep(0.03, 0.12, d.y) * W_COVER);
+	return mix(1.0, b, max(exp(-dist / 3000.0), 0.55 * smoothstep(0.2, 0.6, d.y)) * smoothstep(0.03, 0.12, d.y) * W_COVER);   // soft masses overhead too
 }
 // distant rain curtains: faint vertical streak texture drifting down (scaled by the rain); shared by dome and haze
 float rainCurtain(vec3 d) {

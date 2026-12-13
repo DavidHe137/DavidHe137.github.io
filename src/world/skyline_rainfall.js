@@ -137,7 +137,7 @@ void main() {
 	float hz = hazeAmount(dist, p.y);
 	// per-drop variety (drop size, how squarely it catches the light) and near drops fade: they're bokeh-soft at 5-15 m
 	float var = 0.25 + 0.75 * fract(aSeed.w * 37.1 + aSeed.x * 11.3);
-	float amp = 0.05 * var * sqrt(cover) * (1.0 - hz) * smoothstep(5.0, 12.0, dist) * (1.0 - smoothstep(110.0, 200.0, r)) * (1.0 - 0.95 * smoothstep(30.0, 120.0, dist));   // distant rain is haze (rainCurtain), not lines
+	float amp = 0.04 * var * sqrt(cover) * (1.0 - hz) * smoothstep(5.0, 12.0, dist) * (1.0 - smoothstep(110.0, 200.0, r)) * (1.0 - 0.95 * smoothstep(30.0, 120.0, dist));   // distant rain is haze (rainCurtain), not lines
 	// shorter-than-blur streaks: energy spread over lenPx
 	amp *= min(len / lenPx + 0.25, 1.0);
 	// weather: light rain shows a fraction of the drops; heavier rain shows all of them, brighter
@@ -218,7 +218,7 @@ export function createRainfall(ctx) {
 			uLampP: { value: lampP },
 			uLampC: { value: lampC },
 			uRainOn: { value: 1 },
-			uBackK: { value: 6 },
+			uBackK: { value: 3 },
 			uLampK: { value: 10 },
 			uNearK: { value: 800 },
 		},

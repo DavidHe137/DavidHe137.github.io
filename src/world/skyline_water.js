@@ -133,7 +133,7 @@ void main() {
 		// Rain-roughened river: each light smears into a long, soft vertical column (normal tilts in the view plane
 		// spread the reflected elevation; tilts across it barely move the reflected azimuth at grazing incidence).
 		// The kernel is long and wide, jittered per pixel so that the taps never show as repeated dots.
-		float sigY = mix(0.05, 0.14, rough) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist));
+		float sigY = mix(0.065, 0.18, rough) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist));
 		float sigX = mix(0.0015, 0.004, rough);
 		float band = wp.y * 0.18 + tt * 0.5;
 		// sideways wobble of the column from the chop, coherent along the column (no per-pixel noise: no TAA here)
@@ -146,7 +146,7 @@ void main() {
 		// overlap into one long continuous column (no stepping). Mostly vertical spread: lod covers the spacing.
 		vec2 rs = vec2(textureSize(tRefl, 0));
 		// lod from the un-slicked spread: lod must not jump across current-line slicks (it showed as hard horizontal cuts)
-		float stepPx = 2.0 * mix(0.05, 0.14, mix(0.35, 1.0, clamp(W_RAIN, 0.0, 1.0))) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist)) / float(${q.streak}) * rs.y;
+		float stepPx = 2.0 * mix(0.065, 0.18, mix(0.35, 1.0, clamp(W_RAIN, 0.0, 1.0))) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist)) / float(${q.streak}) * rs.y;
 		// two interleaved tap sets half a step apart, each tap reading a mip whose footprint ~ the half-step: continuous
 		// columns with no comb teeth; lod capped so the low mips' blocky texels never show
 		float lod = clamp(log2(max(stepPx * 0.5, 1.0)), 0.0, 3.0);
@@ -175,7 +175,7 @@ void main() {
 	}
 	// overcast deck reflected diffusely + the reflection columns
 	vec3 deck = skyColor(normalize(vec3(R.x, max(abs(R.y), 0.08), R.z)));
-	vec3 deep = vec3(0.0020, 0.0027, 0.0036);   // cool: the warm light columns pop against it
+	vec3 deep = vec3(0.0035, 0.0050, 0.0072);   // blue-slate: the warm light columns pop against it   // cool: the warm light columns pop against it
 	// faint sheen of the lit deck on the near, steeper-viewed water (rough water scatters it over all angles)
 	vec3 sheen = skyColor(normalize(vec3(V.x, 0.35, V.z))) * COOL * 0.06;
 	vec3 col = deep + sheen + deck * fres * 0.08 * mix(1.0, 0.55, smoothstep(500.0, 1100.0, dist)) + refl * fres * REFL_GAIN;

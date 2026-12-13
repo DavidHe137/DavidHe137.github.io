@@ -117,3 +117,12 @@
 - The lit undersides of the lumps get a warm GLOW tint scaled by cityAz and fading upward, so they're orange over Manhattan and grey elsewhere. The horizon cool base is ×0.034, slightly crushed.
 - **Window-cam river still read as a mirror:** the breakup needs depth, not just frequency. Patches are now ×0.3–1.3, times a second x-only shimmer octave (wp.x · 0.45).
 - Park air rain: near-lamp gain 800, and the wide field gets 0.1×.
+
+## Round 21 (final, backdrop rubric)
+- New rubric: "cozy, rainy, believable NYC night through the window; soft backdrop for a stylised low-poly diorama". w20 scored 6 against it.
+- Final mood grade:
+  - warm city glow on the deck up to about 1/3 of the sky (GLOW·0.20·ca·exp(−el/0.2), plus the skyline band)
+  - a calm cool top (COOL ×0.011, with soft lumps overhead, not a black void)
+  - a blue-grey waterline veil (80% cool, ×0.68) separating the skyline from the water
+  - a blue-slate river base (0.0035, 0.005, 0.0072) with longer warm columns (sigY 0.065–0.18)
+  - gentler air rain (amp 0.04, backdrop 3)
