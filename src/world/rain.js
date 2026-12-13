@@ -135,6 +135,8 @@ void rivulets(inout Drop best, vec2 p, float colW, float lseed, bool full, inout
 	if (full) {
 		float rh = R * life * mix(.8, 1., ur);
 		consider(best, p, vec2(x0 + pathX(yh, ps, colW), yh), rh, vec2(1.25, .92), .04, h.w, vec3(0., .85, .62));
+		// what is left where it started: a smaller drop at the top of the trail
+		if (ur > .05) consider(best, p, vec2(x0 + pathX(y0, ps, colW), y0 + R * .3), R * .62 * life, vec2(.85, 1.1), .06, h.y, vec3(0.));
 	}
 	if (p.y > yh) {
 		float dx = p.x - x0 - pathX(p.y, ps, colW);
@@ -144,6 +146,7 @@ void rivulets(inout Drop best, vec2 p, float colW, float lseed, bool full, inout
 		clear = max(clear, band * (1. - smoothstep(40., 200., age)) * life);
 		if (!full) return;
 		float w = R * mix(.4, .9, fresh) * life * (.4 + 1.2 * vnoise(vec2(p.y * 22., id)));
+		w *= 1. - .55 * smoothstep(y0 - R * 4., y0, p.y);
 		dx += R * .25 * (vnoise(vec2(p.y * 140., id + 9.)) - .5);
 		float film = 1. - smoothstep(w * .75, w, abs(dx));
 		film *= smoothstep(-.05, .1, mix(.15, 1.2, fresh) - vnoise(vec2(p.y * 38., id * 1.3 + k)));   // old film breaks up
@@ -266,10 +269,10 @@ vec3 bgDof(vec2 uv, float coc, float lodBase) {
 float fogMask(vec2 p) {
 	float n = fbm(p * vec2(3.5, 5.) + vec2(uTime * .002, uTime * .003));
 	float n2 = fbm(p * 11. + 3.1);
-	float bottom = clamp((.04 + .07 * n + .025 * n2 - p.y) / .09, 0., 1.);
+	float bottom = clamp((.025 + .06 * n + .02 * n2 - p.y) / .08, 0., 1.);
 	vec2 e = min(p, gWH - p);
-	float corner = clamp(length(max(vec2(.17 + .08 * n) - e, vec2(0.))) / (.2 + .08 * n), 0., 1.);
-	float side = smoothstep(.035 + .03 * n, 0., min(e.x, e.y));
+	float corner = clamp(length(max(vec2(.11 + .07 * n) - e, vec2(0.))) / (.14 + .07 * n), 0., 1.);
+	float side = smoothstep(.02 + .025 * n, 0., min(e.x, e.y));
 	float f = max(max(bottom * bottom * (3. - 2. * bottom), corner * corner), side * .45);
 	return clamp(f * (.6 + .6 * n2), 0., 1.) * uFog;
 }
@@ -323,7 +326,7 @@ void main() {
 	bool atGlass = uDepthCut > .5 && ((best.m > .5 && rPix > 1.6) || wet.x > .4);
 	if (atGlass) back = bgLod(uv, clamp(lodBase + uGlassBackLod, 0., 9.));
 	vec3 hazeCol = bgLod(uv, clamp(lodBase + 3. + .5 * log2(max(uBgCoc, 1.)), 0., 9.));
-	vec3 col = mix(back, hazeCol * .85, haze);
+	vec3 col = mix(back, hazeCol * .95, haze);
 
 	// wet film of a trail: a long, shallow cylindrical lens. Its middle shows the background (blurred like the
 	// rest by the engine's DOF); its two edges are dark menisci and a lamp glint runs along it as a thin line.
@@ -342,9 +345,9 @@ void main() {
 		vec3 bgB = bgLod(uv, clamp(lodBase + 3.5, 0., 9.));
 		// inside: a horizontally flipped, magnified, defocused strip of the background (it is a lens)
 		vec2 dirPix = normalize(Jmp * vec2(1., 0.));
-		vec3 inner = bgLod(uv - dirPix * sl * max(gWetW / gPx, 1.) * .8 / uRes, clamp(lodBase + 5., 0., 9.)) * 1.1;
+		vec3 inner = bgLod(uv - dirPix * sl * max(gWetW / gPx, 1.) * .8 / uRes, clamp(lodBase + 5., 0., 9.)) * 1.18 + uRoom * .02;
 		col = mix(col, inner, smoothstep(.0, .4, wet.x) * (1. - edge));
-		col = mix(col, bgB * .3 + uRoom * .01, edge * wet.x * .8 * smoothstep(1.5, 6., gWetW / gPx));
+		col = mix(col, bgB * .45 + uRoom * .01, edge * wet.x * .45 * smoothstep(3., 10., gWetW / gPx));
 		col += gl * wet.x * uSpec;
 		filmMark = wet.x;
 	}
@@ -357,16 +360,20 @@ void main() {
 		dirPix = dot(dirPix, dirPix) > 1e-12 ? normalize(dirPix) : vec2(0.);
 		vec2 uvS = uv - dirPix * dev * pixPerRad / uRes;      // convex lens: sees the opposite side -> flipped image
 		float field = .5 * pixPerRad * uLens;
-		float lod = clamp(log2(max(field / max(rPix, .5), 1.)) + lodBase + mix(-.2, -2.6, smoothstep(3., 25., rPix)), 0., 6.);
+		float lod = clamp(log2(max(field / max(rPix, .5), 1.)) + lodBase + mix(-.2, -1.9, smoothstep(3., 25., rPix)), 0., 6.);
 		vec3 refr = bgLod(uvS, lod);
 		// the upper half of a drop looks down past the sill at the wet street, which the frame copy cannot see:
 		// fill it with the street glow instead of the dark interior below the window
 		float down = smoothstep(.05, .7, best.q.y) * smoothstep(.08, .35, dev);
-		refr = mix(refr, uBelow * (.7 + .6 * hash12(best.c * 911.)) + refr * .35, down * .8);
+		// inverted street lamps: a few hot specks in that lower view
+		vec2 sp = best.q * 3.2 + hash22(best.c * 517.) * 9.;
+		float speck = smoothstep(.16, .04, length(fract(sp) - .5)) * step(.72, hash12(floor(sp) + best.c * 37.));
+		refr = mix(refr, uBelow * (.5 + .8 * hash12(best.c * 911.)) + refr * .3 + vec3(1., .7, .4) * speck * .5, down * .85);
+		refr = mix(refr, vec3(dot(refr, vec3(.3, .55, .15))), .15);
 		vec3 dropCol = refr * vec3(.92, .95, 1.) * uDropGain * mix(1.35, 1., smoothstep(3., 12., rPix));
 		// refracting rim: grazing rays see the dark room/frame, a dark ring (wider on the shadowed underside)
-		float rimIn = mix(.74, .84, smoothstep(-.6, .6, best.q.y));
-		float rim = smoothstep(rimIn, .985, lq) * mix(.35, .9, smoothstep(2.5, 9., rPix));
+		float rimIn = mix(.76, .88, smoothstep(-.6, .6, best.q.y));
+		float rim = smoothstep(rimIn, .985, lq) * mix(.6, .85, smoothstep(2.5, 9., rPix));
 		dropCol = mix(dropCol, dropCol * .12 + uRoom * .03, rim);
 		vec3 tang = (uAxisU * best.q.x + uAxisV * best.q.y) * .94;
 		vec3 N3 = normalize(uNormal * sqrt(max(1. - dot(tang, tang), .01)) + tang);
@@ -386,14 +393,14 @@ void main() {
 		float hot = smoothstep(hs, hs * .3, length(best.q - lp * mix(.4, .58, hr) - vec2(hr - .5, 0.) * .2));
 		float cres = smoothstep(.3, .9, dot(best.q, -lp)) * smoothstep(.97, .8, lq);
 		vec3 lampC = uLightCol[0] / max(dot(uLightPos[0] - vWorld, uLightPos[0] - vWorld), .3);
-		dropCol += lampC * (hot * mix(.1, .5, smoothstep(3., 14., rPix)) * (.35 + .65 * hr) + cres * .025) * uSpec;
+		dropCol += lampC * (hot * mix(.45, .5, smoothstep(3., 14., rPix)) * mix(step(.55, hr), 1., smoothstep(4., 12., rPix)) * (.4 + .6 * hr) + cres * .06) * uSpec;
 		dropCol += spec * uSpec * mix(.2, 1., smoothstep(2., 12., rPix)) + uRoom * fres * .1;
 		col = mix(col, dropCol, best.m);
 	}
 
 	// flat-glass reflection of the lamps (soft, 4 %) and a faint room sheen
 	vec3 Rv = reflect(-V, uNormal);
-	vec3 refl = uRoom * .008;
+	vec3 refl = uRoom * mix(.003, .014, smoothstep(.2, 1., p.y / gWH.y)) * (.8 + .4 * vnoise(p * 3.));
 	for (int i = 0; i < ${MAX_LIGHTS}; i++) {
 		vec3 L = normalize(uLightPos[i] - vWorld);
 		float c = dot(Rv, L);
@@ -405,12 +412,15 @@ void main() {
 	// thinner where water has run down the outside (the cold film), and beside the bigger drops.
 	float fog = fogMask(p) * (1. - clear * .7) * (1. - .7 * best.m * smoothstep(2., 6., rPix));
 	if (fog > .001) {
-		vec3 fogCol = bgLod(uv, clamp(lodBase + 5.5, 0., 9.)) * .85 + uRoom * .16;
+		vec3 fogCol = bgLod(uv, clamp(lodBase + 5.5, 0., 9.)) * .9 + uRoom * .07 + vec3(.012, .014, .018);
 		for (int i = 0; i < ${MAX_LIGHTS}; i++) {
 			vec3 Ld = uLightPos[i] - vWorld; float d2 = dot(Ld, Ld);
-			fogCol += uLightCol[i] * .006 / max(d2, .3);
+			fogCol += uLightCol[i] * .004 / max(d2, .3);
 		}
-		col = mix(col, fogCol, fog * .78);
+		// up close the fog resolves into micro-droplets
+		float fd = smoothstep(.0009, .0003, gPx);
+		float mic = mix(1., .55 + .9 * smoothstep(.45, .8, vnoise(p * 2600.)) * vnoise(p * 900. + 3.), fd);
+		col = mix(col, fogCol * mix(1., 1.15, fd), clamp(fog * .72 * mic, 0., 1.));
 	}
 
 	float a = 1.;
@@ -484,7 +494,7 @@ export function applyRain(material, opts = {}) {
 		uLightPos: { value: lights.map((l) => new THREE.Vector3(...l.pos)) },
 		uLightCol: { value: lights.map((l) => new THREE.Vector3(...l.col).multiplyScalar(l.power)) },
 		uRoom: { value: new THREE.Vector3(...(opts.room || [0.55, 0.36, 0.22])) },
-		uBelow: { value: new THREE.Vector3(...(opts.below || [0.16, 0.11, 0.07])) },   // street glow below the window (linear HDR)
+		uBelow: { value: new THREE.Vector3(...(opts.below || [0.07, 0.05, 0.035])) },   // street glow below the window (linear HDR)
 	};
 	const taps = q >= 2 ? 40 : q === 1 ? 20 : 10;
 	material.onBeforeCompile = (shader) => {
