@@ -60,3 +60,21 @@ A general-purpose subagent gets only the JPEG sheet paths plus SPEC §1/§2/§20
 - **Sheet framing decides the score.** ear_flop's ear_01 swings 142° in the bake, yet critics scored "ears hardly move" from a 220 px cell. In `qf.sh` the URL's first `zoom=` wins, so a later `&zoom=` override in the extras is ignored; set Z/CY per row instead. Sample the extremes (ear peak at b+0.4, not b+0.5).
 - **Critic plateau.** With 10 small frames per clip, fresh critics converge at 5–7 and start asking for things already present between samples (recoil, look-back, gait bob). Diminishing returns: verify a complaint against the baked data (`node` glb reader: rotation/translation ranges) before re-keying.
 - **Accent lists must match the hits.** "Every beat is an accent, but only two hit" cost points, and it misleads the choreographer. hop_bounce is now [0,2,4,6] and tail_twirl [3,7].
+
+## §23a "nothing sloppy": automated check + onion skin (learnings)
+
+- **`tools/blender/dance_moves_check.py`** checks the EXPORTED tracks (moves.glb on the rig) in about 6 s for all 25 clips. Body = one inner-core capsule per torso bone (0.9 × nearest rest-mesh distance to the vertices the bone dominates). It reports:
+  - paws, toes and tail joints inside a core;
+  - tail joints (minus their radius), toes, fingertips and core bottoms below z = 0;
+  - contact-point slide over 2.5 mm or float over 3 mm inside the meta contact ranges (travel compensated);
+  - partner core overlap over 3 mm.
+  Run it after every bake. It writes per-hit JSON with `--json`.
+- **The check found a 3-month-old bug at once.** `apply_tail` used the tail_follow-blended hips rotation as the FK parent of tail_01, so every reared clip's tail pointed about 40° into the floor (tip −49 mm). That's why critics kept saying "tail barely visible" on reared clips. Lesson: measure, don't eyeball.
+- **Generic guards in the solver** (better than per-clip nudges):
+  - held paws are pushed out of the head/neck/chest cores (margin 7.5 mm, because the fingertips reach past the wrist);
+  - planted paws are pushed out sideways only, never lifted;
+  - the wrist never goes below its rest height;
+  - near the floor, the paw keeps its flat ground orientation (a half-blended paw digs its fingers in);
+  - the tail is re-clamped to the floor after the springs.
+- **Slides are usually authoring glides.** A foot keyed at beat 13 and next at beat 16 glides for 3 beats: hold it, then hop it. A paw at the edge of arm reach gets dragged by breathing: move the target inside reach.
+- **Onion-skin sheets** (`dance_sheet.html?mode=onion&beats=…&span=…`) are what let critics judge timing: ghosted sub-frames, arcs with spacing dots, and a timing chart with real ranges. They exposed timing faults the 10-still sheets hid: hop accents one beat off the landings, a rear-up hit lower than its settle, a two-bump scurry bob, and a sawtooth shake tail.
