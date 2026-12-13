@@ -395,6 +395,10 @@ class Clip:
       'curl.L'  (c1,c2,c3,c4) finger curl degrees;  'spread.L' scalar
       'tail'    (base_x, base_z, curve_x, curve_z, tip_x, tip_z)
       'face'    dict-like custom channels exported to extras (smile, sniff, mouth_open …)
+      'aim.<bone>' (dx,dy,dz[, ux,uy,uz]) ABSOLUTE armature-space direction of the bone (+Y axis).
+                Without the hint: minimal arc from the rest direction (roll-independent), so
+                quadruped clips survive a new rest pose.
+                Applied in hierarchy order after FK channels, before the limb IK.
     lags: {channel: frames} sample that channel late (overlapping action).
     """
 
@@ -472,6 +476,23 @@ def solve_frame(clip, rest, fr):
     hl = g("hips.loc", fr)
     if hl is not None:
         pose.hips_loc = Vector(_vec(hl))
+    # absolute aims (rest-agnostic posture)
+    aims = [n for n in rest.order if ("aim." + n) in clip.ch]
+    if aims:
+        Dc, P = pose.fk()
+        for n in aims:
+            a = _vec(g("aim." + n, fr), 6)
+            b = rest.bones[n]
+            ref = AIM_REF.get(n)
+            y0 = ((rest.head(ref) if ref and rest.has(ref) else b["tail"]) - b["head"]).normalized()
+            z0 = b["q"] @ Vector((0, 0, 1))
+            y1 = Vector(a[:3]).normalized()
+            if Vector(a[3:6]).length > 1e-6:  # explicit frame: bone +Z toward the hint
+                Dt = rot_between_frames(y0, z0, y1, Vector(a[3:6]))
+            else:  # minimal arc from the rest direction (no twist): roll-independent
+                Dt = y0.rotation_difference(y1)
+            pose.set_total(n, Dt, Dc)
+            Dc, P = pose.fk()
     # tail
     tv = g("tail", fr)
     if tv is not None and rest.has("tail_01"):
@@ -594,6 +615,15 @@ def solve_frame(clip, rest, fr):
 # Baking into Blender actions + export
 # ---------------------------------------------------------------------------------
 STATIC_OK = {"root"}
+
+
+# aim.<bone> measures this landmark direction instead of the bone axis (rigs differ in which
+# way a head bone points; the muzzle direction head -> nose is what the animator means)
+AIM_REF = {"head": "nose"}
+
+# the armature being baked (set by anim_build before clip builders run), so builders can
+# measure limbs/heights instead of hard-coding proportions (§20b: the rig is changing)
+CURRENT_REST = None
 
 
 def bake(clip, arm_obj, step=1):

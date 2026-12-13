@@ -377,10 +377,22 @@ export async function createDirector(opts) {
 	const SEG = {}, OBJ = {}, OST = {}, LOOK = [], rs = {};
 	const speedOf = (clip) => meta[clip]?.rootSpeed || 0.1;
 	const yawTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
-	const idleClip = (id) => (rs[id].holding ? "hold" : R_[id].idle || "idle");
+	// §20b quadruped mode (when the clip library has quad gaits): rats walk on all fours and rear
+	// up for work. Every clip has a posture (meta.posture; acts default to 'reared'); the director
+	// inserts rear_up / settle between postures and picks a gait from the distance.
+	const QUAD = hasClip("quad_walk");
+	const GAITS = cfg.gaits || [{ upTo: 0.25, clip: "quad_walk" }, { upTo: 0.7, clip: "quad_trot" }, { upTo: Infinity, clip: "scurry" }];
+	const gaitFor = (d) => { for (const g of GAITS) if (d <= g.upTo && hasClip(g.clip)) return g.clip; return "quad_walk"; };
+	const postureOf = (clip) => meta[clip]?.posture || (QUAD ? "reared" : null);
+	const idleClip = (id) => {
+		const S = rs[id], own = R_[id].idle;
+		if (!QUAD) return S.holding ? "hold" : own || "idle";
+		if (own && hasClip(own) && postureOf(own) === S.posture) return own;
+		return S.posture === "reared" ? (hasClip("reared_idle") ? "reared_idle" : "idle") : hasClip("fours_idle") ? "fours_idle" : "idle";
+	};
 	for (const id of ids) {
 		const home = place(R_[id].home || id);
-		rs[id] = { t: 0, p: home.p.clone(), yaw: home.yaw + THREE.MathUtils.degToRad(R_[id].faceYaw || 0), holding: null, lastAct: null };
+		rs[id] = { t: 0, p: home.p.clone(), yaw: home.yaw + THREE.MathUtils.degToRad(R_[id].faceYaw || 0), holding: null, lastAct: null, posture: R_[id].posture || (R_[id].idle && meta[R_[id].idle]?.posture) || "fours" };
 		SEG[id] = [];
 	}
 	for (const o of Object.values(objects)) {
@@ -438,9 +450,11 @@ export async function createDirector(opts) {
 				const dl = dir.length();
 				const edge = a.clone().add(dir.clone().setLength(Math.max(0, dl - hm.fwd)));
 				if (dl - hm.fwd > 0.01) walkLeg(id, a, edge, opt);
+				if (QUAD && S.posture === "reared" && hasClip("settle")) act(id, "settle", { start: opt.start });
 				const t0 = Math.max(S.t, opt.start ?? 0);
 				const yaw = yawTo(edge, b);
 				addSeg(id, { t0, t1: t0 + clipLen(clip), kind: "hop", clip, tau: (t) => t - t0, from: S.p.clone(), to: b.clone(), yaw, hop: hm });
+				if (QUAD) S.posture = "fours";
 				S.p.copy(b);
 				S.yaw = yaw;
 			} else walkLeg(id, a, b, opt);
@@ -506,7 +520,8 @@ export async function createDirector(opts) {
 	function walkLeg(id, a, b, opt) {
 		const S = rs[id];
 		if (a.distanceTo(b) < 0.004) return;
-		const clip = opt.clip || (S.holding && hasClip("carry_front") ? "carry_front" : "walk");
+		if (QUAD && S.posture === "reared" && hasClip("settle")) act(id, "settle", { start: opt.start });
+		const clip = opt.clip || (QUAD ? gaitFor(a.distanceTo(b)) : S.holding && hasClip("carry_front") ? "carry_front" : "walk");
 		const v = speedOf(clip) * (opt.speed || 1);
 		const t0 = Math.max(S.t, opt.start ?? 0);
 		const pts = opt.straight ? [a.clone(), b.clone()] : route(a.clone(), b.clone(), t0).map((q) => q.clone());
@@ -539,6 +554,11 @@ export async function createDirector(opts) {
 	function act(id, clip, opt = {}) {
 		const S = rs[id];
 		if (!hasClip(clip)) { warn(`clip '${clip}' missing; using 'work'`); clip = hasClip("work") ? "work" : "idle"; }
+		if (QUAD && clip !== "rear_up" && clip !== "settle") {
+			const want = postureOf(clip);
+			if (want === "reared" && S.posture !== "reared" && hasClip("rear_up")) act(id, "rear_up", { start: opt.start, face: opt.face });
+			else if (want === "fours" && S.posture === "reared" && hasClip("settle")) act(id, "settle", { start: opt.start });
+		}
 		const L = clipLen(clip);
 		const once = meta[clip]?.loop === false;
 		const dur = opt.for ?? (opt.loops ? opt.loops * L : L);
@@ -555,6 +575,7 @@ export async function createDirector(opts) {
 		addSeg(id, seg);
 		S.yaw = yaw;
 		S.lastAct = seg;
+		if (QUAD) S.posture = postureOf(clip) || S.posture;
 		if (opt.look) LOOK.push({ id, t0, t1: seg.t1, at: opt.look });
 		return seg;
 	}
@@ -885,7 +906,13 @@ export async function createDirector(opts) {
 				// the clip's exported tool frame drives the object only when it is authored for this
 				// object type (any hand, two-handed vessels included); a foreign clip's frame is ignored
 				const own = tm && (iv.wield || tm.name === o.type || (!tm.name && tm.side === iv.hand));
-				if (own || iv.hand === "R" || iv.hand === "L") {
+				const nose = QUAD && (seg.kind === "walk" || seg.kind === "hop" || postureOf(seg.clip) === "fours") ? rig.bone("nose") || rig.bone("head") : null;
+				if (nose && !own) {
+					// on all fours a rat carries small things in its mouth
+					nose.getWorldPosition(h.position);
+					h.position.y -= 0.006 * ratObjects[iv.rat].scale.y;
+					h.rotation.set(0, ratObjects[iv.rat].rotation.y, 0);
+				} else if (own || iv.hand === "R" || iv.hand === "L") {
 					const side = own ? tm.side || "R" : iv.hand;
 					_m.multiplyMatrices(rig.bone(`prop.${side}`).matrixWorld, propCorr[iv.rat][side]);
 					if (own) _m.multiply(sampleTool(tm, seg.tau ? seg.tau(t) : t - seg.t0, 30, meta[seg.clip].loop !== false));
@@ -899,7 +926,10 @@ export async function createDirector(opts) {
 					h.rotation.set(0, ratObjects[iv.rat].rotation.y, 0);
 				}
 			} else if (iv.mode === "carried") {
-				const hs = iv.rats.map((r) => rigs[r].bone("head").getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.045 * ratObjects[r].scale.y, 0)));
+				// biped rats carried loads on their heads; quadrupeds carry them on their backs
+				const hs = iv.rats.map((r) => QUAD
+					? rigs[r].bone("spine_02").getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, (cfg.backLoadY ?? 0.018) * ratObjects[r].scale.y, 0))
+					: rigs[r].bone("head").getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.045 * ratObjects[r].scale.y, 0)));
 				h.position.copy(hs[0]).add(hs[1]).multiplyScalar(0.5);
 				h.rotation.set(0, ratObjects[iv.rats[0]].rotation.y, 0);
 			} else if (iv.mode === "path") {

@@ -80,7 +80,14 @@ export function retargetClips(clips, srcScene, dstRoot, { force = false } = {}) 
 	};
 	const S = restOf(srcArm), D = restOf(dstArm);
 	let same = !force;
-	for (const n of names) { if (!S[n] || !D[n] || S[n].q.angleTo(D[n].q) > 1e-3 || S[n].p.distanceTo(D[n].p) > 1e-4) { same = false; break; } }
+	// raw clips are only safe when every animated bone AND its parent have the same LOCAL rest
+	// (an unanimated root carrying the Y-up correction on one rig but not the other broke this)
+	const localSame = (a, b) => a && b && a.quaternion.angleTo(b.quaternion) < 1e-3 && a.position.distanceTo(b.position) < 1e-4;
+	for (const n of names) {
+		if (!S[n] || !D[n] || S[n].q.angleTo(D[n].q) > 1e-3 || S[n].p.distanceTo(D[n].p) > 1e-4) { same = false; break; }
+		const ps = S[n].o.parent, pd = D[n].o.parent;
+		if (!localSame(S[n].o, D[n].o) || (ps !== srcArm && !localSame(ps, pd))) { same = false; break; }
+	}
 	if (same) return clips;
 	const hipScale = D.hips && S.hips ? D.hips.p.y / S.hips.p.y : 1;
 	// order bones parent-first
