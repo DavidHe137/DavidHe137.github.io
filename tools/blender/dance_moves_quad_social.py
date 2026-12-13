@@ -61,7 +61,7 @@ def clip_scurry():
         t = k * cycle
         # bound: front-paw landing (t) -> hind feet swing up under the belly (gather, rump UP,
         # back arched) -> hind push -> FLIGHT (body high, stretched long) -> land
-        HZ += [(t, (0, 0, -0.0080), "hit"), (t + cycle * 0.5, (0, 0, -0.0030), "ease"), (t + cycle * 0.8, (0, 0, 0.018), "ease")]  # one rounded arc per stride
+        HZ += [(t, (0, 0, -0.0070), "ease"), (t + cycle * 0.45, (0, 0, -0.0010), "auto"), (t + cycle * 0.78, (0, 0, 0.016), "ease")]  # one rounded, cushioned arc per stride
         HP += [(t, (16, 0, 0), "hit"), (t + cycle * 0.5, (-12, 0, 0), "auto")]             # rump up on the gather, down on the stretch
         SP += [(t, (-30, 0, 0), "hit"), (t + cycle * 0.5, (36, 0, 0), "auto")]             # back arches (gather) / stretches long (flight)
         CH += [(t, (-6, 0, 0), "hit"), (t + cycle * 0.5, (8, 0, 0), "auto")]
@@ -249,7 +249,8 @@ def clip_watch_cheer():
     HZ = []
     for b in range(8):
         hop = b in (0, 4)
-        HZ += [(b, add(R["hips.loc"], (0, 0, 0.007)), "hit"), (b + 0.5, add(R["hips.loc"], (0, 0, -0.006)), "ease"), (b + 0.78, add(R["hips.loc"], (0, 0, -0.004)), "ease")]
+        big = b in (0, 4)
+        HZ += [(b - 0.13, add(R["hips.loc"], (0, 0, -0.003)), "ease"), (b, add(R["hips.loc"], (0, 0, 0.010 if big else 0.007)), "hit"), (b + 0.5, add(R["hips.loc"], (0, 0, 0.0)), "ease")]  # dip, POP (bigger on 1 and 5), settle
     c.key("hips.loc", HZ)
     for s_ in ("L", "R"):
         F = R[f"foot.{s_}"]

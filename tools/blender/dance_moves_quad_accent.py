@@ -443,6 +443,7 @@ def clip_shake_off():
     c.poses([(t, {"head": (v, m)}) for t, v, m in hd] + [(t, {"chest": (v, m)}) for t, v, m in ch] + [(t, {"spine_02": (v, m)}) for t, v, m in sp] + [(t, {"hips": (v, m)}) for t, v, m in hp] + [(t, {"tail6": (v, m)}) for t, v, m in tl])
     c.lags.update({"head": 0.0, "chest": 0.04, "spine_02": 0.08, "hips": 0.12})
     c.springs["whiskers"] = 1.6
+    c.springs["tail"] = 0.4  # the authored whips carry it; a full spring turned 16th flips into jitter
     c.tail_seg_lag = 0.025
     c.poses([(1.95, {"head": (0, 0, 0), "chest": (0, 0, 0), "spine_02": (0, 0, 0), "hips": (0, 0, 0), "tail6": (-2, 0, 14, 0, 30, 0), "hips.loc": (0, 0, -0.003), "paw.L": Z0, "paw.R": Z0}, "ease"),
              # a beat of stillness after the shake (only the springs settle), then the sneeze

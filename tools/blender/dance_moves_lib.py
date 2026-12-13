@@ -371,7 +371,11 @@ def apply_tail(clip, rest, pose, t):
     tails = [n for n in TAIL if rest.has(n)]
     Dc, P = pose.fk()
     n = len(tails)
-    hips_q = Quaternion().slerp(Dc["hips"], getattr(clip, "tail_follow", 1.0))
+    # tail_follow blends only the hips' pitch/roll; a whole-body spin is inherited in full
+    # (slerping a >180 deg yaw from identity flips the short way: a one-frame tail pop mid-spin)
+    sp = getattr(clip, "spin", None)
+    q_spin = E(0, 0, sp(t)) if sp else Quaternion()
+    hips_q = q_spin @ Quaternion().slerp(q_spin.inverted() @ Dc["hips"], getattr(clip, "tail_follow", 1.0))
     gz = 0.0055  # tail bone tips stay this far above the floor (the tail mesh has thickness)
     lens, dirs = [], []
     for i, tn in enumerate(tails):
@@ -754,6 +758,23 @@ def bake(clip, arm_obj):
         for i in range(1, len(qs)):
             if qs[i].dot(qs[i - 1]) < 0:
                 qs[i].negate()
+    # round one-sample snaps of the head ("hit" keys on the beat read as pops at 30 Hz):
+    # 3-tap [1/4, 1/2, 1/4] on head + neck only (legs untouched: plants must not slide)
+    for n in ("neck", "head"):
+        if n not in data:
+            continue
+        qs = data[n]
+        m = len(qs)
+        out = []
+        for i in range(m):
+            a_ = qs[(i - 1) % m if clip.loop else max(i - 1, 0)]
+            c_ = qs[(i + 1) % m if clip.loop else min(i + 1, m - 1)]
+            b_ = qs[i]
+            q = Quaternion((0.25 * a_.w + 0.5 * b_.w + 0.25 * c_.w, 0.25 * a_.x + 0.5 * b_.x + 0.25 * c_.x,
+                            0.25 * a_.y + 0.5 * b_.y + 0.25 * c_.y, 0.25 * a_.z + 0.5 * b_.z + 0.25 * c_.z))
+            q.normalize()
+            out.append(q)
+        data[n] = out
     for n in rest.order:
         pb = arm_obj.pose.bones[n]
         pb.rotation_mode = "QUATERNION"

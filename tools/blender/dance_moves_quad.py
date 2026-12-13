@@ -220,7 +220,7 @@ def clip_rear_up_hit():
     Q, R = quad(), rear()
     hold(c, Q)
     tuck = dict(Q)
-    tuck.update({"hips.loc": (0, 0.002, -0.0105), "hips": (10, 0, 0), "chest": (6, 0, 0), "neck": (6, 0, 0), "head": (24, 0, 0),
+    tuck.update({"hips.loc": (0, 0.002, -0.0075), "hips": (10, 0, 0), "chest": (6, 0, 0), "neck": (6, 0, 0), "head": (24, 0, 0),
                  "ear_01.L": (14, 12, 0), "ear_01.R": (14, -12, 0), "tail6": (-10, 0, 6, 0, 20, 0)})
     pop = dict(R)
     pop.update({"hips": (-64, 0, 0), "spine_02": (-7, 0, 0), "head": (24, 0, 0), "neck": (16, 0, 0), "hips.loc": (0, 0.005, 0.004),  # the hit is the HIGHEST point

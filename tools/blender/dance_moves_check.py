@@ -131,7 +131,7 @@ def main():
         loop = cm.get("loop", True)
         n = int(round(beats * SPB))
         travel = cm.get("travel") or [0.0, 0.0]
-        hits = {"clip_paw": [], "clip_foot": [], "clip_tail": [], "floor": [], "slide": [], "float": [], "pair": []}
+        hits = {"clip_paw": [], "clip_foot": [], "clip_tail": [], "floor": [], "slide": [], "float": [], "pair": [], "pop": []}
         partner = bpy.data.actions.get(cm.get("partner") or "") if cm.get("partner") else None
         off = cm.get("partner_offset") or {}
         frames = []
@@ -179,6 +179,22 @@ def main():
                         if pen > TOL_PAIR:
                             hits["pair"].append((round(b, 3), ca, cb, round(pen * 1000, 1)))
                 pose_at(action, b)
+        # pops: a one-sample jolt (second difference) of a tracked point > 4 mm at 15 samples/beat
+        # (in-place positions: constant-velocity travel does not change a second difference;
+        # authored hip "hit" keys are intentional, so only the extremities are tracked, and a
+        # pop must be an ISOLATED spike: > 8 mm and > 2.5x every neighbour within 3 samples)
+        TRACK = [("nose", 1), ("hand.L", 0), ("hand.R", 0), ("tail_14", 1)]
+        for nm, k in TRACK:
+            pts = [P[nm][k] for _, P, sh in frames]
+            m = len(pts)
+            idx = (lambda j: j % m) if loop else (lambda j: min(max(j, 0), m - 1))
+            acc = [(pts[idx(j + 1)] - 2 * pts[j] + pts[idx(j - 1)]).length for j in range(m)]
+            for j in range(m):
+                if not loop and (j == 0 or j == m - 1):
+                    continue
+                nb = [acc[idx(j + d)] for d in (-3, -2, -1, 1, 2, 3)]
+                if acc[j] > 0.008 and acc[j] > 2.5 * max(nb):
+                    hits["pop"].append((round(frames[j][0], 3), nm, round(acc[j] * 1000, 1)))
         # contacts: slide / float
         idx = {round(fb, 4): k for k, (fb, _, _) in enumerate(frames)}
         for limb, pt_name, k in (("foot.L", "toe.L", 0), ("foot.R", "toe.R", 0), ("hand.L", "hand.L", 1), ("hand.R", "hand.R", 1)):
