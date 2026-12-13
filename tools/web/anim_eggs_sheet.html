@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Egg station sheet</title>
+<style>html,body{margin:0;background:#1c1916;overflow:hidden}canvas{display:block}#lab{position:fixed;inset:0;pointer-events:none;font:13px/1.2 monospace;color:#e8dccb}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="lab"></div>
+<script>window.addEventListener("error", () => (window.__ready = true)); window.addEventListener("unhandledrejection", () => (window.__ready = true));</script>
+<script type="module">
+// Egg-station contact sheet (animation unit `eggs`; review tool, not shipped). A copy of
+// anim_sheet.html plus the egg station: the real prop_egg_bowl / prop_salt / prop_compost from
+// ?propsglb at the clip's meta.bowl / meta.salt, and the egg rendered the way the director
+// should (meta.eggParts): dyn_egg upright on the R tool frame (TOOL_AXES), state_cracked after
+// 'crack', two shell parts after 'split' (a on the tool frame, b rigid on prop.L from its split
+// pose), b back on the tool frame from 'nest', and a flight into the compost after 'release'.
+// The bowl fills at 'drop'.
+//   ?clip=chop  n=12  views=side,front  model=/assets/models/rat_proxy.glb  anims=/assets/models/rat_anims.glb
+//   trail=handR,noseTip  t0=0 t1=<len>  travel=1 (move root by the clip's rootSpeed: grid shows foot plants)
+//   rig=1 (apply src/characters/rig.js runtime layer, simulated from t=0 at 60 Hz)  cell=260x330  zoom=1
+//   props=1 (attach stand-in props as director would)  stand=<y> raise the ground
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const q = new URLSearchParams(location.search);
+const clipName = q.get("clip") || "idle";
+const n = Number(q.get("n") || 12);
+const views = (q.get("views") || "side,front").split(",");
+const [cw, ch] = (q.get("cell") || "260x330").split("x").map(Number);
+const W = cw * n, H = ch * views.length + 28;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.setScissorTest(true);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.5;
+const key = new THREE.DirectionalLight("#ffe6c8", 2.6);
+key.position.set(0.25, 0.5, 0.35);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = key.shadow.camera.bottom = -0.4;
+key.shadow.camera.right = key.shadow.camera.top = 0.4;
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.002;
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight("#a8c8ff", 1.4);
+rim.position.set(-0.3, 0.3, -0.4);
+scene.add(rim);
+
+// ground: butcher-block colour with a 1 cm grid so foot plants / slides read
+const gc = Object.assign(document.createElement("canvas"), { width: 1024, height: 1024 });
+{
+	const g = gc.getContext("2d");
+	g.fillStyle = "#8a6440"; g.fillRect(0, 0, 1024, 1024);
+	for (let i = 0; i <= 100; i++) {
+		g.strokeStyle = i % 10 === 0 ? "rgba(30,15,5,0.55)" : "rgba(30,15,5,0.22)";
+		g.lineWidth = i % 10 === 0 ? 3 : 1.5;
+		const p = (i / 100) * 1024;
+		g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 1024); g.stroke();
+		g.beginPath(); g.moveTo(0, p); g.lineTo(1024, p); g.stroke();
+	}
+}
+const gt = new THREE.CanvasTexture(gc); gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = 8;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.7 }));
+ground.receiveShadow = true;
+ground.position.y = Number(q.get("stand") || 0);
+scene.add(ground);
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const [model, anims] = await Promise.all([
+	loader.loadAsync(q.get("model") || "/assets/models/rat_proxy.glb"),
+	loader.loadAsync(q.get("anims") || "/assets/models/rat_anims.glb"),
+]);
+let rat = model.scene;
+if (q.get("ratjs")) { const { createRat } = await import(q.get("ratjs")); rat = (await createRat(q.get("variant") || "chef", { quality: "high", url: q.get("model") })).object; }
+scene.add(rat);
+rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+let meta = {};
+anims.scene.traverse((o) => { if (o.userData?.anim_meta) meta = JSON.parse(o.userData.anim_meta); });
+const RIG = await import("/src/characters/rig.js");
+const allClips = RIG.retargetClips(anims.animations, anims.scene, rat);
+const propCorr = RIG.propCorrection(anims.scene, rat, cm0().tool?.side || "R");
+function cm0() { let m = {}; anims.scene.traverse((o) => { if (o.userData?.anim_meta) m = JSON.parse(o.userData.anim_meta); }); return m[clipName] || {}; }
+const clip = THREE.AnimationClip.findByName(allClips, clipName);
+const cm = meta[clipName] || {};
+const len = clip.duration;
+const t0 = Number(q.get("t0") || 0), t1 = Number(q.get("t1") || (cm.loop === false ? len : len - len / n));
+
+let rig = null;
+const mixer = new THREE.AnimationMixer(rat);
+const action = mixer.clipAction(clip);
+action.play();
+if (q.get("rig") === "1") {
+	const R = await import("/src/characters/rig.js");
+	rig = R.createRig(rat, { clips: allClips, meta, quality: "high", disable: (q.get("off") || "").split(","), ground: () => (cm.pot || clipName === "read_point" ? 0 : ground.position.y) });
+}
+const D = await import("/src/characters/director.js");
+const standins = D.makeStandIns ? D.makeStandIns() : new Proxy({}, { get: (_, k) => (typeof k === "string" ? D.standIn(k) : undefined) });
+let propsG = null;
+if (q.get("propsglb")) propsG = await loader.loadAsync(q.get("propsglb"));
+const pnode = (n) => { const o = propsG?.scene.getObjectByName(n); return o ? o.clone(true) : null; };
+const dyn = (n) => { const o = n === "spoon" && q.get("realspoon") !== "1" ? null : pnode("dyn_" + n); return o ? D.adoptProp(n, o) : standins[n]; };
+let toolObj = null;
+const UPRIGHT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)));
+const upright = (node) => { const h = new THREE.Group(); node = node.clone(true); node.position.set(0, 0, 0); node.quaternion.copy(UPRIGHT); h.add(node); h.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return h; };
+const evT = (name) => (cm.events || []).find((e) => e.name === name)?.t;
+let egg = null;
+if (cm.tool && cm.tool.name === "egg" && q.get("props") !== "0") {
+	// whole/cracked egg, plus the two shell parts in their canonical egg pose (dyn frame, +Y up)
+	const eg = pnode("dyn_egg");
+	const whole = upright(eg); const st = (n) => whole.getObjectByName(n);
+	const A = pnode("dyn_egg_shell_a"), B = pnode("dyn_egg_shell_b");
+	const partA = new THREE.Group(), partB = new THREE.Group();
+	if (A) { A.position.set(0, 0.016, 0); A.rotation.set(Math.PI, 0, 0); partA.add(A); }
+	if (B) { B.position.set(0, -0.016, 0); partB.add(B); }
+	const pa = upright(partA), pb = upright(partB);
+	for (const o of [whole, pa, pb]) { o.matrixAutoUpdate = false; scene.add(o); }
+	egg = { whole, st, pa, pb, tCrack: evT("crack"), tSplit: evT("split"), tNest: evT("nest"), tRel: evT("release"), offB: null };
+	if (clipName === "toss") egg.tCrack = egg.tSplit = -1, egg.tNest = -0.5;
+} else if (cm.tool && q.get("props") !== "0") {
+	toolObj = dyn(cm.tool.name);
+	toolObj.matrixAutoUpdate = false;
+	scene.add(toolObj);
+}
+const propCorrL = RIG.propCorrection(anims.scene, rat, "L");
+// static scenery per clip, in clip root space (glTF axes: +Z = forward)
+function placeStatic(name, x, y, z, fallback) {
+	const o = pnode(name) || fallback;
+	if (!o) return null;
+	o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.updateMatrixWorld(true);
+	const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
+	o.position.set(x - c.x, y - b.min.y, z - c.z);
+	o.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+	scene.add(o);
+	return o;
+}
+let cheeseObj = null, cardObj = null, leafObj = null;
+const cardOff = new THREE.Matrix4().compose(new THREE.Vector3(0.0, 0.0, 0.0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)), new THREE.Vector3(1, 1, 1));
+if (q.get("props") !== "0") {
+	if (clipName === "chop") {
+		const bt = cm.board || 0.042, cf = cm.cutFwd || 0.17;
+		placeStatic("prop_board", 0.04, 0, cf - 0.04, standins.board);
+		const z = dyn("zucchini");
+		const zb = new THREE.Box3().setFromObject(z);
+		z.position.set(-0.0042 - zb.min.x, bt + (zb.max.y - zb.min.y) / 2, cf);
+		scene.add(z);
+		ground.position.y = 0;
+	}
+	if (cm.pot) {
+		const pc = cm.pot;
+		const crateTop = 0, potBase = -0.1;
+		placeStatic("stand_chef", 0.0, -0.1, 0.0, standins.crate)?.scale.set(1, 1, 1);
+		// pot built to the station geometry the clip was authored for (rim height/radius from meta)
+		const R0 = pc.radius || 0.111, H0 = (pc.rim ?? 0.07) - potBase;
+		const pot = new THREE.Group();
+		const cu = new THREE.MeshStandardMaterial({ color: "#b8693d", roughness: 0.3, metalness: 1, side: THREE.DoubleSide, transparent: true, opacity: 0.45, depthWrite: false });
+		const wall = new THREE.Mesh(new THREE.CylinderGeometry(R0, R0 * 0.97, H0, 48, 1, true), cu); wall.position.y = potBase + H0 / 2;
+		const rimT = new THREE.Mesh(new THREE.TorusGeometry(R0, 0.003, 8, 64).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#c47a4a", metalness: 1, roughness: 0.3 })); rimT.position.y = pc.rim ?? 0.07;
+		const stew = new THREE.Mesh(new THREE.CircleGeometry(R0 * 0.98, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#9a3e18", roughness: 0.2 })); stew.position.y = pc.stew ?? 0.018;
+		pot.add(wall, rimT, stew); pot.position.z = -pc.center[1]; scene.add(pot);
+		ground.position.y = potBase;
+		if (!["stir"].includes(clipName)) {
+			// spoon left leaning in the pot: bowl on the bottom-far side, handle resting on the near rim
+			const sp = dyn("spoon"); scene.add(sp);
+			const grip = new THREE.Vector3(-0.035, (pc.rim ?? 0.07) + 0.045, -pc.center[1] - (pc.radius || 0.111) + 0.012);
+			const bowl = new THREE.Vector3(0.01, (pc.stew ?? 0.018) - 0.01, -pc.center[1] + 0.03);
+			sp.position.copy(grip);
+			sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bowl.clone().sub(grip).normalize());
+		}
+	}
+	// egg station scenery (Blender clip root (x, y, z) -> three (x, z, -y))
+	let bowlObj = null;
+	if (cm.bowl) {
+		bowlObj = pnode("prop_egg_bowl");
+		if (bowlObj) {
+			bowlObj.position.set(cm.bowl.center[0], 0, -cm.bowl.center[1]);
+			bowlObj.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+			scene.add(bowlObj);
+			const raw = bowlObj.getObjectByName("state_raw"), beat = bowlObj.getObjectByName("state_beaten");
+			const lvl = (v) => bowlObj.traverse((m) => { const i = m.morphTargetDictionary?.level; if (i !== undefined) m.morphTargetInfluences[i] = v; });
+			const whiskState = clipName === "whisk" ? q.get("bowlstate") || "beaten" : null;
+			window.__bowlAt = (t) => {
+				const filled = clipName === "crack" ? (t >= (evT("drop") ?? 1e9) ? 0.5 : 0.25) : 1.0;
+				if (raw) raw.visible = whiskState !== "beaten";
+				if (beat) beat.visible = whiskState === "beaten";
+				lvl(filled);
+			};
+			window.__bowlAt(0);
+		}
+	}
+	if (cm.salt) { const so = pnode("prop_salt"); if (so) { so.position.set(cm.salt.center[0], 0, -cm.salt.center[1]); so.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); scene.add(so); } }
+	if (clipName === "toss") { const co = pnode("prop_compost"); if (co) { co.position.set(0, 0, 0.16); scene.add(co); } }
+	if (clipName === "read_point") { cardObj = standins.recipe_card; cardObj.matrixAutoUpdate = false; scene.add(cardObj); }
+	if (clipName === "pluck_toss") { leafObj = pnode("dyn_basil_leaf") || standins.basil_leaf; leafObj.matrixAutoUpdate = false; scene.add(leafObj); }
+	if (clipName === "read_point") { placeStatic("stand_reader", 0, -0.034, 0.0, standins.matchbox); ground.position.y = -0.034; }
+	if (clipName === "pluck_toss") placeStatic("prop_basil", -0.11, 0, 0.06, null);
+	if (/carry/.test(clipName)) { cheeseObj = dyn("cheese"); scene.add(cheeseObj); }
+}
+const bone = (name) => rat.getObjectByName(name.replace(/\./g, "")) || rat.getObjectByName(name);
+const speed = cm.rootSpeed || (cm.rootSpeedCurve ? 1 : 0);
+const travel = q.get("travel") === "1" && speed > 0;
+// root distance travelled at time t (integrates a per-frame speed curve when present)
+function dist(t) {
+	if (!cm.rootSpeedCurve || cm.rootSpeed) return (cm.rootSpeed || 0) * t;
+	if (t > len) return dist(len) + dist(t - len);
+	const c = cm.rootSpeedCurve, f = t * 30;
+	let d = 0;
+	for (let i = 0; i < Math.floor(f); i++) d += (c[i] + c[Math.min(i + 1, c.length - 1)]) / 2 / 30;
+	const i = Math.floor(f), a = f - i, v0 = c[Math.min(i, c.length - 1)], v1 = c[Math.min(i + 1, c.length - 1)];
+	return d + ((v0 + (v0 + (v1 - v0) * a)) / 2) * (a / 30);
+}
+const root = bone("root") || rat;
+
+function placeTool(t) {
+	if (cheeseObj) {
+		const a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());
+		const h = bone("head").getWorldPosition(new THREE.Vector3());
+		cheeseObj.position.set(h.x, h.y + 0.042 * rat.scale.y + 0.031, h.z - 0.006);
+		cheeseObj.rotation.set(0, 0, 0);
+	}
+	if (cardObj) { cardObj.matrix.multiplyMatrices(bone("propL").matrixWorld, cardOff); cardObj.matrixWorldNeedsUpdate = true; }
+	if (leafObj) {
+		const ev = (cm.events || []);
+		const g = ev.find((e) => e.name === "grab")?.t ?? 0, r = ev.find((e) => e.name === "release")?.t ?? 0;
+		leafObj.visible = t >= g && t < r;
+		leafObj.matrix.multiplyMatrices(bone("propR").matrixWorld, new THREE.Matrix4().makeTranslation(0, 0.004, 0.004));
+		leafObj.matrixWorldNeedsUpdate = true;
+	}
+	window.__bowlAt?.(t);
+	if (egg) {
+		const pbR = bone("propR"), pbL = bone("propL");
+		rat.updateMatrixWorld(true);
+		const M = new THREE.Matrix4().multiplyMatrices(pbR.matrixWorld, propCorr).multiply(D.sampleTool(cm.tool, Math.min(t, egg.tRel ?? 1e9), 30, false));
+		const ML = new THREE.Matrix4().multiplyMatrices(pbL.matrixWorld, propCorrL);
+		const split = egg.tSplit != null && t >= egg.tSplit, nested = egg.tNest != null && t >= egg.tNest;
+		egg.whole.visible = !split;
+		egg.pa.visible = egg.pb.visible = split;
+		if (egg.st("state_whole")) egg.st("state_whole").visible = !(t >= (egg.tCrack ?? 1e9));
+		if (egg.st("state_cracked")) egg.st("state_cracked").visible = t >= (egg.tCrack ?? 1e9);
+		let F = M;
+		if (egg.tRel != null && t > egg.tRel) {
+			// fly along a ballistic arc into the compost (sheet only; the director's move step does this)
+			const u = Math.min(1, (t - egg.tRel) / 0.45);
+			const p0 = new THREE.Vector3().setFromMatrixPosition(M), p1 = new THREE.Vector3(0, 0.07, 0.16);
+			const p = p0.clone().lerp(p1, u); p.y += Math.sin(Math.PI * u) * 0.025; p.z += Math.sin(Math.PI * u) * 0.02;
+			F = M.clone().setPosition(p);
+		}
+		egg.whole.matrix.copy(F); egg.pa.matrix.copy(F);
+		egg.pb.matrix.copy(split && !nested && egg.offB ? ML.clone().multiply(egg.offB) : F);
+		for (const o of [egg.whole, egg.pa, egg.pb]) o.matrixWorldNeedsUpdate = true;
+		return;
+	}
+	if (!toolObj) return;
+	const pb = bone("prop" + cm.tool.side);
+	rat.updateMatrixWorld(true);
+	toolObj.matrix.multiplyMatrices(pb.matrixWorld, propCorr).multiply(D.sampleTool(cm.tool, t, 30, cm.loop !== false));
+	toolObj.matrixWorldNeedsUpdate = true;
+}
+function poseAt(t) {
+	mixer.setTime(Math.min(t, len - 1e-4));
+	root.position.z = travel ? dist(t) : 0;
+	rat.updateMatrixWorld(true);
+	placeTool(t);
+}
+
+// trails (arcs): sampled world positions of chosen bones over the clip
+const trailNames = (q.get("trail") || "handR,handL,head,toeL").split(",");
+const trailCols = ["#ffb347", "#7fd1ff", "#ff6b9a", "#9dff7a", "#e2a0ff"];
+const tmp = new THREE.Vector3();
+const samples = 90;
+const trails = trailNames.map((nm, k) => {
+	const b = bone(nm);
+	if (!b) return null;
+	const pts = [];
+	const tEnd = cm.loop === false ? t1 : Math.max(t1, len);
+	for (let i = 0; i <= samples; i++) { poseAt(t0 + ((tEnd - t0) * i) / samples); pts.push(b.getWorldPosition(new THREE.Vector3())); }
+	const geo = new THREE.BufferGeometry().setFromPoints(pts);
+	const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: trailCols[k % 5], depthTest: false, transparent: true, opacity: 0.85 }));
+	line.renderOrder = 10;
+	const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0018, 10, 8), new THREE.MeshBasicMaterial({ color: trailCols[k % 5], depthTest: false }));
+	dot.renderOrder = 11;
+	scene.add(line, dot);
+	return { b, line, dot };
+}).filter(Boolean);
+if (q.get("trails") === "0") trails.forEach((t) => (t.line.visible = t.dot.visible = false));
+
+// foot-slide metric: world xz drift while a foot is in contact (sole below 3 mm)
+function slideMetric() {
+	const res = {};
+	for (const s of ["L", "R"]) {
+		const toe = bone("toe" + s), foot = bone("foot" + s);
+		if (!toe) continue;
+		let prev = null, maxStep = 0, total = 0, contactFrames = 0;
+		const steps = Math.round(len * 60);
+		for (let i = 0; i <= steps; i++) {
+			const t = (i / steps) * len;
+			poseAt(t);
+			if (!travel) root.position.z = dist(t);
+			rat.updateMatrixWorld(true);
+			const pt = toe.getWorldPosition(new THREE.Vector3());
+			const pf = foot.getWorldPosition(new THREE.Vector3());
+			const contact = pt.y - ground.position.y < 0.0035 && pf.y - ground.position.y < 0.0185;
+			if (contact && prev) { const d = Math.hypot(pt.x - prev.x, pt.z - prev.z); maxStep = Math.max(maxStep, d); total += d; contactFrames++; }
+			prev = contact ? pt : null;
+		}
+		res[s] = { maxStepMM: +(maxStep * 1000).toFixed(2), slideMMperContactSec: +((total / Math.max(contactFrames, 1)) * 60 * 1000).toFixed(2), contactFrames };
+	}
+	return res;
+}
+if (egg && egg.tSplit > 0) {
+	// rigid hand-off: part b's pose relative to prop.L at the split instant (clean clip pose)
+	poseAt(egg.tSplit);
+	const Ms = new THREE.Matrix4().multiplyMatrices(bone("propR").matrixWorld, propCorr).multiply(D.sampleTool(cm.tool, egg.tSplit, 30, false));
+	const MLs = new THREE.Matrix4().multiplyMatrices(bone("propL").matrixWorld, propCorrL);
+	egg.offB = MLs.clone().invert().multiply(Ms);
+}
+const metrics = { clip: clipName, len: +len.toFixed(3), speed, slide: slideMetric() };
+
+const cam = new THREE.PerspectiveCamera(24, cw / ch, 0.01, 10);
+const dirs = { btq: [0.8, 0.45, -0.7], left: [-1, 0.25, 0.25], side: [1, 0.12, 0], front: [0, 0.12, 1], back: [0, 0.2, -1], tq: [0.75, 0.28, 0.9], top: [0.001, 1, 0.02], other: [-1, 0.12, 0] };
+const zoom = Number(q.get("zoom") || 1);
+const lab = document.getElementById("lab");
+let html = `<div style="position:absolute;left:8px;top:6px">${clipName}  ${len.toFixed(2)}s  ${meta[clipName]?.loop === false ? "one-shot" : "loop"}</div>`;
+// simulate rig from 0 so springs are warmed up deterministically
+let simT = 0;
+function stepRigTo(t) {
+	if (!rig) return;
+	const dt = 1 / 60;
+	while (simT + dt <= t + 1e-6) { simT += dt; root.position.z = travel ? dist(simT) : 0; rig.update(dt); }
+}
+if (rig) {
+	action.stop();
+	rig.play(clipName, { fade: 0, once: cm.loop === false });
+	if (q.get("look")) rig.lookAt(new THREE.Vector3(...q.get("look").split(",").map(Number)));
+	const warm = cm.loop === false ? 0 : 2 * len;
+	stepRigTo(warm);
+	if (cm.loop === false) { rig.update(1 / 60); simT = 1 / 60; }
+}
+const warmOff = rig && cm.loop !== false ? 2 * len : 0;
+for (let i = 0; i < n; i++) {
+	const t = t0 + ((t1 - t0) * i) / Math.max(n - 1, 1);
+	if (rig) stepRigTo(warmOff + t); else poseAt(t);
+	if (rig) { root.position.z = travel ? dist(warmOff + t) : 0; rat.updateMatrixWorld(true); }
+	if (rig) placeTool(t);
+	for (const tr of trails) tr.dot.position.copy(tr.b.getWorldPosition(tmp));
+	views.forEach((v, r) => {
+		const c = new THREE.Vector3(0, 0.085, root.position.z);
+		const d = new THREE.Vector3(...(dirs[v] || dirs.side)).normalize();
+		cam.position.copy(c).addScaledVector(d, 0.62 / zoom);
+		cam.lookAt(c);
+		key.target.position.copy(c); key.position.copy(c).add(new THREE.Vector3(0.25, 0.5, 0.35));
+		const x = i * cw, y = H - 28 - (r + 1) * ch;
+		renderer.setViewport(x, y, cw, ch);
+		renderer.setScissor(x, y, cw, ch);
+		renderer.setClearColor(r % 2 ? "#26211c" : "#2b251f");
+		renderer.render(scene, cam);
+	});
+	html += `<div style="position:absolute;left:${i * cw + 6}px;top:${32}px;color:#ffd9a0">f${Math.round(t * 30)}  ${t.toFixed(2)}s</div>`;
+}
+lab.innerHTML = html;
+window.__stats = metrics;
+window.__ready = true;
+</script>
+</body>
+</html>

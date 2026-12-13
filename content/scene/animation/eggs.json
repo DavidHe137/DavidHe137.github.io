@@ -1,1 +1,470 @@
-{"note": "eggs unit fragment: places, objects and tasks here replace/extend content/scene/animation.json by id.", "places": {}, "objects": [], "tasks": []}
+{
+ "note": "eggs unit fragment (SPEC §18 step 2). Places, objects and tasks here replace/extend content/scene/animation.json by id. Every place resolves through a props.glb node (prop_egg_bowl, prop_compost); offsets are world metres from that node and match the clip constants in tools/blender/anim_clips_eggs.py (crack 0.13 m, whisk 0.10 m, pinch 0.099 m from the bowl centre; the pinch salt spot is the clip's SALT_AT seen from pinch_at). Rats work from behind the bowl so their faces read to the default camera.",
+ "places": {
+  "egg_station": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.42,
+    0.92,
+    -0.25
+   ],
+   "offset": [
+    -0.16,
+    0,
+    0
+   ],
+   "note": "the carton spot beside the bowl (fetch_eggs puts the carton here with its slot)"
+  },
+  "egg_bowl_c": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.42,
+    0.92,
+    -0.25
+   ]
+  },
+  "crack_1": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.42,
+    0.92,
+    -0.25
+   ],
+   "offset": [
+    -0.06,
+    0,
+    -0.1153
+   ]
+  },
+  "crack_2": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.42,
+    0.92,
+    -0.25
+   ],
+   "offset": [
+    0.065,
+    0,
+    -0.1126
+   ]
+  },
+  "whisk_at": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.42,
+    0.92,
+    -0.25
+   ],
+   "offset": [
+    0.0,
+    0,
+    -0.1
+   ]
+  },
+  "pinch_at": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.42,
+    0.92,
+    -0.25
+   ],
+   "offset": [
+    -0.0754,
+    0,
+    -0.0641
+   ]
+  },
+  "salt_by_bowl": {
+   "node": "prop_egg_bowl",
+   "at": [
+    0.42,
+    0.92,
+    -0.25
+   ],
+   "offset": [
+    0.0096,
+    0,
+    -0.1178
+   ],
+   "note": "pinch_at + rat-local (left 0.096, fwd 0.030) facing the bowl centre"
+  },
+  "toss_1": {
+   "node": "prop_compost",
+   "at": [
+    0.06,
+    0.92,
+    -0.5
+   ],
+   "offset": [
+    0.13,
+    0,
+    0.09
+   ]
+  },
+  "toss_2": {
+   "node": "prop_compost",
+   "at": [
+    0.06,
+    0.92,
+    -0.5
+   ],
+   "offset": [
+    0.1,
+    0,
+    0.125
+   ]
+  }
+ },
+ "objects": [
+  {
+   "id": "egg_bowl",
+   "type": "egg_bowl",
+   "state": "empty",
+   "node": "prop_egg_bowl",
+   "show": {
+    "raw1": "raw",
+    "raw2": "raw",
+    "raw3": "raw",
+    "raw4": "raw",
+    "salted": "raw"
+   },
+   "levels": {
+    "empty": 0,
+    "raw1": 0.25,
+    "raw2": 0.5,
+    "raw3": 0.75,
+    "raw4": 1,
+    "salted": 1,
+    "beaten": 1
+   }
+  }
+ ],
+ "tasks": [
+  {
+   "id": "crack_eggs",
+   "after": [
+    "fetch_eggs"
+   ],
+   "steps": [
+    {
+     "rat": "cracker_1",
+     "pick": "egg_1",
+     "hand": "R"
+    },
+    {
+     "rat": "cracker_1",
+     "do": "crack",
+     "at": "crack_1",
+     "face": "egg_bowl_c"
+    },
+    {
+     "state": "egg_1",
+     "to": "cracked",
+     "rat": "cracker_1",
+     "on": "crack"
+    },
+    {
+     "state": "egg_1",
+     "to": "shells",
+     "rat": "cracker_1",
+     "on": "split"
+    },
+    {
+     "state": "egg_bowl",
+     "to": "raw1",
+     "rat": "cracker_1",
+     "on": "drop"
+    },
+    {
+     "rat": "cracker_2",
+     "pick": "egg_2",
+     "hand": "R"
+    },
+    {
+     "rat": "cracker_1",
+     "walk": "toss_1"
+    },
+    {
+     "rat": "cracker_1",
+     "do": "toss",
+     "face": "compost"
+    },
+    {
+     "move": "egg_1",
+     "to": {
+      "in": "compost",
+      "slot": [
+       -0.018,
+       0.02,
+       0.0
+      ]
+     },
+     "rat": "cracker_1",
+     "on": "release",
+     "dur": 0.45
+    },
+    {
+     "rat": "cracker_2",
+     "wait": 1.4
+    },
+    {
+     "rat": "cracker_2",
+     "do": "crack",
+     "at": "crack_2",
+     "face": "egg_bowl_c"
+    },
+    {
+     "state": "egg_2",
+     "to": "cracked",
+     "rat": "cracker_2",
+     "on": "crack"
+    },
+    {
+     "state": "egg_2",
+     "to": "shells",
+     "rat": "cracker_2",
+     "on": "split"
+    },
+    {
+     "state": "egg_bowl",
+     "to": "raw2",
+     "rat": "cracker_2",
+     "on": "drop"
+    },
+    {
+     "rat": "cracker_1",
+     "pick": "egg_3",
+     "hand": "R"
+    },
+    {
+     "rat": "cracker_2",
+     "walk": "toss_2"
+    },
+    {
+     "rat": "cracker_2",
+     "do": "toss",
+     "face": "compost"
+    },
+    {
+     "move": "egg_2",
+     "to": {
+      "in": "compost",
+      "slot": [
+       -0.006,
+       0.02,
+       0.0
+      ]
+     },
+     "rat": "cracker_2",
+     "on": "release",
+     "dur": 0.45
+    },
+    {
+     "rat": "cracker_1",
+     "do": "crack",
+     "at": "crack_1",
+     "face": "egg_bowl_c"
+    },
+    {
+     "state": "egg_3",
+     "to": "cracked",
+     "rat": "cracker_1",
+     "on": "crack"
+    },
+    {
+     "state": "egg_3",
+     "to": "shells",
+     "rat": "cracker_1",
+     "on": "split"
+    },
+    {
+     "state": "egg_bowl",
+     "to": "raw3",
+     "rat": "cracker_1",
+     "on": "drop"
+    },
+    {
+     "rat": "cracker_2",
+     "pick": "egg_4",
+     "hand": "R"
+    },
+    {
+     "rat": "cracker_1",
+     "walk": "toss_1"
+    },
+    {
+     "rat": "cracker_1",
+     "do": "toss",
+     "face": "compost"
+    },
+    {
+     "move": "egg_3",
+     "to": {
+      "in": "compost",
+      "slot": [
+       0.006,
+       0.02,
+       0.0
+      ]
+     },
+     "rat": "cracker_1",
+     "on": "release",
+     "dur": 0.45
+    },
+    {
+     "rat": "cracker_2",
+     "do": "crack",
+     "at": "crack_2",
+     "face": "egg_bowl_c"
+    },
+    {
+     "state": "egg_4",
+     "to": "cracked",
+     "rat": "cracker_2",
+     "on": "crack"
+    },
+    {
+     "state": "egg_4",
+     "to": "shells",
+     "rat": "cracker_2",
+     "on": "split"
+    },
+    {
+     "state": "egg_bowl",
+     "to": "raw4",
+     "rat": "cracker_2",
+     "on": "drop"
+    },
+    {
+     "rat": "cracker_2",
+     "walk": "toss_2"
+    },
+    {
+     "rat": "cracker_2",
+     "do": "toss",
+     "face": "compost"
+    },
+    {
+     "move": "egg_4",
+     "to": {
+      "in": "compost",
+      "slot": [
+       0.018,
+       0.02,
+       0.0
+      ]
+     },
+     "rat": "cracker_2",
+     "on": "release",
+     "dur": 0.45
+    },
+    {
+     "state": "compost",
+     "to": "scraps",
+     "rat": "cracker_2",
+     "on": "release"
+    },
+    {
+     "rat": "cracker_1",
+     "home": true
+    },
+    {
+     "rat": "cracker_2",
+     "home": true
+    }
+   ]
+  },
+  {
+   "id": "beat_eggs",
+   "after": [
+    "crack_eggs"
+   ],
+   "steps": [
+    {
+     "rat": "seasoner",
+     "pick": "salt"
+    },
+    {
+     "rat": "seasoner",
+     "put": "salt",
+     "at": "salt_by_bowl",
+     "slot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "rat": "seasoner",
+     "do": "pinch",
+     "at": "pinch_at",
+     "face": "egg_bowl_c"
+    },
+    {
+     "state": "egg_bowl",
+     "to": "salted",
+     "rat": "seasoner",
+     "on": "sprinkle"
+    },
+    {
+     "rat": "seasoner",
+     "pick": "salt"
+    },
+    {
+     "sync": [
+      "seasoner",
+      "whisker"
+     ]
+    },
+    {
+     "rat": "seasoner",
+     "put": "salt",
+     "at": "season_spot",
+     "slot": [
+      0.0,
+      0,
+      -0.07
+     ]
+    },
+    {
+     "rat": "seasoner",
+     "home": true
+    },
+    {
+     "rat": "whisker",
+     "pick": "chopsticks",
+     "hand": "R"
+    },
+    {
+     "rat": "whisker",
+     "do": "whisk",
+     "loops": 6,
+     "at": "whisk_at",
+     "face": "egg_bowl_c"
+    },
+    {
+     "state": "egg_bowl",
+     "to": "beaten",
+     "rat": "whisker",
+     "on": "none",
+     "frac": 0.45
+    },
+    {
+     "rat": "whisker",
+     "put": "chopsticks",
+     "at": "whisk_spot",
+     "slot": [
+      0.05,
+      0,
+      0.0
+     ]
+    },
+    {
+     "rat": "whisker",
+     "home": true
+    }
+   ]
+  }
+ ]
+}
