@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "note": "Cooking FX presets (src/world/fx.js, contract docs/contracts/fx.md). 'events' maps director clip events to presets; keys are tried as '<clip>:<name>', '<name>:<data.what|data.into>', then '<name>'. Map a key to null to silence it. Units: metres, seconds, m/s, m/s^2. Colours are sRGB hex. 'count' is the high-tier count (medium x0.6, low x0.35).",
+  "events": {
+    "splash": "splash",
+    "steam": "steam_burst",
+    "pour": "pour_water",
+    "ladle_pour_lead:pour": "pour_sauce",
+    "pour:whites": "scrape_whites",
+    "pour2:greens": "scrape_greens",
+    "pour2": "scrape_greens",
+    "scoop": "sauce_blip",
+    "crack": "crack",
+    "split": "yolk_drip",
+    "crack_partner:split": null,
+    "drop:bowl": "egg_plop",
+    "drop": "drop_puff",
+    "sprinkle": "sprinkle_greens",
+    "pinch:sprinkle": "sprinkle_salt",
+    "contact:greens": "sprinkle_greens",
+    "chop": "chop_bits",
+    "cut1": "chop_tomato",
+    "cut2": "chop_tomato",
+    "cut3": "chop_tomato",
+    "drip": "drip",
+    "faucet_ride:pull": "tap_stream",
+    "wok_stir:contact": "sizzle",
+    "wok_fold:contact": "sizzle",
+    "plate_tip:landed": "drop_puff",
+    "toss:land": "drop_puff"
+  },
+  "anchors": {
+    "note": "Fallback world positions for anchor names that cannot be found in the scene (props/kitchen sockets are used when present).",
+    "socket_steam": [1.23, 0.98, -0.17],
+    "socket_wok_center": [1.23, 0.975, -0.17],
+    "socket_pot_stir": [1.62, 1.07, -0.47],
+    "socket_colander": [-1.58, 0.72, -0.31],
+    "egg_bowl": [0.66, 0.95, -0.2],
+    "socket_board_center": [-0.35, 0.962, -0.3],
+    "socket_small_board": [-0.85, 0.932, -0.2],
+    "socket_plate_center": [0.88, 0.927, -0.12],
+    "socket_bowl_contents": [1.9, 0.99, -0.28],
+    "socket_ice_bath": [0.8, 0.965, -0.46],
+    "faucet_spout": [-1.58, 1.14, -0.49],
+    "sink_basin": [-1.58, 0.74, -0.31]
+  },
+  "ambient": {
+    "wok": { "preset": "wok_steam", "anchor": "socket_steam", "heat": 1 }
+  },
+  "presets": {
+    "splash": {
+      "type": "burst", "layer": "bits", "count": 22, "duration": 0.05, "life": 0.7,
+      "cells": ["drop", "dot"], "colors": ["#e0f2ff", "#b9e0ff", "#ffffff"],
+      "size": [0.004, 0.0075], "speed": [0.45, 0.95], "dir": [0, 1, 0.15], "spread": 38,
+      "gravity": 7.5, "drag": 0.6, "radius": 0.025, "stretch": 0.9, "splat": true,
+      "at": { "anchors": ["socket_wok_center", "socket_pot_stir", "socket_colander", "sink_basin", "socket_ice_bath"], "snap": 0.3, "reach": 0.09, "height": 0.06 },
+      "byAnchor": { "socket_wok_center": { "colors": ["#ffb347", "#ff8a3d", "#ffd27a"] } },
+      "with": [{ "preset": "splash_ring", "delay": 0 }]
+    },
+    "splash_ring": {
+      "type": "burst", "layer": "soft", "count": 5, "duration": 0.04, "life": 0.45,
+      "cells": ["puff"], "colors": ["#f4fbff"], "alpha": 0.55,
+      "size": [0.012, 0.02], "grow": 2.2, "speed": [0.05, 0.12], "dir": [0, 1, 0], "spread": 80,
+      "gravity": 0, "drag": 3, "radius": 0.015, "fade": [0.05, 0.6]
+    },
+    "steam_burst": {
+      "type": "steam", "layer": "soft", "count": 14, "duration": 0.9, "life": 1.7,
+      "cells": ["puff", "cloud"], "colors": ["#ffffff", "#f3f6fa"], "alpha": 0.6, "brightness": 1.3,
+      "size": [0.018, 0.03], "grow": 2.6, "rise": 0.2, "drift": 0.035, "radius": 0.05, "fade": [0.12, 0.55],
+      "at": { "anchors": ["socket_pot_stir", "socket_steam", "socket_colander", "sink_basin"], "snap": 0.3, "reach": 0.09, "height": 0.06, "anchorLift": 0.03 }
+    },
+    "pour_water": {
+      "type": "stream", "layer": "bits", "count": 70, "duration": 1.1, "life": 0.0,
+      "cells": ["bead"], "colors": ["#cfeaff", "#e9f6ff", "#a9d6ff"],
+      "size": [0.0055, 0.0075], "stretch": 2.0, "speed": 0.9, "arc": 0.02, "jitter": 0.0006,
+      "at": { "anchors": ["socket_pot_rim"], "snap": 0.25, "reach": 0.1, "height": 0.09 },
+      "to": { "anchors": ["socket_colander", "socket_wok_center", "socket_bowl_contents", "egg_bowl", "socket_plate_center"], "snap": 0.35, "drop": 0.08, "reach": 0.03 },
+      "with": [
+        { "preset": "splash_small", "at": "end", "delay": 0.12, "repeat": 0.22, "until": 1.0 },
+        { "preset": "steam_burst", "at": "end", "delay": 0.3 }
+      ]
+    },
+    "pour_sauce": {
+      "type": "stream", "layer": "bits", "count": 50, "duration": 0.9, "life": 0.0,
+      "cells": ["bead"], "colors": ["#e2492a", "#d43f22", "#f05a35"],
+      "size": [0.0065, 0.008], "stretch": 1.6, "speed": 0.6, "arc": 0.0, "jitter": 0.0,
+      "at": { "reach": 0.12, "height": 0.12 },
+      "to": { "anchors": ["socket_bowl_contents", "socket_wok_center", "socket_plate_center"], "snap": 0.3, "drop": 0.06, "reach": 0.03 }
+    },
+    "tap_stream": {
+      "type": "stream", "layer": "bits", "count": 80, "duration": 5.0, "life": 0.0,
+      "cells": ["bead"], "colors": ["#d8efff", "#ffffff", "#b4dcff"],
+      "size": [0.006, 0.008], "stretch": 2.4, "speed": 1.1, "arc": 0.0, "jitter": 0.0006,
+      "at": { "anchors": ["faucet_spout", "socket_faucet_spout"], "snap": 1.0, "reach": 0.0, "height": 0.25 },
+      "to": { "drop": 0.4, "reach": 0.0 },
+      "with": [{ "preset": "splash_small", "at": "end", "delay": 0.2, "repeat": 0.18, "until": 4.8 }]
+    },
+    "splash_small": {
+      "type": "burst", "layer": "bits", "count": 7, "duration": 0.03, "life": 0.45,
+      "cells": ["drop", "dot"], "colors": ["#e0f2ff", "#ffffff"],
+      "size": [0.0032, 0.005], "speed": [0.3, 0.6], "dir": [0, 1, 0], "spread": 50,
+      "gravity": 7.5, "drag": 0.5, "radius": 0.012, "stretch": 0.8, "splat": true
+    },
+    "scrape_whites": {
+      "type": "burst", "layer": "bits", "count": 26, "duration": 0.35, "life": 1.1,
+      "cells": ["ring"], "colors": ["#f4f7e8", "#e6f2c9", "#dff0b0"],
+      "size": [0.0045, 0.0065], "speed": [0.08, 0.22], "dir": [0, -0.3, 1], "spread": 35,
+      "gravity": 6, "drag": 0.4, "radius": 0.02, "spin": 6, "bounce": 0.25, "floor": "anchor",
+      "at": { "anchors": ["socket_dish_white", "socket_dish_green"], "snap": 0.25, "reach": 0.08, "height": 0.05, "anchorLift": 0.045 }
+    },
+    "scrape_greens": {
+      "type": "burst", "layer": "bits", "count": 26, "duration": 0.35, "life": 1.1,
+      "cells": ["ring", "sliver"], "colors": ["#5cc93f", "#3faa2c", "#8fe05a"],
+      "size": [0.0045, 0.0065], "speed": [0.08, 0.22], "dir": [0, -0.3, 1], "spread": 35,
+      "gravity": 6, "drag": 0.4, "radius": 0.02, "spin": 6, "bounce": 0.25, "floor": "anchor",
+      "at": { "anchors": ["socket_dish_green", "socket_dish_white"], "snap": 0.25, "reach": 0.08, "height": 0.05, "anchorLift": 0.045 }
+    },
+    "sprinkle_greens": {
+      "type": "burst", "layer": "bits", "count": 18, "duration": 0.45, "life": 1.3,
+      "cells": ["ring", "sliver", "ring"], "colors": ["#5cc93f", "#3faa2c", "#8fe05a", "#c9f07a"],
+      "size": [0.0045, 0.0065], "speed": [0.02, 0.1], "dir": [0, 0.2, 1], "spread": 70,
+      "gravity": 3.2, "drag": 1.4, "radius": 0.012, "spin": 7, "bounce": 0.2, "floor": "anchor",
+      "at": { "anchors": ["socket_wok_center", "socket_bowl_contents", "socket_plate_center"], "snap": 0.25, "reach": 0.08, "height": 0.1, "anchorLift": 0.08 }
+    },
+    "sprinkle_salt": {
+      "type": "burst", "layer": "bits", "count": 16, "duration": 0.3, "life": 0.8,
+      "cells": ["chunk", "dot"], "colors": ["#ffffff", "#f4f1ea"], "brightness": 1.2,
+      "size": [0.0018, 0.0028], "speed": [0.02, 0.08], "dir": [0, -0.2, 1], "spread": 60,
+      "gravity": 6, "drag": 0.8, "radius": 0.006, "spin": 8, "floor": "anchor",
+      "at": { "anchors": ["socket_wok_center", "socket_pot_stir", "socket_bowl_contents"], "snap": 0.25, "reach": 0.08, "height": 0.1, "anchorLift": 0.07 }
+    },
+    "crack": {
+      "type": "burst", "layer": "bits", "count": 12, "duration": 0.04, "life": 1.0,
+      "cells": ["shell"], "colors": ["#f6ead6", "#efd9b8", "#fff6e8"], "brightness": 1.25,
+      "size": [0.0055, 0.0075], "speed": [0.15, 0.32], "dir": [0, 1, 0.2], "spread": 50,
+      "gravity": 8, "drag": 0.5, "radius": 0.006, "spin": 12, "bounce": 0.3, "floor": "anchor",
+      "at": { "anchors": ["egg_bowl", "socket_egg_bowl"], "snap": 0.25, "reach": 0.06, "height": 0.08, "anchorLift": 0.06 },
+      "with": [{ "preset": "crack_pop", "delay": 0 }]
+    },
+    "crack_pop": {
+      "type": "burst", "layer": "soft", "count": 3, "duration": 0.02, "life": 0.35,
+      "cells": ["star"], "colors": ["#fff3c4"], "alpha": 0.9,
+      "size": [0.012, 0.016], "grow": 1.6, "speed": [0.0, 0.03], "dir": [0, 1, 0], "spread": 60,
+      "gravity": 0, "drag": 2, "radius": 0.006, "spin": 2, "fade": [0.05, 0.5]
+    },
+    "yolk_drip": {
+      "type": "burst", "layer": "bits", "count": 2, "duration": 0.25, "life": 0.9,
+      "cells": ["yolk"], "colors": ["#ffb81c", "#ffc23a"],
+      "size": [0.01, 0.012], "speed": [0.0, 0.04], "dir": [0, -1, 0], "spread": 15,
+      "gravity": 2.5, "drag": 0, "radius": 0.004, "stretch": 0.6, "splat": true, "floor": "anchor",
+      "at": { "anchors": ["egg_bowl", "socket_egg_bowl"], "snap": 0.25, "reach": 0.06, "height": 0.08, "anchorLift": 0.06 },
+      "with": [{ "preset": "egg_plop", "at": "floor", "delay": 0.32 }]
+    },
+    "egg_plop": {
+      "type": "burst", "layer": "bits", "count": 7, "duration": 0.03, "life": 0.4,
+      "cells": ["dot"], "colors": ["#ffcf4a", "#ffe08a"],
+      "size": [0.0028, 0.0042], "speed": [0.2, 0.4], "dir": [0, 1, 0], "spread": 55,
+      "gravity": 7, "drag": 0.5, "radius": 0.006, "stretch": 0.5, "splat": true,
+      "at": { "anchors": ["egg_bowl", "socket_egg_bowl"], "snap": 0.25, "reach": 0.06, "height": 0.0 }
+    },
+    "drop_puff": {
+      "type": "burst", "layer": "soft", "count": 7, "duration": 0.03, "life": 0.55,
+      "cells": ["puff", "cloud"], "colors": ["#e9dccb", "#f5ece0"], "alpha": 0.55,
+      "size": [0.008, 0.014], "grow": 2.4, "speed": [0.1, 0.2], "dir": [0, 0.25, 1], "spread": 85,
+      "gravity": -0.15, "drag": 4, "radius": 0.01, "fade": [0.05, 0.5], "floor": "none",
+      "at": { "reach": 0.05, "height": 0.005 }
+    },
+    "chop_bits": {
+      "type": "burst", "layer": "bits", "count": 7, "duration": 0.03, "life": 0.6,
+      "cells": ["ring", "sliver"], "colors": ["#6fd04a", "#eef6d8", "#4bb535"],
+      "size": [0.0042, 0.006], "speed": [0.25, 0.5], "dir": [0, 1, 0], "spread": 60,
+      "gravity": 8, "drag": 0.6, "radius": 0.012, "spin": 14, "bounce": 0.3, "floor": "ground",
+      "at": { "reach": 0.07, "height": 0.01 }
+    },
+    "chop_tomato": {
+      "type": "burst", "layer": "bits", "count": 9, "duration": 0.03, "life": 0.6,
+      "cells": ["dot", "chunk"], "colors": ["#e8402c", "#ff6b4a", "#ffd0a0"],
+      "size": [0.0045, 0.0065], "speed": [0.25, 0.55], "dir": [0, 1, 0], "spread": 60,
+      "gravity": 8, "drag": 0.6, "radius": 0.012, "spin": 10, "bounce": 0.2, "floor": "ground", "stretch": 0.3,
+      "at": { "reach": 0.07, "height": 0.01 }
+    },
+    "drip": {
+      "type": "burst", "layer": "bits", "count": 2, "duration": 0.1, "life": 0.5,
+      "cells": ["drop"], "colors": ["#d8efff", "#ffffff"],
+      "size": [0.004, 0.005], "speed": [0.0, 0.02], "dir": [0, -1, 0], "spread": 10,
+      "gravity": 7, "drag": 0.2, "radius": 0.004, "stretch": 1.0, "splat": true, "floor": "ground",
+      "at": { "reach": 0.07, "height": 0.07 }
+    },
+    "sauce_blip": {
+      "type": "burst", "layer": "bits", "count": 6, "duration": 0.03, "life": 0.4,
+      "cells": ["dot"], "colors": ["#e2492a", "#ff7a4a"],
+      "size": [0.003, 0.0045], "speed": [0.2, 0.35], "dir": [0, 1, 0], "spread": 45,
+      "gravity": 7, "drag": 0.5, "radius": 0.01, "stretch": 0.6, "splat": true,
+      "at": { "anchors": ["socket_wok_center", "socket_pot_stir"], "snap": 0.3, "reach": 0.09, "height": 0.05 }
+    },
+    "sizzle": {
+      "type": "burst", "layer": "bits", "count": 5, "duration": 0.15, "life": 0.35,
+      "cells": ["dot"], "colors": ["#ffd27a", "#ffb347"],
+      "size": [0.0022, 0.0034], "speed": [0.25, 0.45], "dir": [0, 1, 0], "spread": 40,
+      "gravity": 8, "drag": 0.5, "radius": 0.04, "stretch": 0.7, "splat": true,
+      "at": { "anchors": ["socket_wok_center"], "snap": 0.35, "reach": 0.1, "height": 0.05 },
+      "with": [{ "preset": "steam_puff", "delay": 0.05 }]
+    },
+    "steam_puff": {
+      "type": "steam", "layer": "soft", "count": 4, "duration": 0.3, "life": 1.3,
+      "cells": ["puff", "cloud"], "colors": ["#ffffff"], "alpha": 0.5, "brightness": 1.3,
+      "size": [0.016, 0.024], "grow": 2.2, "rise": 0.12, "drift": 0.02, "radius": 0.04, "fade": [0.12, 0.55]
+    },
+    "wok_steam": {
+      "type": "ambient", "layer": "soft", "count": 14, "life": 2.4,
+      "cells": ["puff", "cloud"], "colors": ["#ffffff", "#f1f4f8"], "alpha": 0.24, "brightness": 1.3,
+      "size": [0.02, 0.03], "grow": 1.8, "rise": 0.16, "drift": 0.04, "radius": 0.04, "fade": [0.3, 0.55]
+    }
+  }
+}

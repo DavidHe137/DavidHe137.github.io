@@ -22,7 +22,7 @@
 //   props.setLevel(node, 0..1)            // drive every `level` morph under node (water, beaten egg, compost, sugar...)
 //   props.setBurner("prop_wok" | "prop_pot", 0..1)   // flame size/light for the burner under that vessel
 //   props.setBoil(0..1)                   // copper-pot water: 0 still, 0.3 simmer, 1 rolling boil (+ steam)
-//   props.burstSteam(nodeOrPosition, s)   // one-shot steam burst (draining the pot into the colander), s seconds
+//   props.burstSteam(nodeOrPosition, s, t0) // one-shot steam burst (draining the pot into the colander), s seconds from t0 (event time; default: last update t)
 //   props.spawnSlice() -> clone of dyn_slice if present (legacy)
 //   props.pluckBasil(i) -> { leaf: clone of dyn_basil_leaf at plant leaf i (world transform), hidden: the plant leaf }
 //   props.dispose()
@@ -39,6 +39,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const DEFAULT_URL = new URL("../../assets/models/props.glb", import.meta.url).href;
 const TIERS = { high: { steam: 56, flames: 22, bubbles: 9, dust: 1, lights: true }, medium: { steam: 34, flames: 16, bubbles: 6, dust: 0.6, lights: true }, low: { steam: 16, flames: 12, bubbles: 3, dust: 0.3, lights: false } };
@@ -67,11 +68,11 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		keyDir: { value: new THREE.Vector3(0.3, 1, 0.4).normalize() },
 		keyColor: { value: new THREE.Color("#ffd2a0").multiplyScalar(1.6) },
 		ambient: { value: new THREE.Color("#4a4f66").multiplyScalar(0.55) },
-		boil: 1, burst: 0, burstEnd: -1, wokSteam: 0, burners: {}, uBoil: { value: 1 },
+		boil: 1, burst: 0, burstEnd: -1, burstStart: 0, lastT: 0, wokSteam: 0, burners: {}, uBoil: { value: 1 },
 	};
 	object.traverse((o) => {
 		if (o.name.startsWith("socket_")) sockets[o.name] ??= o;
-		if (o.name.startsWith("state_")) o.visible = /^state_(whole|empty|raw)(_\d+)?$/.test(o.name) || !o.parent.children.some((c) => /^state_(whole|empty|raw)(_\d+)?$/.test(c.name));
+		if (o.name.startsWith("state_")) o.visible = /^state_(whole|empty|raw|closed)(_\d+)?$/.test(o.name) || !o.parent.children.some((c) => /^state_(whole|empty|raw|closed)(_\d+)?$/.test(c.name));
 		if (o.isMesh) {
 			o.castShadow = true;
 			o.receiveShadow = true;
@@ -85,6 +86,7 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		if (m && !c.name.endsWith("_group") && !stands[m[1]]) { stands[m[1]] = c; c.userData.top = c.children.find((k) => k.name.startsWith("socket_stand_top")); }
 	});
 	object.updateMatrixWorld(true);
+	const mergeStats = mergeStatic(object, quality);
 
 	const disposables = [];
 	if (effects) {
@@ -126,7 +128,9 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		update(t, camera) {
 			shared.time.value = t;
 			shared.uBoil.value = shared.boil;
-			if (shared.burstEnd >= 0) { if (shared.burstStart < 0) shared.burstStart = t; const k = (t - shared.burstStart) / Math.max(0.01, shared.burstEnd); shared.burst = k < 1 ? Math.sin(Math.PI * Math.min(1, k * 2.5)) * (1 - k) + (1 - k) * 0.3 : 0; if (k >= 1) shared.burstEnd = -1; }
+			shared.lastT = t;
+			// burst is a pure function of (t - burstStart): seeking backwards/forwards gives the same frame
+			if (shared.burstEnd >= 0) { const k = (t - shared.burstStart) / Math.max(0.01, shared.burstEnd); shared.burst = k >= 0 && k < 1 ? Math.sin(Math.PI * Math.min(1, k * 2.5)) * (1 - k) + (1 - k) * 0.3 : 0; }
 			for (const u of updaters) u(t, camera);
 		},
 		setLighting({ keyDir, keyColor, ambient } = {}) {
@@ -153,7 +157,7 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		setBurner(vessel, v) { const b = shared.burners[vessel]; if (b) b.level = THREE.MathUtils.clamp(v, 0, 1); },
 		setBoil(v) { shared.boil = THREE.MathUtils.clamp(v, 0, 1); },
 		setWokSteam(v) { shared.wokSteam = THREE.MathUtils.clamp(v, 0, 1); },
-		burstSteam(_where, seconds = 3) { shared.burstEnd = seconds; shared.burstStart = -1; },
+		burstSteam(_where, seconds = 3, t0) { shared.burstEnd = seconds; shared.burstStart = t0 ?? shared.lastT ?? 0; }, // pass t0 (event time) for exact determinism
 		pluckBasil(i) {
 			const src = object.getObjectByName(`basil_pluck_${i}`);
 			if (!src || !dyn.basil_leaf) return null;
@@ -163,6 +167,7 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 			src.visible = false;
 			return { leaf, hidden: src };
 		},
+		mergeStats,
 		dispose() { for (const d of disposables) { d.geometry?.dispose(); d.material?.dispose(); d.removeFromParent?.(); } },
 	};
 }
@@ -677,4 +682,118 @@ function makeShaft({ from, to, radius0 = 0.15, radius1 = 0.6, color = "#ffd8a8",
 	m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.normalize());
 	m.renderOrder = 12;
 	return m;
+}
+
+// ------------------------------------------------------------------------------------------ draw-call merging
+// Static props are merged at load (perf budget: props <= 60 draws on low). Never merged: dyn_* (the director moves
+// them), state_* subtrees (toggled), meshes with morphs, children-bearing meshes (sockets ride them), lids/doors/
+// flaps (animated), GLASS_/LIQUID_/HELPER_/emissive/transparent materials, and anything under a node with
+// userData.rides_on (fridge doors). high/medium: one mesh per material per prop. low: textures are flattened to
+// vertex colour (material.color x extras.avg_color); pure dressing merges into ONE mesh, other props into one each.
+const DRESSING = /^(prop_shelf_dressing|prop_rainwear|prop_cookbooks|prop_jars|prop_wine|prop_crock|prop_pepper|prop_garlic|prop_mug|prop_letterboard|prop_dish_rack|prop_napper_towel|prop_towel|prop_basil|prop_oil|prop_salt|prop_kettle|prop_candle|prop_scallion_board)$/;
+// props the director moves as a whole (kept as their own merged mesh on low); every other static prop joins the
+// single low-tier mesh
+const MOVABLE = /^(prop_wok|prop_pot|prop_sugar_jar|prop_bowls|prop_egg_bowl|prop_serving_plate|prop_colander|prop_compost|prop_board|prop_scallion_board|prop_ice_bath|prop_scallion_dishes)$/;
+const NO_MERGE_NAME = /lid|door|flap|cork|hinge|socket_|state_|col_|fx_/i;
+function mergeable(o, low = false, rootName = "") {
+	// on low, static non-movable dressing may also merge its lids and opaque liquids (nothing animates them)
+	const relaxed = low && !MOVABLE.test(rootName) && !/^(dyn_|prop_egg_carton)/.test(rootName);
+	if (!o.isMesh || o.children.length || o.morphTargetInfluences?.length) return false;
+	if (NO_MERGE_NAME.test(o.name) && !(relaxed && /lid|cork/i.test(o.name) && !/socket_|state_|col_|fx_/.test(o.name))) return false;
+	const m = o.material;
+	if (!m || Array.isArray(m) || m.transparent || m.transmission > 0 || m.alphaTest > 0) return false;
+	if (/^(GLASS_|HELPER_)/.test(m.name || "") || (/^LIQUID_/.test(m.name || "") && !relaxed)) return false;
+	if (m.emissive && m.emissive.getHex() !== 0 && (m.emissiveIntensity ?? 1) > 0) return false;
+	for (let p = o.parent; p; p = p.parent) { if (/^state_/.test(p.name)) return false; if (/^(prop_|stand_|dyn_)/.test(p.name) || p.userData?.rides_on) break; }
+	return true;
+}
+// low tier: transmissive glass becomes a cheap transparent tint (also skips three's transmission pre-pass)
+function glassLike(o) {
+	if (!o.isMesh || o.children.length || o.morphTargetInfluences?.length) return false;
+	const m = o.material;
+	if (!m || Array.isArray(m) || !(m.transmission > 0 || /^GLASS_/.test(m.name || ""))) return false;
+	for (let p = o.parent; p; p = p.parent) { if (/^state_|^dyn_/.test(p.name)) return false; if (/^(prop_|stand_)/.test(p.name)) break; }
+	return true;
+}
+function floatAttr(a) {
+	const n = a.count, k = a.itemSize, out = new Float32Array(n * k);
+	for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) out[i * k + j] = a.getComponent(i, j);
+	return new THREE.BufferAttribute(out, k);
+}
+function bake(o, frameInv, flat) {
+	// geometry in the frame's local space, float attributes, optional flat vertex colour
+	const g = new THREE.BufferGeometry();
+	const src = o.geometry;
+	g.setAttribute("position", floatAttr(src.attributes.position));
+	if (src.attributes.normal) g.setAttribute("normal", floatAttr(src.attributes.normal));
+	if (!flat && src.attributes.uv) g.setAttribute("uv", floatAttr(src.attributes.uv));
+	g.setIndex(src.index ? Array.from(src.index.array) : [...Array(src.attributes.position.count).keys()]);
+	g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(frameInv, o.matrixWorld));
+	if (flat) {
+		const m = o.material, c = m.color.clone();
+		const avg = m.userData?.avg_color;
+		if (m.map && avg) c.multiply(new THREE.Color(avg[0], avg[1], avg[2]));
+		const col = new Float32Array(g.attributes.position.count * 3);
+		for (let i = 0; i < col.length; i += 3) { col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b; }
+		g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+	}
+	return g;
+}
+function mergeStatic(object, quality) {
+	const low = quality === "low";
+	const roots = [];
+	// merge roots: top-level prop_/stand_ (and stands inside *_group), rigid dyn_ tools (not chopsticks: their sticks
+	// move separately), and rides_on groups (fridge-door dressing re-parented by the director)
+	object.traverse((o) => {
+		const pn = o.parent?.name || "";
+		if (o.userData?.rides_on) roots.push(o);
+		else if (/^(prop_|stand_)/.test(o.name) && !/_group$/.test(o.name) && (!/^(prop_|stand_)/.test(pn) || /_group$/.test(pn))) roots.push(o);
+		else if (/^dyn_/.test(o.name) && !/chopstick/.test(o.name) && o.parent === object) roots.push(o);
+	});
+	let before = 0, after = 0;
+	const flatMat = low ? new THREE.MeshStandardMaterial({ name: "PROPS_flat_low", vertexColors: true, roughness: 0.6, metalness: 0.05 }) : null;
+	const dressingGeoms = [];
+	for (const r of roots) {
+		const meshes = [];
+		r.traverse((o) => { if (o !== r && mergeable(o, low, r.name)) meshes.push(o); });
+		if (r.userData?.rides_on === undefined) for (let i = meshes.length - 1; i >= 0; i--) { let q = meshes[i].parent; while (q && q !== r) { if (q.userData?.rides_on) { meshes.splice(i, 1); break; } q = q.parent; } }
+		if (meshes.length < 2 && !(low && meshes.length && !MOVABLE.test(r.name) && !/^dyn_/.test(r.name))) continue;
+		before += meshes.length;
+		const inv = new THREE.Matrix4().copy(r.matrixWorld).invert();
+		if (low) {
+			const toObj = !r.userData?.rides_on && !/^dyn_/.test(r.name) && (DRESSING.test(r.name) || !MOVABLE.test(r.name));
+			const geoms = meshes.map((o) => bake(o, toObj ? new THREE.Matrix4().copy(object.matrixWorld).invert() : inv, true));
+			if (toObj) dressingGeoms.push(...geoms);
+			else { const g = mergeGeometries(geoms, false); if (g) { const mm = new THREE.Mesh(g, flatMat); mm.name = r.name + "_merged"; mm.castShadow = mm.receiveShadow = true; r.add(mm); after++; } }
+		} else {
+			const byMat = new Map();
+			for (const o of meshes) { const key = o.material.uuid + (o.geometry.attributes.uv ? "u" : "") + (o.geometry.attributes.normal ? "n" : ""); if (!byMat.has(key)) byMat.set(key, []); byMat.get(key).push(o); }
+			for (const list of byMat.values()) {
+				if (list.length < 2) { after++; continue; }
+				const g = mergeGeometries(list.map((o) => bake(o, inv, false)), false);
+				if (!g) { after += list.length; continue; }
+				const mm = new THREE.Mesh(g, list[0].material); mm.name = r.name + "_merged_" + (list[0].material.name || "mat"); mm.castShadow = mm.receiveShadow = true; r.add(mm); after++;
+				for (const o of list) o.visible = false;
+			}
+			continue;
+		}
+		for (const o of meshes) o.visible = false;
+	}
+	if (low) {  // all static glass -> one cheap transparent mesh
+		const glass = [];
+		object.traverse((o) => { if (glassLike(o)) glass.push(o); });
+		if (glass.length) {
+			const g = mergeGeometries(glass.map((o) => bake(o, new THREE.Matrix4().copy(object.matrixWorld).invert(), true)), false);
+			if (g) {
+				const mm = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ name: "PROPS_glass_low", vertexColors: true, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false }));
+				mm.name = "props_glass_merged"; mm.renderOrder = 2; object.add(mm); after++; before += glass.length;
+				for (const o of glass) o.visible = false;
+			}
+		}
+	}
+	if (low && dressingGeoms.length) {
+		const g = mergeGeometries(dressingGeoms, false);
+		if (g) { const mm = new THREE.Mesh(g, flatMat); mm.name = "props_dressing_merged"; mm.castShadow = false; mm.receiveShadow = true; object.add(mm); after++; }
+	}
+	return { before, after };
 }

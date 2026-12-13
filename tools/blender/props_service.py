@@ -33,12 +33,12 @@ def plate_mesh(name, R, parent, rim_line=True):
 
 def build_serving_plate():
     root = L.empty("prop_serving_plate", (0, 0, 0))
-    plate_mesh("serving_plate", 0.12, root)
+    plate_mesh("serving_plate", 0.105, root)
     L.empty("socket_plate_center", (0, 0, 0.0065), root)
     for i, sx in enumerate((-1, 1)):  # two-rat carry points on the rim (±X)
-        e = L.empty(f"socket_grip_{i}", (sx * 0.12, 0, 0.021), root, size=0.006)
+        e = L.empty(f"socket_grip_{i}", (sx * 0.105, 0, 0.0185), root, size=0.006)
         e["order"] = i
-    L.collider(root, "cylinder", (0.122, 0.022), offset=(0, 0.011, 0), mass=0.55)
+    L.collider(root, "cylinder", (0.107, 0.019), offset=(0, 0.0095, 0), mass=0.45)
     root["note"] = "plate the eggs slide onto, then the noodles; socket_plate_center = food landing spot"
     return root
 

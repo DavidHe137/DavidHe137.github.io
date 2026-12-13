@@ -900,6 +900,19 @@ def build_fridge():
         mg.rotation_euler = (math.pi / 2, 0, rnd.random())
         mg.location = (x, -0.001, y)
         L.set_mat(mg, simple(f"PLASTIC_magnet_{col}", col, 0.3, coat=0.6))
+    # ride the hinged doors (env fridge unit): split by world x (< 2.50 -> left door); the director parents
+    # nodes tagged extras.rides_on to that door node at load, keeping their world transform
+    bpy.context.view_layer.update()
+    groups = {}
+    for side, door in (("l", "fridge_door_l"), ("r", "fridge_door_r")):
+        g = L.empty(f"fridge_dressing_door_{side}", (0, 0, 0), root)
+        g["rides_on"] = door
+        groups[side] = g
+    for ch in [c for c in root.children if not c.name.startswith("fridge_dressing_door_")]:
+        mw = ch.matrix_world.copy()
+        ch.parent = groups["l" if mw.translation.x < 2.50 else "r"]
+        ch.matrix_world = mw
+    root["note"] = "children grouped per fridge door: fridge_dressing_door_l / _r carry extras.rides_on"
     return root
 
 

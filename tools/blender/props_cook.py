@@ -590,18 +590,30 @@ def build_sugar():
     L.level_shape(sug, lambda co: Vector((co.x, co.y, 0.006 + (co.z - 0.006) * 9.5 if co.z > 0.0065 else co.z)) if co.z > 0.0065 else co)
     L.set_mat(sug, sm)
     lid = wood_mat("WOOD_sugar_lid", L.res(256), L.res(256), 0.08, 0.08, ("#c89a64", "#9c7040"), 3321, ring=0.002, rough=(0.45, 0.6), along="u")
-    lathe_m("sugar_lid", L.fillet([(0.0, H + 0.012), (R + 0.002, H + 0.012), (R + 0.002, H + 0.002), (R - 0.004, H + 0.002), (R - 0.004, H - 0.008), (0.0, H - 0.008)], [0, 0.002, 0.001, 0, 0, 0], 3), lid, root, step=0.002, seg=48)
+    # lid states (animation: the seasoner takes sugar with the lid off): state_closed (default) / state_open (lid set aside)
+    s_closed = L.state_group(root, "closed")
+    s_open = L.state_group(root, "open")
+    lid_prof = L.fillet([(0.0, H + 0.012), (R + 0.002, H + 0.012), (R + 0.002, H + 0.002), (R - 0.004, H + 0.002), (R - 0.004, H - 0.008), (0.0, H - 0.008)], [0, 0.002, 0.001, 0, 0, 0], 3)
+    lathe_m("sugar_lid", lid_prof, lid, s_closed, step=0.002, seg=48)
+    lo, _ = lathe_m("sugar_lid_off", lid_prof, lid, s_open, step=0.002, seg=48)
+    lo.rotation_euler = (math.pi, 0, 0)  # upside down beside the jar, plug up
+    lo.location = (R + 0.04, 0.0, H + 0.012)
+    L.bake_transform(lo)
     # twine: a knotted loop on the lid knob and a coil running to the shelf edge
     twine = L.pbr("FABRIC_twine", base=T.srgb("#c8a878"), rough=0.9, sheen=0.6)
     loop = [(0.012 * math.cos(a), 0.004 * math.sin(a), H + 0.015 + 0.02 * (0.5 + 0.5 * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 24)]
-    lp, _ = L.sweep("twine_loop", loop, 0.0012, seg=6, parent=root, cap=False)
+    lp, _ = L.sweep("twine_loop", loop, 0.0012, seg=6, parent=s_closed, cap=False)
     L.set_mat(lp, twine)
+    loop_off = [(R + 0.04 + 0.012 * math.cos(a), 0.004 * math.sin(a), 0.004 + 0.003 * (0.5 + 0.5 * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 24)]
+    lp2, _ = L.sweep("twine_loop_off", loop_off, 0.0012, seg=6, parent=s_open, cap=False)  # loop flopped on the shelf
+    L.set_mat(lp2, twine)
     coil = [(0.05 + 0.012 * math.cos(a), 0.02 + 0.012 * math.sin(a), 0.0015 + 0.0024 * a / 6.28) for a in np.linspace(0, 6.28 * 3, 80)]
     cl, _ = L.sweep("twine_coil", coil, 0.0012, seg=6, parent=root)
     L.set_mat(cl, twine)
     L.empty("socket_jar_twine", (0, 0, H + 0.035), root)  # the rope anchor itself is the environment's socket_rope_anchor
     L.collider(root, "capsule", (R, H), offset=(0, H / 2, 0), mass=0.35)
     root["movable"] = 1
+    root["states"] = "lid: state_closed (default) / state_open (lid upside down beside the jar, +x 7 cm); sugar_contents has morph `level`"
     return root
 
 
@@ -609,7 +621,15 @@ def build_tool_rests():
     """Sockets for where loose tools rest when not held (the director reads these)."""
     root = L.empty("prop_tool_rests", (0, 0, 0))
     for k, p in PL.params("prop_tool_rests").items():
-        L.empty(f"socket_rest_{k}", W(*p), root)
+        if k == "note":
+            continue
+        if isinstance(p, dict):  # pose: the tool lies along the counter, resting on its two lowest points
+            e = L.empty(f"socket_rest_{k}", W(*p["pos"]), root)
+            e.rotation_mode = "XYZ"
+            e.rotation_euler = (math.radians(p.get("pitch", 0.0)), math.radians(p.get("roll", 0.0)), math.radians(p.get("yaw", 0.0)))
+        else:
+            L.empty(f"socket_rest_{k}", W(*p), root)
+    root["note"] = "socket_rest_<tool>: full rest transform for dyn_<tool> (parent the tool to the socket with identity local transform)"
     return root
 
 

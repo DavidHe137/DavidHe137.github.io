@@ -38,3 +38,19 @@
   - folded sheets: "tortilla chips"
   - pointed ellipsoid wedges: "chillies / jelly beans"
 - **What works: metaballs** (`meta_blob`, built at 100x because metaballs misbehave at mm scale). They give soft unions of flattened ellipsoids, with UV v = height fraction so v-ramps brown the bottom (egg) or split skin/pulp (tomato). Keep the egg flat (z 0.42-0.52 of r) and the tomato matte (rough 0.45), or they read as nuggets or jelly beans.
+
+## Sloppiness pass (SPEC §23a)
+- **Matrix gotcha:** read `root.matrix_world` only after `bpy.context.view_layer.update()`. The old auto_collider inverted a stale identity matrix, so every auto col box landed in world coordinates, about 0.9 m low.
+- **Range geometry (env f1b6170):** drip deck at y 0.920, grate bars at 0.955, plus diagonal fingers toward the burners and burner caps at about 0.945. Stands and pots rest on the bars.
+  - The counter is at 0.920, its flat top ends at z ≈ −0.015 (bullnose), and the right counter ends at x ≈ 2.02.
+  - Use `node tools/blender/props_check.mjs --probe "x,z;x,z"` (`--ytop` to look under shelves) to read support heights before placing anything.
+- **props_check.mjs:**
+  - Use contact cells (1 cm cells within 3 mm of the prop's bottom) for REST, not footprint AABBs, because rotated props and props with handles give false hits.
+  - Use the shared-surface cell test for OVERLAP; AABBs false-positive on handles and round props.
+  - Compare COL in the root's local frame.
+- **Tool rests** need full poses (yaw + pitch/roll), or tools point +z off the counter edge. Compute pitch from the meshes as the lowest centre of mass over the lowest support. The knife lies on its side.
+- **Budget levers, in order of value:**
+  1. texture tiers 1024/512/256, ORM at half size, normals at q74
+  2. weld before meshopt, 12-bit positions
+  3. SEG_K 0.38
+  4. the DECIMATE table in props_build: collapse dense dressing to 0.5–0.75; meshes with shape keys are skipped; instanced data is copied first
