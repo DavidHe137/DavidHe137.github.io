@@ -144,17 +144,17 @@ def beams(r, G="room"):
         o.data.set_sharp_from_angle(angle=math.radians(40))
         # steel flitch plates (a 1920s repair over a split) on both faces, through-bolted
         fx = r.get("flitch_x", [0.35, -0.6, 0.9])[i % 3]
-        fl = 0.9
-        yb, yt = c - bh + 0.035, c - 0.035
+        fl = 0.72
+        yb, yt = c - bh + 0.05, c - 0.05
         for sgn in (-1, 1):
             zf = z + sgn * (bw / 2 + 0.001)
             zo = zf + sgn * 0.008
-            box(f"beam_{i}_flitch_{sgn}", fx - fl / 2, fx + fl / 2, yb, yt, min(zf, zo), max(zf, zo), "steel_window", G,
+            box(f"beam_{i}_flitch_{sgn}", fx - fl / 2, fx + fl / 2, yb, yt, min(zf, zo), max(zf, zo), "steel_lintel", G,
                 bevel=0.003, segs=2, uv=dict(size=GW.STEEL_UV))
             for k in range(4):
                 bx = fx - fl / 2 + 0.09 + k * (fl - 0.18) / 3
-                for by in (yb + 0.04, yt - 0.04):
-                    GW.hex_bolt(f"beam_{i}_bolt_{sgn}_{k}_{by:.2f}", (bx, by, zo), "+z" if sgn > 0 else "-z", 0.011, "steel_window", G)
+                for by in (yb + 0.035, yt - 0.035):
+                    GW.hex_bolt(f"beam_{i}_bolt_{sgn}_{k}_{by:.2f}", (bx, by, zo), "+z" if sgn > 0 else "-z", 0.013, "steel_lintel", G)
         # strap hangers where the beam meets the side walls
         for ex, sg in ((r["x0"] + 0.002, 1), (r["x1"] - 0.002, -1)):
             xa, xb = sorted((ex, ex + sg * 0.07))
