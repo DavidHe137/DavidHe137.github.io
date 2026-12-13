@@ -29,7 +29,7 @@
 
 ### `content/scene/animation.json` (+ `content/scene/animation/<unit>.json` fragments)
 - **places:** `{socket|stand|node|ref, at (fallback), offset, yaw, y}`
-- **roster:** `{id, home, idle}`
+- **roster:** `{id, home, idle}`. It has 25 rats, which is every id in the SPEC §18 table. The §18 heading says 26, but the table lists 25. A 26th rat is one roster line plus a task, and the director uses whatever the roster holds (`count` trims it by importance).
 - **objects:** `{id, type, state, at|in, slot}`
 - **tasks:** `{id, after, at, steps}`. The step vocabulary is in the director.js header.
 - **surfaces:** support boxes, used for feet, tails and drops
