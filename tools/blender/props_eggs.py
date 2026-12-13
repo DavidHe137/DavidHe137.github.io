@@ -790,18 +790,22 @@ def raw_mats():
     n = T.fbm(u, v, 6, 6, 4, seed=81)
     # yolk uv: planar over the yolk (0.05 m); centre (0.5,0.5) = the top of the dome
     rr = np.hypot(u - 0.5, v - 0.5) / 0.31
-    col = T.ramp(0.5 + 0.3 * n - 0.35 * rr, [(0, "#c85a00"), (0.5, "#e47e00"), (1, "#f09a08")])
-    yolk = L.pbr("FOOD_yolk", base=col, rough=np.clip(0.06 + 0.03 * n, 0.03, 0.2), coat=1.0, coat_rough=0.03, spec=0.6,
+    col = T.ramp(0.5 + 0.3 * n - 0.35 * rr, [(0, "#c47400"), (0.5, "#d88e00"), (1, "#e4a200")])
+    yolk = L.pbr("FOOD_yolk", base=col, rough=np.clip(0.10 + 0.04 * n, 0.05, 0.25), coat=0.6, coat_rough=0.04, spec=0.5,
                  normal=T.height_to_normal(n * 3e-6, 0.05 / Wt, 0.05 / Wt),
-                 extras=dict(sss=list(T.srgb("#ff9a18")), sss_strength=0.9))
+                 extras=dict(sss=list(T.srgb("#ffb000")), sss_strength=1.0))
     # thick albumen (cloudy, yellow-tinted) ringing each yolk, thin albumen (clear) elsewhere. Planar uv, 0.14 m.
     X, Y = (u - 0.5) * 0.14, (v - 0.5) * 0.14
     thick = np.zeros_like(u)
     for yx, yy, _ in YOLKS:
         d = np.hypot(X - yx, Y - yy)
-        thick = np.maximum(thick, np.exp(-(d / 0.024) ** 2))
+        thick = np.maximum(thick, np.exp(-((d - 0.019) / 0.008) ** 2) + np.exp(-(d / 0.03) ** 2) * 0.4)
+    over = np.zeros_like(u)
+    for yx, yy, _ in YOLKS:
+        over = np.maximum(over, T.smoothstep(0.0165, 0.012, np.hypot(X - yx, Y - yy)))
+    thick = thick * (1 - over)
     cl = T.fbm(u, v, 7, 7, 4, seed=82)
-    alpha = np.clip(0.16 + 0.42 * thick + 0.08 * cl, 0.1, 0.7)
+    alpha = np.clip((0.22 + 0.45 * thick + 0.1 * cl) * (1 - 0.9 * over), 0.02, 0.75)
     base = T.lerp(np.dstack([np.full_like(u, c) for c in T.srgb("#f4f0de")]), T.srgb("#efe6b8"), thick * 0.6)
     white = L.pbr("FOOD_egg_white", base=base, alpha=alpha, rough=0.025,
                   coat=1.0, coat_rough=0.02, spec=0.8, ior=1.36,
@@ -886,7 +890,7 @@ def _next(full, idx):
     return v
 
 
-YOLKS = [(-0.017, 0.013, 0.2), (0.021, 0.015, 1.3), (0.012, -0.021, 2.6), (-0.022, -0.014, 4.0)]
+YOLKS = [(-0.011, 0.019, 0.2), (0.021, 0.009, 1.3), (0.004, -0.016, 2.6), (-0.027, -0.009, 4.0)]
 
 
 def build_egg_bowl():
@@ -918,7 +922,7 @@ def build_egg_bowl():
             h = 0.0012 * T.smoothstep(0.86, 1.0, s)              # meniscus
             for yx, yy, _ in YOLKS:                               # thick albumen mounds around each yolk
                 d = math.hypot(x - yx, y - yy)
-                h += 0.0024 * math.exp(-(d / 0.022) ** 2)
+                h += 0.0022 * math.exp(-((d - 0.017) / 0.009) ** 2)
             return float(h)
         wh = _disc("egg_white", sr, rf, zf, r0, z0, rings=20, seg=64, surf=white_surf)
         L.set_mat(wh, white_m)
@@ -932,8 +936,8 @@ def build_egg_bowl():
             L.link(yo, sr)
             me.shade_smooth()
             rx = 0.0155 + 0.0008 * math.sin(k * 2.1)
-            rz = 0.0090
-            cz = zf + 0.0024 * 0.9 - 0.0022
+            rz = 0.0080
+            cz = zf + 0.0024 * 0.9 - 0.0026
             fulls = []
             for v in me.vertices:
                 c = v.co.copy()
@@ -1081,11 +1085,14 @@ def scramble_mats():
     n = T.fbm(u, v, 8, 8, 5, seed=121)
     f1 = T.worley(u, v, 40, 40, seed=122)
     lumps = T.smoothstep(0.6, 0.0, f1[0]) * 0.6 + T.fbm(u, v, 30, 30, 3, seed=123) * 0.4
-    col = T.ramp(0.5 + 0.3 * n + 0.2 * lumps, [(0, "#e6d6a6"), (1, "#fbf3dc")])   # multiplied by vertex colour
-    hgt = lumps * 6e-5 + n * 4e-5
+    col = T.ramp(0.5 + 0.3 * n + 0.2 * lumps, [(0, "#eab000"), (0.6, "#f2c018"), (1, "#f6d040")])
+    # curd uv: u = around the sheet outline, v = latitude (0 top pole, 0.5 = the sheet's edge, 1 bottom)
+    edge = np.exp(-((v - 0.5) / 0.11) ** 2) * (0.75 + 0.25 * T.fbm(u, v, 8, 4, 3, seed=124))
+    col = T.lerp(col, T.srgb("#f6dc80"), np.clip(edge, 0, 1) * 0.8)
+    hgt = lumps * 1.2e-5 + n * 1.0e-5
     m = L.pbr("FOOD_scrambled_egg", base=col, rough=np.clip(0.34 + 0.15 * n - 0.12 * lumps, 0.15, 0.7),
               normal=T.height_to_normal(hgt, 0.05 / Wt, 0.05 / Wt), coat=0.15, coat_rough=0.15, spec=0.4,
-              vertex_color=True, extras=dict(sss=list(T.srgb("#ffb030")), sss_strength=0.9))
+              extras=dict(sss=list(T.srgb("#ffb420")), sss_strength=1.2))
     runny = L.pbr("FOOD_egg_runny", base=T.srgb("#e9a400"), rough=0.12, coat=0.6, coat_rough=0.03, spec=0.6,
                   extras=dict(sss=list(T.srgb("#ff9a20")), sss_strength=0.8))
     _mc["scr"] = (m, runny)
@@ -1114,7 +1121,7 @@ def curd(rng, a, b, th, nl=14, nm=36):
             z += 0.0009 * st ** 4 * math.sin(4 * p + ph[0]) + 0.0005 * st ** 4 * math.sin(7 * p + ph[1])  # soft ruffle
             verts.append(Vector((x, y, z)))
             edge.append(st ** 8)
-            uvs.append((j / nm * (a / 0.03), i / nl * (b / 0.03)))
+            uvs.append((j / nm, i / nl))
     faces = []
     for i in range(nl):
         for j in range(nm):
@@ -1122,14 +1129,14 @@ def curd(rng, a, b, th, nl=14, nm=36):
             b0 = i * nm + (j + 1) % nm
             faces.append((a0, b0, b0 + nm, a0 + nm))
     # fold: the +x part folds up and back over the top
-    if rng.random() < 0.7:                    # folded flat over itself
-        x0 = rng.uniform(-0.05, 0.3) * a
-        A = rng.uniform(2.85, 3.1)
+    if rng.random() < 0.85:                   # folded over itself in a soft roll
+        x0 = rng.uniform(0.0, 0.3) * a
+        A = rng.uniform(2.5, 3.0)
     else:                                     # a lifted, curling lip
-        x0 = rng.uniform(0.35, 0.55) * a
-        A = rng.uniform(0.9, 1.5)
-    Rb = th * 0.7 + rng.uniform(0.002, 0.003)
-    side2 = rng.random() < 0.45
+        x0 = rng.uniform(-0.2, 0.1) * a
+        A = rng.uniform(1.6, 2.2)
+    Rb = th * 0.75 + rng.uniform(0.0025, 0.0045)
+    side2 = False
     out = []
     for v in verts:
         x, y, z = v.x, v.y, v.z
@@ -1146,7 +1153,7 @@ def curd(rng, a, b, th, nl=14, nm=36):
                     nz = Rb - rho * math.cos(AA) + rest * math.sin(AA)
                 x, z = nx, nz
         # gentle overall curl + wobble
-        z += 0.004 * (y / max(b, 1e-6)) ** 2 + 0.0012 * math.sin(x * 140 + ph[2]) * math.cos(y * 120 + ph[3])
+        z += 0.003 * (y / max(b, 1e-6)) ** 2 + 0.0006 * math.sin(x * 110 + ph[2]) * math.cos(y * 90 + ph[3])
         out.append(Vector((x, y, z)))
     return out, faces, edge, uvs
 
@@ -1163,14 +1170,14 @@ def build_scrambled_egg():
     pile[:] = np.vectorize(wok_z)(np.hypot(GX, GY))
     half = SCRAMBLE["across"] / 2
     specs = []
-    for k in range(8):          # bottom layer: a ring of big sheets + one in the middle, resting on the wok
-        ang = k / 7 * 2 * math.pi + rng.uniform(-0.25, 0.25)
-        rad = rng.uniform(0.026, 0.032) if k < 7 else 0.0
-        specs.append((math.cos(ang) * rad, math.sin(ang) * rad, rng.uniform(0.019, 0.025), rng.uniform(0.013, 0.017), rng.uniform(0.0055, 0.0075), 0))
-    for k in range(6):          # upper curds, smaller, draped over the seams
+    for k in range(10):         # bottom layer: a ring of big sheets + two in the middle, resting on the wok
+        ang = k / 8 * 2 * math.pi + rng.uniform(-0.25, 0.25)
+        rad = rng.uniform(0.027, 0.033) if k < 8 else 0.010
+        specs.append((math.cos(ang) * rad, math.sin(ang) * rad, rng.uniform(0.018, 0.023), rng.uniform(0.014, 0.018), rng.uniform(0.006, 0.008), 0))
+    for k in range(7):          # upper curds, smaller, draped over the seams
         ang = k / 6 * 2 * math.pi + rng.uniform(-0.4, 0.4)
         rad = rng.uniform(0.008, 0.022)
-        specs.append((math.cos(ang) * rad, math.sin(ang) * rad, rng.uniform(0.014, 0.019), rng.uniform(0.010, 0.013), rng.uniform(0.0045, 0.006), 1))
+        specs.append((math.cos(ang) * rad, math.sin(ang) * rad, rng.uniform(0.015, 0.019), rng.uniform(0.012, 0.015), rng.uniform(0.0055, 0.007), 1))
     allv, allf, alle, allu = [], [], [], []
     wokz = np.vectorize(wok_z)
     for (cx, cy, a, b, th, layer) in specs:
@@ -1183,7 +1190,7 @@ def build_scrambled_egg():
         iy = np.clip(((np.array([v.y for v in vs]) / cell) + G / 2).astype(int), 0, G - 1)
         zs = np.array([v.z for v in vs])
         rest = float(np.max(wokz(np.hypot(ix * 0 + np.array([v.x for v in vs]), np.array([v.y for v in vs]))) - zs))
-        on_pile = float(np.percentile(pile[ix, iy] - zs, 72 if layer else 55))
+        on_pile = float(np.percentile(pile[ix, iy] - zs, 80 if layer else 50))
         dz = max(rest, on_pile - 0.0006)          # rests on the wok; settles into (overlaps) curds below
         for v in vs:
             v.z += dz
@@ -1198,22 +1205,12 @@ def build_scrambled_egg():
     ob = L.mesh_obj("scrambled_egg", allv, allf, None, root)
     me = ob.data
     uvl = me.uv_layers.new(name="UVMap")
-    for li, lp in enumerate(me.loops):
-        uvl.data[li].uv = allu[lp.vertex_index]
+    for poly in me.polygons:                      # per-loop uv, unwrapping the u seam of each sheet
+        us = [allu[me.loops[li].vertex_index] for li in poly.loop_indices]
+        wrap = max(u_ for u_, _ in us) - min(u_ for u_, _ in us) > 0.5
+        for li, (u_, v_) in zip(poly.loop_indices, us):
+            uvl.data[li].uv = (u_ + 1.0 if wrap and u_ < 0.5 else u_, v_)
     me.shade_smooth()
-    gold = T.srgb("#eba800")
-    pale = T.srgb("#f6d460")
-    attr = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
-    cols = []
-    for i, v in enumerate(me.vertices):
-        e = alle[i]
-        h = (v.co.z - wok_z(math.hypot(v.co.x, v.co.y))) / 0.02
-        w = 0.5 + 0.5 * math.sin(v.co.x * 211 + v.co.y * 157)
-        c = gold * (1 - e * 0.7) + pale * (e * 0.7)
-        c = c * (0.9 + 0.1 * w) * (0.92 + 0.08 * min(max(h, 0), 1))
-        cols.extend((float(c[0]), float(c[1]), float(c[2]), 1.0))
-    attr.data.foreach_set("color", cols)
-    me.color_attributes.active_color = attr
     L.set_mat(ob, M)
     # thin glossy film of just-set egg under and between the curds, following the wok curve
     seg, rings = 48, 8

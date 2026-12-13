@@ -32,11 +32,11 @@ except Exception:  # manifest missing -> defaults below
     _LAY = None
 
 # ------------------------------------------------------------------ parameters
-TOM = dict(R=0.0325, c=0.0285, cols=48, rows=30, arm=0.013, mass=0.13)  # R: equator radius, c: half height
+TOM = dict(R=0.0325, c=0.0285, cols=40, rows=26, arm=0.013, mass=0.13)  # R: equator radius, c: half height
 BOWL = dict(pos=(-0.70, 0.92, -0.48), R=0.13, H=0.062, wall=0.007)
-DISHES = dict(pos=(-0.62, 0.92, -0.12), R=0.044, H=0.022, gap=0.098)
+DISHES = dict(pos=(-0.62, 0.92, -0.12), R=0.038, H=0.02, gap=0.086, white_rings=80, green_rings=100)
 SCAL = dict(n=6, length=0.32, white=0.075, d=0.0085, band_x=0.055)
-NOOD = dict(bundle_len=0.24, bundle_d=0.025, strand_d=0.0012, cooked_d=0.0015, nest_R=0.06, nest_H=0.036, strands=34)
+NOOD = dict(bundle_len=0.24, bundle_d=0.025, strand_d=0.0012, cooked_d=0.0015, nest_R=0.06, nest_H=0.036, strands=44)
 
 _mc = {}
 
@@ -941,39 +941,44 @@ def _droplet_mesh(name, parent):
 def build_scallion_bunch():
     root = L.empty("dyn_scallion_bunch", (0, 0, 0))
     states = {}
-    for st in ("whole", "rinsed"):
-        g = L.state_group(root, st)
-        objs, info = scallion_bunch_geo(g, f"scal_{st}", seed=31)
-        ms, ml, mr = _scal_mats(wet=(st == "rinsed"))
-        stalk = L.join(objs["stalks"], f"scal_{st}_stalks")
-        L.set_mat(stalk, ms)
-        leaf = L.join(objs["leaves"], f"scal_{st}_leaves")
-        L.set_mat(leaf, ml)
-        rootm = L.join(objs["roots"], f"scal_{st}_roots")
-        L.set_mat(rootm, mr)
-        L.set_mat(objs["band"], _mc.setdefault("band", L.pbr("RUBBER_band_blue", base=T.srgb("#2c4c9c"), rough=0.55, spec=0.4)))
-        if st == "rinsed":
-            rnd = random.Random(77)
-            drops = []
-            src = _droplet_mesh("drop_src", None)
-            for lp in info["leaf_paths"] + [dict(pts=s_["path"], r=s_["r"]) for s_ in info["stalks"]]:
-                pts = lp["pts"] if "pts" in lp else lp["path"]
-                for _ in range(rnd.randint(3, 6) if "pts" in lp else rnd.randint(5, 8)):
-                    t = rnd.uniform(0.05, 0.85)
-                    q = pts[int(t * (len(pts) - 1))]
-                    rr = lp["r"] * (1 - 0.8 * t * t) if "pts" in lp else lp["r"]
-                    a = rnd.uniform(-1.2, 1.2)  # on the upper side
-                    rd = rnd.uniform(0.0008, 0.0021)
-                    o = L.instance_copy(src, "drop", g, loc=(q[0] + rnd.uniform(-0.002, 0.002), q[1] + rr * math.sin(a) * 0.95, q[2] + rr * math.cos(a) * 0.9),
-                                        rot=(0, a * 0.8, 0), scale=(rd, rd * rnd.uniform(0.8, 1.2), rd * 0.55), share=False)
-                    L.bake_transform(o)
-                    o.location = (0, 0, 0)
-                    drops.append(o)
-            bpy.data.objects.remove(src)
-            dm = L.join(drops, "scal_rinsed_droplets")
-            L.set_mat(dm, L.pbr("GLASS_water_droplet", base=(0.95, 0.97, 1.0), rough=0.03, transmission=1.0, ior=1.33,
-                                extras=dict(thickness=0.0012)))
-        states[st] = g
+    gw = L.state_group(root, "whole")
+    objs, info = scallion_bunch_geo(gw, "scal_whole", seed=31)
+    ms, ml, mr = _scal_mats(wet=False)
+    stalk = L.join(objs["stalks"], "scal_whole_stalks")
+    L.set_mat(stalk, ms)
+    leaf = L.join(objs["leaves"], "scal_whole_leaves")
+    L.set_mat(leaf, ml)
+    rootm = L.join(objs["roots"], "scal_whole_roots")
+    L.set_mat(rootm, mr)
+    L.set_mat(objs["band"], L.pbr("RUBBER_band_blue", base=T.srgb("#2c4c9c"), rough=0.55, spec=0.4))
+    states["whole"] = gw
+    # rinsed: leaves/roots/band are shared meshes (no extra triangles); wet stalks + water droplets
+    gr = L.state_group(root, "rinsed")
+    for o in (leaf, rootm, objs["band"]):
+        L.instance_copy(o, o.name.replace("whole", "rinsed"), gr)
+    wst = L.instance_copy(stalk, "scal_rinsed_stalks", gr, share=False)
+    L.set_mat(wst, _scal_mats(wet=True)[0])
+    rnd = random.Random(77)
+    drops = []
+    src = _droplet_mesh("drop_src", None)
+    for lp in info["leaf_paths"] + [dict(path=s_["path"], r=s_["r"]) for s_ in info["stalks"]]:
+        isleaf = "pts" in lp
+        pts = lp["pts"] if isleaf else lp["path"]
+        for _ in range(rnd.randint(3, 5) if isleaf else rnd.randint(5, 8)):
+            t = rnd.uniform(0.05, 0.8)
+            q = pts[int(t * (len(pts) - 1))]
+            rr = lp["r"] * (1 - 0.88 * t ** 2.6) if isleaf else lp["r"]
+            a = rnd.uniform(-1.1, 1.1)  # on the upper side
+            rd = rnd.uniform(0.0008, 0.0021) * (0.7 if isleaf else 1.0)
+            o = L.instance_copy(src, "drop", gr, loc=(q[0] + rnd.uniform(-0.002, 0.002), q[1] + rr * math.sin(a) * 0.95, q[2] + rr * math.cos(a) * 0.9),
+                                rot=(-a * 0.9, 0, 0), scale=(rd * rnd.uniform(0.9, 1.6), rd, rd * 0.55), share=False)
+            L.bake_transform(o)
+            drops.append(o)
+    bpy.data.objects.remove(src)
+    dm = L.join(drops, "scal_rinsed_droplets")
+    L.set_mat(dm, L.pbr("GLASS_water_droplet", base=(0.95, 0.97, 1.0), rough=0.03, transmission=1.0, ior=1.33,
+                        extras=dict(thickness=0.0012)))
+    states["rinsed"] = gr
     # origin at the centre of mass (approx: weighted by stalk + leaf volume, mostly the stalks)
     g = states["whole"]
     pts = []
@@ -981,9 +986,11 @@ def build_scallion_bunch():
         if o.type == "MESH" and ("stalks" in o.name or "leaves" in o.name):
             pts += [v.co[:] for v in o.data.vertices] * (3 if "stalks" in o.name else 1)
     cen = Vector(np.array(pts).mean(0))
+    done = set()
     for g in states.values():
         for o in g.children:
-            if o.type == "MESH":
+            if o.type == "MESH" and o.data.name not in done:
+                done.add(o.data.name)
                 o.data.transform(Matrix.Translation(-cen))
     root["states"] = ["whole", "rinsed"]
     root["state"] = "whole"
@@ -1013,7 +1020,7 @@ def _ring_mat(kind):
         rough = np.where(u < 0.5, 0.35, 0.18 + 0.05 * n)
         sss, st = "#f0f4d0", 0.7
     else:
-        outer = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#3a6a20"), (1, "#5a8a30")])
+        outer = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#2e5c18"), (1, "#467a26")])
         inner = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#b8cc88"), (1, "#d0dca0")])
         cap = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#7aa040"), (1, "#a8c060")])
         col = np.where((u < 0.34)[..., None], outer, np.where((u < 0.67)[..., None], inner, cap))
@@ -1025,10 +1032,11 @@ def _ring_mat(kind):
     return m
 
 
-def _ring_template(kind, sides=7):
+def _ring_template(kind, sides=None):
     """Unit ring slice along local Z (height 1, outer radius 1). Returns (verts, faces, uvs-per-face-corner)."""
     V, F, U = [], [], []
     hz = 0.5
+    sides = sides or (7 if kind == "white" else 6)
     if kind == "white":
         for z in (-hz, hz):
             for j in range(sides):
@@ -1045,7 +1053,7 @@ def _ring_template(kind, sides=7):
         F.append(bot)
         U.append([(0.75 + 0.25 * math.cos(2 * math.pi * j / sides), 0.5 + 0.5 * math.sin(2 * math.pi * j / sides)) for j in reversed(range(sides))])
     else:
-        ri = 0.8
+        ri = 0.88
         for z in (-hz, hz):
             for rr in (1.0, ri):
                 for j in range(sides):
@@ -1062,7 +1070,7 @@ def _ring_template(kind, sides=7):
     return V, F, U
 
 
-def ring_pile(name, kind, parent, count, spread, base_fn, rmax, seed, morph_floor=None):
+def ring_pile(name, kind, parent, count, spread, base_fn, rmax, seed, morph_floor=None, heap_h=0.014):
     """Deposit `count` ring slices onto a height field (base_fn(rho) = floor height). Returns the joined mesh.
     morph_floor: if given, adds a `level` shape key; the basis sinks every ring just below the floor (empty)."""
     rnd = random.Random(seed)
@@ -1074,25 +1082,29 @@ def ring_pile(name, kind, parent, count, spread, base_fn, rmax, seed, morph_floo
     for k in range(count):
         if kind == "white":
             r = rnd.uniform(0.0034, 0.0046)
-            h = rnd.uniform(0.0022, 0.0032)
-            sq = rnd.uniform(0.9, 1.0)
+            h = rnd.uniform(0.0018, 0.0028)
+            sq = rnd.uniform(0.88, 1.0)
         else:
-            r = rnd.uniform(0.0022, 0.0034)
-            h = rnd.uniform(0.0022, 0.0034)
+            r = rnd.uniform(0.0021, 0.0032)
+            h = rnd.uniform(0.0016, 0.0026)
             sq = rnd.uniform(0.55, 1.0) if rnd.random() < 0.5 else 1.0
-        for _ in range(20):
-            x, y = rnd.gauss(0, spread), rnd.gauss(0, spread)
-            if math.hypot(x, y) < rmax - r:
-                break
-        tilt = abs(rnd.gauss(0, 0.45))
-        if rnd.random() < 0.12:
-            tilt = rnd.uniform(1.0, 1.5)  # a few on their edge
+        tilt = abs(rnd.gauss(0, 0.32))
+        if rnd.random() < 0.05:
+            tilt = rnd.uniform(0.9, 1.3)  # a few lean on their edge
         yaw = rnd.uniform(0, 6.283)
         heff = h * math.cos(tilt) + 2 * r * math.sin(tilt)
         foot = r * (0.6 + 0.4 * math.cos(tilt))
-        zb = hf.sample(x, y, foot * 0.8)
+        for _try in range(40):  # heap envelope: reject spots that would pile above a soft cone
+            x, y = rnd.gauss(0, spread), rnd.gauss(0, spread)
+            rho_ = math.hypot(x, y)
+            if rho_ > rmax - r:
+                continue
+            zb = hf.sample(x, y, foot * 0.8)
+            env = float(base_fn(np.array(rho_))) + heap_h * max(0.0, 1 - (rho_ / (rmax * 0.95)) ** 1.5) + 0.002
+            if zb + heff < env:
+                break
         zc = zb + heff * 0.5 - min(0.0008, heff * 0.15)
-        hf.stamp(x, y, foot, zb + heff * 0.95)
+        hf.stamp(x, y, foot, zb + heff * 0.8)
         Mr = Euler((tilt, 0, yaw), "ZXY").to_matrix() if False else (Matrix.Rotation(yaw, 3, "Z") @ Matrix.Rotation(tilt, 3, "X") @ Matrix.Rotation(rnd.uniform(0, 6.283), 3, "Z"))
         base = len(verts)
         floor = float(base_fn(np.array(math.hypot(x, y))))
@@ -1104,8 +1116,8 @@ def ring_pile(name, kind, parent, count, spread, base_fn, rmax, seed, morph_floo
             faces.append(tuple(base + i for i in f))
             uvs.extend(uv)
     use_low = morph_floor is not None
-    ob = L.mesh_obj(name, verts_low if use_low else verts, faces, uvs, parent, smooth=False)
-    ob.data.set_sharp_from_angle(angle=math.radians(35))
+    ob = L.mesh_obj(name, verts_low if use_low else verts, faces, uvs, parent, smooth=True)
+    ob.data.set_sharp_from_angle(angle=math.radians(75))
     L.set_mat(ob, _ring_mat(kind))
     if use_low:
         hi = [Vector(v) for v in verts]
@@ -1119,8 +1131,8 @@ def _flat0(rho):
 
 def build_scallion_pile(kind):
     root = L.empty(f"dyn_scallion_{kind}s", (0, 0, 0))
-    cnt = 46 if kind == "white" else 70
-    ob, hf = ring_pile(f"scallion_{kind}_pile", kind, root, cnt, 0.011, _flat0, 0.03, seed=501 if kind == "white" else 502)
+    cnt = DISHES[f"{kind}_rings"]
+    ob, hf = ring_pile(f"scallion_{kind}_pile", kind, root, cnt, 0.011, _flat0, 0.03, seed=501 if kind == "white" else 502, heap_h=0.015)
     cen = Vector(np.array([v.co[:] for v in ob.data.vertices]).mean(0))
     ob.data.transform(Matrix.Translation(-cen))
     top = float(hf.h.max())
@@ -1137,18 +1149,21 @@ def build_scallion_greens():
     return build_scallion_pile("green")
 
 
+_DISH_IN = [(0.0, 0.0054), (0.011, 0.0056), (0.021, 0.0066), (0.0285, 0.0098), (0.0335, 0.0148)]
+
+
 def _dish_profile():
     R, H = DISHES["R"], DISHES["H"]
-    outer = [(0.0, 0.0028), (0.022, 0.0028), (0.0235, 0.0), (0.0275, 0.0), (0.029, 0.003), (0.036, 0.009), (0.041, 0.016), (R, H - 0.001)]
-    rim = [(R + 0.0006, H), (R - 0.0012, H + 0.0012), (R - 0.0032, H - 0.0002)]
-    inner = [(0.039, 0.0165), (0.033, 0.0105), (0.024, 0.0068), (0.012, 0.0058), (0.0, 0.0056)]
+    outer = [(0.0, 0.0026), (0.019, 0.0026), (0.0203, 0.0), (0.0238, 0.0), (0.025, 0.0028), (0.031, 0.0085), (0.0355, 0.0145), (R, H - 0.001)]
+    rim = [(R + 0.0006, H), (R - 0.0012, H + 0.0011), (R - 0.003, H - 0.0002)]
+    inner = list(reversed(_DISH_IN))
     return outer + rim + inner
 
 
 def _dish_floor(rho):
     """Inner surface height of the little dish (m) as a function of radius."""
     rr = np.asarray(rho, np.float64)
-    pts = [(0.0, 0.0056), (0.012, 0.0058), (0.024, 0.0068), (0.033, 0.0105), (0.039, 0.0165), (DISHES["R"] - 0.0032, DISHES["H"])]
+    pts = _DISH_IN + [(DISHES["R"] - 0.003, DISHES["H"] - 0.0002)]
     return np.interp(rr, [p[0] for p in pts], [p[1] for p in pts])
 
 
@@ -1162,10 +1177,197 @@ def build_scallion_dishes():
         g = L.empty(f"scallion_dish_{kind}", ((i - 0.5) * DISHES["gap"], 0, 0), root, size=0.01)
         dish, _ = L.lathe(f"scallion_dish_{i}", _dish_profile(), seg=64, parent=g)
         L.mat_by_faces(dish, [gm[i], raw], lambda j, c, n: 1 if c.z < 0.0012 and n.z < -0.5 else 0)
-        cnt = 46 if kind == "white" else 70
-        pile, hf = ring_pile(f"scallion_dish_{kind}s", kind, g, cnt, 0.0115, _dish_floor, DISHES["R"] - 0.006, seed=511 + i, morph_floor=True)
+        cnt = DISHES[f"{kind}_rings"]
+        pile, hf = ring_pile(f"scallion_dish_{kind}s", kind, g, cnt, 0.012, _dish_floor, DISHES["R"] - 0.005, seed=511 + i, morph_floor=True, heap_h=0.014)
         L.empty(f"socket_dish_{kind}", (0, 0, float(_dish_floor(0.0))), g, size=0.01)
     root["note"] = "two little dishes: scallion_dish_white (x-) and scallion_dish_green (x+); each pile has morph `level` (0 empty, 1 full); socket_dish_<kind> at the dish floor centre"
+    return root
+
+
+
+# ====================================================================== NOODLES
+def _noodle_dry_mats():
+    if "ndry" in _mc:
+        return _mc["ndry"]
+    u, v = T.grid(L.res(64), L.res(256))
+    n = T.fbm(u, v, 2, 16, 3, seed=521)
+    col = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#d8bc78"), (1, "#ead49a")])
+    side = L.pbr("FOOD_noodle_dry", base=col, rough=np.clip(0.42 + 0.06 * n, 0, 1).astype(np.float32), spec=0.45,
+                 extras=dict(sss=list(T.srgb("#f0d080")), sss_strength=0.45))
+    # end face of the bundle: hex-packed strand ends
+    Wt = L.res(256)
+    u, v = T.grid(Wt, Wt)
+    x, y = (u - 0.5) * 2 * NOOD["bundle_d"] / 2, (v - 0.5) * 2 * NOOD["bundle_d"] / 2
+    p = NOOD["strand_d"] * 1.02
+    q = y / (p * 0.866)
+    row = np.floor(q + 0.5)
+    xx = x / p - 0.5 * (row % 2)
+    dx = (xx - np.floor(xx + 0.5)) * p
+    dy = (q - row) * p * 0.866
+    d = np.hypot(dx, dy) / (p / 2)
+    jit = T.fbm(u, v, 30, 30, 2, seed=522)
+    end = T.lerp(T.srgb("#5a4626"), T.srgb("#e2c88a"), T.smoothstep(1.05, 0.8, d + 0.15 * jit))
+    endm = L.pbr("FOOD_noodle_dry_ends", base=end, rough=0.6, extras=dict(sss=list(T.srgb("#f0d080")), sss_strength=0.3))
+    # paper band: off-white paper, red double border, a plain blue wheat-ear motif (no brand)
+    u, v = T.grid(L.res(512), L.res(128))
+    pap = T.ramp(np.clip(0.5 + 0.4 * T.fbm(u, v, 30, 8, 4, seed=523), 0, 1), [(0, "#e8e0cc"), (1, "#f4eedc")])
+    bord = ((np.abs(v - 0.08) < 0.035) | (np.abs(v - 0.92) < 0.035)).astype(np.float32)
+    thin = ((np.abs(v - 0.17) < 0.008) | (np.abs(v - 0.83) < 0.008)).astype(np.float32)
+    pap = T.lerp(pap, T.srgb("#b8281e"), np.clip(bord + thin, 0, 1))
+    for c0 in (0.18, 0.68):  # simple wheat-ear motif: a stalk with leaf ovals
+        cu = np.abs(np.angle(np.exp(1j * 2 * np.pi * (u - c0)))) / (2 * np.pi)
+        stalk = (cu < 0.003) & (np.abs(v - 0.5) < 0.22)
+        ov = np.zeros_like(u, bool)
+        for k in range(5):
+            vy = 0.34 + k * 0.07
+            for sgn in (-1, 1):
+                ov |= (((u - c0 - sgn * 0.012) / 0.011) ** 2 + ((v - vy) / 0.03) ** 2) < 1
+        pap = T.lerp(pap, T.srgb("#24427a"), (stalk | ov).astype(np.float32) * 0.9)
+    band = L.pbr("PAPER_noodle_band", base=pap, rough=0.75, normal=T.height_to_normal(0.000006 * T.fbm(u, v, 60, 16, 3, seed=524), 0.08 / u.shape[1], 0.045 / u.shape[0]))
+    _mc["ndry"] = (side, endm, band)
+    return _mc["ndry"]
+
+
+def build_noodle_bundle():
+    """Dried wheat-noodle bundle lying along +X (glTF +X), paper band at the middle."""
+    root = L.empty("dyn_noodle_bundle", (0, 0, 0))
+    side, endm, bandm = _noodle_dry_mats()
+    Ln, R, d = NOOD["bundle_len"], NOOD["bundle_d"] / 2, NOOD["strand_d"]
+    bw = 0.045
+    rnd = random.Random(531)
+    rb = R - 0.0006  # squeezed under the band
+    strands = []
+    for layer, rr0 in ((0, rb - d / 2),):
+        nst = int(2 * math.pi * rr0 / (d * 1.04))
+        for k in range(nst):
+            a = 2 * math.pi * (k + 0.5 * layer) / nst + rnd.uniform(-0.01, 0.01)
+            e0, e1 = rnd.uniform(0, 0.0025), rnd.uniform(0, 0.0025)
+            spl0, spl1 = 1 + rnd.uniform(0.06, 0.13), 1 + rnd.uniform(0.06, 0.13)
+            xs = [-Ln / 2 + e0, -bw / 2 - 0.01, 0, bw / 2 + 0.01, Ln / 2 - e1]
+            sc = [spl0, 1.0, 1.0, 1.0, spl1]
+            path = [(x, rr0 * f * math.cos(a), rr0 * f * math.sin(a)) for x, f in zip(xs, sc)]
+            st, meta = L.sweep(f"nb_strand_{layer}_{k}", path, d / 2, seg=5 if layer == 0 else 4, parent=root)
+            renorm_v(st, meta["L"])
+            strands.append(st)
+    sm = L.join(strands, "noodle_bundle_strands")
+    L.set_mat(sm, side)
+    # core (hidden body) with packed-end caps
+    core_r = rb - 1.1 * d
+    prof = [(0.0, -Ln / 2 + 0.003), (core_r, -Ln / 2 + 0.003), (core_r, Ln / 2 - 0.003), (0.0, Ln / 2 - 0.003)]
+    core, _ = L.lathe("noodle_bundle_core", prof, seg=16, parent=root)
+    core.rotation_euler = (0, math.pi / 2, 0)
+    L.bake_transform(core)
+    uvl = core.data.uv_layers[0]
+    for li, lp in enumerate(core.data.loops):
+        co = core.data.vertices[lp.vertex_index].co
+        uvl.data[li].uv = (0.5 + co.y / NOOD["bundle_d"], 0.5 + co.z / NOOD["bundle_d"])
+    L.mat_by_faces(core, [side, endm], lambda i, c, n: 1 if abs(n.x) > 0.7 else 0)
+    # paper band (slightly larger than the squeezed bundle)
+    rp = rb + 0.0003
+    bprof = [(rp, -bw / 2), (rp + 0.0002, -bw / 2 + 0.002), (rp + 0.0002, bw / 2 - 0.002), (rp, bw / 2)]
+    band, _ = L.lathe("noodle_bundle_band", bprof, seg=40, parent=root)
+    uvl = band.data.uv_layers[0]
+    for li, lp in enumerate(band.data.loops):
+        co = band.data.vertices[lp.vertex_index].co
+        uvl.data[li].uv = (math.atan2(co.y, co.x) / (2 * math.pi) % 1.0, (co.z + bw / 2) / bw)
+    band.rotation_euler = (0, math.pi / 2, 0)
+    L.bake_transform(band)
+    L.set_mat(band, bandm)
+    root["grip"] = "centre at origin; bundle long axis along +X; paper band at x=0 (good two-rat carry points at x=+-0.08)"
+    L.empty("socket_carry_a", (-0.08, 0, 0), root, size=0.01)
+    L.empty("socket_carry_b", (0.08, 0, 0), root, size=0.01)
+    L.collider(root, "box", (Ln, NOOD["bundle_d"], NOOD["bundle_d"]), mass=0.1)
+    return root
+
+
+def _noodle_cooked_mat():
+    if "ncook" in _mc:
+        return _mc["ncook"]
+    u, v = T.grid(L.res(64), L.res(512))
+    n = T.fbm(u, v, 2, 24, 3, seed=541)
+    col = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#d8b45a"), (1, "#e8cc80")])
+    m = L.pbr("FOOD_noodle_cooked", base=col, rough=np.clip(0.2 + 0.05 * n, 0, 1).astype(np.float32), coat=0.45, coat_rough=0.1, spec=0.55,
+              extras=dict(sss=list(T.srgb("#f4d898")), sss_strength=0.85))
+    # under-layer: the hidden body of the nest, painted as coiled strands running around it (u = around, v = up the dome)
+    Wt, Ht = L.res(1024), L.res(256)
+    u, v = T.grid(Wt, Ht)
+    warp = 3.0 * T.fbm(u, v, 6, 2, 3, seed=545) + 1.5 * T.fbm(u, v, 24, 4, 2, seed=546)
+    ph = v * 46 + warp
+    fr = ph - np.floor(ph)
+    prof = np.sqrt(np.clip(1 - ((fr - 0.5) / 0.5) ** 2, 0, 1))  # round strand cross-section
+    hgt = prof * 0.0006
+    col2 = T.lerp(T.srgb("#7a6030"), T.srgb("#e2c47c"), prof ** 0.6)
+    col2 = col2 * (0.9 + 0.15 * T.fbm(u, v, 12, 4, 3, seed=547))[..., None]
+    m2 = L.pbr("FOOD_noodle_cooked_core", base=col2, rough=np.clip(0.3 - 0.1 * prof, 0, 1).astype(np.float32),
+               normal=T.height_to_normal(hgt, 0.34 / Wt, 0.08 / Ht), extras=dict(sss=list(T.srgb("#f4d898")), sss_strength=0.4))
+    _mc["ncook"] = (m, m2)
+    return _mc["ncook"]
+
+
+def build_noodles_cooked():
+    """A glossy nest of cooked wheat noodles (portion for one bowl) draped over a hidden tangle core."""
+    root = L.empty("dyn_noodles_cooked", (0, 0, 0))
+    m, mcore = _noodle_cooked_mat()
+    Rn, Hn, d = NOOD["nest_R"], NOOD["nest_H"], NOOD["cooked_d"]
+    r = d / 2
+    rnd = random.Random(551)
+
+    def core_z(rho):
+        x = np.clip(np.asarray(rho) / (Rn * 0.9), 0, 1)
+        return 0.0015 + (Hn * 0.66) * (1 - x ** 2) ** 0.6
+
+    hf = HField(-Rn - 0.03, Rn + 0.03, -Rn - 0.03, Rn + 0.03, cell=0.0009)
+    Y, X = np.mgrid[0:hf.h.shape[0], 0:hf.h.shape[1]]
+    rho = np.hypot(hf.x0 + X * hf.c, hf.y0 + Y * hf.c)
+    hf.h[:] = np.where(rho < Rn * 0.9, core_z(rho), 0.0).astype(np.float32)
+    # core lathe (hidden mostly): a dome a little under the strands
+    prof = [(0.0, 0.0008), (Rn * 0.85, 0.0008)] + [(Rn * 0.9 * k / 12, float(core_z(Rn * 0.9 * k / 12)) - 0.0014) for k in range(12, -1, -1)]
+    core, _ = L.lathe("noodle_nest_core", prof, seg=24, parent=root)
+    L.set_mat(core, mcore)
+    strands = []
+    N = NOOD["strands"]
+    step = 0.0095
+    for k in range(N + 4):
+        loose = k >= N
+        rho0 = (rnd.uniform(0.012, Rn * 0.8) if k % 3 else rnd.uniform(Rn * 0.78, Rn * 0.95)) if not loose else Rn * 0.75
+        a = rnd.uniform(0, 6.283)
+        dirn = 1 if rnd.random() < 0.7 else -1
+        Ls = rnd.uniform(0.28, 0.42) if not loose else rnd.uniform(0.07, 0.11)
+        ns = int(Ls / step)
+        ph = [rnd.uniform(0, 6.28) for _ in range(3)]
+        pts, req = [], []
+        rr = rho0
+        for i in range(ns):
+            s_ = i * step
+            if loose:
+                rr = rho0 + s_ * 0.55
+                a += dirn * step / max(rr, 0.01) * (0.5 + 1.6 * math.sin(s_ * 40 + ph[0]))
+            else:
+                rr = np.clip(rho0 + 0.012 * math.sin(s_ * 18 + ph[0]) + 0.006 * math.sin(s_ * 47 + ph[1]), 0.006, Rn * 0.97)
+                a += dirn * step / max(rr, 0.012) * (0.85 + 0.3 * math.sin(s_ * 9 + ph[2]))
+            x, y = rr * math.cos(a), rr * math.sin(a)
+            pts.append([x, y, 0.0])
+            req.append(hf.sample(x, y, r * 1.2) + r * 0.9)
+        z = np.array(req) + 0.0008 * rnd.random()
+        for _ in range(14):
+            z = np.maximum(np.array(req), z)
+            z[1:-1] = 0.25 * z[:-2] + 0.5 * z[1:-1] + 0.25 * z[2:]
+        z = np.maximum(np.array(req), z)
+        for p_, zz in zip(pts, z):
+            p_[2] = float(zz)
+            hf.stamp(p_[0], p_[1], r * 1.15, p_[2] + r * 0.9)
+        st, meta = L.sweep(f"noodle_{k}", [tuple(p_) for p_ in pts], r * rnd.uniform(0.95, 1.05), seg=5, parent=root)
+        renorm_v(st, meta["L"])
+        strands.append(st)
+    nm = L.join(strands, "noodle_strands")
+    L.set_mat(nm, m)
+    allv = np.array([v.co[:] for v in nm.data.vertices])
+    cen = Vector((0.0, 0.0, float(allv[:, 2].mean()) * 0.8))
+    for o in (nm, core):
+        o.data.transform(Matrix.Translation(-cen))
+    top = float(allv[:, 2].max())
+    root["grip"] = "centre of mass at origin, +Y up; nest bottom is ~flat with a slight rise toward the rim, fits a 16-18 cm bowl or the colander"
+    L.collider(root, "box", (2 * Rn, top, 2 * Rn), offset=(0, top / 2 - cen.z, 0), mass=0.2)
     return root
 
 
@@ -1178,4 +1380,6 @@ BUILDERS = {
     "scallion_whites": build_scallion_whites,
     "scallion_greens": build_scallion_greens,
     "scallion_dishes": build_scallion_dishes,
+    "noodle_bundle": build_noodle_bundle,
+    "noodles_cooked": build_noodles_cooked,
 }
