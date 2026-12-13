@@ -46,7 +46,7 @@ CHOP_TIP = 0.155       # props' grip -> tips
 SALT_R, SALT_RIM, SALT_TOP = 0.045, 0.044, 0.024
 # ---------------------------------------------------------------- station layout (rat root space)
 CRACK_D = 0.130        # crack: lead -> bowl centre; the egg lies between them on the counter
-CRACK_EGG = 0.050      # crack: lead -> egg centre (on its side, just short of the bowl foot)
+CRACK_EGG = 0.045      # crack: lead -> egg centre (on its side, just short of the bowl foot)
 PARTNER_AT = (0.065, -0.015)  # first partner's spot (lead root space); chubby rats need ~6.5 cm
 EGG_X = PARTNER_AT[0] * 0.5   # the egg (and the bowl) sit between the two rats
 WHISK_D = 0.100        # whisk: belly at the bowl wall
@@ -199,7 +199,7 @@ CK_N = 96
 CK_GRAB, CK_LIFT, CK_TOP, CK_HIT, CK_SPLIT, CK_DROP, CK_HOME = 12, 30, 36, 44, 58, 63, 86
 EGG_ROT = (0, 0, 90)  # long axis lateral: dyn +Y (blunt) -> the rat's left
 EGG_REST = (EGG_X, -CRACK_EGG, EGG_R)
-HALF_HOME = (0.004, -0.038, 0.074)
+HALF_HOME = (0.004, -0.044, 0.068)
 
 
 def _rim_contact():
@@ -223,8 +223,8 @@ def _egg_keys():
         (CK_LIFT - 8, (EGG_X, -0.049, 0.040, r[0] - 6, 0, r[2]), "auto"),
         (CK_LIFT - 2, (EGG_X, -0.046, 0.068, r[0] - 4, 0, r[2]), "auto"),
         (CK_TOP - 2, (C[0], C[1] + 0.003, C[2] + 0.004, r[0], 0, r[2]), EASE),  # rests it on the rim: breath
-        (CK_TOP + 2, (C[0], C[1] + 0.002, C[2] + 0.002, r[0] + 2, 0, r[2]), EASE),
-        (CK_HIT - 3, (C[0], C[1] + 0.006, C[2] + 0.024, r[0] - 6, 0, r[2]), EASE),  # raise it for the bonk
+        (CK_TOP + 1, (C[0], C[1] + 0.002, C[2] + 0.002, r[0] + 2, 0, r[2]), EASE),
+        (CK_HIT - 3, (C[0], C[1] + 0.008, C[2] + 0.040, r[0] - 10, 0, r[2]), EASE),  # raise it high for the bonk
         (CK_HIT, C + (r[0] + 6, 0, r[2]), HIT),
         (CK_HIT + 2, (C[0], C[1] + 0.001, C[2] + 0.005, r[0] + 4, 0, r[2]), "auto"),
         (CK_HIT + 5, (C[0], C[1], C[2] + 0.0005, r[0] + 5, 0, r[2]), EASE),
@@ -591,15 +591,16 @@ def pinch():
             (PN_GRAB, P(lean=35, curl=4, yaw=yaw_salt * 0.82, side=18, head=-10, head_yaw=6, dz=-0.005, dx=0.003, tail=dict(sway=-0.4, lift=0.1)), EASE),
             (29, P(lean=32, curl=3, yaw=yaw_salt * 0.8, side=16, head=-4, head_yaw=6, dz=-0.004, dx=0.003, tail=dict(sway=-0.35)), EASE),
             (38, P(lean=8, curl=-2, yaw=6, head=0, dz=0.002, tail=dict(sway=0.1))),
-            (43, P(lean=10, curl=-2, head=2, dz=-0.008, tail=dict(lift=0.1)), EASE),  # crouch for the hop
-            (PN_HOP, P(lean=18, head=-12, dz=0.016, dy=-0.006, tail=dict(lift=-0.2, sway=0.2), feet={"L": (20, -10, 0.010), "R": (20, -10, 0.010)}), FAST),
-            (PN_SPRINKLE, P(lean=24, head=-18, dz=0.018, dy=-0.008, tail=dict(sway=0.25), feet={"L": (10, -8, 0.012), "R": (10, -8, 0.012)})),
+            (43, P(lean=10, curl=-2, head=2, dz=-0.010, tail=dict(lift=0.1)), EASE),  # crouch for the hop
+            (PN_HOP, P(lean=18, head=-12, dz=0.026, dy=-0.006, tail=dict(lift=-0.2, sway=0.2), feet={"L": (20, -10, 0.020), "R": (20, -10, 0.020)}), FAST),
+            (PN_SPRINKLE, P(lean=24, head=-18, dz=0.030, dy=-0.008, tail=dict(sway=0.25), feet={"L": (10, -8, 0.024), "R": (10, -8, 0.024)})),
             (53, P(lean=22, head=-16, dz=-0.006, dy=-0.006, tail=dict(sway=0.1), feet={"L": (0, 0, 0.0), "R": (0, 0, 0.0)}), HIT),
             (56, P(lean=22, head=-20, dz=-0.001, dy=-0.006)),
             (62, P(lean=20, head=-24, head_roll=8, tail=dict(sway=-0.1))),
             (67, P(lean=10, head=2, head_roll=-6, tail=dict(sway=0.2, curl=0.3))),
             (70, P(lean=10, head=-8, head_roll=4)),
             (73, P(lean=10, head=0)),
+            (78, P(lean=12, head=-6, head_yaw=-8, tail=dict(sway=0.15)), EASE),
             (N, P(), EASE),
         ]
     )
@@ -643,7 +644,7 @@ def egg_roll():
             ph = ((fr / N) + offs[s]) % 1.0
             fwd, z, u = Q._paw_path(ph, duty, stride, 0.008)
             x = sg * m["hip_w"] * 0.9 - ankle[s].x
-            y = (hp.y - ankle[s].y) - fwd + 0.016  # feet set back: pushing stance
+            y = (hp.y - ankle[s].y) - fwd + 0.006  # feet set back a little: pushing stance
             roll = 30 * ((u - 0.6) / 0.4) ** 1.4 if (u is not None and u > 0.6) else 0.0
             toe = 16 * math.sin(math.pi * (ph - duty) / (1 - duty)) if u is None else 0.0
             return (x, y, z, 0.0, roll, toe)
@@ -664,7 +665,7 @@ def egg_roll():
 
     for s, sg in (("L", 1), ("R", -1)):
         c.fn(f"foot.{s}", hind(s, sg))
-        c.fn(f"knee.{s}", lambda fr, sg=sg: (0.3 * sg, -1, 0.1))
+        c.fn(f"knee.{s}", lambda fr, sg=sg: (0.25 * sg, -1, 0.2))
         c.fn(f"arm.{s}", front(s, sg))
         c.fn(f"hand.{s}", lambda fr, sg=sg: (12.0, 0.0, -90.0 * sg))
         c.fn(f"elbow.{s}", lambda fr, sg=sg: (0.25 * sg, 1.0, -0.2))
