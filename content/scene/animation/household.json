@@ -348,20 +348,6 @@
     0.05
    ]
   },
-  "sugar_landing": {
-   "ref": "hh_rope_edge",
-   "at": [
-    0.36,
-    0.92,
-    -0.35
-   ],
-   "offset": [
-    0,
-    0,
-    0.05
-   ],
-   "y": 0.92
-  },
   "hh_rope_1": {
    "ref": "hh_rope_edge",
    "at": [
@@ -712,7 +698,12 @@
      "rat": "rope_1",
      "on": "slip",
      "dur": 15.4,
-     "arc": 0
+     "arc": 0,
+     "rot": [
+      90,
+      0,
+      0
+     ]
     }
    ]
   },
