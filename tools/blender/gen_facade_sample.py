@@ -76,7 +76,7 @@ LANDMARKS = [
     ("1_wall", "1 Wall Street", 40.70710, -74.01190, 199),
     ("56_leonard", "56 Leonard Street", 40.71800, -74.00620, 250),
     ("125_greenwich", "125 Greenwich Street", 40.70870, -74.01270, 273),
-    ("one_manhattan_sq", "One Manhattan Square", 40.71050, -73.98930, 247),
+    ("one_manhattan_sq", "One Manhattan Square", 40.71043, -73.99147, 247),
     ("liberty_plaza", "One Liberty Plaza", 40.70950, -74.01100, 226),
 ]
 
@@ -89,6 +89,7 @@ def tag_landmarks(bs, P):
             d = math.hypot(cx - x, cz - z)
             if d < 170 and abs(b["height"] - h) < 0.3 * h and d + abs(b["height"] - h) < bd:
                 best, bd = b, d + abs(b["height"] - h)
+        if any(b.get("landmark") == lid for b in bs): continue
         if best is not None and not best.get("landmark"):
             best["landmark"] = lid; best["name"] = name
 
@@ -147,6 +148,9 @@ NAME_TO_LANDMARK = {
     "1 wall street": "1_wall", "56 leonard street": "56_leonard", "125 greenwich street": "125_greenwich",
     "one manhattan square": "one_manhattan_sq", "one liberty plaza": "liberty_plaza", "empire state building": "empire_state",
 }
+# the data unit's landmark ids -> the builder ids in gen_facade_landmarks
+LANDMARK_ALIASES = {"28_liberty": "1_chase", "30_park_place": "30_park", "4_wtc": "four_wtc", "3_wtc": "three_wtc",
+                    "7_wtc": "seven_wtc", "one_manhattan_square": "one_manhattan_sq", "1_liberty_plaza": "liberty_plaza"}
 ERA_YEAR = {"pre1900": 1885, "prewar": 1915, "postwar": 1960, "late20c": 1985, "contemporary": 2010}
 MAT_CLASS_HINT = {"terracotta": "gothic", "stainless_steel": "resi_tower"}
 
@@ -154,7 +158,14 @@ def normalize(b, g):
     """Accept both the long schema (height, ground_y, ...) and the data unit's compact one
     (h, gy, top, yb, era, hc, mat, tiers [y0, y1, poly], spire_top, name, near, side). Returns None to skip."""
     if b.get("near"): return None                          # < 400 m: the near-field unit builds these
-    if "height" in b and "ground_y" in b and "h" not in b: return b
+    if "height" in b and "ground_y" in b and "h" not in b:
+        b = dict(b)
+        b["landmark"] = LANDMARK_ALIASES.get(b.get("landmark"), b.get("landmark"))
+        sp = b.get("spire")
+        if sp and float(sp) > float(b["height"]): b["spire"] = float(sp) - float(b["height"])   # data gives the tip height
+        if b.get("class") not in (None, "walkup", "loft", "prewar_office", "setback", "gothic", "slab", "curtain", "resi_tower", "supertall", "project", "stone_tower"):
+            b["class"] = None
+        return b
     gy = float(b.get("gy", b.get("ground_y", g["street_y"])))
     h = float(b.get("h", b.get("height", 0.0)) or 0.0)
     if h < 3.0 or not b.get("poly") or len(b["poly"]) < 3: return None
@@ -199,7 +210,7 @@ def load(path=None):
             if isinstance(d, dict) and "buildings" in d:
                 bs = [n for n in (normalize(b, g) for b in d["buildings"]) if n]
                 print("FACADE footprints:", p, len(d["buildings"]), "->", len(bs), "far-field buildings")
-                if not any(b.get("landmark") for b in bs): tag_landmarks(bs, projector(g))
+                tag_landmarks(bs, projector(g))       # fills in landmarks the data left unnamed
                 extras = {k: v for k, v in d.items() if k != "buildings"}
                 extras["culled"] = any("vis" in b for b in d["buildings"])
                 return bs, g, extras

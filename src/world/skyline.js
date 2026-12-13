@@ -100,6 +100,7 @@ varying vec3 vCol;
 varying vec3 vHalo;
 varying float vPx;
 varying float vSz;
+varying float vSpread;
 #include <common>
 #include <logdepthbuf_pars_vertex>
 void main() {
@@ -128,7 +129,9 @@ void main() {
 	vHalo = _lc * inten * b * 0.8 * pxd * pxd * haloAmount(td, wp.y);   // rain/mist halo (skyline_atmo.js)
 	if (uReflect > 0.5 && wp.y < WATER_Y) { vCol = vec3(0.0); vHalo = vec3(0.0); }
 	vPx = pxd;
-	vSz = max(pxd * 4.0, HALO_ANGLE * uPxScale * 16.0);
+	vSpread = min(haloSpread(td, wp.y), 2.5);
+	vHalo /= vSpread * vSpread;          // a wider in-cloud glow spreads the same energy: dimmer, never a moon-sized disc
+	vSz = max(pxd * 4.0, HALO_ANGLE * uPxScale * 16.0 * vSpread);
 	gl_PointSize = vSz;
 	#include <logdepthbuf_vertex>
 }
@@ -139,6 +142,7 @@ varying vec3 vCol;
 varying vec3 vHalo;
 varying float vPx;
 varying float vSz;
+varying float vSpread;
 #include <common>
 #include <logdepthbuf_pars_fragment>
 void main() {
@@ -146,7 +150,7 @@ void main() {
 	float r = length(gl_PointCoord - 0.5) * vSz;           // distance from centre in px
 	float core = exp(-pow(r / (0.55 * vPx), 2.0));
 	float halo = 0.045 * exp(-r / (0.9 * vPx));
-	vec3 c = vCol * (core + halo) + vHalo * haloProfile(r, uPxScale) * smoothstep(0.5, 0.4, r / vSz);
+	vec3 c = vCol * (core + halo) + vHalo * haloProfile(r, uPxScale, vSpread) * smoothstep(0.5, 0.4, r / vSz);
 	if (max(c.r, max(c.g, c.b)) < 5e-4) discard;
 	gl_FragColor = vec4(finish(c), 1.0);
 	#include <tonemapping_fragment>

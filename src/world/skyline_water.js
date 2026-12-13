@@ -137,7 +137,9 @@ void main() {
 		float sigX = mix(0.0015, 0.004, rough);
 		float band = wp.y * 0.18 + tt * 0.5;
 		// sideways wobble of the column from the chop, coherent along the column (no per-pixel noise: no TAA here)
-		float jx = (vnoise(vec2(wp.x * 0.006, wp.y * 0.03 + tt * 0.2)) - 0.5) * 0.004;
+		// column wobble varies along x and in time only: any variation along the view direction (z) is compressed by the
+		// grazing angle into a few pixels per cycle and slices the columns into venetian blinds
+		float jx = (vnoise(vec2(wp.x * 0.006 + tt * 0.03, tt * 0.15)) - 0.5) * 0.004;
 		// deterministic, evenly spaced taps with a Gaussian weight: long, soft, continuous vertical columns
 		vec3 acc = vec3(0.0); float wsum = 0.0;
 		// mipmapped reflRT: each tap reads a pre-blurred level whose footprint matches the tap spacing, so the taps
@@ -159,7 +161,7 @@ void main() {
 		// a little of the sharp image survives on the slicks; ripple bands break the column gently
 		refl = mix(refl, texture(tRefl, uv + vec2(jx * 0.5, 0.0)).rgb, slick * 0.12);
 		// broken columns: patches (not full-width bands) where wind chop scatters the column away
-		refl *= 0.82 + 0.3 * smoothstep(0.3, 0.7, vnoise(vec2(wp.x * 0.05 + tt * 0.1, wp.y * 0.06 + tt * 0.3)));
+		refl *= 0.82 + 0.3 * smoothstep(0.3, 0.7, vnoise(vec2(wp.x * 0.05 + tt * 0.1, wp.y * 0.06 / max(pz * 0.25, 1.0) + tt * 0.3)));
 	} else {
 		refl = skyColor(normalize(vec3(R.x, abs(R.y), R.z)));
 	}
@@ -167,7 +169,7 @@ void main() {
 	vec3 deck = skyColor(normalize(vec3(R.x, max(abs(R.y), 0.08), R.z)));
 	vec3 deep = vec3(0.0030, 0.0026, 0.0024);
 	// faint sheen of the lit deck on the near, steeper-viewed water (rough water scatters it over all angles)
-	vec3 sheen = skyColor(normalize(vec3(V.x, 0.35, V.z))) * 0.035;
+	vec3 sheen = skyColor(normalize(vec3(V.x, 0.35, V.z))) * 0.06;
 	vec3 col = deep + sheen + deck * fres * 0.05 + refl * fres * REFL_GAIN;
 	// rain-pocked surface scatters a little of the city glow even off-specular (foam-free, just micro facets)
 	col += GLOW * 0.0008 * (1.0 - slick * 0.5);

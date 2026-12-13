@@ -12,7 +12,7 @@
 // Skyline track preview (not the engine). Query params:
 //   cam=default|window|wide|out|tele|left|right|top   t=<seconds, freezes clock>   q=high|medium|low
 //   dof=<CoC diameter in px at infinity per 1000px of height; default: 0 (sharp), "auto" = thin lens f/2 at focus>
-//   weather=<preset: rain-night|heavy-rain|drizzle-fog|dry-overcast|blue-hour>  fov=<deg>  tx,ty,tz=<look-at target>  px,py,pz=<camera position>  glb=<url of a skyline-layout glb, e.g. /assets/build/bridges.glb>  focus=<m>  exp=<exposure>  mask=0|1 (kitchen window wall)  bloom=<strength>  dx,dy,dz=<camera offset m>  info=0
+//   hide=<object names, comma-separated>  weather=<preset: rain-night|heavy-rain|drizzle-fog|dry-overcast|blue-hour>  fov=<deg>  tx,ty,tz=<look-at target>  px,py,pz=<camera position>  glb=<url of a skyline-layout glb, e.g. /assets/build/bridges.glb>  focus=<m>  exp=<exposure>  mask=0|1 (kitchen window wall)  bloom=<strength>  dx,dy,dz=<camera offset m>  info=0
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
@@ -40,6 +40,11 @@ const CAMS = {
 	right: { p: [-0.8, 1.6, -1.0], t: [60, 1.5, -100], fov: 52, focus: 2000, nomask: true },
 	bridge: { p: [-0.8, 1.6, -1.0], t: [-230, 40, -560], fov: 24, focus: 2000, nomask: true },
 	bridge2: { p: [-40, 0, -470], t: [-215, 35, -330], fov: 50, focus: 2000, nomask: true },
+	bwide: { p: [-0.75, 1.42, 0.35], t: [-0.75, 13.42, -99.65], fov: 62, focus: 2000, nomask: true },
+	bmb: { p: [-0.75, 1.42, 0.35], t: [96, 40, -108], fov: 50, focus: 2000, nomask: true },
+	bbb: { p: [-0.75, 1.42, 0.35], t: [-295, 35, -545], fov: 26, focus: 2000, nomask: true },
+	briver: { p: [-120, -13, -360], t: [170, 30, -320], fov: 55, focus: 2000, nomask: true },
+	bunder: { p: [40, -9, -40], t: [96, 30, -108], fov: 60, focus: 2000, nomask: true },
 	near: { p: [-10, -5, -8], t: [-10, -6, -18], fov: 50, focus: 2000, nomask: true },
 	top: { p: [300, 700, 500], t: [-150, -20, -1100], fov: 50, focus: 2000, nomask: true },
 };
@@ -79,6 +84,7 @@ const t0 = performance.now();
 const sky = await createSkyline({ quality: q.get("q") || "high", url: q.get("glb") || "/assets/models/skyline.glb", weather: q.get("weather") ? { preset: q.get("weather") } : null });
 scene.add(sky.object);
 window.__dbg = { sky, renderer, camera, scene, THREE };
+for (const n of (q.get("hide") || "").split(",").filter(Boolean)) sky.object.traverse((o) => { if (o.name === n) o.visible = false; });
 sky.uniforms.uDebug.value = Number(q.get("dbg") || 0);
 
 // ---- post: thin-lens gather DOF -> bloom -> AgX
