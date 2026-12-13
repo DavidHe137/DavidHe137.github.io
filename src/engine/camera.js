@@ -17,6 +17,7 @@ export const BOOKMARKS = {
 	window: { pos: v(-0.75, 1.25, 0.55), target: v(-0.95, 1.75, -3.0), fov: 36, fStop: 2.8, focus: 600 },
 };
 
+const _fp = new THREE.Vector3();
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const easeOut = (x) => 1 - Math.pow(1 - x, 4);
 
@@ -52,12 +53,15 @@ export class CameraRig {
 		const p = this.poseOf(b);
 		this.pos.copy(p.pos); this.target.copy(p.target); this.fov = p.fov; this.focus = p.focus; this.fStop = p.fStop;
 		this.anim = null;
+		this.follow = b.follow || null;
 	}
 	current() { return { pos: this.pos.clone(), target: this.target.clone(), fov: this.fov, focus: this.focus, fStop: this.fStop }; }
 	// Animate to a pose. arc lifts the path slightly so dollies feel hand-operated.
 	goTo(b, duration = 1.6, { arc = 0.0, curve = ease } = {}) {
 		const to = this.poseOf(b);
 		const from = this.current();
+		this.follow = null;
+		if (b.follow) to.onDone = () => { this.follow = b.follow; };
 		return new Promise((resolve) => { this.anim = { from, to, t: 0, duration, arc, curve, resolve }; });
 	}
 	intro(b, duration = 3.6) {
@@ -78,7 +82,17 @@ export class CameraRig {
 			// focus pulls in log space (reads like a real follow-focus)
 			this.focus = Math.exp(THREE.MathUtils.lerp(Math.log(a.from.focus), Math.log(a.to.focus), k));
 			this.fStop = THREE.MathUtils.lerp(a.from.fStop, a.to.fStop, k);
-			if (a.t >= 1) { this.anim = null; a.resolve(); }
+			if (a.t >= 1) { this.anim = null; a.to.onDone?.(); a.resolve(); }
+		}
+		// bookmarks that follow a live object (bookmarkTargets): the framing offset stays fixed, the subject is
+		// tracked with a soft critically-damped follow (exact under ?t= / frozen, where dt is 0)
+		if (this.follow && !this.anim) {
+			const f = this.follow;
+			f.node.getWorldPosition(_fp).add(f.offset);
+			const k = this.frozen || dt === 0 ? 1 : 1 - Math.exp(-dt * 3.0);
+			this.target.lerp(_fp, k);
+			this.pos.copy(this.target).add(f.camOffset);
+			this.focus = f.camOffset.length();
 		}
 		// parallax: critically-damped follow of the pointer
 		if (!this.frozen) {
@@ -156,5 +170,7 @@ export function resolveBookmarkTargets(data, scene) {
 			b.pos = p.clone().add(c);
 		} else b.pos = p.clone().add(b.pos.clone().sub(b.target));
 		b.target = p;
+		if (r.follow !== false) b.follow = { node: o, offset: new THREE.Vector3(...(r.offset || [0, 0, 0])), camOffset: b.pos.clone().sub(p) };
+		delete b.focus;
 	}
 }
