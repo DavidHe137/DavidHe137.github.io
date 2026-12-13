@@ -178,6 +178,10 @@ if (q.get("props") !== "0") {
 // ---- household stations (meta.station, Blender root coords -> glTF: (x, z, -y)) ----
 let stationGround = 0, ropeLine = null, doorObj = null, loadObj = null, noodleObj = null;
 const B2G = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
+// three's setFromPoints writes into the existing buffer without resizing it: keep a fixed-size
+// line and pad with the last point (a short list would leave stale vertices, a long one is cut)
+const LINE_PTS = 8;
+function setLine(line, pts) { const q = pts.slice(0, LINE_PTS); while (q.length < LINE_PTS) q.push(q[q.length - 1].clone()); line.geometry.setFromPoints(q); line.geometry.attributes.position.needsUpdate = true; line.geometry.computeBoundingSphere(); }
 const st = cm.station;
 if (st && q.get("props") !== "0") {
 	const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
@@ -209,12 +213,12 @@ if (st && q.get("props") !== "0") {
 		const e = st.edge; // shelf: the surface ends at the edge, then a drop
 		ground.position.z = -e[1] - 0.5;
 		const face = add(new THREE.Mesh(new THREE.BoxGeometry(1, 0.03, 0.01), M("#5a3a24"))); face.position.set(0, -0.015, -e[1] + 0.005);
-		ropeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: "#e9dcc0" }));
+		ropeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: LINE_PTS }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: "#e9dcc0" }));
 		ropeLine.userData.edge = new THREE.Vector3(0, 0.002, -e[1]); scene.add(ropeLine);
 		if (q.get("partner") === "1") {} // placeholder
 	}
 	if (st.kind === "cord") {
-		ropeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: "#e9dcc0" }));
+		ropeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: LINE_PTS }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: "#e9dcc0" }));
 		ropeLine.userData.edge = B2G(st.far); ropeLine.userData.cord = true; scene.add(ropeLine);
 		const d = add(new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.02, 0.02), M("#c8ccd0", { metalness: 0.8, roughness: 0.3, transparent: true, opacity: 0.25, depthWrite: false }))); d.position.copy(B2G(st.far)); doorObj = d; d.userData.z0 = d.position.z;   // the handle point
 	}
@@ -268,15 +272,20 @@ function placeTool(t) {
 			far.z -= f;
 			if (doorObj) doorObj.position.z = doorObj.userData.z0 - f;
 			// a cord held in the teeth ends at the mouth (no slack tail)
-			ropeLine.geometry.setFromPoints(cm.station.mouth ? [far, bone("jaw").getWorldPosition(new THREE.Vector3())] : [far, front, rear, s1, s2, s3]);
+			if (cm.station.mouth) {
+				// in the teeth; sags when meta.cordTension drops (the seal has given)
+				const jw = bone("jaw").getWorldPosition(new THREE.Vector3()), ten = cm.cordTension ? sampleKeys(cm.cordTension, cm.loop === false ? t : t % len) : 1;
+				const pts = []; for (let i = 0; i <= 7; i++) { const u = i / 7; const q = far.clone().lerp(jw, u); q.y -= (1 - ten) * 0.05 * Math.sin(Math.PI * u); q.y = Math.max(q.y, 0.001); pts.push(q); }
+				setLine(ropeLine, pts);
+			} else setLine(ropeLine, [far, front, rear, s1, s2, s3]);
 		} else if (cm.station.back) {
 			far = new THREE.Vector3(front.x, cm.station.h, front.z + 0.09);   // from the front rat's fists, level
 			// the anchor: through both fists, over the right shoulder, down its back to the counter
 			const sh = bone("upper_armR") || bone("upper_arm.R") || bone("chest");
 			const sp = sh.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-0.004, 0.012, 0));
 			const back1 = sp.clone().add(new THREE.Vector3(-0.006, -0.01, -0.03)), back2 = new THREE.Vector3(sp.x - 0.01, 0.002, sp.z - 0.07);
-			ropeLine.geometry.setFromPoints([far, front, rear, sp, back1, back2]);
-		} else ropeLine.geometry.setFromPoints([e.clone().add(new THREE.Vector3(0, -0.4, 0.01)), e, front, rear, s1, s2, s3]);
+			setLine(ropeLine, [far, front, rear, sp, back1, back2]);
+		} else setLine(ropeLine, [e.clone().add(new THREE.Vector3(0, -0.4, 0.01)), e, front, rear, s1, s2, s3]);
 	}
 	if (doorObj && cm.doorOpen && !ropeLine) { const f = Math.min(cm.doorOpen.length - 1, Math.round(t * 30)); doorObj.position.z = -cm.station.y + 0.006 - cm.doorOpen[f]; }
 	if (!toolObj) return;
