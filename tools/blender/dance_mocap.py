@@ -56,7 +56,7 @@ CLIPS = [
          meta=dict(energy="high", kind="solo", personality=["wild", "bold"])),
     dict(name="dance_bounce_step", src="aist/motions/gMH_sBM_cAll_d24_mMH4_ch02.pkl", beats=8,
          meta=dict(energy="mid", kind="travel", personality=["polite", "bold", "wild"])),
-    dict(name="dance_krump_stomp", snap=0.8, opt=dict(spine=1.0, head_max=0.45), src="aist/motions/gKR_sBM_cAll_d30_mKR4_ch01.pkl", beats=8,
+    dict(name="dance_krump_stomp", snap=0.8, opt=dict(spine=1.0, head_max=0.2), src="aist/motions/gKR_sBM_cAll_d30_mKR4_ch01.pkl", beats=8,
          meta=dict(energy="high", kind="accent", personality=["wild", "bold"])),
     dict(name="dance_la_stomp", src="aist/motions/gLH_sBM_cAll_d18_mLH4_ch06.pkl", beats=8,
          meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),

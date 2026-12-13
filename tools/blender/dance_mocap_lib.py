@@ -505,10 +505,10 @@ def shift_periodic(x, frames):
 
 def solve_rat(clip, rest, opt):
     """clip: dict(q,P,T,nf) in source units, in place & looping. Returns dict(D, hips, contacts...)"""
-    o = dict(bounce=1.5, sway=1.0, spine=1.25, head_damp=0.35, head_lag=2.0, head_max=0.35, nod=0.16,
+    o = dict(bounce=1.5, sway=1.0, spine=1.25, head_damp=0.3, head_lag=2.0, head_max=0.25, nod=0.14,
              tail_amp=1.6, tail_lift=1.0, ear_amp=2.5, hip_tilt=0.85, accents=[], leg_lift=1.4,
-             beat_bounce=0.013, crouch=0.006, reach_max=0.88, body_margin=0.010, jack=0.0, push=0.6, wrist_break=0.22,
-             arm_out=1.25, arm_open=0.16, arm_lift=1.7, arm_raise=0.15, shrug=0.6, head_level=0.75,
+             beat_bounce=0.014, crouch=0.009, reach_max=0.88, body_margin=0.010, jack=0.0, push=0.6, wrist_break=0.22,
+             arm_out=1.25, arm_open=0.16, arm_lift=1.7, arm_raise=0.15, shrug=0.6, head_level=0.9,
              hand_lag=1.5, nbeats=8)
     o.update(opt or {})
     nf = clip["nf"]
