@@ -273,9 +273,9 @@ export async function createRat(id = "chef", opts = {}) {
 	object.add(scene);
 	object.scale.setScalar(P.size);
 	const q = QUALITY[opts.quality || "high"] || QUALITY.high;
-	if (!_maps) _maps = loadFurMaps();
-	const maps = await _maps;
 	const flat = look === "lowpoly";
+	// the low-poly look uses no fur maps (5.5 MB of PNGs): load them only for the fur / matte looks
+	const maps = flat ? null : await (_maps ||= loadFurMaps());
 	const mats = {
 		eye: beadMaterial(),
 		nose: skinWet(pal.nose, 0.3, 0.8, flat),

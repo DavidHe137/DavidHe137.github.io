@@ -28,6 +28,14 @@ try {
 	THREE.BufferGeometry.prototype.disposeBoundsTree = bvh.disposeBoundsTree;
 	THREE.Mesh.prototype.raycast = bvh.acceleratedRaycast;
 } catch (e) { console.warn("[perf] three-mesh-bvh unavailable, brute-force raycasts", e); }
+// Perf: the boot sequence awaits each module in turn (kitchen -> sky -> props -> rats -> dance), so each download
+// used to start only after the previous step's processing. Start every big download now (HTTP cache) so the network
+// overlaps the processing. Same URLs as the loaders use; a failed prefetch is harmless.
+if (new URLSearchParams(location.search).get("lofi") !== "1") {
+	const pf = (u, priority = "low") => fetch(u, { credentials: "same-origin", priority }).then((r) => r.arrayBuffer()).catch(() => {});
+	pf("/assets/models/kitchen.glb", "high");
+	for (const u of ["/assets/hdri/kitchen_probe.hdr", "/assets/models/skyline.glb", "/assets/hdri/kitchen_window_reflection.hdr", "/assets/models/props.glb", "/assets/models/rat.glb", "/assets/models/rat_anims.glb", "/assets/models/rat_dances.glb", "/assets/models/record_player.glb"]) pf(u);
+}
 
 const params = new URLSearchParams(location.search);
 const time = new Time(params);
@@ -133,8 +141,9 @@ let fx = null;
 // ------------------------------------------------------------------ 1) environment (priority)
 stats.phase = "environment";
 loader.progress(0.08);
-const kitchen = await loadKitchen(quality);
-const envMap = await setupEnvironment(renderer, scene, kitchen.manifest);
+const T0 = performance.now(), loadT = {}; const mark = (k) => (loadT[k] = Math.round(performance.now() - T0));
+const kitchen = await loadKitchen(quality); mark("kitchen");
+const envMap = await setupEnvironment(renderer, scene, kitchen.manifest); mark("environment");
 stats.texCap = capTextures(kitchen.root, quality.texMax); // weak tiers: downscale big textures before first upload
 scene.add(kitchen.root);
 ctx.sockets = kitchen.sockets;
@@ -204,7 +213,8 @@ if (params.get("winrefl") !== "0") {
 // letterboard + posters (data-driven)
 const letterboard = buildLetterboard(site.name, kitchen.sockets.socket_letterboard);
 scene.add(letterboard);
-const posters = await buildPosters(papers, kitchen.sockets);
+mark("sky+rain+reflection");
+const posters = await buildPosters(papers, kitchen.sockets); mark("posters");
 scene.add(posters.group);
 
 // first meaningful frame: render a couple of frames behind the veil, then lift it
@@ -237,15 +247,16 @@ ctx.props = propsRoot;
 env.propsRoot = propsRoot;
 
 // Characters (owned by the brigade unit: src/engine/brigade.js)
-await loadBrigade(env);
-fx = await setupFX(env);
+mark("props");
+await loadBrigade(env); mark("rats");
+fx = await setupFX(env); mark("fx");
 stats.standins = standins;
 // bookmarks that follow live objects (only when the user hasn't moved off the start pose yet)
 resolveBookmarkTargets(engineData, scene);
 if (!film && !params.has("campos") && startCam !== "default" && !rig.anim) rig.set(BOOKMARKS[startCam]);
 
 // ------------------------------------------------------------------ record player + music + dance (owned by the dance-wiring unit)
-const dance = await setupDance(env);
+const dance = await setupDance(env); mark("dance");
 // static batching + cached static shadows (engine perf unit: assets.js batchStatic, post.js ShadowCache). ?batch=0 for A/B
 capTextures(scene.getObjectByName("record_player"), quality.texMax);
 if (params.get("batch") !== "0") {
@@ -369,7 +380,7 @@ function loop() {
 		if (dbgEl) dbgEl.textContent = JSON.stringify(stats, null, 1);
 	}
 	const readyAfter = frozen ? 24 : 2;
-	if (!window.__ready && frames >= readyAfter) { stats.phase = "ready"; window.__ready = true; }
+	if (!window.__ready && frames >= readyAfter) { mark("firstFrames"); stats.load = loadT; stats.phase = "ready"; window.__ready = true; console.info("[load] ms since kitchen start", JSON.stringify(loadT)); }
 }
 renderer.info.autoReset = false;
 const origRender = post.render.bind(post);
