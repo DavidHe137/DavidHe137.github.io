@@ -45,12 +45,14 @@ CLIPS = [
     # SPEC §20b / contract v0.2: canonical dance_rear_sway + dance_rear_pump (+ _2 variants);
     # REARED upper-body grooves only (hips + hind legs hold the moves unit's dance_rear_base)
     dict(name="dance_rear_sway", src="aist/motions/gMH_sBM_cAll_d23_mMH4_ch01.pkl", beats=8,
+         opt=dict(groove_sway=0.16, sway=1.6),
          meta=dict(energy="low", kind="groove", personality=["polite", "bold", "shy", "sleepy"])),
     dict(name="dance_rear_sway_2", src="aist/motions/gLH_sBM_cAll_d17_mLH4_ch01.pkl", beats=8,
+         opt=dict(paw_gain=0.45, groove_sway=0.13), hits=[2, 6],
          meta=dict(energy="mid", kind="groove", personality=["bold", "wild", "polite"])),
     dict(name="dance_rear_pump", snap=0.8, src="aist/motions/gWA_sBM_cAll_d27_mWA4_ch01.pkl", beats=8,
          opt=dict(paw_gain=0.95), meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
-    dict(name="dance_rear_pump_2", snap=1.0, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8,
+    dict(name="dance_rear_pump_2", snap=1.0, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8, hits=[4],
          meta=dict(energy="mid", kind="accent", personality=["bold", "polite", "shy"])),
 ]
 
@@ -97,12 +99,12 @@ def analyse(cfg, rest, src_root):
     # hits: the downbeat plus the 2 strongest other on-beat accents (hit-hold-release poses);
     # pickup: an anticipation on the last half beat that leads into beat 0
     ranked = sorted((a for a in acc if a == int(a) and a != 0), key=lambda a: -strength[int(2 * a)])
-    hits = sorted(set([0] + [int(a) for a in ranked[:2]] + cfg.get("hits", [])))
+    hits = sorted(set([0] + (cfg["hits"] if "hits" in cfg else [int(a) for a in ranked[:2]])))
     pickups = [n - 0.5]
     clip = L.build_clip(c, beats, k0, n, snap=cfg.get("snap", 0.5), hits=hits)
     ip = L.make_in_place(clip)
     acc, _ = L.accents(clip, nbeats=n)
-    acc = sorted(set(acc) | set(hits) | set(pickups))
+    acc = sorted(set(hits) | set(pickups)) if cfg.get("mode", "rear") == "rear" else sorted(set(acc) | set(hits) | set(pickups))
     opt = dict(src_leg=L.leg_length(c), accents=acc, hits=hits, pickups=pickups, tail_base0=62.0)
     opt.update(cfg.get("opt", {}))
     r = L.solve_rear(clip, rest, opt, BASE) if cfg.get("mode", "rear") == "rear" else L.solve_rat(clip, rest, opt)

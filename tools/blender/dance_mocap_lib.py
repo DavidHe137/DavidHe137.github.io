@@ -1176,9 +1176,10 @@ def rear_base_proxy(rest, sit_drop=0.45):
 
 def solve_rear(clip, rest, opt, base):
     """upper-body groove on a fixed reared base. base = (Dt totals {bone: 3x3}, hips pos)."""
-    o = dict(spine=0.55, sway=0.6, head_damp=0.25, head_max=0.22, head_lag=2.5, nod=0.12,
+    o = dict(spine=0.9, sway=1.2, head_damp=0.25, head_max=0.22, head_lag=3.7, nod=0.14,
+             groove_sway=0.10, stroke=0.007, stroke_fwd=0.006, smooth=2.0,
              paw_gain=0.85, paw_x=0.5, reach_max=0.95, chin_clear=0.012, bob=0.10, tail_amp=2.3, tail_lift=1.0,
-             ear_amp=1.6, ear_droop=0.3, hit_push=0.6, accents=[], hits=[], pickups=[], hand_lag=1.5)
+             ear_amp=1.6, ear_droop=0.35, hit_push=1.0, accents=[], hits=[], pickups=[], hand_lag=1.5)
     o.update(opt or {})
     nf = clip["nf"]
     q, P = clip["q"][:nf], clip["P"][:nf]
@@ -1211,12 +1212,19 @@ def solve_rear(clip, rest, opt, base):
 
     def dev(R):
         v = rot_log(R)
-        return v - v.mean(0)
+        return gauss_smooth(v - v.mean(0), o["smooth"], wrap=True)  # arcs, not mocap jitter
 
     def rel(c_, p_):
         return G[:, J[c_]] @ np.swapaxes(G[:, J[p_]], -1, -2)
     sway = dev(G[:, J["hips"]]) * o["sway"]
     sway[:, 0] *= 0.3  # little pitch from the pelvis
+    sway[:, 2] = np.clip(sway[:, 2] * 0.45, -0.3, 0.3)  # keep the face toward the audience
+    # half-time groove: the torso rocks side to side over 2 beats (side-bend + a little twist),
+    # landing on the downbeats; head, ears and tail overlap it
+    rock = np.sin(np.pi * tb)  # +1 at beat 0.5, -1 at 1.5 ... crosses zero on beats
+    rock = np.sign(rock) * np.abs(rock) ** 0.7  # linger at the extremes
+    sway[:, 1] += o["groove_sway"] * rock
+    sway[:, 2] += 0.5 * o["groove_sway"] * shift_periodic(rock, 2.0)
     k = o["spine"] * (1 + o["hit_push"] * np.maximum(pulse, 0))
     cum = {}
     acc_v = sway.copy()
@@ -1259,7 +1267,7 @@ def solve_rear(clip, rest, opt, base):
         Es = P[:, J[fa]]
         Lsrc = np.median(np.linalg.norm(Es - Ss, axis=-1) + np.linalg.norm(Ws - Es, axis=-1))
         rv = (Ws - Ss) / Lsrc
-        rv = rv - rv.mean(0)
+        rv = gauss_smooth(rv - rv.mean(0), o["smooth"], wrap=True)
         rv = rv * (1 + o["hit_push"] * np.maximum(pulse, 0))[:, None]
         rv[:, 0] *= o["paw_x"]
         a = float(np.linalg.norm(rest.head[fa] - rest.head[ua]))
@@ -1268,7 +1276,10 @@ def solve_rear(clip, rest, opt, base):
         base_rel = H0[ha][0] - H0["chest"][0]
         W = H["chest"] + np.einsum("fij,j->fi", Rc["chest"], base_rel) + \
             np.einsum("fij,fj->fi", Rc["chest"], rv * (a + b) * o["paw_gain"])
-        W = gauss_smooth(W - S, 0.8, wrap=True) + S
+        stroke = np.stack([np.zeros(nf), -o["stroke_fwd"] * np.maximum(pulse, 0),
+                           -o["stroke"] * shift_periodic(dip, 0.5)], 1)
+        W = W + np.einsum("fij,fj->fi", Rc["chest"], stroke)
+        W = gauss_smooth(W - S, 1.2, wrap=True) + S
         # paws stay below the chin (a rat's short front legs can't frame its face), softly
         chin = H["head"][:, 2] - o["chin_clear"]
         over = W[:, 2] - chin
@@ -1365,7 +1376,7 @@ def glb_extras(path, key="dance_meta"):
     return None
 
 
-def rear_base_quad(rest, pitch_deg=62.0, extra_chest=10.0, paw_h=0.085, paw_fwd=0.028):
+def rear_base_quad(rest, pitch_deg=62.0, extra_chest=10.0, paw_h=0.078, paw_fwd=0.040):
     """reared sit on the v2 quadruped rig (character contract: hips pitched up 62°, paws held
     together ~3 cm in front of the chest at ~0.085 m, head level). Placeholder until the moves
     unit publishes dance_rear_base."""
