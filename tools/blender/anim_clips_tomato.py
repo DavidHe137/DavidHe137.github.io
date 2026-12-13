@@ -1,7 +1,8 @@
 """Tomato unit clips, v2 (SPEC §18 step 3, §20b quadruped rats). FIRST PASS (blocking).
 
 Rats: scorer, blancher, peeler_1, peeler_2, chopper. Recipe data: content/scene/animation/tomato.json
-(generated: `blender -b --factory-startup -P tools/blender/anim_clips_tomato.py -- --fragment`).
+(station places regenerated from the build meta: `python3 tools/blender/anim_clips_tomato.py --fragment meta.json`,
+ where meta.json is `anim_build.py ... --meta meta.json`; tasks/objects in the fragment are hand-edited).
 Notes: docs/agent-notes/animation-tomato.md. (The upright v1 clips are in git history before 4281870.)
 
 All work is reared on the haunches with both front paws together; big tools are crew jobs:
@@ -9,15 +10,20 @@ All work is reared on the haunches with both front paws together; big tools are 
                                   Two short strokes across the top of the tomato ('contact' x2, 'scored').
   scoop_lead   / scoop_partner   spider: basket edge down beside the tomato, the partner nudges it in
                                   ('scoop'), both lift.
-  dip_lead     / dip_partner     spider into the boiling pot from the blanch step: lower ('lower'),
-                                  lean back from the steam, a moving hold with flinches, lift ('lift').
+  dip_lead     / dip_partner     SOLO dip (the tin-can step holds one rat): spider into the boiling pot,
+                                  lower ('lower'), steam flinches, swirl, lift ('lift'), drip. dip_partner
+                                  watches from the deck and flinches with it (no tool).
   ice_lead     / ice_partner     spider into the ice bath, a shiver, lift, tip the tomato out onto the
                                   counter ('release', event `at` = where it leaves the basket).
   peel_tug                        one rat: grab a skin strip at the X with both paws/teeth, tug back on
                                   the haunches, it tears free ('peel') -> a little tumble back, recover.
-  wedge_lead   / wedge_rock      knife: the lead holds grips 0/1 and rocks the blade (tip on the board);
-                                  the partner presses socket_brace_spine on each beat ('contact' x3,
-                                  'cut1..3'), then both slide the wedges aside with the blade flat ('slide').
+  wedge_lead   / wedge_rock      knife press-chop: lift the blade level over the tomato, both rats drop
+                                  their weight (partner on socket_brace_spine) ('contact' x3, 'cut1..3'),
+                                  two small rocks; then the blade laid flat sweeps the wedges aside ('slide').
+
+GRIP-FIRST (v2.3 arms are ~2.7 cm): every tool key hangs the tool off a reachable paw point measured
+on the FK-posed body key (reach()); stations (tomato/pot/bowl distances) are DERIVED from the
+contact frames and exported in extras.station; --fragment turns them into tomato.json places.
 
 Authoring is rest-agnostic (§20b, §21): lengths from anim_lib.CURRENT_REST, posture with absolute
 aim.* channels (Body below, the eggs unit's helper pattern). Root space = Blender armature axes:
@@ -26,6 +32,71 @@ Tool frames: tool channel (x,y,z, ex,ey,ez) = the tool origin (props grip origin
 to TOOL_F0; a dyn point at z = g lies at tool_pos + q @ (0, -g, 0).
 """
 import sys, os, math
+
+
+def _fragment(meta_path, frag_path=None):
+    """recompute the station-dependent places of tomato.json from the build meta (plain python)"""
+    import json
+    here = os.path.dirname(os.path.abspath(__file__))
+    frag_path = frag_path or os.path.join(here, "..", "..", "content", "scene", "animation", "tomato.json")
+    meta = json.load(open(meta_path))
+    st = {k: v.get("extras", v).get("station") for k, v in meta.items() if isinstance(v, dict)}
+    d = json.load(open(frag_path))
+    P = d["places"]
+    r4 = lambda v: [round(x, 4) for x in v]
+
+    def rot(yaw, xl, fwd):            # rat-local (left, forward) -> world (dx, dz)
+        a = math.radians(yaw)
+        return (xl * math.cos(a) + fwd * math.sin(a), -xl * math.sin(a) + fwd * math.cos(a))
+
+    def place_for(T, yaw, local_bl):  # rat place so that the Blender-root point local_bl lands on world T (x, z)
+        dx, dz = rot(yaw, local_bl[0], -local_bl[1])
+        return (T[0] - dx, T[1] - dz)
+
+    CT = 0.92
+    # the score/scoop tomatoes: base fetch slots (score_station + (-0.07/0/0.07, -0.06))
+    SS = (0.02, -0.32)
+    RD = 0.955                         # range deck
+    for k, dx in ((1, -0.07), (2, 0.0), (3, 0.07)):
+        T = (SS[0] + dx, SS[1] - 0.06)
+        a = place_for(T, 90, st["score_lead"]["tomato"])
+        P[f"score_{k}"] = {"at": r4([a[0], CT, a[1]]), "yaw": 90, "inside": True}
+        # scored tomatoes are pair-carried (scorer + chopper) to a staging row on the range deck
+        # beside the pot, so the spider crew scoops next to the pot (no long spider carries)
+        S_ = (1.22 + 0.07 * (k - 1), -0.40)
+        P[f"stage_{k}"] = {"at": r4([S_[0], RD, S_[1]]), "note": "scored tomato waits here for the spider (range deck, left of the pot)"}
+        b = place_for(S_, 180, st["scoop_lead"]["tomato"])
+        P[f"scoop_{k}"] = {"at": r4([b[0], RD, b[1]]), "yaw": 180, "inside": True}
+    # ice bath (world bowl centre fixed by the props) -> the lead's spot, and where the tomato lands
+    BOWL = (0.80, -0.40)               # props ice_bath centre (world x, z)
+    yi = P["ice_spot"]["yaw"]
+    ice = st["ice_lead"]
+    hb = math.radians(ice["bowlHeading"])
+    bl = (math.sin(hb) * ice["bowlDist"], -math.cos(hb) * ice["bowlDist"])
+    a = place_for(BOWL, yi, bl)
+    P["ice_spot"] = {"at": r4([a[0], CT, a[1]]), "yaw": yi, "inside": True}
+    tx, tz = rot(yi, ice["tipAt"][0], -ice["tipAt"][1])
+    drop = (a[0] + tx, a[1] + tz)
+    P["ice_drop"] = {"at": r4([drop[0], CT, drop[1]])}
+    # the two peelers face the dropped tomato from two sides
+    pt = st["peel_tug"]["tomato"]
+    for nm, yw in (("peel_a", 230), ("peel_b", 130)):     # both from the open front: the tumbles land on clear counter
+        a = place_for(drop, yw, pt)
+        P[nm] = {"at": r4([a[0], CT, a[1]]), "yaw": yw, "inside": True}
+    # board: the chopper stands so the tomato sits under the blade's middle; wedges slide +x
+    w = st["wedge_lead"]
+    for k in (1, 2, 3):
+        c = P[f"cut_{k}"]["at"]
+        a = place_for((c[0], c[2]), 0, w["tomato"])
+        P[f"cut_stand_{k}"] = {"at": r4([a[0], CT, a[1]]), "yaw": 0, "inside": True}
+        P[f"slide_{k}"] = {"at": r4([c[0] + (w["slideTo"][0] - w["tomato"][0]), c[1], c[2]])}
+    json.dump(d, open(frag_path, "w"), indent=1)
+    print("fragment places updated:", frag_path)
+
+
+if __name__ == "__main__" and "--fragment" in sys.argv:
+    _fragment(sys.argv[sys.argv.index("--fragment") + 1])
+    sys.exit(0)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import anim_lib as L
@@ -40,7 +111,7 @@ FPS = L.FPS
 KNIFE_GRIPS = (-0.044, -0.0307, -0.0173, -0.004)   # dyn_knife socket_grip_0..3 (z along the handle)
 KNIFE_TIP, KNIFE_EDGE, KNIFE_BRACE = 0.0856, 0.018, (0.008, 0.03)   # tip z; edge below the axis; brace (y, z)
 SPIDER_GRIPS = (-0.030, 0.0017, 0.0333, 0.065)
-SPIDER_BASKET, SPIDER_SLOT = 0.19, [0, 0.164, 0.013]   # see v1 notes: contents inherit the tool axes
+SPIDER_BASKET, SPIDER_SLOT = 0.19, [0, 0.164, -0.005]   # props 9ea0d0e: basket floor 18 mm deeper (was lift 0.013)   # see v1 notes: contents inherit the tool axes
 TOM_R, TOM_H = 0.028, 0.0504
 POT_R, POT_HT, POT_WATER = 0.112, 0.1705, 0.125
 ICE_R, ICE_RIM, ICE_WATER = 0.104, 0.076, 0.050
@@ -145,15 +216,99 @@ class Body:
         out["aim.neck"] = _dir_up(lean + 22, yaw, side)
         hd = Vector(_dir_fwd(head, yaw + head_yaw))
         if head_roll:
-            hd.x += math.sin(math.radians(head_roll)) * 0.25
+            hd.x += math.sin(math.radians(head_roll)) * 0.7
         out["aim.head"] = tuple(hd.normalized())
         out.update(tail_aims(R, **(tail or {})))
         for s, sg in (("L", 1), ("R", -1)):
-            f = tuple((feet or {}).get(s, (0, 0))) + (0.0,)
+            f = (tuple((feet or {}).get(s, (0, 0))) + (0.0, 0.0, 0.0))[:3]
             fb = self.feet[s]
             out[f"foot.{s}"] = (fb[0], fb[1], fb[2] + f[2], fb[3], f[0], f[1])
             out[f"knee.{s}"] = (0.5 * sg, -1, 0.5)
         return out
+
+
+# ------------------------------------------------------------------ reach (v2.3: arms are short)
+# Tool clips are authored GRIP-FIRST: each body key is FK-posed, the paws' mean point is placed
+# where the arms can actually be (chest-relative, clamped to the arm length from the shoulders),
+# and the tool hangs off that point with its working end solved to a height (land()). Stations
+# (tomato / pot / bowl distances) are then derived from the contact frames, never assumed.
+REACH_FWD, REACH_DZ, REACH_K = 0.034, -0.018, 0.90   # paws at belly height, well ahead of the chest (muzzle clear)
+
+
+def posed(B, kw, names=("chest", "upper_arm.L", "upper_arm.R", "head")):
+    out = B.rear(**kw)
+    R = B.R
+    pose = L.Pose(R)
+    pose.hips_loc = Vector(out["hips.loc"])
+    pose.D["hips"] = L.E(*out["hips"])
+    Dc, P = pose.fk()
+    for n in R.order:
+        k = "aim." + n
+        if k in out:
+            b = R.bones[n]
+            ref = L.AIM_REF.get(n)
+            y0 = ((R.head(ref) if ref and R.has(ref) else b["tail"]) - b["head"]).normalized()
+            pose.set_total(n, y0.rotation_difference(Vector(out[k]).normalized()), Dc)
+            Dc, P = pose.fk()
+    return {n: P[n].copy() for n in names}
+
+
+def arm_len(R):
+    """upper arm + forearm (the rest pose is bent, so the shoulder->wrist chord under-counts)"""
+    return (R.head("forearm.L") - R.head("upper_arm.L")).length + (R.head("hand.L") - R.head("forearm.L")).length
+
+
+def reach(B, kw, fwd=0.0, dz=0.0, x=0.0):
+    """paws' mean point for body pose kw: chest-relative, clamped into the arms' reach"""
+    P = posed(B, kw)
+    yaw = math.radians(kw.get("yaw", 0.0))
+    f = REACH_FWD + fwd
+    want = P["chest"] + Vector((x - math.sin(yaw) * f, -math.cos(yaw) * f, REACH_DZ + dz))
+    S = (P["upper_arm.L"] + P["upper_arm.R"]) * 0.5
+    v = want - S
+    lim = REACH_K * arm_len(B.R)
+    return S + v.normalized() * lim if v.length > lim else want
+
+
+def reach_curve(B, body_keys, extra=None):
+    """Curve of reach points over the clip; extra: {frame: dict(fwd, dz, x)} offsets at body keys"""
+    ks = []
+    for f, kw, m in body_keys:
+        o = (extra or {}).get(f, {})
+        ks.append((f, tuple(reach(B, kw, **o))) + ((m,) if m else ()))
+    return Curve(ks, None)
+
+
+def land(G, head, z, Lg):
+    """point at height z, straight out along heading `head` (deg) from G, at distance Lg from G"""
+    dz = max(-Lg * 0.999, min(Lg * 0.999, z - G[2]))
+    h = math.sqrt(Lg * Lg - dz * dz)
+    a = math.radians(head)
+    return Vector(G) + Vector(F(math.sin(a) * h, math.cos(a) * h, 0)) + Vector((0, 0, dz))
+
+
+def hang(G, g_paw, end, g_end, roll=0.0):
+    """tool value: dyn z = g_paw at G, aimed so dyn z = g_end lies toward `end`"""
+    d = (Vector(end) - Vector(G)).normalized()
+    up = Vector((0, 0, 1))
+    up = (up - d * up.dot(d)).normalized()
+    up = Quaternion(d, math.radians(-roll)) @ up
+    return tool_from_dir(tuple(Vector(G) - d * g_paw), d, up)
+
+
+def grip_keys(rc, frames, g_paw, g_end):
+    """frames: (fr, end_z, heading, roll[, mode][, dict(fwd=, dz=, x=) grip offset]) -> tool keys"""
+    out = []
+    for fr_ in frames:
+        fr, z, head, roll = fr_[:4]
+        rest = list(fr_[4:])
+        off = rest.pop() if rest and isinstance(rest[-1], dict) else {}
+        G = Vector(rc(fr)) + Vector((off.get("x", 0.0), -off.get("fwd", 0.0), off.get("dz", 0.0)))
+        if isinstance(z, tuple):          # ("rel", dz): end height relative to the paws
+            z = G.z + z[1]
+        end = land(G, head, z, g_end - g_paw)
+        out.append((fr, hang(G, g_paw, end, g_end, roll)) + tuple(rest))
+    return out
 
 
 def paws(R, R_tgt, L_tgt, hand_R=(-60, 0, 90), hand_L=(-60, 0, -90)):
@@ -224,7 +379,8 @@ def partner_clip(name, N, body_keys, ear_keys, events=(), loop=False, twitches=(
     R = B.R
     c = Clip(name, N, loop=loop)
     setup(c)
-    hold = paws(R, F(-0.008, 0.030, PAW_H), F(0.008, 0.030, PAW_H))
+    p0 = reach(B, N0)
+    hold = paws(R, p0 + Vector((-0.008, 0, 0)), p0 + Vector((0.008, 0, 0)))
     c.poses([(0, hold), (0, {"curl.L": (60, 65, 70, 75), "curl.R": (60, 65, 70, 75)})])
     c.poses([(f, B.rear(**kw)) + ((m,) if m else ()) for f, kw, m in body_keys])
     c.lags.update({"aim.head": 1.6, "aim.neck": 1.0})
@@ -236,33 +392,49 @@ def partner_clip(name, N, body_keys, ear_keys, events=(), loop=False, twitches=(
 
 
 N0 = dict(lean=12, head=-8)     # the reared neutral (start / end of every clip)
-GRIP_PT = F(-0.006, 0.032, PAW_H)   # the lead's paws (right of centre, in front of the chest)
+KG = (KNIFE_GRIPS[0] + KNIFE_GRIPS[1]) * 0.5     # knife: paws' mean point on the handle
+SG = (SPIDER_GRIPS[0] + SPIDER_GRIPS[1]) * 0.5   # spider: paws' mean point on the handle
+CARRY = ("rel", -0.021)                          # tool end height for the neutral carry (~6 deg nose-down)
+
+
+def _hz(h, d):
+    """horizontal (Blender) point at heading h (deg), distance d"""
+    a = math.radians(h)
+    return Vector(F(math.sin(a) * d, math.cos(a) * d, 0.0))
+
+
+def _flat(v, z=0.0):
+    return (round(v[0], 4), round(v[1], 4), z)
+
+
+def tool_keys_for(body, frames, g_end, g_paw, extra=None):
+    B = Body()
+    rc = reach_curve(B, body, extra)
+    return grip_keys(rc, frames, g_paw, g_end), rc
 
 
 # ======================================================================================= score
 def clip_score_lead():
     N = 90
     H = TOOL_HEAD
-    top = Vector(F(math.sin(math.radians(H)) * SCORE_TOM, math.cos(math.radians(H)) * SCORE_TOM, TOM_H))
-
-    def k(fr, dx, dz, pitch, mode=None):
-        # blade pitched tip-down so the tip meets the tomato top; dx slides along the blade heading
-        d = tdir(pitch, H)
-        tip = top + Vector(F(math.sin(math.radians(H)) * dx, math.cos(math.radians(H)) * dx, dz))
-        t = tool_pose(tip - d * KNIFE_TIP, pitch, H)
-        return (fr, t) + ((mode,) if mode else ())
-
-    tk = [k(0, -0.010, 0.020, 12), k(14, 0.004, 0.012, 16, EASE), k(20, 0.008, 0.003, 18), k(23, 0.008, -0.002, 20, HIT),
-          k(33, -0.010, -0.002, 16), k(38, -0.012, 0.010, 12, EASE), k(48, 0.006, 0.006, 18, EASE), k(53, 0.006, -0.002, 20, HIT),
-          k(63, -0.012, -0.002, 16), k(70, -0.012, 0.016, 12, EASE), k(90, -0.010, 0.020, 12, EASE)]
-    body = [(0, N0, EASE), (14, dict(lean=26, curl=3, head=-22, dz=-0.004, yaw=8), EASE), (23, dict(lean=32, curl=4, head=-26, dz=-0.008, yaw=8), HIT),
-            (33, dict(lean=24, curl=2, head=-24, dz=-0.004, yaw=4), None), (40, dict(lean=18, head=-14, yaw=0), EASE),
-            (53, dict(lean=32, curl=4, head=-26, dz=-0.008, yaw=10), HIT), (63, dict(lean=24, curl=2, head=-24, dz=-0.004, yaw=6), None),
-            (74, dict(lean=6, head=0, head_roll=10, dy=0.004, tail=dict(sway=0.2)), EASE), (82, dict(lean=8, head=-4, head_roll=-6), EASE), (90, N0, EASE)]
+    body = [(0, N0, EASE), (14, dict(lean=14, curl=-3, head=-18, dy=0.005, yaw=8, tail=dict(lift=0.2)), EASE), (20, dict(lean=30, curl=4, head=-25, dz=-0.006, yaw=8), FAST),
+            (23, dict(lean=38, curl=7, head=-28, dz=-0.014, yaw=10), HIT),
+            (33, dict(lean=26, curl=2, head=-24, dz=-0.004, yaw=4), None), (40, dict(lean=18, head=-14, yaw=0), EASE),
+            (45, dict(lean=14, curl=-3, head=-18, dy=0.005, yaw=8, tail=dict(lift=0.2)), EASE), (50, dict(lean=30, curl=4, head=-25, dz=-0.006, yaw=10), FAST),
+            (53, dict(lean=38, curl=7, head=-28, dz=-0.014, yaw=12), HIT),
+            (63, dict(lean=26, curl=2, head=-24, dz=-0.004, yaw=6), None),
+            (74, dict(lean=2, head=6, head_roll=26, side=9, dy=0.006, tail=dict(sway=0.5, lift=0.3)), EASE), (84, dict(lean=4, head=2, head_roll=22, side=7, tail=dict(sway=0.3)), EASE), (90, N0, EASE)]
+    T = TOM_H
+    fr = [(0, CARRY, H, 0, EASE), (14, T + 0.012, H, 0, EASE), (20, T + 0.003, H, 0), (23, T - 0.002, H, 0, HIT), (33, T - 0.002, H, 0),
+          (40, T + 0.012, H, 0, EASE), (50, T + 0.003, H, 0), (53, T - 0.002, H, 0, HIT), (63, T - 0.002, H, 0),
+          (70, T + 0.016, H, 0, EASE), (90, CARRY, H, 0, EASE)]
+    tk, rc = tool_keys_for(body, fr, KNIFE_TIP, KG, {33: dict(fwd=-0.014, x=0.004), 63: dict(fwd=-0.014, x=-0.004)})   # each stroke DRAWS back along the blade
+    tc = Curve(tk, None)
+    top = along(tc(23), KNIFE_TIP)
     ek = [(0, (0, 0), (0, 0)), (20, (14, 4), (14, 4)), (25, (4, 0), (4, 0)), (50, (14, 4), (14, 4)), (55, (4, 0), (4, 0)), (74, (20, -4), (16, -4), FAST), (90, (0, 0), (0, 0), EASE)]
     ev = [(23, "contact", {"stroke": 1}), (53, "contact", {"stroke": 2}), (56, "scored", {})]
     c = tool_clip("score_lead", N, tk, (KNIFE_GRIPS[0], KNIFE_GRIPS[1]), body, ek, ev, "knife", twitches=(10, 45, 76), blink_at=(40, 86),
-                     extras=dict(station=dict(tomato=F(top.x, -top.y, 0), toolHeading=H)))
+                  extras=dict(station=dict(tomato=_flat(top), toolHeading=H)))
     c.extras["scene"] = [dict(kind="tomato", at=c.extras["station"]["tomato"], states=[[0, "whole"], [56 / FPS, "scored"]])]
     return c
 
@@ -277,39 +449,20 @@ def clip_score_partner():
 
 
 # ======================================================================================= spider jobs
-def _spider_basket_keys(frames):
-    """frames: (fr, basket F-point, pitch, heading, roll[, mode]) -> tool keys (tool origin from basket)"""
-    out = []
-    for f in frames:
-        fr, b, pitch, head, roll = f[:5]
-        d = tdir(pitch, head)
-        t = tool_pose(Vector(b) - d * SPIDER_BASKET, pitch, head, roll)
-        out.append((fr, t) + tuple(f[5:]))
-    return out
-
-
-def _spider_grip_keys(frames):
-    """frames: (fr, lead-paw F-point, pitch, heading, roll[, mode]) -> tool keys with grip_0 at the paws"""
-    return [(f[0], from_grip(f[1], SPIDER_GRIPS[0], *f[2:5])) + tuple(f[5:]) for f in frames]
-
-
-SCOOP_TOM = 0.215   # tomato distance (heading TOOL_HEAD) where the basket lands
-
-
 def clip_scoop_lead():
     N = 72
     H = TOOL_HEAD
-    b = lambda dist, z: F(math.sin(math.radians(H)) * dist, math.cos(math.radians(H)) * dist, z)
-    keys = _spider_grip_keys([(0, GRIP_PT, 6, H, 0), (10, F(-0.006, 0.030, PAW_H + 0.006), 2, H, 0, EASE)])
-    keys += _spider_basket_keys([(24, b(SCOOP_TOM - 0.020, 0.020), 26, H, 0), (28, b(SCOOP_TOM - 0.016, 0.013), 27, H, 0, HIT),
-                                 (36, b(SCOOP_TOM, 0.012), 24, H, 0, FAST), (44, b(SCOOP_TOM + 0.002, 0.016), 18, H, 0, EASE)])
-    keys += _spider_grip_keys([(58, F(-0.006, 0.032, PAW_H + 0.004), 8, H, 0), (72, GRIP_PT, 6, H, 0, EASE)])
-    body = [(0, N0, EASE), (10, dict(lean=8, head=-12, dy=0.003), EASE), (26, dict(lean=34, curl=4, head=-26, dz=-0.008), EASE), (28, dict(lean=36, curl=4, head=-26, dz=-0.010), HIT),
+    body = [(0, N0, EASE), (10, dict(lean=8, head=-12, dy=0.003), EASE), (24, dict(lean=34, curl=4, head=-26, dz=-0.008), EASE), (28, dict(lean=36, curl=4, head=-26, dz=-0.010), HIT),
             (36, dict(lean=38, curl=4, head=-24, dz=-0.010, yaw=4), FAST), (44, dict(lean=30, curl=3, head=-20, dz=-0.012), EASE),
-            (56, dict(lean=2, curl=-3, head=-4, dy=0.006, tail=dict(lift=0.2)), FAST), (64, dict(lean=8, head=-8, dy=0.003), EASE), (72, N0, EASE)]
+            (52, dict(lean=-6, curl=-5, head=-2, dy=0.010, tail=dict(lift=0.5)), FAST), (58, dict(lean=-10, curl=-6, head=0, dy=0.012, tail=dict(lift=0.6, sway=0.2), feet={"L": (6, 0), "R": (6, 0)}), EASE),   # counter-lean on the load
+            (66, dict(lean=4, head=-6, dy=0.005, tail=dict(lift=0.2)), EASE), (72, N0, EASE)]
+    fr = [(0, CARRY, H, 0, EASE), (10, ("rel", -0.006), H, 0, EASE), (24, 0.022, H, 0), (28, 0.012, H, 0, HIT),
+          (36, 0.014, H, 0, FAST), (44, 0.024, H, 0, EASE), (56, ("rel", -0.012), H, 0, FAST), (64, ("rel", -0.024), H, 0, EASE), (72, CARRY, H, 0, EASE)]
+    keys, rc = tool_keys_for(body, fr, SPIDER_BASKET, SG)
+    slot = along(Curve(keys, None)(36), SPIDER_SLOT[1], 0, SPIDER_SLOT[2])
     ek = [(0, (0, 0), (0, 0)), (26, (14, 4), (14, 4)), (40, (8, 0), (8, 0)), (56, (-12, 8), (-12, 8), FAST), (72, (0, 0), (0, 0), EASE)]
     c = tool_clip("scoop_lead", N, keys, (SPIDER_GRIPS[0], SPIDER_GRIPS[1]), body, ek, [(28, "contact", {}), (36, "scoop", {})], "spider", twitches=(6, 46), blink_at=(50,),
-                     extras=dict(station=dict(tomato=b(SCOOP_TOM, 0), basketSlot=SPIDER_SLOT)))
+                  extras=dict(station=dict(tomato=_flat(slot), basketSlot=SPIDER_SLOT)))
     c.extras["scene"] = [dict(kind="tomato", at=c.extras["station"]["tomato"], states=[[0, "scored"]], path=[[36 / FPS, 99, "tool", SPIDER_SLOT]])]
     return c
 
@@ -321,81 +474,80 @@ def clip_scoop_partner():
     return partner_clip("scoop_partner", N, body, [(0, (0, 0), (0, 0)), (34, (16, 4), (16, 4), FAST), (56, (-10, 6), (-10, 6), FAST), (72, (0, 0), (0, 0), EASE)], twitches=(30,), blink_at=(60,))
 
 
-POT_D = 0.175            # pot centre from the lead (on the blanch step), heading TOOL_HEAD
-
-
 def clip_dip_lead():
+    """SOLO dip (the blancher's tin-can stand holds one rat): over the rim, into the boil, steam
+    flinches, a swirl, lift and drip. The partner waits on the deck (dip_partner: reactions only)."""
     N = 180
     H = TOOL_HEAD
-    water = POT_WATER - STEP_H
-    rim = POT_HT - STEP_H
-    G = lambda fr, z, pitch, mode=None, dx=0.0: (fr, F(-0.006 + dx, 0.030, z), pitch, H, 0) + ((mode,) if mode else ())
-    keys = _spider_grip_keys([G(0, PAW_H + 0.004, -6), G(10, PAW_H + 0.010, -10, EASE), G(22, PAW_H + 0.006, 18), G(30, PAW_H + 0.004, 34),
-                              G(34, PAW_H + 0.004, 38, FAST), G(42, PAW_H + 0.008, 42, EASE), G(48, PAW_H + 0.012, 38, FAST),   # flinch: jerks back
-                              G(60, PAW_H + 0.008, 42, EASE), G(76, PAW_H + 0.009, 41, None, 0.004), G(92, PAW_H + 0.008, 43, None, -0.003),
-                              G(108, PAW_H + 0.012, 37, FAST), G(118, PAW_H + 0.008, 42, EASE), G(132, PAW_H + 0.006, 44, EASE),
-                              G(140, PAW_H + 0.004, 45, EASE), G(150, PAW_H + 0.010, 26, FAST), G(158, PAW_H + 0.012, 4), G(162, PAW_H + 0.016, 0, FAST),
-                              G(166, PAW_H + 0.011, 4), G(169, PAW_H + 0.015, 0, FAST), G(180, PAW_H + 0.004, -6, EASE)])
-    body = [(0, N0, EASE), (10, dict(lean=6, head=-6, dy=0.003), EASE), (30, dict(lean=26, curl=3, head=-24, dz=-0.004), EASE),
-            (40, dict(lean=22, head=-18), None), (48, dict(lean=-6, curl=-4, head=12, head_yaw=-30, yaw=-10, dy=0.008, tail=dict(lift=0.3, sway=-0.3)), FAST),   # steam! recoil
+    W = POT_WATER - STEP_H          # water surface, rat-root relative (rat on the step)
+    body = [(0, N0, EASE), (10, dict(lean=6, head=-6, dy=0.003), EASE), (22, dict(lean=14, head=-14), EASE), (30, dict(lean=26, curl=3, head=-24, dz=-0.004), EASE),
+            (40, dict(lean=22, head=-18), None), (45, dict(lean=28, curl=4, head=-26, dz=-0.006), None), (48, dict(lean=-22, curl=-8, head=24, head_yaw=-45, yaw=-14, dy=0.016, tail=dict(lift=0.5, sway=-0.4)), FAST),   # steam! recoil
             (60, dict(lean=0, curl=-2, head=4, head_yaw=-20, yaw=-6, dy=0.006), EASE), (76, dict(lean=6, head=-4, head_yaw=-10, side=6, dy=0.004, tail=dict(sway=0.3)), EASE),
             (92, dict(lean=10, head=-14, head_yaw=4, side=-6, dy=0.003, tail=dict(sway=-0.3)), EASE),
-            (108, dict(lean=-8, curl=-4, head=14, head_yaw=-34, yaw=-12, dy=0.009, tail=dict(lift=0.35)), FAST),   # flinch 2
+            (105, dict(lean=14, head=-16), None), (108, dict(lean=-14, curl=-6, head=18, head_yaw=-38, yaw=-12, dy=0.012, tail=dict(lift=0.4)), FAST),   # flinch 2 (smaller)
             (120, dict(lean=2, head=0, head_yaw=-16, dy=0.005), EASE), (140, dict(lean=26, curl=3, head=-22, dz=-0.008), EASE),
-            (150, dict(lean=-4, curl=-3, head=4, dy=0.008, tail=dict(lift=0.25)), FAST), (162, dict(lean=4, head=-6, dy=0.004), EASE), (180, N0, EASE)]
+            (150, dict(lean=-12, curl=-6, head=6, dy=0.012, tail=dict(lift=0.5)), FAST), (162, dict(lean=0, head=-16, dy=0.006, tail=dict(lift=0.2)), EASE), (172, dict(lean=2, head=-14, head_roll=-12, dy=0.005), EASE), (180, N0, EASE)]
+    fr = [(0, CARRY, H, 0, EASE), (10, ("rel", -0.004), H, 0, EASE), (22, ("rel", -0.006), H, 0), (30, W + 0.020, H, 0), (34, W - 0.004, H, 0, FAST),
+          (42, W - 0.012, H, 0, EASE), (48, W + 0.004, H, 0, FAST), (60, W - 0.010, H, 0, EASE), (76, W - 0.012, H + 6, 0, EASE), (92, W - 0.010, H - 6, 0, EASE),
+          (108, W + 0.006, H, 0, FAST), (118, W - 0.010, H, 0, EASE), (132, W - 0.014, H, 0, EASE), (140, W - 0.014, H, 0, EASE),
+          (150, W + 0.050, H, 0, FAST), (158, ("rel", 0.004), H, 0), (162, ("rel", 0.012), H, 0, FAST), (166, ("rel", 0.002), H, 0), (169, ("rel", 0.010), H, 0, FAST),
+          (180, CARRY, H, 0, EASE)]
+    keys, rc = tool_keys_for(body, fr, SPIDER_BASKET, SG)
+    tc = Curve(keys, None)
+    bk = along(tc(132), SPIDER_BASKET)
+    pot_d = math.hypot(bk.x, bk.y) - 0.012      # the pot centre a touch nearer than the deepest basket point
     ek = [(0, (0, 0), (0, 0)), (30, (14, 4), (14, 4)), (48, (-30, 14), (-30, 14), FAST), (70, (-12, 6), (-12, 6), EASE), (100, (-6, 2), (-6, 2)),
           (108, (-30, 14), (-30, 14), FAST), (126, (-10, 4), (-10, 4), EASE), (162, (12, 0), (10, 0)), (180, (0, 0), (0, 0), EASE)]
     ev = [(34, "lower", {}), (48, "flinch", {}), (108, "flinch", {}), (148, "lift", {}), (162, "drip", {}), (169, "drip", {})]
     c = tool_clip("dip_lead", N, keys, (SPIDER_GRIPS[0], SPIDER_GRIPS[1]), body, ek, ev, "spider", twitches=(14, 26, 62, 130, 174), blink_at=(48, 108, 176),
-                  extras=dict(station=dict(stepH=STEP_H, potDist=POT_D, potHeading=H, basketSlot=SPIDER_SLOT)))
+                  extras=dict(station=dict(stepH=STEP_H, potDist=round(pot_d, 4), potHeading=H, basketSlot=SPIDER_SLOT, solo=True)))
+    c.extras.pop("crew", None)
     c.poses([(0, {"face.blink_L": 0.0}), (46, {"face.blink_L": 0.0}), (49, {"face.blink_L": 0.85, "face.blink_R": 0.85}, FAST), (70, {"face.blink_L": 0.4, "face.blink_R": 0.4}), (140, {"face.blink_L": 0.0, "face.blink_R": 0.0})])
-    h = math.radians(TOOL_HEAD)
-    c.extras["scene"] = [dict(kind="pot", at=F(math.sin(h) * POT_D, math.cos(h) * POT_D, -STEP_H), r=POT_R, h=POT_HT, water=POT_WATER),
+    c.extras["scene"] = [dict(kind="pot", at=tuple(_hz(H, pot_d) + Vector((0, 0, -STEP_H))), r=POT_R, h=POT_HT, water=POT_WATER),
                          dict(kind="can", at=(0, 0.004, -STEP_H), r=0.042, h=STEP_H), dict(kind="tomato", at=(0, 0, 0), states=[[0, "scored"], [148 / FPS, "blanched"]], path=[[0, 99, "tool", SPIDER_SLOT]])]
-    c.extras.update(ground=-STEP_H, feet=0.0, zoom=1.1, focus=F(0.03, 0.08, 0.04))
+    c.extras.update(ground=-STEP_H, feet=0.0, zoom=0.85, focus=F(0.0, 0.05, 0.06))
     return c
 
 
 def clip_dip_partner():
+    """the dip partner waits on the deck below the step: rises on its haunches to watch, flinches
+    with the lead at each steam burst (no tool)"""
     N = 180
-    body = [(0, N0, EASE), (30, dict(lean=24, curl=2, head=-20, dz=-0.004, yaw=-6), EASE), (48, dict(lean=-4, curl=-4, head=10, head_yaw=30, yaw=10, dy=0.008, tail=dict(lift=0.3, sway=0.3)), FAST),
-            (64, dict(lean=2, head=2, head_yaw=18, dy=0.005), EASE), (90, dict(lean=8, head=-10, side=-4, dy=0.003), EASE),
-            (108, dict(lean=-6, curl=-4, head=12, head_yaw=34, yaw=12, dy=0.009, tail=dict(lift=0.35)), FAST), (124, dict(lean=4, head=0, head_yaw=12, dy=0.004), EASE),
-            (140, dict(lean=24, curl=2, head=-20, dz=-0.007), EASE), (150, dict(lean=-2, curl=-3, head=4, dy=0.007, tail=dict(lift=0.25)), FAST), (180, N0, EASE)]
+    body = [(0, N0, EASE), (30, dict(lean=2, head=12, dy=0.004, tail=dict(lift=0.1)), EASE), (48, dict(lean=-6, curl=-4, head=14, head_yaw=30, yaw=10, dy=0.008, tail=dict(lift=0.3, sway=0.3)), FAST),
+            (64, dict(lean=2, head=10, head_yaw=18, dy=0.005), EASE), (90, dict(lean=4, head=12, side=-4, dy=0.003), EASE),
+            (108, dict(lean=-6, curl=-4, head=14, head_yaw=34, yaw=12, dy=0.009, tail=dict(lift=0.35)), FAST), (124, dict(lean=4, head=10, head_yaw=12, dy=0.004), EASE),
+            (150, dict(lean=-2, curl=-3, head=8, dy=0.007, tail=dict(lift=0.25)), FAST), (162, dict(lean=6, head=4), EASE), (180, N0, EASE)]
     ek = [(0, (0, 0), (0, 0)), (48, (-30, 14), (-30, 14), FAST), (80, (-8, 4), (-8, 4)), (108, (-30, 14), (-30, 14), FAST), (130, (-8, 2), (-8, 2)), (180, (0, 0), (0, 0), EASE)]
     return partner_clip("dip_partner", N, body, ek, twitches=(20, 70, 134), blink_at=(48, 108, 170))
-
-
-ICE_D = 0.165
 
 
 def clip_ice_lead():
     N = 120
     H = TOOL_HEAD
-    G = lambda fr, z, pitch, head=H, roll=0.0, mode=None, dx=0.0: (fr, F(-0.006 + dx, 0.030, z), pitch, head, roll) + ((mode,) if mode else ())
-    keys = _spider_grip_keys([G(0, PAW_H + 0.004, -6), G(8, PAW_H + 0.008, -8, mode=EASE), G(20, PAW_H + 0.006, 18), G(26, PAW_H + 0.004, 24, mode=FAST),
-                              G(32, PAW_H + 0.004, 26, mode=EASE), G(35, PAW_H + 0.004, 26, H + 4), G(38, PAW_H + 0.004, 26, H - 4), G(41, PAW_H + 0.004, 26, H + 3),
-                              G(44, PAW_H + 0.004, 26, H - 3), G(52, PAW_H + 0.004, 26, mode=EASE), G(60, PAW_H + 0.002, 28, mode=EASE), G(68, PAW_H + 0.010, 8, mode=FAST),
-                              G(80, PAW_H + 0.006, 10, H + 40), G(88, PAW_H + 0.002, 14, H + 55, 0), G(94, PAW_H, 16, H + 55, 70, FAST), G(98, PAW_H + 0.004, 14, H + 55, 60),
-                              G(101, PAW_H, 16, H + 55, 66, HIT), G(110, PAW_H + 0.006, 8, H + 20, 0, EASE), G(120, PAW_H + 0.004, -6, mode=EASE)])
-    body = [(0, N0, EASE), (8, dict(lean=8, head=-8, dy=0.003), EASE), (26, dict(lean=24, curl=3, head=-22, dz=-0.004), FAST),
-            (34, dict(lean=20, curl=6, head=-16, dz=-0.006, side=4, tail=dict(curl=0.4)), FAST), (36, dict(lean=20, curl=6, head=-14, dz=-0.006, side=-4), None),   # brr: shiver
-            (38, dict(lean=20, curl=6, head=-16, dz=-0.006, side=4), None), (40, dict(lean=20, curl=6, head=-14, dz=-0.006, side=-4), None), (42, dict(lean=20, curl=6, head=-16, dz=-0.006, side=3), None),
+    Wt = ICE_WATER
+    body = [(0, N0, EASE), (8, dict(lean=8, head=-8, dy=0.003), EASE), (20, dict(lean=16, head=-16), EASE), (26, dict(lean=24, curl=3, head=-22, dz=-0.004), FAST),
+            (34, dict(lean=24, curl=10, head=-20, dz=-0.012, side=9.0, yaw=7.0, head_yaw=-16.0, tail=dict(curl=0.7, sway=0.3)), FAST), (36, dict(lean=24, curl=10, head=-20, dz=-0.012, side=-8.1, yaw=-6.3, head_yaw=14.4, tail=dict(curl=0.7, sway=-0.3)), None), (38, dict(lean=24, curl=10, head=-20, dz=-0.012, side=7.2, yaw=5.6, head_yaw=-12.8, tail=dict(curl=0.7, sway=0.3)), None), (40, dict(lean=24, curl=10, head=-20, dz=-0.012, side=-6.3, yaw=-4.9, head_yaw=11.2, tail=dict(curl=0.7, sway=-0.3)), None), (42, dict(lean=24, curl=10, head=-20, dz=-0.012, side=5.4, yaw=4.2, head_yaw=-9.6, tail=dict(curl=0.7, sway=0.3)), None), (44, dict(lean=24, curl=10, head=-20, dz=-0.012, side=-4.5, yaw=-3.5, head_yaw=8.0, tail=dict(curl=0.7, sway=-0.3)), None), (46, dict(lean=24, curl=10, head=-20, dz=-0.012, side=3.6, yaw=2.8, head_yaw=-6.4, tail=dict(curl=0.7, sway=0.3)), None),
             (48, dict(lean=18, curl=4, head=-14, dz=-0.005), EASE), (60, dict(lean=26, curl=3, head=-22, dz=-0.008), EASE), (68, dict(lean=0, curl=-3, head=-4, dy=0.006), FAST),
-            (86, dict(lean=14, yaw=24, head=-12, head_yaw=10, tail=dict(sway=-0.3)), EASE), (94, dict(lean=18, yaw=26, head=-18, head_yaw=12, dz=-0.004), FAST),
-            (104, dict(lean=14, yaw=22, head=-20, head_yaw=14), EASE), (120, N0, EASE)]
+            (86, dict(lean=14, yaw=14, head=-12, head_yaw=10, tail=dict(sway=-0.3)), EASE), (94, dict(lean=18, yaw=16, head=-18, head_yaw=12, dz=-0.004), FAST),
+            (104, dict(lean=14, yaw=12, head=-20, head_yaw=14), EASE), (120, N0, EASE)]
+    fr = [(0, CARRY, H, 0, EASE), (8, ("rel", -0.006), H, 0, EASE), (20, ICE_RIM + 0.012, H, 0), (26, Wt - 0.006, H, 0, FAST), (32, Wt - 0.010, H, 0, EASE),
+          (35, Wt - 0.010, H + 4, 0), (38, Wt - 0.010, H - 4, 0), (41, Wt - 0.010, H + 3, 0), (44, Wt - 0.010, H - 3, 0), (52, Wt - 0.010, H, 0, EASE),
+          (60, Wt - 0.012, H, 0, EASE), (68, ICE_RIM + 0.016, H, 0, FAST), (80, ("rel", 0.0), H + 30, 0), (88, ("rel", -0.006), H + 45, 0),
+          (94, ("rel", -0.016), H + 45, 75, FAST), (98, ("rel", -0.010), H + 45, 62), (101, ("rel", -0.016), H + 45, 70, HIT), (110, ("rel", -0.010), H + 12, 0, EASE), (120, CARRY, H, 0, EASE)]
+    keys, rc = tool_keys_for(body, fr, SPIDER_BASKET, SG)
+    tc = Curve(keys, None)
+    bk = along(tc(44), SPIDER_BASKET)
+    bowl_d = math.hypot(bk.x, bk.y) - 0.010
     ek = [(0, (0, 0), (0, 0)), (34, (-24, 12), (-24, 12), FAST), (50, (-8, 4), (-8, 4), EASE), (68, (10, 0), (10, 0)), (94, (16, -2), (18, -2), FAST), (120, (0, 0), (0, 0), EASE)]
     c = tool_clip("ice_lead", N, keys, (SPIDER_GRIPS[0], SPIDER_GRIPS[1]), body, ek, [(26, "lower", {}), (66, "lift", {}), (94, "release", {}), (101, "contact", {})], "spider",
                   twitches=(10, 56, 106), blink_at=(76, 114))
-    tc = Curve(keys, None)
     b94 = along(tc(94), SPIDER_SLOT[1], 0, SPIDER_SLOT[2])
     tip = Vector(b94)
     tip.z = 0.0
     c.events = [e if e[1] != "release" else (94, "release", {"at": _gl(b94)}) for e in c.events]
-    c.extras["station"] = dict(bowlDist=ICE_D, bowlHeading=H, tipAt=tuple(round(v, 4) for v in tip), basketSlot=SPIDER_SLOT)
-    h = math.radians(TOOL_HEAD)
+    c.extras["station"] = dict(bowlDist=round(bowl_d, 4), bowlHeading=H, tipAt=tuple(round(v, 4) for v in tip), basketSlot=SPIDER_SLOT)
     st = c.extras["station"]
-    c.extras["scene"] = [dict(kind="bowl", at=F(math.sin(h) * ICE_D, math.cos(h) * ICE_D, 0), r=ICE_R, h=ICE_RIM, water=ICE_WATER),
+    c.extras["scene"] = [dict(kind="bowl", at=tuple(_hz(H, bowl_d)), r=ICE_R, h=ICE_RIM, water=ICE_WATER),
                          dict(kind="tomato", at=st["tipAt"], states=[[0, "blanched"]], path=[[0, 94 / FPS, "tool", SPIDER_SLOT], [94 / FPS, 100 / FPS, "fly", tuple(b94), st["tipAt"], 0.02]])]
     c.extras.update(zoom=1.0, focus=F(0.06, 0.08, 0.04))
     return c
@@ -411,99 +563,111 @@ def clip_ice_partner():
 
 
 # ======================================================================================= peel
-PEEL_TOM = 0.060   # tomato centre ahead of the rat
-
-
 def clip_peel_tug():
+    """grab the loosened skin, heave back (paws locked toward the tomato), it tears free (f46):
+    the rat lands on its rump with the feet up, squashes, sits dazed, rolls over and pushes up"""
     B = Body()
     R = B.R
-    N = 84
+    N = 120
     c = Clip("peel_tug", N, loop=False)
     setup(c)
-    top = Vector(F(0.0, PEEL_TOM - 0.012, TOM_H - 0.004))
-    grab = paws(R, top + Vector((-0.004, 0, 0.002)), top + Vector((0.004, 0, 0.002)), hand_R=(-80, 0, 60), hand_L=(-80, 0, -60))
-    pull = lambda back, up: paws(R, Vector(F(-0.004, 0.030 - back, PAW_H - 0.010 + up)), Vector(F(0.004, 0.030 - back, PAW_H - 0.010 + up)), hand_R=(-40, 0, 70), hand_L=(-40, 0, -70))
-    rest = paws(R, F(-0.008, 0.030, PAW_H), F(0.008, 0.030, PAW_H))
-    c.poses([(0, rest, EASE), (12, grab, EASE), (18, grab), (26, pull(0.006, 0.0), EASE), (30, pull(0.002, -0.002), FAST), (38, pull(0.010, 0.002), EASE),
-             (42, pull(0.006, 0.0), FAST), (46, pull(0.020, 0.010), FAST), (54, pull(0.024, 0.016), EASE), (66, pull(0.010, 0.006), EASE), (84, rest, EASE)])
-    c.poses([(0, {"curl.L": (30, 35, 40, 45), "curl.R": (30, 35, 40, 45)}), (14, {"curl.L": (10, 10, 15, 20), "curl.R": (10, 10, 15, 20)}), (18, {"curl.L": (70, 75, 80, 85), "curl.R": (70, 75, 80, 85)}, FAST), (84, {"curl.L": (55, 60, 65, 70), "curl.R": (55, 60, 65, 70)})])
-    P = lambda **k: B.rear(**k)
-    c.poses([(0, P(**N0), EASE), (12, P(lean=40, curl=4, head=-30, dz=-0.008, dy=-0.004), EASE), (18, P(lean=42, curl=4, head=-30, dz=-0.009, dy=-0.004), None),
-             (26, P(lean=4, curl=-4, head=-10, dy=0.008, dz=-0.004, tail=dict(lift=0.2), feet={"L": (0, 8), "R": (0, 8)}), EASE),   # heave back
-             (30, P(lean=14, curl=0, head=-16, dy=0.004, dz=-0.006), FAST), (38, P(lean=0, curl=-5, head=-6, dy=0.010, dz=-0.004, tail=dict(lift=0.3))), (42, P(lean=10, head=-14, dy=0.006, dz=-0.006), FAST),
-             (46, P(lean=-18, curl=-6, head=10, dy=0.016, dz=-0.010, tail=dict(lift=0.5, curl=0.4), feet={"L": (-16, 10), "R": (-16, 10)}), FAST),   # it tears free: tumbles back
-             (54, P(lean=-14, curl=-5, head=6, head_roll=12, dy=0.014, dz=-0.012, tail=dict(sway=0.4)), EASE), (66, P(lean=6, head=-4, dy=0.004), EASE), (84, P(**N0), EASE)])
+    up = lambda rx, lift: {"L": (rx, 14, lift), "R": (rx - 4, 12, lift)}
+    K = [(0, N0, EASE), (12, dict(lean=40, curl=4, head=-30, dz=-0.008, dy=-0.004), EASE), (18, dict(lean=42, curl=4, head=-30, dz=-0.009, dy=-0.004), None),
+         (26, dict(lean=6, curl=-5, head=-12, dy=0.006, dz=-0.006, tail=dict(lift=0.3), feet={"L": (0, 8), "R": (0, 8)}), EASE),   # heave back
+         (30, dict(lean=16, curl=0, head=-18, dy=0.003, dz=-0.007), FAST), (38, dict(lean=-2, curl=-6, head=-8, dy=0.008, dz=-0.006, tail=dict(lift=0.4)), None),
+         (42, dict(lean=12, head=-16, dy=0.005, dz=-0.007), FAST),
+         (46, dict(lean=-24, curl=-7, head=14, dy=0.018, dz=-0.014, tail=dict(lift=0.6, curl=0.4), feet=up(-24, 0.008)), FAST),   # it tears free
+         (52, dict(lean=-38, curl=-9, head=20, dy=0.026, dz=-0.024, tail=dict(lift=0.8, sway=0.4), feet=up(-46, 0.024)), FAST),   # on the rump, feet up
+         (56, dict(lean=-33, curl=-6, head=12, dy=0.026, dz=-0.028, tail=dict(lift=0.5, sway=-0.2), feet=up(-40, 0.016)), EASE),   # squash
+         (64, dict(lean=-31, curl=-6, head=14, head_roll=18, dy=0.025, dz=-0.025, tail=dict(sway=0.3), feet=up(-32, 0.012)), EASE),   # dazed
+         (76, dict(lean=-30, curl=-6, head=12, head_roll=-16, dy=0.025, dz=-0.025, tail=dict(sway=-0.3), feet=up(-30, 0.010)), EASE),
+         (88, dict(lean=-8, side=14, yaw=20, curl=-2, head=-4, dy=0.016, dz=-0.016, tail=dict(sway=0.5), feet={"L": (-10, 6, 0.004), "R": (-6, 4, 0.0)}), EASE),   # rolls to a hip
+         (98, dict(lean=22, curl=6, side=6, head=-14, dy=0.006, dz=-0.008), EASE),   # pushes up
+         (106, dict(lean=6, side=-8, head=-2, head_roll=14, tail=dict(sway=-0.4)), FAST), (112, dict(lean=10, side=6, head_roll=-10, tail=dict(sway=0.3)), FAST),   # shake it off
+         (120, N0, EASE)]
+    top = reach(B, K[2][1], dz=-0.008)
+    top.z = max(top.z, TOM_H + 0.002)
+    tom = Vector((top.x, top.y - 0.016, 0.0))         # tomato centre past the paws: they pinch its near shoulder
+    pk = []
+    for f, kw, m in K:
+        if f in (12, 18):
+            p = top + Vector((0, 0, 0.003 if f == 12 else 0.0))
+            hr, hl = (-80, 0, 60), (-80, 0, -60)
+        elif f < 46:
+            p = reach(B, kw, fwd=0.030, dz=-0.004)       # locked on the skin: arms straight toward the tomato
+            hr, hl = (-70, 0, 60), (-70, 0, -70)
+        else:
+            p = reach(B, kw, fwd=-0.004, dz=0.010 if f < 88 else 0.0)
+            hr, hl = (-40, 0, 70), (-40, 0, -70)
+        pk.append((f, paws(R, p + Vector((-0.004, 0, 0)), p + Vector((0.004, 0, 0)), hand_R=hr, hand_L=hl)) + ((m,) if m else ()))
+    c.poses(pk)
+    c.poses([(0, {"curl.L": (30, 35, 40, 45), "curl.R": (30, 35, 40, 45)}), (14, {"curl.L": (10, 10, 15, 20), "curl.R": (10, 10, 15, 20)}), (18, {"curl.L": (70, 75, 80, 85), "curl.R": (70, 75, 80, 85)}, FAST),
+             (88, {"curl.L": (70, 75, 80, 85), "curl.R": (20, 20, 25, 30)}), (98, {"curl.L": (10, 10, 10, 15), "curl.R": (10, 10, 10, 15)}), (120, {"curl.L": (55, 60, 65, 70), "curl.R": (55, 60, 65, 70)})])
+    c.poses([(f, B.rear(**kw)) + ((m,) if m else ()) for f, kw, m in K])
     c.lags.update({"aim.head": 1.5, "aim.neck": 0.8})
-    ears(c, [(0, (0, 0), (0, 0)), (12, (14, 4), (14, 4)), (26, (-12, 8), (-12, 8)), (46, (24, -6), (24, -6), FAST), (60, (8, 0), (4, 0)), (84, (0, 0), (0, 0), EASE)])
-    twitch(c, [8, 52, 70])
-    blinks(c, [46, 76])
-    c.poses([(0, {"face.mouth_open": 0.0}), (24, {"face.mouth_open": 0.4}), (44, {"face.mouth_open": 0.1}), (48, {"face.mouth_open": 0.5}, FAST), (60, {"face.mouth_open": 0.0}, EASE)])
-    c.events += [(18, "grab", {"hands": "LR"}), (46, "peel", {}), (54, "release", {"at": _gl(F(0.0, 0.006, PAW_H + 0.006))})]
-    c.extras["station"] = dict(tomato=F(0, PEEL_TOM, 0))
+    ears(c, [(0, (0, 0), (0, 0)), (12, (14, 4), (14, 4)), (26, (-12, 8), (-12, 8)), (46, (24, -6), (24, -6), FAST), (52, (-20, 10), (-24, 12), FAST), (64, (10, -8), (-6, 4)),
+             (76, (-6, 4), (12, -8)), (98, (6, 0), (6, 0)), (106, (18, -6), (-14, 6), FAST), (112, (-14, 6), (16, -6), FAST), (120, (0, 0), (0, 0), EASE)])
+    twitch(c, [8, 70, 100])
+    blinks(c, [46, 80, 116])
+    c.poses([(0, {"face.blink_L": 0.0}), (56, {"face.blink_L": 0.0, "face.blink_R": 0.0}), (60, {"face.blink_L": 0.6, "face.blink_R": 0.3}), (84, {"face.blink_L": 0.5, "face.blink_R": 0.4}), (94, {"face.blink_L": 0.0, "face.blink_R": 0.0})])
+    c.poses([(0, {"face.mouth_open": 0.0}), (24, {"face.mouth_open": 0.4}), (44, {"face.mouth_open": 0.1}), (48, {"face.mouth_open": 0.5}, FAST), (60, {"face.mouth_open": 0.2}), (90, {"face.mouth_open": 0.0}, EASE)])
+    rel = reach(B, K[9][1], fwd=-0.004, dz=0.010)
+    c.events += [(18, "grab", {"hands": "LR"}), (46, "peel", {}), (54, "release", {"at": _gl(rel)})]
+    c.extras["station"] = dict(tomato=_flat(tom))
+    c.extras["scene"] = [dict(kind="tomato", at=_flat(tom), states=[[0, "blanched"], [46 / FPS, "peeled"]])]
     return c
 
 
 # ======================================================================================= wedge
-WEDGE_TOM = 0.092   # tomato on the board: distance along the knife heading (handle stays at reared paw height)
-
-
 def clip_wedge_lead():
+    """press-chop: the knife is lifted level above the tomato (paws high, body tall), then the whole
+    weight drops onto it (the partner bears down on the spine), with two small rocks at the bottom.
+    Three cuts, then the blade is laid flat and the wedges are swept aside."""
     N = 150
     H = TOOL_HEAD
-    on_board = lambda dist: Vector(F(math.sin(math.radians(H)) * dist, math.cos(math.radians(H)) * dist, BOARD_T))
-
-    def rock(fr, heel_up, push=0.0, mode=None):
-        """tip stays on the board just past the tomato; the heel lifts by `heel_up` deg"""
-        tip = on_board(WEDGE_TOM + 0.030 + push)
-        p = heel_up                      # + = tip down (grip -> tip points down to the board)
-        d = tdir(p, H)
-        up = Vector((0, 0, 1))
-        up = (up - d * up.dot(d)).normalized()
-        o = tip - d * KNIFE_TIP + up * KNIFE_EDGE
-        return (fr, tool_pose(o, p, H)) + ((mode,) if mode else ())
-
-    def flat(fr, dx, mode=None):
-        """blade laid flat on the board (roll 90), handle still in the paws, swept sideways by dx"""
-        p = 14
-        d = tdir(p, H)
-        mid = on_board(WEDGE_TOM) + Vector((dx, 0, 0.006))     # the blade's middle skims the board
-        return (fr, tool_pose(mid - d * 0.045, p, H + dx * 300, 90)) + ((mode,) if mode else ())
-
-    tk = [rock(0, 20), rock(10, 26, mode=EASE)]
-    contacts = []
-    f = 18
-    for i in range(3):
-        tk += [rock(f, 4, mode=HIT), rock(f + 6, 0, 0.003), rock(f + 12, 10, mode=EASE), rock(f + 18, 0, 0.004, FAST), rock(f + 24, 18 + 5 * (i == 1), mode=EASE)]
-        contacts.append(f)
-        f += 30
-    tk += [flat(112, -0.020, EASE), flat(118, -0.016, HIT), flat(130, 0.030, EASE), rock(140, 18, mode=EASE), rock(150, 20, mode=EASE)]
-    body = [(0, N0, EASE), (10, dict(lean=4, curl=-3, head=-4, dy=0.004, tail=dict(lift=0.2)), EASE)]
-    f = 18
-    for i in range(3):
-        body += [(f, dict(lean=34, curl=4, head=-24, dz=-0.010, yaw=6), HIT), (f + 6, dict(lean=30, curl=3, head=-22, dz=-0.008, yaw=6), EASE),
-                 (f + 12, dict(lean=18, head=-16, dz=-0.004, yaw=2), EASE), (f + 18, dict(lean=32, curl=4, head=-24, dz=-0.009, yaw=6), FAST), (f + 24, dict(lean=6, curl=-2, head=-8, dy=0.004), EASE)]
-        f += 30
-    body += [(118, dict(lean=30, yaw=-14, side=-6, head=-18, dz=-0.008), HIT), (130, dict(lean=32, yaw=16, side=6, head=-20, dz=-0.008, tail=dict(sway=0.3)), EASE),
+    BT = BOARD_T
+    TOP = BT + 2 * TOM_R + 0.004                 # tomato top on the board, plus clearance
+    body = [(0, N0, EASE)]
+    fr = [(0, CARRY, H, 0, EASE)]
+    ex = {}
+    cuts = (18, 48, 78)
+    for i, f in enumerate(cuts):
+        body += [(f - 8, dict(lean=4, curl=-3, head=-12, dy=0.004, tail=dict(lift=0.2)), EASE), (f - 3, dict(lean=-4, curl=-6, head=-12, dy=0.008, tail=dict(lift=0.45)), EASE),
+                 (f, dict(lean=38, curl=8, head=-26, dz=-0.017, yaw=6), HIT), (f + 6, dict(lean=32, curl=5, head=-22, dz=-0.012, yaw=6), EASE),
+                 (f + 12, dict(lean=33, curl=4, head=-24, dz=-0.010, yaw=6), FAST), (f + 18, dict(lean=22, head=-16, dz=-0.004), EASE)]
+        ex.update({f - 8: dict(dz=0.044, fwd=0.018), f - 3: dict(dz=0.050, fwd=0.022), f + 6: dict(dz=0.014)})
+        fr += [(f - 8, TOP + 0.004, H, 0, EASE), (f - 3, TOP + 0.010, H, 0, EASE), (f, BT + 0.002, H, 0, HIT), (f + 6, BT + 0.002, H, 0, EASE),
+               (f + 12, BT + 0.001, H, 0, FAST), (f + 18, BT + 0.006, H, 0, EASE)]
+    body += [(106, dict(lean=18, head=-16), EASE), (118, dict(lean=30, yaw=-14, side=-6, head=-18, dz=-0.008), HIT), (130, dict(lean=32, yaw=16, side=6, head=-20, dz=-0.008, tail=dict(sway=0.3)), EASE),
              (140, dict(lean=8, head=-4, head_roll=8), EASE), (150, N0, EASE)]
-    ek = [(0, (0, 0), (0, 0))] + [(c0 + d, a, a) for c0 in contacts for d, a in ((0, (20, -4)), (8, (4, 0)))] + [(130, (10, 0), (10, 0)), (150, (0, 0), (0, 0), EASE)]
-    ev = [(fc, "contact", {}) for fc in contacts] + [(fc, f"cut{i + 1}", {}) for i, fc in enumerate(contacts)] + [(124, "slide", {})]
+    ex.update({118: dict(x=0.010), 130: dict(x=-0.012)})
+    fr += [(106, BT + 0.012, H - 8, 70, EASE), (112, BT + 0.006, H - 10, 90, EASE), (118, BT + 0.004, H - 10, 90, HIT), (130, BT + 0.004, H + 12, 90, EASE),
+           (140, ("rel", -0.010), H, 0, EASE), (150, CARRY, H, 0, EASE)]
+    tk, rc = tool_keys_for(body, fr, KNIFE_TIP, KG, ex)
+    tc = Curve(tk, None)
+    G18, T18 = along(tc(18), KG), along(tc(18), KNIFE_TIP)
+    tom = G18.lerp(T18, 0.55)                    # the tomato sits under the blade's middle at the first cut
+    tom = Vector((tom.x, tom.y, BT))
+    slide = tom + Vector((0.050, 0, 0))
+    ek = [(0, (0, 0), (0, 0))] + [(c0 + d, a, a) for c0 in cuts for d, a in ((-4, (-10, 6)), (0, (20, -4)), (8, (4, 0)))] + [(130, (10, 0), (10, 0)), (150, (0, 0), (0, 0), EASE)]
+    ev = [(fc, "contact", {}) for fc in cuts] + [(fc, f"cut{i + 1}", {}) for i, fc in enumerate(cuts)] + [(118, "slide", {"dur": 0.4})]
     c = tool_clip("wedge_lead", N, tk, (KNIFE_GRIPS[0], KNIFE_GRIPS[1]), body, ek, sorted(ev, key=lambda e: e[0]), "knife", twitches=(6, 44, 104, 136), blink_at=(30, 90, 144),
-                     extras=dict(station=dict(tomato=tuple(on_board(WEDGE_TOM)), board=BOARD_T, slideTo=tuple(on_board(WEDGE_TOM) + Vector((0.050, 0, 0))))))
+                  extras=dict(station=dict(tomato=_flat(tom, BT), board=BT, slideTo=_flat(slide, BT))))
     st = c.extras["station"]
     c.extras["scene"] = [dict(kind="board", at=(st["tomato"][0], st["tomato"][1] - 0.06, 0)),
-                         dict(kind="tomato", at=st["tomato"], states=[[0, "peeled"], [78 / FPS, "wedges"]], path=[[124 / FPS, 132 / FPS, "fly", st["tomato"], st["slideTo"], 0.0], [132 / FPS, 99, "at", st["slideTo"]]])]
+                         dict(kind="tomato", at=st["tomato"], states=[[0, "peeled"], [18 / FPS, "halved"], [48 / FPS, "quartered"], [78 / FPS, "wedges"]], path=[[118 / FPS, 130 / FPS, "fly", st["tomato"], st["slideTo"], 0.0], [130 / FPS, 99, "at", st["slideTo"]]])]
     return c
 
 
 def clip_wedge_rock():
+    """the partner at the knife spine: rises with the lift, then drops its weight onto the spine"""
     N = 150
-    body = [(0, N0, EASE), (10, dict(lean=6, head=-6, dy=0.003), EASE)]
-    f = 18
-    for i in range(3):
-        body += [(f - 3, dict(lean=4, curl=-3, head=-2, dy=0.004, feet={"L": (8, 0), "R": (8, 0)}), EASE), (f, dict(lean=40, curl=5, head=-26, dz=-0.012, yaw=-6), HIT),   # leans its weight onto the spine
-                 (f + 8, dict(lean=30, curl=3, head=-20, dz=-0.008), EASE), (f + 18, dict(lean=38, curl=4, head=-24, dz=-0.011), FAST), (f + 24, dict(lean=8, head=-8, dy=0.003), EASE)]
-        f += 30
-    body += [(118, dict(lean=30, yaw=-14, head=-18, dz=-0.008), HIT), (130, dict(lean=32, yaw=16, head=-20, dz=-0.008), EASE), (150, N0, EASE)]
+    body = [(0, N0, EASE)]
+    for f in (18, 48, 78):
+        body += [(f - 8, dict(lean=6, curl=-3, head=-6, dy=0.004), EASE), (f - 3, dict(lean=2, curl=-4, head=-4, dy=0.006, feet={"L": (8, 0), "R": (8, 0)}), EASE),
+                 (f, dict(lean=40, curl=5, head=-26, dz=-0.012, yaw=-6), HIT), (f + 6, dict(lean=32, curl=3, head=-20, dz=-0.008), EASE),
+                 (f + 12, dict(lean=38, curl=4, head=-24, dz=-0.011), FAST), (f + 18, dict(lean=22, head=-14, dz=-0.004), EASE)]
+    body += [(106, dict(lean=16, head=-14), EASE), (118, dict(lean=30, yaw=-14, head=-18, dz=-0.008), HIT), (130, dict(lean=32, yaw=16, head=-20, dz=-0.008), EASE), (150, N0, EASE)]
     ek = [(0, (0, 0), (0, 0)), (18, (18, -4), (18, -4), FAST), (48, (18, -4), (18, -4), FAST), (78, (18, -4), (18, -4), FAST), (100, (4, 0), (4, 0)), (150, (0, 0), (0, 0), EASE)]
     return partner_clip("wedge_rock", N, body, ek, twitches=(8, 60, 110), blink_at=(34, 94, 146))
 

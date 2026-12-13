@@ -1,56 +1,56 @@
 {
- "note": "tomato unit fragment, v2 (\u00a720b quadruped crews). FIRST PASS: positions from the clip station meta; clips in tools/blender/anim_clips_tomato.py.",
+ "note": "tomato unit fragment, v2 (\u00a720b quadruped crews). places regenerated from the clip station meta (anim_clips_tomato.py --fragment); clips in tools/blender/anim_clips_tomato.py.",
  "places": {
   "score_1": {
    "at": [
-    -0.1442,
+    -0.1818,
     0.92,
-    -0.314
+    -0.3124
    ],
    "yaw": 90,
    "inside": true
   },
   "scoop_1": {
    "at": [
-    0.0733,
-    0.92,
-    -0.2039
+    1.3194,
+    0.955,
+    -0.2262
    ],
    "yaw": 180,
    "inside": true
   },
   "score_2": {
    "at": [
-    -0.0742,
+    -0.1118,
     0.92,
-    -0.314
+    -0.3124
    ],
    "yaw": 90,
    "inside": true
   },
   "scoop_2": {
    "at": [
-    0.1433,
-    0.92,
-    -0.2039
+    1.3894,
+    0.955,
+    -0.2262
    ],
    "yaw": 180,
    "inside": true
   },
   "score_3": {
    "at": [
-    -0.0042,
+    -0.0418,
     0.92,
-    -0.314
+    -0.3124
    ],
    "yaw": 90,
    "inside": true
   },
   "scoop_3": {
    "at": [
-    0.2133,
-    0.92,
-    -0.2039
+    1.4594,
+    0.955,
+    -0.2262
    ],
    "yaw": 180,
    "inside": true
@@ -113,18 +113,18 @@
   },
   "ice_spot": {
    "at": [
-    0.899,
+    0.9281,
     0.92,
-    -0.268
+    -0.2292
    ],
    "yaw": -178.13,
    "inside": true
   },
   "ice_drop": {
    "at": [
-    0.7168,
+    0.7601,
     0.92,
-    -0.2799
+    -0.2689
    ]
   },
   "ice_spider_rest": {
@@ -136,20 +136,20 @@
   },
   "peel_a": {
    "at": [
-    0.7168,
+    0.8008,
     0.92,
-    -0.2199
+    -0.2348
    ],
-   "yaw": 180,
+   "yaw": 230,
    "inside": true
   },
   "peel_b": {
    "at": [
-    0.6568,
+    0.7194,
     0.92,
-    -0.2799
+    -0.2348
    ],
-   "yaw": 90,
+   "yaw": 130,
    "inside": true
   },
   "compost_drop": {
@@ -170,9 +170,9 @@
   },
   "cut_stand_3": {
    "at": [
-    -0.3288,
+    -0.2971,
     0.92,
-    -0.4983
+    -0.4876
    ],
    "yaw": 0,
    "inside": true
@@ -193,9 +193,9 @@
   },
   "cut_stand_2": {
    "at": [
-    -0.4188,
+    -0.3871,
     0.92,
-    -0.4983
+    -0.4876
    ],
    "yaw": 0,
    "inside": true
@@ -216,9 +216,9 @@
   },
   "cut_stand_1": {
    "at": [
-    -0.5088,
+    -0.4771,
     0.92,
-    -0.5033
+    -0.4926
    ],
    "yaw": 0,
    "inside": true
@@ -237,6 +237,54 @@
     0.92,
     -0.5
    ]
+  },
+  "dip_watch": {
+   "at": [
+    1.8416,
+    0.955,
+    -0.4005
+   ],
+   "note": "solo dip: the partner watches from the deck beside the blanch step (away from the pot)"
+  },
+  "stage_1": {
+   "at": [
+    1.22,
+    0.955,
+    -0.4
+   ],
+   "note": "scored tomato waits here for the spider (range deck, left of the pot)"
+  },
+  "stage_2": {
+   "at": [
+    1.29,
+    0.955,
+    -0.4
+   ],
+   "note": "scored tomato waits here for the spider (range deck, left of the pot)"
+  },
+  "stage_3": {
+   "at": [
+    1.36,
+    0.955,
+    -0.4
+   ],
+   "note": "scored tomato waits here for the spider (range deck, left of the pot)"
+  },
+  "spider_wait_pot": {
+   "at": [
+    1.36,
+    0.955,
+    -0.22
+   ],
+   "note": "spider set down after a scoop on the range deck, tomato inside, before the short carry to the pot"
+  },
+  "skin_pile": {
+   "at": [
+    0.8173,
+    0.92,
+    -0.1817
+   ],
+   "note": "torn skins wait here; one trip to the compost at the end"
   }
  },
  "objects": [
@@ -377,22 +425,39 @@
    ],
    "steps": [
     {
-     "crew": [
+     "carry": "tomato_1",
+     "rats": [
+      "scorer",
+      "chopper"
+     ],
+     "to": "stage_1"
+    },
+    {
+     "sync": [
       "blancher",
-      "peeler_1"
+      "scorer"
+     ],
+     "note": "tomato_1 staged beside the pot"
+    },
+    {
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
+    },
+    {
+     "crew": [
+      "blancher"
      ],
      "do": {
-      "lead": "scoop_lead",
-      "partner": "scoop_partner"
+      "lead": "scoop_lead"
      },
      "tool": "spider",
      "grips": [
-      0,
-      2
+      0
      ],
      "at": "scoop_1",
      "face": 180,
-     "to": "spider_wait"
+     "to": "spider_wait_pot"
     },
     {
      "move": "tomato_1",
@@ -401,7 +466,7 @@
       "slot": [
        0,
        0.164,
-       0.013
+       -0.005
       ]
      },
      "rat": "blancher",
@@ -409,26 +474,25 @@
      "dur": 0.25
     },
     {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
-     ],
-     "to": "pot_front"
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
+    },
+    {
+     "rat": "blancher",
+     "put": "spider",
+     "at": "pot_front"
     },
     {
      "crew": [
-      "blancher",
-      "peeler_1"
+      "blancher"
      ],
      "do": {
-      "lead": "dip_lead",
-      "partner": "dip_partner"
+      "lead": "dip_lead"
      },
      "tool": "spider",
      "grips": [
-      0,
-      2
+      0
      ],
      "at": "blanch_step",
      "face": -154.84,
@@ -441,50 +505,48 @@
      "on": "lift"
     },
     {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
-     ],
-     "to": "ice_spider_rest"
-    },
-    {
-     "crew": [
-      "blancher",
-      "peeler_1"
-     ],
-     "do": {
-      "lead": "ice_lead",
-      "partner": "ice_partner"
-     },
-     "tool": "spider",
-     "grips": [
-      0,
-      2
-     ],
-     "at": "ice_spot",
-     "face": -178.13,
-     "to": "ice_spider_rest"
-    },
-    {
-     "move": "tomato_1",
-     "to": "ice_drop",
-     "rat": "blancher",
-     "on": "release",
-     "dur": 0.35
-    },
-    {
      "sync": [
-      "blancher",
       "peeler_1",
-      "peeler_2"
-     ]
+      "blancher"
+     ],
+     "note": "the ice runner takes the blanched tomato from the spider while the blancher goes for the next one"
     },
     {
      "rat": "peeler_1",
-     "do": "peel_tug",
-     "at": "peel_a",
-     "face": "tomato_1"
+     "pick": "tomato_1",
+     "hand": "both"
+    },
+    {
+     "rat": "peeler_1",
+     "put": "tomato_1",
+     "at": {
+      "in": "ice_bath",
+      "slot": [
+       0,
+       0.03,
+       0
+      ]
+     }
+    },
+    {
+     "rat": "peeler_1",
+     "wait": 3
+    },
+    {
+     "rat": "peeler_1",
+     "pick": "tomato_1",
+     "hand": "both"
+    },
+    {
+     "rat": "peeler_1",
+     "put": "tomato_1",
+     "at": "ice_drop"
+    },
+    {
+     "sync": [
+      "peeler_2",
+      "peeler_1"
+     ]
     },
     {
      "rat": "peeler_2",
@@ -495,25 +557,21 @@
     {
      "state": "tomato_1",
      "to": "peeling",
-     "rat": "peeler_1",
+     "rat": "peeler_2",
      "on": "peel"
     },
     {
-     "state": "skins_1",
-     "to": "_",
-     "rat": "peeler_1",
-     "on": "peel"
-    },
-    {
-     "rat": "peeler_1",
-     "do": "peel_tug",
-     "at": "peel_a",
-     "face": "tomato_1"
+     "rat": "peeler_2",
+     "grab": "skins_1",
+     "on": "peel",
+     "hand": "both",
+     "state": "curl",
+     "note": "the torn strip stays in the paws through the tumble"
     },
     {
      "rat": "peeler_2",
      "do": "peel_tug",
-     "at": "peel_b",
+     "at": "peel_a",
      "face": "tomato_1"
     },
     {
@@ -523,12 +581,408 @@
      "on": "peel"
     },
     {
-     "carry": "skins_1",
+     "rat": "peeler_2",
+     "put": "skins_1",
+     "at": "skin_pile"
+    },
+    {
+     "rat": "peeler_2",
+     "pick": "tomato_1",
+     "hand": "both"
+    },
+    {
+     "rat": "peeler_2",
+     "put": "tomato_1",
+     "at": "cut_1"
+    },
+    {
+     "carry": "tomato_2",
      "rats": [
+      "scorer",
+      "chopper"
+     ],
+     "to": "stage_2"
+    },
+    {
+     "sync": [
+      "blancher",
+      "scorer"
+     ],
+     "note": "tomato_2 staged beside the pot"
+    },
+    {
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
+    },
+    {
+     "crew": [
+      "blancher"
+     ],
+     "do": {
+      "lead": "scoop_lead"
+     },
+     "tool": "spider",
+     "grips": [
+      0
+     ],
+     "at": "scoop_2",
+     "face": 180,
+     "to": "spider_wait_pot"
+    },
+    {
+     "move": "tomato_2",
+     "to": {
+      "in": "spider",
+      "slot": [
+       0,
+       0.164,
+       -0.005
+      ]
+     },
+     "rat": "blancher",
+     "on": "scoop",
+     "dur": 0.25
+    },
+    {
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
+    },
+    {
+     "rat": "blancher",
+     "put": "spider",
+     "at": "pot_front"
+    },
+    {
+     "crew": [
+      "blancher"
+     ],
+     "do": {
+      "lead": "dip_lead"
+     },
+     "tool": "spider",
+     "grips": [
+      0
+     ],
+     "at": "blanch_step",
+     "face": -154.84,
+     "to": "pot_front"
+    },
+    {
+     "state": "tomato_2",
+     "to": "blanched",
+     "rat": "blancher",
+     "on": "lift"
+    },
+    {
+     "sync": [
+      "peeler_1",
+      "blancher"
+     ],
+     "note": "the ice runner takes the blanched tomato from the spider while the blancher goes for the next one"
+    },
+    {
+     "rat": "peeler_1",
+     "pick": "tomato_2",
+     "hand": "both"
+    },
+    {
+     "rat": "peeler_1",
+     "put": "tomato_2",
+     "at": {
+      "in": "ice_bath",
+      "slot": [
+       0,
+       0.03,
+       0
+      ]
+     }
+    },
+    {
+     "rat": "peeler_1",
+     "wait": 3
+    },
+    {
+     "rat": "peeler_1",
+     "pick": "tomato_2",
+     "hand": "both"
+    },
+    {
+     "rat": "peeler_1",
+     "put": "tomato_2",
+     "at": "ice_drop"
+    },
+    {
+     "sync": [
       "peeler_2",
       "peeler_1"
+     ]
+    },
+    {
+     "rat": "peeler_2",
+     "do": "peel_tug",
+     "at": "peel_b",
+     "face": "tomato_2"
+    },
+    {
+     "state": "tomato_2",
+     "to": "peeling",
+     "rat": "peeler_2",
+     "on": "peel"
+    },
+    {
+     "rat": "peeler_2",
+     "grab": "skins_2",
+     "on": "peel",
+     "hand": "both",
+     "state": "curl",
+     "note": "the torn strip stays in the paws through the tumble"
+    },
+    {
+     "rat": "peeler_2",
+     "do": "peel_tug",
+     "at": "peel_a",
+     "face": "tomato_2"
+    },
+    {
+     "state": "tomato_2",
+     "to": "peeled",
+     "rat": "peeler_2",
+     "on": "peel"
+    },
+    {
+     "rat": "peeler_2",
+     "put": "skins_2",
+     "at": "skin_pile"
+    },
+    {
+     "rat": "peeler_2",
+     "pick": "tomato_2",
+     "hand": "both"
+    },
+    {
+     "rat": "peeler_2",
+     "put": "tomato_2",
+     "at": "cut_2"
+    },
+    {
+     "carry": "tomato_3",
+     "rats": [
+      "scorer",
+      "chopper"
      ],
-     "to": "compost_drop"
+     "to": "stage_3"
+    },
+    {
+     "sync": [
+      "blancher",
+      "scorer"
+     ],
+     "note": "tomato_3 staged beside the pot"
+    },
+    {
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
+    },
+    {
+     "crew": [
+      "blancher"
+     ],
+     "do": {
+      "lead": "scoop_lead"
+     },
+     "tool": "spider",
+     "grips": [
+      0
+     ],
+     "at": "scoop_3",
+     "face": 180,
+     "to": "spider_wait_pot"
+    },
+    {
+     "move": "tomato_3",
+     "to": {
+      "in": "spider",
+      "slot": [
+       0,
+       0.164,
+       -0.005
+      ]
+     },
+     "rat": "blancher",
+     "on": "scoop",
+     "dur": 0.25
+    },
+    {
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
+    },
+    {
+     "rat": "blancher",
+     "put": "spider",
+     "at": "pot_front"
+    },
+    {
+     "crew": [
+      "blancher"
+     ],
+     "do": {
+      "lead": "dip_lead"
+     },
+     "tool": "spider",
+     "grips": [
+      0
+     ],
+     "at": "blanch_step",
+     "face": -154.84,
+     "to": "pot_front"
+    },
+    {
+     "state": "tomato_3",
+     "to": "blanched",
+     "rat": "blancher",
+     "on": "lift"
+    },
+    {
+     "sync": [
+      "peeler_1",
+      "blancher"
+     ],
+     "note": "the ice runner takes the blanched tomato from the spider while the blancher goes for the next one"
+    },
+    {
+     "rat": "peeler_1",
+     "pick": "tomato_3",
+     "hand": "both"
+    },
+    {
+     "rat": "peeler_1",
+     "put": "tomato_3",
+     "at": {
+      "in": "ice_bath",
+      "slot": [
+       0,
+       0.03,
+       0
+      ]
+     }
+    },
+    {
+     "rat": "peeler_1",
+     "wait": 3
+    },
+    {
+     "rat": "peeler_1",
+     "pick": "tomato_3",
+     "hand": "both"
+    },
+    {
+     "rat": "peeler_1",
+     "put": "tomato_3",
+     "at": "ice_drop"
+    },
+    {
+     "sync": [
+      "peeler_2",
+      "peeler_1"
+     ]
+    },
+    {
+     "rat": "peeler_2",
+     "do": "peel_tug",
+     "at": "peel_b",
+     "face": "tomato_3"
+    },
+    {
+     "state": "tomato_3",
+     "to": "peeling",
+     "rat": "peeler_2",
+     "on": "peel"
+    },
+    {
+     "rat": "peeler_2",
+     "grab": "skins_3",
+     "on": "peel",
+     "hand": "both",
+     "state": "curl",
+     "note": "the torn strip stays in the paws through the tumble"
+    },
+    {
+     "rat": "peeler_2",
+     "do": "peel_tug",
+     "at": "peel_a",
+     "face": "tomato_3"
+    },
+    {
+     "state": "tomato_3",
+     "to": "peeled",
+     "rat": "peeler_2",
+     "on": "peel"
+    },
+    {
+     "rat": "peeler_2",
+     "put": "skins_3",
+     "at": "skin_pile"
+    },
+    {
+     "rat": "peeler_2",
+     "pick": "tomato_3",
+     "hand": "both"
+    },
+    {
+     "rat": "peeler_2",
+     "put": "tomato_3",
+     "at": "cut_3"
+    },
+    {
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
+    },
+    {
+     "rat": "blancher",
+     "put": "spider",
+     "at": "spider_rest"
+    },
+    {
+     "rat": "peeler_1",
+     "pick": "skins_1",
+     "hand": "both",
+     "note": "skins go to the compost in one trip at the end"
+    },
+    {
+     "move": "skins_2",
+     "to": {
+      "in": "skins_1",
+      "slot": [
+       0,
+       0.006,
+       0
+      ]
+     },
+     "rat": "peeler_1",
+     "dur": 0.3
+    },
+    {
+     "move": "skins_3",
+     "to": {
+      "in": "skins_1",
+      "slot": [
+       0,
+       0.012,
+       0
+      ]
+     },
+     "rat": "peeler_1",
+     "dur": 0.3
+    },
+    {
+     "rat": "peeler_1",
+     "put": "skins_1",
+     "at": "compost_drop"
     },
     {
      "move": "skins_1",
@@ -540,175 +994,8 @@
        0
       ]
      },
-     "rat": "peeler_2",
+     "rat": "peeler_1",
      "dur": 0.4
-    },
-    {
-     "state": "compost",
-     "to": "scraps",
-     "rat": "peeler_2"
-    },
-    {
-     "carry": "tomato_1",
-     "rats": [
-      "peeler_1",
-      "peeler_2"
-     ],
-     "to": "cut_1"
-    },
-    {
-     "crew": [
-      "blancher",
-      "peeler_1"
-     ],
-     "do": {
-      "lead": "scoop_lead",
-      "partner": "scoop_partner"
-     },
-     "tool": "spider",
-     "grips": [
-      0,
-      2
-     ],
-     "at": "scoop_2",
-     "face": 180,
-     "to": "spider_wait"
-    },
-    {
-     "move": "tomato_2",
-     "to": {
-      "in": "spider",
-      "slot": [
-       0,
-       0.164,
-       0.013
-      ]
-     },
-     "rat": "blancher",
-     "on": "scoop",
-     "dur": 0.25
-    },
-    {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
-     ],
-     "to": "pot_front"
-    },
-    {
-     "crew": [
-      "blancher",
-      "peeler_1"
-     ],
-     "do": {
-      "lead": "dip_lead",
-      "partner": "dip_partner"
-     },
-     "tool": "spider",
-     "grips": [
-      0,
-      2
-     ],
-     "at": "blanch_step",
-     "face": -154.84,
-     "to": "pot_front"
-    },
-    {
-     "state": "tomato_2",
-     "to": "blanched",
-     "rat": "blancher",
-     "on": "lift"
-    },
-    {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
-     ],
-     "to": "ice_spider_rest"
-    },
-    {
-     "crew": [
-      "blancher",
-      "peeler_1"
-     ],
-     "do": {
-      "lead": "ice_lead",
-      "partner": "ice_partner"
-     },
-     "tool": "spider",
-     "grips": [
-      0,
-      2
-     ],
-     "at": "ice_spot",
-     "face": -178.13,
-     "to": "ice_spider_rest"
-    },
-    {
-     "move": "tomato_2",
-     "to": "ice_drop",
-     "rat": "blancher",
-     "on": "release",
-     "dur": 0.35
-    },
-    {
-     "sync": [
-      "blancher",
-      "peeler_1",
-      "peeler_2"
-     ]
-    },
-    {
-     "rat": "peeler_1",
-     "do": "peel_tug",
-     "at": "peel_a",
-     "face": "tomato_2"
-    },
-    {
-     "rat": "peeler_2",
-     "do": "peel_tug",
-     "at": "peel_b",
-     "face": "tomato_2"
-    },
-    {
-     "state": "tomato_2",
-     "to": "peeling",
-     "rat": "peeler_1",
-     "on": "peel"
-    },
-    {
-     "state": "skins_2",
-     "to": "_",
-     "rat": "peeler_1",
-     "on": "peel"
-    },
-    {
-     "rat": "peeler_1",
-     "do": "peel_tug",
-     "at": "peel_a",
-     "face": "tomato_2"
-    },
-    {
-     "rat": "peeler_2",
-     "do": "peel_tug",
-     "at": "peel_b",
-     "face": "tomato_2"
-    },
-    {
-     "state": "tomato_2",
-     "to": "peeled",
-     "rat": "peeler_2",
-     "on": "peel"
-    },
-    {
-     "carry": "skins_2",
-     "rats": [
-      "peeler_2",
-      "peeler_1"
-     ],
-     "to": "compost_drop"
     },
     {
      "move": "skins_2",
@@ -716,179 +1003,12 @@
       "in": "compost",
       "slot": [
        0,
-       0.03,
+       0.034,
        0
       ]
      },
-     "rat": "peeler_2",
+     "rat": "peeler_1",
      "dur": 0.4
-    },
-    {
-     "state": "compost",
-     "to": "scraps",
-     "rat": "peeler_2"
-    },
-    {
-     "carry": "tomato_2",
-     "rats": [
-      "peeler_1",
-      "peeler_2"
-     ],
-     "to": "cut_2"
-    },
-    {
-     "crew": [
-      "blancher",
-      "peeler_1"
-     ],
-     "do": {
-      "lead": "scoop_lead",
-      "partner": "scoop_partner"
-     },
-     "tool": "spider",
-     "grips": [
-      0,
-      2
-     ],
-     "at": "scoop_3",
-     "face": 180,
-     "to": "spider_wait"
-    },
-    {
-     "move": "tomato_3",
-     "to": {
-      "in": "spider",
-      "slot": [
-       0,
-       0.164,
-       0.013
-      ]
-     },
-     "rat": "blancher",
-     "on": "scoop",
-     "dur": 0.25
-    },
-    {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
-     ],
-     "to": "pot_front"
-    },
-    {
-     "crew": [
-      "blancher",
-      "peeler_1"
-     ],
-     "do": {
-      "lead": "dip_lead",
-      "partner": "dip_partner"
-     },
-     "tool": "spider",
-     "grips": [
-      0,
-      2
-     ],
-     "at": "blanch_step",
-     "face": -154.84,
-     "to": "pot_front"
-    },
-    {
-     "state": "tomato_3",
-     "to": "blanched",
-     "rat": "blancher",
-     "on": "lift"
-    },
-    {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
-     ],
-     "to": "ice_spider_rest"
-    },
-    {
-     "crew": [
-      "blancher",
-      "peeler_1"
-     ],
-     "do": {
-      "lead": "ice_lead",
-      "partner": "ice_partner"
-     },
-     "tool": "spider",
-     "grips": [
-      0,
-      2
-     ],
-     "at": "ice_spot",
-     "face": -178.13,
-     "to": "ice_spider_rest"
-    },
-    {
-     "move": "tomato_3",
-     "to": "ice_drop",
-     "rat": "blancher",
-     "on": "release",
-     "dur": 0.35
-    },
-    {
-     "sync": [
-      "blancher",
-      "peeler_1",
-      "peeler_2"
-     ]
-    },
-    {
-     "rat": "peeler_1",
-     "do": "peel_tug",
-     "at": "peel_a",
-     "face": "tomato_3"
-    },
-    {
-     "rat": "peeler_2",
-     "do": "peel_tug",
-     "at": "peel_b",
-     "face": "tomato_3"
-    },
-    {
-     "state": "tomato_3",
-     "to": "peeling",
-     "rat": "peeler_1",
-     "on": "peel"
-    },
-    {
-     "state": "skins_3",
-     "to": "_",
-     "rat": "peeler_1",
-     "on": "peel"
-    },
-    {
-     "rat": "peeler_1",
-     "do": "peel_tug",
-     "at": "peel_a",
-     "face": "tomato_3"
-    },
-    {
-     "rat": "peeler_2",
-     "do": "peel_tug",
-     "at": "peel_b",
-     "face": "tomato_3"
-    },
-    {
-     "state": "tomato_3",
-     "to": "peeled",
-     "rat": "peeler_2",
-     "on": "peel"
-    },
-    {
-     "carry": "skins_3",
-     "rats": [
-      "peeler_2",
-      "peeler_1"
-     ],
-     "to": "compost_drop"
     },
     {
      "move": "skins_3",
@@ -896,33 +1016,17 @@
       "in": "compost",
       "slot": [
        0,
-       0.03,
+       0.038,
        0
       ]
      },
-     "rat": "peeler_2",
+     "rat": "peeler_1",
      "dur": 0.4
     },
     {
      "state": "compost",
      "to": "full",
-     "rat": "peeler_2"
-    },
-    {
-     "carry": "tomato_3",
-     "rats": [
-      "peeler_1",
-      "peeler_2"
-     ],
-     "to": "cut_3"
-    },
-    {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
-     ],
-     "to": "spider_rest"
+     "rat": "peeler_1"
     }
    ]
   },
@@ -978,6 +1082,19 @@
     },
     {
      "state": "tomato_3",
+     "to": "halved",
+     "rat": "chopper",
+     "on": "cut1",
+     "note": "needs props/stand-in state 'halved' (falls back to whole until then)"
+    },
+    {
+     "state": "tomato_3",
+     "to": "quartered",
+     "rat": "chopper",
+     "on": "cut2"
+    },
+    {
+     "state": "tomato_3",
      "to": "wedges",
      "rat": "chopper",
      "on": "cut3"
@@ -987,7 +1104,8 @@
      "to": "slide_3",
      "rat": "chopper",
      "on": "slide",
-     "dur": 0.45
+     "dur": 0.4,
+     "arc": 0
     },
     {
      "crew": [
@@ -1009,6 +1127,19 @@
     },
     {
      "state": "tomato_2",
+     "to": "halved",
+     "rat": "chopper",
+     "on": "cut1",
+     "note": "needs props/stand-in state 'halved' (falls back to whole until then)"
+    },
+    {
+     "state": "tomato_2",
+     "to": "quartered",
+     "rat": "chopper",
+     "on": "cut2"
+    },
+    {
+     "state": "tomato_2",
      "to": "wedges",
      "rat": "chopper",
      "on": "cut3"
@@ -1018,7 +1149,8 @@
      "to": "slide_2",
      "rat": "chopper",
      "on": "slide",
-     "dur": 0.45
+     "dur": 0.4,
+     "arc": 0
     },
     {
      "crew": [
@@ -1040,6 +1172,19 @@
     },
     {
      "state": "tomato_1",
+     "to": "halved",
+     "rat": "chopper",
+     "on": "cut1",
+     "note": "needs props/stand-in state 'halved' (falls back to whole until then)"
+    },
+    {
+     "state": "tomato_1",
+     "to": "quartered",
+     "rat": "chopper",
+     "on": "cut2"
+    },
+    {
+     "state": "tomato_1",
      "to": "wedges",
      "rat": "chopper",
      "on": "cut3"
@@ -1049,7 +1194,8 @@
      "to": "slide_1",
      "rat": "chopper",
      "on": "slide",
-     "dur": 0.45
+     "dur": 0.4,
+     "arc": 0
     },
     {
      "rat": "scorer",

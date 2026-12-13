@@ -22,7 +22,8 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 const q = new URLSearchParams(location.search);
 const clipName = q.get("clip") || "idle";
-const n = Number(q.get("n") || 12);
+const FR = (q.get("frames") || "").split(",").filter(Boolean).map(Number);   // explicit key frames (30 fps)
+const n = FR.length || Number(q.get("n") || 12);
 const views = (q.get("views") || "side,front").split(",");
 const [cw, ch] = (q.get("cell") || "260x330").split("x").map(Number);
 const W = cw * n, H = ch * views.length + 28;
@@ -266,7 +267,7 @@ if (rig) {
 }
 const warmOff = rig && cm.loop !== false ? 2 * len : 0;
 for (let i = 0; i < n; i++) {
-	const t = t0 + ((t1 - t0) * i) / Math.max(n - 1, 1);
+	const t = FR.length ? FR[i] / 30 : t0 + ((t1 - t0) * i) / Math.max(n - 1, 1);
 	if (rig) stepRigTo(warmOff + t); else poseAt(t);
 	if (rig) { root.position.z = travel ? dist(warmOff + t) : 0; rat.updateMatrixWorld(true); }
 	if (rig) placeTool(t);
@@ -292,8 +293,8 @@ for (let i = 0; i < n; i++) {
 lab.innerHTML = html;
 window.__stats = metrics;
 window.__dbg = (t) => { if (rig) { action.play(); } poseAt(t); const P = (v) => [v.x, -v.z, v.y].map((x) => +x.toFixed(4)); const out = { };
-	for (const b of ["handR", "handL", "propR", "head", "upper_armR"]) { const o = bone(b); if (o) out[b] = P(o.getWorldPosition(new THREE.Vector3())); }
-	if (toolObj) { toolObj.updateMatrixWorld(true); const m = toolObj.matrix; out.grip = P(new THREE.Vector3().setFromMatrixPosition(m)); out.tip = P(new THREE.Vector3(0, 0.052, 0).applyMatrix4(m)); }
+	for (const b of ["hand.R", "hand.L", "prop.R", "head", "chest", "hips"]) { const o = bone(b); if (o) out[b] = P(o.getWorldPosition(new THREE.Vector3())); }
+	if (toolObj) { toolObj.updateMatrixWorld(true); const m = toolObj.matrix; out.grip = P(new THREE.Vector3().setFromMatrixPosition(m)); out.tip = P(new THREE.Vector3(0, 0.052, 0).applyMatrix4(m)); for (const [i, z] of (q.get("g") || "").split(",").filter(Boolean).entries()) out["g" + i] = P(new THREE.Vector3(0, 0, +z).applyMatrix4(m)); }
 	return out; };
 window.__ready = true;
 </script>
