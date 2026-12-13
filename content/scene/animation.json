@@ -638,14 +638,7 @@
    "inside": true
   },
   "hh_lookout": {
-   "ref": "lookout_spot",
-   "offset": [
-    -0.1,
-    0,
-    0
-   ],
-   "y": 1.0,
-   "note": "on the sill beside the basil (the sill socket sits on the planter rim)"
+   "ref": "lookout_spot"
   },
   "scorer_wait": {
    "ref": "score_station",

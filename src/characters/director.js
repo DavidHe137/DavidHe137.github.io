@@ -312,7 +312,7 @@ export async function createDirector(opts) {
 	// (kitchen + static props; built once below), so rats stand exactly on what the renderer shows
 	// (range deck, crate, board edges, sink hole). Fallback: cfg.surfaces boxes.
 	let HF = null; // {x0, z0, cell, nx, nz, levels: Float32Array(nx*nz*HF_L)}
-	const HF_L = 8; // levels per cell: deck, hob, crate, shelves, hood ... (3 lost the range top under the hood)
+	const HF_L = 16; // (oven racks below and wall-cabinet undersides above both fill cells; 8 dropped the range top) levels per cell: deck, hob, crate, shelves, hood ... (3 lost the range top under the hood)
 	function ground(x, z, y = Infinity, reach = 0.05) {
 		if (HF) {
 			const i = Math.floor((x - HF.x0) / HF.cell), j = Math.floor((z - HF.z0) / HF.cell);
@@ -716,7 +716,7 @@ export async function createDirector(opts) {
 		const S = rs[id];
 		curWalker = id;
 		if (!opt.allowInside && !R_[id].pinned && !opt.straight) to = spaceOut(id, clearSpot(to, Math.max(S.t, opt.start ?? 0)), Math.max(S.t, opt.start ?? 0));
-		{ const g = ground(to.x, to.z, to.y + 0.04); if (g > to.y + 0.004 && !R_[id].pinned) to = to.clone().setY(g); } // stand ON the support (raise only: stand tops are not in the static grid)
+		{ const g = ground(to.x, to.z, to.y + 0.02, 0); if (g > to.y + 0.004 && !R_[id].pinned) to = to.clone().setY(g); } // stand ON the support: a small raise only (places are snapped already; a jar beside the spot is not a step)
 		if (!opt.allowInside && !R_[id].pinned) to = footing(to, Math.max(S.t, opt.start ?? 0)); // never inside a raised strip / over an edge
 		const pts = [S.p.clone(), ...(opt.via || []).map((v) => place(v).p.clone()), to.clone()];
 		for (let i = 1; i < pts.length; i++) {
@@ -792,12 +792,24 @@ export async function createDirector(opts) {
 	// Spots on dynamic stands (no grid level there) are left alone.
 	function footing(p, t) {
 		if (!HF || onLevel(p.x, p.z, p.y, RAT_R * 0.6)) return p;
-		if (Math.abs(ground(p.x, p.z, p.y + 0.01, 0.01) - p.y) > 0.01) return p; // not on the static grid: a stand top, a towel ...
-		const boxes = blockersAt(t, p.y);
-		for (let r = 0.01; r <= 0.15; r += 0.01) for (let k = 0; k < 16; k++) {
+		let y = p.y;
+		if (Math.abs(ground(p.x, p.z, p.y + 0.01, 0.01) - p.y) > 0.01) { // not on the static grid...
+			if (ground(p.x, p.z, p.y + 0.01, 0) > p.y - 0.15) return p; // ...a stand top, a towel: leave it
+			// ...nothing within 15 cm below (in the air past the counter, at the fridge handle's height):
+			// the nearest support up to 12 cm lower
+			let best = null;
+			for (let r = 0; r <= 0.2 && !best; r += 0.01) for (let k = 0; k < (r ? 16 : 1); k++) {
+				const a = (k / 16) * Math.PI * 2, g = ground(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, p.y + 0.01, 0);
+				if (g > p.y - 0.12) { best = g; break; }
+			}
+			if (best === null) return p;
+			y = best;
+		}
+		const boxes = blockersAt(t, y);
+		for (let r = 0.01; r <= 0.2; r += 0.01) for (let k = 0; k < 16; k++) {
 			const a = (k / 16) * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
 			if (boxes.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3])) continue;
-			if (onLevel(x, z, p.y, RAT_R * 0.6)) return new THREE.Vector3(x, p.y, z);
+			if (onLevel(x, z, y, RAT_R * 0.6)) return new THREE.Vector3(x, y, z);
 		}
 		return p;
 	}
