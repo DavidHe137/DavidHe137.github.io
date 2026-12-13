@@ -180,13 +180,13 @@ def clip_wok_stir():
     bk = [
         (0, 0.106, 0.004, 0.000, EASE), (5, 0.121, 0.012, 0.000, "auto"), (11, 0.145, 0.022, 0.000, EASE),
         (14, 0.143, 0.021, 0.007, FAST), (18, 0.124, 0.004, 0.015, "auto"),
-        (22, 0.106, -0.006, 0.000, EASE), (27, 0.121, -0.014, 0.000, "auto"), (33, 0.141, -0.025, 0.000, EASE),
-        (36, 0.139, -0.023, 0.007, FAST), (40, 0.123, -0.010, 0.015, "auto"),
+        (22, 0.106, -0.006, 0.000, EASE), (27, 0.121, -0.014, 0.000, "auto"), (33, 0.138, -0.024, 0.000, EASE),
+        (36, 0.136, -0.022, 0.007, FAST), (40, 0.123, -0.010, 0.015, "auto"),
     ]
     bow = Curve([(f, (fw, l, lift), m) for f, fw, l, lift, m in bk], N)
     gk = [
-        (0, (0.040, -0.026, 0.091), EASE), (11, (0.057, -0.017, 0.079), EASE), (18, (0.044, -0.027, 0.093), "auto"),
-        (22, (0.040, -0.031, 0.090), EASE), (33, (0.055, -0.037, 0.078), EASE), (40, (0.044, -0.031, 0.093), "auto"),
+        (0, (0.040, -0.034, 0.087), EASE), (11, (0.057, -0.025, 0.075), EASE), (18, (0.044, -0.035, 0.089), "auto"),
+        (22, (0.040, -0.039, 0.086), EASE), (33, (0.055, -0.045, 0.074), EASE), (40, (0.044, -0.039, 0.089), "auto"),
     ]
     gui = Curve(gk, N)
 
@@ -200,15 +200,15 @@ def clip_wok_stir():
     # body: hips lead (keys ~3 frames ahead of the bowl), push = forward/down + toward the stroke side
     C = CROUCH_W
     base = {"hips": (16, 0, 0), "spine_01": (6, 0, 0), "spine_02": (5, 0, 0), "chest": (5, 0, 0), "neck": (-3, 0, 0), "head": (-6, 0, 0)}
-    pushA = {"hips": (4, 1.5, 3), "spine_01": (1, 1, 2), "spine_02": (1, 1, 2), "chest": (1, 1.5, 4), "neck": (-1, -1, -2), "head": (-2, -1, -3)}
+    pushA = {"hips": (6, 2, 4), "spine_01": (2, 1, 2), "spine_02": (1, 1, 3), "chest": (2, 2, 6), "neck": (-2, -1, -3), "head": (-3, -1, -4)}
     pushB = {k: (v[0], -v[1], -v[2]) for k, v in pushA.items()}
     rel = {"hips": (-1, 0, 0), "chest": (-1, 0, 0), "head": (1, 0, 0)}
     c.poses([
         (41, dict(lean_body(0, base, {}), **{"hips.loc": (0.0, -0.0008, C)}), EASE),
-        (8, dict(lean_body(0, base, pushA), **{"hips.loc": (0.0016, -0.0046, C - 0.0026)}), EASE),
+        (8, dict(lean_body(0, base, pushA), **{"hips.loc": (0.0020, -0.0058, C - 0.0032)}), EASE),
         (14, dict(lean_body(0, base, rel), **{"hips.loc": (0.0005, -0.0004, C - 0.0006)}), "auto"),
         (19, dict(lean_body(0, base, {}), **{"hips.loc": (-0.0001, -0.0008, C)}), EASE),
-        (30, dict(lean_body(0, base, pushB), **{"hips.loc": (-0.0016, -0.0046, C - 0.0026)}), EASE),
+        (30, dict(lean_body(0, base, pushB), **{"hips.loc": (-0.0020, -0.0058, C - 0.0032)}), EASE),
         (36, dict(lean_body(0, base, rel), **{"hips.loc": (-0.0005, -0.0004, C - 0.0006)}), "auto"),
     ])
     c.lags.update({"spine_01": 1, "spine_02": 1.5, "chest": 2.5, "neck": 3.5, "head": 4.5})
@@ -364,8 +364,8 @@ def clip_pour():
     tk = [(0, 0, EASE), (10, -3, EASE), (22, 8, "auto"), (30, 26, EASE), (40, 26, EASE), (48, 40, "auto"), (74, 58, EASE), (80, 64, FAST), (84, 56, FAST), (88, 64, FAST), (94, 18, "auto"), (100, -4, "auto"), (108, 0, EASE)]
     yk = [(0, POUR_YAW, EASE), (108, POUR_YAW, EASE)]
     c.fn("tool", vessel_tool_fn(Curve(lipk), Curve(tk), Curve(yk), R, H))
-    hd = lambda d: add((-10, 4, 8), d)
-    nk = lambda d: add((-4, 3, 4), d)
+    hd = lambda d: add((-22, 6, 10), d)
+    nk = lambda d: add((-8, 4, 5), d)
     c.poses([
         (0, body((4, 0, -3), (1, 0, -2), (0, 0, -3), nk((0, 0, 0)), hd((0, 0, 0)), loc=(0, 0.0, -0.001)), EASE),
         (10, body((2, 0, -3), (0, 0, -2), (-2, 0, -3), nk((2, 0, 0)), hd((2, 0, 0)), loc=(0, 0.001, -0.004)), EASE),
@@ -418,7 +418,7 @@ def clip_wok_fold():
         (42, 0.122, -0.002, 0.000, "auto"), (48, 0.110, -0.010, 0.000, EASE), (52, 0.112, -0.014, 0.006, "auto"), (55, 0.110, -0.018, 0.000, HIT),
     ]
     bow = Curve([(f, (fw, l, lift), m) for f, fw, l, lift, m in bk], N)
-    gk = [(0, (0.040, -0.034, 0.090), EASE), (20, (0.058, -0.020, 0.078), EASE), (28, (0.052, -0.022, 0.090), "auto"), (36, (0.054, -0.024, 0.080), EASE), (48, (0.042, -0.032, 0.088), EASE)]
+    gk = [(0, (0.040, -0.042, 0.086), EASE), (20, (0.058, -0.028, 0.074), EASE), (28, (0.052, -0.030, 0.086), "auto"), (36, (0.054, -0.032, 0.076), EASE), (48, (0.042, -0.040, 0.084), EASE)]
     gui = Curve(gk, N)
     rk = [(0, 0, EASE), (20, 10, EASE), (28, 100, "auto"), (36, 150, EASE), (44, 40, "auto"), (52, 0, EASE)]
     rol = Curve(rk, N)
@@ -489,8 +489,8 @@ def clip_slide_out():
         (rel + 3, 0.072, 0.052, 0.030, FAST), (rel + 10, 0.064, 0.052, 0.046, EASE), (rel + 22, 0.070, 0.040, 0.044, EASE), (N, 0.074, 0.030, 0.040, EASE),
     ]
     bow = Curve([(f, (fw, l, lift), m) for f, fw, l, lift, m in bk])
-    gk = [(0, (0.050, -0.026, 0.084), EASE), (16, (0.040, -0.030, 0.092), EASE), (24, (0.052, -0.026, 0.082), EASE), (40, (0.040, -0.030, 0.092), EASE), (46, (0.050, -0.026, 0.084), EASE),
-          (rel - 2, (0.036, -0.034, 0.094), FAST), (rel + 6, (0.030, -0.036, 0.100), "auto"), (rel + 22, (0.028, -0.034, 0.096), EASE), (N, (0.026, -0.032, 0.092), EASE)]
+    gk = [(0, (0.050, -0.034, 0.074), EASE), (16, (0.040, -0.038, 0.082), EASE), (24, (0.052, -0.034, 0.072), EASE), (40, (0.040, -0.038, 0.082), EASE), (46, (0.050, -0.034, 0.074), EASE),
+          (rel - 2, (0.036, -0.042, 0.084), FAST), (rel + 6, (0.030, -0.044, 0.090), "auto"), (rel + 22, (0.028, -0.042, 0.086), EASE), (N, (0.026, -0.040, 0.082), EASE)]
     gui = Curve(gk)
 
     def tool(fr):
@@ -547,13 +547,13 @@ def clip_wok_sniff():
     c = Clip("wok_sniff", N, loop=False)
     _stir_common(c, N, 1)
     B0 = R3(0.118, 0.004, wok_z(0.118, 0.004) + BOWL_CLEAR)
-    c.fn("tool", lambda fr: spoon_tool(B0, R3(0.034, -0.030, 0.088)))
+    c.fn("tool", lambda fr: spoon_tool(B0, R3(0.036, -0.040, 0.085)))
     c.poses([(0, {"curl.R": (55, 60, 66, 72)}), (30, {"curl.R": (50, 55, 60, 66)}), (84, {"curl.R": (55, 60, 66, 72)})])
     C = CROUCH_W
     base = {"hips": (12, 0, 0), "spine_01": (4, 0, 0), "spine_02": (3, 0, 0), "chest": (3, 0, 0), "neck": (-6, 0, 0), "head": (-8, 0, 0)}
     c.poses([
         (0, dict(base, **{"hips.loc": (0, -0.001, C)}), EASE),
-        (8, dict(lean_body(0, base, {"hips": (-4, 0, 0), "chest": (-2, 0, 0), "neck": (4, 0, 0), "head": (6, 0, 3)}), **{"hips.loc": (0, 0.002, C + 0.0015)}), EASE),
+        (8, dict(lean_body(0, base, {"hips": (-1, 0, 0), "chest": (-4, 0, 0), "neck": (2, 0, 0), "head": (-6, 0, 3)}), **{"hips.loc": (0, 0.0, C + 0.002)}), EASE),
         (18, dict(lean_body(0, base, {"hips": (8, 2, 4), "spine_01": (3, 1, 2), "spine_02": (2, 1, 2), "chest": (2, 1, 3), "neck": (4, 0, 2), "head": (8, 6, 6)}), **{"hips.loc": (0.0012, -0.0045, C - 0.001)})),
         (21, {"neck": (-1, 0, 2), "head": (-2, 6, 6)}, EASE), (22.5, {"neck": (1, 0, 2), "head": (3, 6, 6)}, FAST), (24, {"neck": (-1, 0, 2), "head": (-1, 6, 6)}),
         (26, {"neck": (1, 0, 2), "head": (3, 5, 5)}, FAST), (27.5, {"neck": (-1, 0, 2), "head": (-1, 5, 5)}),
@@ -612,14 +612,14 @@ def clip_chef_react():
     c.grips = {"R": dict(offset=(0, 0, 0), roll=-90)}
     c.tool_side, c.tool_name = "R", "spoon"
     sk = [(0, (0.030, -0.030, 0.074), EASE), (40, (0.032, -0.028, 0.076), EASE), (TASTE_IN, (0.030, -0.026, 0.080), EASE), (v - 2, (0.030, -0.026, 0.081), EASE),
-          (v + 6, (0.036, -0.032, 0.100), FAST), (v + 14, (0.034, -0.032, 0.104), EASE), (v + 30, (0.030, -0.030, 0.086), EASE), (N, (0.030, -0.030, 0.076), EASE)]
+          (v + 6, (0.034, -0.034, 0.094), FAST), (v + 14, (0.032, -0.034, 0.097), EASE), (v + 30, (0.030, -0.030, 0.086), EASE), (N, (0.030, -0.030, 0.076), EASE)]
     grip = Curve(sk)
     tilt = Curve([(0, 10, EASE), (v - 2, 6, EASE), (v + 6, -12, FAST), (v + 14, -6, EASE), (N, 10, EASE)])
 
     def tool(fr):
         G = R3(*grip(fr))
         a = math.radians(tilt(fr))
-        d = Vector((0.15, -math.sin(a), math.cos(a))).normalized()  # bowl up, leaning a touch forward
+        d = Vector((-0.35, -math.sin(a), math.cos(a))).normalized()  # bowl up, leaning out to his right, away from the head
         return tool6(G, tool_q(d, (0, -1, 0)))
 
     c.fn("tool", tool)
@@ -629,9 +629,9 @@ def clip_chef_react():
              (v + 6, {"arm.L": W_of("L", R3(0.012, 0.040, 0.070)), "curl.L": (10, 15, 20, 25), "hand.L": (0, 30, -20)}, FAST), (v + 24, {"arm.L": hipL, "hand.L": (10, 60, -40), "curl.L": (30, 40, 45, 50)}, EASE)])
     C = CROUCH
     up = {"hips": (2, 0, 0), "spine_01": (1, 0, 0), "spine_02": (0, 0, 0), "chest": (0, 0, 0), "neck": (-2, 0, 0), "head": (-2, 0, 0)}
-    hope = {"hips": (6, 2, 4), "spine_01": (3, 1, 2), "spine_02": (2, 1, 2), "chest": (2, 1, 3), "neck": (-2, 2, 2), "head": (0, 6, 4)}
+    hope = {"hips": (8, 3, 6), "spine_01": (4, 2, 3), "spine_02": (3, 2, 3), "chest": (3, 2, 5), "neck": (-2, 3, 3), "head": (2, 10, 6)}
     hold = {"hips": (4, 1, 3), "spine_01": (2, 1, 2), "spine_02": (1, 0, 2), "chest": (-1, 0, 2), "neck": (-3, 1, 1), "head": (-2, 4, 2)}
-    pride = {"hips": (-6, 0, 0), "spine_01": (-3, 0, 0), "spine_02": (-3, 0, 0), "chest": (-8, 0, 0), "neck": (2, 0, 0), "head": (-8, -4, -2)}
+    pride = {"hips": (-8, 0, 0), "spine_01": (-4, 0, 0), "spine_02": (-4, 0, 0), "chest": (-12, 0, 0), "neck": (2, 0, 0), "head": (-12, -6, -3)}
     nod1 = dict(pride, head=(4, -2, -2), neck=(4, 0, 0))
     c.poses([
         (0, dict(up, **{"hips.loc": (0, 0, C)}), EASE),
@@ -690,14 +690,14 @@ def clip_taste_spoon():
     c.grips = {"R": dict(offset=(0, 0, 0), roll=-90)}
     c.tool_side, c.tool_name = "R", "spoon"
     dip = (0.128, 0.004)
-    mouth = (0.072, -0.010, 0.106)
+    mouth = (0.068, -0.014, 0.100)
     # bowl path (root space) and the hand's slide along the handle (tq-local y, negative = toward the bowl)
     bk = [
-        (0, (0.062, -0.040, 0.050), EASE), (10, (0.092, -0.010, 0.078), "auto"), (16, (0.118, 0.0, wok_z(*dip, W) + 0.030), "auto"),
+        (0, (0.062, -0.100, 0.034), EASE), (10, (0.090, -0.040, 0.082), "auto"), (16, (0.118, 0.0, wok_z(*dip, W) + 0.030), "auto"),
         (22, (dip[0], dip[1], wok_z(*dip, W) + BOWL_CLEAR + 0.004), EASE), (26, (dip[0] - 0.004, dip[1], wok_z(*dip, W) + BOWL_CLEAR + 0.003), "auto"),
         (32, (0.104, -0.002, 0.064), "auto"), (38, (0.084, -0.008, 0.090), "auto"), (46, (0.078, -0.012, 0.100), EASE),
         (56, (0.078, -0.012, 0.100), EASE), (tin, mouth, EASE), (tin + 8, mouth, EASE), (tin + 14, (0.078, -0.016, 0.096), "auto"),
-        (v - 2, (0.076, -0.018, 0.094), EASE), (v + 10, (0.070, -0.040, 0.070), "auto"), (N, (0.062, -0.040, 0.050), EASE),
+        (v - 2, (0.076, -0.018, 0.094), EASE), (v + 10, (0.066, -0.080, 0.060), "auto"), (N, (0.062, -0.100, 0.034), EASE),
     ]
     bow = Curve(bk)
     gk = [(0, (0.030, -0.040, 0.072)), (22, (0.050, -0.030, 0.090)), (32, (0.040, -0.034, 0.090)), (46, (0.024, -0.050, 0.080)), (tin, (0.026, -0.050, 0.082)), (v + 10, (0.024, -0.050, 0.070)), (N, (0.030, -0.040, 0.072))]
@@ -716,8 +716,8 @@ def clip_taste_spoon():
     c.fn("tool", tool)
     under = lambda fr: None
     c.poses([(0, {"arm.L": W_of("L", R3(0.016, 0.028, 0.064)), "hand.L": (10, 60, -40), "curl.L": (30, 40, 45, 50), "elbow.L": (1, 0.4, -0.6), "elbow.R": (-1, 0.3, -0.6), "curl.R": (72, 78, 84, 88)}, EASE),
-             (30, {"arm.L": W_of("L", R3(0.020, 0.026, 0.066))}, EASE), (40, {"arm.L": W_of("L", R3(0.056, -0.004, 0.084)), "hand.L": (-70, 0, -90), "curl.L": (30, 35, 40, 45)}, "auto"),
-             (48, {"arm.L": W_of("L", R3(0.060, -0.008, 0.088))}, EASE), (tin, {"arm.L": W_of("L", R3(0.054, -0.006, 0.094))}, EASE), (tin + 12, {"arm.L": W_of("L", R3(0.050, -0.004, 0.086))}, EASE),
+             (30, {"arm.L": W_of("L", R3(0.020, 0.026, 0.066))}, EASE), (40, {"arm.L": W_of("L", R3(0.046, 0.000, 0.080)), "hand.L": (-70, 0, -90), "curl.L": (30, 35, 40, 45)}, "auto"),
+             (48, {"arm.L": W_of("L", R3(0.048, -0.002, 0.084))}, EASE), (tin, {"arm.L": W_of("L", R3(0.046, -0.002, 0.088))}, EASE), (tin + 12, {"arm.L": W_of("L", R3(0.042, 0.000, 0.082))}, EASE),
              (v - 4, {"arm.L": W_of("L", R3(0.030, 0.020, 0.074)), "hand.L": (0, 40, -60), "curl.L": (40, 50, 55, 60)}, EASE), (v + 4, {"arm.L": W_of("L", R3(0.016, 0.040, 0.090)), "curl.L": (5, 10, 15, 20), "hand.L": (-20, 20, -20)}, FAST),
              (v + 24, {"arm.L": W_of("L", R3(0.016, 0.028, 0.064)), "hand.L": (10, 60, -40), "curl.L": (30, 40, 45, 50)}, EASE)])
     C = CROUCH
@@ -787,7 +787,11 @@ def clip_wok_tip():
     c.name = "wok_tip"
     W = TASTER_WOK
     fn = c.ch["tool"]
-    c.fn("tool", lambda fr: (lambda t: (t[0], t[1] - 0.012, t[2] + 0.002) + t[3:])(fn(fr)))
+    c.fn("tool", lambda fr: (lambda t: (t[0], t[1] - 0.008, t[2] + 0.002) + t[3:])(fn(fr)))
+    # the wok is 2 cm further for the taster: lean in more
+    for ch_, dv in (("hips", (5, 0, 0)), ("spine_01", (2, 0, 0)), ("neck", (-3, 0, 0)), ("head", (-4, 0, 0)), ("hips.loc", (0, -0.003, -0.001))):
+        old = c.ch[ch_]
+        c.fn(ch_, (lambda o, d: (lambda fr: add(o(fr), d)))(old, dv))
     lb = 0.036
     brace = R3(rim_f(lb, W) - 0.004, lb, RIM_Z + 0.009)
     hipL = W_of("L", R3(0.020, 0.030, 0.064))
@@ -839,7 +843,7 @@ def clip_wok_tip_plate():
     c.poses([(0, {"tail": (-4, 6, 8, 10, 10, 20)}), (22, {"tail": (6, -4, 12, -6, 12, -12)}, EASE), (48, {"tail": (8, 8, 14, 12, 14, 22)}, FAST), (N, {"tail": (-4, 6, 8, 10, 10, 20)}, EASE)])
     c.tail_lag = 2.0
     c.poses([(0, {"face.smile": 0.3, "face.brow_up": 0.1, "face.brow_down": 0.0, "face.mouth_open": 0.0}), (24, {"face.brow_down": 0.3, "face.smile": 0.15}), (40, {"face.brow_up": 0.4, "face.brow_down": 0.0, "face.mouth_open": 0.25}), (50, {"face.smile": 0.6, "face.mouth_open": 0.0}), (N, {"face.smile": 0.4, "face.brow_up": 0.1})])
-    c.events += [(40, "release", {}), (42, "contact", {})]
+    c.events += [(40, "release", {}), (42, "contact", {}), (54, "landed", {})]
     wok_extras(c, W)
     return c
 
@@ -910,7 +914,7 @@ def _pinch_take(name, rim_h, inside_h, vessel_r):
     c = Clip(name, N, loop=False)
     c.arm_mode = {"L": "ik", "R": "ik"}
     c.arm_space = {"L": "root", "R": "root"}
-    f_in = TAKE_DIST - vessel_r * 0.35
+    f_in = TAKE_DIST - vessel_r * 0.62
     WR = lambda f, l, z: W_of("R", R3(f, l, z))
     c.poses([
         (0, {"arm.R": WR(0.016, -0.030, 0.064), "hand.R": ME((10, 60, -40)), "curl.R": (30, 40, 45, 50)}, EASE),
@@ -972,10 +976,10 @@ def clip_wok_pinch():
         (14, {"arm.R": WR(-0.004, -0.036, 0.060), "hand.R": ME((30, 60, -20))}, EASE),
         (20, {"arm.R": WR(-0.006, -0.036, 0.058)}, EASE),
         (rel - 3, {"arm.R": WR(0.030, -0.026, 0.104), "hand.R": ME((-30, 20, -60))}, FAST),
-        (rel, {"arm.R": WR(0.040, -0.018, 0.124), "hand.R": ME((-60, 10, -70))}, FAST),
+        (rel, {"arm.R": WR(0.036, -0.020, 0.116), "hand.R": ME((-60, 10, -70))}, FAST),
         (rel + 1, {"curl.R": (70, 75, 85, 90)}), (rel + 3, {"curl.R": (0, 5, 10, 15)}, FAST),
-        (rel + 6, {"arm.R": WR(0.036, -0.016, 0.132), "hand.R": ME((-90, 0, -70))}, "auto"),
-        (rel + 12, {"arm.R": WR(0.030, -0.020, 0.126), "hand.R": ME((-70, 20, -60)), "curl.R": (10, 15, 20, 25)}, EASE),
+        (rel + 6, {"arm.R": WR(0.032, -0.018, 0.122), "hand.R": ME((-90, 0, -70))}, "auto"),
+        (rel + 12, {"arm.R": WR(0.028, -0.022, 0.116), "hand.R": ME((-70, 20, -60)), "curl.R": (10, 15, 20, 25)}, EASE),
         (N, {"arm.R": WR(0.016, -0.030, 0.064), "hand.R": ME((10, 60, -40)), "curl.R": (30, 40, 45, 50)}, EASE),
     ])
     c.poses([(0, {"arm.L": W_of("L", R3(0.016, 0.028, 0.064)), "hand.L": (10, 60, -40), "curl.L": (30, 40, 45, 50), "elbow.L": (1, 0.4, -0.6), "elbow.R": (-1, 0.3, -0.5)}, EASE),
