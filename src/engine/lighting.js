@@ -203,6 +203,7 @@ export function patchLightmapped(m, { sqrt = false, specRef = 0 } = {}) {
 	if (specRef > 0) chunk += `
 #if defined( USE_LIGHTMAP ) && defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
 	float lmSpecOcc = clamp( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) / ${specRef.toFixed(4)}, 0.0, 1.0 );
+	lmSpecOcc = mix( lmSpecOcc, 1.0, metalnessFactor ); // env README: metals keep full reflections (stainless range/hood)
 	radiance *= lmSpecOcc;
 	#ifdef USE_CLEARCOAT
 		clearcoatRadiance *= lmSpecOcc;
