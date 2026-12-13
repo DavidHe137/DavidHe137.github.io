@@ -35,12 +35,12 @@ World positions are in `content/scene/props.json` (static props) — read them f
 |---|---|---|---|
 | `prop_pot` | copper pot, back-right burner (1.62, 0.955, −0.47) | child `prop_water`: morph `level` (0 = 3 cm, 1 = 12.5 cm); boil via `api.setBoil(0..1)` | `socket_pot_stir`, `socket_pot_rim`, `socket_flame`; steam auto |
 | `prop_wok` | carbon-steel wok, front-left burner (1.23, 0.955, −0.17) | `wok_contents/state_empty` (oil), `state_scramble`, `state_saucy`, `state_final` | `socket_wok_center`, `socket_wok_rim`, `socket_flame`, `socket_steam`; `api.setWokSteam(v)` |
-| `stand_chef` | crate, top y 0.962 (wok rim − 0.070) | — | `socket_stand_top` |
-| `stand_reader` | matchbox (0.52, −0.42) | — | `socket_stand_top` |
+| `stand_chef` | crate, top y 0.937 (wok rim − paw_over_rim, manifest params) | — | `socket_stand_top_chef` |
+| `stand_reader` | matchbox (0.52, −0.42) | — | `socket_stand_top_reader` |
 | `dyn_recipe_card` | card | — | `socket_hand_L`, `socket_hand_R` |
-| `dyn_knife` | paring knife | — | handle z −0.048..0, edge y −0.018; `socket_hand_L`, `socket_tip`, `socket_edge` |
+| `dyn_knife` | paring knife (props.js also exposes it as `dyn.paring_knife`) | — | handle z −0.048..0, edge y −0.018; `socket_hand_L`, `socket_tip`, `socket_edge` |
 | `dyn_spoon` | tasting/stirring spoon 0.17 m | — | `socket_bowl` (z 0.11), `socket_hand_L` (z −0.04) |
-| `dyn_spider` | spider strainer | — | `socket_basket`, `socket_hand_L` |
+| `dyn_spider` | spider strainer, basket r 0.05, 28 mm deep | — | `socket_basket` (basket floor), `socket_hand_L` |
 | `dyn_ladle` | ladle | — | `socket_cup`, `socket_hand_L` |
 | `dyn_chopsticks`, `dyn_chopsticks_long` | pair (each stick a child) | — | `socket_hand_L` |
 | `dyn_egg` | hen egg | `state_whole`, `state_cracked` | — |
@@ -48,7 +48,7 @@ World positions are in `content/scene/props.json` (static props) — read them f
 | `prop_egg_carton` | 12-cell carton, 6 eggs, in the fridge | eggs are children `carton_egg_*` (hide as taken) | `socket_egg_<i>` |
 | `prop_egg_bowl` | mixing bowl (0.66, −0.20) | contents `state_raw`, `state_beaten`; each with morph `level` | `socket_egg_bowl` |
 | `dyn_scrambled_egg` | curds | — | goes into the wok / onto a plate |
-| `dyn_tomato` | tomato | `state_whole`, `state_scored`, `state_blanched`, `state_peeling`, `state_peeled` | — |
+| `dyn_tomato` | tomato | `state_whole`, `state_scored`, `state_blanched`, `state_peeling`, `state_peeled`, `state_halved`, `state_quartered` | `socket_grip_0/1` (flanks) |
 | `dyn_tomato_wedge` | one of 8 wedges | — | clone 8× |
 | `dyn_tomato_skin` | peel strip | — | → compost |
 | `prop_fruit_bowl` | 5 tomatoes (−0.70, −0.48) | — | `socket_fruit_<i>` |
@@ -90,3 +90,17 @@ Two-rat food grips: `socket_grip_0/1` on `dyn_egg`, `dyn_tomato`, `dyn_tomato_we
 | `dyn_tea_towel_wad` | bunched blue-striped tea towel, corner trailing +X and down | bunch centre | `socket_grip_0/1`, `socket_corner` |
 | `dyn_fridge_cord` | twine pull cord with a wooden bead | origin = knot on the handle, hangs −Y 0.28 m; parent it to the environment's fridge door at `socket_fridge_handle_low_l` | `socket_grip_0/1` (0.20 and 0.28 down) |
 The compost bin below the counter is the environment's planned `compost_bin` (+ `socket_bin`), so props does not build a second one.
+
+## Unique stand sockets (v3)
+Every stand's top socket is now `socket_stand_top_<stand id>` (`_chef`, `_reader`, `_blancher`, `_noodle_cook`, `_porter_a`, `_porter_b`) so names survive the merge without GLTFLoader suffixes. `api.stands.<id>.userData.top` still resolves it (prefix match).
+
+## Service props (animation / environment requests, add-only)
+| node | what / where | sockets |
+|---|---|---|
+| `prop_serving_plate` | 24 cm plate the eggs slide onto, (0.88, 0.92, −0.12) | `socket_plate_center`, `socket_grip_0/1` (rim ±X) |
+| `prop_scallion_board` | 20×13 cm bamboo board, (−0.85, 0.92, −0.20) | `socket_small_board` (top centre) |
+| `prop_dish_rack` | wire rack on drip tray at env `socket_dish_rack` (−1.08, 0.92, −0.30), 2 plates + bowl drying | `socket_dish_rack` (slot in the tines) |
+| `prop_napper_towel` | folded gingham towel at env `socket_napper_towel` (−1.80, 1.00, −0.74) | `socket_napper_bed` (hollow on top) |
+| `prop_egg_bowl` | (adds) rim grips | `socket_grip_0/1` (rim ±X) |
+| `dyn_egg` | (adds) end caps | `socket_grip_2` = `socket_end_pointed`, `socket_grip_3` = `socket_end_blunt` (long axis) |
+| `prop_towel` | oven-handle towel on env `socket_oven_handle` axis | now has `col_box` + mass 0.06 |
