@@ -528,7 +528,10 @@ export function buildPlan(opts) {
 			const slotYaw = (o) => (o.q ? o.q[2] : o.yaw ?? 0);
 			const avoidIn = items.filter((o) => o !== p && (o.ord === undefined || o.ord < p.ord)).flatMap((o) => { const R = standIn + HWg + 0.006, [a, c] = capSeg(o.at, slotYaw(o)); return [[o.at[0], o.at[1], R], [a[0], a[1], R], [c[0], c[1], R]]; });
 			const avoidOut = items.filter((o) => o !== p).map((o) => [o.out[0], o.out[1], o.outSpace + 0.042]);
-			const a0 = approach ? approach(p) : null;
+			const a0r = approach ? approach(p) : null;
+			// an approach is one point, or a lead-out list (e.g. along the lane, then a step upstage)
+			const leads = a0r ? (Array.isArray(a0r[0]) ? a0r : [a0r]) : [];
+			const a0 = leads.length ? leads[leads.length - 1] : null;
 			const start = a0 || p.at;
 			// a standing rat can tuck in ("make way"): if the roomy path fails, plan against tucked radii
 			const PATHC = choreo?.spacing?.path_clearance ?? 0.042;
@@ -557,7 +560,8 @@ export function buildPlan(opts) {
 			if (opts_.debug && lvl > 3) console.log("path level", lvl, p.r.id, mode, fixed);
 			if (false) sub = space.findPath(counter, start, p.out, PATHC, [...statics, ...avoidIn, ...avoidOut]) || space.findPath(counter, start, p.out, PATHC, [...tight(statics), ...avoidIn, ...tight(avoidOut)]) || space.findPath(counter, start, p.out, PATHC, [...tight(statics), ...tight(avoidIn), ...tight(avoidOut)]) || space.findPath(counter, start, p.out, 0.037, [...tight(statics), ...tight(avoidIn)]) || space.findPath(counter, start, p.out, 0.034, [...tighter(statics), ...tighter(avoidIn), ...tighter(avoidOut)]) || space.findPath(counter, start, p.out, PATHC);
 			if (!sub) { sub = [start, p.out]; if (opts_.debug) console.log("no path", p.r.id, start, p.out); }
-			p.path = polyline(a0 ? [p.at, ...sub] : sub);
+			p.path = polyline(a0 ? [p.at, ...leads.slice(0, -1), ...sub] : sub);
+			p.nLead = leads.length;
 			p.w = Math.max(2, Math.ceil(p.path.length / wpb));
 			p.dep = undefined;
 		}
@@ -830,7 +834,8 @@ export function buildPlan(opts) {
 		const bow = V.bow;
 		const tab = V.tableau || bow;
 		const endHold = nBeats + 2, leave = endHold + 4;
-		const ff = formation(floorAll(s.b1 - 30), lastDown - 12, leave, { label: "final formation", gatherFrom: s.b1 - 50, noDisperse: true });
+		const ff = lastFormation?.persist && lastFormation.items.length ? lastFormation.items : formation(floorAll(s.b1 - 30), lastDown - 12, leave, { label: "final formation", gatherFrom: s.b1 - 50, noDisperse: true });
+		if (lastFormation?.persist) mark(lastDown - 12, leave, "formation", `final formation: the apex line stays up, ${ff.length} rats`, ff.map((p) => p.r.id));
 		const inF = new Set(ff.map((p) => p.r));
 		if (bow) unison(lastDown - 8, bow.beats, bow, "final bow to camera");
 		if (tab) unison(lastDown, endHold - lastDown, tab, "final tableau on the last downbeat");
@@ -950,8 +955,11 @@ export function buildPlan(opts) {
 					case "finale": finale(s); break;
 					case "formation": {
 						const st = e.stage ? R[e.stage] : null;
-						const items = formation(floorAll(T(e.gather_from || "end-36", s, si)), b, T(e.leave || "+52", s, si), { label: e.label || "formation", stage: st, gatherFrom: T(e.gather_from || "end-36", s, si), leaveUntil: T(e.leave || "+52", s, si) + 20 });
-						lastFormation = { items, stage: st && items.some((p) => p.r === st) ? st : null };
+						// hold_to_finale: the line stays up through the outro and becomes the final formation
+						// (on a crowded counter the walk home and back out again is where rats would brush)
+						const persist = !!e.hold_to_finale, lv = persist ? nBeats + 6 : T(e.leave || "+52", s, si);
+						const items = formation(floorAll(T(e.gather_from || "end-36", s, si)), b, lv, { label: e.label || "formation", stage: st, gatherFrom: T(e.gather_from || "end-36", s, si), leaveUntil: lv + 20, noDisperse: persist });
+						lastFormation = { items, stage: st && items.some((p) => p.r === st) ? st : null, persist };
 						break;
 					}
 					case "solo": {
@@ -1013,9 +1021,37 @@ export function buildPlan(opts) {
 		// a rump or nose past the lip; back lane: straight in / out from behind when that is clear
 		const approach = (p) => {
 			if (laneOf(p.q) === 0 && rt.z2 !== undefined) return [p.q[0], rt.z2];
-			const a = [p.q[0], p.q[1] - 0.045]; return space.clearance(counter, a[0], a[1]) >= 0.046 ? a : null;
+			const a = [p.q[0], p.q[1] - 0.045];
+			if (space.clearance(counter, a[0], a[1]) >= 0.046) return a;
+			// no room straight upstage (a prop right behind the lane): walk on along the lane first, to
+			// where there is, so nobody turns on the spot a body's width from the front lane
+			const dir = Math.sign(Math.sin(p.q[2])) || 1;
+			for (let dx = 0.04; dx <= 0.6; dx += 0.02) {
+				const u = [p.q[0] + dir * dx, p.q[1]], up = [u[0], p.q[1] - 0.045];
+				if (space.clearance(counter, up[0], up[1]) >= 0.046 && space.lineFree(counter, 0.04, [p.q[0], p.q[1]], u)) return [u, up];
+			}
+			return null;
 		};
 		const SIDE = 1.5;
+		// back lane with a lead-out: along the lane (facing along it) → step upstage (still facing along
+		// it) → turn and walk on; inward it is mirrored (turn on the upstage point first)
+		const pushLead = (r, b0, b1, pl, inward) => {
+			const pts = inward ? pl.pts.slice().reverse() : pl.pts; // slot → along → up → rest
+			const yawL = Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
+			const La = dist2(pts[0], pts[1]), rest = polyline(pts.slice(2)), tA = Math.max(1, Math.ceil((La / Math.max(1e-6, pl.length)) * (b1 - b0) * 2) / 2);
+			const segs = [
+				{ pl: polyline([pts[0], pts[1]]), d: tA, face: { mode: "yaw", yaw: yawL }, side: true },
+				{ pl: polyline([pts[1], pts[2]]), d: SIDE, face: { mode: "yaw", yaw: yawL }, side: true },
+				{ pl: rest, d: Math.max(2, b1 - b0 - tA - SIDE), face: { mode: "heading" } },
+			];
+			if (!inward) { let b = b0; for (const g of segs) { r.rootSegs.push({ type: "walk", b0: b, b1: b + g.d, pl: g.pl, face: g.face, side: g.side }); b += g.d; } return; }
+			// inward: rest (reversed) → turn on the upstage point → step down → along the lane to the slot
+			let b = b1 - tA - SIDE - 0.75 - segs[2].d;
+			r.rootSegs.push({ type: "walk", b0: b, b1: b + segs[2].d, pl: polyline(rest.pts.slice().reverse()), face: { mode: "heading" } }); b += segs[2].d;
+			r.rootSegs.push({ type: "hold", b0: b, b1: b + 0.75, x: pts[2][0], z: pts[2][1], face: { mode: "yaw", yaw: yawL + Math.PI } }); b += 0.75;
+			r.rootSegs.push({ type: "walk", b0: b, b1: b + SIDE, pl: polyline([pts[2], pts[1]]), face: { mode: "yaw", yaw: yawL + Math.PI }, side: true }); b += SIDE;
+			r.rootSegs.push({ type: "walk", b0: b, b1: b + tA, pl: polyline([pts[1], pts[0]]), face: { mode: "yaw", yaw: yawL + Math.PI }, side: true });
+		};
 		const pushWalk = (r, b0, b1, pl, inward) => {
 			const pts = pl.pts, sideAt = inward ? pts.length - 2 : 1;
 			if (pts.length < 3 || b1 - b0 < SIDE + 1.5 || Math.abs(pts[sideAt][0] - pts[inward ? pts.length - 1 : 0][0]) > 1e-6) { r.rootSegs.push({ type: "walk", b0, b1, pl, face: { mode: "heading" } }); return; }
@@ -1031,7 +1067,7 @@ export function buildPlan(opts) {
 		for (const p of items) {
 			const { r, k } = p;
 			hopDown(r, p.g0);
-			if (laneOf(p.q) === 0) pushWalk(r, p.g0, p.g1, p.inPath, true); else r.rootSegs.push({ type: "walk", b0: p.g0, b1: p.g1, pl: p.inPath, face: { mode: "heading" } });
+			if (laneOf(p.q) === 0) pushWalk(r, p.g0, p.g1, p.inPath, true); else if (p.nLead === 2 && p.inPath.pts.length >= 4) pushLead(r, p.g0, p.g1, p.inPath, true); else r.rootSegs.push({ type: "walk", b0: p.g0, b1: p.g1, pl: p.inPath, face: { mode: "heading" } });
 			addMove(r, p.g0, p.g1, V.walk[0], { label: "line up for the conga" });
 			hold(r, p.g1, start, { mode: "yaw", yaw: p.q[2] }, p.at);
 			addMove(r, p.g1, start, V.line[0], { label: "in line, ready" });
@@ -1058,7 +1094,7 @@ export function buildPlan(opts) {
 			for (const p of backL) {
 				hold(p.r, stop, p.h0, { mode: "yaw", yaw: p.q[2] }, p.at);
 				if (p.h0 > stop) addMove(p.r, stop, p.h0, lineC, { label: "line holds" });
-				pushWalk(p.r, p.h0, p.h1, p.path, false); // sidestep upstage before turning (the front lane is a body away)
+				if (p.nLead === 2 && p.path.pts.length >= 4) pushLead(p.r, p.h0, p.h1, p.path, false); else pushWalk(p.r, p.h0, p.h1, p.path, false); // sidestep upstage before turning (the front lane is a body away)
 				addMove(p.r, p.h0, p.h1, V.walk[0], { label: "back home" });
 				p.r.home = hopUp(p.r, p.h1);
 				setLook(p.r, stop, p.h1, camera);
