@@ -417,12 +417,13 @@ def tool_keys_for(body, frames, g_end, g_paw, extra=None):
 def clip_score_lead():
     N = 90
     H = TOOL_HEAD
-    body = [(0, N0, EASE), (14, dict(lean=26, curl=3, head=-22, dz=-0.004, yaw=8), EASE), (20, dict(lean=31, curl=4, head=-25, dz=-0.007, yaw=8), None),
-            (23, dict(lean=33, curl=4, head=-26, dz=-0.008, yaw=8), HIT),
+    body = [(0, N0, EASE), (14, dict(lean=14, curl=-3, head=-18, dy=0.005, yaw=8, tail=dict(lift=0.2)), EASE), (20, dict(lean=30, curl=4, head=-25, dz=-0.006, yaw=8), FAST),
+            (23, dict(lean=38, curl=7, head=-28, dz=-0.014, yaw=10), HIT),
             (33, dict(lean=26, curl=2, head=-24, dz=-0.004, yaw=4), None), (40, dict(lean=18, head=-14, yaw=0), EASE),
-            (50, dict(lean=31, curl=4, head=-25, dz=-0.007, yaw=10), None), (53, dict(lean=33, curl=4, head=-26, dz=-0.008, yaw=10), HIT),
+            (45, dict(lean=14, curl=-3, head=-18, dy=0.005, yaw=8, tail=dict(lift=0.2)), EASE), (50, dict(lean=30, curl=4, head=-25, dz=-0.006, yaw=10), FAST),
+            (53, dict(lean=38, curl=7, head=-28, dz=-0.014, yaw=12), HIT),
             (63, dict(lean=26, curl=2, head=-24, dz=-0.004, yaw=6), None),
-            (74, dict(lean=6, head=0, head_roll=10, dy=0.004, tail=dict(sway=0.2)), EASE), (82, dict(lean=8, head=-4, head_roll=-6), EASE), (90, N0, EASE)]
+            (74, dict(lean=4, head=4, head_roll=22, dy=0.006, tail=dict(sway=0.35, lift=0.2)), EASE), (82, dict(lean=6, head=0, head_roll=18), EASE), (90, N0, EASE)]
     T = TOM_H
     fr = [(0, CARRY, H, 0, EASE), (14, T + 0.012, H, 0, EASE), (20, T + 0.003, H, 0), (23, T - 0.002, H, 0, HIT), (33, T - 0.002, H, 0),
           (40, T + 0.012, H, 0, EASE), (50, T + 0.003, H, 0), (53, T - 0.002, H, 0, HIT), (63, T - 0.002, H, 0),
@@ -479,10 +480,10 @@ def clip_dip_lead():
     H = TOOL_HEAD
     W = POT_WATER - STEP_H          # water surface, rat-root relative (rat on the step)
     body = [(0, N0, EASE), (10, dict(lean=6, head=-6, dy=0.003), EASE), (22, dict(lean=14, head=-14), EASE), (30, dict(lean=26, curl=3, head=-24, dz=-0.004), EASE),
-            (40, dict(lean=22, head=-18), None), (48, dict(lean=-6, curl=-4, head=12, head_yaw=-30, yaw=-10, dy=0.008, tail=dict(lift=0.3, sway=-0.3)), FAST),   # steam! recoil
+            (40, dict(lean=22, head=-18), None), (45, dict(lean=28, curl=4, head=-26, dz=-0.006), None), (48, dict(lean=-22, curl=-8, head=24, head_yaw=-45, yaw=-14, dy=0.016, tail=dict(lift=0.5, sway=-0.4)), FAST),   # steam! recoil
             (60, dict(lean=0, curl=-2, head=4, head_yaw=-20, yaw=-6, dy=0.006), EASE), (76, dict(lean=6, head=-4, head_yaw=-10, side=6, dy=0.004, tail=dict(sway=0.3)), EASE),
             (92, dict(lean=10, head=-14, head_yaw=4, side=-6, dy=0.003, tail=dict(sway=-0.3)), EASE),
-            (108, dict(lean=-8, curl=-4, head=14, head_yaw=-34, yaw=-12, dy=0.009, tail=dict(lift=0.35)), FAST),   # flinch 2
+            (105, dict(lean=14, head=-16), None), (108, dict(lean=-14, curl=-6, head=18, head_yaw=-38, yaw=-12, dy=0.012, tail=dict(lift=0.4)), FAST),   # flinch 2 (smaller)
             (120, dict(lean=2, head=0, head_yaw=-16, dy=0.005), EASE), (140, dict(lean=26, curl=3, head=-22, dz=-0.008), EASE),
             (150, dict(lean=-4, curl=-3, head=4, dy=0.008, tail=dict(lift=0.25)), FAST), (162, dict(lean=4, head=-6, dy=0.004), EASE), (180, N0, EASE)]
     fr = [(0, CARRY, H, 0, EASE), (10, ("rel", -0.004), H, 0, EASE), (22, ("rel", -0.006), H, 0), (30, W + 0.020, H, 0), (34, W - 0.004, H, 0, FAST),
@@ -524,15 +525,16 @@ def clip_ice_lead():
     H = TOOL_HEAD
     Wt = ICE_WATER
     body = [(0, N0, EASE), (8, dict(lean=8, head=-8, dy=0.003), EASE), (20, dict(lean=16, head=-16), EASE), (26, dict(lean=24, curl=3, head=-22, dz=-0.004), FAST),
-            (34, dict(lean=20, curl=6, head=-16, dz=-0.006, side=4, tail=dict(curl=0.4)), FAST), (36, dict(lean=20, curl=6, head=-14, dz=-0.006, side=-4), None),   # brr: shiver
-            (38, dict(lean=20, curl=6, head=-16, dz=-0.006, side=4), None), (40, dict(lean=20, curl=6, head=-14, dz=-0.006, side=-4), None), (42, dict(lean=20, curl=6, head=-16, dz=-0.006, side=3), None),
+            (34, dict(lean=22, curl=9, head=-18, dz=-0.010, side=9, head_roll=10, tail=dict(curl=0.6)), FAST), (36, dict(lean=22, curl=9, head=-14, dz=-0.010, side=-9, head_roll=-10), None),   # brr: shiver
+            (38, dict(lean=22, curl=9, head=-18, dz=-0.010, side=8, head_roll=9), None), (40, dict(lean=22, curl=9, head=-14, dz=-0.010, side=-8, head_roll=-9), None), (42, dict(lean=22, curl=9, head=-16, dz=-0.010, side=6, head_roll=6), None),
+            (44, dict(lean=22, curl=8, head=-15, dz=-0.009, side=-4, head_roll=-4), None),
             (48, dict(lean=18, curl=4, head=-14, dz=-0.005), EASE), (60, dict(lean=26, curl=3, head=-22, dz=-0.008), EASE), (68, dict(lean=0, curl=-3, head=-4, dy=0.006), FAST),
             (86, dict(lean=14, yaw=14, head=-12, head_yaw=10, tail=dict(sway=-0.3)), EASE), (94, dict(lean=18, yaw=16, head=-18, head_yaw=12, dz=-0.004), FAST),
             (104, dict(lean=14, yaw=12, head=-20, head_yaw=14), EASE), (120, N0, EASE)]
     fr = [(0, CARRY, H, 0, EASE), (8, ("rel", -0.006), H, 0, EASE), (20, ICE_RIM + 0.012, H, 0), (26, Wt - 0.006, H, 0, FAST), (32, Wt - 0.010, H, 0, EASE),
           (35, Wt - 0.010, H + 4, 0), (38, Wt - 0.010, H - 4, 0), (41, Wt - 0.010, H + 3, 0), (44, Wt - 0.010, H - 3, 0), (52, Wt - 0.010, H, 0, EASE),
-          (60, Wt - 0.012, H, 0, EASE), (68, ICE_RIM + 0.016, H, 0, FAST), (80, ("rel", 0.0), H + 22, 0), (88, ("rel", -0.006), H + 30, 0),
-          (94, ("rel", -0.016), H + 30, 70, FAST), (98, ("rel", -0.010), H + 30, 60), (101, ("rel", -0.016), H + 30, 66, HIT), (110, ("rel", -0.010), H + 12, 0, EASE), (120, CARRY, H, 0, EASE)]
+          (60, Wt - 0.012, H, 0, EASE), (68, ICE_RIM + 0.016, H, 0, FAST), (80, ("rel", 0.0), H + 30, 0), (88, ("rel", -0.006), H + 45, 0),
+          (94, ("rel", -0.016), H + 45, 75, FAST), (98, ("rel", -0.010), H + 45, 62), (101, ("rel", -0.016), H + 45, 70, HIT), (110, ("rel", -0.010), H + 12, 0, EASE), (120, CARRY, H, 0, EASE)]
     keys, rc = tool_keys_for(body, fr, SPIDER_BASKET, SG)
     tc = Curve(keys, None)
     bk = along(tc(44), SPIDER_BASKET)
@@ -572,8 +574,10 @@ def clip_peel_tug():
          (26, dict(lean=4, curl=-4, head=-10, dy=0.008, dz=-0.004, tail=dict(lift=0.2), feet={"L": (0, 8), "R": (0, 8)}), EASE),   # heave back
          (30, dict(lean=14, curl=0, head=-16, dy=0.004, dz=-0.006), FAST), (38, dict(lean=0, curl=-5, head=-6, dy=0.010, dz=-0.004, tail=dict(lift=0.3)), None),
          (42, dict(lean=10, head=-14, dy=0.006, dz=-0.006), FAST),
-         (46, dict(lean=-18, curl=-6, head=10, dy=0.016, dz=-0.010, tail=dict(lift=0.5, curl=0.4), feet={"L": (-16, 10), "R": (-16, 10)}), FAST),   # it tears free: tumbles back
-         (54, dict(lean=-14, curl=-5, head=6, head_roll=12, dy=0.014, dz=-0.012, tail=dict(sway=0.4)), EASE), (66, dict(lean=6, head=-4, dy=0.004), EASE), (84, N0, EASE)]
+         (46, dict(lean=-24, curl=-7, head=14, dy=0.018, dz=-0.014, tail=dict(lift=0.5, curl=0.4), feet={"L": (-24, 14), "R": (-24, 14)}), FAST),   # it tears free: tumbles back
+         (52, dict(lean=-34, curl=-8, head=18, head_roll=14, dy=0.024, dz=-0.022, tail=dict(sway=0.5, lift=0.6), feet={"L": (-40, 24), "R": (-36, 20)}), FAST),   # on its rump, feet up
+         (60, dict(lean=-28, curl=-6, head=12, head_roll=-10, dy=0.022, dz=-0.020, tail=dict(sway=-0.3), feet={"L": (-30, 16), "R": (-34, 18)}), EASE),   # dazed hold
+         (72, dict(lean=8, curl=2, head=-6, dy=0.004), FAST), (84, N0, EASE)]
     top = reach(B, K[2][1], dz=-0.008)
     top.z = max(top.z, TOM_H + 0.002)
     tom = Vector((top.x, top.y - 0.016, 0.0))         # tomato centre past the paws: they pinch its near shoulder
@@ -615,8 +619,8 @@ def clip_wedge_lead():
     ex = {}
     cuts = (18, 48, 78)
     for i, f in enumerate(cuts):
-        body += [(f - 8, dict(lean=4, curl=-3, head=-12, dy=0.004, tail=dict(lift=0.2)), EASE), (f - 3, dict(lean=0, curl=-4, head=-10, dy=0.006, tail=dict(lift=0.3)), EASE),
-                 (f, dict(lean=34, curl=4, head=-24, dz=-0.010, yaw=6), HIT), (f + 6, dict(lean=30, curl=3, head=-22, dz=-0.008, yaw=6), EASE),
+        body += [(f - 8, dict(lean=4, curl=-3, head=-12, dy=0.004, tail=dict(lift=0.2)), EASE), (f - 3, dict(lean=-4, curl=-6, head=-12, dy=0.008, tail=dict(lift=0.45)), EASE),
+                 (f, dict(lean=38, curl=8, head=-26, dz=-0.017, yaw=6), HIT), (f + 6, dict(lean=32, curl=5, head=-22, dz=-0.012, yaw=6), EASE),
                  (f + 12, dict(lean=33, curl=4, head=-24, dz=-0.010, yaw=6), FAST), (f + 18, dict(lean=22, head=-16, dz=-0.004), EASE)]
         ex.update({f - 8: dict(dz=0.044), f - 3: dict(dz=0.050), f + 6: dict(dz=0.014)})
         fr += [(f - 8, TOP + 0.004, H, 0, EASE), (f - 3, TOP + 0.010, H, 0, EASE), (f, BT + 0.002, H, 0, HIT), (f + 6, BT + 0.002, H, 0, EASE),
