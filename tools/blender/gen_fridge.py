@@ -56,12 +56,12 @@ STEEL_H = dict(size=0.6, grain="x")
 
 def materials():
     d = K.define
-    d("fridge_steel", col="fridge_steel_col.jpg", orm="fridge_steel_orm.jpg", nrm="fridge_steel_nrm.jpg", nrm_strength=0.3, ao=False, aniso=0.7)
+    d("fridge_steel", col="fridge_steel_col.jpg", orm="fridge_steel_orm.jpg", nrm="fridge_steel_nrm.jpg", nrm_strength=0.12, ao=False, aniso=0.7)
     d("fridge_liner", base=(0.86, 0.865, 0.86, 1), orm="fridge_liner_orm.jpg", nrm="fridge_liner_nrm.jpg", nrm_strength=0.15, ao=False)
-    d("fridge_frost", base=(0.86, 0.89, 0.90, 1), rough=0.35, transmission=0.55, ior=1.49)
+    d("fridge_frost", base=(0.88, 0.90, 0.91, 1), rough=0.4, transmission=0.2, ior=1.49)
     d("fridge_glass", base=(0.80, 0.93, 0.88, 1), rough=0.03, transmission=1.0, ior=1.5)
     d("fridge_frit", base=(0.70, 0.71, 0.70, 1), rough=0.6)
-    d("fridge_bin", base=(0.93, 0.96, 0.97, 1), rough=0.07, transmission=1.0, ior=1.49)
+    d("fridge_bin", base=(0.90, 0.93, 0.95, 1), rough=0.28, transmission=0.9, ior=1.49)
     d("fridge_trim", base=(0.62, 0.63, 0.64, 1), rough=0.32, metal=1.0, orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.1, ao=False)
     d("fridge_plastic_grey", base=(0.55, 0.56, 0.57, 1), rough=0.42)
     d("fridge_gasket", base=(0.30, 0.31, 0.31, 1), rough=0.6, sheen=0.3)
@@ -244,7 +244,7 @@ def interior(P):
     open_box("fridge_liner", x0i, x1i, y0i, y1i, zbi, zfi + 0.0005, "fridge_liner", G, r=T["liner_r"], segs=4)
     # evaporator cover / air duct on the back wall: a raised panel with louvre slots
     xm = P["xm"]
-    box("fridge_duct", xm - 0.09, xm + 0.09, y0i + 0.25, y1i - 0.03, zbi - 0.001, zbi + 0.022, "fridge_liner", G, bevel=0.008, segs=3, uv=dict(size=0.8))
+    box("fridge_duct", xm - 0.09, xm + 0.09, T["shelves"][-1] + 0.02, y1i - 0.03, zbi - 0.001, zbi + 0.022, "fridge_liner", G, bevel=0.008, segs=3, uv=dict(size=0.8))
     for k in range(6):
         yy = y1i - 0.07 - k * 0.022
         box(f"fridge_duct_slot{k}", xm - 0.06, xm + 0.06, yy, yy + 0.008, zbi + 0.0215, zbi + 0.023, "fridge_plastic_grey", G, bevel=0.002, segs=2)

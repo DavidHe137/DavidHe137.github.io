@@ -21,7 +21,7 @@ T = dict(
     steel_tile=0.6,          # metres per texture tile (gen_fridge uses the same number)
     steel_base=0.56,         # linear albedo of stainless (F0 ~0.56)
     steel_streak=0.003,      # albedo modulation of the grain
-    steel_rough=(0.22, 0.04),  # mean, grain amplitude
+    steel_rough=(0.22, 0.02),  # mean, grain amplitude
     smudge=0.06,             # roughness added by fingerprints
 )
 
