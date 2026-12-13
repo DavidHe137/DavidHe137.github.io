@@ -21,3 +21,4 @@ Every external asset used in the diorama: name, source URL, author, licence. Tra
 | Skyline data: planimetric shoreline, hydrography, hydrography structures; CSCL centerline (FDR) | https://data.cityofnewyork.us (59xk-wagz, pjs3-c3z5, 6hbv-tek4, inkn-q76z) | NYC OTI / DCP / DOT | NYC Open Data terms of use |
 | Skyline data: building:part setback tiers, New Jersey buildings, bridge tower positions | https://www.openstreetmap.org (API 0.6) | © OpenStreetMap contributors | ODbL 1.0 |
 | Skyline data: tide predictions + datums, station 8518750 The Battery | https://tidesandcurrents.noaa.gov | NOAA CO-OPS | US Government work (public domain) |
+| Near field (skyline): streets, park areas, trees, street lamps, rails, coastline (DUMBO / Fulton Ferry extract, fetched by `tools/blender/gen_dumbo_common.py --fetch`, not redistributed) | https://www.openstreetmap.org/ via Overpass API | © OpenStreetMap contributors | ODbL 1.0 |
