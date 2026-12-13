@@ -77,6 +77,11 @@ def build(rng, **kw):
             for face in (-1, 1):
                 sf = st + face * ((d1 + d2) / 4 + 0.3)
                 box_local(BR, ax, sf - 0.3, sf + 0.3, o - 0.9, o + 0.9, WY + 1.2, ycorn - 1.2, Ist)
+        # projecting string courses: at the roadway (the old tower 'belt') and at the arch springing
+        for yb_, hgt in ((yr - 1.2, 1.1), (yr + P["arch_spring"] - 0.6, 0.7)):
+            dw = w1 + (w2 - w1) * max(0.0, (yb_ - yr) / (ycorn - yr)); dd = d1 + (d2 - d1) * max(0.0, (yb_ - yr) / (ycorn - yr))
+            for (q0, q1) in ((-dw / 2 - 0.45, -a1), (-a0, a0), (a1, dw / 2 + 0.45)):   # piers only, never across the arches
+                box_local(BR, ax, st - dd / 2 - 0.45, st + dd / 2 + 0.45, q0, q1, yb_, yb_ + hgt, Ist)
         # cornice (projecting, stepped) and the top block with the saddle houses
         box_local(BR, ax, st - d2 / 2 - 0.9, st + d2 / 2 + 0.9, -w2 / 2 - 0.9, w2 / 2 + 0.9, ycorn, ycorn + 1.4, Ist)
         box_local(BR, ax, st - d2 / 2 - 0.3, st + d2 / 2 + 0.3, -w2 / 2 - 0.3, w2 / 2 + 0.3, ycorn + 1.4, ycorn + 2.4, Ist)
@@ -101,7 +106,7 @@ def build(rng, **kw):
         return yprom(s) - 0.4 if abs(o) < 7 else yroad(s) + 0.3
     for o in (-P["o_cab"][1], -P["o_cab"][0], P["o_cab"][0], P["o_cab"][1]):
         pts = [ax.pt(s, o, ycab(s)) for s in frange(S0, S1, 5.0)]
-        SL.lines.strip(pts, (0.42, LK_CABLE, 1.0))
+        rope(pts, 0.42, LK_BB_ROPE, lambda p: 0.55)       # main cables: dark tan, lit by their own necklace
         # vertical suspenders, skipping the stay zones near the towers is NOT done: both coexist on the real bridge
         for s in frange(S0 + 3, S1 - 3, P["hanger"]):
             if abs(s) < 8 or abs(s - L) < 8: continue
@@ -126,7 +131,7 @@ def build(rng, **kw):
     s_list = frange(S0, S1, 6.1)
     Ist = I(nid(), T_BB_STEEL, WY, WY + 50)
     for o in (-P["o_cab"][1], P["o_cab"][1]):      # outer trusses below the roadway
-        truss_members(BR, ax, s_list, lambda s: yroad(s) - P["truss_d"], lambda s: yroad(s) - 0.4, o, lambda s: G(Ist, yroad(s)), wv=0.3, wd=0.25, depth=0.45, xbrace=True)
+        truss_members(BR, ax, s_list, lambda s: yroad(s) - P["truss_d"], lambda s: yroad(s) - 0.4, o, lambda s: G(Ist, yroad(s)), wv=0.3, wd=0.25, depth=0.45, xbrace=False)
     for o in (-P["o_cab"][0], P["o_cab"][0]):      # inner trusses rise to the promenade
         truss_members(BR, ax, s_list, lambda s: yroad(s) - P["truss_d"] + 1.0, lambda s: yprom(s) - 0.4, o, lambda s: G(Ist, yroad(s)), wv=0.3, wd=0.25, depth=0.45, xbrace=True)
     for o in (-P["o_cab"][1], -P["o_cab"][0], P["o_cab"][0], P["o_cab"][1]):    # chords
