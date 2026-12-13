@@ -30,3 +30,8 @@
 - **`update(dt, t)` signature trap.** The preview passed the camera as the second argument, so `uTime` became an object and every shell vertex went NaN, with no error printed. Type-check time arguments.
 - **Debugging shaders that silently draw nothing:** swap in a `MeshBasicMaterial` (does geometry draw?), then add `FUR_DEBUG` levels: output the inputs, skip displacement. Include the defines in `customProgramCacheKey`, otherwise define toggles don't recompile.
 - **Critic rounds on the §20b rubric** ("cute, simple, appealing, not uncanny"): v2 looks round, matte 6 / fur 5 / low-poly 4–5.5; low-poly v2.1 round 6/6/5. Recurring asks: bigger designed planes, clean marking shapes, poses that read (a visible prop in the paws, a nap seen from above with the face visible, a diagonal walk gait), and ears that match the facet style.
+
+## v0.5 arm reach (skeleton freeze)
+- **Roadblock:** reared paws could not leave the chest. The shoulder joint sat inside the chest ellipsoid and the arm was ~0.031 m long, so every reared arm angle buried the paw in the body.
+- **Fix:** moved `upper_arm` out (x 0.0168) and forward (z 0.032), lengthened the forearm, and slimmed the upper chest and neck so the arms can cross in front of the body.
+- **Learning:** finding the pose angles by hand was slow because the axes are rest-world axes applied in local frames, and the Y sign flips per side. An in-page grid search over (upper_arm X, upper_arm Y, forearm X) that scores `prop.L` against targets (midline, at the mouth, forward) found good hold, mouth and reach poses in one pass.
