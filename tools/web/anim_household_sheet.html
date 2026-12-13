@@ -106,7 +106,7 @@ const standins = new Proxy({}, { get: (_, k) => D.standIn(k) });
 // §16 dyn-frame stand-ins (+Z long axis toward the working end, +Y top), wrapped like adoptProp
 const HH = {
 	sponge() { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.016, 0.05), new THREE.MeshStandardMaterial({ color: "#e8cf3a", roughness: 0.9 })); const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.005, 0.05), new THREE.MeshStandardMaterial({ color: "#3e8a3a", roughness: 0.9 })); s2.position.y = -0.0105; g.add(b, s2); return g; },
-	towel() { const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: "#b9cfe2", roughness: 0.95 }); const w = new THREE.Mesh(new THREE.SphereGeometry(0.02, 16, 12), m); w.scale.set(0.75, 0.55, 1.15); const f = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.004, 0.05), m); f.position.set(0, -0.012, -0.03); f.rotation.x = 0.9; g.add(w, f); return g; },
+	towel() { const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: "#b9cfe2", roughness: 0.95 }); const w = new THREE.Mesh(new THREE.SphereGeometry(0.02, 16, 12), m); w.scale.set(0.75, 0.55, 1.15); const f = new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 8), m); f.scale.set(1, 0.6, 1.4); f.position.set(0.004, -0.008, -0.018); g.add(w, f); return g; },
 	brush() { const g = new THREE.Group(); const wood = new THREE.MeshStandardMaterial({ color: "#c79a62", roughness: 0.6 }); const h = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.004, 0.135, 10).rotateX(Math.PI / 2), wood); h.position.z = 0.0675; const fe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.012), new THREE.MeshStandardMaterial({ color: "#b8b8b8", metalness: 1, roughness: 0.3 })); fe.position.z = 0.138; const br = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.008, 0.035), new THREE.MeshStandardMaterial({ color: "#efe2c2", roughness: 1 })); br.position.z = 0.158; g.add(h, fe, br); return g; },
 };
 function hhTool(name) {
@@ -243,14 +243,21 @@ function placeTool(t) {
 	}
 	if (ropeLine) {
 		const a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());
-		const m = a.add(b).multiplyScalar(0.5), e = ropeLine.userData.edge;
-		const back = m.clone().add(m.clone().sub(e).multiplyScalar(0.6)); back.y = Math.max(0.002, back.y - 0.03);
+		const m = a.clone().add(b).multiplyScalar(0.5), e = ropeLine.userData.edge;
+		const rear = (a.z < b.z ? a : b).clone();   // the rear fist; the slack leaves from it
+		// slack: out past the right hip and down to the floor behind (never through the body)
+		const s1 = rear.clone().add(new THREE.Vector3(-0.03, -0.025, -0.02)), s2 = new THREE.Vector3(rear.x - 0.04, 0.002, rear.z - 0.07), s3 = new THREE.Vector3(rear.x - 0.05, 0.001, rear.z - 0.16);
+		const front = (a.z < b.z ? b : a).clone();
+		let far = e.clone();
 		if (ropeLine.userData.cord) {
 			const f = cm.doorOpen ? cm.doorOpen[Math.min(cm.doorOpen.length - 1, Math.round(t * 30))] : 0;
-			const far = e.clone(); far.z -= f;
-			ropeLine.geometry.setFromPoints([back, m, far]);
+			far.z -= f;
 			if (doorObj) doorObj.position.z = doorObj.userData.z0 - f;
-		} else ropeLine.geometry.setFromPoints([back, m, e, e.clone().add(new THREE.Vector3(0, -0.4, 0.01))]);
+			ropeLine.geometry.setFromPoints([far, front, rear, s1, s2, s3]);
+		} else if (cm.station.back) {
+			far = new THREE.Vector3(front.x, cm.station.h, front.z + 0.09);   // from the front rat's fists, level
+			ropeLine.geometry.setFromPoints([far, front, rear, s1, s2, s3]);
+		} else ropeLine.geometry.setFromPoints([e.clone().add(new THREE.Vector3(0, -0.4, 0.01)), e, front, rear, s1, s2, s3]);
 	}
 	if (doorObj && cm.doorOpen && !ropeLine) { const f = Math.min(cm.doorOpen.length - 1, Math.round(t * 30)); doorObj.position.z = -cm.station.y + 0.006 - cm.doorOpen[f]; }
 	if (!toolObj) return;

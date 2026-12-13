@@ -50,3 +50,18 @@ critics) scored everything 2–6. Consistent notes: arms-only acting (lock-still
 through bodies (sheet routing of the slack), `_b` partners are clones (need own timing/mechanics), no
 visible counter-lean on loads, sleep reads as a face-down crawl, eat variants share one sit pose,
 hands not on the tip_bin rim, snout through glass on lookout.
+
+## Round 2 changes (after critics round 1)
+- Rope/door: the "lean" was there in the data (~20° hips→head) but the forward-flexed big head hid it.
+  → trunk as a straight board at 40° (+6 anchor, +4 haul), neck/head only +4..+10, feet far forward;
+  measured hips→head lean ≈ 32° with `/tmp`-style check (solve_frame + print P[bone]) — do that
+  numeric check before rendering, it is 10× faster than a sheet.
+- Sheet rope/cord slack now leaves the rear fist past the right hip to the floor (critics read the
+  old straight-back slack as "the cord goes through the body"). The anchor's twine is drawn level
+  from the front rat's fists (ROPE_H_B).
+- Sleep is side-lying (hips roll +78°, spine flex = C-curl in the ground plane), IK feet tucked.
+  Known gap: the runtime verlet tail drapes straight regardless of the clip's curl.
+- `_b` partners get their own mechanics: door_pull_b plops on its rump at the pop; tip_bin_b reacts 3
+  frames late and squats deeper; rope anchor has a level waist-height twine and deeper lean.
+- eat variants now differ in the sit: eat = haunches (knees up), eat_b = side-saddle, eat_c = legs
+  out, leaning back on one paw for the belly pat; no clip puts the face in the bowl.
