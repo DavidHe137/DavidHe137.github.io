@@ -47,6 +47,22 @@
 > - no counter-lean on heavy lifts;
 > - the tail never moves.
 
+> **§23a contact pass (02:45).**
+> - **Tools (scratch, recipe here):** a playwright page on anim_director.html.
+>   - Warnings: capture `console.warn("[director] …")`.
+>   - Audit: `d.setTime(t)` every 1 s. Hand.L/R, foot.L/R, chest, hips, head, tail_08 and tail_14 of the 5 tomato rats are tested against `d.danceData().obstacles` (world min/max boxes of every col_* proxy). Chest distance < 3.5 cm to any rat counts as an overlap.
+>   - Obstacles are dumped to JSON for the generator.
+> - **Generator:** `--fragment meta.json --obs obs.json` picks crew yaws (15° steps nearest the preferred one) so that the lead, the partner AND both tail points clear every col box and the other tomatoes.
+> - **Layout facts:**
+>   - The wok col hull covers the range deck front (x 1.04–1.53, z > −0.363), so the stage/scoop row is behind it.
+>   - The burner pot has NO col proxy, so walks went straight through it. Blancher walks now go `via pot_back` (1.62, −0.615), and after each dip the spider is laid at dip_rest beside the can and carried back to pot_front, where peeler_1 takes the tomato out.
+>   - The dip is mirrored (tool to the right, yaw −84.84) so the tail hangs clear of the bowl stack behind the can. Tails are runtime, so a clip tail curl has no effect in-engine.
+>   - The kettle col box (x 0.695–1.029, z −0.615…−0.294, from y 0.955) swallows the ice bath. With the serving plate (z −0.241…0) only a 5 cm gap is left, so every walk between the counter and the range clips.
+>   - Peel moved to open counter at (0.15, −0.14). Skins drop at compost_lip. The rats end on rest_* spots (their roster homes overlap props).
+>   - The score knife rest was moved off the garlic.
+> - **Remaining (lead/props):** the kettle box and the plate passage; the pot col proxy; pair-carry paths through the compost/crock/wok; blancher home pot_side inside the wok; chopper home board_back with a paw in the board.
+> - **Timing cost of the detours:** last peel 324 s, wedges 354–374 (local).
+
 Owner: tomato sub-session of the animation track (branch `claude/kitchen-animation-tomato`).
 Files: `tools/blender/anim_clips_tomato.py`, `content/scene/animation/tomato.json`, `tools/web/anim_tomato_sheet.html`, the `t_*` cams in `tools/web/anim_director.html`, and `docs/shots/animation/tomato/`.
 

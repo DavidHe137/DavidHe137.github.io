@@ -3,56 +3,56 @@
  "places": {
   "score_1": {
    "at": [
-    -0.1818,
+    -0.1494,
     0.92,
-    -0.3124
+    -0.4898
    ],
-   "yaw": 90,
+   "yaw": 15,
    "inside": true
   },
   "scoop_1": {
    "at": [
-    1.3194,
+    1.0768,
     0.955,
-    -0.2262
+    -0.5826
    ],
-   "yaw": 180,
+   "yaw": 45,
    "inside": true
   },
   "score_2": {
    "at": [
-    -0.1118,
+    0.0876,
     0.92,
-    -0.3124
+    -0.2482
    ],
-   "yaw": 90,
+   "yaw": 180,
    "inside": true
   },
   "scoop_2": {
    "at": [
-    1.3894,
+    1.1662,
     0.955,
-    -0.2262
-   ],
-   "yaw": 180,
-   "inside": true
-  },
-  "score_3": {
-   "at": [
-    -0.0418,
-    0.92,
-    -0.3124
+    -0.4306
    ],
    "yaw": 90,
    "inside": true
   },
+  "score_3": {
+   "at": [
+    0.0826,
+    0.92,
+    -0.2321
+   ],
+   "yaw": 150,
+   "inside": true
+  },
   "scoop_3": {
    "at": [
-    1.4594,
+    1.2362,
     0.955,
-    -0.2262
+    -0.4306
    ],
-   "yaw": 180,
+   "yaw": 90,
    "inside": true
   },
   "scorer_wait": {
@@ -65,11 +65,11 @@
   },
   "score_knife": {
    "at": [
-    -0.1,
+    -0.09,
     0.92,
-    -0.25
+    -0.14
    ],
-   "note": "the knife rests here between the scoring crews"
+   "note": "the knife rests here between the scoring crews (clear of the garlic)"
   },
   "spider_rest": {
    "socket": "socket_rest_spider",
@@ -94,15 +94,15 @@
     1.062,
     -0.392
    ],
-   "yaw": -154.84
+   "yaw": -84.84
   },
   "pot_front": {
    "at": [
-    1.42,
+    1.44,
     0.955,
-    -0.25
+    -0.6
    ],
-   "note": "spider set down on the range deck between pot and ice trips"
+   "note": "spider set down on the range deck behind the wok, left of the pot"
   },
   "range_front": {
    "at": [
@@ -122,10 +122,11 @@
   },
   "ice_drop": {
    "at": [
-    0.7601,
+    0.15,
     0.92,
-    -0.2689
-   ]
+    -0.14
+   ],
+   "note": "the iced tomato is set down here for peeling (open counter)"
   },
   "ice_spider_rest": {
    "at": [
@@ -136,18 +137,18 @@
   },
   "peel_a": {
    "at": [
-    0.8008,
+    0.1907,
     0.92,
-    -0.2348
+    -0.1059
    ],
    "yaw": 230,
    "inside": true
   },
   "peel_b": {
    "at": [
-    0.7194,
+    0.1093,
     0.92,
-    -0.2348
+    -0.1059
    ],
    "yaw": 130,
    "inside": true
@@ -248,43 +249,117 @@
   },
   "stage_1": {
    "at": [
-    1.22,
+    1.27,
     0.955,
-    -0.4
+    -0.53
    ],
-   "note": "scored tomato waits here for the spider (range deck, left of the pot)"
+   "note": "scored tomato waits here for the spider (range deck behind the wok)"
   },
   "stage_2": {
    "at": [
-    1.29,
+    1.34,
     0.955,
-    -0.4
+    -0.53
    ],
-   "note": "scored tomato waits here for the spider (range deck, left of the pot)"
+   "note": "scored tomato waits here for the spider (range deck behind the wok)"
   },
   "stage_3": {
    "at": [
-    1.36,
+    1.41,
     0.955,
-    -0.4
+    -0.53
    ],
-   "note": "scored tomato waits here for the spider (range deck, left of the pot)"
-  },
-  "spider_wait_pot": {
-   "at": [
-    1.36,
-    0.955,
-    -0.22
-   ],
-   "note": "spider set down after a scoop on the range deck, tomato inside, before the short carry to the pot"
+   "note": "scored tomato waits here for the spider (range deck behind the wok)"
   },
   "skin_pile": {
    "at": [
-    0.8173,
+    0.07,
     0.92,
-    -0.1817
+    -0.09
    ],
    "note": "torn skins wait here; one trip to the compost at the end"
+  },
+  "ice_put": {
+   "at": [
+    0.655,
+    0.92,
+    -0.46
+   ],
+   "yaw": 90,
+   "note": "the only free side of the ice bath (kettle behind, serving plate in front)"
+  },
+  "compost_lip": {
+   "at": [
+    0.06,
+    0.92,
+    -0.385
+   ],
+   "note": "skins are set on the counter at the compost's front lip, then tipped in"
+  },
+  "rest_blancher": {
+   "at": [
+    1.2,
+    0.955,
+    -0.6
+   ],
+   "yaw": 0
+  },
+  "rest_peeler_1": {
+   "at": [
+    0.04,
+    0.92,
+    -0.06
+   ],
+   "yaw": 0
+  },
+  "rest_peeler_2": {
+   "at": [
+    -0.06,
+    0.92,
+    -0.05
+   ],
+   "yaw": 0
+  },
+  "pot_back": {
+   "at": [
+    1.62,
+    0.955,
+    -0.615
+   ],
+   "note": "waypoint behind the burner pot (the pot has no col_* proxy, so walks are routed round it by hand)"
+  },
+  "stand_approach": {
+   "at": [
+    1.785,
+    0.955,
+    -0.53
+   ],
+   "note": "deck spot beside the blancher's tin can"
+  },
+  "dip_rest": {
+   "at": [
+    1.785,
+    0.955,
+    -0.47
+   ],
+   "note": "the spider is laid on the deck beside the can after a dip"
+  },
+  "rest_chopper": {
+   "at": [
+    -0.3,
+    0.92,
+    -0.56
+   ],
+   "yaw": 0,
+   "note": "behind the board, clear of the fruit bowl"
+  },
+  "rest_scorer": {
+   "at": [
+    -0.02,
+    0.92,
+    -0.16
+   ],
+   "yaw": 0
   }
  },
  "objects": [
@@ -321,6 +396,25 @@
  ],
  "tasks": [
   {
+   "id": "tomato_off_homes",
+   "at": 0,
+   "note": "\u00a723a: the roster homes of these rats overlap props (pot, ice bath/kettle); they wait on clear spots instead",
+   "steps": [
+    {
+     "rat": "blancher",
+     "walk": "rest_blancher"
+    },
+    {
+     "rat": "peeler_1",
+     "walk": "rest_peeler_1"
+    },
+    {
+     "rat": "peeler_2",
+     "walk": "rest_peeler_2"
+    }
+   ]
+  },
+  {
    "id": "score",
    "after": [
     "fetch_tomatoes"
@@ -350,7 +444,7 @@
       2
      ],
      "at": "score_1",
-     "face": 90,
+     "face": 15,
      "to": "score_knife"
     },
     {
@@ -374,7 +468,7 @@
       2
      ],
      "at": "score_2",
-     "face": 90,
+     "face": 180,
      "to": "score_knife"
     },
     {
@@ -398,7 +492,7 @@
       2
      ],
      "at": "score_3",
-     "face": 90,
+     "face": 150,
      "to": "score_knife"
     },
     {
@@ -409,11 +503,11 @@
     },
     {
      "rat": "scorer",
-     "walk": "scorer_wait"
+     "walk": "rest_scorer"
     },
     {
      "rat": "chopper",
-     "home": true
+     "walk": "rest_chopper"
     }
    ]
   },
@@ -427,17 +521,25 @@
     {
      "carry": "tomato_1",
      "rats": [
-      "scorer",
-      "chopper"
+      "peeler_1",
+      "peeler_2"
      ],
      "to": "stage_1"
     },
     {
+     "rat": "peeler_1",
+     "walk": "rest_peeler_1"
+    },
+    {
+     "rat": "peeler_2",
+     "walk": "rest_peeler_2"
+    },
+    {
      "sync": [
       "blancher",
-      "scorer"
+      "peeler_1"
      ],
-     "note": "tomato_1 staged beside the pot"
+     "note": "tomato_1 staged on the deck behind the wok"
     },
     {
      "rat": "blancher",
@@ -456,8 +558,8 @@
       0
      ],
      "at": "scoop_1",
-     "face": 180,
-     "to": "spider_wait_pot"
+     "face": 90,
+     "to": "pot_front"
     },
     {
      "move": "tomato_1",
@@ -480,8 +582,11 @@
     },
     {
      "rat": "blancher",
-     "put": "spider",
-     "at": "pot_front"
+     "walk": "stand_approach",
+     "via": [
+      "pot_back"
+     ],
+     "note": "round the back of the pot (it has no col_* proxy)"
     },
     {
      "crew": [
@@ -495,8 +600,8 @@
       0
      ],
      "at": "blanch_step",
-     "face": -154.84,
-     "to": "pot_front"
+     "face": -84.84,
+     "to": "dip_rest"
     },
     {
      "state": "tomato_1",
@@ -505,16 +610,38 @@
      "on": "lift"
     },
     {
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
+    },
+    {
+     "rat": "blancher",
+     "walk": "pot_front",
+     "via": [
+      "stand_approach",
+      "pot_back"
+     ]
+    },
+    {
+     "rat": "blancher",
+     "put": "spider",
+     "at": "pot_front"
+    },
+    {
      "sync": [
       "peeler_1",
       "blancher"
      ],
-     "note": "the ice runner takes the blanched tomato from the spider while the blancher goes for the next one"
+     "note": "the ice runner takes the blanched tomato out of the spider (near side of the pot)"
     },
     {
      "rat": "peeler_1",
      "pick": "tomato_1",
      "hand": "both"
+    },
+    {
+     "rat": "peeler_1",
+     "walk": "ice_put"
     },
     {
      "rat": "peeler_1",
@@ -596,6 +723,11 @@
      "at": "cut_1"
     },
     {
+     "rat": "peeler_2",
+     "walk": "rest_peeler_2",
+     "note": "step back off the board (no idling with a paw in it)"
+    },
+    {
      "carry": "tomato_2",
      "rats": [
       "scorer",
@@ -608,7 +740,7 @@
       "blancher",
       "scorer"
      ],
-     "note": "tomato_2 staged beside the pot"
+     "note": "tomato_2 staged on the deck behind the wok"
     },
     {
      "rat": "blancher",
@@ -627,8 +759,8 @@
       0
      ],
      "at": "scoop_2",
-     "face": 180,
-     "to": "spider_wait_pot"
+     "face": 90,
+     "to": "pot_front"
     },
     {
      "move": "tomato_2",
@@ -651,8 +783,11 @@
     },
     {
      "rat": "blancher",
-     "put": "spider",
-     "at": "pot_front"
+     "walk": "stand_approach",
+     "via": [
+      "pot_back"
+     ],
+     "note": "round the back of the pot (it has no col_* proxy)"
     },
     {
      "crew": [
@@ -666,8 +801,8 @@
       0
      ],
      "at": "blanch_step",
-     "face": -154.84,
-     "to": "pot_front"
+     "face": -84.84,
+     "to": "dip_rest"
     },
     {
      "state": "tomato_2",
@@ -676,16 +811,38 @@
      "on": "lift"
     },
     {
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
+    },
+    {
+     "rat": "blancher",
+     "walk": "pot_front",
+     "via": [
+      "stand_approach",
+      "pot_back"
+     ]
+    },
+    {
+     "rat": "blancher",
+     "put": "spider",
+     "at": "pot_front"
+    },
+    {
      "sync": [
       "peeler_1",
       "blancher"
      ],
-     "note": "the ice runner takes the blanched tomato from the spider while the blancher goes for the next one"
+     "note": "the ice runner takes the blanched tomato out of the spider (near side of the pot)"
     },
     {
      "rat": "peeler_1",
      "pick": "tomato_2",
      "hand": "both"
+    },
+    {
+     "rat": "peeler_1",
+     "walk": "ice_put"
     },
     {
      "rat": "peeler_1",
@@ -767,6 +924,11 @@
      "at": "cut_2"
     },
     {
+     "rat": "peeler_2",
+     "walk": "rest_peeler_2",
+     "note": "step back off the board (no idling with a paw in it)"
+    },
+    {
      "carry": "tomato_3",
      "rats": [
       "scorer",
@@ -775,11 +937,19 @@
      "to": "stage_3"
     },
     {
+     "rat": "scorer",
+     "walk": "rest_scorer"
+    },
+    {
+     "rat": "chopper",
+     "walk": "rest_chopper"
+    },
+    {
      "sync": [
       "blancher",
       "scorer"
      ],
-     "note": "tomato_3 staged beside the pot"
+     "note": "tomato_3 staged on the deck behind the wok"
     },
     {
      "rat": "blancher",
@@ -798,8 +968,8 @@
       0
      ],
      "at": "scoop_3",
-     "face": 180,
-     "to": "spider_wait_pot"
+     "face": 90,
+     "to": "pot_front"
     },
     {
      "move": "tomato_3",
@@ -822,8 +992,11 @@
     },
     {
      "rat": "blancher",
-     "put": "spider",
-     "at": "pot_front"
+     "walk": "stand_approach",
+     "via": [
+      "pot_back"
+     ],
+     "note": "round the back of the pot (it has no col_* proxy)"
     },
     {
      "crew": [
@@ -837,8 +1010,8 @@
       0
      ],
      "at": "blanch_step",
-     "face": -154.84,
-     "to": "pot_front"
+     "face": -84.84,
+     "to": "dip_rest"
     },
     {
      "state": "tomato_3",
@@ -847,16 +1020,38 @@
      "on": "lift"
     },
     {
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
+    },
+    {
+     "rat": "blancher",
+     "walk": "pot_front",
+     "via": [
+      "stand_approach",
+      "pot_back"
+     ]
+    },
+    {
+     "rat": "blancher",
+     "put": "spider",
+     "at": "pot_front"
+    },
+    {
      "sync": [
       "peeler_1",
       "blancher"
      ],
-     "note": "the ice runner takes the blanched tomato from the spider while the blancher goes for the next one"
+     "note": "the ice runner takes the blanched tomato out of the spider (near side of the pot)"
     },
     {
      "rat": "peeler_1",
      "pick": "tomato_3",
      "hand": "both"
+    },
+    {
+     "rat": "peeler_1",
+     "walk": "ice_put"
     },
     {
      "rat": "peeler_1",
@@ -938,6 +1133,11 @@
      "at": "cut_3"
     },
     {
+     "rat": "peeler_2",
+     "walk": "rest_peeler_2",
+     "note": "step back off the board (no idling with a paw in it)"
+    },
+    {
      "rat": "blancher",
      "pick": "spider",
      "hand": "both"
@@ -946,6 +1146,10 @@
      "rat": "blancher",
      "put": "spider",
      "at": "spider_rest"
+    },
+    {
+     "rat": "blancher",
+     "walk": "rest_blancher"
     },
     {
      "rat": "peeler_1",
@@ -982,7 +1186,7 @@
     {
      "rat": "peeler_1",
      "put": "skins_1",
-     "at": "compost_drop"
+     "at": "compost_lip"
     },
     {
      "move": "skins_1",
@@ -1038,11 +1242,13 @@
    "steps": [
     {
      "rat": "peeler_1",
-     "home": true
+     "walk": "rest_peeler_1",
+     "note": "clear rest spot (the roster home overlaps props)"
     },
     {
      "rat": "peeler_2",
-     "home": true
+     "walk": "rest_peeler_2",
+     "note": "clear rest spot (the roster home overlaps props)"
     }
    ],
    "note": "peeling runs inside blanch (synced per tomato)"
@@ -1199,11 +1405,11 @@
     },
     {
      "rat": "scorer",
-     "home": true
+     "walk": "rest_scorer"
     },
     {
      "rat": "chopper",
-     "home": true
+     "walk": "rest_chopper"
     }
    ]
   }

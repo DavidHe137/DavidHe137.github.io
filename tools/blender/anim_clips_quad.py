@@ -349,7 +349,75 @@ def fours_idle():
     return c
 
 
-CLIPS = [quad_walk, quad_trot, scurry, rear_up, settle, reared_idle, fours_idle]
+def _bend_keys(R, m, F, Rr, fwd=0.012):
+    """reared rat folding down to the counter: haunches stay, chest tips forward, both paws on the
+    surface just in front of the shoulders, nose over them (head stays clear of the body)."""
+    b = _mix(Rr, F, 0.62)
+    for s, sg in (("L", 1), ("R", -1)):
+        a = F[f"arm.{s}"]
+        b[f"arm.{s}"] = (sg * PAWS_TOGETHER * 1.6 + (a[0] - sg * m["sh_w"] * STANCE_W_FRONT) , a[1] - fwd, a[2] + 0.002)
+        b[f"handaim.{s}"] = (-0.1 * sg, -0.9, -0.4)
+        b[f"elbow.{s}"] = (0.5 * sg, 0.6, -0.6)
+    b["aim.head"] = (0.0, -0.75, -0.66)
+    return b
+
+
+def pick_up():
+    """§23c: reared pick-up (replaces the biped stoop that nose-dived on the quad rig): fold down,
+    both paws close on the object, a little tug, sit back up holding it at the chest."""
+    R = _R(); m = measure(R)
+    c = L.Clip("pick_up", 32, loop=False)
+    _arm_setup(c)
+    F, Rr = fours_keys(R, m), reared_keys(R, m)
+    bend = _bend_keys(R, m, F, Rr)
+    tug = dict(bend)
+    tug["hips.loc"] = (bend["hips.loc"][0], bend["hips.loc"][1] + 0.002, bend["hips.loc"][2] + 0.002)
+    hold = reared_keys(R, m, breath=0.6)
+    c.poses([(0, Rr, "ease"), (9, bend, "ease"), (13, bend, "ease"), (16, tug, "fast"), (25, hold, "ease"), (32, Rr, "ease")])
+    c.poses([(0, {"curl.L": (20, 25, 30, 35), "curl.R": (20, 25, 30, 35)}), (11, {"curl.L": (10, 10, 15, 20), "curl.R": (10, 10, 15, 20)}), (13, {"curl.L": (65, 70, 75, 80), "curl.R": (65, 70, 75, 80)}, "fast"), (32, {"curl.L": (60, 65, 70, 75), "curl.R": (60, 65, 70, 75)})])
+    c.poses([(0, {"face.ear_up": 0.2, "face.nose_twitch": 0.0}), (10, {"face.nose_twitch": 0.9}), (12, {"face.nose_twitch": 0.0}), (24, {"face.ear_up": 0.7}), (32, {"face.ear_up": 0.2})])
+    c.events.append((13, "grab", {"hands": "LR"}))
+    c.extras.update(posture="reared", grip="hands")
+    return c
+
+
+def put_down():
+    """reared put-down: fold down with the object, set it on the surface, let go, sit back up."""
+    R = _R(); m = measure(R)
+    c = L.Clip("put_down", 30, loop=False)
+    _arm_setup(c)
+    F, Rr = fours_keys(R, m), reared_keys(R, m)
+    bend = _bend_keys(R, m, F, Rr, fwd=0.016)
+    hold = reared_keys(R, m, breath=0.6)
+    c.poses([(0, hold, "ease"), (10, bend, "ease"), (16, bend, "ease"), (24, _mix(bend, Rr, 0.7), "ease"), (30, Rr, "ease")])
+    c.poses([(0, {"curl.L": (60, 65, 70, 75), "curl.R": (60, 65, 70, 75)}), (13, {"curl.L": (60, 65, 70, 75), "curl.R": (60, 65, 70, 75)}), (15, {"curl.L": (10, 10, 15, 20), "curl.R": (10, 10, 15, 20)}, "fast"), (30, {"curl.L": (20, 25, 30, 35), "curl.R": (20, 25, 30, 35)})])
+    c.events.append((14, "release", {"hands": "LR"}))
+    c.extras.update(posture="reared", grip="hands")
+    return c
+
+
+def sit():
+    """§23c: sitting = on the haunches like a rat (replaces the biped legs-out sit and its planted
+    paw): reared base, chest a little lower, paws resting together on the belly, slow breathing."""
+    R = _R(); m = measure(R)
+    N = 120
+    c = L.Clip("sit", N, loop=True)
+    _arm_setup(c)
+    keys = []
+    for f in range(0, N + 1, 20):
+        b = 0.5 + 0.5 * math.sin(2 * math.pi * f / N * 2)
+        k = reared_keys(R, m, breath=b, look=4 * math.sin(2 * math.pi * f / N))
+        k.update(reared_aims(lean=REAR_LEAN + 10, curl=0.3 + 0.1 * b, head_down=14))
+        for sd in "LR":
+            a = k[f"arm.{sd}"]
+            k[f"arm.{sd}"] = (a[0], a[1] + 0.004, a[2] - 0.014)  # paws lower, resting on the belly
+        keys.append((f, k, "auto"))
+    c.poses(keys)
+    c.extras.update(posture="reared", seated=True, noPlant=True)
+    return c
+
+
+CLIPS = [quad_walk, quad_trot, scurry, rear_up, settle, reared_idle, fours_idle, pick_up, put_down, sit]
 
 # ------------------------------------------------------------------ pair carry (§23a)
 CARRY_N = 16          # frames per waddle cycle (2 steps): a brisk little shuffle

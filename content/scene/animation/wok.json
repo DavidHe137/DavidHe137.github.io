@@ -37,7 +37,7 @@
     -0.29
    ],
    "offset": [
-    0.005,
+    -0.06,
     0,
     -0.12
    ],
@@ -110,7 +110,7 @@
    "at": [
     1.0,
     0.92,
-    -0.345
+    -0.325
    ]
   },
   "salt_take": {
@@ -163,7 +163,9 @@
    "steps": [
     {
      "rat": "taster",
-     "pick": "oil_dish"
+     "pick": "oil_dish",
+     "clip": "wok_pick_low",
+     "dist": 0.066
     },
     {
      "rat": "taster",
@@ -214,7 +216,9 @@
     },
     {
      "rat": "whisker",
-     "pick": "egg_bowl"
+     "pick": "egg_bowl",
+     "clip": "wok_pick_high",
+     "dist": 0.104
     },
     {
      "rat": "whisker",
@@ -323,7 +327,9 @@
     },
     {
      "rat": "whisker",
-     "pick": "plate_egg"
+     "pick": "plate_egg",
+     "clip": "wok_pick_low",
+     "dist": 0.096
     },
     {
      "rat": "whisker",
@@ -406,7 +412,9 @@
     },
     {
      "rat": "scallion_cut",
-     "pick": "dish_whites"
+     "pick": "dish_whites",
+     "clip": "wok_pick_low",
+     "dist": 0.066
     },
     {
      "rat": "scallion_cut",
@@ -467,7 +475,9 @@
     },
     {
      "rat": "chopper",
-     "pick": "tomato_1"
+     "pick": "tomato_1",
+     "clip": "wok_pick_low",
+     "dist": 0.064
     },
     {
      "rat": "chopper",
@@ -584,7 +594,9 @@
     },
     {
      "rat": "whisker",
-     "pick": "plate_egg"
+     "pick": "plate_egg",
+     "clip": "wok_pick_low",
+     "dist": 0.096
     },
     {
      "rat": "whisker",

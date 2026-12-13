@@ -278,7 +278,7 @@
     -0.09
    ],
    "offset": [
-    0.098,
+    0.125,
     0,
     0
    ]
@@ -292,10 +292,10 @@
    ]
   },
   "hh_napper_bed": {
-   "socket": "socket_napper_towel",
+   "socket": "socket_napper_bed",
    "at": [
     -1.8,
-    1.0,
+    1.019,
     -0.74
    ],
    "inside": true
@@ -347,20 +347,6 @@
     -0.18,
     0.05
    ]
-  },
-  "sugar_landing": {
-   "ref": "hh_rope_edge",
-   "at": [
-    0.36,
-    0.92,
-    -0.35
-   ],
-   "offset": [
-    0,
-    0,
-    0.05
-   ],
-   "y": 0.92
   },
   "hh_rope_1": {
    "ref": "hh_rope_edge",
@@ -480,16 +466,12 @@
   },
   "eat_sweeper": {
    "ref": "eat_center",
-   "at": [
-    0.5116,
-    0.92,
-    -0.4114
-   ],
    "offset": [
-    0.2616,
+    0.22,
     0,
-    -0.1414
-   ]
+    -0.06
+   ],
+   "note": "moved off the raised object at (0.52,-0.42)"
   },
   "eat_porter_a": {
    "ref": "eat_center",
@@ -529,6 +511,41 @@
     0,
     0
    ]
+  },
+  "hh_washer": {
+   "ref": "hh_wash_bowl",
+   "offset": [
+    -0.133,
+    0,
+    0
+   ]
+  },
+  "hh_dish_rack": {
+   "socket": "socket_dish_rack",
+   "at": [
+    -1.1,
+    0.946,
+    -0.3
+   ],
+   "inside": true
+  },
+  "hh_rope_face_b": {
+   "ref": "hh_rope_2",
+   "offset": [
+    -0.42,
+    0,
+    0.6
+   ],
+   "note": "the anchor stands side-on (body ~35 deg right of the twine; the clip twists its chest back)"
+  },
+  "hh_rack_front": {
+   "ref": "hh_dish_rack",
+   "offset": [
+    0,
+    0,
+    0.1
+   ],
+   "note": "the pair stands in front of the rack and slides the bowl in"
   }
  },
  "objects": [],
@@ -573,6 +590,21 @@
   }
  ],
  "tasks": [
+  {
+   "id": "hh_sweeper_rest",
+   "at": 0,
+   "steps": [
+    {
+     "rat": "sweeper",
+     "walk": "hh_brush_sweep"
+    },
+    {
+     "rat": "sweeper",
+     "do": "fours_idle",
+     "for": 1
+    }
+   ]
+  },
   {
    "id": "lookout",
    "at": 0,
@@ -680,23 +712,27 @@
     {
      "rat": "rope_1",
      "do": "rope_lower",
-     "loops": 10,
+     "loops": 5,
      "face": "hh_rope_face"
     },
     {
      "rat": "rope_2",
      "do": "rope_lower_b",
-     "loops": 10,
-     "face": "hh_rope_face",
-     "offset": 0.6
+     "loops": 5,
+     "face": "hh_rope_face_b"
     },
     {
      "move": "sugar_jar",
      "to": "sugar_landing",
      "rat": "rope_1",
-     "on": "pull",
+     "on": "slip",
      "dur": 15.4,
-     "arc": 0
+     "arc": 0,
+     "rot": [
+      90,
+      0,
+      0
+     ]
     }
    ]
   },
@@ -723,15 +759,14 @@
     {
      "rat": "rope_1",
      "do": "rope_haul",
-     "loops": 10,
+     "loops": 5,
      "face": "hh_rope_face"
     },
     {
      "rat": "rope_2",
      "do": "rope_haul_b",
-     "loops": 10,
-     "face": "hh_rope_face",
-     "offset": 0.6
+     "loops": 5,
+     "face": "hh_rope_face_b"
     },
     {
      "move": "sugar_jar",
@@ -1134,11 +1169,12 @@
       "dryer"
      ],
      "to": "hh_wash_bowl",
-     "stepOut": true
+     "stepOut": true,
+     "speed": 1.8
     },
     {
      "rat": "washer",
-     "walk": "hh_wash_bowl"
+     "walk": "hh_washer"
     },
     {
      "rat": "washer",
@@ -1162,8 +1198,23 @@
       "washer",
       "dryer"
      ],
-     "to": "hh_bowl1_home",
-     "stepOut": true
+     "to": "hh_rack_front",
+     "stepOut": true,
+     "speed": 1.8
+    },
+    {
+     "move": "bowl_1",
+     "to": "hh_dish_rack",
+     "dur": 0.8,
+     "arc": 0.03
+    },
+    {
+     "rat": "washer",
+     "home": true
+    },
+    {
+     "rat": "dryer",
+     "home": true
     }
    ]
   },
@@ -1261,6 +1312,14 @@
      ],
      "to": "compost",
      "clip": "tip_bin"
+    },
+    {
+     "rat": "sweeper",
+     "home": true
+    },
+    {
+     "rat": "porter_a",
+     "home": true
     }
    ]
   },
@@ -1291,7 +1350,16 @@
       "chopper"
      ],
      "to": "plates",
-     "stepOut": true
+     "stepOut": true,
+     "speed": 1.5
+    },
+    {
+     "rat": "porter_b",
+     "home": true
+    },
+    {
+     "rat": "chopper",
+     "home": true
     }
    ]
   },
@@ -1322,7 +1390,16 @@
       "blancher"
      ],
      "to": "hh_bowl3_home",
-     "stepOut": true
+     "stepOut": true,
+     "speed": 1.5
+    },
+    {
+     "rat": "whisker",
+     "home": true
+    },
+    {
+     "rat": "blancher",
+     "home": true
     }
    ]
   }

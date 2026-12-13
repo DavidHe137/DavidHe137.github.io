@@ -106,6 +106,11 @@ def main():
         export_skins=True,
         export_yup=True,
     )
+    # §23c size: drop redundant linear keys (every channel keeps its first/last key)
+    if "--no-resample" not in sys.argv:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import anim_resample
+        anim_resample.run(os.path.abspath(OUT))
     mp = args.get("--meta")
     if mp:
         L.ensure_dir(mp)
