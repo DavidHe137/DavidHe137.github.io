@@ -87,7 +87,7 @@ if (manifest && on("lm")) {
 	const maps = {};
 	await Promise.all(Object.entries(manifest.lightmaps).map(async ([node, m]) => {
 		const file = q.get("lmexr") === "1" && m.file_exr ? m.file_exr : m.file;
-		const t = /\.exr$/.test(file) ? await exr.loadAsync(LM + file) : await new THREE.TextureLoader().loadAsync(LM + file);
+		const t = /\.exr$/.test(file) ? await exr.loadAsync((file === m.file_exr ? "/assets/build/lightmaps/" : LM) + file) : await new THREE.TextureLoader().loadAsync(LM + file);
 		m.__sqrt = !/\.exr$/.test(file) && m.encoding === "sqrt";
 		t.channel = 1; // UV1
 		t.flipY = false;
