@@ -66,3 +66,15 @@ Changes go through the orchestrator. We add before we remove, and old names stay
 ## Assembly
 
 `node tools/dance_assemble.mjs` merges the parts into `assets/models/rat_dances.glb` (root `rat_dances`, merged `dance_meta`, meshopt). It warns when a duration doesn't match beats·60/123 or when rest poses differ.
+
+## Director integration (agreed with the animation lead, director @ 81cc1a7)
+
+- The director accepts `opts.danceDriver(id, clock)`. `createDance(...)` returns `{ pose, driver }`.
+- The director applies the pose: `layers` → `rig.setClips`, `root` → position/yaw, `look` → `rig.lookAt`, `face` → face curves (missing shape keys are ignored), `feet` → `setPlanting`.
+- Inputs come at `enterDance` as plain data, with no copied coordinates:
+  - surfaces: `cfg.surfaces` (content/scene/animation.json)
+  - `director.obstacles` `[{name,min,max}]` (world-space XZ boxes of the `col_*` proxies under `prop_*`)
+  - `director.rats`
+  - `director.place(name)`
+- Dance window: `cfg.dance = {start, end}` in master time, so `?t=` shots work (song t = t − start).
+- The director owns the safe drop (tools to the nearest surface socket, `setBurner(low)`) and the resume at the exact segment checkpoint. Clips go through `retargetClips()`.
