@@ -596,7 +596,13 @@ export function applyRain(material, opts = {}) {
 			if (!geo.boundingBox) geo.computeBoundingBox();
 			const localN = new THREE.Vector3();
 			const na = geo.attributes.normal;
-			if (na) localN.fromBufferAttribute(na, 0); else { const s = geo.boundingBox.getSize(new THREE.Vector3()); localN.set(s.x < s.y && s.x < s.z ? 1 : 0, s.y <= s.x && s.y < s.z ? 1 : 0, s.z <= s.x && s.z <= s.y ? 1 : 0); }
+			// Plane normal = the bbox's thinnest axis when the glass is a slab (a thick pane's vertex 0 can sit on an edge face,
+			// which turned the 6 mm thickness into the pane width: sub-pixel drops and edge fog over the whole pane).
+			// Fall back to the first vertex normal only for a mesh that is not clearly flat (e.g. tilted in its local frame).
+			const s = geo.boundingBox.getSize(new THREE.Vector3());
+			const dims = [s.x, s.y, s.z], k = dims.indexOf(Math.min(...dims)), rest = dims.filter((_, i) => i !== k);
+			if (dims[k] < 0.2 * Math.min(...rest) || !na) localN.set(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0);
+			else localN.fromBufferAttribute(na, 0);
 			const prev = mesh.onBeforeRender;
 			mesh.onBeforeRender = function (renderer, scene, camera, geometry, mat, group) {
 				if (prev) prev.apply(this, arguments);
