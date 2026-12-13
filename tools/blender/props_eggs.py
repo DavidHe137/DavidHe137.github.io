@@ -282,7 +282,7 @@ def build_egg():
         L.set_mat(egg_mesh("egg_whole", sw, 48, 28), egg_mat("a"))
     if _keep_state("cracked"):
         sc = L.state_group(root, "cracked")
-        L.set_mat(egg_mesh("egg_cracked", sc, 64, 34, dent=True), egg_mat("a", crack=True))
+        L.set_mat(egg_mesh("egg_cracked", sc, 52, 30, dent=True), egg_mat("a", crack=True))
     prof, zc = egg_profile(28)
     L.collider(root, "capsule", (EGG["B"] / 2, EGG["L"] - EGG["B"]), offset=(0, 0, 0), mass=EGG["mass"])
     root["grip"] = "centre of mass at origin; long axis +Y, blunt (air-cell) end up; crack/dent faces glTF +X+Z (theta 0.84 turn)"
@@ -310,7 +310,7 @@ def _break_line(seed, seg):
     return out
 
 
-def shell_half(name, parent, which, seg=96, rows=14):
+def shell_half(name, parent, which, seg=60, rows=10):
     """which 'a' = blunt top part (t from edge to 1), 'b' = pointed bottom part (0 to edge).
     Outer surface + 0.4 mm rim + inner membrane surface, closed. Returns object (Blender coords,
     still in egg frame)."""
@@ -408,10 +408,10 @@ def albumen_mat(name="FOOD_albumen", alpha=0.2):
     return m
 
 
-def _albumen_film(name, parent, f, which, te, seg=48):
+def _albumen_film(name, parent, f, which, te, seg=30):
     """Glossy albumen clinging inside a shell cup: a lens of thickness up to 1.4 mm near the cup
     bottom plus a sagging tongue running to the rim on one side."""
-    rows = 10
+    rows = 7
     verts, faces = [], []
     cols = seg + 1
     th0 = 1.1
@@ -545,7 +545,7 @@ def carton_tray(parent):
     zt = CARTON["z_top"]
     nc, nr = CARTON["cols"], CARTON["rows"]
     prof = _cup_profile()
-    seg = 32
+    seg = 24
     verts, faces, uvs = [], [], []
     span = 0.30
     for ci, rj, cx, cy in carton_cells():
@@ -591,7 +591,7 @@ def carton_tray(parent):
     for ci in range(1, nc):
         x = (ci - nc / 2) * P
         pp = [(0.0095, zt - 0.008), (0.0078, zt + 0.006), (0.0060, zt + 0.018), (0.0048, zt + 0.0215), (0.0025, zt + 0.0228), (0.0, zt + 0.023)]
-        po, _ = lathe(f"carton_post{ci}", L.fillet(pp, 0.002, 3), seg=16)
+        po, _ = lathe(f"carton_post{ci}", L.fillet(pp, 0.002, 2), seg=12)
         po.location = (x, 0, 0)
         L.bake_transform(po)
         parts.append(po)
@@ -599,7 +599,7 @@ def carton_tray(parent):
     Xo, Yo = nc * h, nr * h
     fl = CARTON["flange"]
 
-    def rect(ox, oy, rad, n=96, z=0.0):
+    def rect(ox, oy, rad, n=72, z=0.0):
         pts = []
         per = 2 * (ox + oy) * 2
         for i in range(n):
@@ -633,7 +633,7 @@ def carton_lid(parent, outer, open_deg):
     H = CARTON["lid_h"]
     span = 0.30
 
-    def rr(ox, oy, rad, z, n=96, bulge=0.0):
+    def rr(ox, oy, rad, z, n=72, bulge=0.0):
         pts = []
         for i in range(n):
             a = 2 * math.pi * (i + 0.5) / n
@@ -690,7 +690,7 @@ def carton_lid(parent, outer, open_deg):
 def carton_egg_mesh():
     if "cegg" in _mc:
         return _mc["cegg"]
-    ob = egg_mesh("carton_egg_src", None, 32, 18)
+    ob = egg_mesh("carton_egg_src", None, 28, 16)
     _mc["cegg"] = ob
     return ob
 
@@ -903,8 +903,8 @@ def build_egg_bowl():
            (BOWL["rim_r"] - 0.0018, BOWL["height"]), (BOWL["rim_r"] - 0.0038, BOWL["height"] - 0.0010)]
     inn = L.fillet(inner, 0.01, 5)
     full = prof + rim[1:] + inn
-    full = L.resample(full, 0.0035)
-    bowl, meta = lathe("egg_bowl", full, seg=64, parent=root)
+    full = L.decimate_profile(L.resample(full, 0.002)) if hasattr(L, "decimate_profile") else L.resample(full, 0.005)
+    bowl, meta = lathe("egg_bowl", full, seg=48, parent=root)
     vv = np.array(meta["lens"]) / meta["L"]
     i_rim = int(np.argmax([p[1] for p in full]))
     i_foot = next(i for i, p in enumerate(full) if p[0] >= 0.0352 and p[1] > 0.0025)
@@ -924,11 +924,11 @@ def build_egg_bowl():
                 d = math.hypot(x - yx, y - yy)
                 h += 0.0022 * math.exp(-((d - 0.017) / 0.009) ** 2)
             return float(h)
-        wh = _disc("egg_white", sr, rf, zf, r0, z0, rings=20, seg=64, surf=white_surf)
+        wh = _disc("egg_white", sr, rf, zf, r0, z0, rings=14, seg=56, surf=white_surf)
         L.set_mat(wh, white_m)
         for k, (yx, yy, rot) in enumerate(YOLKS):
             bm = bmesh.new()
-            bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=14, radius=1.0)
+            bmesh.ops.create_uvsphere(bm, u_segments=18, v_segments=11, radius=1.0)
             me = bpy.data.meshes.new(f"yolk_{k}")
             bm.to_mesh(me)
             bm.free()
@@ -962,7 +962,7 @@ def build_egg_bowl():
         def beat_surf(x, y, s):
             a = math.atan2(y, x)
             return float(0.0016 * T.smoothstep(0.82, 1.0, s) + 0.0004 * math.sin(3 * a + s * 9) * s)
-        be = _disc("beaten_egg", sb, rb, zb, r0, z0, rings=18, seg=64, surf=beat_surf)
+        be = _disc("beaten_egg", sb, rb, zb, r0, z0, rings=10, seg=48, surf=beat_surf)
         L.set_mat(be, beaten_mat())
     root["note"] = "origin = base centre; contents: state_raw (egg_white + yolk_0..3) / state_beaten (beaten_egg); each mesh has morph `level` (0 empty .. 1 = 4 eggs, 200 ml)"
     return root
@@ -1085,7 +1085,7 @@ def scramble_mats():
     n = T.fbm(u, v, 8, 8, 5, seed=121)
     f1 = T.worley(u, v, 40, 40, seed=122)
     lumps = T.smoothstep(0.6, 0.0, f1[0]) * 0.6 + T.fbm(u, v, 30, 30, 3, seed=123) * 0.4
-    col = T.ramp(0.5 + 0.3 * n + 0.2 * lumps, [(0, "#eab000"), (0.6, "#f2c018"), (1, "#f6d040")])
+    col = T.ramp(0.5 + 0.3 * n + 0.2 * lumps, [(0, "#efb800"), (0.6, "#f5c820"), (1, "#f9d650")])
     # curd uv: u = around the sheet outline, v = latitude (0 top pole, 0.5 = the sheet's edge, 1 bottom)
     edge = np.exp(-((v - 0.5) / 0.11) ** 2) * (0.75 + 0.25 * T.fbm(u, v, 8, 4, 3, seed=124))
     col = T.lerp(col, T.srgb("#f6dc80"), np.clip(edge, 0, 1) * 0.8)
@@ -1103,7 +1103,7 @@ def wok_z(rho):
     return WOK_R - math.sqrt(max(WOK_R * WOK_R - rho * rho, 0.0))
 
 
-def curd(rng, a, b, th, nl=14, nm=36):
+def curd(rng, a, b, th, nl=10, nm=26):
     """A soft curd: thin rounded sheet with ruffled outline, folded over itself. Returns verts,
     faces, per-vertex edge factor, uvs."""
     ph = [rng.uniform(0, 6.28) for _ in range(6)]
@@ -1155,6 +1155,12 @@ def curd(rng, a, b, th, nl=14, nm=36):
         # gentle overall curl + wobble
         z += 0.003 * (y / max(b, 1e-6)) ** 2 + 0.0006 * math.sin(x * 110 + ph[2]) * math.cos(y * 90 + ph[3])
         out.append(Vector((x, y, z)))
+    # lumpy, irregular curd surface: low-frequency vector noise (keeps sheets from reading as chips)
+    P = np.array([tuple(v) for v in out])
+    sd = rng.randint(0, 10000)
+    disp = np.stack([fbm3(P, 120, 3, sd + k * 7) for k in range(3)], -1) * 0.0011
+    disp[:, 2] *= 1.4
+    out = [Vector(tuple(p + d)) for p, d in zip(P, disp)]
     return out, faces, edge, uvs
 
 

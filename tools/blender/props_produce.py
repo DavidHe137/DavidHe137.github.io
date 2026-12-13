@@ -288,23 +288,23 @@ def _flesh_mat(S):
     th = 2 * np.pi * u
     n1 = T.fbm(u, v, 5, 3, 5, seed=431)
     n2 = T.fbm(u, v, 30, 12, 3, seed=432)
-    col = T.ramp(np.clip(0.5 + 0.35 * n1, 0, 1), [(0, "#a01c0c"), (0.5, "#b02812"), (1, "#bc361a")])
+    col = T.ramp(np.clip(0.5 + 0.35 * n1, 0, 1), [(0, "#7e1206"), (0.5, "#8e1a0a"), (1, "#9c2410")])
     # septa / vascular bundles show through as paler meridian lines (4-5 locules) plus a fine network
     sep = np.zeros_like(u)
     for k in range(5):
         a = k * 2 * np.pi / 5 + 0.3 + 0.12 * T.fbm(u, v, 3, 6, 2, seed=433 + k)
         d = np.abs(np.angle(np.exp(1j * (th - a))))
-        sep = np.maximum(sep, np.exp(-(d * np.maximum(np.sin(np.pi * v), 0.02) / 0.02) ** 2))
+        sep = np.maximum(sep, np.exp(-(d * np.maximum(np.sin(np.pi * v), 0.02) / 0.045) ** 2))
     vein = T.smoothstep(0.82, 1.0, T.ridged(u, v, 34, 8, 3, seed=434)) * 0.6
-    col = T.lerp(col, T.srgb("#c0482c"), np.clip(sep * 0.25 + vein * 0.15, 0, 1))
+    col = T.lerp(col, T.srgb("#c0482c"), np.clip(sep * 0.1 + vein * 0.1, 0, 1))
     col = T.lerp(col, T.srgb("#c89050"), T.smoothstep(0.965, 0.995, v) * 0.7)  # stem scar / core
     col = T.lerp(col, T.srgb("#e8a070"), T.smoothstep(0.025, 0.0, v) * 0.8)
     rough = 0.13 + 0.05 * n2 + 0.1 * T.smoothstep(0.93, 0.99, v)
-    hgt = 0.00001 * n2 - 0.000003 * sep + 0.000004 * vein
+    hgt = 0.00001 * n2 + 0.000004 * vein
     C = 2 * np.pi * S.R
     nrm = T.height_to_normal(hgt, C / Wt * np.maximum(np.sin(np.pi * v), 0.05), S.Lp / Ht)
     m = L.pbr("FOOD_tomato_flesh", base=col, rough=np.clip(rough, 0.06, 0.6).astype(np.float32), normal=nrm, spec=0.6,
-              extras=dict(sss=list(T.srgb("#ff4a20")), sss_strength=0.95))
+              extras=dict(sss=list(T.srgb("#ff3a18")), sss_strength=0.75))
     _mc["flesh"] = m
     return m
 
@@ -557,7 +557,7 @@ def build_tomato_skin():
     """A curled strip of blanched tomato skin (one peel petal), for the compost bowl."""
     root = L.empty("dyn_tomato_skin", (0, 0, 0))
     S = TomShape(seed=3)
-    Ls, W0 = 0.046, 0.026
+    Ls, W0 = 0.042, 0.02
     ns, nw = 22, 8
     rnd = random.Random(21)
     P = np.zeros((ns + 1, nw + 1, 3))
@@ -570,19 +570,20 @@ def build_tomato_skin():
         sv = Ls * i / ns
         if i:
             ds = sv - prev
-            ph += (70 + 70 * sv / Ls) * ds
+            ph += (40 + 110 * (sv / Ls) ** 1.5) * ds
             pos = pos + (math.cos(ph) * d + math.sin(ph) * nn) * ds
         prev = sv
         tang = math.cos(ph) * d + math.sin(ph) * nn
         nrm = -math.sin(ph) * d + math.cos(ph) * nn
         q = sv / Ls
         w = W0 * 0.5 * (math.sin(math.pi * min(1, (1 - q) * 0.9 + 0.1)) ** 0.7) * (0.85 + 0.15 * math.cos(9 * q))
-        twist = 0.35 * q
+        twist = 0.6 * q * q
         for j in range(nw + 1):
             f = -1 + 2 * j / nw
             rag = 0.0015 * math.sin(17 * f + 3) * (1 - q) ** 6  # torn base edge
             ll = lat * math.cos(twist) + nrm * math.sin(twist)
-            P[i, j] = pos + ll * f * w + nrm * (0.003 * f * f) + tang * rag
+            wr = 0.0006 * math.sin(23 * q + 5 * f) * math.sin(math.pi * (f + 1) / 2 * 3 + q * 4)
+            P[i, j] = pos + ll * f * w + nrm * (0.0035 * f * f + wr) + tang * rag
             U[i, j] = (f * 0.125, 0.45 * (1 - q))
     ob = grid_obj("tomato_skin_strip", P, U, root, weld=False)
     L.set_mat(ob, _skin_tex(S, "blanched"))
@@ -605,13 +606,19 @@ def _bowl_inner_z(rho):
 def _wood_mat():
     if "wood" in _mc:
         return _mc["wood"]
-    from props_hero import wood_grain
     n = L.res(1024)
     u, v = T.grid(n, n)
     span = 0.3
-    col, h, late = wood_grain(u * span, v * span, span, span, seed=471, ring_m=0.009, tone=("#7a4e2e", "#5c3820"), warp=0.45)
+    big = T.fbm(u, v, 3, 3, 4, seed=471)
+    x = u * span / 0.0075 + 2.2 * big + 0.25 * T.fbm(u, v, 5, 2, 3, seed=473)
+    st = 0.5 + 0.5 * np.sin(2 * np.pi * x)
+    late = T.smoothstep(0.6, 0.98, st) ** 1.4
+    fine = T.fbm(u, v, 160, 6, 3, seed=474)  # pores / fine streaks along the grain (v)
+    col = T.lerp(T.srgb("#7c5030"), T.srgb("#55331c"), np.clip(late * 0.75 + 0.12 * fine, 0, 1))
+    col = col * (1 + 0.1 * T.fbm(u, v, 4, 4, 3, seed=475))[..., None]
+    h = late * 0.00003 + fine * 0.00001
     ray = T.smoothstep(0.75, 1.0, T.fbm(u, v, 90, 6, 3, seed=472))  # medullary flecks
-    col = T.lerp(col, col * 1.15, ray * 0.4)
+    col = T.lerp(col, col * 1.15, ray * 0.3)
     rough = 0.42 + 0.12 * late - 0.06 * ray
     m = L.pbr("WOOD_fruit_bowl", base=col, rough=np.clip(rough, 0.2, 0.8).astype(np.float32), normal=T.height_to_normal(h, span / n, span / n),
               coat=0.25, coat_rough=0.35)
@@ -1191,7 +1198,7 @@ def _noodle_dry_mats():
         return _mc["ndry"]
     u, v = T.grid(L.res(64), L.res(256))
     n = T.fbm(u, v, 2, 16, 3, seed=521)
-    col = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#d8bc78"), (1, "#ead49a")])
+    col = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#d6b468"), (1, "#e8cc88")])
     side = L.pbr("FOOD_noodle_dry", base=col, rough=np.clip(0.42 + 0.06 * n, 0, 1).astype(np.float32), spec=0.45,
                  extras=dict(sss=list(T.srgb("#f0d080")), sss_strength=0.45))
     # end face of the bundle: hex-packed strand ends
@@ -1246,7 +1253,7 @@ def build_noodle_bundle():
             xs = [-Ln / 2 + e0, -bw / 2 - 0.01, 0, bw / 2 + 0.01, Ln / 2 - e1]
             sc = [spl0, 1.0, 1.0, 1.0, spl1]
             path = [(x, rr0 * f * math.cos(a), rr0 * f * math.sin(a)) for x, f in zip(xs, sc)]
-            st, meta = L.sweep(f"nb_strand_{layer}_{k}", path, d / 2, seg=5 if layer == 0 else 4, parent=root)
+            st, meta = L.sweep(f"nb_strand_{layer}_{k}", path, d * 0.56, seg=5, parent=root)
             renorm_v(st, meta["L"])
             strands.append(st)
     sm = L.join(strands, "noodle_bundle_strands")
@@ -1371,7 +1378,16 @@ def build_noodles_cooked():
     return root
 
 
-BUILDERS = {
+def _fresh(fn):
+    """props_build resets the blend between builders; drop cached materials so none dangle."""
+    def run():
+        _mc.clear()
+        return fn()
+    run.__name__ = fn.__name__
+    return run
+
+
+BUILDERS = {k: _fresh(v) for k, v in {
     "tomato_states": build_tomato_states,
     "tomato_wedge": build_tomato_wedge,
     "tomato_skin": build_tomato_skin,
@@ -1382,4 +1398,4 @@ BUILDERS = {
     "scallion_dishes": build_scallion_dishes,
     "noodle_bundle": build_noodle_bundle,
     "noodles_cooked": build_noodles_cooked,
-}
+}.items()}
