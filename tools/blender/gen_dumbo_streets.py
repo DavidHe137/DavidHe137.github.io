@@ -186,6 +186,16 @@ def parked_car(rng, L, x, z, gy, ang, bid):
     shoulder = poly(ln - 0.25, w - 0.12, 0.45)
     frustum_sides(L, lower, shoulder, y0 + bh, y0 + bh + 0.14, paint)
     yb = y0 + bh + 0.14
+    # wheels: four dark tyres with a lighter rim, peeking below the body
+    for (u, v) in ((-ln * 0.33, -w / 2 + 0.05), (ln * 0.33, -w / 2 + 0.05), (-ln * 0.33, w / 2 - 0.05), (ln * 0.33, w / 2 - 0.05)):
+        wx, wz = x + u * c - v * s_, z + u * s_ + v * c
+        gen_water_tower._band(L, wx, wz, 0.33, 0.33, gy, gy + 0.62, 8, (bid, N_IRON, gy, gy + 0.7, gy, 0.3))
+    # tail lights (dim red, parked) and a chrome-ish bumper line via the lamp-glass type
+    for v in (-w / 2 + 0.2, w / 2 - 0.35):
+        tx, tz = x + (-ln / 2 - 0.01) * c - v * s_, z + (-ln / 2 - 0.01) * s_ + v * c
+        ux, uz = x + (-ln / 2 - 0.01) * c - (v + 0.15) * s_, z + (-ln / 2 - 0.01) * s_ + (v + 0.15) * c
+        L.poly([(ux, y0 + bh - 0.22, uz), (tx, y0 + bh - 0.22, tz), (tx, y0 + bh - 0.08, tz), (ux, y0 + bh - 0.08, uz)], [(0, 0), (1, 0), (1, 1), (0, 1)], (bid, float(N_LAMP), y0), (y0 + 1, y0, 0.08 + 0.2 * (rng.random() < 0.08)))
+        L.poly([(tx, y0 + bh - 0.22, tz), (ux, y0 + bh - 0.22, uz), (ux, y0 + bh - 0.08, uz), (tx, y0 + bh - 0.08, tz)], [(0, 0), (1, 0), (1, 1), (0, 1)], (bid, float(N_LAMP), y0), (y0 + 1, y0, 0.08))
     if van:
         cap(L, shoulder, yb, paint); return
     cap(L, shoulder, yb, paint)
