@@ -213,16 +213,16 @@
      "at": "oil_spot"
     },
     {
-     "rat": "porter_a",
+     "rat": "whisker",
      "pick": "egg_bowl"
     },
     {
-     "rat": "porter_a",
+     "rat": "whisker",
      "walk": "wok_side"
     },
     {
      "give": "egg_bowl",
-     "from": "porter_a",
+     "from": "whisker",
      "to": "chef",
      "at": "handup"
     },
@@ -241,11 +241,11 @@
     {
      "give": "egg_bowl",
      "from": "chef",
-     "to": "porter_a",
+     "to": "whisker",
      "at": "handup"
     },
     {
-     "rat": "porter_a",
+     "rat": "whisker",
      "put": "egg_bowl",
      "at": "range_left",
      "slot": [

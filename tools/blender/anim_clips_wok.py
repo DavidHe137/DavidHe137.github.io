@@ -1014,7 +1014,49 @@ def clip_wok_pinch():
     return c
 
 
-CLIPS = [clip_wok_stir, clip_wok_fold, clip_wok_oil, clip_pour, clip_slide_out, clip_wok_sniff, clip_chef_react, clip_taste_spoon,
+# =================================================================================
+# wok_hold — the chef's idle while he waits with the spoon (fills director waits instead of the
+# generic two-handed 'hold'): spoon resting on the near slope under a light right hand, left hand
+# on the rim, weight drifting; a lazy nudge of the curds, a glance off to his left (where the
+# helpers come from) and back, a sniff.
+# =================================================================================
+def clip_wok_hold():
+    N = 150
+    c = Clip("wok_hold", N)
+    _stir_common(c, N, 1)
+    bk = [(0, 0.116, 0.002, 0.0, EASE), (40, 0.116, 0.002, 0.0, EASE), (48, 0.132, 0.010, 0.0, "auto"), (54, 0.120, 0.004, 0.006, FAST), (60, 0.114, 0.000, 0.0, EASE), (150, 0.116, 0.002, 0.0, EASE)]
+    bow = Curve([(f, (fw, l, lift), m) for f, fw, l, lift, m in bk], N)
+    gui = Curve([(0, (0.038, -0.040, 0.084), EASE), (48, (0.046, -0.036, 0.080), "auto"), (60, (0.037, -0.041, 0.085), EASE)], N)
+
+    def tool(fr):
+        fw, l, lift = bow(fr)
+        return spoon_tool(R3(fw, l, wok_z(fw, l) + BOWL_CLEAR + lift), R3(*gui(fr)))
+
+    c.fn("tool", tool)
+    c.poses([(0, {"curl.R": (55, 60, 66, 72)}), (44, {"curl.R": (72, 78, 84, 88)}, EASE), (62, {"curl.R": (55, 60, 66, 72)}, EASE)])
+    C = CROUCH_W
+    base = {"hips": (12, 0, 0), "spine_01": (4, 0, 0), "spine_02": (3, 0, 0), "chest": (3, 0, 0), "neck": (-6, 0, 0), "head": (-8, 0, 0)}
+    c.poses([
+        (0, dict(lean_body(0, base, {"hips": (0, 2, 3), "head": (0, -2, 3)}), **{"hips.loc": (0.0016, -0.001, C)}), EASE),
+        (40, dict(lean_body(0, base, {"hips": (0, 1, 2)}), **{"hips.loc": (0.0012, -0.0012, C)}), EASE),
+        (48, dict(lean_body(0, base, {"hips": (4, 1, 3), "chest": (2, 0, 3)}), **{"hips.loc": (0.0012, -0.004, C - 0.002)}), "auto"),
+        (60, dict(lean_body(0, base, {"hips": (0, 0, 0)}), **{"hips.loc": (0.0, -0.001, C)}), EASE),
+        (78, dict(lean_body(0, base, {"hips": (0, -2, -2), "spine_02": (0, 0, 2), "chest": (-2, -1, 4), "neck": (0, 2, 12), "head": (2, 6, 26)}), **{"hips.loc": (-0.0008, -0.0008, C)}), EASE),
+        (98, dict(lean_body(0, base, {"hips": (0, -2, -2), "chest": (-2, -1, 3), "neck": (0, 2, 11), "head": (4, 4, 22)}), **{"hips.loc": (-0.0010, -0.0008, C)}), EASE),
+        (112, dict(lean_body(0, base, {"hips": (0, 2, 3), "head": (-2, -2, 2)}), **{"hips.loc": (0.0016, -0.001, C)}), EASE),
+    ])
+    c.lags.update({"chest": 2, "neck": 3, "head": 4})
+    feet(c, [(0, 0, 3, EASE), (60, 0, 3, EASE), (74, 4, 0, EASE), (104, 4, 0, EASE), (116, 0, 3, EASE)])
+    c.poses([(0, {"tail": (-4, 8, 8, 12, 10, 24)}, EASE), (70, {"tail": (-6, -6, 8, -10, 10, -22)}, EASE), (120, {"tail": (-4, 8, 8, 12, 10, 24)}, EASE)])
+    c.tail_lag = 3
+    c.poses([(0, {"ear_01.L": (0, 0, 0), "ear_01.R": (0, 0, 0)}), (74, {"ear_01.L": (10, 0, -4), "ear_01.R": (-4, 0, 2)}), (100, {"ear_01.L": (6, 0, -2), "ear_01.R": (0, 0, 0)}), (118, {"ear_01.L": (0, 0, 0), "ear_01.R": (0, 0, 0)}, EASE)])
+    c.lags.update({"ear_01.L": 3, "ear_01.R": 4})
+    c.poses([(0, {"face.smile": 0.3, "face.sniff": 0.0, "face.brow_up": 0.0}), (24, {"face.sniff": 0.0}), (26, {"face.sniff": 0.8}, FAST), (28, {"face.sniff": 0.1}), (30, {"face.sniff": 0.7}, FAST), (33, {"face.sniff": 0.0}),
+             (76, {"face.brow_up": 0.4, "face.smile": 0.4}), (100, {"face.brow_up": 0.2}), (120, {"face.smile": 0.3, "face.brow_up": 0.0})])
+    return c
+
+
+CLIPS = [clip_wok_hold, clip_wok_stir, clip_wok_fold, clip_wok_oil, clip_pour, clip_slide_out, clip_wok_sniff, clip_chef_react, clip_taste_spoon,
          clip_wok_tip, clip_wok_tip_plate, clip_wok_plate_catch, clip_pinch_take_cellar, clip_pinch_take_jar, clip_wok_pinch]
 
 
