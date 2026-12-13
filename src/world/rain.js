@@ -2,10 +2,15 @@
 //
 // Integration API
 // ---------------
-//   export async function install(root, ctx) -> { update(dt, t), dispose(), setBackground(tex, opts?), handles, uniforms }
+//   export async function install(root, ctx) -> { update(dt, t), dispose(), setBackground(tex, opts?), setWeather(w), handles, uniforms }
 //       Finds every mesh whose material name starts with "GLASS_window" and turns its glass into rainy glass.
-//       ctx = { THREE, scene, renderer, camera, quality, t, backgroundTexture?, bgCoc? } (SPEC §11).
-//   export function applyRain(material, { renderer, camera, quality, background, panes, seed, time }) -> handle
+//       ctx = { THREE, scene, renderer, camera, quality, t, backgroundTexture?, bgCoc?, glassBackLod?, weather? } (SPEC §11).
+//       ctx.weather (or opts.weather) is the skyline weather object (content/scene/skyline_weather.json, SPEC §21):
+//       { rain: 0 dry .. 1 steady .. 3 downpour, glass?: { density, rivulets, fog, lens, spec, glassRefl } }.
+//       rain drives drop density and the number of running rivulets; glass.* override any uniform directly.
+//   export function weatherToGlass(weather) -> { density, rivulets, fog, ... }  (the mapping, exported for tools)
+//   export function applyRain(material, { renderer, camera, quality, background, panes, seed, time, weather,
+//                                         density, rivulets, fog, lens, spec, glassRefl, glassBackLod }) -> handle
 //       Mutates `material` in place (onBeforeCompile replaces its shaders; works on MeshPhysical/Standard/Basic).
 //       handle = { material, uniforms, setBackground(tex), bind(mesh), dispose() }. Call handle.bind(mesh) once.
 //   export function createRainPane({ width, height, quality, background, panes, seed }) -> { mesh, handle, update(dt, t) }
@@ -121,13 +126,13 @@ void rivulets(inout Drop best, vec2 p, float colW, float lseed, bool full, inout
 	float k = floor(cyc), u = fract(cyc);
 	vec4 h = hash42(vec2(id * 1.7 + k * .618, lseed + k * 1.31));
 	float H = gWH.y;
-	float y0 = H * mix(.4, 1.02, h.x);
+	float y0 = H * mix(.35, .95, h.x);
 	float L = y0 * mix(.35, 1.1, h.y);
 	float runFrac = mix(.35, .75, h.z);
 	float ur = clamp(u / runFrac, 0., 1.);
 	float dist = L * stopGo(ur * ur * (3. - 2. * ur) * .35 + ur * .65, floor(mix(2., 5.99, h.w)));
 	float yh = y0 - dist;
-	float R = mix(.003, .0058, fract(h.x * 7.3 + h.w * 3.1));
+	float R = mix(.0036, .0062, fract(h.x * 7.3 + h.w * 3.1));
 	float life = 1. - smoothstep(.94, 1., u);
 	float x0 = id * colW;
 	vec4 ps = hash42(vec2(id, lseed + 5.));
@@ -145,7 +150,7 @@ void rivulets(inout Drop best, vec2 p, float colW, float lseed, bool full, inout
 		float band = 1. - smoothstep(R * 1.2, R * 2.6, abs(dx));
 		clear = max(clear, band * (1. - smoothstep(40., 200., age)) * life);
 		if (!full) return;
-		float w = R * mix(.4, .9, fresh) * life * (.4 + 1.2 * vnoise(vec2(p.y * 22., id)));
+		float w = R * mix(.55, .95, fresh) * life * (.5 + 1. * vnoise(vec2(p.y * 22., id)));
 		w *= 1. - .55 * smoothstep(y0 - R * 4., y0, p.y);
 		dx += R * .25 * (vnoise(vec2(p.y * 140., id + 9.)) - .5);
 		float film = 1. - smoothstep(w * .75, w, abs(dx));
@@ -232,7 +237,7 @@ void beads(inout Drop best, vec2 p, float cell, float rMin, float rMax, float de
 #endif
 		if (length(p - c) > rMax * 1.5) continue;
 		float cluster = smoothstep(.28, .72, vnoise(c * 2.6 + gSeed) * .6 + vnoise(c * 9. - lseed) * .4);
-		if (h.x > dens * uDensity * gPaneDens * mix(.08, 1.8, cluster)) continue;
+		if (h.x > dens * uDensity * gPaneDens * mix(.0, 2., cluster)) continue;
 		float r = mix(rMin, rMax, pow(h.y, 3. - cluster * 1.2)) * mix(1.2, .85, clamp(c.y / gWH.y, 0., 1.));
 		vec2 e = min(c, gWH - c);
 		if (min(e.x, e.y) < r * 1.2) continue;     // keep off the frame
@@ -269,7 +274,7 @@ vec3 bgDof(vec2 uv, float coc, float lodBase) {
 float fogMask(vec2 p) {
 	float n = fbm(p * vec2(3.5, 5.) + vec2(uTime * .002, uTime * .003));
 	float n2 = fbm(p * 11. + 3.1);
-	float bottom = clamp((.025 + .06 * n + .02 * n2 - p.y) / .08, 0., 1.);
+	float bottom = clamp((.035 + .06 * n + .02 * n2 - p.y) / .07, 0., 1.);
 	vec2 e = min(p, gWH - p);
 	float corner = clamp(length(max(vec2(.11 + .07 * n) - e, vec2(0.))) / (.14 + .07 * n), 0., 1.);
 	float side = smoothstep(.02 + .025 * n, 0., min(e.x, e.y));
@@ -296,8 +301,8 @@ void main() {
 	rivulets(best, p, .034, gSeed + 1., true, clear, wet);
 	rivulets(best, p, .052, gSeed + 2., true, clear, wet);
 	bigBeads(best, p);
-	beads(best, p, .0105, .0008, .0036, .55, 260., gSeed + 3., true, 0.);
-	beads(best, p, .0058, .00035, .0016, .75, 180., gSeed + 4., true, 0.);
+	beads(best, p, .0105, .0008, .0036, .4, 260., gSeed + 3., true, 0.);
+	beads(best, p, .0058, .00035, .0016, .55, 180., gSeed + 4., true, 0.);
 #if RAIN_Q > 1
 	if (gPx < .0009) beads(best, p, .0027, .00015, .00065, .45, 140., gSeed + 5., false, clear);
 	if (gPx < .00035) { float fm = fogMask(p); beads(best, p, .0011, .00006, .00024, .3 + .6 * fm, 90., gSeed + 6., false, clear); }
@@ -339,8 +344,8 @@ void main() {
 		for (int i = 0; i < ${MAX_LIGHTS}; i++) {
 			vec3 Ld = uLightPos[i] - vWorld; float d2 = dot(Ld, Ld); vec3 L = Ld * inversesqrt(d2);
 			float nh = max(dot(Nf, normalize(L + V)), 0.);
-			float gi = smoothstep(.9965, .9993, nh) * smoothstep(.35, .7, vnoise(vec2(p.y * 45., sl > 0. ? 1. : 2.)));
-			gl += uLightCol[i] * gi * .45 / max(d2, .3); g = max(g, gi);
+			float gi = smoothstep(.9965, .9993, nh) * smoothstep(.6, .82, vnoise(vec2(p.y * 60., sl > 0. ? 1. : 2.)));
+			gl += uLightCol[i] * gi * .3 / max(d2, .3); g = max(g, gi);
 		}
 		vec3 bgB = bgLod(uv, clamp(lodBase + 3.5, 0., 9.));
 		// inside: a horizontally flipped, magnified, defocused strip of the background (it is a lens)
@@ -369,12 +374,11 @@ void main() {
 		vec2 sp = best.q * 3.2 + hash22(best.c * 517.) * 9.;
 		float speck = smoothstep(.16, .04, length(fract(sp) - .5)) * step(.72, hash12(floor(sp) + best.c * 37.));
 		refr = mix(refr, uBelow * (.5 + .8 * hash12(best.c * 911.)) + refr * .3 + vec3(1., .7, .4) * speck * .5, down * .85);
-		refr = mix(refr, vec3(dot(refr, vec3(.3, .55, .15))), .15);
-		vec3 dropCol = refr * vec3(.92, .95, 1.) * uDropGain * mix(1.35, 1., smoothstep(3., 12., rPix));
+		vec3 dropCol = refr * vec3(.96, .98, 1.) * 1.08 * uDropGain * mix(1.35, 1., smoothstep(3., 12., rPix));
 		// refracting rim: grazing rays see the dark room/frame, a dark ring (wider on the shadowed underside)
-		float rimIn = mix(.76, .88, smoothstep(-.6, .6, best.q.y));
-		float rim = smoothstep(rimIn, .985, lq) * mix(.6, .85, smoothstep(2.5, 9., rPix));
-		dropCol = mix(dropCol, dropCol * .12 + uRoom * .03, rim);
+		float rimIn = mix(.72, .92, smoothstep(-.7, .4, best.q.y));      // dark refracting edge: widest at the bottom
+		float rim = smoothstep(rimIn, .99, lq) * mix(.55, .85, smoothstep(2.5, 9., rPix));
+		dropCol = mix(dropCol, dropCol * .15 + uRoom * .025, rim);
 		vec3 tang = (uAxisU * best.q.x + uAxisV * best.q.y) * .94;
 		vec3 N3 = normalize(uNormal * sqrt(max(1. - dot(tang, tang), .01)) + tang);
 		float fres = .02 + .98 * pow(1. - max(dot(N3, V), 0.), 5.);
@@ -391,9 +395,9 @@ void main() {
 		float hr = hash12(best.c * 1731.);
 		float hs = mix(.2, .12, smoothstep(3., 25., rPix));
 		float hot = smoothstep(hs, hs * .3, length(best.q - lp * mix(.4, .58, hr) - vec2(hr - .5, 0.) * .2));
-		float cres = smoothstep(.3, .9, dot(best.q, -lp)) * smoothstep(.97, .8, lq);
+		float cres = smoothstep(.2, .8, dot(best.q, -lp)) * smoothstep(.95, .72, lq);
 		vec3 lampC = uLightCol[0] / max(dot(uLightPos[0] - vWorld, uLightPos[0] - vWorld), .3);
-		dropCol += lampC * (hot * mix(.45, .5, smoothstep(3., 14., rPix)) * mix(step(.55, hr), 1., smoothstep(4., 12., rPix)) * (.4 + .6 * hr) + cres * .06) * uSpec;
+		dropCol += lampC * (hot * mix(.45, .5, smoothstep(3., 14., rPix)) * mix(step(.55, hr), 1., smoothstep(4., 12., rPix)) * (.4 + .6 * hr) + cres * .09) * uSpec;
 		dropCol += spec * uSpec * mix(.2, 1., smoothstep(2., 12., rPix)) + uRoom * fres * .1;
 		col = mix(col, dropCol, best.m);
 	}
@@ -410,9 +414,9 @@ void main() {
 
 	// condensation on the inside: milky, lifts and blurs what is behind, catches the warm interior light;
 	// thinner where water has run down the outside (the cold film), and beside the bigger drops.
-	float fog = fogMask(p) * (1. - clear * .7) * (1. - .7 * best.m * smoothstep(2., 6., rPix));
+	float fog = fogMask(p) * (1. - clear * .75) * (1. - .85 * best.m);
 	if (fog > .001) {
-		vec3 fogCol = bgLod(uv, clamp(lodBase + 5.5, 0., 9.)) * .9 + uRoom * .07 + vec3(.012, .014, .018);
+		vec3 fogCol = bgLod(uv, clamp(lodBase + 5.5, 0., 9.)) * .9 + uRoom * .09 + vec3(.016, .018, .022);
 		for (int i = 0; i < ${MAX_LIGHTS}; i++) {
 			vec3 Ld = uLightPos[i] - vWorld; float d2 = dot(Ld, Ld);
 			fogCol += uLightCol[i] * .004 / max(d2, .3);
@@ -420,7 +424,7 @@ void main() {
 		// up close the fog resolves into micro-droplets
 		float fd = smoothstep(.0009, .0003, gPx);
 		float mic = mix(1., .55 + .9 * smoothstep(.45, .8, vnoise(p * 2600.)) * vnoise(p * 900. + 3.), fd);
-		col = mix(col, fogCol * mix(1., 1.15, fd), clamp(fog * .72 * mic, 0., 1.));
+		col = mix(col, fogCol * mix(1., 1.15, fd), clamp(fog * .85 * mic, 0., 1.));
 	}
 
 	float a = 1.;
@@ -476,7 +480,19 @@ const DEFAULT_LIGHTS = [
 ];
 const QN = { low: 0, medium: 1, high: 2 };
 
+// Weather as data (SPEC §21): rain 1 = the tuned look; 0 leaves a few old beads and no runners; 3 = downpour.
+export const GLASS_DEFAULTS = { density: 1, rivulets: 0.24, fog: 1, lens: 0.8, spec: 1, glassRefl: 1 };
+export function weatherToGlass(weather = {}) {
+	const rain = weather.rain ?? 1;
+	const g = {
+		density: Math.min(0.25 + 0.75 * rain, 1.9),
+		rivulets: GLASS_DEFAULTS.rivulets * Math.min(rain, 3),
+	};
+	return { ...GLASS_DEFAULTS, ...g, ...(weather.glass || {}) };
+}
+
 export function applyRain(material, opts = {}) {
+	opts = { ...weatherToGlass(opts.weather), ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined)) };
 	const quality = opts.quality || "high";
 	const q = QN[quality] ?? 2;
 	const lights = (opts.lights || DEFAULT_LIGHTS).slice(0, MAX_LIGHTS);
@@ -488,7 +504,7 @@ export function applyRain(material, opts = {}) {
 		uPaneSize: { value: new THREE.Vector2(1, 1) }, uPaneDiv: { value: new THREE.Vector2(...(opts.panes || [1, 1])) },
 		uBg: { value: null }, uHasBg: { value: 0 }, uBgCoc: { value: opts.coc ?? 0 }, uDepthCut: { value: opts.depthCut ?? 1 }, uDebug: { value: opts.debug ?? 0 }, uGlassBackLod: { value: opts.glassBackLod ?? 4.5 }, uFarDepth: { value: 1 }, uBgSize: { value: new THREE.Vector2(1024, 512) },
 		uRes: { value: new THREE.Vector2(1600, 1000) }, uFovY: { value: 0.6 },
-		uLens: { value: opts.lens ?? 0.8 }, uDensity: { value: opts.density ?? 1 }, uRivulets: { value: opts.rivulets ?? 0.4 },
+		uLens: { value: opts.lens ?? 0.8 }, uDensity: { value: opts.density ?? 1 }, uRivulets: { value: opts.rivulets ?? 0.24 },
 		uFog: { value: opts.fog ?? 1 }, uSpec: { value: opts.spec ?? 1 }, uGlassRefl: { value: opts.glassRefl ?? 1 },
 		uBgGain: { value: 1 }, uDropGain: { value: opts.dropGain ?? 1 },
 		uLightPos: { value: lights.map((l) => new THREE.Vector3(...l.pos)) },
@@ -559,6 +575,11 @@ export function applyRain(material, opts = {}) {
 			};
 			return handle;
 		},
+		setWeather(w) {
+			const g = weatherToGlass(w);
+			uniforms.uDensity.value = g.density; uniforms.uRivulets.value = g.rivulets; uniforms.uFog.value = g.fog;
+			uniforms.uLens.value = g.lens; uniforms.uSpec.value = g.spec; uniforms.uGlassRefl.value = g.glassRefl;
+		},
 		dispose() { material.onBeforeCompile = () => {}; },
 	};
 	handle.setBackground(opts.background || null, { coc: opts.coc });
@@ -589,7 +610,7 @@ export async function install(root, ctx = {}) {
 		const swapped = mats.map((m) => {
 			if (!m || !/^GLASS_window/.test(m.name || "")) return m;
 			const c = m.clone(); c.name = m.name;
-			handles.push(applyRain(c, { quality: ctx.quality, time, seed: n++ * 7.31, lights: lights.length ? lights : undefined, background: ctx.backgroundTexture, coc: ctx.bgCoc, panes: o.userData?.panes }));
+			handles.push(applyRain(c, { quality: ctx.quality, time, seed: n++ * 7.31, lights: lights.length ? lights : undefined, background: ctx.backgroundTexture, coc: ctx.bgCoc, glassBackLod: ctx.glassBackLod, panes: o.userData?.panes, weather: ctx.weather }));
 			return c;
 		});
 		o.material = Array.isArray(o.material) ? swapped : swapped[0];
@@ -600,6 +621,7 @@ export async function install(root, ctx = {}) {
 		handles,
 		uniforms: handles.map((h) => h.uniforms),
 		setBackground(tex, o) { for (const h of handles) h.setBackground(tex, o); },
+		setWeather(w) { for (const h of handles) h.setWeather(w); },
 		update(dt, t) {
 			time.value = t;
 			if (ctx.backgroundTexture && handles[0] && handles[0].uniforms.uBg.value !== ctx.backgroundTexture) for (const h of handles) h.setBackground(ctx.backgroundTexture, { coc: ctx.bgCoc });
