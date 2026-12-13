@@ -612,12 +612,12 @@ def clip_peel_tug():
          (26, dict(lean=6, curl=-5, head=-12, dy=0.006, dz=-0.006, tail=dict(lift=0.3), feet={"L": (0, 8), "R": (0, 8)}), EASE),   # heave back
          (30, dict(lean=16, curl=0, head=-18, dy=0.003, dz=-0.007), FAST), (38, dict(lean=-2, curl=-6, head=-8, dy=0.008, dz=-0.006, tail=dict(lift=0.4)), None),
          (42, dict(lean=12, head=-16, dy=0.005, dz=-0.007), FAST),
-         (46, dict(lean=-24, curl=-7, head=14, dy=0.018, dz=-0.014, tail=dict(lift=0.6, curl=0.4), feet=up(-24, 0.008)), FAST),   # it tears free
-         (52, dict(lean=-38, curl=-9, head=20, dy=0.026, dz=-0.024, tail=dict(lift=0.8, sway=0.4), feet=up(-46, 0.024)), FAST),   # on the rump, feet up
-         (56, dict(lean=-33, curl=-6, head=12, dy=0.026, dz=-0.028, tail=dict(lift=0.5, sway=-0.2), feet=up(-40, 0.016)), EASE),   # squash
-         (64, dict(lean=-31, curl=-6, head=14, head_roll=18, dy=0.025, dz=-0.025, tail=dict(sway=0.3), feet=up(-32, 0.012)), EASE),   # dazed
-         (76, dict(lean=-30, curl=-6, head=12, head_roll=-16, dy=0.025, dz=-0.025, tail=dict(sway=-0.3), feet=up(-30, 0.010)), EASE),
-         (88, dict(lean=-8, side=14, yaw=20, curl=-2, head=-4, dy=0.016, dz=-0.016, tail=dict(sway=0.5), feet={"L": (-10, 6, 0.004), "R": (-6, 4, 0.0)}), EASE),   # rolls to a hip
+         (46, dict(lean=-20, curl=-7, head=14, dy=0.018, dz=-0.004, tail=dict(lift=0.8, curl=0.4), feet=up(-24, 0.008)), FAST),   # it tears free
+         (52, dict(lean=-31, curl=-9, head=20, dy=0.026, dz=-0.004, tail=dict(lift=1.0, sway=0.4), feet=up(-46, 0.024)), FAST),   # on the rump, feet up
+         (56, dict(lean=-27, curl=-6, head=12, dy=0.026, dz=-0.008, tail=dict(lift=0.8, sway=-0.2), feet=up(-40, 0.016)), EASE),   # squash
+         (64, dict(lean=-25, curl=-6, head=14, head_roll=18, dy=0.025, dz=-0.004, tail=dict(sway=0.3, lift=0.6), feet=up(-32, 0.012)), EASE),   # dazed
+         (76, dict(lean=-24, curl=-6, head=12, head_roll=-16, dy=0.025, dz=-0.004, tail=dict(sway=-0.3, lift=0.6), feet=up(-30, 0.010)), EASE),
+         (88, dict(lean=-8, side=14, yaw=20, curl=-2, head=-4, dy=0.016, dz=-0.012, tail=dict(sway=0.5, lift=0.4), feet={"L": (-10, 6, 0.004), "R": (-6, 4, 0.0)}), EASE),   # rolls to a hip
          (98, dict(lean=22, curl=6, side=6, head=-14, dy=0.006, dz=-0.008), EASE),   # pushes up
          (106, dict(lean=6, side=-8, head=-2, head_roll=14, tail=dict(sway=-0.4)), FAST), (112, dict(lean=10, side=6, head_roll=-10, tail=dict(sway=0.3)), FAST),   # shake it off
          (120, N0, EASE)]

@@ -343,6 +343,23 @@
     -0.47
    ],
    "note": "the spider is laid on the deck beside the can after a dip"
+  },
+  "rest_chopper": {
+   "at": [
+    -0.3,
+    0.92,
+    -0.56
+   ],
+   "yaw": 0,
+   "note": "behind the board, clear of the fruit bowl"
+  },
+  "rest_scorer": {
+   "at": [
+    -0.02,
+    0.92,
+    -0.16
+   ],
+   "yaw": 0
   }
  },
  "objects": [
@@ -378,6 +395,25 @@
   }
  ],
  "tasks": [
+  {
+   "id": "tomato_off_homes",
+   "at": 0,
+   "note": "\u00a723a: the roster homes of these rats overlap props (pot, ice bath/kettle); they wait on clear spots instead",
+   "steps": [
+    {
+     "rat": "blancher",
+     "walk": "rest_blancher"
+    },
+    {
+     "rat": "peeler_1",
+     "walk": "rest_peeler_1"
+    },
+    {
+     "rat": "peeler_2",
+     "walk": "rest_peeler_2"
+    }
+   ]
+  },
   {
    "id": "score",
    "after": [
@@ -467,11 +503,11 @@
     },
     {
      "rat": "scorer",
-     "walk": "scorer_wait"
+     "walk": "rest_scorer"
     },
     {
      "rat": "chopper",
-     "home": true
+     "walk": "rest_chopper"
     }
    ]
   },
@@ -489,6 +525,14 @@
       "peeler_2"
      ],
      "to": "stage_1"
+    },
+    {
+     "rat": "peeler_1",
+     "walk": "rest_peeler_1"
+    },
+    {
+     "rat": "peeler_2",
+     "walk": "rest_peeler_2"
     },
     {
      "sync": [
@@ -891,6 +935,14 @@
       "chopper"
      ],
      "to": "stage_3"
+    },
+    {
+     "rat": "scorer",
+     "walk": "rest_scorer"
+    },
+    {
+     "rat": "chopper",
+     "walk": "rest_chopper"
     },
     {
      "sync": [
@@ -1353,11 +1405,11 @@
     },
     {
      "rat": "scorer",
-     "home": true
+     "walk": "rest_scorer"
     },
     {
      "rat": "chopper",
-     "home": true
+     "walk": "rest_chopper"
     }
    ]
   }
