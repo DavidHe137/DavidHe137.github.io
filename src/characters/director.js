@@ -88,6 +88,10 @@ export function sampleTool(tool, t, fps = 30, loop = true, target = new THREE.Ma
 // ---------------------------------------------------------------------------------
 const MAT = {};
 const mat = (c, o = {}) => (MAT[c + JSON.stringify(o)] ||= new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...o }));
+// a type -> stand-in map for preview pages (anim_sheet.html)
+export function makeStandIns(types = ["knife", "paring_knife", "spoon", "chopsticks", "spider", "ladle", "tasting_spoon", "egg", "egg_bowl", "dish", "tomato", "scrambled_egg"]) {
+	return new Proxy(Object.fromEntries(types.map((t) => [t, standIn(t)])), { get: (o, k) => (typeof k === "string" && !(k in o) ? (o[k] = standIn(k)) : o[k]) });
+}
 export function standIn(type, state) {
 	const g = new THREE.Group();
 	const add = (geo, m, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]) => { const x = new THREE.Mesh(geo, m); x.position.set(...p); x.rotation.set(...r); x.scale.set(...s); g.add(x); return x; };
@@ -101,7 +105,7 @@ export function standIn(type, state) {
 			const r = { egg_bowl: 0.045, serving_bowl: 0.06, ice_bath: 0.06, compost: 0.05, dish: 0.03, colander: 0.07, bowl: 0.05 }[type];
 			const col = { egg_bowl: "#e9e4da", serving_bowl: "#3d5f8f", ice_bath: "#cfdde6", compost: "#7a5c3c", dish: "#e8e0d0", colander: "#9aa0a6", bowl: "#d8d0c0" }[type];
 			add(new THREE.SphereGeometry(r, 24, 10, 0, 6.28, 1.57, 1.57), mat(col, { side: 2, metalness: type === "colander" ? 0.8 : 0 }), [0, r * 0.95, 0], [0, 0, 0], [1, 0.95, 1]);
-			const fill = { beaten: "#f2c64a", eggs: "#f4d27a", water: "#bfd6e6", ice: "#e8f2f8", noodles: "#e9d29a", served: "#c8462e", scraps: "#6b5a3a", full: "#6b5a3a", whites: "#e8efd8", greens: "#5c9a3c" }[state];
+			const fill = { beaten: "#f2c64a", eggs: "#f4d27a", water: "#bfd6e6", ice: "#e8f2f8", noodles: "#e9d29a", served: "#c8462e", scraps: "#6b5a3a", full: "#6b5a3a", whites: "#e8efd8", greens: "#5c9a3c", oil: "#c8a02a" }[state];
 			if (fill) add(new THREE.CircleGeometry(r * 0.85, 24), mat(fill), [0, r * 0.55, 0], [-1.57, 0, 0]);
 			break;
 		}
@@ -131,6 +135,7 @@ export function standIn(type, state) {
 		case "towel": add(new THREE.BoxGeometry(0.1, 0.01, 0.07), mat("#c8d8e8"), [0, 0.005, 0]); break;
 		case "brush": add(new THREE.BoxGeometry(0.02, 0.01, 0.09), mat("#d9b27a"), [0, 0.005, 0.03]); break;
 		case "sponge": add(new THREE.BoxGeometry(0.05, 0.02, 0.035), mat("#e8d24a"), [0, 0.01, 0]); break;
+		case "scrambled_egg": for (let i = 0; i < 9; i++) add(new THREE.SphereGeometry(0.006 + (i % 3) * 0.002, 8, 6), mat(i % 4 ? "#f2c64a" : "#f7e7b0"), [Math.cos(i * 2.4) * 0.012 * Math.sqrt(i / 9), 0.004, Math.sin(i * 2.4) * 0.012 * Math.sqrt(i / 9)], [0, 0, 0], [1, 0.6, 1]); break;
 		default: add(new THREE.BoxGeometry(0.03, 0.03, 0.03), mat("#ff00ff"), [0, 0.015, 0]);
 	}
 	g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
@@ -152,6 +157,7 @@ async function loadConfig(opts) {
 		try {
 			const frag = await (await fetch(base + f)).json();
 			Object.assign((cfg.places ||= {}), frag.places || {});
+			if (frag.surfaces) (cfg.surfaces ||= []).push(...frag.surfaces); // appended (e.g. a crate top)
 			(cfg.roster ||= []).push(...(frag.roster || []).filter((r) => !cfg.roster.some((q) => q.id === r.id)));
 			for (const o of frag.objects || []) if (!(cfg.objects ||= []).some((x) => x.id === o.id)) cfg.objects.push(o);
 			for (const t of frag.tasks || []) {
@@ -284,8 +290,9 @@ export async function createDirector(opts) {
 		const key = state || "_";
 		if (obj.adopted) {
 			const n = obj.adopted;
-			const kids = n.children.filter((c) => c.name.startsWith("state_"));
-			if (kids.length) kids.forEach((c) => (c.visible = c.name === "state_" + state));
+			// state_<name> nodes may sit at any depth (prop_wok/wok_contents/state_scramble); state_x_2 = variant
+			if (!obj.stateNodes) { obj.stateNodes = []; n.traverse((c) => { const m = /^state_(.+?)(_\d+)?$/.exec(c.name); if (m) obj.stateNodes.push([c, m[1]]); }); }
+			if (obj.stateNodes.length) for (const [c, nm] of obj.stateNodes) c.visible = nm === state;
 			if (obj.levels && obj.levels[state] != null) setLevel(n, obj.levels[state]);
 			n.visible = state !== "gone";
 			return { set visible(v) {}, get visible() { return true; } };
@@ -535,8 +542,10 @@ export async function createDirector(opts) {
 				A.t = Math.max(A.t, start); B.t = Math.max(B.t, start);
 				const meet = st.at ? place(st.at).p.clone() : A.p.clone().lerp(B.p, 0.5);
 				const dir = B.p.clone().sub(A.p).setY(0).normalize();
-				walk(st.from, meet.clone().addScaledVector(dir, -0.045), { start });
-				walk(st.to, meet.clone().addScaledVector(dir, 0.045), { start });
+				// each rat stands on its own support (a counter rat can hand up to the chef on the crate)
+				const onGround = (q, r) => { const g = ground(q.x, q.z); q.y = g > 0 ? g : rs[r].p.y; return q; };
+				walk(st.from, onGround(meet.clone().addScaledVector(dir, -0.045), st.from), { start });
+				walk(st.to, onGround(meet.clone().addScaledVector(dir, 0.045), st.to), { start });
 				const t0 = Math.max(A.t, B.t);
 				for (const r of [st.from, st.to]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
 				const g = act(st.from, "give", { face: B.p });
@@ -679,12 +688,15 @@ export async function createDirector(opts) {
 			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); } }
 			else if (iv.mode === "held") {
 				const rig = rigs[iv.rat];
-				if (iv.hand === "R" || iv.hand === "L") {
-					const pb = rig.bone(`prop.${iv.hand}`);
-					const seg = SEG[iv.rat][segAt(iv.rat, t)];
-					const tm = meta[seg.clip]?.tool;
-					_m.multiplyMatrices(pb.matrixWorld, propCorr[iv.rat][iv.hand]);
-					if (tm && tm.side === iv.hand) _m.multiply(sampleTool(tm, seg.tau(t), 30, meta[seg.clip].loop !== false));
+				const seg = SEG[iv.rat][segAt(iv.rat, t)];
+				const tm = meta[seg.clip]?.tool;
+				// the clip's exported tool frame drives the object only when it is authored for this
+				// object type (any hand, two-handed vessels included); a foreign clip's frame is ignored
+				const own = tm && (tm.name === o.type || (!tm.name && tm.side === iv.hand));
+				if (own || iv.hand === "R" || iv.hand === "L") {
+					const side = own ? tm.side || "R" : iv.hand;
+					_m.multiplyMatrices(rig.bone(`prop.${side}`).matrixWorld, propCorr[iv.rat][side]);
+					if (own) _m.multiply(sampleTool(tm, seg.tau ? seg.tau(t) : t - seg.t0, 30, meta[seg.clip].loop !== false));
 					_m.decompose(h.position, h.quaternion, h.scale);
 					h.scale.set(1, 1, 1);
 				} else {
