@@ -148,15 +148,30 @@ for (let i = 0; i < stat.length; i++) for (let j = i + 1; j < stat.length; j++) 
 for (const p of info) {
 	if (!valid(p.b)) continue;
 	for (const c of p.cols) {
-		const ex = c.getExtras() || {};
-		if (!ex.dims || !/box/.test(ex.shape || c.getName())) continue;
 		if (c.getParentNode() !== p.node) continue;  // proxies of nested stands are checked on their own root
+		const ex = c.getExtras() || {};
+		const shape = ex.shape || c.getName().replace(/^col_/, "").replace(/[._]\d+$/, "");
+		const d = ex.dims || [];
+		// local AABB of the proxy: box (x,y,z); sphere (r); capsule/cylinder (r, h) along Y; hull is not allowed
+		let ext;
+		if (shape === "box" && d.length === 3) ext = d;
+		else if (shape === "sphere" && d.length >= 1) ext = [2 * d[0], 2 * d[0], 2 * d[0]];
+		else if (shape === "capsule" && d.length >= 2) ext = [2 * d[0], d[1] + 2 * d[0], 2 * d[0]];
+		else if (shape === "cylinder" && d.length >= 2) ext = [2 * d[0], d[1], 2 * d[0]];
+		else { fails.push(`COL ${p.nm}/${c.getName()}: shape "${shape}" with dims ${JSON.stringify(d)} has no checkable extent (use col_box)`); continue; }
 		const m = c.getMatrix();
 		const cb = box();
-		for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) for (const sz of [-0.5, 0.5]) grow(cb, xf(m, [sx * ex.dims[0], sy * ex.dims[1], sz * ex.dims[2]]));
-		let inside = 0, over = 0;
-		for (let k = 0; k < 3; k++) { inside = Math.max(inside, cb.min[k] - p.lb.min[k], p.lb.max[k] - cb.max[k]); over = Math.max(over, p.lb.min[k] - cb.min[k], cb.max[k] - p.lb.max[k]); }
-		if (inside > 0.006) fails.push(`COL ${p.nm}/${c.getName()}: misses the visual by ${(inside * 1000).toFixed(0)} mm`);
+		for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) for (const sz of [-0.5, 0.5]) grow(cb, xf(m, [sx * ext[0], sy * ext[1], sz * ext[2]]));
+		let inside = 0, over = 0, ratio = 0, disjoint = false;
+		for (let k = 0; k < 3; k++) {
+			inside = Math.max(inside, cb.min[k] - p.lb.min[k], p.lb.max[k] - cb.max[k]);
+			over = Math.max(over, p.lb.min[k] - cb.min[k], cb.max[k] - p.lb.max[k]);
+			ratio = Math.max(ratio, (cb.max[k] - cb.min[k]) / Math.max(0.004, p.lb.max[k] - p.lb.min[k]));
+			if (cb.max[k] < p.lb.min[k] || cb.min[k] > p.lb.max[k]) disjoint = true;
+		}
+		if (disjoint) fails.push(`COL ${p.nm}/${c.getName()}: does not overlap its visual`);
+		else if (ratio > 1.5 && over > 0.006) fails.push(`COL ${p.nm}/${c.getName()}: ${ratio.toFixed(2)}x its visual extent`);
+		else if (inside > 0.006) fails.push(`COL ${p.nm}/${c.getName()}: misses the visual by ${(inside * 1000).toFixed(0)} mm`);
 		else if (over > 0.012) fails.push(`COL ${p.nm}/${c.getName()}: exceeds the visual by ${(over * 1000).toFixed(0)} mm`);
 	}
 	if (!p.cols.length && !REST_SKIP.test(p.nm)) warns.push(`COL ${p.nm}: no col_* proxy`);
