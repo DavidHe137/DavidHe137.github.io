@@ -109,6 +109,7 @@ safe drop), `exitDance()` blends back and resumes. `joined` lets late joiners (t
   while `raw.githubusercontent.com` and `mocap.cs.cmu.edu` answer 200.** → Fetch Bandai Namco BVH via
   raw.githubusercontent.com / the GitHub API; for AIST++ try the `aistdancedb.ongaaccel.jp`
   mirror or the GitHub API; CMU directly. → mocap unit.
-- **rat.glb is meshopt-compressed (EXT_meshopt_compression); Blender's glTF importer can't read it.**
+- **rat.glb is meshopt-compressed (EXT_meshopt_compression); Blender's glTF importer can't read it.** *(Corrected by the moves unit: Blender 5.3.1 does import EXT_meshopt_compression directly. Use `bone_heuristic="BLENDER"` so the rest TRS matches exactly; TEMPERANCE re-orients bones.)*
   → Decompress first: `node -e` with gltf-transform `NodeIO` + `MeshoptDecoder`, write without the extension,
   then import into Blender. The assembler `tools/dance_assemble.mjs` reads either form. → mocap, moves.
+- **Blender's default scene fps is 24.** A clip keyed on frames for 30 fps exports 25% too long (117 frames → 4.875 s). → Set `scene.render.fps=30, fps_base=1` before export, and assert duration = beats·60/123. `dance_assemble.mjs` flags mismatches. → mocap, moves.

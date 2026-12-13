@@ -40,3 +40,58 @@ Changes go through the orchestrator. We add before we remove, and old names stay
 - **Beat map v1** (additive): `beats[]` de-jittered (`beats_raw`), `downbeat_phase` 0 (raw 2; `downbeat_phase_confidence`), `bpm_measured` 121.5, `energy_curve[]`, `section_names[]`, `sections[]`, `phrases[]`/`phrase_beats[]`, `accents[{t,beat,kind,strength}]`, `refinement{}`.
 - **Unverified:** the offset is 0 (expect under about 50 ms plus output latency); the downbeat phase is either right or off by exactly 2 beats. Human calibration via `tools/web/dance_music.html`: tap Space on 16 beats.
 - **Engine:** no `referrerpolicy="no-referrer"` on the iframe (YouTube error 150/153). Headless Chromium gets error 150 on every video, so shots use `?song=`.
+
+## Moves part (moves unit @ f6a864b): `assets/models/dance_parts/moves.glb`
+
+- **Armature:** root node `moves`. Bones match `rat.glb` §9 node for node (rest TRS within 1e-6), so they bind by name with no retarget.
+- **18 clips** `dance_*`: ear_bop, paw_roll, shimmy_sniff, belly_bounce, polite_bop, tail_twirl, wild_herb, wake_up_join, shake_off, whisker_wave, solo_spotlight, clap_step, hand_jive, partner_spin_a/_b, conga_step, drop_to_groove, groove_to_idle.
+- **Timing:** each clip lasts exactly beats·60/123 s, sampled at 15 keys per beat (`samples_per_beat`). This amends the "30 fps" wording: any rate is fine if the duration is exact.
+- **Root and face:** no root motion (hips translation only). Unused face bones are not keyed.
+- **`dance_meta` extras** (beyond the §2 schema):
+  - `duration`, `samples_per_beat`
+  - `face{smile,mouth_open,brow_up,blink_L,blink_R,sniff,cheek_puff: [per sample]}`
+  - `events[{beat,name}]`, `rig_scale{arm,leg}`
+  - partner fields: `partner_offset{pos:[x,z],yaw}` (+x is the rat's own left), `hands`
+  - per-move: `line_spacing` (conga), `ripple_offset`/`wave_peak`/`wave_dir` (whisker_wave), `joined_at` (wake), `freeze_at` (solo)
+- **Regenerate:** `blender -b --factory-startup -P tools/blender/dance_moves.py -- --rig assets/build/rat.glb [--only a,b]`. Tune in the `MOVES` table; key poses are in `dance_moves_{groove,feature,social}.py`.
+- **Review:** `tools/web/dance_sheet.html?clip=&beat=` | `&mode=film&n=` | `&partner=1`, `&travel=1`, `&ratjs=`. Falls back to a capsule stand-in.
+
+## Mocap part (mocap unit @ 55ba97d, interim): `assets/models/dance_parts/mocap.glb`
+
+- **Armature:** node `mocap`, with the `rat.glb` rest. 11 clips, all 8-beat loops. From AIST++ (CC BY 4.0): hiphop_bounce, la_groove, house_jack, lock_point, pop_hit, waack_arms, toprock, bounce_step, krump_stomp, la_stomp. From Bandai Namco (CC BY-NC 4.0): freestyle_sway.
+- **Extra meta:** `licence`, `hip_height`, `travel_rel`/`space_rel` (÷hip_height), `src_bpm`, `src_start_s`.
+- **Regenerate:** `blender -b -P tools/blender/dance_mocap.py -- --rat <rat.glb>`. The manifest is the `CLIPS` block. Fetch sources with `python3 -I tools/dance_fetch_mocap.py`.
+- **Known issue at 55ba97d:** exported at 24 fps (clips are 4.875 s, not 3.902 s); a fix is in progress.
+
+## Assembly
+
+`node tools/dance_assemble.mjs` merges the parts into `assets/models/rat_dances.glb` (root `rat_dances`, merged `dance_meta`, meshopt). It warns when a duration doesn't match beats·60/123 or when rest poses differ.
+
+## Director integration (agreed with the animation lead, director @ 81cc1a7)
+
+- The director accepts `opts.danceDriver(id, clock)`. `createDance(...)` returns `{ pose, driver }`.
+- The director applies the pose: `layers` → `rig.setClips`, `root` → position/yaw, `look` → `rig.lookAt`, `face` → face curves (missing shape keys are ignored), `feet` → `setPlanting`.
+- Inputs come at `enterDance` as plain data, with no copied coordinates:
+  - surfaces: `cfg.surfaces` (content/scene/animation.json)
+  - `director.obstacles` `[{name,min,max}]` (world-space XZ boxes of the `col_*` proxies under `prop_*`)
+  - `director.rats`
+  - `director.place(name)`
+- Dance window: `cfg.dance = {start, end}` in master time, so `?t=` shots work (song t = t − start).
+- The director owns the safe drop (tools to the nearest surface socket, `setBurner(low)`) and the resume at the exact segment checkpoint. Clips go through `retargetClips()`.
+
+## Record player (record unit @ 791bf15)
+
+- **Asset:** `assets/models/record_player.glb` (1.44 MB, 37k tris). Root `record_player`, baked at world (−0.58, 1.00, −0.71), front +Z. Case 0.32 × 0.20 × 0.088 m; lid open −92°.
+- **Animatable nodes** (glTF local radians): `rp_platter` (rotation.y = −ω·t, 45 rpm), `rp_tonearm` (rotation.y = yaw), `rp_tonearm_lift` (rotation.x; negative = stylus up), `rp_cue_lever`, `rp_lid` (open pose baked).
+- **Sockets:** `socket_needle` (moves with the arm), `socket_record_center`, `socket_tonearm_rest`, `socket_tonearm_lead_in`, `socket_tonearm_run_out`, `socket_rat_stage` (extras.yaw −60°).
+- **Collider:** `col_record_player`.
+- **Root extras `rp_meta` (JSON):** rpm, platter_dir, yaw{rest, lead_in, run_out, mid}, lift_rad, cue_up_rad, lid_open_rad, arm_length, groove_r, record_r, pivot_local, record_center_local.
+- **Runtime materials:** `VINYL_record` (anisotropic physical), `LAMP_pilot` (emissive by state), `SHADOW_contact` (alpha decal).
+- **`src/world/record_player.js`:**
+  - `install(root, ctx)` → `{update, dispose, player}` (also `root.userData.recordPlayer`).
+  - `createRecordPlayer(root, {THREE, renderer?, scene?})` → `{object, hitMeshes, collider, sockets, meta, state, progress, setState(s, t?), setProgress(p), update(dt, t), poseAt(t), click(), onClick(cb), dispose()}`.
+  - States: `off | cueing` (1.6 s) `| playing | stopping` (about 2.6 s, then `off`) `| skipping` (a 5 mm hop every 0.8 s, platter at 32%).
+  - Deterministic in t and the setState history.
+  - If present, snaps y to the kitchen's `socket_window_sill`.
+- **Engine wiring:** raycast `hitMeshes`, then call `music.toggle()` + `player.click()` inside the handler. Map music state to player state: loading→cueing, playing→playing, paused/off→stopping, skipping→skipping. Call `setProgress(clock.t/clock.duration)` each frame.
+- **Builder:** `blender -b -P tools/blender/music_record_player.py -- --out assets/build/record_player.glb [--params x.json]`, with a PARAMS block at the top.
