@@ -213,7 +213,8 @@ export async function createDirector(opts) {
 		if (!d) { warn(`unknown place '${name}'`); return (placeCache[name] = { p: new THREE.Vector3(0, counter, -0.3), yaw: 0 }); }
 		if (d.stand) {
 			const st = stands[d.stand] || stands["stand_" + d.stand] || findNode("stand_" + d.stand);
-			const top = st?.userData?.top || st?.getObjectByName?.("socket_stand_top");
+			let top = st?.userData?.top || st?.getObjectByName?.("socket_stand_top");
+			if (!top && st) st.traverse((c) => { if (!top && /^socket_stand_top/.test(c.name)) top = c; }); // .001 duplicates
 			if (top) { top.updateWorldMatrix(true, false); p = top.getWorldPosition(new THREE.Vector3()); yaw = new THREE.Euler().setFromQuaternion(top.getWorldQuaternion(new THREE.Quaternion()), "YXZ").y; src = "stand"; }
 		}
 		if (!p && (d.socket || d.node)) {
@@ -235,7 +236,8 @@ export async function createDirector(opts) {
 		const addStand = (key, st) => {
 			if (!st || seenSt.has(st)) return;
 			seenSt.add(st);
-			const top = st.userData?.top || st.getObjectByName?.("socket_stand_top");
+			let top = st.userData?.top || st.getObjectByName?.("socket_stand_top");
+			if (!top) st.traverse((c) => { if (!top && /^socket_stand_top/.test(c.name)) top = c; });
 			if (!top) return;
 			st.updateWorldMatrix(true, true);
 			bbS.setFromObject(st);
