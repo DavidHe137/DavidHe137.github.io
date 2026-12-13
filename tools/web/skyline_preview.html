@@ -95,7 +95,7 @@ scene.add(sky.object);
 window.__dbg = { sky, renderer, camera, scene, THREE };
 for (const n of (q.get("hide") || "").split(",").filter(Boolean)) sky.object.traverse((o) => { if (o.name === n) o.visible = false; });
 sky.uniforms.uDebug.value = Number(q.get("dbg") || 0);
-const rain = glassRoot.children.length ? await installRain(glassRoot, { THREE, scene, renderer, camera, quality: q.get("q") || "high", t: 0 }) : null;
+const rain = glassRoot.children.length ? await installRain(glassRoot, { THREE, scene, renderer, camera, quality: q.get("q") || "high", t: 0, weather: sky.weather }) : null;
 const rtBg = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 
 // ---- post: thin-lens gather DOF -> bloom -> AgX

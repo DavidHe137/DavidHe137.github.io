@@ -560,6 +560,7 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		setExposure(x) { uniforms.uExposure.value = x; },
 		setWeather(w) { applyWeather(uniforms, w); if (w.wet !== undefined) uniforms.uWet.value = w.wet; if (w.rain !== undefined) uniforms.uRain.value = w.rain; },
 		uniforms,
+		weather,          // the loaded weather object (content/scene/skyline_weather.json); rain.js takes it as ctx.weather
 		_debug: { reflRT, reflCam, reflScene },
 		dispose() {
 			reflRT.dispose();
