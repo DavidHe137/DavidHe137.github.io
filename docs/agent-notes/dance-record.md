@@ -8,3 +8,30 @@ Format: **Problem → Workaround → Where it applies.**
 - **Blender's bundled Python has no Pillow, so it can't rasterise text for labels or deck printing.** → Draw flat artwork with the system `python3` + PIL in `tools/blender/music_lib_art.py`. The builder calls it as a subprocess and loads the PNGs. → Any Blender builder that needs typography in a texture.
 - **The window sill is only 0.20 m deep (z −0.63 … −0.83, top y = 1.00).** The window's bottom rail face sits at z = −0.83 up to y = 1.055, the glass at z = −0.867, and the mullions at x ≈ −0.88 and −0.36 protrude to z = −0.795. A lid hinged up behind has to clear the glass. → The case is 0.20 deep at z −0.81 … −0.61 (2 cm front overhang, feet on the sill), and the lid opens to 92° with its hinge axis 2.5 mm proud. Found by ray-casting `kitchen.glb` in Blender. → Anything placed on the sill.
 - **Mesh-per-part export cost about 206 draw calls for one prop.** → `merge_by_material()` re-parents meshes to their nearest empty, keeping world transforms, then joins by (empty, material). That brings it down to about 31 primitives. Animated sub-assemblies stay separate because they hang off their own empties. → Any multi-part hero prop.
+
+## Learnings (SPEC §22), milestone r2
+
+**Techniques that worked**
+- **Unique (non-tiling) wall textures via lofts.** Loft every rounded-rect wall from a 2D profile with u = perimeter metres and v = profile metres. Then edge wear, corner rub, stitch rows and grime can be computed in numpy from known u/v positions (edges = fillet midpoints, corners = arc midpoints). No baking needed, and stitches sit exactly on the edge.
+- **Corner caps** = an outset shell loft of the corner (profile offset 0.9 mm) → `orient_outward` → solidify 0.8 mm → EXACT boolean INTERSECT with a sphere at the corner point. That gives a cap that wraps the fillet perfectly. Keep the flat extent small (7.5 mm inset): a large flat patch on the lid top read as a dull blotch.
+- **Tonearm angles are solved, not hand-tuned.** Bisect the yaw where |pivot + L·dir(yaw) − spindle| = r for the lead-in (84.1 mm) and run-out (54 mm) radii. The headshell offset comes from the groove tangent at mid-radius (24° for L = 135 mm, pivot 165/58 mm from the spindle). A top-down state shot proves it to critics who misread perspective.
+- **Deterministic state machine.** Each `setState(s, t)` snapshots the current pose (yaw, lift, platter angle, angular velocity) and every state is closed-form in τ = t − t0. Platter angle = w1·τ + (w0 − w1)·k·(1 − e^(−τ/k)), which gives spin-up and coast-down for free with no integration. Any `?t=` shot is exact.
+- **Anisotropic vinyl at runtime.** Upgrade `VINYL_*` to MeshPhysicalMaterial with `anisotropy` 0.75 and a generated tangential `anisotropyMap` (RG = direction (−v, u) in UV space, B = strength in the groove band). The radial "record shine" streak appears. `specularIntensity`/`envMapIntensity` at 0.55 keep the warm probe from turning it bronze.
+- **Story details critics responded to:** a shop price sticker, a red 45 spider adapter, a stitched and edge-painted leather handle with riveted keepers, and a printed deck plate with knob scales.
+
+**Tuned values (and why)**
+- Case 320 × 200 × 88 mm, lid 34 mm, open −92°, hinge axis 2.5 mm proud. The sill is 0.20 m deep and the lid must clear the glass at z −0.867.
+- `LIFT` −0.10 rad (13 mm at the stylus): −0.065 was invisible at 0.45 s. The skip hop is 0.36·LIFT (≈ 5 mm) with a pop / gravity fall / rebound every 0.8 s.
+- Platter r 83.5 mm so the polished rim shows under the 87.3 mm record. The rubber mat is mostly hidden, so it gets 48 segments and 12 ribs.
+- Groove pitch drawn at 0.45 mm on a 1024² normal map (the real pitch is 0.1 mm, which aliases into mush).
+- Tolex grain cell 1.3 mm at 2048 px/m (it reads as grain at 1 m; at 30 cm it reads as mottle, a budget compromise).
+
+**Gotchas**
+- The kitchen probe `kitchen_probe.hdr` is extremely warm (mean RGB 0.38 / 0.13 / 0.05). Every metal and the vinyl read as copper or brown under it, and critic round 1 hammered this. → The lab uses a neutral RoomEnvironment (envi 0.22); context shots use the probe. Engine/environment may want a less saturated probe.
+- Blender sheen export (see above). The handle keepers rendered white because the box UVs (metres, ~0.01 range) sampled the stitch/edge region of the strap's unique texture. → `uv_transform` them into the plain middle region.
+- `optimize.mjs --simplify 0.5` (meshopt, error 0.0005 of each mesh's extent ≈ 0.1 mm here) halves the triangles (67.6k → 36.9k) with no visible change: lathes and lofts have lots of coplanar rings.
+- `kitchen.glb` (env c69bbe0) exports no KHR_lights_punctual and has `socket_window_sill` at (−0.3, 1.0, −0.75). The runtime snaps the player's y to that socket when it's present (§21) and warns otherwise.
+
+**Perf** (r2): 36.9k tris, 32 primitives / 18 materials, 1.44 MB glb (textures ≈ 1 MB, 1K except the label and tolex strips at 2048 wide). The lab page draws 69 calls including the shadow pass.
+
+**Critic prompts that gave useful feedback.** Give two personas (an art-department critic and a look-dev supervisor), only the shots plus the spec excerpt, a forced score, a ranked defect list with locations and fixes, and a §2 violation list. Both independently found the warm-probe copper problem and the missing hardware (hinge, stay, feet), which made those notes high-confidence.
