@@ -236,3 +236,9 @@ FACADE_TYPES = {
 }
 # old skyline_lib ids 0..9 -> nearest facade class (the shader also maps them at runtime)
 OLD_TO_NEW = {0: F_WALKUP, 1: F_SLAB, 2: F_CURTAIN, 3: F_DECO, 4: F_SUPER, 5: F_CROWN, 6: F_ROOF}
+
+def glow_lights(L_unused, pts, y, col, inten, size=1.2):
+    """Steady point lights (crown floodlight fixtures, LED rings); the shared light shader gives them rain halos."""
+    import skyline_lib as SL
+    for (x, z) in pts:
+        SL.light((x, y, z), col, inten, size, mode=0)

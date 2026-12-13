@@ -28,12 +28,15 @@ P = dict(
     o_in=6.1, o_out=14.6,                                        # truss/cable planes: inner trusses 40 ft apart, outer 28 ft further out
     walk=(15.4, 18.9),                                           # walkway (south) / bikeway (north), lower level, outside the trusses
     cable_r=0.27, sag_main=44.0, sag_side=9.0,                   # 21 1/4 in cables; ~1/10 sag ratio
+    train_stage=(260.0, 40.0, -60.0, 150.0),                     # station of each track's first train head at t = 5 s
+    hero_range=140.0, hero_n=24, glow_gain=0.035, glow_size=1.8,     # wet-glint lamp table around the Brooklyn tower; rain halo
     pier_top=7.0, pier=(20.7, 40.8),            # 68 x 134 ft piers, 23 ft above high water
     col_w=1.5, col_d=(9.75, 3.0),                                # 5 ft columns tapering 32 ft -> 10 ft along the axis
     anch_h=41.1, anch_w=55.5, arch=14.0,                         # 237 x 182 x 135 ft anchorages, 46 x 46 ft arch
 )
 
 def build(rng, **kw):
+    P.update(facts_params("mb"))     # dimensions come from the facts file; the dict above is only the fallback
     P.update(kw)
     SL.R = rng
     A = project(*P["tower_b"]); B = project(*P["tower_m"])
@@ -83,8 +86,10 @@ def build(rng, **kw):
         dep = lambda y: d0 + (d1 - d0) * (y - yp) / (YT - yp)
         for o in (-oo, -oi, oi, oo):
             prism(BR, xf(rect(dep(yp), cw), *ax.xz(st, o), ax.rot), yp, YT - 3.2, Ist_, top=xf(rect(dep(YT - 3.2), cw), *ax.xz(st, o), ax.rot), cap=False)
+            # granite pedestal under each column (stepped), then the steel base shoe
+            prism(BR, xf(rect(dep(yp) + 3.2, cw + 3.2), *ax.xz(st, o), ax.rot), yp, yp + 2.4, Ist, top=xf(rect(dep(yp) + 2.4, cw + 2.4), *ax.xz(st, o), ax.rot))
             # base shoe
-            prism(BR, xf(rect(dep(yp) + 1.4, 3.4), *ax.xz(st, o), ax.rot), yp, yp + 1.6, Ist_, top=xf(rect(dep(yp) + 0.4, 2.7), *ax.xz(st, o), ax.rot))
+            prism(BR, xf(rect(dep(yp) + 1.4, 3.4), *ax.xz(st, o), ax.rot), yp + 2.4, yp + 3.6, Ist_, top=xf(rect(dep(yp) + 0.4, 2.7), *ax.xz(st, o), ax.rot))
         # leg lattice: X bracing in the leg's mid-plane between its two columns, battens at panel ends
         def lattice(o0, o1, y0, y1, n, w=0.42):
             hs = [y0 + (y1 - y0) * i / n for i in range(n + 1)]
@@ -95,12 +100,12 @@ def build(rng, **kw):
                     beam(BR, ax.pt(sf, o0, hs[i]), ax.pt(sf1, o1, hs[i + 1]), w, w, Ist_)
                     beam(BR, ax.pt(sf, o1, hs[i]), ax.pt(sf1, o0, hs[i + 1]), w, w, Ist_)
             for h in hs:
-                box_local(BR, ax, st - dep(h) * 0.45, st + dep(h) * 0.45, o0, o1, h - 0.45, h + 0.45, Ist_)
+                box_local(BR, ax, st - dep(h) * 0.45, st + dep(h) * 0.45, o0, o1, h - 0.3, h + 0.3, Ist_)
         yd = ylow(st)
         for sgn in (-1, 1):
             o0, o1 = sorted((sgn * (oi + 1.15), sgn * (oo - 1.15)))
-            lattice(o0, o1, yp + 1.6, yd - 2.0, 4)                  # below the deck
-            lattice(o0, o1, yd + TD + 2.8, YS - 12.5, 7)            # above the upper roadway opening
+            lattice(o0, o1, yp + 1.6, yd - 2.0, 7, w=0.32)          # below the deck
+            lattice(o0, o1, yd + TD + 2.8, YS - 12.5, 12, w=0.3)    # above the upper roadway opening
             # deck-level portal of each leg: the upper roadway passes through the leg
             box_local(BR, ax, st - dep(yd) * 0.5, st + dep(yd) * 0.5, o0, o1, yd + TD + 0.9, yd + TD + 2.8, Ist_)
         # transverse struts between the legs: below deck X, deck strut
@@ -131,10 +136,13 @@ def build(rng, **kw):
             prism(BR, xf(rect(4.2, 11.4), *ax.xz(st, oc), ax.rot), YT, YT + 0.6, Iorn, top=xf(rect(3.0, 9.4), *ax.xz(st, oc), ax.rot))
             for o in (sgn * oi, sgn * oo):
                 prism(BR, xf(circle(0.95, 12), *ax.xz(st, o), 0), YT + 0.6, YT + 0.9, Iorn)
-                prism(BR, xf(circle(0.85, 12), *ax.xz(st, o), 0), YT + 0.9, WY + P["finial"] - 0.6, Iorn, top=xf(circle(0.35, 12), *ax.xz(st, o), 0))
-                prism(BR, xf(circle(0.32, 8), *ax.xz(st, o), 0), WY + P["finial"] - 0.6, WY + P["finial"], Iorn, top=xf(circle(0.05, 8), *ax.xz(st, o), 0))
+                yf = WY + P["finial"]
+                prism(BR, xf(circle(0.9, 12), *ax.xz(st, o), 0), YT + 0.9, YT + 2.0, Iorn, top=xf(circle(0.55, 12), *ax.xz(st, o), 0))
+                prism(BR, xf(circle(0.38, 10), *ax.xz(st, o), 0), YT + 2.0, yf - 2.2, Iorn, cap=False)
+                ball(BR, *ax.pt(st, o, yf - 1.15), 1.05, Iorn)
+                prism(BR, xf(circle(0.12, 6), *ax.xz(st, o), 0), yf - 0.15, yf + 0.25, Iorn, top=xf(circle(0.03, 6), *ax.xz(st, o), 0))
                 # aviation obstruction lights on the finials
-                lamp(ax.pt(st, o, WY + P["finial"] + 0.3), SL.AVI_RED, 55.0, 0.55, mode=1, phase=0.13 * k, period=2.0)
+                lamp(ax.pt(st, o, WY + P["finial"] + 0.3), SL.AVI_RED, 18.0, 0.3, mode=1, phase=0.13 * k, period=2.0)
         # pilaster panels on the portal face (relief that catches roadway light)
         for o in (-oo, -oi, oi, oo):
             for face in (-1, 1):
@@ -169,17 +177,17 @@ def build(rng, **kw):
                 if yc - ydk > 0.8:
                     for dz in (-0.18, 0.18):    # suspender pairs read as one rope at distance
                         rope([ax.pt(s + dz, o, yc), ax.pt(s + dz, o, ydk)], 0.07, LK_MB_ROPE, lambda p, s=s: litp(p, s))
-    # necklace: LED lamps along the two outer cables (the river-facing side of each cable pair)
-    for o in (-oo, oo):
+    # necklace: LED lamps along all four cables (NYC DOT 2010-13 rehabilitation)
+    for o in (-oo, -oi, oi, oo):
         for (s0, s1) in ((s_cab_b + 4, -3.0), (3.0, L - 3.0), (L + 3.0, s_cab_m - 4)):
-            for s in frange(s0, s1, P["panel"] * 2):
-                lamp(ax.pt(s, o * 1.012, ycab(s) + P["cable_r"] * 2 + 0.12), kelvin(4000), 7.0, 0.16)
+            for s in frange(s0, s1, P["panel"] * 1.5):
+                lamp(ax.pt(s, o, ycab(s) + P["cable_r"] * 2 + 0.06), kelvin(rng.uniform(4300, 4800)), 3.6 * rng.uniform(0.8, 1.2), 0.11)
 
     # ------------------------------------------------ stiffening trusses, floor, decks (anchorage to anchorage)
     s_list = frange(sA0 - 2, sM0 + 2, P["panel"])
     Ich = I(nid(), T_MB_STEEL, WY, WY + 50)
     for o in (-oo, -oi, oi, oo):
-        plane_strip(BR, ax, s_list, lambda s: yb(s) + 0.45, lambda s: yt(s) - 0.45, o, I(Ich[0], T_MB_TRUSS, WY, TD - 0.9, P["panel"]), thick=0.7)
+        truss_members(BR, ax, s_list, lambda s: yb(s) + 0.4, lambda s: yt(s) - 0.4, o, lambda s: (Ich[0], float(T_MB_TRUSS), ylow(s), -1.0, Ich[4], Ich[5]), wv=0.4, wd=0.26, depth=0.6, xbrace=True)
         for i in range(len(s_list) - 1):
             sa, sb = s_list[i], s_list[i + 1]
             beam(BR, ax.pt(sa, o, yb(sa)), ax.pt(sb, o, yb(sb)), 0.95, 0.9, G(Ich, ylow(sa)))      # bottom chord
@@ -192,7 +200,19 @@ def build(rng, **kw):
     for i in range(len(s_list) - 1):
         sa, sb = s_list[i], s_list[i + 1]
         Iud, Idk, Ich = G(Iud0, ylow(sa)), G(Idk0, ylow(sa)), G(Ich0, ylow(sa))
-        box_local(BR, ax, sa, sa + 0.6, -w1 + 0.2, w1 - 0.2, -1.95, -1.1, Iud, ytop=(ylow(sa), ylow(sa)))
+        # floor beam (deep plate girder between the outer trusses, brackets out to the walkways)
+        box_local(BR, ax, sa - 0.07, sa + 0.07, -oo, oo, -2.25, -1.18, Iud, ytop=(ylow(sa), ylow(sa)), caps=False)     # I-section web
+        box_local(BR, ax, sa - 0.3, sa + 0.3, -oo, oo, -2.33, -2.25, Iud, ytop=(ylow(sa), ylow(sa)))                 # bottom flange
+        for sgn in (-1, 1):
+            q0, q1 = sorted((sgn * oo, sgn * (w1 - 0.3)))
+            beam(BR, ax.pt(sa, sgn * oo, ylow(sa) - 2.2), ax.pt(sa, sgn * (w1 - 0.3), ylow(sa) - 0.9), 0.35, 0.35, Ich)
+        # stringers under the tracks and roadway, bottom lateral X bracing between the outer bottom chords
+        for o in (-11.7, -7.9, 0.0, 7.9, 11.7):
+            box_local(BR, ax, sa, sb, o - 0.06, o + 0.06, -1.7, -1.18, Iud, ytop=(ylow(sa), ylow(sb)), caps=False)
+        if i % 2 == 0 and i + 2 < len(s_list):
+            sc = s_list[i + 2]
+            beam(BR, ax.pt(sa, -oo, yb(sa) - 0.2), ax.pt(sc, oo, yb(sc) - 0.2), 0.3, 0.3, Ich)
+            beam(BR, ax.pt(sa, oo, yb(sa) - 0.2), ax.pt(sc, -oo, yb(sc) - 0.2), 0.3, 0.3, Ich)
         box_local(BR, ax, sa, sb, -w1, w1, -1.15, -0.75, Iud, ytop=(ylow(sa), ylow(sb)))
         # lower level: track beds (dark) either side, roadway (wet asphalt) between the inner trusses
         box_local(BR, ax, sa, sb, -oi + 0.5, oi - 0.5, -0.45, 0.0, Idk, ytop=(ylow(sa), ylow(sb)))
@@ -286,20 +306,36 @@ def build(rng, **kw):
         prism(BR, ax.quad(se, se + sgn_e * 12, -oo - 1, oo + 1), g, ylow(se) + TD, I(nid(), T_PORTAL, g, ylow(se) + TD))
 
     # ------------------------------------------------ lights
-    roadway = kelvin(3000)       # NYC DOT LED cobra heads on the upper roadways (warm-white retrofit)
+    roadway = kelvin(4000)       # NYC DOT LED cobra heads on the upper roadways
     lower = kelvin(2200)         # lower-level / walkway fixtures: warm, sodium-like
     s_lamps = frange(sA0 - 10, sM0 + 10, 30.5)
+    hero = []          # lamps near the Brooklyn tower (the hero at 145 m): real positions for the wet GGX glints in the shader
+    def hlamp(p, col, inten, size):
+        lamp(p, col, inten, size)
+        st_, _ = ax.station(p[0], p[2])
+        if abs(st_) < P["hero_range"]: hero.append((abs(st_), p, col, inten))
     for s in s_lamps:
         for sgn in (-1, 1):
             # upper roadway lamps on short posts at the outer truss, arm over the lanes
             base = ax.pt(s, sgn * (oo + 0.2), yup(s))
-            rope([base, ax.pt(s, sgn * (oo + 0.2), yup(s) + 7.5), ax.pt(s, sgn * (oo - 1.6), yup(s) + 7.8)], 0.16, LK_MB_ROPE, lambda p: 0.6)
-            lamp(ax.pt(s, sgn * (oo - 1.7), yup(s) + 7.6), roadway, 22.0, 0.22)
+            Ipost = G(Ich, yup(s))
+            beam(BR, base, ax.pt(s, sgn * (oo + 0.2), yup(s) + 5.3), 0.2, 0.2, Ipost)
+            beam(BR, ax.pt(s, sgn * (oo + 0.2), yup(s) + 5.2), ax.pt(s, sgn * (oo - 1.9), yup(s) + 5.55), 0.12, 0.14, Ipost)
+            box_local(BR, ax, s - 0.25, s + 0.25, min(sgn * (oo - 2.2), sgn * (oo - 1.3)), max(sgn * (oo - 2.2), sgn * (oo - 1.3)), 5.4, 5.62, Ipost, ytop=(yup(s), yup(s)))
+            hlamp(ax.pt(s, sgn * (oo - 1.75), yup(s) + 5.3), roadway, 13.0 * rng.uniform(0.85, 1.1), 0.16)
             # walkway / bikeway lamps on the fence posts
-            lamp(ax.pt(s + 15.0, sgn * (w1 - 0.3), ylow(s + 15.0) + 3.4), lower, 12.0, 0.2)
+            hlamp(ax.pt(s + 15.0, sgn * (w1 - 0.3), ylow(s + 15.0) + 3.4), kelvin(rng.choice((2200, 2700, 3500))), 10.0 * rng.uniform(0.7, 1.15), 0.18)
             # lower-level fixtures under the upper deck (track and roadway lighting seen through the truss)
-            lamp(ax.pt(s + 7.0, sgn * (oi + 1.5), ylow(s + 7.0) + 5.0), lower, 9.0, 0.3)
-            lamp(ax.pt(s + 22.0, sgn * 2.5, ylow(s + 22.0) + 5.2), lower, 12.0, 0.3)
+            hlamp(ax.pt(s + 7.0, sgn * (oi + 1.5), ylow(s + 7.0) + 5.0), kelvin(rng.choice((2200, 4000, 4500))), 11.0 * rng.uniform(0.7, 1.1), 0.26)
+            lamp(ax.pt(s + 22.0, sgn * (oo - 1.0), ylow(s + 22.0) + 5.0), kelvin(rng.choice((3000, 4000, 5000))), 9.0 * rng.uniform(0.6, 1.1), 0.26)
+            lamp(ax.pt(s + 22.0, sgn * 2.5, ylow(s + 22.0) + 5.2), lower, 16.0, 0.3)
+    # the nearest N hero lamps -> src/world/skyline_bridge_lamps.js (regenerated on every build; world coordinates follow geo.json),
+    # plus a large faint glow point per hero lamp: the rain-scattered halo around each fixture
+    hero.sort(key=lambda h: h[0])
+    hero = hero[:P["hero_n"]]
+    for _, p, col, inten in hero:
+        lamp(p, col, inten * P["glow_gain"], P["glow_size"])
+    write_hero_lamps([(p, col, inten) for _, p, col, inten in hero])
     for (s0, s1) in ((P["end_b"] + 10, sA1 - 5), (sM1 + 5, P["end_m"] - 10)):
         for s in frange(s0, s1, 30.5):
             for sgn in (-1, 1):
@@ -328,11 +364,19 @@ def build(rng, **kw):
         length = add_track(tid, pts)
         # 8-10 car trains (60 ft R160 on N/Q, 75 ft R68 on B/D); ~8 m/s on the bridge; staggered heads
         north = o > 0
-        car_len, cars = (22.9, 8) if north else (18.4, 10)
+        car_len, cars = P.get("car_bd", (22.8, 8)) if north else P.get("car_nq", (18.4, 10)); cars = int(cars)
         n_tr = 3
+        # the first train of each track is staged so its head passes a chosen station at t = 5 s (the film's 0-10 s window);
+        # the others are spread around the loop (shader: head = mod(head0 + t * v, length + 900) - 300)
+        stage = P["train_stage"][k]
         for j in range(n_tr):
-            head0 = (j + rng.uniform(0.15, 0.85)) / n_tr * (length + 900.0)
-            add_train(tid * 10 + j, tid, head0, rng.uniform(7.0, 9.5), cars, car_len, rng)
+            v = rng.uniform(7.0, 9.5)
+            if j == 0:
+                d_at = (stage - (P["end_b"] + 4)) if to_m else ((P["end_m"] - 4) - stage)
+                head0 = (d_at + 300.0 - 5.0 * v) % (length + 900.0)
+            else:
+                head0 = (j + rng.uniform(0.15, 0.85)) / n_tr * (length + 900.0)
+            add_train(tid * 10 + j, tid, head0, v, cars, car_len, rng)
     return ax
 
 if __name__ == "__main__":

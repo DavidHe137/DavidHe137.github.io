@@ -100,6 +100,7 @@ varying vec3 vCol;
 varying vec3 vHalo;
 varying float vPx;
 varying float vSz;
+varying float vSpread;
 #include <common>
 #include <logdepthbuf_pars_vertex>
 void main() {
@@ -125,10 +126,12 @@ void main() {
 	else if (mode == 4) b = 0.4 + 0.6 * smoothstep(0.0, 0.3, abs(s - 0.5) * 2.0);                // slow flashing amber (barge)
 	float hz = hazeAmount(td, wp.y);
 	vCol = _lc * inten * b * (1.0 - hz);
-	vHalo = _lc * inten * b * 0.8 * pxd * pxd * haloAmount(td, wp.y);   // rain/mist halo (skyline_atmo.js)
+	vHalo = haloTint(_lc, td, wp.y) * inten * b * 0.8 * pxd * pxd * haloAmount(td, wp.y);   // rain/mist halo (skyline_atmo.js)
 	if (uReflect > 0.5 && wp.y < WATER_Y) { vCol = vec3(0.0); vHalo = vec3(0.0); }
 	vPx = pxd;
-	vSz = max(pxd * 4.0, HALO_ANGLE * uPxScale * 16.0);
+	vSpread = min(haloSpread(td, wp.y), 2.5);
+	vHalo /= vSpread * vSpread;          // a wider in-cloud glow spreads the same energy: dimmer, never a moon-sized disc
+	vSz = max(pxd * 4.0, HALO_ANGLE * uPxScale * 16.0 * vSpread);
 	gl_PointSize = vSz;
 	#include <logdepthbuf_vertex>
 }
@@ -139,6 +142,7 @@ varying vec3 vCol;
 varying vec3 vHalo;
 varying float vPx;
 varying float vSz;
+varying float vSpread;
 #include <common>
 #include <logdepthbuf_pars_fragment>
 void main() {
@@ -146,7 +150,7 @@ void main() {
 	float r = length(gl_PointCoord - 0.5) * vSz;           // distance from centre in px
 	float core = exp(-pow(r / (0.55 * vPx), 2.0));
 	float halo = 0.045 * exp(-r / (0.9 * vPx));
-	vec3 c = vCol * (core + halo) + vHalo * haloProfile(r, uPxScale) * smoothstep(0.5, 0.4, r / vSz);
+	vec3 c = vCol * (core + halo) + vHalo * haloProfile(r, uPxScale, vSpread) * smoothstep(0.5, 0.4, r / vSz);
 	if (max(c.r, max(c.g, c.b)) < 5e-4) discard;
 	gl_FragColor = vec4(finish(c), 1.0);
 	#include <tonemapping_fragment>
@@ -556,6 +560,7 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		setExposure(x) { uniforms.uExposure.value = x; },
 		setWeather(w) { applyWeather(uniforms, w); if (w.wet !== undefined) uniforms.uWet.value = w.wet; if (w.rain !== undefined) uniforms.uRain.value = w.rain; },
 		uniforms,
+		weather,          // the loaded weather object (content/scene/skyline_weather.json); rain.js takes it as ctx.weather
 		_debug: { reflRT, reflCam, reflScene },
 		dispose() {
 			reflRT.dispose();

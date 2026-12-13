@@ -45,6 +45,10 @@ def spire(ctx, cx, cz, y0, h, g, bid, r=1.5, lit=0.5, lights=2):
     n = 10
     ring = [(cx + r * math.cos(2 * math.pi * i / n), cz + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
     block(ctx.L, ring, y0, y0 + h, g, bid, F_SPIRE, y0 + h, y0, lit, F_SPIRE, top=scale_about(ring, 0.18))
+    if lit > 0.3:      # LED-lit spire: a column of white lights so it glows through the cloud deck
+        n = max(2, int(h / 9.0))
+        for k in range(n):
+            SL.light((cx, y0 + h * (k + 0.5) / n, cz), (0.85, 0.9, 1.0), 6.0 * lit, r * 1.6, mode=0)
     for k in range(lights):
         ctx.aviation(cx, y0 + h * (k + 1) / lights + 0.5, cz, strobe=(k == lights - 1 and h > 60))
 
@@ -60,7 +64,7 @@ def one_wtc(ctx, b, seed):
     rt = s * 0.985
     topsq = [local(cx, cz, ang, x, z) for x, z in ((0, -rt), (rt, 0), (0, rt), (-rt, 0))]
     L = ctx.L
-    i1 = (bid, float(F_SUPER), g); i2 = (roof, roof, seed)
+    i1 = (bid, float(F_SUPER), g); i2 = (roof, roof, 1.5)   # seed > 1: hero-lit (evenly lit cool-white office floors)
     # facets (outward winding: walk the base clockwise as seen from above == reverse of the ccw ring)
     B = ccw(base)[::-1]; T = ccw(topsq)[::-1]
     # match each base edge with the top vertex over its midpoint
@@ -82,6 +86,11 @@ def one_wtc(ctx, b, seed):
     block(L, ring, roof + 9.0, roof + 16.0, g, bid, F_SPIRE, roof + 16, roof + 9, 0.9, F_SPIRE, top=scale_about(ring, 0.6))
     spire(ctx, cx, cz, roof + 16.0, 108.0, g, bid, r=2.6, lit=0.95, lights=4)
     for (x, z) in topsq: ctx.aviation(x, roof + 9.5, z)
+    ring_pts = []
+    for k in range(4):
+        a0, a1 = topsq[k], topsq[(k + 1) % 4]
+        for t in (0.17, 0.5, 0.83): ring_pts.append((a0[0] + (a1[0] - a0[0]) * t, a0[1] + (a1[1] - a0[1]) * t))
+    glow_lights(None, ring_pts, roof + 7.0, (0.85, 0.9, 1.0), 11.0, 2.5)
 
 def woolworth(ctx, b, seed):
     """U-shaped 30-storey base on the full lot; a 26 m square gothic tower on the Broadway front; two crown tiers
@@ -97,7 +106,7 @@ def woolworth(ctx, b, seed):
     tw = rect_poly(tx, tz, ang, t, t)
     y1 = g + 0.74 * H
     ctx.tier(tw, yb, y1, g, bid, F_GOTHIC, top, y1, seed)
-    col = 0.25   # warm white floodlight
+    col = 0.5    # neutral-white floodlight (the crown reads cream terra cotta, not gold)
     c1 = inset(tw, 2.2); y2 = g + 0.81 * H
     block(ctx.L, tw, y1, y1 + 2.0, g, bid, F_CROWN, top, y1, col, F_ROOF)
     block(ctx.L, c1, y1 + 2.0, y2, g, bid, F_CROWN, top, y1, col, F_ROOF)
@@ -106,11 +115,11 @@ def woolworth(ctx, b, seed):
     block(ctx.L, c2, y2, y3, g, bid, F_CROWN, top, y2, col, F_ROOF)
     pinnacles(ctx, c1, y2, 8.0, g, bid, top, col, 1.1)
     y4 = g + 0.955 * H
-    block(ctx.L, c2, y3, y4, g, bid, F_METALCROWN, top, y3, 0.18, F_ROOF, top=scale_about(c2, 0.32))
+    block(ctx.L, c2, y3, y4, g, bid, F_METALCROWN, top, y3, 0.5, F_ROOF, top=scale_about(c2, 0.32))
     pinnacles(ctx, c2, y3, 7.0, g, bid, top, col, 0.9)
     lan = scale_about(c2, 0.3)
     block(ctx.L, lan, y4, y4 + 4.5, g, bid, F_LANTERN, top, y4, 0.2, F_ROOF)
-    block(ctx.L, lan, y4 + 4.5, top - 2.0, g, bid, F_METALCROWN, top, y4, 0.18, F_ROOF, top=scale_about(lan, 0.1))
+    block(ctx.L, lan, y4 + 4.5, top - 2.0, g, bid, F_METALCROWN, top, y4, 0.5, F_ROOF, top=scale_about(lan, 0.1))
     spire(ctx, tx, tz, top - 2.0, 4.0, g, bid, r=0.4, lights=1)
 
 def wall_40(ctx, b, seed):
@@ -119,7 +128,7 @@ def wall_40(ctx, b, seed):
     H = 260.0; top = g + H
     yb = g + 0.14 * H
     ctx.tier(b["poly"], g, yb, g, bid, F_DECO, top, g + 0.8 * H, seed)
-    p, y = deco.setback_stack(ctx, b["poly"], g, yb, g + 0.36 * H, 0.32, 3, bid, F_DECO, top, g + 0.8 * H, seed)
+    p, y = deco.setback_stack(ctx, b["poly"], g, yb, g + 0.36 * H, 0.45, 3, bid, F_DECO, top, g + 0.8 * H, seed)
     cx, cz, ang, W, D = obb(p)
     s = min(W, D) * 0.96
     sh = rect_poly(cx, cz, ang, s, s)
@@ -134,7 +143,7 @@ def pine_70(ctx, b, seed):
     H = 262.0; top = g + H
     yb = g + 0.12 * H
     ctx.tier(b["poly"], g, yb, g, bid, F_DECO, top, g + 0.86 * H, seed)
-    p, y = deco.setback_stack(ctx, b["poly"], g, yb, g + 0.5 * H, 0.3, 4, bid, F_DECO, top, g + 0.86 * H, seed)
+    p, y = deco.setback_stack(ctx, b["poly"], g, yb, g + 0.5 * H, 0.45, 4, bid, F_DECO, top, g + 0.86 * H, seed)
     ctx.tier(p, y, g + 0.78 * H, g, bid, F_DECO, top, g + 0.86 * H, seed)
     p2 = inset(p, 2.5)
     ctx.tier(p2, g + 0.78 * H, g + 0.86 * H, g, bid, F_DECO, top, g + 0.86 * H, seed)
@@ -208,7 +217,20 @@ def generic(kind, **kw):
         else: modern.build(ctx, b, kind, seed)
     return f
 
+def empire_state(ctx, b, seed):
+    """Five-storey base on the full lot, a setback tower, stepped crown with LED-floodlit tiers, mooring mast."""
+    g = b["ground_y"]; bid = ctx.bid()
+    H = b["height"]; top = g + H
+    yb = g + 25.0
+    ctx.tier(b["poly"], g, yb, g, bid, F_DECO, top, g + 0.85 * H, seed)
+    p, y = deco.setback_stack(ctx, b["poly"], g, yb, g + 0.2 * H, 0.35, 2, bid, F_DECO, top, g + 0.85 * H, seed)
+    ctx.tier(p, y, g + 0.85 * H, g, bid, F_DECO, top, g + 0.85 * H, seed)
+    deco.crown(ctx, inset(p, 2.0), g + 0.85 * H, top, g, bid, seed, "steps", 0.62)
+    cx, cz = centroid(p)
+    spire(ctx, cx, cz, top, max(20.0, b.get("spire", 60.0)), g, bid, r=2.5, lit=0.8, lights=3)
+
 BUILDERS = {
+    "empire_state": empire_state,
     "one_wtc": one_wtc, "woolworth": woolworth, "40_wall": wall_40, "70_pine": pine_70, "municipal": municipal,
     "8_spruce": spruce_8, "56_leonard": jenga_56,
     "20_exchange": generic("deco", style="steps"), "1_wall": generic("deco", style="flat"),

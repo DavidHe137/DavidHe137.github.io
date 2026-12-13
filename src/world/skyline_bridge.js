@@ -4,27 +4,32 @@
 // Exports
 //   BRIDGE_GLSL      GLSL functions; needs ${COMMON} and FACADE's pulse() before it. Entry point:
 //                      vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
+//                    uv must be the generator's (u, v): pass vec2(vUv.x, 1.0 - vUv.y), since the glTF exporter flips v.
 //                    may `discard` (truss lattice). Wire into CITY_FS as:  else if (ty >= 70 && ty < 90) col = bridgeShade(...);
 //   BRIDGE_FS        a complete fragment shader for the "bridge" mesh (same varyings as SURF_VS): mk(SURF_VS, BRIDGE_FS)
 //   BRIDGE_LINE_GLSL vec3 bridgeLineColor(int kind, float lit) for line kinds 3 (Manhattan Bridge rope) and 4 (Brooklyn
 //                    Bridge rope); lit = _LW.z, the per-vertex lamp exposure baked by the generator (0..1).
-//   createTrains({ src, uniforms }) -> THREE.Mesh | null: the subway trains on the Manhattan Bridge (see below).
+//   createTrains({ src, uniforms }) -> THREE.Mesh | null: the subway trains on the Manhattan Bridge (see below). It also calls
+//   installBridgeUniforms(uniforms), which adds uBrLampP/uBrLampC (hero lamps from the generated skyline_bridge_lamps.js) that
+//   BRIDGE_FS uses for GGX wet glints; call it yourself before the first render if you don't use createTrains.
 //
 // Attribute meaning for types 70-89 (generator side): _INFO = (bid, type, deck y at that point),
 //   _INFO2 = (p1, p2, seed): trusses p1 = web depth (m), p2 = panel length (m); everything else p1 = top y, p2 = ref y.
 import * as THREE from "three";
 import { COMMON, REMAP } from "./skyline_common.js";
 import { FACADE } from "./skyline_facade.js";
+import { BRIDGE_LAMPS } from "./skyline_bridge_lamps.js";
+const N_LAMPS = 24;
 
 export const BRIDGE_GLSL = /* glsl */ `
 // light colours (linear), see the facts file for the chosen colour temperatures
 const vec3 BR_LAMP = vec3(1.0, 0.60, 0.33);      // 3000 K LED cobra heads / BB tower floods
 const vec3 BR_LOW = vec3(1.0, 0.45, 0.17);       // 2200 K lower-level and walkway fixtures, DUMBO street light
 const vec3 BR_CITY = vec3(0.55, 0.36, 0.22);     // the orange-grey cloud base lit by the city
-const vec3 MB_PAINT = vec3(0.20, 0.30, 0.38);    // pale blue-grey (OSM #8eb4d2, weathered, darkened by rain)
+const vec3 MB_PAINT = vec3(0.30, 0.42, 0.52);    // pale blue-grey (OSM #8eb4d2, weathered, darkened by rain)
 const vec3 BB_PAINT = vec3(0.36, 0.29, 0.19);    // "Brooklyn Bridge Tan", wet
-const vec3 BB_GRANITE = vec3(0.50, 0.42, 0.36);  // light grey-pink granite (cleaned 2020-23), wet
-const vec3 MB_GRANITE = vec3(0.34, 0.31, 0.28);
+const vec3 BB_GRANITE = vec3(0.56, 0.49, 0.41);  // light grey-pink granite (cleaned 2020-23), wet
+const vec3 MB_GRANITE = vec3(0.46, 0.43, 0.39);
 
 // ambient irradiance on a rainy night: overcast cloud base lit orange from below by the city, street glow from beneath
 vec3 brAmbient(vec3 N, vec3 W) {
@@ -46,7 +51,7 @@ float brDeckLight(vec3 W, float deckY, float lampH, float spread) {
 vec3 brWetSpec(vec3 N, vec3 V, vec3 W, float rough, float lampAmt) {
 	vec3 R = reflect(V, N);
 	float fres = 0.03 + 0.97 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0);
-	vec3 env = skyColor(normalize(vec3(R.x, abs(R.y) + 0.02, R.z))) * 0.6 + BR_CITY * 0.01 * max(R.y, 0.0);
+	vec3 env = skyColor(normalize(vec3(R.x, abs(R.y) + 0.02, R.z))) * 0.9 + BR_CITY * 0.012 * max(R.y, 0.0);
 	float glint = pow(max(R.y, 0.0), 2.0) * lampAmt;
 	return (env + BR_LAMP * 0.25 * glint) * fres * (1.0 - 0.6 * rough);
 }
@@ -54,6 +59,45 @@ vec3 brWetSpec(vec3 N, vec3 V, vec3 W, float rough, float lampAmt) {
 float brStreaks(vec2 uv, float seed) {
 	float n = vnoise(vec2(uv.x * 2.7 + seed * 13.0, uv.y * 0.09 - uTime * 0.01));
 	return smoothstep(0.55, 0.85, n);
+}
+// wet glint from the nearest roadway lamp: lamps are taken on a ~30 m world grid at lampH above the local deck, which is close
+// enough to the real 30.5 m spacing to put a believable streaky highlight on wet steel, cables and stone without a light list.
+vec3 brLampGlint(vec3 N, vec3 V, vec3 W, float deckY, float lampH, float shin, vec3 lampCol) {
+	vec2 cell = floor(W.xz / 30.0 + 0.5) * 30.0;
+	vec3 Lp = vec3(cell.x, deckY + lampH, cell.y);
+	vec3 Ld = Lp - W;
+	float d = length(Ld);
+	vec3 L = Ld / max(d, 1e-3);
+	vec3 H = normalize(L - V);
+	float spec = pow(max(dot(N, H), 0.0), shin) * (shin + 2.0) / 8.0;
+	float att = 1.0 / (1.0 + d * d / 60.0);
+	return lampCol * spec * att * max(dot(N, L), 0.0);
+}
+// GGX wet glints from the real hero lamps around the MB Brooklyn tower (uBrLampP: xyz + intensity, uBrLampC: rgb).
+// Streaky: the roughness is lower along the vertical rain runs (str), wider elsewhere.
+uniform vec4 uBrLampP[${N_LAMPS}];
+uniform vec4 uBrLampC[${N_LAMPS}];
+vec3 brHeroGlints(vec3 N, vec3 V, vec3 W, float rough, float runs) {
+	vec3 acc = vec3(0.0);
+	float a = rough * rough, a2 = a * a;
+	float NoV = max(dot(N, -V), 0.05);
+	for (int i = 0; i < ${N_LAMPS}; i++) {
+		vec4 P = uBrLampP[i];
+		if (P.w <= 0.0) continue;
+		vec3 Ld = P.xyz - W;
+		float d2 = dot(Ld, Ld);
+		if (d2 > 90000.0) continue;
+		vec3 L = Ld * inversesqrt(d2);
+		float NoL = dot(N, L);
+		if (NoL <= 0.0) continue;
+		vec3 H = normalize(L - V);
+		float NoH = max(dot(N, H), 0.0);
+		float dd = NoH * NoH * (a2 - 1.0) + 1.0;
+		float D = a2 / (3.14159 * dd * dd);
+		float F = 0.03 + 0.97 * pow(1.0 - max(dot(H, -V), 0.0), 5.0);
+		acc += uBrLampC[i].rgb * P.w * D * F * NoL / (4.0 * NoV) / (1.0 + d2);
+	}
+	return acc * (0.6 + 0.8 * runs);
 }
 // truss web: verticals at the panel points and an X in every panel; returns coverage 0..1
 float brLattice(vec2 uv, float depth, float panel, float wv, float wd) {
@@ -88,6 +132,8 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 	float bid = info.x, deckY = info.z, seed = info2.z;
 	vec3 amb = brAmbient(N, W);
 	vec3 col = vec3(0.0);
+	float trussDim = 1.0;
+	if (ty == 72 && info2.x < -0.5) { ty = 70; trussDim = 0.45; }   // real truss members (generator sets p1 = -1)
 	if (ty == 72 || ty == 84) {          // truss webs (lattice cut out)
 		float cov = brLattice(uv, info2.x, info2.y, ty == 72 ? 0.55 : 0.42, ty == 72 ? 0.42 : 0.30);
 		if (cov < brBayer(gl_FragCoord.xy) * 0.9 + 0.05) discard;
@@ -107,11 +153,18 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 			float pan = pulse(uv.x / 2.4, 0.12, fwidth(uv.x / 2.4)) + pulse(W.y / 3.1, 0.1, fwidth(W.y / 3.1));
 			alb *= 1.0 - 0.25 * clamp(pan, 0.0, 1.0);
 		}
-		vec3 lit = BR_LAMP * 0.030 * lampU * face + BR_LOW * 0.006 * exp(-max(W.y - WATER_Y, 0.0) / 14.0);
+		vec3 lit = BR_LAMP * 0.014 * lampU * face + BR_LOW * 0.006 * exp(-max(W.y - WATER_Y, 0.0) / 14.0)
+		         + BR_LOW * 0.025 * brDeckLight(W, deckY, 4.5, 2.6) * (0.4 + 0.6 * max(N.y, 0.0));         // the lower level's fixtures light the truss from inside
+		         + BR_LOW * 0.035 * exp(-max(W.y - WATER_Y - 6.0, 0.0) / 28.0) * (0.6 + 0.4 * max(-N.y, 0.0));   // park and street lamps below wash the tower legs
 		// the tower top catches the city glow on its Manhattan face, the cornice a little light from the aviation lamps
 		if (ty == 71) lit += BR_CITY * 0.006 * max(-N.z, 0.0) + vec3(1.0, 0.1, 0.05) * 0.004 * smoothstep(info2.x - 8.0, info2.x, W.y);
-		col = alb * (amb + lit);
-		col += brWetSpec(N, V, W, 0.55 - 0.3 * str, lampU) * (0.5 + 0.5 * str);
+		lit += BR_CITY * 0.004 * (0.5 + 0.5 * max(-N.z, 0.0));            // the city's orange cloud glow on the paint
+		col = alb * (amb + lit * trussDim);
+		col += trussDim * brWetSpec(N, V, W, 0.45 - 0.25 * str, lampU * 0.5) * (0.45 + 0.4 * str) * smoothstep(-0.6, 0.2, N.y);   // undersides stay dry and dark
+		// wet paint: streaky highlights from the nearest roadway lamps (above the upper deck) and the lower-level fixtures
+		float wetRun = 0.55 + 0.45 * str;
+		col += brHeroGlints(N, V, W, mix(0.32, 0.16, str), str) * 6.0 * trussDim;
+		col += (brLampGlint(N, V, W, deckY, 13.5, 40.0, BR_LAMP) * 0.22 + brLampGlint(N, V, W, deckY, 5.0, 30.0, BR_LOW) * 0.10) * wetRun * trussDim;
 		if (ty == 73) {   // cables: a specular line along the crown from the necklace and the lamps below
 			float crown = smoothstep(0.4, 1.0, N.y);
 			col += vec3(0.9, 0.92, 1.0) * 0.010 * crown + BR_LAMP * 0.03 * lampU * smoothstep(0.2, -0.8, N.y);
@@ -122,19 +175,28 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 		vec3 alb = vec3(0.022, 0.021, 0.02) * (1.0 - 0.5 * puddle);
 		col = alb * (amb + BR_LAMP * 0.05 * lampU);
 		col += brWetSpec(N, V, W, mix(0.5, 0.05, puddle), lampU * 3.0) * mix(0.5, 1.2, puddle);
+		col += brLampGlint(N, V, W, deckY, 7.0, mix(30.0, 200.0, puddle), BR_LAMP) * mix(0.15, 0.6, puddle);   // lamp streaks on the wet road
+		col += brHeroGlints(N, V, W, mix(0.25, 0.06, puddle), puddle) * 6.0;
 		if (N.y < 0.2) col = MB_PAINT * 0.25 * (amb + BR_LAMP * 0.02 * lampU);   // slab edges
+		if (N.y < -0.5) {   // soffit of the upper roadway: lit from the lower level's fixtures just below it
+			float pool = 0.6 + 0.4 * smoothstep(0.3, 0.7, vnoise(W.xz * 0.06 + 1.7));
+			col = vec3(0.05, 0.048, 0.045) * (amb + BR_LOW * 0.12 * pool * step(WATER_Y + 25.0, W.y));
+		}
 	} else if (ty == 77) {               // undersides, track beds, girder webs in shadow
 		float under = smoothstep(0.2, -0.6, N.y);
 		float lamp = brDeckLight(W, deckY, 5.0, 2.2);
-		vec3 alb = vec3(0.045, 0.045, 0.045);
+		vec3 alb = vec3(0.03, 0.034, 0.038);
 		col = alb * (amb * 0.6 + BR_LOW * (0.010 + 0.04 * lamp * under) + BR_LAMP * 0.012 * lamp);
 		col += BR_LOW * 0.0015 * exp(-max(W.y - WATER_Y, 0.0) / 12.0) * under;
+		float pool = smoothstep(0.55, 0.95, 1.0 - abs(fract(dot(W.xz, vec2(0.0234, 0.0234))) - 0.5) * 2.0);
+		col += alb * BR_LOW * 0.12 * pool * under;                                 // spill pools under the lamps above
+		col += alb * vec3(0.10, 0.11, 0.13) * 0.03 * under;                        // river bounce
 	} else if (ty == 75 || ty == 80) {   // granite: rusticated ashlar (MB piers/anchorages) and the BB towers
 		bool bb = ty == 80;
-		float course = bb ? 0.86 : 1.22;
+		float course = bb ? 0.86 : 1.65;
 		float cy = W.y / course;
 		float row = floor(cy);
-		float bx = uv.x / (bb ? 1.9 : 2.6) + 0.5 * mod(row, 2.0) + h11(row * 1.37 + bid) * 0.3;
+		float bx = uv.x / (bb ? 1.9 : 3.4) + 0.5 * mod(row, 2.0) + h11(row * 1.37 + bid) * 0.3;
 		float fwy = fwidth(cy), fwx = fwidth(bx);
 		float joint = 1.0 - pulse(cy, 0.93, fwy) * pulse(bx, 0.96, fwx);
 		float stone = h21(vec2(floor(bx), row) + bid * 7.0);
@@ -143,31 +205,39 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 		alb *= 1.0 - 0.35 * joint * (1.0 - filt);
 		// rain darkens the stone in wavy runs below the cornices and in the courses' bottoms
 		float wet = 0.6 + 0.4 * brStreaks(vec2(uv.x * 0.5, W.y), seed);
-		alb *= mix(1.0, 0.62, wet);
+		alb *= mix(1.0, bb ? 0.8 : 0.66, wet);
 		float ref = info2.y;          // roadway height at the tower (BB) / deck height (MB)
 		vec3 lit;
 		if (bb) {
 			// 2024 LED tower lighting: fixtures at the roadway wash up the faces and into the arches; the top stays brighter
 			float above = W.y - ref;
-			float flood = 0.75 * exp(-max(above, 0.0) / 34.0) * step(-2.0, above)
+			float flood = 1.0 * exp(-max(above, 0.0) / 24.0) * step(-2.0, above)
 			            + 0.35 * exp(-max(info2.x - W.y, 0.0) / 9.0)
 			            + 0.25 * exp(-max(W.y - WATER_Y, 0.0) / 8.0) + 0.07;
 			float face = 0.55 + 0.45 * abs(dot(N.xz, normalize(V.xz)));
 			float pools = 0.7 + 0.3 * pow(abs(sin(uv.x * 0.42 + 0.6)), 1.5);
-			lit = BR_LAMP * 0.30 * flood * face * pools;
+			lit = mix(BR_LAMP, vec3(1.0, 0.78, 0.55), 0.4) * 2.2 * flood * face * pools;
+			if (seed > 0.9) lit *= 0.04;           // arch reveals: the fixtures wash the faces, not the insides
+			else if (seed > 0.5) lit *= 0.7;       // outer side faces
 			lit *= mix(1.0, 0.55, smoothstep(0.6, 0.95, N.y));     // tops of ledges get less of the uplight
 		} else {
 			lit = BR_LOW * 0.035 * exp(-max(W.y - (info.z + 2.0), 0.0) / 10.0) * (0.5 + 0.5 * max(-N.y, 0.0) + 0.4 * (1.0 - abs(N.y)))
 			    + BR_LAMP * 0.015 * brDeckLight(W, ref, 6.0, 5.0);
 		}
 		col = alb * (amb + lit);
-		col += brWetSpec(N, V, W, 0.6, 0.2) * 0.6 * wet;
+		col += brWetSpec(N, V, W, 0.45, 0.6) * 0.9 * wet;
+		col += brHeroGlints(N, V, W, 0.3, wet) * 4.0;
+		if (bb) col += brLampGlint(N, V, W, ref, 1.0, 20.0, BR_LAMP) * 0.08 * wet;   // floodlight fixtures glinting on wet granite
+		// tidal wet band and algae from low to high water (+0.3 m), darker and glossier
+		float band = 1.0 - smoothstep(WATER_Y + 1.2, WATER_Y + 1.6, W.y);
+		col = mix(col, col * vec3(0.32, 0.36, 0.30) + brWetSpec(N, V, W, 0.15, 0.3), band);
 	} else if (ty == 81) {               // Brooklyn Bridge steel (tan)
 		float lampU = brDeckLight(W, deckY, 6.0, 5.0);
 		vec3 alb = BB_PAINT * (0.8 + 0.3 * vnoise(uv * 0.3 + bid));
 		float str = brStreaks(uv, seed);
 		alb *= 1.0 - 0.3 * str;
-		col = alb * (amb + BR_LAMP * 0.035 * lampU) + brWetSpec(N, V, W, 0.5, lampU) * 0.6;
+		col = alb * (amb + BR_LAMP * 0.035 * lampU) + brWetSpec(N, V, W, 0.5, lampU) * 0.6
+		    + brLampGlint(N, V, W, deckY, 6.0, 40.0, BR_LAMP) * 0.10 * (0.6 + 0.4 * str);
 	} else if (ty == 82) {               // promenade planks (wet timber) under the lamp posts
 		float plank = pulse(uv.y / 0.16, 0.9, fwidth(uv.y / 0.16));
 		float lampU = brDeckLight(W, deckY, 0.0, 4.0);
@@ -199,7 +269,7 @@ void main() {
 	vec3 N = normalize(vN);
 	vec3 V = normalize(vW - cameraPosition);
 	if (!gl_FrontFacing) N = -N;
-	vec3 col = bridgeShade(ty, vUv, vInfo, vInfo2, N, V, vW);
+	vec3 col = bridgeShade(ty, vec2(vUv.x, 1.0 - vUv.y), vInfo, vInfo2, N, V, vW);   // un-flip glTF's v
 	float hz = hazeAmount(vDist, vW.y);
 	col = col * (1.0 - hz) + hazeColor(V) * hz;
 	gl_FragColor = vec4(finish(col), 1.0);
@@ -212,7 +282,7 @@ void main() {
 export const BRIDGE_LINE_GLSL = /* glsl */ `
 vec3 bridgeLineColor(int kind, float lit) {
 	vec3 paint = kind == 3 ? vec3(0.20, 0.30, 0.38) : vec3(0.36, 0.29, 0.19);
-	return paint * (vec3(0.010, 0.008, 0.007) + vec3(1.0, 0.60, 0.33) * 0.05 * lit) + vec3(1.0, 0.6, 0.33) * 0.010 * lit * lit;
+	return paint * (vec3(0.010, 0.008, 0.007) + vec3(1.0, 0.60, 0.33) * 0.03 * lit) + vec3(1.0, 0.6, 0.33) * 0.004 * lit * lit;
 }
 `;
 
@@ -286,8 +356,8 @@ void main() {
 	vec3 V = normalize(vW - cameraPosition);
 	float tid = vInfo.x;
 	float code = vInfo2.z;
-	vec2 uv = vUv;
-	vec3 interior = vec3(0.86, 0.92, 1.0);                // ~4000 K LED / fluorescent car lighting
+	vec2 uv = vec2(vUv.x, 1.0 - vUv.y);       // glTF export flips v (v' = 1 - v)
+	vec3 interior = vec3(0.84, 0.95, 0.92);               // ~4000 K fluorescent / LED car lighting, slightly green
 	vec3 R = reflect(V, N);
 	float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0);
 	vec3 steel = vec3(0.05, 0.05, 0.055) * (0.5 + skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * 8.0) + vec3(0.02, 0.012, 0.007) * fres;
@@ -318,12 +388,12 @@ void main() {
 		float lit = 1.0 - 0.25 * step(0.93, code) * (0.5 + 0.5 * sin(uTime * 37.0 + tid));    // the odd flickering car
 		// window band 0.95 .. 1.85 m above the floor, mullions every ~1.3 m, doors at four positions
 		float band = smoothstep(0.92, 0.97, uv.y) * smoothstep(1.88, 1.83, uv.y);
-		float mull = 1.0 - 0.75 * pulse(uv.x / 1.32, 0.12, fwidth(uv.x / 1.32));
+		float mull = 1.0 - 0.92 * pulse(uv.x / 1.32, 0.3, fwidth(uv.x / 1.32));
 		float dx = abs(fract((uv.x - 2.3) / 4.6 + 0.5) - 0.5) * 4.6;
 		float doors = step(dx, 0.64) * step(0.1, uv.y) * step(uv.y, 1.95) * step(0.8, uv.x);
 		float doorWin = step(1.05, uv.y) * step(uv.y, 1.85);
 		float glass = clamp(band * mull + doors * doorWin, 0.0, 1.0);
-		col = mix(steel, interior * 1.6 * lit, glass);
+		col = mix(steel, interior * 1.0 * lit, glass);
 		col *= 1.0 - 0.6 * clamp(doors * (1.0 - doorWin), 0.0, 1.0) * 0.5;   // door panels read a little darker
 		// interior light spilling down the side below the windows (from passengers' windows onto the body)
 		col += interior * 0.03 * smoothstep(0.9, 0.3, uv.y) * step(0.0, uv.y);
@@ -336,7 +406,22 @@ void main() {
 }
 `;
 
+/** Adds the hero-lamp uniforms (uBrLampP, uBrLampC) to the shared skyline uniforms. Called by createTrains; call it yourself
+ *  if trains are not used. Must run before the bridge material's first render. */
+export function installBridgeUniforms(uniforms) {
+	if (uniforms.uBrLampP) return;
+	const P = [], C = [];
+	for (let i = 0; i < N_LAMPS; i++) {
+		const r = BRIDGE_LAMPS[i];
+		P.push(r ? new THREE.Vector4(r[0], r[1], r[2], r[6]) : new THREE.Vector4(0, -1e4, 0, 0));
+		C.push(r ? new THREE.Vector4(r[3], r[4], r[5], 1) : new THREE.Vector4());
+	}
+	uniforms.uBrLampP = { value: P };
+	uniforms.uBrLampC = { value: C };
+}
+
 export function createTrains({ src, uniforms }) {
+	installBridgeUniforms(uniforms);
 	const tr = src.getObjectByName("trains"), tk = src.getObjectByName("train_tracks");
 	if (!tr || !tk || !tr.geometry) return null;
 	// tracks -> RGBA32F texture: row = track id, texel i = point i (xyz, w = track length)

@@ -95,10 +95,13 @@ def build(rng=None, footprints=None, ground=True, max_buildings=0, view_cull=Tru
     import gen_facade_prewar, gen_facade_deco, gen_facade_postwar, gen_facade_modern, gen_facade_landmarks
     rng = rng or random.Random(11)
     SL.R = rng
+    extras = {}
     if footprints is None:
-        footprints, g = S.load()
+        footprints, g, extras = S.load()
     else:
         g = S.geo()
+        footprints = [n for n in (S.normalize(b, g) for b in footprints) if n]
+    if extras.get("culled"): view_cull = False      # the data unit already culled to the window frustum and occlusion
     base_y = g.get("manhattan_ground_y", g["river_y"] + 3.0) - 0.5
     ctx = Ctx(rng, SL.city, base_y)
     mods = {"walkup": gen_facade_prewar, "loft": gen_facade_prewar, "prewar_office": gen_facade_prewar,
@@ -119,6 +122,7 @@ def build(rng=None, footprints=None, ground=True, max_buildings=0, view_cull=Tru
             if cz > -200 or abs(ang) > 55: continue
         b = dict(b, poly=poly)
         b["ground_y"] = float(b.get("ground_y", g["street_y"]))
+        if b["height"] < 3.0: continue
         seed = rng.random()
         if b.get("landmark") and gen_facade_landmarks.has(b["landmark"]):
             gen_facade_landmarks.build(ctx, b, seed)
@@ -129,12 +133,23 @@ def build(rng=None, footprints=None, ground=True, max_buildings=0, view_cull=Tru
             top = b["ground_y"] + max(p["h"] for p in b["parts"])
             for p in b["parts"]:
                 ctx.tier(simplify([tuple(q) for q in p["poly"]], 0.5), b["ground_y"] + p.get("min_h", 0), b["ground_y"] + p["h"], b["ground_y"], bid, ty, top, top, seed)
+            # rooftop massing on the highest part: a mechanical penthouse, or a lit crown on modern towers
+            hp = max(b["parts"], key=lambda q: q["h"])
+            hpoly = simplify([tuple(q) for q in hp["poly"]], 0.5)
+            if top - b["ground_y"] > 60 and abs(area(hpoly)) > 150:
+                ph = min(rng.uniform(5.0, 10.0), (top - b["ground_y"]) * 0.06)
+                if cls in ("curtain", "supertall", "resi_tower") and rng.random() < 0.4:
+                    ctx.tier(hpoly, top, top + ph, b["ground_y"], bid, F_LANTERN, top + ph, top, rng.random())
+                else:
+                    ctx.tier(inset(hpoly, rng.uniform(1.5, 4.0)), top, top + ph, b["ground_y"], bid, F_MECH, top + ph, top, seed)
+                if top - b["ground_y"] > 150:
+                    cx, cz = centroid(hpoly); ctx.aviation(cx, top + ph + 0.8, cz)
         else:
             cls = classify(b, rng)
             mods[cls].build(ctx, b, cls, seed)
         counts[cls] = counts.get(cls, 0) + 1
         hull_pts += poly
-    if ground and hull_pts: ground_plate(ctx, hull_pts, g)
+    if ground and hull_pts: ground_plate(ctx, hull_pts, g, extras.get("shoreline"))
     if verbose: print("FACADE built", sum(counts.values()), counts, "tris", len(SL.city.F))
     return counts
 
@@ -177,9 +192,39 @@ def convex_hull(pts):
         hi.append(p)
     return lo[:-1] + hi[:-1]
 
-def ground_plate(ctx, pts, g):
-    """Standalone-preview ground: the district's hull at street level with a bulkhead skirt down to the water."""
+def shore_ground(ctx, lines, g):
+    """Manhattan ground from the data unit's shoreline polylines: each long line is closed far inland, capped at
+    Manhattan ground level, with a bulkhead face down to the river along the shore. Returns True on success."""
+    import gen_facade_util as GU
+    done = False
+    for ln in lines or []:
+        if len(ln) < 20: continue
+        pts = GU._dp([tuple(p) for p in ln], 2.0)
+        if len(pts) < 3: continue
+        closed = math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 5.0
+        if closed: poly = pts[:-1]
+        else:
+            far = -6500.0
+            poly = pts + [(pts[-1][0], far), (pts[0][0], far)]
+        poly = dedupe(poly)
+        if len(poly) < 3 or not is_simple(poly): continue
+        bid = ctx.bid(); y = g.get("manhattan_ground_y", ctx.base_y)
+        i1, i2 = (bid, float(F_GROUND), y), (y, y, 0.5)
+        cap(ctx.L, poly, y, i1, i2)
+        # bulkhead faces along the shore segments only
+        for k in range(len(pts) - 1):
+            a, b = pts[k], pts[k + 1]
+            for q in ((a, b), (b, a)):    # both windings: the shore may run either way
+                ctx.L.poly([(q[0][0], g["river_y"] - 1.0, q[0][1]), (q[1][0], g["river_y"] - 1.0, q[1][1]), (q[1][0], y, q[1][1]), (q[0][0], y, q[0][1])],
+                           [(0, -1), (1, -1), (1, 1), (0, 1)], i1, i2)
+        done = True
+    return done
+
+def ground_plate(ctx, pts, g, shoreline=None):
+    """Ground under the far city: the real Manhattan shoreline when footprints.json carries it, else the district's
+    hull at street level with a bulkhead skirt down to the water (standalone preview)."""
     import skyline_lib as SL
+    if shoreline and shore_ground(ctx, shoreline.get("mn") if isinstance(shoreline, dict) else shoreline, g): return
     hull = inset(convex_hull(pts), -25.0)
     bid = ctx.bid(); y = ctx.base_y
     i2 = (y, y, 0.5)

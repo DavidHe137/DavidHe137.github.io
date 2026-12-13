@@ -60,44 +60,36 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 def arg(name, default=None):
     return argv[argv.index(name) + 1] if name in argv else default
 
-def _find(d, keys):
-    """Depth-first search for the first key (case-insensitive substring) in nested dicts."""
-    if isinstance(d, dict):
-        for k, v in d.items():
-            if any(s in k.lower() for s in keys) and isinstance(v, (int, float)): return float(v)
-        for v in d.values():
-            r = _find(v, keys)
-            if r is not None: return r
-    return None
-
+_GEO_PY = None
 def load_geo():
+    """World frame from tools/skyline/geo.json via geo.py (data unit). Falls back to the brief's provisional frame with a warning."""
+    global _GEO_PY
     g = dict(lat=40.70330, lon=-73.98960, bearing=315.0, street_y=-12.9, river_y=-14.6, mn_ground_y=-12.6, source="brief (provisional)")
-    p = os.path.join(ROOT, "tools/skyline/geo.json")
-    if os.path.exists(p):
+    gdir = os.path.join(ROOT, "tools/skyline")
+    if os.path.exists(os.path.join(gdir, "geo.py")) and os.path.exists(os.path.join(gdir, "geo.json")):
         try:
-            d = json.load(open(p))
-            anc = d.get("anchor", d.get("apartment", d))
-            lat = _find(anc, ["lat"]); lon = _find(anc, ["lon", "lng"])
-            if lat is not None and lon is not None: g["lat"], g["lon"] = lat, lon
-            for key, pats in (("bearing", ["bearing"]), ("street_y", ["street"]), ("river_y", ["river", "water"]), ("mn_ground_y", ["manhattan"])):
-                v = _find(d, pats)
-                if v is not None: g[key] = v
-            g["source"] = "tools/skyline/geo.json"
+            sys.path.insert(0, gdir)
+            import geo as _geo
+            _GEO_PY = _geo
+            d = _geo.GEO
+            g.update(lat=d["anchor"]["lat"], lon=d["anchor"]["lon"], bearing=d["bearing_neg_z_deg"], street_y=d["street_y"],
+                     river_y=d["river"]["y"], mn_ground_y=d.get("manhattan_ground_y", g["mn_ground_y"]), source="tools/skyline/geo.json")
         except Exception as e:
-            print("BRIDGES: geo.json unreadable, using provisional values:", e)
-    for k, n in (("bearing", "--bearing"), ("river_y", "--water-y"), ("street_y", "--street-y")):
-        if arg(n) is not None: g[k] = float(arg(n))
+            print("BRIDGES WARNING: geo.py unusable, using the provisional frame:", e)
+    else:
+        print("BRIDGES WARNING: tools/skyline/geo.json missing, using the brief's provisional frame")
+    if arg("--water-y") is not None: g["river_y"] = float(arg("--water-y"))
     return g
 
 GEO = load_geo()
 RE = 6371008.8
 def project(lat, lon):
-    """lat/lon -> world (x, z): equirectangular about the anchor, world -Z along GEO bearing."""
+    """lat/lon -> world (x, z), via geo.py when present (equirectangular about the anchor, world -Z along the bearing)."""
+    if _GEO_PY is not None: return _GEO_PY.to_world(lat, lon)
     e = math.radians(lon - GEO["lon"]) * math.cos(math.radians(GEO["lat"])) * RE
     n = math.radians(lat - GEO["lat"]) * RE
     b = math.radians(GEO["bearing"])
-    f = (math.sin(b), math.cos(b)); r = (math.cos(b), -math.sin(b))
-    return (e * r[0] + n * r[1], -(e * f[0] + n * f[1]))
+    return (e * math.cos(b) - n * math.sin(b), -(e * math.sin(b) + n * math.cos(b)))
 
 WY = GEO["river_y"]          # river surface (mean high water is close enough at this scale)
 
@@ -130,6 +122,20 @@ def rope(pts, w, kind, lit):
     base = len(SL.lines.P)
     for p in pts: SL.lines.P.append(p); SL.lines.W.append((w, kind, max(0.0, min(1.0, lit(p)))))
     for i in range(len(pts) - 1): SL.lines.E.append((base + i, base + i + 1))
+
+def facts_params(prefix):
+    """numeric model parameters from docs/facts/skyline_bridges.json (records with "param"/"num"), keyed without the prefix"""
+    p = os.path.join(ROOT, "docs/facts/skyline_bridges.json")
+    out = {}
+    try:
+        for r in json.load(open(p)):
+            k = r.get("param", "")
+            if k.startswith(prefix + "."):
+                v = r["num"]
+                out[k[len(prefix) + 1:]] = tuple(v) if isinstance(v, list) else v
+    except Exception as e:
+        print("BRIDGES WARNING: facts file unreadable, using built-in defaults:", e)
+    return out
 
 def I(bid, ty, g, top, ref=None, seed=None):
     return (bid, float(ty), g, top, top if ref is None else ref, SL.R.random() if seed is None else seed)
@@ -169,6 +175,13 @@ def _bottom(L, poly, y, info):
     pts = poly if signed_area(poly) > 0 else poly[::-1]
     L.poly([(p[0], y, p[1]) for p in pts], [(p[0], p[1]) for p in pts], (bid, ty, g), (tpy, cy, s2))
 
+def ball(L, cx, cy, cz, r, info, n=12, rings=6):
+    """sphere as stacked frusta (finials)"""
+    for k in range(rings):
+        a0 = -math.pi / 2 + math.pi * k / rings; a1 = a0 + math.pi / rings
+        r0, r1 = max(r * math.cos(a0), 0.02), max(r * math.cos(a1), 0.02)
+        prism(L, xf(circle(r0, n), cx, cz, 0), cy + r * math.sin(a0), cy + r * math.sin(a1), info, top=xf(circle(r1, n), cx, cz, 0), cap=(k == rings - 1))
+
 def tube(L, pts, r, info, n=8, u0=0.0, caps=False):
     """tube along a 3D polyline (cables). UV = (u along in metres, v around in metres)."""
     bid, ty, g, tpy, cy, s2 = info
@@ -198,6 +211,17 @@ def tube(L, pts, r, info, n=8, u0=0.0, caps=False):
         u += du
     return u
 
+def truss_members(L, ax, s_list, y_lo, y_hi, o, info_at, wv=0.45, wd=0.38, depth=0.6, xbrace=False):
+    """stiffening-truss web as real members: a vertical at every panel point and a diagonal per panel
+    (alternating, Warren-with-verticals; xbrace=True adds the second diagonal). info_at(s) -> info (deck height per panel)."""
+    for i, sa in enumerate(s_list):
+        Ii = info_at(sa)
+        beam(L, ax.pt(sa, o, y_lo(sa)), ax.pt(sa, o, y_hi(sa)), depth, wv, Ii)
+        if i + 1 < len(s_list):
+            sb = s_list[i + 1]
+            if i % 2 == 0 or xbrace: beam(L, ax.pt(sa, o, y_lo(sa)), ax.pt(sb, o, y_hi(sb)), depth * 0.8, wd, Ii)
+            if i % 2 == 1 or xbrace: beam(L, ax.pt(sa, o, y_hi(sa)), ax.pt(sb, o, y_lo(sb)), depth * 0.8, wd, Ii)
+
 def plane_strip(L, ax, s_list, y_lo, y_hi, o, info, thick=0.35):
     """vertical web plane along the axis at offset o, between per-station bottom/top heights (truss webs).
     Two faces (o -+ thick/2) so it reads from either side; u = metres along, v = metres above the bottom chord."""
@@ -213,7 +237,7 @@ def plane_strip(L, ax, s_list, y_lo, y_hi, o, info, thick=0.35):
             if side > 0: P = P[::-1]; UV = UV[::-1]
             L.poly(P, UV, (bid, ty, g), (tpy, cy, s2))
 
-def extruded_outline_plane(L, outer, holes, origin, eu, ev, ew, depth, info, uv_ground=0.0):
+def extruded_outline_plane(L, outer, holes, origin, eu, ev, ew, depth, info, uv_ground=0.0, seed_fn=None):
     """Fill a 2D outline (a, b) with holes (Blender 2D curve fill), extrude +-depth/2 along ew and place it in world space at
     origin + a*eu + b*ev + w*ew. eu, ev, ew are world unit vectors. Facade UVs: side faces (w, b), front faces (a, b)."""
     cu = bpy.data.curves.new("tmp_outline", "CURVE")
@@ -243,15 +267,17 @@ def extruded_outline_plane(L, outer, holes, origin, eu, ev, ew, depth, info, uv_
             elif abs(n.y) > 0.7 and abs(n.x) < 0.3: UV.append((a, w))
             else: UV.append((w + (a if abs(n.y) > 0.5 else 0.0), b - uv_ground))
         if flip: P = P[::-1]; UV = UV[::-1]
-        L.poly(P, UV, (bid, ty, g), (tpy, cy, s2))
+        sd = s2 if seed_fn is None else seed_fn(n, co[tri.vertices[0]])
+        L.poly(P, UV, (bid, ty, g), (tpy, cy, sd))
     ob.evaluated_get(dg).to_mesh_clear()
     bpy.data.objects.remove(ob); bpy.data.curves.remove(cu)
 
-def axis_outline(L, ax, outer, holes, st, depth, info):
-    """outline in the bridge's transverse plane (o, y) at station st, extruded along the axis (towers, portals)."""
+def axis_outline(L, ax, outer, holes, st, depth, info, seed_fn=None):
+    """outline in the bridge's transverse plane (o, y) at station st, extruded along the axis (towers, portals).
+    seed_fn(local normal, local vertex) -> value for _INFO2.z (lets the shader tell faces from arch reveals)."""
     o = ax.pt(st, 0, 0)
     eu = (ax.px[0], 0.0, ax.px[1]); ev = (0.0, 1.0, 0.0); ew = (ax.ax[0], 0.0, ax.ax[1])
-    extruded_outline_plane(L, outer, holes, (o[0], 0.0, o[2]), eu, ev, ew, depth, info)
+    extruded_outline_plane(L, outer, holes, (o[0], 0.0, o[2]), eu, ev, ew, depth, info, seed_fn=seed_fn)
 
 def side_outline(L, ax, outer, holes, o, depth, info):
     """outline in the bridge's longitudinal plane (s, y) at lateral offset o, extruded across (arcades, archways, girders)."""
@@ -309,7 +335,7 @@ def parabola_cable(s0, y0, s1, y1, sag):
     return f
 
 def frange(a, b, step):
-    n = max(1, int(round((b - a) / step)))
+    n = max(1, int(round(abs(b - a) / step)))
     return [a + (b - a) * k / n for k in range(n + 1)]
 
 # ---------------------------------------------------------------- lights / traffic helpers
@@ -321,7 +347,9 @@ def lane(path, speed, dens, toward_manhattan, rng, kind=None):
     for i in range(len(path) - 1):
         a, b = path[i], path[i + 1]
         seg = math.dist(a, b)
-        for _ in range(max(1, int(seg / rng.uniform(dens * 0.6, dens * 1.4)))):
+        # expected seg / dens cars per segment, in clumps: whole cars plus a Bernoulli remainder (never a forced minimum)
+        lam = seg / dens * rng.uniform(0.3, 1.7)
+        for _ in range(int(lam) + (1 if rng.random() < lam - int(lam) else 0)):
             SL.traffic.add(a, _TDIR=(b[0] - a[0], b[1] - a[1], b[2] - a[2]), _TP=(speed * rng.uniform(0.8, 1.15), rng.random(), 1.0 if toward_manhattan else 0.0))
 
 # ---------------------------------------------------------------- trains (subway) layer
@@ -377,6 +405,15 @@ def add_train(train_id, track_id, head0, speed, cars, car_len, rng, width=3.05, 
         # underframe (dark) and trucks: a box under the floor
         trains.poly([(x0 + 1, 0.25, hw - 0.2), (x1 - 1, 0.25, hw - 0.2), (x1 - 1, y0, hw - 0.2), (x0 + 1, y0, hw - 0.2)], [(car_len, -20.0)] * 4, info[:3], info[3:])
         trains.poly([(x0 + 1, y0, -hw + 0.2), (x1 - 1, y0, -hw + 0.2), (x1 - 1, 0.25, -hw + 0.2), (x0 + 1, 0.25, -hw + 0.2)], [(car_len, -20.0)] * 4, info[:3], info[3:])
+
+def write_hero_lamps(lamps, path="src/world/skyline_bridge_lamps.js"):
+    """Write the hero-lamp table (world position, linear colour, intensity) read by skyline_bridge.js for wet GGX glints."""
+    rows = ",\n".join(f"\t[{p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f}, {c[0]:.3f}, {c[1]:.3f}, {c[2]:.3f}, {i:.2f}]" for p, c, i in lamps)
+    src = ("// GENERATED by tools/blender/gen_bridge_manhattan.py (bridges unit). Do not edit: rebuild the bridges instead.\n"
+           "// Lamps around the Manhattan Bridge's Brooklyn tower, world metres (geo frame: " + GEO["source"] + f", bearing {GEO['bearing']}).\n"
+           "// Row: x, y, z, r, g, b (linear), intensity (same scale as the lights layer _LP.x).\n"
+           f"export const BRIDGE_LAMPS = [\n{rows}\n];\n")
+    with open(os.path.join(ROOT, path), "w") as f: f.write(src)
 
 # ---------------------------------------------------------------- export
 def export(out, extra_tris=(), extra_lines=()):

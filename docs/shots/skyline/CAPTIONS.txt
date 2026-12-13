@@ -5,3 +5,14 @@ r4_*  streaked river, crown outline lights, lit skylights/doors; blind critic 4.
 i5_*  WIP integration: water/sky unit's rainy overcast deck, halos and rainfall merged; Brooklyn near field and city are still placeholders pending the data, near and facades units
 i6_wide  water round 3 merged: subtler rain, beacons x0.3, halos depth-pulled; near field/city still placeholders
 c1_wide  first COMPOSED real-data build (waterfront + bridges units + water/sky); facades blocked on schema, near field pending
+c2_*  first COMPOSED REAL VIEW from 25 Washington St: facades from NYC footprints + waterfront + both bridges (with trains) + rainy atmosphere; near field (DUMBO) and rain-on-glass not yet composed
+c4_window  composed view + water r8 (clean reflection columns, no sky striping); near field still pending
+c5_window  water r9: deck 300/440 m so One WTC reads (left), in-cloud glow spread, underglow map; near field still pending
+c7_window  bridges r6 composed (MB steel lattice + truss deck right, BB granite arches left), hero-lit One WTC; spire glow too large (fix in flight); near field pending
+c8_window  in-cloud spire glow capped (no moon disc); engine_default_with_current_skyline: engine @78825ef default cam with skyline @ HEAD overlaid
+c9_*  FULL COMPOSED real view: near r1 (Main St Park trees, lamps, wet paths, DUMBO blocks) + facades r10 + bridges r6 + water r13 + waterfront; glb 13.9 MB (near field to be slimmed)
+c10_*_rain  rain-on-glass r5 COMPOSED on the window (two-pass background in the preview), over the full real view + bridges r8
+c13_*  check-in: bridges r11 merged; full composed view + rain on glass (near field via local schema shim until near unit's fix)
+c14_*  check-in: water r14 (lamp-lit rain cones) + near r2 (bare November trees, wet streak lobe) + rain r7 (inverted pinpoints in drops) merged; glb rebuilt (near via local schema shim). Whole-view critic on c13: 4/10. "Moon" disc is from rain-on-glass (absent with rain=0) -> rain unit.
+c15_*  water r15/r16 (warm underglow vs cool overcast, darker far veil) + bridges r13 (GGX wet glints from real lamps) + near r3 (parked cars, NaN guard) + rain r8 (pendant disc dimmed, no heart notch) merged; glb rebuilt (near via local shim)
+c17_*  water r18 (warm skyline band, cyan-cool shadows, darker river, deck 270/400 m) + facades r15 (dark wet shore ground/bulkhead: waterline band gone) + rain r9 (pendant "moon" gone, rivulets) merged; glb unchanged

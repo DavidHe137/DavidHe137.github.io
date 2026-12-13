@@ -16,6 +16,10 @@
 //   float haloProfile(float rPx, float pxScale)  halo shape: angular, normalized so a halo of amount a around a light
 //                                          of core energy E (px^2 * radiance) is E * a * haloProfile(r, uPxScale)
 //   HALO_ANGLE                              e-folding angular radius of the rain halo (radians)
+//   vec3  haloTint(vec3 lc, float dist, float y)  halo colour: lamp colour -> cloud colour deep in the deck
+//   float haloSpread(float dist, float y)  halo width multiplier 1..2.5 (grows inside the cloud deck); use with
+//   float haloProfile(float rPx, float pxScale, float spread)  and a sprite size of HALO_ANGLE*pxScale*16*spread
+//   vec3  skyAmbient(vec3 n)               cool (overcast) + warm (city) ambient irradiance for a normal n
 //   vec3  rainBackdrop(vec3 d)             approximate radiance of the scene behind a raindrop seen along d (city band
 //                                          + sky); used by skyline_rainfall.js for forward-scattered light on drops
 //
@@ -34,8 +38,8 @@
 //   blueHour    uWBlue   0 night .. 1 the clear blue-hour sky (the earlier look), mixed
 //   wind        uWWind   m/s (x, z) at street level: rain slant, cloud drift (x4 aloft)
 export const WEATHER_DEFAULTS = {
-	rain: 1.0, cloudBase: 230, cloudFull: 360, cover: 1.0, glow: [1.0, 0.66, 0.50], skyLevel: 1.0,
-	visibility: 9750, mist: 3000, halo: 1.0, blueHour: 0.0, wind: [1.6, 0.5],
+	rain: 1.0, cloudBase: 270, cloudFull: 400, cover: 1.0, glow: [1.0, 0.58, 0.38], skyLevel: 1.0,
+	visibility: 12000, mist: 4500, halo: 1.4, blueHour: 0.0, wind: [1.6, 0.5],
 };
 export const WEATHER_PRESETS = {
 	"rain-night": {},
@@ -91,31 +95,46 @@ uniform vec3 uWGlow;
 #define GLOW (W_GLOW * W_SKY)
 
 // azimuth weight: Manhattan fills the view (world -Z is NW); Brooklyn behind is lit but dimmer
+// azimuth weight of the city's warm underglow: concentrated over Lower Manhattan and the bridges (world -Z ~ NW),
+// falling off to the sides and behind, where the deck is lit only by the cool ambient of the overcast
 float cityAz(vec3 d) {
 	float az = atan(d.x, -d.z);
-	return 0.55 + 0.45 * exp(-az * az / (2.0 * 1.0 * 1.0)) + 0.12 * exp(-pow((az - 0.6) / 0.35, 2.0)); // + Midtown to the right
+	return exp(-az * az / (2.0 * 0.75 * 0.75)) + 0.35 * exp(-pow((az - 0.6) / 0.35, 2.0)); // + Midtown to the right
 }
-
+// cool, desaturated blue-grey of the overcast away from the city glow (sky shadows, zenith, the far deck)
+const vec3 COOL = vec3(0.55, 0.88, 1.25);   // slightly cyan: the shadow side of the grade
 vec3 nightSky(vec3 d) {
 	float el = d.y;
 	float ca = cityAz(d);
 	float e = max(el, 0.0);
-	// underside of the deck: brightest low over the city (we see the deck above Manhattan, lit by it), darker overhead
-	vec3 hor = GLOW * 0.17 * ca;
-	vec3 mid = GLOW * 0.034 * (0.75 + 0.25 * ca) + vec3(0.004, 0.004, 0.005);
-	vec3 zen = GLOW * 0.006 + vec3(0.003, 0.003, 0.0042);
-	vec3 c = mix(hor, mid, smoothstep(0.0, 0.25, e));
-	c = mix(c, zen, smoothstep(0.12, 0.9, e));
+	float lum = dot(GLOW, vec3(0.3, 0.55, 0.15));
+	// cool base: blue-grey, brighter toward the horizon, dark and cold overhead
+	vec3 c = COOL * lum * mix(0.042, 0.006, smoothstep(0.0, 0.7, e));
+	// warm underglow of the deck over the city: orange-pink low over Manhattan only
+	c += GLOW * 0.13 * ca * exp(-e / 0.16) + GLOW * 0.10 * ca * exp(-e / 0.06);   // warm sodium band hugging the skyline
 	// luminous mist band right on the horizon, where the line of sight runs through the most lit wet air
-	c += GLOW * 0.065 * ca * exp(-e / 0.035);
+	c += GLOW * 0.06 * (0.25 + ca) * exp(-e / 0.035);
 	// extra glow of the deck right above the Lower Manhattan core (the densest light under it), slowly breathing
 	float az = atan(d.x, -d.z);
 	float core = exp(-pow((az + 0.15) / 0.38, 2.0)) * exp(-pow((e - 0.07) / 0.09, 2.0));
 	c += GLOW * 0.07 * core * (0.85 + 0.3 * vnoise(vec2(az * 3.0 + uTime * 0.01, 2.0)));
-	if (el < 0.0) c = mix(c, hor * 0.6, smoothstep(0.0, -0.08, el));
-	// the low veil in front of the city is thinner than the glow it sees: keep the far bank's blacks a dim warm grey
-	c *= mix(0.72, 1.0, smoothstep(0.015, 0.10, e));
+	if (el < 0.0) c = mix(c, (COOL * lum * 0.045 + GLOW * 0.16 * ca) * 0.6, smoothstep(0.0, -0.08, el));
+	// the low veil in front of the city is thinner than the glow it sees, and cooler: the warm colour belongs to the
+	// deck and the lamps; the wet air at the far bank is a dim blue-grey (keeps the far bank's blacks down)
+	float lowv = 1.0 - smoothstep(0.015, 0.10, e);
+	c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * COOL, 0.45 * lowv);
+	c *= mix(1.0, 0.55, lowv);
 	return c;
+}
+// cool+warm ambient irradiance from the overcast for a surface with normal n (for the near field / facades):
+// cool blue-grey from above and the sides, warm from the city direction near the horizon
+vec3 skyAmbient(vec3 n) {
+	float up = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+	float lum = dot(GLOW, vec3(0.3, 0.55, 0.15));
+	vec3 cool = COOL * lum * 0.022 * (0.35 + 0.65 * up);
+	vec3 hn = normalize(vec3(n.x, 0.0, n.z) + vec3(0.0, 1e-3, 0.0));
+	vec3 warm = GLOW * 0.05 * cityAz(hn) * clamp(1.0 - abs(n.y), 0.0, 1.0);
+	return (cool + warm) * W_COVER + cool * (1.0 - W_COVER);
 }
 
 // Blue-hour preset (the earlier clear look), kept for WEATHER_PRESETS["blue-hour"]
@@ -159,6 +178,15 @@ vec2 deckHit(vec3 d, out float dist) {
 	dist = h / max(d.y, 0.012);
 	return cameraPosition.xz + d.xz * dist;
 }
+float deckLightMap(vec2 q) {
+	// q: metres from the camera on the deck plane. Lower Manhattan core ~1.3 km out, a little left; the two bridges
+	// fan out to the right; the river right in front is dark.
+	float core = exp(-dot(q - vec2(-450.0, -1400.0), q - vec2(-450.0, -1400.0)) / (900.0 * 900.0));
+	float mid = exp(-dot(q - vec2(700.0, -2600.0), q - vec2(700.0, -2600.0)) / (1300.0 * 1300.0));
+	float bridges = exp(-pow((q.x - 250.0 + q.y * -0.25) / 350.0, 2.0)) * smoothstep(-200.0, -900.0, q.y) * smoothstep(-2200.0, -1200.0, q.y);
+	float river = exp(-pow((q.y + 600.0) / 300.0, 2.0));
+	return 0.78 + 0.55 * core + 0.25 * mid + 0.22 * bridges - 0.14 * river;
+}
 // brightness multiplier of the deck along d (mean ~1), already faded toward 1 with distance
 float deckLump(vec3 d, out float n, out vec2 w) {
 	float dist;
@@ -170,14 +198,19 @@ float deckLump(vec3 d, out float n, out vec2 w) {
 	float lump = smoothstep(0.30, 0.70, n * 0.6 + mid * 0.4);
 	float b = mix(0.55, 1.32, lump);
 	// thin, higher breaks catch less city light: darker, with soft edges
-	b *= 1.0 - 0.28 * smoothstep(0.42, 0.22, n) * smoothstep(0.08, 0.35, d.y);
-	return mix(1.0, b, exp(-dist / 4500.0) * W_COVER);
+	b *= 1.0 - 0.22 * smoothstep(0.42, 0.22, n) * smoothstep(0.06, 0.3, d.y);
+	// what lights the deck from below: brightest over the downtown core and along the bridges, dimmer over the
+	// water and the dark Brooklyn blocks (positions relative to the camera, world -Z ~ 318 deg)
+	b *= deckLightMap(p - cameraPosition.xz);
+	// near the horizon the deck plane is seen so obliquely that lumps smear into horizontal streaks: fade them there
+	return mix(1.0, b, exp(-dist / 3000.0) * smoothstep(0.03, 0.12, d.y) * W_COVER);
 }
 // distant rain curtains: faint vertical streak texture drifting down (scaled by the rain); shared by dome and haze
 float rainCurtain(vec3 d) {
+	// broad, slow luminance sheets only (a fine per-azimuth texture aliased into vertical pixel stripes)
 	float az = atan(d.x, -d.z);
-	float c = vnoise(vec2(az * 900.0, d.y * 14.0 + uTime * 2.2)) * vnoise(vec2(az * 140.0 + 3.0, d.y * 3.0 + uTime * 0.6));
-	return 1.0 + 0.10 * min(W_RAIN, 2.0) * (c - 0.25);
+	float c = vnoise(vec2(az * 9.0 + uTime * 0.05, d.y * 1.5 + uTime * 0.25));
+	return 1.0 + 0.05 * min(W_RAIN, 2.0) * (c - 0.5);
 }
 // the deck as seen along d (smooth sky * lumps * rain curtains): EXACTLY what the dome draws minus its fine detail, so
 // anything fogged into it (tower tops) disappears without a seam
@@ -190,6 +223,8 @@ vec3 hazeColor(vec3 d) {
 	vec3 c = deckColor(normalize(vec3(d.x, max(d.y, 0.0), d.z))) * 0.98;
 	// looking down (the river, the far bank's foot): the veil there is darker, lit mostly from the side
 	c *= mix(1.0, 0.55, smoothstep(0.0, -0.06, d.y));
+	// right at eye level the veil lies over dark ground and water at ~1 km: keep it dim so the far bank holds its blacks
+	c *= 1.0 - 0.3 * exp(-pow(d.y / 0.025, 2.0));
 	return c;
 }
 
@@ -222,7 +257,11 @@ float hazeTau(float dist, float y, float b0, float b1) {
 	// a thin skin of mist right on the water (~12 m): the far shore's lights sit inside it
 	const float H2 = 25.0;
 	float skin = abs(dy) > 1.0 ? H2 * (exp(-(cy - WATER_Y) / H2) - exp(-(y - WATER_Y) / H2)) / dy : exp(-(y - WATER_Y) / H2);
-	return d * (sAir + sMist * (mist + 0.5 * skin)) + dist * sCloud * max(cl, 0.0);
+	// scud: a thin, patchy-looking band ~50-100 m under the base that softens the roofs of the tallest towers
+	float s0 = b0 - 70.0, s1 = b0 - 10.0;
+	float sc = abs(dy) > 1.0 ? (cloudG(y, s0, s1) - cloudG(cy, s0, s1) - (cloudG(y, b0, b0 + 1.0) - cloudG(cy, b0, b0 + 1.0))) / dy
+	                         : clamp((y - s0) / (s1 - s0), 0.0, 1.0) * step(y, b0);
+	return d * (sAir + sMist * mist) + dist * (sCloud * max(cl, 0.0) + W_COVER / 900.0 * max(sc, 0.0));
 }
 float hazeAmount(float dist, float y) { return 1.0 - exp(-hazeTau(dist, y, CLOUD_B0, CLOUD_B1)); }
 float cloudBaseLump(vec2 xz) {
@@ -237,16 +276,36 @@ float haloAmount(float dist, float y) {
 	// forward-scattering share of the optical depth, saturating: distant lights become soft blobs
 	// scattered once into the halo, then itself extinguished: a light deep inside the deck shows no orb at all, just
 	// a faint lift of the cloud around it
+	// a light inside cloud does not vanish: nearly all of its energy is scattered into a glow (clouds scatter, they
+	// hardly absorb); the glow spreads wider with optical depth (haloSpread) so its peak falls
 	float tau = hazeTau(dist, y, CLOUD_B0, CLOUD_B1);
-	return W_HALO * clamp(0.10 + 0.9 * (1.0 - exp(-tau * 1.3)), 0.0, 0.92) * exp(-0.45 * max(tau - 1.0, 0.0));
+	// ...but a beacon in cloud must read as a modest smeared patch, not a moon: energy falls as the glow widens
+	float spread = clamp(1.0 + 0.4 * max(tau - 1.0, 0.0), 1.0, 2.5);
+	return W_HALO * clamp(0.10 + 0.9 * (1.0 - exp(-tau * 1.3)), 0.0, 0.92) * exp(-0.06 * max(tau - 1.0, 0.0)) / (spread * spread * spread);
 }
-float haloProfile(float rPx, float pxScale) {
-	float R = HALO_ANGLE * pxScale;            // e-folding radius in px
+// width multiplier of the halo (1 in clear rain, up to 4 for a light deep inside the deck)
+float haloProfileR(float rPx, float R) {
 	float x = rPx / R;
 	// exponential halo, normalized over the plane: 1 / (2 pi R^2)
 	// tight exponential core of the halo + a dim, 4x wider skirt (both normalized over the plane)
 	return 0.8 * exp(-x) / (6.2831853 * R * R) + 0.2 * exp(-x * 0.25) / (6.2831853 * 16.0 * R * R);
 }
+// halo colour: the light's own colour in clear rain, pulled toward the lit cloud's colour as the light sinks into the deck
+// (multiple scattering in cloud washes out a lamp's hue); use as vHalo = haloTint(_lc, td, wp.y) * ...
+vec3 haloTint(vec3 lc, float dist, float y) {
+	float tau = hazeTau(dist, y, CLOUD_B0, CLOUD_B1);
+	float m = smoothstep(1.0, 6.0, tau);
+	vec3 g = GLOW / max(max(GLOW.r, GLOW.g), max(GLOW.b, 1e-4)) * max(max(lc.r, lc.g), lc.b);
+	return mix(lc, g, m);
+}
+float haloSpread(float dist, float y) {
+	float tau = hazeTau(dist, y, CLOUD_B0, CLOUD_B1);
+	return clamp(1.0 + 0.4 * max(tau - 1.0, 0.0), 1.0, 2.5);
+}
+float haloProfile(float rPx, float pxScale, float spread) {
+	return haloProfileR(rPx, HALO_ANGLE * spread * pxScale);
+}
+float haloProfile(float rPx, float pxScale) { return haloProfileR(rPx, HALO_ANGLE * pxScale); }
 vec3 rainBackdrop(vec3 d) {
 	float el = d.y;
 	float az = atan(d.x, -d.z);
