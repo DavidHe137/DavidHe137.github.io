@@ -1,3 +1,4 @@
+import { prepareDirectorDance } from "./dance_bridge.js";
 // The brigade: rats + director integration (SPEC §4, §17, §18, §20b). Owned by the engine "brigade" unit.
 // The animation track's director owns the roster (content/scene/animation.json) and asks us for each rat
 // through ratFactory -> character createRat. main.js calls loadBrigade(env) once; per-frame work goes through
@@ -21,7 +22,6 @@ const DEFAULTS = {
 	},
 };
 
-import { prepareDirectorDance } from "./dance_bridge.js";
 export async function loadBrigade(env) {
 	const { THREE, ctx, scene, renderer, camera, time, updaters, furLod, stats, standins, json, tryGLTF, tryImport, STATIONS, buildRatStandin, runHook } = env;
 	const quality = env.quality, propsRoot = env.propsRoot;
