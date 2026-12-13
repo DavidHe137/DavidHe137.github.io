@@ -269,6 +269,14 @@
     -0.4
    ],
    "note": "scored tomato waits here for the spider (range deck, left of the pot)"
+  },
+  "spider_wait_pot": {
+   "at": [
+    1.36,
+    0.955,
+    -0.22
+   ],
+   "note": "spider set down after a scoop on the range deck, tomato inside, before the short carry to the pot"
   }
  },
  "objects": [
@@ -421,25 +429,27 @@
       "blancher",
       "scorer"
      ],
-     "note": "tomato_1 staged beside the pot before the scoop"
+     "note": "tomato_1 staged beside the pot"
+    },
+    {
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
     },
     {
      "crew": [
-      "blancher",
-      "peeler_1"
+      "blancher"
      ],
      "do": {
-      "lead": "scoop_lead",
-      "partner": "scoop_partner"
+      "lead": "scoop_lead"
      },
      "tool": "spider",
      "grips": [
-      0,
-      2
+      0
      ],
      "at": "scoop_1",
      "face": 180,
-     "to": "spider_wait"
+     "to": "spider_wait_pot"
     },
     {
      "move": "tomato_1",
@@ -456,18 +466,14 @@
      "dur": 0.25
     },
     {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
-     ],
-     "to": "pot_front"
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
     },
     {
-     "rat": "peeler_1",
-     "do": "dip_partner",
-     "at": "dip_watch",
-     "face": "blancher"
+     "rat": "blancher",
+     "put": "spider",
+     "at": "pot_front"
     },
     {
      "crew": [
@@ -491,44 +497,48 @@
      "on": "lift"
     },
     {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
+     "sync": [
+      "peeler_1",
+      "blancher"
      ],
-     "to": "ice_spider_rest"
+     "note": "the ice runner takes the blanched tomato from the spider while the blancher goes for the next one"
     },
     {
-     "crew": [
-      "blancher",
-      "peeler_1"
-     ],
-     "do": {
-      "lead": "ice_lead",
-      "partner": "ice_partner"
-     },
-     "tool": "spider",
-     "grips": [
-      0,
-      2
-     ],
-     "at": "ice_spot",
-     "face": -178.13,
-     "to": "ice_spider_rest"
+     "rat": "peeler_1",
+     "pick": "tomato_1",
+     "hand": "both"
     },
     {
-     "move": "tomato_1",
-     "to": "ice_drop",
-     "rat": "blancher",
-     "on": "release",
-     "dur": 0.35
+     "rat": "peeler_1",
+     "put": "tomato_1",
+     "at": {
+      "in": "ice_bath",
+      "slot": [
+       0,
+       0.03,
+       0
+      ]
+     }
+    },
+    {
+     "rat": "peeler_1",
+     "wait": 3
+    },
+    {
+     "rat": "peeler_1",
+     "pick": "tomato_1",
+     "hand": "both"
+    },
+    {
+     "rat": "peeler_1",
+     "put": "tomato_1",
+     "at": "ice_drop"
     },
     {
      "sync": [
-      "blancher",
-      "peeler_2"
-     ],
-     "note": "peeler_2 waits for the drop; the blancher crew runs on to the next scoop"
+      "peeler_2",
+      "peeler_1"
+     ]
     },
     {
      "rat": "peeler_2",
@@ -583,25 +593,27 @@
       "blancher",
       "scorer"
      ],
-     "note": "tomato_2 staged beside the pot before the scoop"
+     "note": "tomato_2 staged beside the pot"
+    },
+    {
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
     },
     {
      "crew": [
-      "blancher",
-      "peeler_1"
+      "blancher"
      ],
      "do": {
-      "lead": "scoop_lead",
-      "partner": "scoop_partner"
+      "lead": "scoop_lead"
      },
      "tool": "spider",
      "grips": [
-      0,
-      2
+      0
      ],
      "at": "scoop_2",
      "face": 180,
-     "to": "spider_wait"
+     "to": "spider_wait_pot"
     },
     {
      "move": "tomato_2",
@@ -618,18 +630,14 @@
      "dur": 0.25
     },
     {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
-     ],
-     "to": "pot_front"
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
     },
     {
-     "rat": "peeler_1",
-     "do": "dip_partner",
-     "at": "dip_watch",
-     "face": "blancher"
+     "rat": "blancher",
+     "put": "spider",
+     "at": "pot_front"
     },
     {
      "crew": [
@@ -653,44 +661,48 @@
      "on": "lift"
     },
     {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
+     "sync": [
+      "peeler_1",
+      "blancher"
      ],
-     "to": "ice_spider_rest"
+     "note": "the ice runner takes the blanched tomato from the spider while the blancher goes for the next one"
     },
     {
-     "crew": [
-      "blancher",
-      "peeler_1"
-     ],
-     "do": {
-      "lead": "ice_lead",
-      "partner": "ice_partner"
-     },
-     "tool": "spider",
-     "grips": [
-      0,
-      2
-     ],
-     "at": "ice_spot",
-     "face": -178.13,
-     "to": "ice_spider_rest"
+     "rat": "peeler_1",
+     "pick": "tomato_2",
+     "hand": "both"
     },
     {
-     "move": "tomato_2",
-     "to": "ice_drop",
-     "rat": "blancher",
-     "on": "release",
-     "dur": 0.35
+     "rat": "peeler_1",
+     "put": "tomato_2",
+     "at": {
+      "in": "ice_bath",
+      "slot": [
+       0,
+       0.03,
+       0
+      ]
+     }
+    },
+    {
+     "rat": "peeler_1",
+     "wait": 3
+    },
+    {
+     "rat": "peeler_1",
+     "pick": "tomato_2",
+     "hand": "both"
+    },
+    {
+     "rat": "peeler_1",
+     "put": "tomato_2",
+     "at": "ice_drop"
     },
     {
      "sync": [
-      "blancher",
-      "peeler_2"
-     ],
-     "note": "peeler_2 waits for the drop; the blancher crew runs on to the next scoop"
+      "peeler_2",
+      "peeler_1"
+     ]
     },
     {
      "rat": "peeler_2",
@@ -745,25 +757,27 @@
       "blancher",
       "scorer"
      ],
-     "note": "tomato_3 staged beside the pot before the scoop"
+     "note": "tomato_3 staged beside the pot"
+    },
+    {
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
     },
     {
      "crew": [
-      "blancher",
-      "peeler_1"
+      "blancher"
      ],
      "do": {
-      "lead": "scoop_lead",
-      "partner": "scoop_partner"
+      "lead": "scoop_lead"
      },
      "tool": "spider",
      "grips": [
-      0,
-      2
+      0
      ],
      "at": "scoop_3",
      "face": 180,
-     "to": "spider_wait"
+     "to": "spider_wait_pot"
     },
     {
      "move": "tomato_3",
@@ -780,18 +794,14 @@
      "dur": 0.25
     },
     {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
-     ],
-     "to": "pot_front"
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
     },
     {
-     "rat": "peeler_1",
-     "do": "dip_partner",
-     "at": "dip_watch",
-     "face": "blancher"
+     "rat": "blancher",
+     "put": "spider",
+     "at": "pot_front"
     },
     {
      "crew": [
@@ -815,44 +825,48 @@
      "on": "lift"
     },
     {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
+     "sync": [
+      "peeler_1",
+      "blancher"
      ],
-     "to": "ice_spider_rest"
+     "note": "the ice runner takes the blanched tomato from the spider while the blancher goes for the next one"
     },
     {
-     "crew": [
-      "blancher",
-      "peeler_1"
-     ],
-     "do": {
-      "lead": "ice_lead",
-      "partner": "ice_partner"
-     },
-     "tool": "spider",
-     "grips": [
-      0,
-      2
-     ],
-     "at": "ice_spot",
-     "face": -178.13,
-     "to": "ice_spider_rest"
+     "rat": "peeler_1",
+     "pick": "tomato_3",
+     "hand": "both"
     },
     {
-     "move": "tomato_3",
-     "to": "ice_drop",
-     "rat": "blancher",
-     "on": "release",
-     "dur": 0.35
+     "rat": "peeler_1",
+     "put": "tomato_3",
+     "at": {
+      "in": "ice_bath",
+      "slot": [
+       0,
+       0.03,
+       0
+      ]
+     }
+    },
+    {
+     "rat": "peeler_1",
+     "wait": 3
+    },
+    {
+     "rat": "peeler_1",
+     "pick": "tomato_3",
+     "hand": "both"
+    },
+    {
+     "rat": "peeler_1",
+     "put": "tomato_3",
+     "at": "ice_drop"
     },
     {
      "sync": [
-      "blancher",
-      "peeler_2"
-     ],
-     "note": "peeler_2 waits for the drop; the blancher crew runs on to the next scoop"
+      "peeler_2",
+      "peeler_1"
+     ]
     },
     {
      "rat": "peeler_2",
@@ -895,12 +909,14 @@
      "at": "cut_3"
     },
     {
-     "carry": "spider",
-     "rats": [
-      "blancher",
-      "peeler_1"
-     ],
-     "to": "spider_rest"
+     "rat": "blancher",
+     "pick": "spider",
+     "hand": "both"
+    },
+    {
+     "rat": "blancher",
+     "put": "spider",
+     "at": "spider_rest"
     },
     {
      "rat": "peeler_1",
