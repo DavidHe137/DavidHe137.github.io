@@ -42,14 +42,15 @@ BANDAI_CREDIT = "Bandai Namco Research Motion Dataset (Kobayashi et al. 2023), C
 #   beat_bounce, elbow_min, wrist_break, hand_lag, hip_tilt), meta (energy, kind, personality).
 # Retune = edit a line here, then rerun this script (it rebuilds every clip from the sources).
 CLIPS = [
-    # SPEC §20b: REARED upper-body grooves only (hips + hind legs hold the reared sit)
-    dict(name="dance_rear_sway_hiphop", src="aist/motions/gMH_sBM_cAll_d23_mMH4_ch01.pkl", beats=8,
-         meta=dict(energy="mid", kind="groove", personality=["polite", "bold", "shy", "sleepy"])),
-    dict(name="dance_rear_sway_la", src="aist/motions/gLH_sBM_cAll_d17_mLH4_ch01.pkl", beats=8,
+    # SPEC §20b / contract v0.2: canonical dance_rear_sway + dance_rear_pump (+ _2 variants);
+    # REARED upper-body grooves only (hips + hind legs hold the moves unit's dance_rear_base)
+    dict(name="dance_rear_sway", src="aist/motions/gMH_sBM_cAll_d23_mMH4_ch01.pkl", beats=8,
+         meta=dict(energy="low", kind="groove", personality=["polite", "bold", "shy", "sleepy"])),
+    dict(name="dance_rear_sway_2", src="aist/motions/gLH_sBM_cAll_d17_mLH4_ch01.pkl", beats=8,
          meta=dict(energy="mid", kind="groove", personality=["bold", "wild", "polite"])),
-    dict(name="dance_rear_pump_waack", snap=0.8, src="aist/motions/gWA_sBM_cAll_d27_mWA4_ch01.pkl", beats=8,
-         opt=dict(paw_gain=0.75), meta=dict(energy="high", kind="accent", personality=["wild", "bold"])),
-    dict(name="dance_rear_pop", snap=1.0, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8,
+    dict(name="dance_rear_pump", snap=0.8, src="aist/motions/gWA_sBM_cAll_d27_mWA4_ch01.pkl", beats=8,
+         opt=dict(paw_gain=0.75), meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
+    dict(name="dance_rear_pump_2", snap=1.0, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8,
          meta=dict(energy="mid", kind="accent", personality=["bold", "polite", "shy"])),
 ]
 
