@@ -38,7 +38,7 @@ T = dict(
     back=0.065,            # case back wall + evaporator cover
     cav_y0=0.795,          # cavity floor (top of the fridge/freezer divider)
     cav_top=0.05,          # case top thickness (cavity ceiling = height - cav_top)
-    liner_r=0.024,         # coved liner corner radius
+    liner_r=0.035,         # coved liner corner radius
     shelves=[1.005, 1.245, 1.485],   # shelf TOP heights; 0 is the crisper cover
     shelf_front=-0.105,    # glass shelf front edge z (clears the door bins)
     handle=dict(y0=0.875, y1=1.645, r=0.014, standoff=0.05, inset=0.052, low=1.0),
@@ -58,11 +58,11 @@ STEEL_H = dict(size=0.6, grain="x")
 def materials():
     d = K.define
     d("fridge_steel", col="fridge_steel_col.jpg", orm="fridge_steel_orm.jpg", nrm="fridge_steel_nrm.jpg", nrm_strength=0.12, ao=False, aniso=0.7)
-    d("fridge_liner", base=(0.85, 0.865, 0.88, 1), orm="fridge_liner_orm.jpg", nrm="fridge_liner_nrm.jpg", nrm_strength=0.15, ao=False)
+    d("fridge_liner", base=(0.78, 0.795, 0.81, 1), orm="fridge_liner_orm.jpg", nrm="fridge_liner_nrm.jpg", nrm_strength=0.15, ao=False)
     d("fridge_frost", base=(0.90, 0.92, 0.94, 1), rough=0.35, transmission=0.9, ior=1.49)
     d("fridge_glass", base=(0.80, 0.93, 0.88, 1), rough=0.03, transmission=1.0, ior=1.5)
     d("fridge_frit", base=(0.70, 0.71, 0.70, 1), rough=0.6)
-    d("fridge_bin", base=(0.90, 0.93, 0.95, 1), rough=0.12, transmission=0.95, ior=1.58)
+    d("fridge_bin", base=(0.90, 0.93, 0.95, 1), rough=0.22, transmission=1.0, ior=1.49)
     d("fridge_bin_milk", base=(0.92, 0.95, 0.97, 1), rough=0.1, transmission=1.0, ior=1.49)
     d("fridge_rail", base=(0.30, 0.31, 0.32, 1), rough=0.35)
     d("fridge_trim", base=(0.62, 0.63, 0.64, 1), rough=0.32, metal=1.0, orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.1, ao=False)
@@ -191,11 +191,10 @@ def door(side, fr, P):
         hb = 0.105 if i < 2 else 0.095
         hf = hb * 0.72
         zfr = zbk - bd
-        box(f"{n}_floor", ba, bb, by, by + 0.006, zfr, zbk, "fridge_bin_milk", G, bevel=0.0028, segs=3, uv=dict(size=0.5))
-        box(f"{n}_front", ba, bb, by, by + hf, zfr, zfr + 0.004, "fridge_bin", G, bevel=0.0019, segs=3, uv=dict(size=0.5))
-        box(f"{n}_trim", ba - 0.002, bb + 0.002, by + hf - 0.014, by + hf + 0.003, zfr - 0.004, zfr + 0.007, "fridge_rail", G, bevel=0.002, segs=2, uv=dict(size=0.5, grain="x"))
-        for sx, nm in ((ba, "sl"), (bb - 0.005, "sr")):
-            sd = side_profile(f"{n}_{nm}", sx, sx + 0.005, by, by + hf, by + hb, zfr, zbk, G)
+        tub(n, ba, bb, by, by + hf, zfr, zbk, G)
+        box(f"{n}_trim", ba - 0.002, bb + 0.002, by + hf - 0.014, by + hf + 0.003, zfr - 0.004, zfr + 0.007, "fridge_rail", G, bevel=0.003, segs=3, uv=dict(size=0.5, grain="x"))
+        for sx in (ba - 0.004, bb - 0.004):   # end lugs hooked over the dyke rib
+            box(f"{n}_lug{sx:.3f}", sx, sx + 0.008, by + hf - 0.03, by + hf + 0.006, zbk - 0.012, zbk + 0.008, "fridge_rail", G, bevel=0.0025, segs=2)
     # dairy compartment with a frosted flip lid at the top of the door
     dy0 = T["bins_y"][-1] + 0.2
     if dy0 + 0.1 < yb - 0.05:
@@ -212,6 +211,25 @@ def door(side, fr, P):
     K.socket(f"socket_fridge_handle_low_{side}", (hx, H["low"], zc), parent_node=f"fridge_door_{side}", r=H["r"],
              note="low grab point on the door handle bar (rides the door node)")
     return (xa, xb, ya, yb)
+
+
+def tub(name, x0, x1, y0, y1, z0, z1, G, wall=0.003, r=0.006):
+    """Open-top door bin: a rounded rectangular shell (solidified inward), straight sides, clear plastic."""
+    bm = K.box_bm(x0, x1, y0, y1, z0, z1)
+    dead = [f for f in bm.faces if all(abs(v.co.z - y1) < 1e-6 for v in f.verts)]   # Blender z = glTF y: top face
+    bmesh.ops.delete(bm, geom=dead, context="FACES")
+    o = K.obj_from_bm(name, bm, ["fridge_bin"], G)
+    m = o.modifiers.new("solid", "SOLIDIFY")
+    m.thickness = wall
+    m.offset = -1
+    m.use_even_offset = True
+    K.bevel_obj(o, r, 3, angle=40, harden=False)
+    K.apply_mods(o)
+    for p in o.data.polygons:
+        p.use_smooth = True
+    o.data.set_sharp_from_angle(angle=math.radians(50))
+    K.world_uv(o, size=0.5)
+    return o
 
 
 def side_profile(name, x0, x1, y0, yfront, yback, zfront, zback, G):
@@ -259,7 +277,7 @@ def interior(P):
         za, zb = zbi + 0.03, T["shelf_front"]
         box(f"fridge_shelf_{i}_glass", xa + 0.008, xb - 0.008, ys - 0.006, ys, za + 0.006, zb - 0.004, "fridge_frost" if i == 0 else "fridge_glass", G, bevel=0.0012, segs=1, uv=dict(size=0.5))
         # silkscreened frit border on the underside of the glass (reads as the glass edge, hides the rails)
-        fw_ = 0.022
+        fw_ = 0.012
         for nm, a, b, c, dd in (("fl", xa + 0.008, xa + 0.008 + fw_, za + 0.006, zb - 0.004), ("fr", xb - 0.008 - fw_, xb - 0.008, za + 0.006, zb - 0.004),
                                 ("fb", xa + 0.008 + fw_, xb - 0.008 - fw_, za + 0.006, za + 0.006 + fw_)):
             box(f"fridge_shelf_{i}_{nm}", a, b, ys - 0.0068, ys - 0.006, c, dd, "fridge_frit", G, bevel=0, uv=dict(size=0.5))
