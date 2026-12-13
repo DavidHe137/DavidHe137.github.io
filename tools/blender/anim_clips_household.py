@@ -37,8 +37,8 @@ ROPE_GAP = 0.085                # anchor rat behind the front rat
 CORD_FAR = 0.28                 # door rat -> where the pull-cord meets the fridge handle
 CORD_H = 0.10                   # handle height
 SCRUB_D = 0.090                 # washer root -> bowl centre (reared, leaning over the rim)
-SHOVE_STRIDE = 0.030            # sweep / tip_bin shove gait: root advance per cycle
-SHOVE_N = 30
+SHOVE_STRIDE = 0.060            # sweep / tip_bin shove gait: root advance per cycle (0.075 m/s)
+SHOVE_N = 24
 SPONGE, TOWEL, BRUSH, COMPOST = "sponge", "towel", "brush", "compost"
 
 
