@@ -65,6 +65,8 @@ const lerpAngle = (a, b, u) => { let d = b - a; d = Math.atan2(Math.sin(d), Math
 // ---------------------------------------------------------------------------------
 const _basis = (x, y, z) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), new THREE.Vector3(...z)));
 const TOOL_AXES = _basis([-1, 0, 0], [0, 0, 1], [0, 1, 0]);
+// holder frame of a tool lying on the counter: tip (+Y) forward, spine (+Z) sideways, +X up
+const LAY_FLAT = _basis([0, 1, 0], [0, 0, 1], [1, 0, 0]);
 export const PROP_AXES = { knife: TOOL_AXES, paring_knife: TOOL_AXES, spoon: TOOL_AXES, chopsticks: TOOL_AXES, spider: TOOL_AXES, ladle: TOOL_AXES, tasting_spoon: TOOL_AXES, chopsticks_long: TOOL_AXES, scallion: TOOL_AXES, spatula: TOOL_AXES, egg: TOOL_AXES, egg_shell: TOOL_AXES, salt_cellar: TOOL_AXES, sponge: TOOL_AXES, towel: TOOL_AXES, brush: TOOL_AXES, pastry_brush: TOOL_AXES };
 export function adoptProp(name, node) {
 	if (!node) return null;
@@ -767,7 +769,15 @@ export async function createDirector(opts) {
 				const t0 = R0 ? (lastActOf(st.rat) ? evTime(R0.lastAct, st.on || "release", st.frac ?? 0.5) : Math.max(R0.t, start)) : start;
 				const p0 = objPosAt(st.move, t0);
 				const was = ivAt(st.move, t0);
-				const fromHeld = was.mode === "held" ? { rat: was.rat, hand: was.hand } : null; // starts at the hand, not the rat
+				let fromHeld = was.mode === "held" ? { rat: was.rat, hand: was.hand } : null; // starts at the hand, not the rat
+				// a release event may carry `at`: where the object is, in rat-local axes (x left, y up,
+				// z forward), e.g. a tomato tipped out of the spider. Deterministic and exact.
+				const evd = R0 && lastActOf(st.rat) ? (meta[R0.lastAct.clip]?.events || []).find((e) => e.name === (st.on || "release")) : null;
+				if (evd?.at) {
+					const yawE = typeof R0.lastAct.yaw === "function" ? R0.lastAct.yaw(t0) : R0.lastAct.yaw;
+					p0.copy(R0.lastAct.p).add(V3(evd.at).applyAxisAngle(new THREE.Vector3(0, 1, 0), yawE));
+					fromHeld = null;
+				}
 				const dur = st.dur || 0.5;
 				if (typeof st.to === "object" && st.to.in) {
 					objPush(st.move, { t0, mode: "path", p0, inTo: st.to.in, slot: st.to.slot, dur, arc: st.arc, fromHeld });
@@ -1099,7 +1109,11 @@ export async function createDirector(opts) {
 			for (const x of L) if (x.t0 <= t) iv = x;
 			const h = o.holder;
 			if (iv.mode !== "held" && o.partNodes) for (const pn of Object.values(o.partNodes)) pn.visible = false;
-			if (iv.mode === "at") { h.position.copy(iv.p); h.rotation.set(0, iv.yaw || 0, 0); }
+			if (iv.mode === "at") {
+				h.position.copy(iv.p);
+				if (PROP_AXES[o.type] && !o.restUpright) { h.quaternion.setFromAxisAngle(_up, iv.yaw || 0).multiply(LAY_FLAT); h.position.y += o.restLift ?? 0.003; } // a tool at rest lies on its side, tip along the place yaw
+				else h.rotation.set(0, iv.yaw || 0, 0);
+			}
 			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); } }
 			else if (iv.mode === "held") {
 				const L = SEG[iv.rat], si = segAt(iv.rat, t);
