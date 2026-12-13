@@ -1,0 +1,336 @@
+{
+	"_doc": "Engine look and camera data (SPEC \u00a721). Units: metres, degrees. Edit here, not in code. Missing keys fall back to src/engine defaults.",
+	"exposure": {
+		"baked": 1.45,
+		"standin": 1.0
+	},
+	"post": {
+		"bloom": 0.055,
+		"ca": 0.0022,
+		"vignette": 0.42,
+		"grain": 0.018,
+		"sharpen": 0.15,
+		"aoIntensity": 0.85,
+		"aoRadius": 0.12,
+		"contact": 0.6,
+		"contactLen": 0.05,
+		"haze": 0.04,
+		"hazeColor": "#2a2230",
+		"taaBlend": 0.1,
+		"catEye": 0.35,
+		"whiteBalance": [
+			0.88,
+			1.0,
+			1.22
+		]
+	},
+	"grade": {
+		"lift": [
+			0.012,
+			0.016,
+			0.03
+		],
+		"gain": [
+			1.0,
+			0.99,
+			0.97
+		],
+		"shadowTint": [
+			-0.01,
+			0.0,
+			0.02
+		],
+		"highlightTint": [
+			0.02,
+			0.008,
+			-0.015
+		],
+		"contrast": 1.08,
+		"pivot": 0.42,
+		"saturation": 1.06,
+		"shadowDesat": 0.25
+	},
+	"bookmarks": {
+		"default": {
+			"pos": [
+				0.3,
+				1.42,
+				1.45
+			],
+			"target": [
+				0.22,
+				0.98,
+				-0.4
+			],
+			"fov": 40,
+			"fStop": 4.0
+		},
+		"counter": {
+			"pos": [
+				0.3,
+				1.06,
+				0.66
+			],
+			"target": [
+				0.3,
+				1.0,
+				-0.35
+			],
+			"fov": 30,
+			"fStop": 2.0
+		},
+		"wide": {
+			"pos": [
+				0.35,
+				1.42,
+				2.55
+			],
+			"target": [
+				0.1,
+				1.22,
+				-0.5
+			],
+			"fov": 38,
+			"fStop": 4.0
+		},
+		"chef": {
+			"pos": [
+				0.55,
+				1.1,
+				0.3
+			],
+			"target": [
+				0.82,
+				1.08,
+				-0.14
+			],
+			"fov": 28,
+			"fStop": 5.6
+		},
+		"chopper": {
+			"pos": [
+				-0.2,
+				1.04,
+				0.22
+			],
+			"target": [
+				-0.35,
+				0.985,
+				-0.3
+			],
+			"fov": 28,
+			"fStop": 5.6
+		},
+		"porters": {
+			"pos": [
+				-0.42,
+				1.05,
+				0.27
+			],
+			"target": [
+				-0.65,
+				0.985,
+				-0.48
+			],
+			"fov": 30,
+			"fStop": 5.6
+		},
+		"herb": {
+			"pos": [
+				-0.55,
+				1.13,
+				-0.02
+			],
+			"target": [
+				-0.82,
+				1.07,
+				-0.58
+			],
+			"fov": 30,
+			"fStop": 5.6
+		},
+		"reader": {
+			"pos": [
+				0.42,
+				1.0,
+				0.08
+			],
+			"target": [
+				0.6,
+				0.97,
+				-0.45
+			],
+			"fov": 28,
+			"fStop": 5.6
+		},
+		"posters": {
+			"pos": [
+				0.62,
+				1.2,
+				0.55
+			],
+			"target": [
+				0.62,
+				1.22,
+				-0.66
+			],
+			"fov": 34,
+			"fStop": 4.0
+		},
+		"window": {
+			"pos": [
+				-0.75,
+				1.25,
+				0.55
+			],
+			"target": [
+				-0.95,
+				1.75,
+				-3.0
+			],
+			"fov": 36,
+			"fStop": 2.8,
+			"focus": 600
+		}
+	},
+	"bookmarkTargets": {
+		"_doc": "Aim a bookmark at a live object (SPEC \u00a721). node = scene object name; offset = target offset (m, world); cam = camera offset in the object's local frame (+Z = the way it faces); omit cam to keep the bookmark's own offset.",
+		"chef": {
+			"node": "rat_chef",
+			"offset": [
+				0,
+				0.1,
+				0
+			],
+			"cam": [
+				0.16,
+				0.09,
+				0.48
+			]
+		},
+		"reader": {
+			"node": "rat_reader",
+			"offset": [
+				0,
+				0.08,
+				0
+			],
+			"cam": [
+				0.16,
+				0.09,
+				0.48
+			]
+		},
+		"herb": {
+			"node": "rat_herb",
+			"offset": [
+				0,
+				0.08,
+				0
+			],
+			"cam": [
+				0.16,
+				0.09,
+				0.48
+			]
+		},
+		"chopper": {
+			"node": "rat_chopper",
+			"offset": [
+				0,
+				0.08,
+				0
+			],
+			"cam": [
+				0.16,
+				0.09,
+				0.48
+			]
+		}
+	},
+	"film": {
+		"_doc": "t, pos, target, fov, focus (m), fStop. Played by ?cam=film and tools/film.mjs.",
+		"keys": [
+			[
+				0.0,
+				[
+					-0.35,
+					1.38,
+					0.35
+				],
+				[
+					-0.9,
+					1.75,
+					-3.0
+				],
+				34,
+				600,
+				2.8
+			],
+			[
+				2.2,
+				[
+					-0.38,
+					1.36,
+					0.25
+				],
+				[
+					-0.9,
+					1.72,
+					-3.0
+				],
+				33,
+				600,
+				2.8
+			],
+			[
+				3.6,
+				[
+					-0.4,
+					1.34,
+					0.15
+				],
+				[
+					-0.85,
+					1.62,
+					-3.0
+				],
+				32,
+				1.05,
+				2.0
+			],
+			[
+				6.5,
+				[
+					0.0,
+					1.22,
+					0.7
+				],
+				[
+					0.0,
+					1.02,
+					-0.4
+				],
+				32,
+				1.15,
+				2.2
+			],
+			[
+				10.0,
+				[
+					0.3,
+					1.08,
+					0.66
+				],
+				[
+					0.3,
+					1.0,
+					-0.35
+				],
+				30,
+				0.95,
+				2.0
+			]
+		]
+	}
+}
