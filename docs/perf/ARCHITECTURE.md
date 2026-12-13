@@ -36,3 +36,16 @@ Image effects cut in `src/engine/quality.js`:
 8. **Triangle budget.** About 1.5M rendered on high for a counter-top diorama, with the skyline at ~420k. Decimate distant props and the skyline.
 
 Verify everything on a real GPU: `node tools/perf.mjs --gpu 1 --tiers high`. SwiftShader numbers are only good for CPU-side and relative comparisons.
+
+## Round 2 (same day): load time and window flashes
+
+Load (SwiftShader, local; `[load]` console line / `__stats.load` now prints per-stage ms):
+- **`retargetClips` re-sampled every clip for each of 25 rats:** 9.1 s. It's now cached by the skeleton-rest signature: 0.55 s, and the rats stage went from 13.4 s to 3.4 s.
+- **The low-poly look downloaded 5.5 MB of fur PNGs it never uses.** They now load only for the fur and matte looks.
+- **The boot awaited each module in turn,** so downloads started only after the previous step's processing. All big glb/hdr files are now prefetched at boot.
+- **Still to do:** the props stage (~14 s here, all native time: decode/upload) and the first frames (~20 s here: shader compiles). Try `renderer.compileAsync` with the HDR target bound, and measure on a real GPU first.
+
+Window black flashes (not reproducible in SwiftShader: no flashes over 85 frames or across forced resizes):
+- **`rain.js` had an unguarded `normalize(Jmp * vec2(1,0))`,** which gives NaN when the vector is 0 on some GPUs. Its output is now clamped to 2000, below half-float overflow.
+- **post `safe()` turned Inf into black.** It now maps NaN to 0 and Inf to the 64 clamp. A bright glint that overflowed the half-float HDR target was the likeliest "black stuff".
+- **The far city re-renders only every `skyEvery` frames,** or when the camera turns ≥ 0.5 sky px.
