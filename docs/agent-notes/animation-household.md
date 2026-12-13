@@ -191,6 +191,16 @@ Round 3: 3–6. The consensus was that clips were too static at 10–12 samples 
   - the sleep tail curls tighter.
 - Still capped: scrub. The props sponge (9×6 cm) can't fit inside the noodle bowl within reach; a small sponge piece is requested from the lead.
 
+## Round 7 → fixes
+- Round 7 scores were 4–7. eat, eat_c, dry, sleep and wake reached 7 from one critic.
+- **Sheet**: three's `setFromPoints` on an existing BufferGeometry writes into the old buffer without resizing it. The cord line was created with 3 points, so a stale vertex at the origin drew a cord from the jaw through the belly to the floor, and the anchor's 6-point shoulder routing was cut to 3 points. Lines now use a fixed 8-point buffer padded with the last point (`setLine`). The cord sags with `meta.cordTension`.
+- **dry**:
+  - DRY_D 0.125 (hh_dryer offset matches) and DRY_SWEEP 8°: the wad brushed the cheek, and the far paw couldn't reach across the body.
+  - The shoulder twist was the wrong sign; `twist=+8u` lets both paws reach the wad (verified with the chk6 reach check).
+  - The elbows point forward.
+- **rope**: the fists sit 1 cm lower (critics read forearms on the muzzle line as a trunk, and the anchor's fists as inside the face).
+- **eat_b**: the fists are together and the lift goes 2.6 cm higher, so the strand reads as carried.
+
 ## Appendix A: contact audit script
 ```python
 """Household contact audit: bake each clip on the real rat mesh and measure how deep skinned

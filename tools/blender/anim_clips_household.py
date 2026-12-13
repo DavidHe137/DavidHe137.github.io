@@ -30,7 +30,7 @@ EASE, FAST, HIT = "ease", "fast", "hit"
 # ---------------------------------------------------------------------------------
 BOWL_R, BOWL_H = 0.0765, 0.065  # noodle bowl (props noodle_bowl 0.153 x 0.065): radius, rim height
 EAT_D = 0.105                   # reared eater root -> bowl centre
-DRY_D = 0.112                   # dryer root -> bowl centre (near rim under the paws)
+DRY_D = 0.125                   # dryer root -> bowl centre (near rim under the paws)
 GLASS = 0.030                   # lookout root -> window glass (reared paws reach ~1-3 cm ahead of the root)
 ROPE_EDGE = 0.13                # front rope rat -> shelf edge
 ROPE_GAP = 0.085                # anchor rat behind the front rat
@@ -253,9 +253,9 @@ def clip_eat_b():
         lean = Q.REAR_LEAN - 6 * lf + 20 * dn
         p = reared(R, m, lean=lean, head_pitch=-12 + 30 * lf * (1 - 0.6 * sl) - 20 * dn, side=10 * sh, twist=14 * sh, dz=0.004 * lf - 0.002 * dn)
         ch = chest_point(R, p)
-        up = 0.010 + 0.010 * lf * (1 - sl) - 0.02 * dn
+        up = 0.010 + 0.026 * lf * (1 - sl) - 0.02 * dn
         a = 0.006 * math.sin(math.pi * hand)
-        p["arm.L"], p["arm.R"] = arm_to(R, "L", (0.010, ch.y - 0.020, ch.z + up + a)), arm_to(R, "R", (-0.010, ch.y - 0.020, ch.z + up - a))
+        p["arm.L"], p["arm.R"] = arm_to(R, "L", (0.006, ch.y - 0.024, ch.z + up + a)), arm_to(R, "R", (-0.006, ch.y - 0.024, ch.z + up - a))   # fists together on the strand
         p["handaim.L"], p["handaim.R"] = (-0.2, -0.4, 0.9), (0.2, -0.4, 0.9)
         p.update(ears_d(-16 + 10 * lf + 14 * abs(sh), 8, -16 + 10 * lf + 14 * abs(sh), -8))
         p.update(face(blink=0.5 * cw + 0.7 * abs(sh), mouth=0.35 * sl * (1 - sl) * 2 + 0.2 * cw, twitch=0.5 * cw, smile=0.5 + 0.4 * abs(sh)))
@@ -333,6 +333,9 @@ def clip_eat_c():
 # slow press and a quick return, the trunk leaning into each pass, head and ears following; a
 # check beat (lean back, head tilt, nose twitch).
 # =================================================================================
+DRY_SWEEP = 8.0   # degrees either side round the rim (wider and the far paw can't reach; audited)
+
+
 def clip_dry():
     R, m = RM()
     N = 108
@@ -347,14 +350,15 @@ def clip_dry():
         a, ck = ph(fr % N), check(fr)
         u = math.cos(a)
         press = 0.5 + 0.5 * math.sin(a)
-        p = reared(R, m, lean=30 + 7 * press - 18 * ck, curl=0.4 * press, head_pitch=-26 + 8 * ck - 4 * press, head_yaw=10 * u * (1 - ck) + 18 * ck, side=-9 * u * (1 - ck), twist=-14 * u * (1 - ck), dy=-0.004 - 0.003 * press, dz=0.001 * press)
-        ang = math.radians(24 * u)
+        p = reared(R, m, lean=34 + 7 * press - 22 * ck, curl=0.4 * press, head_pitch=-26 + 8 * ck - 4 * press, head_yaw=10 * u * (1 - ck) + 18 * ck, side=-9 * u * (1 - ck), twist=8 * u * (1 - ck), dy=-0.008 - 0.003 * press, dz=0.001 * press)
+        ang = math.radians(DRY_SWEEP * u)
         cx, cy = math.sin(ang) * (BOWL_R + 0.004), -DRY_D + math.cos(ang) * (BOWL_R + 0.004)
         z = BOWL_H + 0.016 - 0.004 * press + 0.006 * ck
         cy = cy * (1 - ck) - 0.050 * ck
         cx = cx * (1 - ck)   # the inspect beat: the wad held up centred in both paws
-        p["arm.L"], p["arm.R"] = arm_to(R, "L", (cx + 0.010, cy, z)), arm_to(R, "R", (cx - 0.010, cy, z))
+        p["arm.L"], p["arm.R"] = arm_to(R, "L", (cx + 0.007, cy, z)), arm_to(R, "R", (cx - 0.007, cy, z))
         p["handaim.L"], p["handaim.R"] = (-0.2, -0.85, -0.45), (0.2, -0.85, -0.45)
+        p["elbow.L"], p["elbow.R"] = (0.5, -0.6, -0.6), (-0.5, -0.6, -0.6)   # elbows forward so the far paw can cross to the wad
         p["tool"] = tool_from_dir((cx, cy, z - 0.004), (math.cos(ang), -math.sin(ang), 0), (0, 0.3, 1))
         p.update(ears_d(-6 + 10 * ck - 8 * press, 4 + 6 * u, -6 + 10 * ck - 8 * press, -4 + 6 * u))
         for sd, sg in (("L", 1), ("R", -1)):
@@ -495,15 +499,15 @@ def rope_clip(name, mode, back):
         if mode == "haul":
             # haul: hl/hr = 1 pulled in to the belly, 0 reaching out along the twine
             yl, yr = ch.y - 0.052 + 0.026 * hl, ch.y - 0.046 + 0.026 * hr   # pulled-in fists stop ~2.5 cm ahead of the sternum
-            zl, zr = ch.z - 0.006 - 0.004 * hl, ch.z - 0.010 - 0.004 * hr   # pulled-in fists stay in front of the chest
+            zl, zr = ch.z - 0.016 - 0.004 * hl, ch.z - 0.020 - 0.004 * hr   # fists below the chin line (not a trunk off the muzzle)
         else:
             # lower: hl/hr = 1 the paw slid out along the twine (paying out), 0 back at the chest
             yl, yr = ch.y - 0.022 - 0.036 * hl, ch.y - 0.016 - 0.036 * hr
-            zl, zr = ch.z - 0.012 - 0.008 * hl, ch.z - 0.018 - 0.008 * hr
+            zl, zr = ch.z - 0.020 - 0.008 * hl, ch.z - 0.026 - 0.008 * hr
         if back:
             # anchor: twine over the right shoulder, both fists up by it
             yl, yr = ch.y - 0.026 + 0.6 * (yl - ch.y + 0.03), ch.y - 0.020 + 0.6 * (yr - ch.y + 0.03)   # fists ahead of the shoulder, visible
-            zl, zr = ch.z - 0.006, ch.z - 0.014   # fists at the shoulder, clear of the cheek
+            zl, zr = ch.z - 0.016, ch.z - 0.024   # fists below the shoulder, clear of the cheek and muzzle
             xl, xr = -0.012, -0.024
         else:
             xl, xr = 0.007, -0.007
