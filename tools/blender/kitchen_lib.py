@@ -393,7 +393,11 @@ def grid_plane(name, x0, x1, y0, y1, z, material, group, step=0.05, uv=None):
     for j in range(ny):
         for i in range(nx):
             bm.faces.new([vs[j][i], vs[j][i + 1], vs[j + 1][i + 1], vs[j + 1][i]])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # open plane: recalc_face_normals can't know "outside"; force glTF +Z (Blender -Y) facing
+    bm.normal_update()
+    flip = [f for f in bm.faces if f.normal.y > 0]
+    if flip:
+        bmesh.ops.reverse_faces(bm, faces=flip)
     o = obj_from_bm(name, bm, [material], group)
     world_uv(o, **(uv or {}))
     return o
