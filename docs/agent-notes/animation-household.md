@@ -176,6 +176,21 @@ Round 3: 3–6. The consensus was that clips were too static at 10–12 samples 
   - all crews walk home at the end of their task.
 - Open (lead-side): pair routing through props, the tail verlet using counter height on the shelf, routing past moved objects. Requested a small sponge piece for scrub.
 
+## Round 6 → fixes: the sheet was lying
+- **Big one**: with `rig=1` the sheet re-placed only the tool after the rig step. The compost bowl push/rock and the noodle were never updated in rendered frames. That is why every critic round said "the tip_bin bowl never moves" and "the noodle stays at the bowl". Fixed: `placeTool + placeLoad + placeNoodle` after `stepRigTo`. The bowl rides `root.position.z` (rig mode uses dist(warmOff + t)). Render tip_bin with `&travel=1`.
+- **tip_bin**: the body now surges with the bowl (`surge` = the in-clip lead over the steady root motion, applied to hips dy and the hind feet). The cheek stays on the wall through the 4 cm lurch. The bowl is placed with `+surge(fr)`. Rock peaks at 0.24 rad. It is safe because the near rim moves away from the rat when the bowl tips away.
+- **Sheet**:
+  - The mouth cord ends at the jaw (the slack tail used to read as the cord ending at the flung-up paws).
+  - The anchor's twine runs fists → right shoulder → down its back.
+  - The door/handle proxies are translucent, so they no longer hide the face in the front view.
+  - The noodle hangs from the paws forward and down to the rim (it used to rise behind the arms and vanish).
+- **Clips**:
+  - rope fists stop about 2.5 cm ahead of the sternum on the pull, with bigger pay-out reaches;
+  - door_pull sits harder (lean −22) with the paws flung to ±4 cm at z 0.118;
+  - door_pull_b loses the foot tuck that folded the hind leg;
+  - the sleep tail curls tighter.
+- Still capped: scrub. The props sponge (9×6 cm) can't fit inside the noodle bowl within reach; a small sponge piece is requested from the lead.
+
 ## Appendix A: contact audit script
 ```python
 """Household contact audit: bake each clip on the real rat mesh and measure how deep skinned
