@@ -1421,7 +1421,7 @@ def rear_base_quad(rest, pitch_deg=62.0, extra_chest=10.0, paw_h=0.078, paw_fwd=
             Lr = euler_xyz_deg(rb["D"][n]) if n in rb["D"] else np.eye(3)
             Dt[n] = (Dt[p] if p else np.eye(3)) @ Lr
         hl_ = np.asarray(rb.get("hips_loc", [0, 0, 0]), float)
-        hips = rest.head["hips"] + np.array([hl_[0], hl_[1], 0.0])  # their drop sinks this rig's rump
+        hips = rest.head["hips"] + hl_  # moves unit's hips_loc, pre-scaled to the character rig (b146267)
     _, H, _ = rest.fk({k: v[None] for k, v in Dt.items()}, hips[None])
     # hind legs: feet flat at their rest spots, knees forward/up
     for sd in "LR":
