@@ -16,6 +16,9 @@ import { renderContent } from "./ui/content.js";
 import { Overlay } from "./ui/overlay.js";
 import { Loader } from "./ui/loader.js";
 import { Ambience } from "./ui/audio.js";
+import { loadBrigade } from "./engine/brigade.js";
+import { setupDance } from "./engine/dance_bridge.js";
+import { setupFX } from "./engine/fx.js";
 
 const params = new URLSearchParams(location.search);
 const time = new Time(params);
@@ -98,12 +101,15 @@ async function runHook(mod, root, label, extra = {}) {
 	} catch (e) { console.error(`[engine] ${label} hook failed`, e); return false; }
 }
 const standins = [];
+// Everything the unit-owned modules (brigade, dance_bridge, fx) need. They push to env.updaters.
+const env = { THREE, ctx, scene, skyScene, renderer, camera, post, quality, params, time, frozen, updaters, furLod, stats, standins, json, tryGLTF, tryImport, prepare, STATIONS, buildRatStandin, runHook, propsRoot: null };
+let fx = null;
 
 // ------------------------------------------------------------------ 1) environment (priority)
 stats.phase = "environment";
 loader.progress(0.08);
 const kitchen = await loadKitchen(quality);
-const env = await setupEnvironment(renderer, scene, kitchen.manifest);
+const envMap = await setupEnvironment(renderer, scene, kitchen.manifest);
 scene.add(kitchen.root);
 ctx.sockets = kitchen.sockets;
 if (kitchen.standin) standins.push("kitchen");
@@ -180,129 +186,18 @@ if (!propsRoot) {
 	standins.push("props");
 }
 ctx.props = propsRoot;
+env.propsRoot = propsRoot;
 
-// createRat with graceful degradation (fur needs a matching rat.glb; fall back to no fur)
-async function makeRat(ratMod, id) {
-	try { return await ratMod.createRat(id, { quality: quality.name, fur: true }); }
-	catch (e) { console.warn(`[engine] createRat(${id}) with fur failed, retrying without`, e.message); return await ratMod.createRat(id, { quality: quality.name, fur: false }); }
-}
-// Characters: rat.glb + rat_anims.glb through src/characters/{rat,fur,rig,director}.js
-const [animGltf, ratMod, furMod, rigMod, dirMod] = await Promise.all([
-	tryGLTF("/assets/models/rat_anims.glb"),
-	tryImport("/src/characters/rat.js"), tryImport("/src/characters/fur.js"), tryImport("/src/characters/rig.js"), tryImport("/src/characters/director.js"),
-]);
-let charactersReal = false;
-const clips = animGltf?.animations || [];
-if (ratMod?.createRat) {
-	// Character track API: createRat(variant, { quality, fur }) -> { object, skeleton, root, morphs, sockets, mixer, update(t, camera) }
-	try {
-		if (dirMod?.createDirector && animGltf) {
-			// Director v2 (animation track) owns the roster (content/scene/animation.json) and asks us for rats.
-			// LOD by importance (roster order): the first `hero` rats get the tier's full fur, the rest a cheaper tier.
-			// Rat count per tier (SPEC §17): high all, medium 16, low 10; ?rats=N overrides.
-			const cfg = await json("/content/scene/animation.json").catch(() => null);
-			const maxRats = Number(params.get("rats")) || { high: 99, medium: 16, low: 10 }[quality.name];
-			const LOD = { high: ["high", "medium"], medium: ["medium", "low"], low: ["low", "low"] }[quality.name];
-			const heroN = quality.name === "low" ? 3 : 6;
-			let k = 0;
-			const ratObjs = [];
-			const ratFactory = async (id) => {
-				if (k >= maxRats) return null;
-				const q = k++ < heroN ? LOD[0] : LOD[1];
-				let rat;
-				try { rat = await ratMod.createRat(id, { quality: q, fur: true }); }
-				catch (e) { console.warn(`[engine] createRat(${id}) with fur failed, retrying without`, e.message); rat = await ratMod.createRat(id, { quality: q, fur: false }); }
-				rat.object.name = "rat_" + id;
-				ratObjs.push(rat);
-				furLod.add(rat);
-				return rat.object;
-			};
-			renderer.localClippingEnabled = true; // director contract
-			const pa = ctx.propsApi;
-			const director = await dirMod.createDirector({ scene, anims: animGltf, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: quality.name, seed: 7 });
-			ctx.director = director;
-			stats.rats = director.count ?? ratObjs.length;
-			director.setTime(time.t);
-			let lastT = time.t;
-			updaters.push({ update: (dt, t) => {
-				if (time.frozen !== null) { if (t !== lastT) director.setTime(t); }
-				else director.update(dt);
-				lastT = t;
-				for (const r of ratObjs) r.update(t, camera);
-			} });
-		} else {
-			const group = new THREE.Group();
-			group.name = "rats";
-			for (const [id, st] of Object.entries(STATIONS)) {
-				const rat = await makeRat(ratMod, id);
-				rat.object.position.set(...st.pos);
-				rat.object.rotation.y = st.rotY;
-				if (ratMod.applyPose) ratMod.applyPose(rat, "stand");
-				const idle = clips.find((c) => /^idle_breathe$|^idle$/.test(c.name));
-				if (idle) rat.mixer.clipAction(idle).play();
-				group.add(rat.object);
-				updaters.push({ update: (dt, t) => { if (idle) rat.mixer.setTime(t + st.pos[0] * 3); rat.update(t, camera); } });
-			}
-			scene.add(group);
-		}
-		charactersReal = true;
-	} catch (e) { console.error("[engine] characters failed, using stand-ins", e); }
-} else if (ratMod) {
-	const ratGltf = await tryGLTF("/assets/models/rat.glb");
-	const extra = { gltf: ratGltf, clips, animGltf, props: propsRoot, modules: { rat: ratMod, fur: furMod, rig: rigMod, director: dirMod } };
-	if (ratGltf) charactersReal = await runHook(ratMod, ratGltf.scene, "rat", extra);
-}
-if (!charactersReal) {
-	standins.push("characters");
-	const rats = new THREE.Group();
-	rats.name = "rats_standin";
-	for (const [id, st] of Object.entries(STATIONS)) {
-		const r = buildRatStandin(id);
-		r.position.set(...st.pos);
-		r.rotation.y = st.rotY;
-		rats.add(r);
-	}
-	scene.add(rats);
-	updaters.push({ update: (dt, t) => rats.children.forEach((r, i) => { r.children[0].scale.y = 0.06 * (1 + 0.025 * Math.sin(t * 2.6 + i)); }) });
-}
+// Characters (owned by the brigade unit: src/engine/brigade.js)
+await loadBrigade(env);
+fx = await setupFX(env);
 stats.standins = standins;
 // bookmarks that follow live objects (only when the user hasn't moved off the start pose yet)
 resolveBookmarkTargets(engineData, scene);
 if (!film && !params.has("campos") && startCam !== "default" && !rig.anim) rig.set(BOOKMARKS[startCam]);
 
-// ------------------------------------------------------------------ record player + music (dance track, SPEC §19)
-// Contract: docs/contracts/dance.md. Everything optional; nothing dances if any piece is missing.
-let music = null, recordPlayer = null, musicMap = null, dancing = false;
-const songT = params.has("song") ? Number(params.get("song")) : null;
-{
-	const [rpGltf, rpMod, musicMod] = await Promise.all([tryGLTF("/assets/models/record_player.glb"), tryImport("/src/world/record_player.js"), tryImport("/src/world/music.js")]);
-	if (rpGltf && rpMod?.createRecordPlayer) {
-		try {
-			recordPlayer = rpMod.createRecordPlayer(rpGltf.scene, { THREE, quality: quality.name });
-			prepare(recordPlayer.object || rpGltf.scene, quality);
-			scene.add(recordPlayer.object || rpGltf.scene);
-		} catch (e) { console.error("[engine] record player failed", e); recordPlayer = null; }
-	}
-	if (musicMod) {
-		try {
-			const playlist = await json("/content/music/playlist.json").catch(() => null);
-			const mapUrl = playlist?.beats || "/content/music/worlds_end_rhapsody.beats.json";
-			musicMap = await json(mapUrl).catch(() => null);
-			if (musicMap && musicMod.createMusic && songT === null) {
-				const container = document.createElement("div");
-				container.className = "yt-hidden";
-				container.setAttribute("aria-hidden", "true");
-				document.body.appendChild(container);
-				music = musicMod.createMusic({ map: musicMap, container, onState: (st) => recordPlayer?.setState?.(st) });
-			}
-			ctx.musicMod = musicMod;
-		} catch (e) { console.error("[engine] music failed", e); music = null; }
-	}
-}
-function danceClock() {
-	if (songT !== null && musicMap && ctx.musicMod?.clockAt) return ctx.musicMod.clockAt(musicMap, songT + (frozen ? 0 : time.real));
-	return music?.clock?.(performance.now() / 1000) || null;
-}
+// ------------------------------------------------------------------ record player + music + dance (owned by the dance-wiring unit)
+const dance = await setupDance(env);
 
 // ------------------------------------------------------------------ interaction: posters
 const overlay = new Overlay(() => closePoster());
@@ -310,14 +205,14 @@ if (!frozen) new Ambience();
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const hitMeshes = posters.items.flatMap((it) => it.obj.userData.hit);
-const rpHits = recordPlayer?.hitMeshes || [];
+const rpHits = dance.hits || [];
 let hovered = null, openItem = null, pointerDirty = false;
 renderer.domElement.addEventListener("pointermove", (e) => { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); pointerDirty = true; });
 renderer.domElement.addEventListener("click", (e) => {
 	ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
 	if (rpHits.length && !openItem) {
 		raycaster.setFromCamera(ndc, camera);
-		if (raycaster.intersectObjects(rpHits, true).length) { music?.toggle(); return; } // inside the user gesture (autoplay policy)
+		if (raycaster.intersectObjects(rpHits, true).length) { dance.toggle(); return; } // inside the user gesture (autoplay policy)
 	}
 	const it = pick();
 	if (it && it !== openItem) openPoster(it);
@@ -394,15 +289,8 @@ function loop() {
 		}
 	}
 	updatePosters(posters.items, frozen ? 0 : time.realDt);
-	// dance break: hand the beat clock to the director (it owns safe drop / resume)
-	const clock = danceClock();
-	if (clock) {
-		recordPlayer?.update?.(time.dt, time.t, clock);
-		const d = ctx.director;
-		if (clock.playing && !dancing) { dancing = true; d?.enterDance?.(clock); }
-		else if (!clock.playing && dancing) { dancing = false; d?.exitDance?.(); }
-		d?.setDanceClock?.(clock);
-	} else recordPlayer?.update?.(time.dt, time.t);
+	dance.update(time.dt, time.t);
+	fx?.update?.(time.dt, time.t);
 	renderFrame(frozen ? 0 : time.realDt);
 	frames++;
 	window.__frames = frames;
