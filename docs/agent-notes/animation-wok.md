@@ -1,5 +1,9 @@
 # Animation, wok unit: agent notes (§22)
 
+> **§20b pivot (01:10):** the rats are now chubby quadrupeds that rear up to work (rig v2, character af232c7). The upright v1 clips and their audit/vessel findings below are kept for history, but the numbers (4.4 cm reach, muzzle over the chest) are from the OLD rig. The v2 rough pass is in `anim_clips_wok.py`: reared clips plus crews.
+> v2 measurements: reared paws z 0.085 at f +0.016 from the root, arm reach ~3 cm, nose z ~0.10, toes f 0.035, chest f −0.028. The wok rim (crate + 0.070) sits just under the reared paws, so rats rest their paws on the rim and lean in.
+> The v2 module imports `Body/paws/ears/twitch/setup/Q_tool` from anim_clips_eggs; I asked the lead to hoist them into anim_common.
+
 Owner: `claude/kitchen-animation-wok` (a sub-session of the animation track). Files: `tools/blender/anim_clips_wok.py`, `content/scene/animation/wok.json`, `tools/web/anim_wok_sheet.html`, `docs/shots/animation/wok/`.
 
 ## Station geometry (measured from props.glb on claude/kitchen-props @ 9206251)

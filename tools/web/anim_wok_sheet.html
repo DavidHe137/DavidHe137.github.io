@@ -129,7 +129,7 @@ const ground = (x, z) => {
 let rat = model.scene;
 if (q.get("ratjs")) { const { createRat } = await import(q.get("ratjs")); rat = (await createRat(q.get("variant") || "chef", { quality: "high", url: q.get("model"), fur: q.get("fur") === "1" })).object; }
 scene.add(rat);
-rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (/lowpoly/.test(o.name)) o.visible = false; } });
 const RIG = await import("/src/characters/rig.js");
 const meta = RIG.readAnimMeta(anims);
 const cm = meta[clipName] || {};

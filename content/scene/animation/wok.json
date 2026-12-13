@@ -1,31 +1,33 @@
 {
- "note": "wok unit fragment (animation-wok). Places, objects and tasks here replace/extend content/scene/animation.json by id. Station geometry matches the constants at the top of tools/blender/anim_clips_wok.py (CHEF_WOK, TASTER_WOK). The chef never leaves the crate during the wok: things are handed up to him (give at handup places) by the taster (his sous), porter_a and scallion_cut; the taster hops onto the crate's back half to tip the scallion whites and the eggs back in, and to taste. Wok states are props.glb's state_* names: dry (none shown) -> empty (oil film) -> scramble -> empty -> saucy -> final.",
+ "note": "wok unit fragment (animation-wok), \u00a720b quadruped rats. Places, objects and tasks here replace/extend content/scene/animation.json by id. Station geometry matches the constants at the top of tools/blender/anim_clips_wok.py (WOK, PARTNER_AT). Chef and taster stand side by side on the crate and work the real tools as crews (lead clip carries the tool frame; partner paws IK'd to socket_grip_<g>); helpers on the counter hand things up (give at handup places). Wok states are props.glb state_* names: dry -> empty (oil film) -> scramble -> empty -> saucy -> final.",
  "places": {
   "wok_crate": {
    "stand": "chef",
    "at": [
-    1.04,
+    1.045,
     0.962,
-    -0.145
+    -0.135
    ],
    "offset": [
-    0.01,
+    0.015,
     0,
-    0.025
-   ]
+    0.035
+   ],
+   "inside": true
   },
   "crate_taster": {
    "stand": "chef",
    "at": [
-    1.025,
+    1.045,
     0.962,
-    -0.215
+    -0.205
    ],
    "offset": [
-    -0.005,
+    0.015,
     0,
-    -0.045
-   ]
+    -0.035
+   ],
+   "inside": true
   },
   "wok_side": {
    "stand": "chef",
@@ -113,19 +115,6 @@
    ]
   }
  },
- "surfaces": [
-  {
-   "x": [
-    0.975,
-    1.085
-   ],
-   "z": [
-    -0.246,
-    -0.094
-   ],
-   "top": 0.962
-  }
- ],
  "objects": [
   {
    "id": "wok",
@@ -154,17 +143,6 @@
     0,
     0.014,
     0
-   ]
-  },
-  {
-   "id": "tasting_spoon",
-   "type": "spoon",
-   "state": "_",
-   "at": "taster_spot",
-   "slot": [
-    0.04,
-    0,
-    0.0
    ]
   }
  ],
@@ -235,9 +213,27 @@
      "at": "handup"
     },
     {
+     "rat": "taster",
+     "walk": "crate_taster"
+    },
+    {
      "rat": "chef",
-     "do": "pour",
-     "at": "wok_crate",
+     "walk": "wok_crate"
+    },
+    {
+     "crew": [
+      "chef",
+      "taster"
+     ],
+     "do": {
+      "lead": "pour",
+      "partner": "pour_help"
+     },
+     "tool": "egg_bowl",
+     "grips": [
+      0,
+      1
+     ],
      "face": "wok"
     },
     {
@@ -263,25 +259,38 @@
      ]
     },
     {
-     "rat": "taster",
+     "rat": "whisker",
      "pick": "wok_spoon",
      "hand": "R"
     },
     {
-     "rat": "taster",
+     "rat": "whisker",
      "walk": "wok_side"
     },
     {
      "give": "wok_spoon",
-     "from": "taster",
+     "from": "whisker",
      "to": "chef",
      "at": "handup"
     },
     {
      "rat": "chef",
-     "do": "wok_stir",
+     "walk": "wok_crate"
+    },
+    {
+     "crew": [
+      "chef",
+      "taster"
+     ],
+     "do": {
+      "lead": "wok_stir",
+      "partner": "wok_stir_partner"
+     },
+     "tool": "wok_spoon",
+     "grips": [
+      2
+     ],
      "loops": 6,
-     "at": "wok_crate",
      "face": "wok"
     },
     {
@@ -291,27 +300,54 @@
      "on": "contact"
     },
     {
-     "rat": "taster",
+     "rat": "whisker",
      "pick": "plate_egg"
     },
     {
-     "rat": "taster",
+     "rat": "whisker",
+     "walk": "wok_side"
+    },
+    {
+     "rat": "scallion_cut",
      "walk": "wok_side"
     },
     {
      "sync": [
+      "chef",
       "taster",
-      "chef"
+      "whisker",
+      "scallion_cut"
      ]
     },
     {
-     "rat": "chef",
-     "do": "slide_out",
+     "crew": [
+      "chef",
+      "taster"
+     ],
+     "do": {
+      "lead": "slide_out",
+      "partner": "slide_out_partner"
+     },
+     "tool": "wok_spoon",
+     "grips": [
+      2
+     ],
      "face": "wok"
     },
     {
-     "rat": "taster",
-     "do": "wok_plate_catch",
+     "crew": [
+      "whisker",
+      "scallion_cut"
+     ],
+     "do": {
+      "lead": "plate_catch",
+      "partner": "plate_catch_partner"
+     },
+     "tool": "plate_egg",
+     "grips": [
+      0,
+      1
+     ],
      "face": "chef"
     },
     {
@@ -342,17 +378,13 @@
      "arc": 0.06
     },
     {
-     "rat": "taster",
+     "rat": "whisker",
      "put": "plate_egg",
      "at": "plate_egg"
     },
     {
      "rat": "scallion_cut",
      "pick": "dish_whites"
-    },
-    {
-     "rat": "taster",
-     "walk": "crate_taster"
     },
     {
      "rat": "scallion_cut",
@@ -372,8 +404,8 @@
     },
     {
      "rat": "chef",
-     "do": "wok_stir",
-     "loops": 3,
+     "do": "wok_hold",
+     "for": 2.4,
      "face": "wok"
     },
     {
@@ -459,10 +491,19 @@
      "rat": "chopper"
     },
     {
-     "rat": "chef",
-     "do": "wok_fold",
+     "crew": [
+      "chef",
+      "taster"
+     ],
+     "do": {
+      "lead": "wok_fold",
+      "partner": "wok_fold_partner"
+     },
+     "tool": "wok_spoon",
+     "grips": [
+      2
+     ],
      "loops": 8,
-     "at": "wok_crate",
      "face": "wok"
     }
    ]
@@ -491,7 +532,7 @@
     },
     {
      "rat": "seasoner",
-     "walk": "sugar_landing"
+     "walk": "sugar_take"
     },
     {
      "rat": "seasoner",
@@ -512,16 +553,33 @@
      "home": true
     },
     {
-     "rat": "taster",
+     "rat": "whisker",
      "pick": "plate_egg"
     },
     {
-     "rat": "taster",
-     "walk": "crate_taster"
+     "rat": "whisker",
+     "walk": "wok_side"
     },
     {
-     "rat": "taster",
-     "do": "wok_tip_plate",
+     "give": "plate_egg",
+     "from": "whisker",
+     "to": "taster",
+     "at": "handup_t"
+    },
+    {
+     "crew": [
+      "taster",
+      "chef"
+     ],
+     "do": {
+      "lead": "plate_tip",
+      "partner": "plate_tip_partner"
+     },
+     "tool": "plate_egg",
+     "grips": [
+      0,
+      1
+     ],
      "face": "wok"
     },
     {
@@ -552,35 +610,30 @@
      "on": "landed"
     },
     {
-     "rat": "taster",
+     "give": "plate_egg",
+     "from": "taster",
+     "to": "whisker",
+     "at": "handup_t"
+    },
+    {
+     "rat": "whisker",
      "put": "plate_egg",
      "at": "plate_egg"
     },
     {
-     "rat": "taster",
-     "pick": "tasting_spoon",
-     "hand": "R"
-    },
-    {
-     "rat": "taster",
-     "walk": "crate_taster"
-    },
-    {
-     "sync": [
+     "crew": [
       "taster",
       "chef"
-     ]
-    },
-    {
-     "rat": "taster",
-     "do": "taste_spoon",
+     ],
+     "do": {
+      "lead": "taste_lead",
+      "partner": "taste_partner"
+     },
+     "tool": "wok_spoon",
+     "grips": [
+      0
+     ],
      "face": "wok"
-    },
-    {
-     "rat": "chef",
-     "do": "chef_react",
-     "face": "wok",
-     "look": "taster"
     },
     {
      "rat": "chef",
@@ -589,34 +642,43 @@
     },
     {
      "rat": "taster",
-     "put": "tasting_spoon",
-     "at": "taster_spot",
-     "slot": [
-      0.04,
-      0,
-      0.0
-     ]
+     "do": "chef_react",
+     "face": "chef"
     },
     {
-     "rat": "chef",
-     "do": "wok_fold",
+     "crew": [
+      "chef",
+      "taster"
+     ],
+     "do": {
+      "lead": "wok_fold",
+      "partner": "wok_fold_partner"
+     },
+     "tool": "wok_spoon",
+     "grips": [
+      2
+     ],
      "loops": 3,
      "face": "wok"
     },
     {
-     "rat": "taster",
+     "rat": "whisker",
      "walk": "wok_side"
     },
     {
      "give": "wok_spoon",
      "from": "chef",
-     "to": "taster",
+     "to": "whisker",
      "at": "handup"
     },
     {
-     "rat": "taster",
+     "rat": "whisker",
      "put": "wok_spoon",
      "at": "spoon_rest"
+    },
+    {
+     "rat": "taster",
+     "home": true
     },
     {
      "rat": "chef",
