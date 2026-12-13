@@ -183,7 +183,7 @@ def door(side, fr, P):
     if side == "l":
         ba, bb = P["x0"] + T["wall"] + 0.018, xb - 0.06
     else:
-        ba, bb = xa + 0.022, P["x1"] - T["wall"] - 0.018
+        ba, bb = xa + 0.06, P["x1"] - T["wall"] - 0.018   # 60 mm off the meeting edge (swing clearance, like the left door)
     bd = T["bin_depth"]
     zbk = zl - 0.02
     for i, by in enumerate(T["bins_y"]):
