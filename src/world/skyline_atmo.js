@@ -37,7 +37,7 @@
 //   blueHour    uWBlue   0 night .. 1 the clear blue-hour sky (the earlier look), mixed
 //   wind        uWWind   m/s (x, z) at street level: rain slant, cloud drift (x4 aloft)
 export const WEATHER_DEFAULTS = {
-	rain: 1.0, cloudBase: 300, cloudFull: 440, cover: 1.0, glow: [1.0, 0.60, 0.48], skyLevel: 1.0,
+	rain: 1.0, cloudBase: 300, cloudFull: 440, cover: 1.0, glow: [1.0, 0.58, 0.38], skyLevel: 1.0,
 	visibility: 12000, mist: 1800, halo: 1.4, blueHour: 0.0, wind: [1.6, 0.5],
 };
 export const WEATHER_PRESETS = {
@@ -104,9 +104,9 @@ vec3 nightSky(vec3 d) {
 	float ca = cityAz(d);
 	float e = max(el, 0.0);
 	// underside of the deck: brightest low over the city (we see the deck above Manhattan, lit by it), darker overhead
-	vec3 hor = GLOW * 0.16 * ca;
-	vec3 mid = GLOW * 0.034 * (0.75 + 0.25 * ca) + vec3(0.004, 0.004, 0.005);
-	vec3 zen = GLOW * 0.003 + vec3(0.0022, 0.0021, 0.0026);
+	vec3 hor = GLOW * 0.19 * ca;
+	vec3 mid = GLOW * 0.020 * (0.75 + 0.25 * ca) + vec3(0.0045, 0.005, 0.0068);   // cooler grey above the orange band
+	vec3 zen = GLOW * 0.0015 + vec3(0.0016, 0.0018, 0.0026);   // cold, dark overhead: widens the colour range
 	vec3 c = mix(hor, mid, smoothstep(0.0, 0.25, e));
 	c = mix(c, zen, smoothstep(0.12, 0.9, e));
 	// luminous mist band right on the horizon, where the line of sight runs through the most lit wet air

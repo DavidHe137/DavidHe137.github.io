@@ -162,7 +162,7 @@ void main() {
 		}
 		refl = acc / max(wsum, 1e-4) * smoothstep(0.15, 0.6, wsum / wall);   // fade where the image has no data
 		// near the camera the column is seen at a steeper angle through rougher water: shorter, broken, fading
-		refl *= mix(0.4, 1.0, smoothstep(100.0, 500.0, dist)) * mix(0.35, 1.0, smoothstep(90.0, 260.0, dist));
+		refl *= mix(0.6, 1.0, smoothstep(100.0, 500.0, dist)) * mix(0.45, 1.0, smoothstep(70.0, 220.0, dist));
 		float rl = max(refl.r, max(refl.g, refl.b));
 		refl *= smoothstep(0.02, 0.16, rl);                 // only the lights survive: dark water between the columns stays dark
 		// a little of the sharp image survives on the slicks; ripple bands break the column gently
