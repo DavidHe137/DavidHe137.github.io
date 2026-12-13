@@ -255,7 +255,7 @@ const warmOff = rig && cm.loop !== false ? 2 * len : 0;
 const evs = (cm.events || []).map((e) => `${e.name}@f${Math.round(e.t * 30)}`).join(" ");
 for (let i = 0; i < n; i++) {
 	const t = t0 + ((t1 - t0) * i) / Math.max(n - 1, 1);
-	if (rig) { stepRigTo(warmOff + t); rat.updateMatrixWorld(true); placeTool(t); } else poseAt(t);
+	if (rig) { stepRigTo(warmOff + t); rat.updateMatrixWorld(true); placeTool(t); placeRider(t); } else poseAt(t);
 	for (const tr of trails) if (tr.b) tr.dot.position.copy(tr.b.getWorldPosition(tmp));
 	views.forEach((v, r) => {
 		const c = new THREE.Vector3(0, cy, cz);

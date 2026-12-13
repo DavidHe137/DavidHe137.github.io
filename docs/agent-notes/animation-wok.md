@@ -35,4 +35,11 @@ Owner: `claude/kitchen-animation-wok` (a sub-session of the animation track). Fi
 - The slide_out release is at frame 58 (`SLIDE_RELEASE`). wok_plate_catch lands it at +15 (a 0.5 s arc).
 
 ## Critic prompts
-(see the review log below)
+Three blind critics (subagents) each get only `spec_1-4_18.md` (SPEC §1–4 + §18), a one-line-per-clip intent list, and the 14 sheets (8 frames × side / high front-left / front, 1600 px wide). The prompt asks for W/C/T/A 1–10 per clip (8 = ship), the 2–4 worst flaws with frame, view and fix, under ~1200 words, "be strict". They should be told what is a stand-in and that tail/ears/breathing are runtime. The intent list matters: without it the pours were judged as "drinking".
+
+## Review log
+- **Round 1 (sheets r2, fd97ca4 + fixes): scores 2–5 everywhere.** All three critics found the same problems:
+  1. The head drooped over the wok, muzzle below the rim. → Lean from the hips with the head up (neck −12, head −20 on the spoon clips), plus a `snout` audit check.
+  2. Bodies were static while the arms worked. → Bigger hip-led strokes, and a fold press that sinks 7 mm and holds 6 f.
+  3. Vessels at the chin read as drinking. Partly unavoidable with this rig: see the vessel notes.
+  4. Sheet artefacts read as object-permanence bugs: the egg sat on the plate from frame 0, the stand-in fill discs tilted with their vessels, and the seasoner stood in the ice bath (the base `sugar_landing`). → The sheet's `rider=` follows the clip events. Vessels are shown empty, there is a jar proxy, and per-clip cameras avoid the kettle and the washboard.

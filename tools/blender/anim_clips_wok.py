@@ -364,7 +364,7 @@ def clip_pour():
     tk = [(0, 0, EASE), (10, -3, EASE), (22, 8, "auto"), (30, 26, EASE), (40, 26, EASE), (48, 40, "auto"), (74, 58, EASE), (80, 64, FAST), (84, 56, FAST), (88, 64, FAST), (94, 18, "auto"), (100, -4, "auto"), (108, 0, EASE)]
     yk = [(0, POUR_YAW, EASE), (108, POUR_YAW, EASE)]
     c.fn("tool", vessel_tool_fn(Curve(lipk), Curve(tk), Curve(yk), R, H))
-    hd = lambda d: add((-26, 10, 18), d)
+    hd = lambda d: add((-16, 10, 18), d)
     nk = lambda d: add((-10, 6, 8), d)
     c.poses([
         (0, body((4, 0, -3), (1, 0, -2), (0, 0, -3), nk((0, 0, 0)), hd((0, 0, 0)), loc=(0, 0.0, -0.001)), EASE),
