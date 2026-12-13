@@ -89,6 +89,8 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 	float bid = info.x, deckY = info.z, seed = info2.z;
 	vec3 amb = brAmbient(N, W);
 	vec3 col = vec3(0.0);
+	float trussDim = 1.0;
+	if (ty == 72 && info2.x < -0.5) { ty = 70; trussDim = 0.45; }   // real truss members (generator sets p1 = -1)
 	if (ty == 72 || ty == 84) {          // truss webs (lattice cut out)
 		float cov = brLattice(uv, info2.x, info2.y, ty == 72 ? 0.55 : 0.42, ty == 72 ? 0.42 : 0.30);
 		if (cov < brBayer(gl_FragCoord.xy) * 0.9 + 0.05) discard;
@@ -109,13 +111,13 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 			alb *= 1.0 - 0.25 * clamp(pan, 0.0, 1.0);
 		}
 		vec3 lit = BR_LAMP * 0.014 * lampU * face + BR_LOW * 0.006 * exp(-max(W.y - WATER_Y, 0.0) / 14.0)
-		         + BR_LOW * 0.07 * brDeckLight(W, deckY, 4.5, 2.6);         // the lower level's fixtures light the truss from inside
+		         + BR_LOW * 0.025 * brDeckLight(W, deckY, 4.5, 2.6) * (0.4 + 0.6 * max(N.y, 0.0));         // the lower level's fixtures light the truss from inside
 		         + BR_LOW * 0.035 * exp(-max(W.y - WATER_Y - 6.0, 0.0) / 28.0) * (0.6 + 0.4 * max(-N.y, 0.0));   // park and street lamps below wash the tower legs
 		// the tower top catches the city glow on its Manhattan face, the cornice a little light from the aviation lamps
 		if (ty == 71) lit += BR_CITY * 0.006 * max(-N.z, 0.0) + vec3(1.0, 0.1, 0.05) * 0.004 * smoothstep(info2.x - 8.0, info2.x, W.y);
 		lit += BR_CITY * 0.004 * (0.5 + 0.5 * max(-N.z, 0.0));            // the city's orange cloud glow on the paint
-		col = alb * (amb + lit);
-		col += brWetSpec(N, V, W, 0.45 - 0.25 * str, lampU * 0.5) * (0.45 + 0.4 * str) * smoothstep(-0.6, 0.2, N.y);   // undersides stay dry and dark
+		col = alb * (amb + lit * trussDim);
+		col += trussDim * brWetSpec(N, V, W, 0.45 - 0.25 * str, lampU * 0.5) * (0.45 + 0.4 * str) * smoothstep(-0.6, 0.2, N.y);   // undersides stay dry and dark
 		if (ty == 73) {   // cables: a specular line along the crown from the necklace and the lamps below
 			float crown = smoothstep(0.4, 1.0, N.y);
 			col += vec3(0.9, 0.92, 1.0) * 0.010 * crown + BR_LAMP * 0.03 * lampU * smoothstep(0.2, -0.8, N.y);
@@ -129,7 +131,7 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 		if (N.y < 0.2) col = MB_PAINT * 0.25 * (amb + BR_LAMP * 0.02 * lampU);   // slab edges
 		if (N.y < -0.5) {   // soffit of the upper roadway: lit from the lower level's fixtures just below it
 			float pool = 0.6 + 0.4 * smoothstep(0.3, 0.7, vnoise(W.xz * 0.06 + 1.7));
-			col = vec3(0.05, 0.048, 0.045) * (amb + BR_LOW * 0.22 * pool * step(WATER_Y + 25.0, W.y));
+			col = vec3(0.05, 0.048, 0.045) * (amb + BR_LOW * 0.12 * pool * step(WATER_Y + 25.0, W.y));
 		}
 	} else if (ty == 77) {               // undersides, track beds, girder webs in shadow
 		float under = smoothstep(0.2, -0.6, N.y);
@@ -157,13 +159,13 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 		if (bb) {
 			// 2024 LED tower lighting: fixtures at the roadway wash up the faces and into the arches; the top stays brighter
 			float above = W.y - ref;
-			float flood = 0.75 * exp(-max(above, 0.0) / 34.0) * step(-2.0, above)
+			float flood = 1.0 * exp(-max(above, 0.0) / 24.0) * step(-2.0, above)
 			            + 0.35 * exp(-max(info2.x - W.y, 0.0) / 9.0)
 			            + 0.25 * exp(-max(W.y - WATER_Y, 0.0) / 8.0) + 0.07;
 			float face = 0.55 + 0.45 * abs(dot(N.xz, normalize(V.xz)));
 			float pools = 0.7 + 0.3 * pow(abs(sin(uv.x * 0.42 + 0.6)), 1.5);
-			lit = mix(BR_LAMP, vec3(1.0, 0.78, 0.55), 0.4) * 0.95 * flood * face * pools;
-			if (seed > 0.9) lit *= 0.08;           // arch reveals: the fixtures wash the faces, not the insides
+			lit = mix(BR_LAMP, vec3(1.0, 0.78, 0.55), 0.4) * 2.2 * flood * face * pools;
+			if (seed > 0.9) lit *= 0.04;           // arch reveals: the fixtures wash the faces, not the insides
 			else if (seed > 0.5) lit *= 0.7;       // outer side faces
 			lit *= mix(1.0, 0.55, smoothstep(0.6, 0.95, N.y));     // tops of ledges get less of the uplight
 		} else {
