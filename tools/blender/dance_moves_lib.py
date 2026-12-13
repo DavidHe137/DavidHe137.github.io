@@ -108,7 +108,7 @@ class DanceClip(Clip):
         self.arm_space = {"L": "chest", "R": "chest"}
         self.tail_follow = 0.4  # how much the tail direction field turns with the hips
         self.tail_fn = None  # (t, s) -> (pitch, yaw) degrees or Vector
-        self.tail_seg_lag = 0.035  # beats of lag per tail segment
+        self.tail_seg_lag = 0.05  # beats of lag per tail segment
         self.springs = dict(ears=1.0, whiskers=1.0, tail=1.0, belly=1.0)
         self.meta = dict(
             beats=beats, loop=loop, accents=[], downbeat=[], energy="mid", kind=kind,
@@ -336,9 +336,9 @@ def solve(clip, rest, t):
 # secondary springs (baked follow-through)
 # ---------------------------------------------------------------------------------
 SPRING_CHAINS = {
-    "ears": ([["ear_01.L", "ear_02.L"], ["ear_01.R", "ear_02.R"]], 2 * math.pi * 2.4, 0.32),
+    "ears": ([["ear_01.L", "ear_02.L"], ["ear_01.R", "ear_02.R"]], 2 * math.pi * 1.9, 0.22),
     "whiskers": ([["whiskers.L"], ["whiskers.R"]], 2 * math.pi * 4.5, 0.28),
-    "tail": ([[f"tail_{i:02d}" for i in range(6, 15)]], 2 * math.pi * 2.0, 0.55),
+    "tail": ([[f"tail_{i:02d}" for i in range(3, 15)]], 2 * math.pi * 1.6, 0.35),
 }
 
 
@@ -388,7 +388,7 @@ def apply_springs(clip, rest, poses, dt):
                     ph, pt = prev_tgt[j]
                     base_move = hp - ph
                     x, v = state[j]
-                    x = (x - base_move * 0.6 * amt)
+                    x = (x - base_move * 1.0 * amt)
                     x = x.normalized() * (tp - hp).length
                     state[j] = [x, v]
                 prev_tgt = tgt

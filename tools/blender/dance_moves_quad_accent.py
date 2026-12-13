@@ -402,9 +402,9 @@ def clip_shake_off():
         t = 0.32 + i * 0.125
         a = (1 - i / n) ** 1.2
         sd = 1 if i % 2 == 0 else -1
-        hd.append((t, (4, 34 * sd * a, 44 * sd * a), "fast"))
-        ch.append((t, (0, 24 * sd * a, 26 * sd * a), "fast"))
-        hp.append((t, (2, -18 * sd * a, -22 * sd * a), "fast"))
+        hd.append((t, (4, 40 * sd * a, 55 * sd * a), "fast"))
+        ch.append((t, (0, 36 * sd * a, 34 * sd * a), "fast"))
+        hp.append((t, (2, -28 * sd * a, -30 * sd * a), "fast"))
         tl.append((t, (10, 50 * sd * a, 20, 70 * sd * a, 30, 90 * sd * a), "fast"))
     c.poses([(t, {"head": (v, m)}) for t, v, m in hd] + [(t, {"chest": (v, m)}) for t, v, m in ch] + [(t, {"hips": (v, m)}) for t, v, m in hp] + [(t, {"tail6": (v, m)}) for t, v, m in tl])
     c.lags.update({"head": 0.0, "chest": 0.07, "hips": 0.15})
