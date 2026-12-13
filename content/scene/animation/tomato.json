@@ -1,1 +1,1085 @@
-{"note": "tomato unit fragment: places, objects and tasks here replace/extend content/scene/animation.json by id.", "places": {}, "objects": [], "tasks": []}
+{
+ "note": "tomato unit fragment, v2 (\u00a720b quadruped crews). places regenerated from the clip station meta (anim_clips_tomato.py --fragment); clips in tools/blender/anim_clips_tomato.py.",
+ "places": {
+  "score_1": {
+   "at": [
+    -0.1642,
+    0.92,
+    -0.3109
+   ],
+   "yaw": 90,
+   "inside": true
+  },
+  "scoop_1": {
+   "at": [
+    0.051,
+    0.92,
+    -0.2171
+   ],
+   "yaw": 180,
+   "inside": true
+  },
+  "score_2": {
+   "at": [
+    -0.0942,
+    0.92,
+    -0.3109
+   ],
+   "yaw": 90,
+   "inside": true
+  },
+  "scoop_2": {
+   "at": [
+    0.121,
+    0.92,
+    -0.2171
+   ],
+   "yaw": 180,
+   "inside": true
+  },
+  "score_3": {
+   "at": [
+    -0.0242,
+    0.92,
+    -0.3109
+   ],
+   "yaw": 90,
+   "inside": true
+  },
+  "scoop_3": {
+   "at": [
+    0.191,
+    0.92,
+    -0.2171
+   ],
+   "yaw": 180,
+   "inside": true
+  },
+  "scorer_wait": {
+   "at": [
+    0.0,
+    0.92,
+    -0.22
+   ],
+   "yaw": 0
+  },
+  "score_knife": {
+   "at": [
+    -0.1,
+    0.92,
+    -0.25
+   ],
+   "note": "the knife rests here between the scoring crews"
+  },
+  "spider_rest": {
+   "socket": "socket_rest_spider",
+   "at": [
+    0.78,
+    0.92,
+    -0.16
+   ]
+  },
+  "spider_wait": {
+   "at": [
+    0.2,
+    0.92,
+    -0.2
+   ],
+   "note": "spider set down after a scoop, tomato inside, before the pair carry"
+  },
+  "blanch_step": {
+   "stand": "blancher",
+   "at": [
+    1.756,
+    1.062,
+    -0.392
+   ],
+   "yaw": -154.84
+  },
+  "pot_front": {
+   "at": [
+    1.42,
+    0.955,
+    -0.25
+   ],
+   "note": "spider set down on the range deck between pot and ice trips"
+  },
+  "range_front": {
+   "at": [
+    1.4,
+    0.955,
+    -0.3
+   ]
+  },
+  "ice_spot": {
+   "at": [
+    0.918,
+    0.92,
+    -0.2427
+   ],
+   "yaw": -178.13,
+   "inside": true
+  },
+  "ice_drop": {
+   "at": [
+    0.7536,
+    0.92,
+    -0.2996
+   ]
+  },
+  "ice_spider_rest": {
+   "at": [
+    0.95,
+    0.92,
+    -0.2
+   ]
+  },
+  "peel_a": {
+   "at": [
+    0.7536,
+    0.92,
+    -0.2585
+   ],
+   "yaw": 180,
+   "inside": true
+  },
+  "peel_b": {
+   "at": [
+    0.7125,
+    0.92,
+    -0.2996
+   ],
+   "yaw": 90,
+   "inside": true
+  },
+  "compost_drop": {
+   "node": "prop_compost",
+   "at": [
+    0.06,
+    0.92,
+    -0.5
+   ],
+   "note": "skins are carried here in pairs and dropped in"
+  },
+  "cut_3": {
+   "at": [
+    -0.26,
+    0.962,
+    -0.4
+   ]
+  },
+  "cut_stand_3": {
+   "at": [
+    -0.2978,
+    0.92,
+    -0.47
+   ],
+   "yaw": 0,
+   "inside": true
+  },
+  "slide_3": {
+   "at": [
+    -0.21,
+    0.962,
+    -0.4
+   ]
+  },
+  "cut_2": {
+   "at": [
+    -0.35,
+    0.962,
+    -0.4
+   ]
+  },
+  "cut_stand_2": {
+   "at": [
+    -0.3878,
+    0.92,
+    -0.47
+   ],
+   "yaw": 0,
+   "inside": true
+  },
+  "slide_2": {
+   "at": [
+    -0.3,
+    0.962,
+    -0.4
+   ]
+  },
+  "cut_1": {
+   "at": [
+    -0.44,
+    0.962,
+    -0.405
+   ]
+  },
+  "cut_stand_1": {
+   "at": [
+    -0.4778,
+    0.92,
+    -0.475
+   ],
+   "yaw": 0,
+   "inside": true
+  },
+  "slide_1": {
+   "at": [
+    -0.39,
+    0.962,
+    -0.405
+   ]
+  },
+  "knife_rest_t": {
+   "socket": "socket_rest_knife",
+   "at": [
+    -0.2,
+    0.92,
+    -0.5
+   ]
+  },
+  "dip_watch": {
+   "at": [
+    1.8416,
+    0.955,
+    -0.4005
+   ],
+   "note": "solo dip: the partner watches from the deck beside the blanch step (away from the pot)"
+  }
+ },
+ "objects": [
+  {
+   "id": "spider",
+   "type": "spider",
+   "state": "_",
+   "at": "spider_rest"
+  },
+  {
+   "id": "knife",
+   "type": "knife",
+   "state": "_",
+   "at": "knife_rest_t"
+  },
+  {
+   "id": "skins_1",
+   "type": "tomato_skin",
+   "state": "gone",
+   "at": "ice_drop"
+  },
+  {
+   "id": "skins_2",
+   "type": "tomato_skin",
+   "state": "gone",
+   "at": "ice_drop"
+  },
+  {
+   "id": "skins_3",
+   "type": "tomato_skin",
+   "state": "gone",
+   "at": "ice_drop"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "score",
+   "after": [
+    "fetch_tomatoes"
+   ],
+   "steps": [
+    {
+     "rat": "scorer",
+     "pick": "knife"
+    },
+    {
+     "rat": "scorer",
+     "put": "knife",
+     "at": "score_knife"
+    },
+    {
+     "crew": [
+      "scorer",
+      "chopper"
+     ],
+     "do": {
+      "lead": "score_lead",
+      "partner": "score_partner"
+     },
+     "tool": "knife",
+     "grips": [
+      0,
+      2
+     ],
+     "at": "score_1",
+     "face": 90,
+     "to": "score_knife"
+    },
+    {
+     "state": "tomato_1",
+     "to": "scored",
+     "rat": "scorer",
+     "on": "scored"
+    },
+    {
+     "crew": [
+      "scorer",
+      "chopper"
+     ],
+     "do": {
+      "lead": "score_lead",
+      "partner": "score_partner"
+     },
+     "tool": "knife",
+     "grips": [
+      0,
+      2
+     ],
+     "at": "score_2",
+     "face": 90,
+     "to": "score_knife"
+    },
+    {
+     "state": "tomato_2",
+     "to": "scored",
+     "rat": "scorer",
+     "on": "scored"
+    },
+    {
+     "crew": [
+      "scorer",
+      "chopper"
+     ],
+     "do": {
+      "lead": "score_lead",
+      "partner": "score_partner"
+     },
+     "tool": "knife",
+     "grips": [
+      0,
+      2
+     ],
+     "at": "score_3",
+     "face": 90,
+     "to": "score_knife"
+    },
+    {
+     "state": "tomato_3",
+     "to": "scored",
+     "rat": "scorer",
+     "on": "scored"
+    },
+    {
+     "rat": "scorer",
+     "walk": "scorer_wait"
+    },
+    {
+     "rat": "chopper",
+     "home": true
+    }
+   ]
+  },
+  {
+   "id": "blanch",
+   "after": [
+    "score",
+    "pot_to_burner"
+   ],
+   "steps": [
+    {
+     "crew": [
+      "blancher",
+      "peeler_1"
+     ],
+     "do": {
+      "lead": "scoop_lead",
+      "partner": "scoop_partner"
+     },
+     "tool": "spider",
+     "grips": [
+      0,
+      2
+     ],
+     "at": "scoop_1",
+     "face": 180,
+     "to": "spider_wait"
+    },
+    {
+     "move": "tomato_1",
+     "to": {
+      "in": "spider",
+      "slot": [
+       0,
+       0.164,
+       0.013
+      ]
+     },
+     "rat": "blancher",
+     "on": "scoop",
+     "dur": 0.25
+    },
+    {
+     "carry": "spider",
+     "rats": [
+      "blancher",
+      "peeler_1"
+     ],
+     "to": "pot_front"
+    },
+    {
+     "rat": "peeler_1",
+     "do": "dip_partner",
+     "at": "dip_watch",
+     "face": "blancher",
+     "note": "solo dip: the partner watches from the deck (the step holds one rat)"
+    },
+    {
+     "crew": [
+      "blancher"
+     ],
+     "do": {
+      "lead": "dip_lead"
+     },
+     "tool": "spider",
+     "grips": [
+      0
+     ],
+     "at": "blanch_step",
+     "face": -154.84,
+     "to": "pot_front"
+    },
+    {
+     "state": "tomato_1",
+     "to": "blanched",
+     "rat": "blancher",
+     "on": "lift"
+    },
+    {
+     "carry": "spider",
+     "rats": [
+      "blancher",
+      "peeler_1"
+     ],
+     "to": "ice_spider_rest"
+    },
+    {
+     "crew": [
+      "blancher",
+      "peeler_1"
+     ],
+     "do": {
+      "lead": "ice_lead",
+      "partner": "ice_partner"
+     },
+     "tool": "spider",
+     "grips": [
+      0,
+      2
+     ],
+     "at": "ice_spot",
+     "face": -178.13,
+     "to": "ice_spider_rest"
+    },
+    {
+     "move": "tomato_1",
+     "to": "ice_drop",
+     "rat": "blancher",
+     "on": "release",
+     "dur": 0.35
+    },
+    {
+     "sync": [
+      "blancher",
+      "peeler_1",
+      "peeler_2"
+     ]
+    },
+    {
+     "rat": "peeler_1",
+     "do": "peel_tug",
+     "at": "peel_a",
+     "face": "tomato_1"
+    },
+    {
+     "rat": "peeler_2",
+     "do": "peel_tug",
+     "at": "peel_b",
+     "face": "tomato_1"
+    },
+    {
+     "state": "tomato_1",
+     "to": "peeling",
+     "rat": "peeler_1",
+     "on": "peel"
+    },
+    {
+     "state": "skins_1",
+     "to": "_",
+     "rat": "peeler_1",
+     "on": "peel"
+    },
+    {
+     "rat": "peeler_1",
+     "do": "peel_tug",
+     "at": "peel_a",
+     "face": "tomato_1"
+    },
+    {
+     "rat": "peeler_2",
+     "do": "peel_tug",
+     "at": "peel_b",
+     "face": "tomato_1"
+    },
+    {
+     "state": "tomato_1",
+     "to": "peeled",
+     "rat": "peeler_2",
+     "on": "peel"
+    },
+    {
+     "carry": "skins_1",
+     "rats": [
+      "peeler_2",
+      "peeler_1"
+     ],
+     "to": "compost_drop"
+    },
+    {
+     "move": "skins_1",
+     "to": {
+      "in": "compost",
+      "slot": [
+       0,
+       0.03,
+       0
+      ]
+     },
+     "rat": "peeler_2",
+     "dur": 0.4
+    },
+    {
+     "state": "compost",
+     "to": "scraps",
+     "rat": "peeler_2"
+    },
+    {
+     "carry": "tomato_1",
+     "rats": [
+      "peeler_1",
+      "peeler_2"
+     ],
+     "to": "cut_1"
+    },
+    {
+     "crew": [
+      "blancher",
+      "peeler_1"
+     ],
+     "do": {
+      "lead": "scoop_lead",
+      "partner": "scoop_partner"
+     },
+     "tool": "spider",
+     "grips": [
+      0,
+      2
+     ],
+     "at": "scoop_2",
+     "face": 180,
+     "to": "spider_wait"
+    },
+    {
+     "move": "tomato_2",
+     "to": {
+      "in": "spider",
+      "slot": [
+       0,
+       0.164,
+       0.013
+      ]
+     },
+     "rat": "blancher",
+     "on": "scoop",
+     "dur": 0.25
+    },
+    {
+     "carry": "spider",
+     "rats": [
+      "blancher",
+      "peeler_1"
+     ],
+     "to": "pot_front"
+    },
+    {
+     "rat": "peeler_1",
+     "do": "dip_partner",
+     "at": "dip_watch",
+     "face": "blancher",
+     "note": "solo dip: the partner watches from the deck (the step holds one rat)"
+    },
+    {
+     "crew": [
+      "blancher"
+     ],
+     "do": {
+      "lead": "dip_lead"
+     },
+     "tool": "spider",
+     "grips": [
+      0
+     ],
+     "at": "blanch_step",
+     "face": -154.84,
+     "to": "pot_front"
+    },
+    {
+     "state": "tomato_2",
+     "to": "blanched",
+     "rat": "blancher",
+     "on": "lift"
+    },
+    {
+     "carry": "spider",
+     "rats": [
+      "blancher",
+      "peeler_1"
+     ],
+     "to": "ice_spider_rest"
+    },
+    {
+     "crew": [
+      "blancher",
+      "peeler_1"
+     ],
+     "do": {
+      "lead": "ice_lead",
+      "partner": "ice_partner"
+     },
+     "tool": "spider",
+     "grips": [
+      0,
+      2
+     ],
+     "at": "ice_spot",
+     "face": -178.13,
+     "to": "ice_spider_rest"
+    },
+    {
+     "move": "tomato_2",
+     "to": "ice_drop",
+     "rat": "blancher",
+     "on": "release",
+     "dur": 0.35
+    },
+    {
+     "sync": [
+      "blancher",
+      "peeler_1",
+      "peeler_2"
+     ]
+    },
+    {
+     "rat": "peeler_1",
+     "do": "peel_tug",
+     "at": "peel_a",
+     "face": "tomato_2"
+    },
+    {
+     "rat": "peeler_2",
+     "do": "peel_tug",
+     "at": "peel_b",
+     "face": "tomato_2"
+    },
+    {
+     "state": "tomato_2",
+     "to": "peeling",
+     "rat": "peeler_1",
+     "on": "peel"
+    },
+    {
+     "state": "skins_2",
+     "to": "_",
+     "rat": "peeler_1",
+     "on": "peel"
+    },
+    {
+     "rat": "peeler_1",
+     "do": "peel_tug",
+     "at": "peel_a",
+     "face": "tomato_2"
+    },
+    {
+     "rat": "peeler_2",
+     "do": "peel_tug",
+     "at": "peel_b",
+     "face": "tomato_2"
+    },
+    {
+     "state": "tomato_2",
+     "to": "peeled",
+     "rat": "peeler_2",
+     "on": "peel"
+    },
+    {
+     "carry": "skins_2",
+     "rats": [
+      "peeler_2",
+      "peeler_1"
+     ],
+     "to": "compost_drop"
+    },
+    {
+     "move": "skins_2",
+     "to": {
+      "in": "compost",
+      "slot": [
+       0,
+       0.03,
+       0
+      ]
+     },
+     "rat": "peeler_2",
+     "dur": 0.4
+    },
+    {
+     "state": "compost",
+     "to": "scraps",
+     "rat": "peeler_2"
+    },
+    {
+     "carry": "tomato_2",
+     "rats": [
+      "peeler_1",
+      "peeler_2"
+     ],
+     "to": "cut_2"
+    },
+    {
+     "crew": [
+      "blancher",
+      "peeler_1"
+     ],
+     "do": {
+      "lead": "scoop_lead",
+      "partner": "scoop_partner"
+     },
+     "tool": "spider",
+     "grips": [
+      0,
+      2
+     ],
+     "at": "scoop_3",
+     "face": 180,
+     "to": "spider_wait"
+    },
+    {
+     "move": "tomato_3",
+     "to": {
+      "in": "spider",
+      "slot": [
+       0,
+       0.164,
+       0.013
+      ]
+     },
+     "rat": "blancher",
+     "on": "scoop",
+     "dur": 0.25
+    },
+    {
+     "carry": "spider",
+     "rats": [
+      "blancher",
+      "peeler_1"
+     ],
+     "to": "pot_front"
+    },
+    {
+     "rat": "peeler_1",
+     "do": "dip_partner",
+     "at": "dip_watch",
+     "face": "blancher",
+     "note": "solo dip: the partner watches from the deck (the step holds one rat)"
+    },
+    {
+     "crew": [
+      "blancher"
+     ],
+     "do": {
+      "lead": "dip_lead"
+     },
+     "tool": "spider",
+     "grips": [
+      0
+     ],
+     "at": "blanch_step",
+     "face": -154.84,
+     "to": "pot_front"
+    },
+    {
+     "state": "tomato_3",
+     "to": "blanched",
+     "rat": "blancher",
+     "on": "lift"
+    },
+    {
+     "carry": "spider",
+     "rats": [
+      "blancher",
+      "peeler_1"
+     ],
+     "to": "ice_spider_rest"
+    },
+    {
+     "crew": [
+      "blancher",
+      "peeler_1"
+     ],
+     "do": {
+      "lead": "ice_lead",
+      "partner": "ice_partner"
+     },
+     "tool": "spider",
+     "grips": [
+      0,
+      2
+     ],
+     "at": "ice_spot",
+     "face": -178.13,
+     "to": "ice_spider_rest"
+    },
+    {
+     "move": "tomato_3",
+     "to": "ice_drop",
+     "rat": "blancher",
+     "on": "release",
+     "dur": 0.35
+    },
+    {
+     "sync": [
+      "blancher",
+      "peeler_1",
+      "peeler_2"
+     ]
+    },
+    {
+     "rat": "peeler_1",
+     "do": "peel_tug",
+     "at": "peel_a",
+     "face": "tomato_3"
+    },
+    {
+     "rat": "peeler_2",
+     "do": "peel_tug",
+     "at": "peel_b",
+     "face": "tomato_3"
+    },
+    {
+     "state": "tomato_3",
+     "to": "peeling",
+     "rat": "peeler_1",
+     "on": "peel"
+    },
+    {
+     "state": "skins_3",
+     "to": "_",
+     "rat": "peeler_1",
+     "on": "peel"
+    },
+    {
+     "rat": "peeler_1",
+     "do": "peel_tug",
+     "at": "peel_a",
+     "face": "tomato_3"
+    },
+    {
+     "rat": "peeler_2",
+     "do": "peel_tug",
+     "at": "peel_b",
+     "face": "tomato_3"
+    },
+    {
+     "state": "tomato_3",
+     "to": "peeled",
+     "rat": "peeler_2",
+     "on": "peel"
+    },
+    {
+     "carry": "skins_3",
+     "rats": [
+      "peeler_2",
+      "peeler_1"
+     ],
+     "to": "compost_drop"
+    },
+    {
+     "move": "skins_3",
+     "to": {
+      "in": "compost",
+      "slot": [
+       0,
+       0.03,
+       0
+      ]
+     },
+     "rat": "peeler_2",
+     "dur": 0.4
+    },
+    {
+     "state": "compost",
+     "to": "full",
+     "rat": "peeler_2"
+    },
+    {
+     "carry": "tomato_3",
+     "rats": [
+      "peeler_1",
+      "peeler_2"
+     ],
+     "to": "cut_3"
+    },
+    {
+     "carry": "spider",
+     "rats": [
+      "blancher",
+      "peeler_1"
+     ],
+     "to": "spider_rest"
+    }
+   ]
+  },
+  {
+   "id": "peel",
+   "after": [
+    "blanch"
+   ],
+   "steps": [
+    {
+     "rat": "peeler_1",
+     "home": true
+    },
+    {
+     "rat": "peeler_2",
+     "home": true
+    }
+   ],
+   "note": "peeling runs inside blanch (synced per tomato)"
+  },
+  {
+   "id": "wedges",
+   "after": [
+    "peel"
+   ],
+   "steps": [
+    {
+     "rat": "chopper",
+     "pick": "knife"
+    },
+    {
+     "rat": "chopper",
+     "put": "knife",
+     "at": "cut_3"
+    },
+    {
+     "crew": [
+      "chopper",
+      "scorer"
+     ],
+     "do": {
+      "lead": "wedge_lead",
+      "partner": "wedge_rock"
+     },
+     "tool": "knife",
+     "grips": [
+      0,
+      "brace_spine"
+     ],
+     "at": "cut_stand_3",
+     "face": 0,
+     "to": "cut_3"
+    },
+    {
+     "state": "tomato_3",
+     "to": "wedges",
+     "rat": "chopper",
+     "on": "cut3"
+    },
+    {
+     "move": "tomato_3",
+     "to": "slide_3",
+     "rat": "chopper",
+     "on": "slide",
+     "dur": 0.45
+    },
+    {
+     "crew": [
+      "chopper",
+      "scorer"
+     ],
+     "do": {
+      "lead": "wedge_lead",
+      "partner": "wedge_rock"
+     },
+     "tool": "knife",
+     "grips": [
+      0,
+      "brace_spine"
+     ],
+     "at": "cut_stand_2",
+     "face": 0,
+     "to": "cut_2"
+    },
+    {
+     "state": "tomato_2",
+     "to": "wedges",
+     "rat": "chopper",
+     "on": "cut3"
+    },
+    {
+     "move": "tomato_2",
+     "to": "slide_2",
+     "rat": "chopper",
+     "on": "slide",
+     "dur": 0.45
+    },
+    {
+     "crew": [
+      "chopper",
+      "scorer"
+     ],
+     "do": {
+      "lead": "wedge_lead",
+      "partner": "wedge_rock"
+     },
+     "tool": "knife",
+     "grips": [
+      0,
+      "brace_spine"
+     ],
+     "at": "cut_stand_1",
+     "face": 0,
+     "to": "knife_rest_t"
+    },
+    {
+     "state": "tomato_1",
+     "to": "wedges",
+     "rat": "chopper",
+     "on": "cut3"
+    },
+    {
+     "move": "tomato_1",
+     "to": "slide_1",
+     "rat": "chopper",
+     "on": "slide",
+     "dur": 0.45
+    },
+    {
+     "rat": "scorer",
+     "home": true
+    },
+    {
+     "rat": "chopper",
+     "home": true
+    }
+   ]
+  }
+ ]
+}

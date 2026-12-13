@@ -62,81 +62,36 @@ def scl(a, k):
     return tuple(x * k for x in a)
 
 
-# rest-pose landmarks of the character track's rat.glb (Blender armature space)
-HAND_REST = Vector((0.0545, 0.002, 0.095))
-SHOULDER_REST = Vector((0.0165, 0.002, 0.095))
-
-
-def wrist(x, y, z):
-    """Left wrist target given as an absolute chest-space point (rest coordinates);
-    returns the arm.L offset anim_lib wants. x>0 = toward the character's left."""
-    return (x - HAND_REST.x, y - HAND_REST.y, z - HAND_REST.z)
-
-
-def wristR(x, y, z):
-    """Right wrist from a mirrored left-style point (pass x>0 for 'out to the side')."""
-    return MX(wrist(x, y, z))
-
-
-# Reference landmarks: clips are authored against rat v0 (shoulder 0.095 m, hip joint
-# 0.046 m). At bake time set_rig() reads the real rig and every metric channel is mapped
-# onto it (see DanceClip.get), so a re-proportioned rat.glb only needs a re-run.
-REF = dict(shoulder_z=0.095, thigh_z=0.046, hand=Vector((0.0545, 0.002, 0.095)))
-RIG = dict(s_arm=1.0, s_leg=1.0, hand=REF["hand"].copy())
+# Rig landmarks. Clips are authored on the quadruped proxy (dance_moves_proxy.py: shoulder
+# joint 0.046 m, hip joint 0.040 m on all fours). set_rig() reads the rig being baked and
+# metric channels are mapped onto it (DanceClip.get), so a re-proportioned rat.glb only
+# needs a re-run. Call set_rig() BEFORE building clips so helpers can read RIG.
+REF = dict(shoulder_z=0.046, thigh_z=0.040)
+RIG = dict(s_arm=1.0, s_leg=1.0, rump=Vector((0, 0.034, 0.044)), center=Vector((0, -0.004, 0.0)),
+           hand_L=Vector((0.0125, -0.029, 0.0045)), foot_L=Vector((0.016, 0.032, 0.0055)), chest=Vector((0, -0.014, 0.052)))
+NEUTRAL_TAIL = (-2, 0, 14, 0, 30, 0)  # tail6: (pitch0, yaw0, bend_pitch, bend_yaw, tip_pitch, tip_yaw)
+REAR_TILT = -60.0  # canonical reared spine pitch (hips + spine), degrees about X
 
 
 def set_rig(rest):
     RIG["s_arm"] = rest.head("upper_arm.L").z / REF["shoulder_z"]
     RIG["s_leg"] = rest.head("thigh.L").z / REF["thigh_z"]
-    RIG["hand"] = rest.head("hand.L")
+    RIG["rump"] = rest.head("hips")
+    RIG["hand_L"] = rest.head("hand.L")
+    RIG["foot_L"] = rest.head("foot.L")
+    RIG["chest"] = rest.head("chest")
+    c = (rest.head("hand.L") + rest.head("foot.L")) * 0.5
+    RIG["center"] = Vector((0.0, c.y, 0.0))
     return dict(RIG)
 
 
-def _map_arm(v, side):
-    """arm.* offsets are authored as (point - v0 rest hand); re-express for this rig."""
-    sg = 1 if side == "L" else -1
-    href = Vector((REF["hand"].x * sg, REF["hand"].y, REF["hand"].z))
-    hact = Vector((RIG["hand"].x * sg, RIG["hand"].y, RIG["hand"].z))
-    p = (Vector(v[:3]) + href) * RIG["s_arm"]
-    return tuple(p - hact)
-
-
-CROUCH = -0.0055
-NEUTRAL_FEET = {"foot.L": (0.0, 0.0, 0, 9, 0, 0), "foot.R": MF((0.0, 0.004, 0, 9, 0, 0))}
-ARM_HANG = (-0.034, -0.004, -0.031)
-HAND_HANG = (0, 80, 0)
-ELBOW_BACK = (0.5, 1.0, -0.4)
-NEUTRAL_BODY = {
-    "hips.loc": (0.0022, 0, CROUCH - 0.0004), "hips": (2, 3, 2), "spine_01": (3, -1, 0),
-    "spine_02": (2, -1, 0), "chest": (1, -1.5, -1), "neck": (-4, 0, 0), "head": (-2, -2, 3),
-}
-NEUTRAL_ARMS = {
-    "arm.L": add(ARM_HANG, (0.002, -0.004, 0.002)), "hand.L": (0, 75, -10),
-    "arm.R": MX(add(ARM_HANG, (0.0, 0.002, 0))), "hand.R": ME((5, 80, 0)),
-    "curl.L": (35, 40, 45, 50), "curl.R": (30, 35, 40, 50),
-    "elbow.L": ELBOW_BACK, "elbow.R": MX(ELBOW_BACK),
-}
-NEUTRAL_TAIL = (-8, 6, 0, 10, 0, 12)  # tail6: (pitch0, yaw0, bend_pitch, bend_yaw, tip_pitch, tip_yaw)
-
-
-def neutral():
-    d = {}
-    d.update(NEUTRAL_BODY)
-    d.update(NEUTRAL_FEET)
-    d.update(NEUTRAL_ARMS)
-    d["tail6"] = NEUTRAL_TAIL
-    for k in ("ear_01.L", "ear_01.R", "ear_02.L", "ear_02.R"):
-        d[k] = (0, 0, 0)
-    return d
-
-
-def foot_spin(foot, deg, side):
-    """Foot channel for a foot carried around the body centre by a whole-body turn."""
+def foot_spin(foot, deg, side, kind="foot"):
+    """Limb channel (x,y,z,yaw,...) carried round the body centre by a whole-body turn."""
     foot = tuple(foot) + (0,) * (6 - len(foot))
-    sx = 0.0175 if side == "L" else -0.0175
-    gp = Vector((sx, 0.0105, 0.0))
+    ref = RIG["hand_L"] if kind == "paw" else RIG["foot_L"]
+    gp = Vector((ref.x if side == "L" else -ref.x, ref.y, 0.0))
     r = E(0, 0, deg)
-    C = Vector((0.0, 0.006, 0.0))  # spin axis through the hips
+    C = RIG["center"]
     p = r @ (gp + Vector(foot[:3]) - C) + C - gp
     return (p.x, p.y, foot[2], foot[3] + deg, foot[4], foot[5])
 
@@ -149,10 +104,11 @@ class DanceClip(Clip):
         super().__init__("dance_" + name, beats, loop)
         self.short = name
         self.beats = beats
-        self.arm_mode = {"L": "ik", "R": "ik"}
+        self.arm_mode = {"L": "fk", "R": "fk"}  # front legs are solved by solve_front_legs()
         self.arm_space = {"L": "chest", "R": "chest"}
+        self.tail_follow = 0.4  # how much the tail direction field turns with the hips
         self.tail_fn = None  # (t, s) -> (pitch, yaw) degrees or Vector
-        self.tail_seg_lag = 0.035  # beats of lag per tail segment
+        self.tail_seg_lag = 0.05  # beats of lag per tail segment
         self.springs = dict(ears=1.0, whiskers=1.0, tail=1.0, belly=1.0)
         self.meta = dict(
             beats=beats, loop=loop, accents=[], downbeat=[], energy="mid", kind=kind,
@@ -161,17 +117,16 @@ class DanceClip(Clip):
 
     def get(self, c, fr, default=None):
         v = super().get(c, fr, default)
-        if v is None or (RIG["s_arm"] == 1.0 and RIG["s_leg"] == 1.0 and (RIG["hand"] - REF["hand"]).length < 1e-6):
+        if v is None or (RIG["s_arm"] == 1.0 and RIG["s_leg"] == 1.0):
             return v
-        if c in ("arm.L", "arm.R") and self.arm_space.get(c[-1]) == "chest":
-            return _map_arm(v, c[-1])
-        if c in ("arm.L", "arm.R"):  # root-space targets: scale about the ground origin
-            return _map_arm(v, c[-1])
         if c == "hips.loc":
             return tuple(x * RIG["s_leg"] for x in v)
         if c in ("foot.L", "foot.R"):
             v = tuple(v)
             return tuple(x * RIG["s_leg"] for x in v[:3]) + v[3:]
+        if c in ("paw.L", "paw.R"):  # chest-held paw targets (pawc) are authored for the character rig's reach
+            v = tuple(v)
+            return tuple(x * RIG["s_arm"] for x in v[:3]) + v[3:]
         return v
 
     # key() replaces a channel; poses() merges keys into it (same beat -> later wins)
@@ -217,7 +172,7 @@ class DanceClip(Clip):
         p0, y0, bp, by, tp, ty = tuple(v) + (0,) * (6 - len(v))
         p0, bp = p0 + TAIL_ARC[0], bp + TAIL_ARC[1]  # base droops toward the floor, length arcs up
         w = max(0.0, (s - 0.5) / 0.5)
-        return (p0 + bp * s + tp * w * w, y0 + by * s + ty * w * w)
+        return (p0 + bp * s + tp * TAIL_TIP * w * w, y0 + by * s + ty * w * w)
 
 
 def _dir(pv):
@@ -228,7 +183,8 @@ def _dir(pv):
 
 
 TAIL = L.TAIL
-TAIL_ARC = (-24.0, 24.0)
+TAIL_ARC = (-24.0, 12.0)
+TAIL_TIP = 0.6  # tip curl gain: the character rig's long thin tail turns into a pole at full curl
 
 
 def _fabrik(pts, lens, target, iters=14):
@@ -257,8 +213,8 @@ def apply_tail(clip, rest, pose, t):
     tails = [n for n in TAIL if rest.has(n)]
     Dc, P = pose.fk()
     n = len(tails)
-    hips_q = Dc["hips"]
-    gz = 0.0028
+    hips_q = Quaternion().slerp(Dc["hips"], getattr(clip, "tail_follow", 1.0))
+    gz = 0.0055  # tail bone tips stay this far above the floor (the tail mesh has thickness)
     lens, dirs = [], []
     for i, tn in enumerate(tails):
         s = i / (n - 1)
@@ -302,13 +258,24 @@ def apply_tail(clip, rest, pose, t):
 
 
 def apply_spin(c, keys):
-    """Whole-body turn (degrees, + = turn to the rat's left) carried by the hips; the keyed
-    feet are carried around the body centre and yawed with it. Call after keying hips/feet."""
+    """Whole-body turn (degrees, + = turn to the rat's left) about the body centre: hips yaw
+    (pivoting at the rump) plus a hips.loc correction, and all four keyed limbs carried round.
+    Call after keying hips/hips.loc/foot.*/paw.*."""
     sc = Curve(keys, c.length if c.loop else None)
-    hb, fl, fr = c.ch.pop("hips"), c.ch.pop("foot.L"), c.ch.pop("foot.R")
+    hb, hl = c.ch.pop("hips"), c.ch.pop("hips.loc")
+    rump, C = RIG["rump"], RIG["center"]
+    off = Vector((rump.x - C.x, rump.y - C.y, 0.0))
+
+    def hloc(t):
+        r = E(0, 0, sc(t)) @ off
+        return add(hl(t), tuple(r - off))
+
     c.ch["hips"] = lambda t: add(hb(t), (0, 0, sc(t)))
-    c.ch["foot.L"] = lambda t: foot_spin(fl(t), sc(t), "L")
-    c.ch["foot.R"] = lambda t: foot_spin(fr(t), sc(t), "R")
+    c.ch["hips.loc"] = hloc
+    for ch, side, kind in (("foot.L", "L", "foot"), ("foot.R", "R", "foot"), ("paw.L", "L", "paw"), ("paw.R", "R", "paw")):
+        if ch in c.ch:
+            f = c.ch.pop(ch)
+            c.ch[ch] = (lambda f, side, kind: lambda t: foot_spin(f(t), sc(t), side, kind))(f, side, kind)
     c.spin = sc
     return sc
 
@@ -325,8 +292,42 @@ def hand_pt(side):
     return f
 
 
+def solve_front_legs(clip, rest, pose, t):
+    """Front legs: blend between a planted paw on the ground ('paw.<s>' = x,y,z offset from the
+    rest paw, yaw, roll; root space) and a paw held up in front of the reared chest
+    ('pawc.<s>' = offset from the chest joint in upright-chest axes, 'pawh.<s>' = paw euler in
+    those axes). 'pawr.<s>' is the blend (0 ground, 1 chest). 'elbow.<s>' is the pole."""
+    if not rest.has("upper_arm.L"):
+        return
+    Dc, P = pose.fk()
+    R0i = E(REAR_TILT, 0, 0).inverted()
+    for s in ("L", "R"):
+        sg = 1 if s == "L" else -1
+        w = max(0.0, min(1.0, clip.get(f"pawr.{s}", t, 0.0) or 0.0))
+        g = tuple(clip.get(f"paw.{s}", t, (0, 0, 0, 0, 0))) + (0,) * 5
+        rest_paw = rest.head(f"hand.{s}")
+        gw = rest_paw + Vector(g[:3])
+        gq = E(0, 0, g[3]) @ E(g[4], 0, 0)
+        if w > 1e-4:
+            cv = Vector(tuple(clip.get(f"pawc.{s}", t, (0.008 * sg, -0.018, -0.006)))[:3])
+            hv = tuple(clip.get(f"pawh.{s}", t, (0, 0, 0)))
+            Dch = Dc["chest"] @ R0i
+            cw = P["chest"] + Dch @ cv
+            cq = Dch @ E(*hv)
+            wpos = gw.lerp(cw, w)
+            wq = gq.slerp(cq, w)
+        else:
+            wpos, wq = gw, gq
+        pole = Vector(tuple(clip.get(f"elbow.{s}", t, (0.3 * sg, 1.0, 0.1)))[:3])
+        pose.solve_chain(f"upper_arm.{s}", f"forearm.{s}", f"hand.{s}", wpos, pole, Dc, P)
+        pose.set_total(f"hand.{s}", wq, Dc)
+        Dc, P = pose.fk()
+    pose._cache = None
+
+
 def solve(clip, rest, t):
     p = L.solve_frame(clip, rest, t)
+    solve_front_legs(clip, rest, p, t)
     apply_tail(clip, rest, p, t)
     return p
 
@@ -335,9 +336,9 @@ def solve(clip, rest, t):
 # secondary springs (baked follow-through)
 # ---------------------------------------------------------------------------------
 SPRING_CHAINS = {
-    "ears": ([["ear_01.L", "ear_02.L"], ["ear_01.R", "ear_02.R"]], 2 * math.pi * 2.4, 0.32),
+    "ears": ([["ear_01.L", "ear_02.L"], ["ear_01.R", "ear_02.R"]], 2 * math.pi * 1.9, 0.22),
     "whiskers": ([["whiskers.L"], ["whiskers.R"]], 2 * math.pi * 4.5, 0.28),
-    "tail": ([[f"tail_{i:02d}" for i in range(6, 15)]], 2 * math.pi * 2.0, 0.55),
+    "tail": ([[f"tail_{i:02d}" for i in range(3, 15)]], 2 * math.pi * 1.6, 0.35),
 }
 
 
@@ -387,7 +388,7 @@ def apply_springs(clip, rest, poses, dt):
                     ph, pt = prev_tgt[j]
                     base_move = hp - ph
                     x, v = state[j]
-                    x = (x - base_move * 0.6 * amt)
+                    x = (x - base_move * 1.0 * amt)
                     x = x.normalized() * (tp - hp).length
                     state[j] = [x, v]
                 prev_tgt = tgt
@@ -414,7 +415,7 @@ def sample_times(clip):
     return [i / SPB for i in range(n + 1)]
 
 
-FACE_BONES = ("eye.", "lid_", "brow.", "jaw", "nose")
+FACE_BONES = ("eye.", "lid_", "brow.", "jaw", "nose", "ik_")  # left unkeyed when untouched (face rig, IK targets)
 
 
 def belly_track(clip, all_t, start, M, dt):
@@ -553,16 +554,17 @@ def contacts(clip):
     # root travel (three.js x, z-forward) -> expected backward drift of a planted foot per sample
     drift = Vector((-tr[0], tr[1], 0.0)) * RIG["s_leg"] / (clip.beats * SPB)
     out = {}
-    for s in ("L", "R"):
-        if not rest.has(f"toe.{s}"):
+    limbs = [("foot.L", "foot.L", "toe.L"), ("foot.R", "foot.R", "toe.R"), ("hand.L", "hand.L", "finger_2_01.L"), ("hand.R", "hand.R", "finger_2_01.R")]
+    for s, a_b, b_b in limbs:
+        if not rest.has(b_b):
             continue
         flags = []
         prev = None
         for p in poses:
             Dc, P = p.fk()
-            ank = P[f"foot.{s}"]
-            ball = P[f"toe.{s}"]
-            ok = ball.z < rest.head(f"toe.{s}").z + 0.0006 and ank.z < rest.head(f"foot.{s}").z + 0.0006
+            ank = P[a_b]
+            ball = P[b_b]
+            ok = ball.z < rest.head(b_b).z + 0.0008 and ank.z < rest.head(a_b).z + 0.0008
             if prev is not None and (ball - prev - drift).length > 0.00025:
                 ok = False
             prev = ball
@@ -580,14 +582,23 @@ def contacts(clip):
                     ranges.append([round(start / SPB, 3), round(end / SPB, 3)])
                 start = None
         out[s] = ranges
+    out["L"], out["R"] = out.get("foot.L", []), out.get("foot.R", [])  # v0.1 aliases (hind feet)
     return out
+
+
+# Optional gain per face curve (e.g. if a rig's shape key is too strong).
+FACE_GAIN = {}
 
 
 def face_curves(clip):
     out = {}
     times = sample_times(clip)
     for k, cur in clip.face.items():
-        out[k] = [round(max(0.0, min(1.0, cur(t))), 3) for t in times]
+        g = FACE_GAIN.get(k, 1.0)
+        out[k] = [round(max(0.0, min(1.0, cur(t) * g)), 3) for t in times]
+    if "blink" in out:  # the rig has per-eye keys; drive both from a plain blink
+        out.setdefault("blink_L", out["blink"])
+        out.setdefault("blink_R", out["blink"])
     return out
 
 
@@ -601,11 +612,7 @@ def build_meta(clip):
     k = RIG["s_leg"]
     m["travel"] = [round(x * k, 5) for x in m.get("travel", [0, 0])]
     m["space"] = round(m.get("space", 0.06) * k, 5)
-    for key in ("line_spacing",):
-        if key in m:
-            m[key] = round(m[key] * k, 5)
-    if "partner_offset" in m:
-        m["partner_offset"] = dict(m["partner_offset"], pos=[round(x * k, 5) for x in m["partner_offset"]["pos"]])
+    # line_spacing / partner_offset are measured on the baked rig (meta_fn): already in rig metres
     m["rig_scale"] = {"arm": round(RIG["s_arm"], 4), "leg": round(RIG["s_leg"], 4)}
     m.setdefault("contacts", None)
     if not m.get("contacts"):

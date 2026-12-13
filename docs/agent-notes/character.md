@@ -21,3 +21,25 @@
 
 ## Critic prompts that worked
 - Give the critic only the screenshots plus SPEC §1–4. Ask for a 1–10 score on "would pass as a frame from a feature-animation film" and the 8 most important concrete flaws, each with a location and a fix. Both v1 critics converged on the same problems: eyes and lids, the mouth, a felt-like coat, and same-pose silhouettes.
+
+## v2 / low-poly learnings (SPEC §20b)
+- **Low-poly facets.** QuadriFlow at low face counts gives even quads but **drops thin limbs**, because its edge length is uniform; the forelegs vanished. Use adaptive COLLAPSE decimation of the skinned hi mesh instead (`build_lowpoly`). It keeps vertex groups, uv and point attributes, and it uses X symmetry.
+- **Clean coat edges on facets.** Per-face colour gives stair-stepped "pixel" edges. Store smooth per-vertex masks on each split corner and threshold them per pixel (`smoothstep(0.5±0.04)`), which yields bold clean marking shapes across the facets.
+- **Designed planes.** Per-facet value jitter reads as crumpled paper. Remove it, blend flat with smooth normals (uFlat 0.5), and posterize the direct diffuse to 5 tonal steps (a 55% mix). Neighbouring facets then merge into planes.
+- **The bead eye reads as an iris** when a clearcoat picks up warm environment light. Use near-black, envMapIntensity 0.15, no clearcoat, and one view-space catchlight.
+- **`update(dt, t)` signature trap.** The preview passed the camera as the second argument, so `uTime` became an object and every shell vertex went NaN, with no error printed. Type-check time arguments.
+- **Debugging shaders that silently draw nothing:** swap in a `MeshBasicMaterial` (does geometry draw?), then add `FUR_DEBUG` levels: output the inputs, skip displacement. Include the defines in `customProgramCacheKey`, otherwise define toggles don't recompile.
+- **Critic rounds on the §20b rubric** ("cute, simple, appealing, not uncanny"): v2 looks round, matte 6 / fur 5 / low-poly 4–5.5; low-poly v2.1 round 6/6/5. Recurring asks: bigger designed planes, clean marking shapes, poses that read (a visible prop in the paws, a nap seen from above with the face visible, a diagonal walk gait), and ears that match the facet style.
+
+## v0.5 arm reach (skeleton freeze)
+- **Roadblock:** reared paws could not leave the chest. The shoulder joint sat inside the chest ellipsoid and the arm was ~0.031 m long, so every reared arm angle buried the paw in the body.
+- **Fix:** moved `upper_arm` out (x 0.0168) and forward (z 0.032), lengthened the forearm, and slimmed the upper chest and neck so the arms can cross in front of the body.
+- **Learning:** finding the pose angles by hand was slow because the axes are rest-world axes applied in local frames, and the Y sign flips per side. An in-page grid search over (upper_arm X, upper_arm Y, forearm X) that scores `prop.L` against targets (midline, at the mouth, forward) found good hold, mouth and reach poses in one pass.
+
+## One draw call per rat (v0.5.1)
+- **Technique:** the parts are merged at runtime in `rat.js` (`mergeLowpoly`), not in Blender, so the glb and the other looks stay unchanged (§21). Every part already shared one bone order and had identity node transforms, so the merge is plain concatenation: remap nothing, union the morph names, zero-fill missing attributes.
+- **Gotcha:** the ears and mouth bag needed `DoubleSide`. One shared material can't be double-sided only for some parts, so the merge duplicates those triangles with reversed winding and flipped normals (ears 144 → 288 triangles).
+- **Gotcha:** the flat-shaded parts (ear, nose) use a derivative normal, `cross(dFdx(vViewPosition), dFdy(vViewPosition))`. It is computed unconditionally and blended by part mask, because derivatives inside divergent branches are undefined.
+- **Gotcha:** merged whiskers scratch shadow lines across the muzzle. Fix: a custom depth material that discards `part 5`.
+- **Gotcha:** LOD uses the index order body, eyes, nose, ears | whiskers | mouth, so a LOD is just `setDrawRange`.
+- **Perf, 10 rats:** 161 → 21 draw calls (main + shadow), 21 → 9 programs.
