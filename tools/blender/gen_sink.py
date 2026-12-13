@@ -32,7 +32,7 @@ WALL_U_M, WALL_V_M = 2.0, 0.27      # metres covered by the sink_wall atlas (tex
 
 SINK_DEFAULTS = dict(gauge=0.0012, reveal=0.003, corner=0.016, cove=0.016, rim_bend=0.0025, flange=0.02, draft_deg=1.5,
                      pitch=0.006, drain_from_back=0.11, grid=True)
-FAUCET_DEFAULTS = dict(height=0.415, reach=0.23, tube_r=0.011, valve_y=0.135, lever_len=0.08, lever_rest_rad=0.42,
+FAUCET_DEFAULTS = dict(height=0.415, reach=0.23, tube_r=0.011, valve_y=0.135, lever_len=0.09, lever_rest_rad=0.42,
                        full_flow_rad=-0.6)
 BIN_DEFAULTS = dict(x=-2.3, z=-0.3, radius=0.1465, height=0.63, open_rad=-1.25)
 
@@ -43,7 +43,7 @@ def _d(spec, defaults):
     return out
 
 
-def cyl_uv(o, cx, cz, S=0.15, y0=0.0):
+def cyl_uv(o, cx, cz, S=0.15, y0=0.0, swap=False):
     """Isotropic cylindrical UVs about a vertical axis: u = arc length / S (at each vertex's own radius), v = y / S.
     Unwraps the seam per face (no smeared wrap quad). K.cyl_uv stretches u ~20x on thin parts (streaky brass)."""
     me = o.data
@@ -56,22 +56,46 @@ def cyl_uv(o, cx, cz, S=0.15, y0=0.0):
         for li, v, a in zip(p.loop_indices, vs, angs):
             r = math.hypot(v.x - cx, -v.y - cz)
             rr = max(r, 0.004)
-            uvl.data[li].uv = (a * rr / S, (v.z - y0) / S)
+            u, w = a * rr / S, (v.z - y0) / S
+            uvl.data[li].uv = (w, u) if swap else (u, w)
 
 
 def tint_cut_faces(o, s, pad=0.004):
     """Give the counter's sink cut-out walls the oil-darkened `butcher_cut` material (call after counter_uv)."""
     s = _d(s, SINK_DEFAULTS)
-    m = K.mat("butcher_cut")
-    if m.name not in o.data.materials:
-        o.data.materials.append(m)
-    idx = list(o.data.materials).index(m)
+    idx = {}
+    for nm in ("butcher_cut", "butcher_cut_end"):
+        m = K.mat(nm)
+        if m.name not in o.data.materials:
+            o.data.materials.append(m)
+        idx[nm] = list(o.data.materials).index(m)
     g = s["reveal"] + pad
     for p in o.data.polygons:
         c, n = p.center, p.normal
         x, z = c.x, -c.y
         if abs(n.z) < 0.6 and s["x0"] - g < x < s["x1"] + g and s["z0"] - g < z < s["z1"] + g:
-            p.material_index = idx
+            # staves run along x: faces looking along x are end grain (keep counter_uv's end mapping)
+            p.material_index = idx["butcher_cut_end" if abs(n.x) > 0.7 else "butcher_cut"]
+
+
+def ease_cut_edge(o, s, y1, width=0.003):
+    """3 mm roundover on the top arris of the sink cut-out only (call right after the boolean, before other bevels)."""
+    s = _d(s, SINK_DEFAULTS)
+    g = s["reveal"] + 0.0015
+    vg = o.vertex_groups.new(name="sink_cut")
+    ids = [v.index for v in o.data.vertices if abs(v.co.z - y1) < 1e-4 and s["x0"] - g < v.co.x < s["x1"] + g
+           and s["z0"] - g < -v.co.y < s["z1"] + g]
+    vg.add(ids, 1.0, "REPLACE")
+    m = o.modifiers.new("ease_cut", "BEVEL")
+    m.limit_method = "VGROUP"
+    m.vertex_group = "sink_cut"
+    m.width = width
+    m.segments = 4
+    m.harden_normals = False
+    K.apply_mods(o)
+    g2 = o.vertex_groups.get("sink_cut")
+    if g2:
+        o.vertex_groups.remove(g2)
 
 
 # ------------------------------------------------------------------------------------------ materials
@@ -80,10 +104,12 @@ def materials():
     d("sink_wall", col="sink_wall_col.jpg", orm="sink_wall_orm.jpg", nrm="sink_wall_nrm.jpg", nrm_strength=0.3, ao=False)
     d("sink_floor", col="sink_floor_col.jpg", orm="sink_floor_orm.jpg", nrm="sink_floor_nrm.jpg", nrm_strength=0.3, ao=False)
     d("strainer", col="strainer_col.jpg", orm="strainer_orm.jpg", nrm="strainer_nrm.jpg", ao=False)
-    d("brass_patina", col="brass_patina_col.jpg", orm="brass_patina_orm.jpg", nrm="brass_patina_nrm.jpg", nrm_strength=0.25, ao=False)
-    d("brass_polished", col="brass_polished_col.jpg", orm="brass_polished_orm.jpg", nrm="brass_polished_nrm.jpg", nrm_strength=0.2, ao=False)
+    d("brass_patina", col="brass_patina_col.jpg", orm="brass_patina_orm.jpg", nrm="brass_patina_nrm.jpg", nrm_strength=0.1, ao=False)
+    d("brass_polished", col="brass_polished_col.jpg", orm="brass_polished_orm.jpg", nrm="brass_polished_nrm.jpg", nrm_strength=0.15, ao=False)
     # oil-darkened butcher block for the sink cut-out faces (wood soaks up water/oil at the cut; facts)
-    d("butcher_cut", col="butcher_col.jpg", orm="butcher_orm.jpg", nrm="butcher_nrm.jpg", tint=(0.40, 0.31, 0.25, 1), ao=False)
+    d("butcher_cut", col="butcher_col.jpg", orm="butcher_orm.jpg", nrm="butcher_nrm.jpg", tint=(0.66, 0.58, 0.50, 1), ao=False)
+    d("butcher_cut_end", col="butcher_end_col.jpg", orm="butcher_end_orm.jpg", nrm="butcher_end_nrm.jpg", tint=(0.66, 0.58, 0.50, 1), ao=False)
+    d("silicone", base=(0.10, 0.10, 0.10, 1), rough=0.35)
     d("drain_throat", base=(0.012, 0.012, 0.012, 1), rough=0.6)
     d("aerator_mesh", base=(0.05, 0.05, 0.048, 1), rough=0.45, metal=1.0)
     d("bin_plastic", base=(0.028, 0.028, 0.03, 1), rough=0.55)
@@ -250,6 +276,9 @@ def undermount_sink(s, counter_y, counter_t, G="counter"):
     K.apply_mods(o)
     o.data.set_sharp_from_angle(angle=math.radians(60))
 
+    bead = [(x, yb - 0.0006, z) for x, z, _ in rr_ring(cx, cz, hx + s["reveal"] - 0.0006, hz + s["reveal"] - 0.0006,
+                                                    s["corner"] + s["reveal"] - 0.0006, nc=12)]
+    tube("sink_silicone_bead", bead + [bead[0]], 0.0009, "silicone", G, segs=8, caps=False)
     _drain(s, dx, dz, y_lip, r_lip, G)
     if s.get("grid"):
         _grid(s, cx, cz, hx, hz, yf, dx, dz, G)
@@ -293,7 +322,7 @@ def _grid(s, cx, cz, hx, hz, yf, dx, dz, G):
     ring = [(dx + ring_r * math.cos(a), yr, dz + ring_r * math.sin(a)) for a in (2 * math.pi * k / 32 for k in range(33))]
     tube("sink_grid_drain_ring", ring, 0.0025, "steel_brushed", G, segs=8, caps=False)
     yw = yr + 0.0015
-    yc = yw - 0.00175 - 0.0021                                               # cross rails touch the wires from below
+    yc = yw - 0.002 - 0.0021                                               # cross rails touch the wires from below
     for i, z in enumerate([cz - gz * 0.62, cz + gz * 0.45]):
         if abs(z - dz) < ring_r:                                             # split round the drain ring
             h = math.sqrt(ring_r ** 2 - (z - dz) ** 2)
@@ -302,7 +331,7 @@ def _grid(s, cx, cz, hx, hz, yf, dx, dz, G):
             spans = [(cx - gx, cx + gx)]
         for k2, (a0, a1) in enumerate(spans):
             tube(f"sink_grid_cross_{i}_{k2}", [(a0, yc, z), (a1, yc, z)], 0.0021, "steel_brushed", G, segs=8)
-    x = cx - gx + 0.024
+    x = cx - gx + 0.028
     k = 0
     while x < cx + gx - 0.012:
         z0, z1 = cz - gz + 0.002, cz + gz - 0.002
@@ -313,9 +342,9 @@ def _grid(s, cx, cz, hx, hz, yf, dx, dz, G):
             segs = [(z0, z1)]
         for a, b in segs:
             if b - a > 0.01:
-                tube(f"sink_grid_wire_{k}", [(x, yw, a), (x, yw, b)], 0.00175, "steel_brushed", G, segs=8)
+                tube(f"sink_grid_wire_{k}", [(x, yw, a), (x, yw, b)], 0.002, "steel_brushed", G, segs=8)
                 k += 1
-        x += 0.024
+        x += 0.028
     for sx in (-1, 1):                                                       # bumper feet
         for sz in (-1, 1):
             lathe(f"sink_grid_foot_{sx}_{sz}", [(0.0, yf - 0.003), (0.0065, yf - 0.003), (0.0065, yr - 0.002), (0.0, yr - 0.001)],
@@ -339,11 +368,11 @@ def gooseneck_faucet(f, counter_y, G="counter"):
     ytop = y0 + f["height"]
     yarc = ytop - R                                       # arc centre height
     # escutcheon + body column (turned profile with beads)
-    lathe("faucet_escutcheon", [(0.0, 0.0), (0.032, 0.0), (0.032, 0.0012), (0.0312, 0.0032), (0.028, 0.0058), (0.0235, 0.0072),
-                                (0.0, 0.0075)], "brass_patina", G, segs=56, cx=fx, cy=y0, cz=fz)
-    body = [(0.0, 0.0072), (0.0205, 0.0072), (0.0218, 0.0085), (0.0228, 0.0115), (0.0218, 0.0145), (0.0200, 0.0165),
-            (0.0192, 0.03), (0.0188, 0.17), (0.0198, 0.178), (0.0212, 0.184), (0.0212, 0.192), (0.0198, 0.198),
-            (0.0175, 0.204), (0.0140, 0.212), (tr + 0.0012, 0.222), (tr + 0.0012, 0.232), (0.0, 0.232)]
+    lathe("faucet_escutcheon", [(0.0, 0.0), (0.0292, 0.0), (0.0292, 0.0024), (0.0284, 0.0032), (0.0262, 0.0036), (0.0258, 0.0046),
+                                (0.0236, 0.0064), (0.0226, 0.0078), (0.0222, 0.0082), (0.0, 0.0082)], "brass_patina", G, segs=56, cx=fx, cy=y0, cz=fz)
+    body = [(0.0, 0.008), (0.0215, 0.008), (0.0222, 0.0088), (0.0222, 0.0142), (0.0214, 0.015), (0.0186, 0.0158),
+            (0.0182, 0.0168), (0.0182, 0.172), (0.0187, 0.1726), (0.0208, 0.1738), (0.0212, 0.1748), (0.0212, 0.1842),
+            (0.0207, 0.1852), (0.0186, 0.1862), (tr + 0.0016, 0.214), (tr + 0.0012, 0.2165), (tr + 0.0012, 0.232), (0.0, 0.232)]
     lathe("faucet_body", body, "brass_patina", G, segs=48, cx=fx, cy=y0, cz=fz, smooth=40)
     # valve boss on the +X side
     yv = y0 + f["valve_y"]
@@ -399,7 +428,7 @@ def _lever(f, px, py, pz):
     for k in range(13):
         t = k / 12
         arm.append((xl, py + 0.004 * math.sin(t * math.pi * 0.8), pz + 0.004 + t * (L - 0.004)))
-    o = tube("faucet_lever_arm", arm, lambda t: 0.0062 - 0.0024 * t, "brass_polished", G, segs=24, caps=False, smooth=70)
+    o = tube("faucet_lever_arm", arm, lambda t: 0.0058 + 0.004 * max(0.0, 1 - t * 6) ** 2 - 0.0022 * t, "brass_polished", G, segs=24, caps=False, smooth=70)
     tipz = arm[-1][2]
     end = lathe("faucet_lever_end", [(0.0, -0.0001), (0.0038, 0.0), (0.0052, 0.004), (0.0050, 0.008), (0.0030, 0.0108), (0.0, 0.0112)],
                 "brass_polished", G, segs=24)
@@ -454,7 +483,7 @@ def compost_bin(spec=None):
     _solidify(liner, 0.003)
     # pedal (front, +Z): stamped steel arm with a black tread, pivoting in the base
     pz0 = z + r - 0.01
-    K.box("compost_bin_pedal", x - 0.034, x + 0.034, 0.016, 0.026, pz0, pz0 + 0.052, "steel_brushed", G, bevel=0.004, segs=3)
+    K.box("compost_bin_pedal", x - 0.036, x + 0.036, 0.016, 0.027, pz0, pz0 + 0.052, "steel_brushed", G, bevel=0.0045, segs=3)
     K.box("compost_bin_tread", x - 0.03, x + 0.03, 0.026, 0.0295, pz0 + 0.012, pz0 + 0.049, "bin_plastic", G, bevel=0.0015, segs=2)
     # rear hinge housing
     hz = z - r - 0.007
@@ -471,7 +500,7 @@ def compost_bin(spec=None):
     lid["note"] = "rotate about local axis from 0 (closed) to open_rad (open; negative lifts the front)"
     for o in K.PARTS:
         if o.name.startswith("compost_bin_") and o.name.endswith(("_shell", "_lid", "_liner", "_base")):
-            cyl_uv(o, x, z, 0.4)
+            cyl_uv(o, x, z, 0.4, swap=True)
     K.socket("socket_bin", (x, H, z), tilt=math.pi / 2, r=r - 0.012, note="bin opening centre (+Z up); lift compost_bin_lid first")
 
 

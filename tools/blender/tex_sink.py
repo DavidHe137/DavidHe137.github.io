@@ -27,7 +27,7 @@ from kitchen_textures import blur, enc, lin2srgb, noise, normal_from_height, orm
 
 # Shared with gen_sink.py (keep in sync): metres covered by the wall atlas.
 WALL_U_M, WALL_V_M = 2.0, 0.27
-STEEL = 0.58          # linear base of #4 stainless (matches kitchen_textures.steel)
+STEEL = 0.56          # linear base of #4 stainless (matches kitchen_textures.steel)
 LIME = np.array([0.62, 0.62, 0.59], np.float32)   # dried mineral film (dielectric, whitish)
 
 
@@ -40,8 +40,8 @@ def streaks(h, w, rng, cells=(2048, 512, 128)):
     """Brushing streaks along U (image x), normalised to zero mean / unit std."""
     s = np.zeros((h, w), np.float32)
     for c, amp in zip(cells, (0.5, 0.3, 0.2)):
-        col = resize(rng.random((min(c, h), 1)).astype(np.float32), 1, h)
-        along = resize(rng.random((min(c, h), 6)).astype(np.float32), w, h)
+        col = resize(rng.random((min(c, h * 2), 1)).astype(np.float32), 1, h)
+        along = resize(rng.random((min(c, h * 2), 6)).astype(np.float32), w, h)
         s += amp * (col * 0.85 + along * 0.15)
     return (s - s.mean(dtype=np.float64)) / (s.std(dtype=np.float64) + 1e-6)
 
@@ -63,15 +63,15 @@ def spot(canvas, cx, cy, r, rng, rim=0.12, fill=0.25, sx=1.0):
 
 
 def steel_maps(name, h, w, lime, rng, stretch_v=1.0):
-    st = streaks(h, w, rng)
+    st = streaks(h, w, rng, cells=(4096, 1024, 384))     # finer than kitchen steel: #4 hairline, no 2 mm bands
     smudge = np.clip(noise(w, h, 4, rng, 3) * 1.5 - 0.65, 0, 1) * 0.5
     lime = np.clip(lime, 0, 1)
-    base = np.full((h, w, 3), STEEL, np.float32) * (1 + 0.015 * st)[..., None] * np.array([1.0, 1.0, 1.015], np.float32)
+    base = np.full((h, w, 3), STEEL, np.float32) * (1 + 0.008 * st)[..., None] * np.array([0.985, 1.0, 1.03], np.float32)   # neutral-cool, so warm bounce doesn't go bronze
     base = base * (1 - 0.03 * smudge[..., None])
     col = base * (1 - lime[..., None] * 0.55) + LIME * lime[..., None] * 0.55
-    rgh = np.clip(0.27 + 0.035 * st + 0.06 * smudge + 0.30 * lime, 0.16, 0.65)
+    rgh = np.clip(0.31 + 0.02 * st + 0.06 * smudge + 0.30 * lime, 0.2, 0.65)
     metal = np.clip(1 - 0.55 * lime, 0, 1)
-    hgt = st * 0.3 + blur(lime, 1.0) * 0.6
+    hgt = st * 0.15 + blur(lime, 1.0) * 0.6
     save(f"{name}_col.jpg", lin2srgb(col))
     save(f"{name}_nrm.jpg", enc(normal_from_height(blur(hgt, 0.6), 0.5)))
     save(f"{name}_orm.jpg", orm(1, rgh, metal))
@@ -95,7 +95,7 @@ def sink_wall():
         y0 = int(rng.uniform(0, 0.4) * h)
         runs[y0:y0 + L, x:x + 2] += np.linspace(0.6, 0.0, len(runs[y0:y0 + L, x]))[:, None] * rng.uniform(0.2, 0.6)
     runs = blur(runs, 1.2)
-    lime = lime * 0.32 + runs * 0.3
+    lime = lime * 0.6 + runs * 0.35
     lime += 0.08 * np.linspace(0, 1, h)[:, None] ** 3     # slight haze near the cove
     steel_maps("sink_wall", h, w, lime, rng)
 
@@ -114,7 +114,7 @@ def sink_floor():
     lime = np.zeros((h, w), np.float32)
     # haze pooled around the drain (water drains last there), irregular outline
     n = noise(w, h, 6, rng, 4, tile=False)
-    lime += 0.22 * np.exp(-(rd / (0.085 + 0.03 * n)) ** 2)
+    lime += 0.32 * np.exp(-(rd / (0.085 + 0.03 * n)) ** 2)
     # dried puddle tide lines: irregular rings about the drain
     th = np.arctan2(yy - dcy, xx - dcx)
     for R, a in ((0.115, 0.35), (0.17, 0.22), (0.07, 0.25)):
@@ -130,7 +130,7 @@ def sink_floor():
     # keep the very edges (where the floor meets the cove) clean so the wall atlas joins without a step
     edge = np.minimum.reduce([xx, w - 1 - xx, yy, h - 1 - yy]) / (0.012 * px)
     lime *= np.clip(edge, 0, 1)
-    steel_maps("sink_floor", h, w, lime * 0.8, rng)
+    steel_maps("sink_floor", h, w, lime * 1.25, rng)
 
 
 def strainer():
@@ -157,13 +157,13 @@ def brass():
     rng = np.random.default_rng(303)
     S = 1024
     bright = np.array([0.78, 0.56, 0.30], np.float32)
-    patina = np.array([0.50, 0.33, 0.15], np.float32)
-    dark = np.array([0.30, 0.19, 0.085], np.float32)
+    patina = np.array([0.42, 0.29, 0.14], np.float32)
+    dark = np.array([0.26, 0.17, 0.08], np.float32)
     olive = np.array([0.27, 0.25, 0.13], np.float32)
     n1 = noise(S, S, 14, rng, 6)
     n2 = noise(S, S, 64, rng, 3)
     n3 = noise(S, S, 32, rng, 4)
-    cover = np.clip((n1 * 0.7 + n2 * 0.3 - 0.18) * 1.5, 0, 1) ** 1.2      # soft living-finish darkening, not camo
+    cover = np.clip((n1 * 0.7 + n2 * 0.3 - 0.05) * 1.6, 0, 1) ** 1.1      # ~80 % aged      # soft living-finish darkening, not camo
     blot = np.clip((n3 - 0.66) * 3, 0, 1) * cover * 0.6                        # darker blotches inside patina
     spk = np.zeros((S, S), np.float32)
     for _ in range(400):                                                  # tiny dark tarnish specks (fingerprint/water)
@@ -173,7 +173,7 @@ def brass():
     col = col * (1 - blot[..., None]) + dark * blot[..., None]
     col = col * (1 - 0.25 * np.clip((n2 - 0.7) * 4, 0, 1)[..., None] * cover[..., None]) + olive * 0.0
     col = col * (1 - spk[..., None] * 0.6)
-    rgh = np.clip(0.22 + 0.16 * cover + 0.06 * blot + 0.05 * n2 + 0.12 * spk, 0.14, 0.5)
+    rgh = np.clip(0.24 + 0.22 * cover + 0.06 * blot + 0.05 * n2 + 0.12 * spk, 0.16, 0.6)
     hgt = 0.15 * n2 + 0.1 * cover
     save("brass_patina_col.jpg", lin2srgb(col))
     save("brass_patina_orm.jpg", orm(1, rgh, 1))
