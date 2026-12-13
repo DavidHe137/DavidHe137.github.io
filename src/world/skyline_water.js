@@ -145,19 +145,26 @@ void main() {
 		// mipmapped reflRT: each tap reads a pre-blurred level whose footprint matches the tap spacing, so the taps
 		// overlap into one long continuous column (no stepping). Mostly vertical spread: lod covers the spacing.
 		vec2 rs = vec2(textureSize(tRefl, 0));
-		float stepPx = 2.0 * sigY / float(${q.streak}) * rs.y;
+		// lod from the un-slicked spread: lod must not jump across current-line slicks (it showed as hard horizontal cuts)
+		float stepPx = 2.0 * mix(0.04, 0.11, mix(0.35, 1.0, clamp(W_RAIN, 0.0, 1.0))) * (0.6 + 0.4 * smoothstep(80.0, 600.0, dist)) / float(${q.streak}) * rs.y;
 		// two interleaved tap sets half a step apart, each tap reading a mip whose footprint ~ the half-step: continuous
 		// columns with no comb teeth; lod capped so the low mips' blocky texels never show
 		float lod = clamp(log2(max(stepPx * 0.5, 1.0)), 0.0, 3.0);
+		float wall = 0.0;
 		for (int i = 0; i < ${q.streak} * 2; i++) {
 			float k = (float(i) + 0.5) / float(${q.streak} * 2) * 2.0 - 1.0;
 			float wk = exp(-k * k * 2.2);
-			acc += textureLod(tRefl, uv + vec2(jx, k * sigY), lod).rgb * wk;
-			wsum += wk;
+			vec2 tuv = uv + vec2(jx, k * sigY);
+			// taps outside the reflection image would clamp to its edge row (ghost copies): drop them instead
+			float inside = smoothstep(0.0, 0.03, tuv.y) * (1.0 - smoothstep(0.97, 1.0, tuv.y)) * smoothstep(0.0, 0.02, tuv.x) * (1.0 - smoothstep(0.98, 1.0, tuv.x));
+			acc += textureLod(tRefl, tuv, lod).rgb * wk * inside;
+			wsum += wk * inside; wall += wk;
 		}
-		refl = acc / wsum;
+		refl = acc / max(wsum, 1e-4) * smoothstep(0.15, 0.6, wsum / wall);   // fade where the image has no data
+		// near the camera the column is seen at a steeper angle through rougher water: shorter, broken, fading
+		refl *= mix(0.4, 1.0, smoothstep(100.0, 500.0, dist)) * mix(0.35, 1.0, smoothstep(90.0, 260.0, dist));
 		float rl = max(refl.r, max(refl.g, refl.b));
-		refl *= smoothstep(0.04, 0.3, rl);                 // only the lights survive: dark water between the columns stays dark
+		refl *= smoothstep(0.02, 0.16, rl);                 // only the lights survive: dark water between the columns stays dark
 		// a little of the sharp image survives on the slicks; ripple bands break the column gently
 		refl = mix(refl, texture(tRefl, uv + vec2(jx * 0.5, 0.0)).rgb, slick * 0.12);
 		// broken columns: patches (not full-width bands) where wind chop scatters the column away
@@ -170,10 +177,10 @@ void main() {
 	vec3 deep = vec3(0.0030, 0.0026, 0.0024);
 	// faint sheen of the lit deck on the near, steeper-viewed water (rough water scatters it over all angles)
 	vec3 sheen = skyColor(normalize(vec3(V.x, 0.35, V.z))) * 0.06;
-	vec3 col = deep + sheen + deck * fres * 0.05 + refl * fres * REFL_GAIN;
+	vec3 col = deep + sheen + deck * fres * 0.16 * mix(1.0, 0.55, smoothstep(500.0, 1100.0, dist)) + refl * fres * REFL_GAIN;
 	// rain-pocked surface scatters a little of the city glow even off-specular (foam-free, just micro facets)
 	col += GLOW * 0.0008 * (1.0 - slick * 0.5);
-	float hz = hazeAmount(P) * 0.8;
+	float hz = hazeAmount(P) * 0.6;
 	col = col * (1.0 - hz) + hazeColor(V) * hz;
 	gl_FragColor = vec4(finish(col), 1.0);
 	if (uDebug > 4.5) { vec4 c = uReflMat * vec4(P, 1.0); vec2 uv = c.xy / c.w; gl_FragColor = vec4(texture(tRefl, uv).rgb * 3.0, 1.0); if (uDebug > 5.5) gl_FragColor = vec4(fract(uv * 4.0), 0.0, 1.0); }
