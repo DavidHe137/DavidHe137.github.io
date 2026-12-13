@@ -25,3 +25,10 @@
 
 ## Performance
 - 25 rats at ~0.6 ms each for the rig update on desktop (tail + IK). `setTime` re-simulates 150 steps, so it costs about 0.3 s for 25 rats. Quality tiers drop the tail on the "low" rats (first N by roster order keep it).
+
+## Walk routing and separation (lead core)
+- `walkLeg` routes around the XZ boxes of `col_*` proxies under each `prop_*` node, using a visibility graph over the inflated box corners and Dijkstra at compile time. The walk follows the polyline by arclength. Heading is the chord over ±3 cm, which rounds the corners without any extra pauses.
+- An obstacle is skipped when its box contains the walk's start or end (for example the rat walking up to the pot), when it is flat (top < surface + 1.2 cm) or overhead, and while its object is held or carried.
+- Two-rat carries walk `straight` so the pair stays together.
+- Rat-vs-rat: `separate(t)` pushes walkers out to 2.1 × ratRadius, splitting the push 50/50 when both rats are walking. Standing rats never move. It is stateless, so seeking and scrubbing stay deterministic.
+- Props shipped col_* proxies and many new prop_* nodes at 9206251 (egg_bowl, egg_carton, towel, tool_rests, oil, kettle, ...).

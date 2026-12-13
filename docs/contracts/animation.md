@@ -34,10 +34,12 @@
 - **tasks:** `{id, after, at, steps}`. The step vocabulary is in the director.js header.
 - **surfaces:** support boxes, used for feet, tails and drops
 - **cycle** (s)
+- **obstacles:** optional extra blockers `{name, at|place, size:[w,h,d]}`; `obstacleIgnore: [prop_*]`; `ratRadius` (default 0.028). Walks route around every `prop_*` node that has `col_*` proxies (the props v2 contract). The box of an adopted object follows it, and boxes are skipped while the object is held or carried. A step can pass `straight: true` to skip routing.
+- **Rat separation:** walking rats yield to one another and to standing rats at runtime. It is a pure function of t, so `setTime` stays deterministic.
 
 ## Consumed
 - **rat.glb (character):** the §9 skeleton and shape-key names. The prop.L/R grip bones may rest in any orientation, since tool frames are absolute.
-- **props.glb (props):** `dyn_<type>` and `dyn_<type>_<state>` nodes (stand-ins are used when missing), `stand_<rat>` with `socket_stand_top`, and the sockets named in `animation.json` places (`socket_burner_*`, `socket_board_center`, `socket_fruit_bowl`, ...).
+- **props.glb (props):** `col_*` collision proxies under `prop_*` nodes, used for walk routing; `dyn_<type>` and `dyn_<type>_<state>` nodes (stand-ins are used when missing), `stand_<rat>` with `socket_stand_top`, and the sockets named in `animation.json` places (`socket_burner_*`, `socket_board_center`, `socket_fruit_bowl`, ...).
 - **kitchen.glb (environment):** `socket_burner_0..3`, `socket_window_sill`, `socket_board_center`, the fridge door hinge, and the faucet lever.
 - **Engine:** calls `createDirector`, passes `ratFactory` from rat.js `createRat`, and calls `update`/`setTime`.
 

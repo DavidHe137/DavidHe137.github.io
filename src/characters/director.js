@@ -251,6 +251,31 @@ export async function createDirector(opts) {
 		o.holder.updateMatrixWorld(true);
 		o.holder.attach(n);
 	}
+	// ---------- obstacles ----------
+	// every prop_* node with col_* proxies (props v2 contract) becomes an XZ box the walk planner
+	// routes around. Boxes of adopted objects follow the object (sampled at walk-compile time).
+	const RAT_R = cfg.ratRadius ?? 0.028;
+	const obstacles = [];
+	{
+		const seen = new Set();
+		const roots = [scene, props.object].filter(Boolean);
+		const box = new THREE.Box3(), bb = new THREE.Box3();
+		for (const r of roots) r.traverse((n) => {
+			if (!/^prop_/.test(n.name) || seen.has(n.name) || (cfg.obstacleIgnore || []).includes(n.name)) return;
+			seen.add(n.name);
+			box.makeEmpty();
+			n.updateWorldMatrix(true, true);
+			n.traverse((c) => { if (/^col_/.test(c.name) && c.geometry) { c.geometry.computeBoundingBox(); bb.copy(c.geometry.boundingBox).applyMatrix4(c.matrixWorld); box.union(bb); } });
+			if (box.isEmpty()) return;
+			const anchor = n.getWorldPosition(new THREE.Vector3());
+			const owner = Object.values(objects).find((o) => o.adopted === n);
+			obstacles.push({ name: n.name, obj: owner?.id, anchor, min: box.min.clone().sub(anchor), max: box.max.clone().sub(anchor) });
+		});
+		for (const o of cfg.obstacles || []) { // extra hand-placed blockers: {at|place, size:[w,h,d]}
+			const c = o.place ? place(o.place).p : V3(o.at), h = V3(o.size).multiplyScalar(0.5);
+			obstacles.push({ name: o.name || "obstacle", anchor: c, min: h.clone().negate(), max: h });
+		}
+	}
 	const setLevel = (node, v) => {
 		if (opts.propsApi?.setLevel) return opts.propsApi.setLevel(node, v);
 		node.traverse((m) => { const i = m.morphTargetDictionary?.level; if (i !== undefined) m.morphTargetInfluences[i] = v; });
@@ -298,11 +323,15 @@ export async function createDirector(opts) {
 		L[L.length - 1].t1 = iv.t0;
 		L.push(iv);
 	}
-	function objPosAt(id, t) {
+	function ivAt(id, t) {
 		const L = OBJ[id];
-		if (!L) return new THREE.Vector3();
 		let iv = L[0];
 		for (const x of L) if (x.t0 <= t) iv = x;
+		return iv;
+	}
+	function objPosAt(id, t) {
+		if (!OBJ[id]) return new THREE.Vector3();
+		const iv = ivAt(id, t);
 		if (iv.mode === "at") return iv.p.clone();
 		if (iv.mode === "in") return objPosAt(iv.in, t).add(V3(iv.slot));
 		if (iv.mode === "held") return rs[iv.rat].p.clone();
@@ -345,25 +374,94 @@ export async function createDirector(opts) {
 			} else walkLeg(id, a, b, opt);
 		}
 	}
+	// boxes standing on this surface between a and b, inflated by the rat radius, at the time
+	function blockersAt(t, y) {
+		const out = [];
+		for (const o of obstacles) {
+			let c = o.anchor;
+			if (o.obj) {
+				const iv = ivAt(o.obj, t);
+				if (iv.mode !== "at" && iv.mode !== "in") continue; // held / carried / flying: not a blocker
+				c = objPosAt(o.obj, t);
+			}
+			const y0 = c.y + o.min.y, y1 = c.y + o.max.y;
+			if (y1 < y + 0.012 || y0 > y + 0.16) continue; // flat on the surface, or overhead
+			out.push([c.x + o.min.x - RAT_R, c.z + o.min.z - RAT_R, c.x + o.max.x + RAT_R, c.z + o.max.z + RAT_R]);
+		}
+		return out;
+	}
+	const inBox = (q, b, e = 0) => q.x > b[0] - e && q.x < b[2] + e && q.z > b[1] - e && q.z < b[3] + e;
+	function segHits(p, q, b) { // slab test, XZ
+		let t0 = 0, t1 = 1;
+		const d = [q.x - p.x, q.z - p.z], o = [p.x, p.z], lo = [b[0], b[1]], hi = [b[2], b[3]];
+		for (let k = 0; k < 2; k++) {
+			if (Math.abs(d[k]) < 1e-9) { if (o[k] <= lo[k] || o[k] >= hi[k]) return false; continue; }
+			let a = (lo[k] - o[k]) / d[k], c = (hi[k] - o[k]) / d[k];
+			if (a > c) [a, c] = [c, a];
+			t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+			if (t0 >= t1) return false;
+		}
+		return true;
+	}
+	// shortest path a->b around the boxes (visibility graph over box corners, Dijkstra)
+	function route(a, b, t) {
+		const boxes = blockersAt(t, a.y).filter((bx) => !inBox(a, bx) && !inBox(b, bx));
+		const clear = (p, q) => boxes.every((bx) => !segHits(p, q, bx));
+		if (!boxes.length || clear(a, b)) return [a, b];
+		const m = 0.006, nodes = [a, b];
+		for (const bx of boxes) for (const [x, z] of [[bx[0] - m, bx[1] - m], [bx[2] + m, bx[1] - m], [bx[0] - m, bx[3] + m], [bx[2] + m, bx[3] + m]]) {
+			const q = new THREE.Vector3(x, a.y, z);
+			if (!boxes.some((o) => inBox(q, o)) && ground(x, z) >= a.y - 0.02) nodes.push(q);
+		}
+		const N = nodes.length, dist = new Array(N).fill(Infinity), prev = new Array(N).fill(-1), done = new Array(N).fill(false);
+		dist[0] = 0;
+		for (;;) {
+			let u = -1;
+			for (let i = 0; i < N; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+			if (u < 0 || u === 1) break;
+			done[u] = true;
+			for (let v = 0; v < N; v++) {
+				if (done[v] || v === u) continue;
+				const w = dist[u] + nodes[u].distanceTo(nodes[v]);
+				if (w < dist[v] && clear(nodes[u], nodes[v])) { dist[v] = w; prev[v] = u; }
+			}
+		}
+		if (prev[1] < 0) return [a, b]; // boxed in: walk straight, better than standing still
+		const path = [];
+		for (let i = 1; i >= 0; i = prev[i]) path.unshift(nodes[i]);
+		return path;
+	}
 	function walkLeg(id, a, b, opt) {
 		const S = rs[id];
-		const d = a.distanceTo(b);
-		if (d < 0.004) return;
+		if (a.distanceTo(b) < 0.004) return;
 		const clip = opt.clip || (S.holding && hasClip("carry_front") ? "carry_front" : "walk");
 		const v = speedOf(clip) * (opt.speed || 1);
 		const t0 = Math.max(S.t, opt.start ?? 0);
-		const turn = 0.25;
+		const pts = opt.straight ? [a.clone(), b.clone()] : route(a.clone(), b.clone(), t0).map((q) => q.clone());
+		const cum = [0];
+		for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i - 1].distanceTo(pts[i]));
+		const d = cum[cum.length - 1];
+		const at = (s) => {
+			s = THREE.MathUtils.clamp(s, 0, d);
+			let i = 1;
+			while (i < pts.length - 1 && cum[i] < s) i++;
+			const u = (s - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]);
+			return pts[i - 1].clone().lerp(pts[i], u);
+		};
+		const turn = 0.25, R = 0.03; // corners are rounded over +-R of arclength
 		const t1 = t0 + d / v + turn;
-		const yaw0 = S.yaw, yaw1 = yawTo(a, b);
-		const from = a.clone(), to = b.clone();
+		const yaw0 = S.yaw, yawEnd = yawTo(pts[pts.length - 2], pts[pts.length - 1]);
+		const heading = (s) => { const p = at(s - R), q = at(s + R); return q.distanceToSquared(p) < 1e-10 ? yawEnd : yawTo(p, q); };
+		const yaw1 = heading(0);
+		const sOf = (t) => Math.max(0, t - t0 - turn) * v;
 		addSeg(id, {
-			t0, t1, kind: "walk", clip,
-			tau: (t) => (Math.max(0, t - t0 - turn) * v) / speedOf(clip),
-			pos: (t) => from.clone().lerp(to, THREE.MathUtils.clamp(((t - t0 - turn) * v) / d, 0, 1)),
-			yaw: (t) => lerpAngle(yaw0, yaw1, smooth((t - t0) / 0.3)),
+			t0, t1, kind: "walk", clip, path: pts,
+			tau: (t) => sOf(t) / speedOf(clip),
+			pos: (t) => at(sOf(t)),
+			yaw: (t) => (t - t0 < turn + 0.05 ? lerpAngle(yaw0, yaw1, smooth((t - t0) / 0.3)) : heading(sOf(t))),
 		});
 		S.p.copy(b);
-		S.yaw = yaw1;
+		S.yaw = yawEnd;
 	}
 	const t0Of = (id, opt) => Math.max(rs[id].t, opt.start ?? 0);
 	function act(id, clip, opt = {}) {
@@ -453,8 +551,8 @@ export async function createDirector(opts) {
 				const t0 = Math.max(rs[a].t, rs[b].t, start);
 				for (const r of [a, b]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
 				const to = place(st.to).p;
-				walk(a, to.clone().add(new THREE.Vector3(0, 0, 0.04)), { clip: "carry_walk", start: t0 });
-				walk(b, to.clone().add(new THREE.Vector3(0, 0, -0.04)), { clip: "carry_walk", start: t0 });
+				walk(a, to.clone().add(new THREE.Vector3(0, 0, 0.04)), { clip: "carry_walk", start: t0, straight: true });
+				walk(b, to.clone().add(new THREE.Vector3(0, 0, -0.04)), { clip: "carry_walk", start: t0, straight: true });
 				objPush(st.carry, { t0, mode: "carried", rats: [a, b] });
 				const t1 = Math.max(rs[a].t, rs[b].t);
 				for (const r of [a, b]) if (rs[r].t < t1) act(r, "carry_walk", { for: t1 - rs[r].t });
@@ -516,6 +614,25 @@ export async function createDirector(opts) {
 	}
 	let danceClock = null, userLook = null;
 	const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), _m = new THREE.Matrix4();
+	// walkers yield to each other and to standing rats. Stateless (a pure function of the
+	// positions at t), so setTime stays deterministic; continuous, so nothing pops.
+	const SEP = 2.1 * RAT_R;
+	function separate(t) {
+		const P = ids.map((id) => ratObjects[id].position), walking = ids.map((id) => SEG[id][segAt(id, t)].kind === "walk");
+		const push = ids.map(() => new THREE.Vector3());
+		for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+			if (!walking[i] && !walking[j]) continue;
+			const a = P[i], b = P[j];
+			if (Math.abs(a.y - b.y) > 0.03) continue;
+			const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz);
+			if (d >= SEP) continue;
+			const k = SEP - d, nx = d > 1e-5 ? dx / d : 1, nz = d > 1e-5 ? dz / d : 0;
+			const wi = walking[i] ? (walking[j] ? 0.5 : 1) : 0, wj = walking[j] ? (walking[i] ? 0.5 : 1) : 0;
+			push[i].x += nx * k * wi; push[i].z += nz * k * wi;
+			push[j].x -= nx * k * wj; push[j].z -= nz * k * wj;
+		}
+		for (let i = 0; i < ids.length; i++) if (walking[i]) P[i].add(push[i]);
+	}
 	function evaluate(t, dt, secondary) {
 		const tt = ((t % CYCLE) + CYCLE) % CYCLE;
 		for (const id of ids) {
@@ -536,6 +653,7 @@ export async function createDirector(opts) {
 			rigs[id].setPlanting(s.kind !== "hop");
 			rigs[id].lookAt(null);
 		}
+		separate(tt);
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
 		if (userLook && rigs.reader) rigs.reader.lookAt(userLook);
 		for (const id of ids) rigs[id].mixer.update(0);
