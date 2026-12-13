@@ -192,6 +192,7 @@ if (isolate) {
 		const b = new THREE.Box3();
 		isolate.traverse((o) => { if (o.isMesh && !o.name.startsWith("fx_")) { o.geometry.computeBoundingBox(); b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
 		isolate.position.y += 0.92 - b.min.y;
+		isolate.updateMatrixWorld(true);
 	}
 }
 let tris = 0;

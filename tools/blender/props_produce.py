@@ -1017,15 +1017,15 @@ def _ring_mat(kind):
     n = T.fbm(u, v, 8, 4, 3, seed=491)
     col = np.zeros((Ht, Wt, 3), np.float32)
     if kind == "white":
-        side = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#dcdcc4"), (1, "#eeeedc")])
+        side = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#d4dab8"), (1, "#e6ead0")])
         cu, cv = (u - 0.75) / 0.25, (v - 0.5) / 0.5
         rr = np.sqrt(cu * cu + cv * cv)
         layers = 0.5 + 0.5 * np.cos(rr * 2 * np.pi * 4.5 + 0.6 * n)
-        cap = T.lerp(T.srgb("#e8ecd6"), T.srgb("#c8d4a8"), layers * 0.55 * T.smoothstep(1.0, 0.2, rr))
+        cap = T.lerp(T.srgb("#e2e6c8"), T.srgb("#b8c890"), layers * 0.6 * T.smoothstep(1.0, 0.2, rr))
         cap = T.lerp(cap, T.srgb("#b8c890"), T.smoothstep(0.25, 0.0, rr) * 0.7)
         col = np.where((u < 0.5)[..., None], side, cap)
-        rough = np.where(u < 0.5, 0.35, 0.18 + 0.05 * n)
-        sss, st = "#f0f4d0", 0.7
+        rough = np.where(u < 0.5, 0.3, 0.14 + 0.05 * n)
+        sss, st = "#e8f0b8", 0.9
     else:
         outer = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#2e5c18"), (1, "#467a26")])
         inner = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#b8cc88"), (1, "#d0dca0")])
@@ -1043,7 +1043,7 @@ def _ring_template(kind, sides=None):
     """Unit ring slice along local Z (height 1, outer radius 1). Returns (verts, faces, uvs-per-face-corner)."""
     V, F, U = [], [], []
     hz = 0.5
-    sides = sides or (7 if kind == "white" else 6)
+    sides = sides or (9 if kind == "white" else 6)
     if kind == "white":
         for z in (-hz, hz):
             for j in range(sides):
