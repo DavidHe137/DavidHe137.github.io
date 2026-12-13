@@ -343,6 +343,7 @@
   },
   "ladle_spot": {
    "stand": "ladle",
+   "pending": "props stand_ladle",
    "at": [
     1.32,
     1.001,

@@ -657,4 +657,4 @@ def clip_work():
 
 
 CLIPS = [clip_idle, clip_idle_breathe, clip_walk, clip_carry_walk, clip_carry_stumble, clip_look_around,
-         clip_pick_up, clip_put_down, clip_hold, clip_give, clip_take, clip_carry_front, clip_push, clip_haul, clip_sit, clip_hop_up, clip_hop_down, clip_work]
+         clip_hold, clip_give, clip_take, clip_carry_front, clip_push, clip_haul, clip_hop_up, clip_hop_down, clip_work]

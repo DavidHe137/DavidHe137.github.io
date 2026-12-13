@@ -24,6 +24,8 @@
 - `update(dt)`, `setTime(t)`, `setLookTarget(v|null)`
 - `enterDance(beatClock)` and `exitDance()`
 - `duration`, `count`, `rats` (ids), `ratObjects`, `rigs`, `objects`, `schedule`, `place(name)`, `ground(x,z)`, `config`
+- `stateOf(id, t?)` returns `{kind, clip, airborne, inside}`. Checks (check_scene, anim_audit) should exempt `airborne` rats (mid-hop) from float/stacked, and `inside` rats (a deliberate tuck-in such as the napper under its blanket) from sunk.
+- `solidBox(obj)` (export): the bounds of an object's solid geometry, skipping engine FX (`fx_*`, steam, haze), `col_*` proxies and depth-less transparent sheets. Use it instead of `Box3.setFromObject`, because an FX quad parented under the pot is 2 m wide.
 
 `install(root, ctx)` follows §11. The engine must set `renderer.localClippingEnabled = true`.
 
@@ -59,7 +61,14 @@
 - On enter, `propsApi.setBurner(prop_wok|prop_pot, 0.2)`; on exit it is restored to 1.
 
 ### `content/scene/animation.json` (+ `content/scene/animation/<unit>.json` fragments)
-- **places:** `{socket|stand|node|ref, at (fallback), offset, yaw, y}`
+- **places:** `{socket|stand|node|ref, at (fallback), offset, yaw, y, inside, pending}`. `pending: "<who ships it>"` marks a known missing socket or stand. It logs `[director:pending]` at info level, not a `[director]` warning. A missing `stand` falls back to the real support under `at`, never to the riser's height in mid-air.
+- **Support pass (§23a, runtime):** after separation, every rat's root is kept on what is really there:
+  - never below the static height grid;
+  - standing on a broad resting object (board, towel, at least 10 cm a side) that is under it;
+  - stepped out of a small one (a tomato, the mug, the salt bowl);
+  - moved back onto footing when it is over an edge.
+  Hops and inside tuck-ins are skipped.
+- **Pick and put below the support:** when the object is lower than the rat's support (the colander in the sink), the rat reaches from the rim. That is the last point toward the object with its centre and flanks still on its own level.
 - **roster:** `{id, home, idle}`. It has 25 rats, which is every id in the SPEC §18 table. The §18 heading says 26, but the table lists 25. A 26th rat is one roster line plus a task, and the director uses whatever the roster holds (`count` trims it by importance).
 - **objects:** `{id, type, state, at|in, slot}`
 - **tasks:** `{id, after, at, steps}`. The step vocabulary is in the director.js header.

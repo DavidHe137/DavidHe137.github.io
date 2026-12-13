@@ -916,7 +916,7 @@ def clip_door_hold_b():
 # =================================================================================
 SLEEP_YAWS = [-80, -38, 12, 66, 124]   # curl: spine segment headings (hips, spine_01, spine_02, chest, neck; deg, left = +)
 SLEEP_DZ = -0.015                       # hips drop into the curl (audited: deeper sinks the belly through the towel)
-SLEEP_HEAD_YAW = 172.0                  # the nose tucks round to the haunch
+SLEEP_HEAD_YAW = 140.0                  # the nose tucks round toward the haunch (>~150 makes the minimal-arc aim roll the head upside down)
 SLEEP_TAIL = (0, 0, 0, -140, 0, -60)  # tail curve: wraps round the front of the ball (turning right)
 SLEEP_TAIL_DIR = (0.45, 0.85, -0.28)    # tail root heads forward along the left flank
 
