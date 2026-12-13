@@ -833,11 +833,12 @@ export async function createDirector(opts) {
 				const t0 = Math.max(rs[a].t, rs[b].t, start);
 				for (const r of [a, b]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
 				const to = place(st.to).p;
-				walk(a, to.clone().add(new THREE.Vector3(0, 0, 0.04)), { clip: "carry_walk", start: t0, straight: true });
-				walk(b, to.clone().add(new THREE.Vector3(0, 0, -0.04)), { clip: "carry_walk", start: t0, straight: true });
+				const cc = st.clip || (QUAD ? (hasClip("carry_quad") ? "carry_quad" : "quad_walk") : "carry_walk"); // a quadruped pair carries on all fours
+				walk(a, to.clone().add(new THREE.Vector3(0, 0, 0.04)), { clip: cc, start: t0, straight: true, speed: st.speed });
+				walk(b, to.clone().add(new THREE.Vector3(0, 0, -0.04)), { clip: cc, start: t0, straight: true, speed: st.speed });
 				objPush(st.carry, { t0, mode: "carried", rats: [a, b] });
 				const t1 = Math.max(rs[a].t, rs[b].t);
-				for (const r of [a, b]) if (rs[r].t < t1) act(r, "carry_walk", { for: t1 - rs[r].t });
+				for (const r of [a, b]) if (rs[r].t < t1) act(r, QUAD ? idleClip(r) : "carry_walk", { for: t1 - rs[r].t });
 				objPush(st.carry, { t0: t1, mode: "at", p: to.clone(), yaw: 0 });
 				// step out from under the load (it is set down where they stood)
 				const stepOut = st.stepOut ?? 0.07;
