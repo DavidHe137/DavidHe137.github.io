@@ -206,7 +206,7 @@ export async function createRat(id = "chef", opts = {}) {
 		if (o.name === "body") body = o;
 		else if (o.name === "body_lowpoly") lowpoly = o;
 		else {
-			const key = PART_MAT[o.name.replace(/[LR]$/, "")];
+			const key = PART_MAT[o.name.replace(/_\d+$/, "").replace(/[LR]$/, "")];
 			if (key) o.material = mats[key];
 		}
 		meshes.push(o);
@@ -242,7 +242,7 @@ export async function createRat(id = "chef", opts = {}) {
 		_restQ: null,
 	};
 	restQuats(rat);
-	rat.update = (dt, t) => { fur?.update(t ?? dt); };
+	rat.update = (dt, t) => { fur?.update(typeof t === "number" ? t : typeof dt === "number" ? dt : 0); };
 	rat.dispose = () => { for (const m of meshes) m.geometry.dispose(); fur?.mesh.geometry.dispose(); };
 	return rat;
 }

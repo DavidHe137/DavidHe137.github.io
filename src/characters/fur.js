@@ -224,7 +224,9 @@ export function makeShellMaterial(maps, pal, opts) {
 					float wob = sin(uTime * 2.1 + position.x * 300.0 + position.y * 170.0) * uWind * h * h;
 					vec3 dir = N * (0.6 + lift * 0.9) + comb * uComb * (0.3 + 0.7 * h) * (1.0 - lift * 0.6) + g * uGravity * h * h + comb * wob;
 					vStrandDir = normalize(normalMatrix * normalize(dir));
+					#if !defined(FUR_DEBUG) || FUR_DEBUG != 3
 					transformed += normalize(dir) * L * h;
+					#endif
 				}`)
 ;
 		sh.fragmentShader = sh.fragmentShader
@@ -259,6 +261,9 @@ export function makeShellMaterial(maps, pal, opts) {
 				vec3 baseCol = furBaseColor(vFurUv, vBindPos, FA, FB);
 				#endif
 				float h = vH;
+				#if defined(FUR_DEBUG) && FUR_DEBUG == 1
+				gl_FragColor = vec4(FA.r, FA.a, FA.b, 1.0); return;
+				#endif
 				if (FA.r < 0.03 || FA.a > 0.6) discard;
 				// Strands and clumps are jittered points in 3D bind space, sampled in a thin slab around the
 				// surface: uniform density with no dependence on UV islands (no seams).
@@ -303,11 +308,14 @@ export function makeShellMaterial(maps, pal, opts) {
 				// tufts: strands at the clump border are shorter -> rounded clump tips, dark gaps between clumps
 				float slen = mix(0.7, 1.0, fract(srnd * 7.31)) * mix(0.8, 1.0, FA.g) * mix(1.0, 0.7, edge * edge * cl) * mix(0.8, 1.1, cRnd);
 				float rad = 0.78 * pow(1.0 - smoothstep(0.0, slen, h), 0.6) * mix(0.8, 1.1, FA.g);
+				#if defined(FUR_DEBUG) && FUR_DEBUG == 2
+				gl_FragColor = vec4(sd, rad, slen, 1.0); return;
+				#endif
 				if (h > slen || sd > rad) discard;
 				#ifdef FUR_FUZZ
 				// matte look: the coat is the base surface; shells only add a soft fuzz on the silhouette
 				{ vec3 Vf = normalize(vViewPosition); float ndv = abs(dot(normalize(vStrandDir), Vf));
-				  if (fract(srnd * 91.7) > smoothstep(0.75, 0.15, ndv)) discard; }
+				  if (fract(srnd * 91.7) > smoothstep(0.42, 0.08, ndv) * 0.9) discard; }
 				#endif
 				gClumpEdge = edge; gClumpRnd = cRnd;
 				gH = h / slen; gStrandRnd = srnd; gAO = FB.a;`)
@@ -321,9 +329,14 @@ export function makeShellMaterial(maps, pal, opts) {
 					tipC = baseCol * 0.55;
 				}
 				col = mix(col, tipC, smoothstep(0.84, 1.0, gH) * 0.5);
+				#ifdef FUR_FUZZ
+				col = mix(baseCol, tipC, 0.3);
+				#endif
 				col *= (0.95 + 0.1 * fract(gStrandRnd * 13.7)) * (0.86 + 0.28 * gClumpRnd);
 				// root occlusion + darker gaps between clumps (self-shadowing inside the coat)
+				#ifndef FUR_FUZZ
 				col *= mix(0.5, 1.0, pow(vH, 0.5)) * mix(0.55, 1.0, gAO) * mix(1.0, 0.85, gClumpEdge * gClumpEdge);
+				#endif
 				diffuseColor.rgb = col;`)
 			.replace("#include <normal_fragment_maps>", /* glsl */ `#include <normal_fragment_maps>
 				// bend the shading normal toward the strand for a softer, hair-like terminator
@@ -372,7 +385,7 @@ export function makeShellMaterial(maps, pal, opts) {
 	m.defines = { ...m.defines };
 	if (opts.fuzz) m.defines.FUR_FUZZ = "";
 	if (opts.constant) { Object.assign(m.defines, opts.ear ? { FUR_CONST: "", FUR_EAR: "" } : { FUR_CONST: "" }); m.sheen = 0; m.specularIntensity = 0.05; }
-	m.customProgramCacheKey = () => "ratFurShell" + (opts.constant ? "C" : "") + (opts.ear ? "E" : "") + (opts.fuzz ? "Z" : "");
+	m.customProgramCacheKey = () => "ratFurShell" + JSON.stringify(m.defines);
 	return m;
 }
 
