@@ -32,7 +32,13 @@ export const boneKey = (n) => n.replace(/[\[\]\.:\/]/g, "").replace(/\s/g, "_");
 
 export function readAnimMeta(gltf) {
 	let meta = {};
-	gltf.scene.traverse((o) => { if (o.userData?.anim_meta) meta = typeof o.userData.anim_meta === "string" ? JSON.parse(o.userData.anim_meta) : o.userData.anim_meta; });
+	// rat_anims.glb carries 'anim_meta'; rat_dances.glb (dance track) carries 'dance_meta'. Both merge.
+	gltf.scene.traverse((o) => {
+		for (const k of ["anim_meta", "dance_meta"]) {
+			const v = o.userData?.[k];
+			if (v) Object.assign(meta, typeof v === "string" ? JSON.parse(v) : v);
+		}
+	});
 	return meta;
 }
 
@@ -513,6 +519,8 @@ export function createRig(root, opts = {}) {
 			if (w < 1e-3 || !meta[n]?.face) continue;
 			for (const k of FACE_KEYS) { const v = faceValue(n, k); if (v != null) face[k] += v * w; }
 		}
+		// external face (e.g. a dance pose): blended in by weight; unknown keys are ignored silently
+		if (faceOverride && faceOverride.w > 0) for (const k of FACE_KEYS) if (faceOverride.v[k] != null) face[k] += (faceOverride.v[k] - face[k]) * faceOverride.w;
 		face.blink_L = Math.min(1, Math.max(face.blink_L, bl));
 		face.blink_R = Math.min(1, Math.max(face.blink_R, bl * 0.97));
 		for (const k of FACE_KEYS) setMorph(k, face[k]);
@@ -618,6 +626,7 @@ export function createRig(root, opts = {}) {
 		}
 	}
 
+	var faceOverride = null;
 	return {
 		mixer, play, setLayer, setClips, update, reset,
 		get current() { return current; },
@@ -626,6 +635,7 @@ export function createRig(root, opts = {}) {
 		lookAt(p) { look.target = p ? (look.target || V()).copy(p) : null; },
 		setHandTarget(side, p, w = 1) { handTargets[side] = p ? { p: p.clone(), w } : null; },
 		setPlanting(on) { plantEnabled = on; },
+		setFace(v, w = 1) { faceOverride = v ? { v, w } : null; },
 		bone,
 		state: S,
 		meta,

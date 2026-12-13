@@ -25,3 +25,13 @@
 
 ## Performance
 - 25 rats at ~0.6 ms each for the rig update on desktop (tail + IK). `setTime` re-simulates 150 steps, so it costs about 0.3 s for 25 rats. Quality tiers drop the tail on the "low" rats (first N by roster order keep it).
+
+## Walk routing and separation (lead core)
+- `walkLeg` routes around the XZ boxes of `col_*` proxies under each `prop_*` node, using a visibility graph over the inflated box corners and Dijkstra at compile time. The walk follows the polyline by arclength. Heading is the chord over ±3 cm, which rounds the corners without any extra pauses.
+- An obstacle is skipped when its box contains the walk's start or end (for example the rat walking up to the pot), when it is flat (top < surface + 1.2 cm) or overhead, and while its object is held or carried.
+- Two-rat carries walk `straight` so the pair stays together.
+- Rat-vs-rat: `separate(t)` pushes walkers out to 2.1 × ratRadius, splitting the push 50/50 when both rats are walking. Standing rats never move. It is stateless, so seeking and scrubbing stay deterministic.
+- Props shipped col_* proxies and many new prop_* nodes at 9206251 (egg_bowl, egg_carton, towel, tool_rests, oil, kettle, ...).
+- **Gotcha:** props v2 `col_*` proxies are EMPTIES, not meshes. A box keeps its size in `extras.dims` (centred on the node); hulls have no dims, so use the bounds of the meshes under the proxy's parent. The first version looked only for `.geometry` and found 0 obstacles. Now there is one box per proxy (27 in props 9206251), and 40 of 156 walks detour.
+- Separation v2: per-rat mobility (walk 1, act/idle 0.35, hop 0, roster `pinned` 0), blended over 0.5 s at segment changes; coincident rats split along a fixed per-pair direction. The check `route_test.mjs` samples every 15 s: no pairs closer than 4.5 cm.
+- A 22-rat meal needs a ring radius of at least 22 × 6 cm / 2π ≈ 0.21 m, or two rows, otherwise separation squashes the ring into a pile (seen at t=600).

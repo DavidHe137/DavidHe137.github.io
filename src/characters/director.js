@@ -14,7 +14,12 @@
 //   d.update(dt)                  // advance the master clock (wraps at d.duration)
 //   d.setTime(t)                  // jump deterministically (springs warmed from t-2.5 s)
 //   d.setLookTarget(v3|null)      // the reader (head chef) looks at a world point (hovered poster)
-//   d.enterDance(beatClock) / d.exitDance()   // §19 hooks (recipe clock pauses while dancing)
+//   d.enterDance(beatClock) / d.exitDance()   // §19: recipe time pauses; held things are parked in front
+//                                             // of their rat; opts.danceDriver(id, clock) -> layers |
+//                                             // {layers, root, look, face, feet} is crossfaded in (danceFade)
+//   d.danceData()                 // {layout, surfaces, obstacles, rats, places} as plain data for createDance
+//   opts.dance | cfg.dance = {start, end}       // a scripted break in master time (deterministic ?t= shots);
+//                                             // opts.danceClockAt(songT) supplies the beat clock for it
 //   d.duration, d.count, d.rats (ids), d.ratObjects, d.rigs, d.objects, d.schedule, d.ground, d.place
 //
 // How it works
@@ -88,6 +93,10 @@ export function sampleTool(tool, t, fps = 30, loop = true, target = new THREE.Ma
 // ---------------------------------------------------------------------------------
 const MAT = {};
 const mat = (c, o = {}) => (MAT[c + JSON.stringify(o)] ||= new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...o }));
+// a type -> stand-in map for preview pages (anim_sheet.html)
+export function makeStandIns(types = ["knife", "paring_knife", "spoon", "chopsticks", "spider", "ladle", "tasting_spoon", "egg", "egg_bowl", "dish", "tomato", "scrambled_egg"]) {
+	return new Proxy(Object.fromEntries(types.map((t) => [t, standIn(t)])), { get: (o, k) => (typeof k === "string" && !(k in o) ? (o[k] = standIn(k)) : o[k]) });
+}
 export function standIn(type, state) {
 	const g = new THREE.Group();
 	const add = (geo, m, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]) => { const x = new THREE.Mesh(geo, m); x.position.set(...p); x.rotation.set(...r); x.scale.set(...s); g.add(x); return x; };
@@ -101,7 +110,7 @@ export function standIn(type, state) {
 			const r = { egg_bowl: 0.045, serving_bowl: 0.06, ice_bath: 0.06, compost: 0.05, dish: 0.03, colander: 0.07, bowl: 0.05 }[type];
 			const col = { egg_bowl: "#e9e4da", serving_bowl: "#3d5f8f", ice_bath: "#cfdde6", compost: "#7a5c3c", dish: "#e8e0d0", colander: "#9aa0a6", bowl: "#d8d0c0" }[type];
 			add(new THREE.SphereGeometry(r, 24, 10, 0, 6.28, 1.57, 1.57), mat(col, { side: 2, metalness: type === "colander" ? 0.8 : 0 }), [0, r * 0.95, 0], [0, 0, 0], [1, 0.95, 1]);
-			const fill = { beaten: "#f2c64a", eggs: "#f4d27a", water: "#bfd6e6", ice: "#e8f2f8", noodles: "#e9d29a", served: "#c8462e", scraps: "#6b5a3a", full: "#6b5a3a", whites: "#e8efd8", greens: "#5c9a3c" }[state];
+			const fill = { beaten: "#f2c64a", eggs: "#f4d27a", water: "#bfd6e6", ice: "#e8f2f8", noodles: "#e9d29a", served: "#c8462e", scraps: "#6b5a3a", full: "#6b5a3a", whites: "#e8efd8", greens: "#5c9a3c", oil: "#c8a02a" }[state];
 			if (fill) add(new THREE.CircleGeometry(r * 0.85, 24), mat(fill), [0, r * 0.55, 0], [-1.57, 0, 0]);
 			break;
 		}
@@ -131,6 +140,7 @@ export function standIn(type, state) {
 		case "towel": add(new THREE.BoxGeometry(0.1, 0.01, 0.07), mat("#c8d8e8"), [0, 0.005, 0]); break;
 		case "brush": add(new THREE.BoxGeometry(0.02, 0.01, 0.09), mat("#d9b27a"), [0, 0.005, 0.03]); break;
 		case "sponge": add(new THREE.BoxGeometry(0.05, 0.02, 0.035), mat("#e8d24a"), [0, 0.01, 0]); break;
+		case "scrambled_egg": for (let i = 0; i < 9; i++) add(new THREE.SphereGeometry(0.006 + (i % 3) * 0.002, 8, 6), mat(i % 4 ? "#f2c64a" : "#f7e7b0"), [Math.cos(i * 2.4) * 0.012 * Math.sqrt(i / 9), 0.004, Math.sin(i * 2.4) * 0.012 * Math.sqrt(i / 9)], [0, 0, 0], [1, 0.6, 1]); break;
 		default: add(new THREE.BoxGeometry(0.03, 0.03, 0.03), mat("#ff00ff"), [0, 0.015, 0]);
 	}
 	g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
@@ -152,6 +162,7 @@ async function loadConfig(opts) {
 		try {
 			const frag = await (await fetch(base + f)).json();
 			Object.assign((cfg.places ||= {}), frag.places || {});
+			if (frag.surfaces) (cfg.surfaces ||= []).push(...frag.surfaces); // appended (e.g. a crate top)
 			(cfg.roster ||= []).push(...(frag.roster || []).filter((r) => !cfg.roster.some((q) => q.id === r.id)));
 			for (const o of frag.objects || []) if (!(cfg.objects ||= []).some((x) => x.id === o.id)) cfg.objects.push(o);
 			for (const t of frag.tasks || []) {
@@ -251,6 +262,39 @@ export async function createDirector(opts) {
 		o.holder.updateMatrixWorld(true);
 		o.holder.attach(n);
 	}
+	// ---------- obstacles ----------
+	// every prop_* node with col_* proxies (props v2 contract) becomes an XZ box the walk planner
+	// routes around. Boxes of adopted objects follow the object (sampled at walk-compile time).
+	const RAT_R = cfg.ratRadius ?? 0.028;
+	const obstacles = [];
+	{
+		const seen = new Set();
+		const roots = [scene, props.object].filter(Boolean);
+		const box = new THREE.Box3(), bb = new THREE.Box3();
+		for (const r of roots) r.traverse((n) => {
+			if (!/^prop_/.test(n.name) || seen.has(n.name) || (cfg.obstacleIgnore || []).includes(n.name)) return;
+			seen.add(n.name);
+			n.updateWorldMatrix(true, true);
+			const anchor = n.getWorldPosition(new THREE.Vector3());
+			const owner = Object.values(objects).find((o) => o.adopted === n);
+			// one box per col_* proxy (a prop_bowls stack spread on the counter stays several boxes).
+			// col_* are empties (props v2): box -> extras.dims centred on the node; hull/capsule without
+			// dims -> the bounds of the meshes under the proxy's parent. Mesh proxies use their geometry.
+			n.traverse((c) => {
+				if (!/^col_/.test(c.name)) return;
+				const dims = c.userData?.dims;
+				bb.makeEmpty();
+				if (c.geometry) { c.geometry.computeBoundingBox(); bb.copy(c.geometry.boundingBox).applyMatrix4(c.matrixWorld); }
+				else if (Array.isArray(dims) && dims.length === 3) { const h = new THREE.Vector3(...dims).multiplyScalar(0.5); bb.set(h.clone().negate(), h).applyMatrix4(c.matrixWorld); }
+				else c.parent.traverse((m) => { if (m.isMesh && !/^col_/.test(m.name)) { m.geometry.computeBoundingBox(); bb.union(box.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)); } });
+				if (!bb.isEmpty()) obstacles.push({ name: n.name + "/" + c.name, obj: owner?.id, anchor, min: bb.min.clone().sub(anchor), max: bb.max.clone().sub(anchor) });
+			});
+		});
+		for (const o of cfg.obstacles || []) { // extra hand-placed blockers: {at|place, size:[w,h,d]}
+			const c = o.place ? place(o.place).p : V3(o.at), h = V3(o.size).multiplyScalar(0.5);
+			obstacles.push({ name: o.name || "obstacle", anchor: c, min: h.clone().negate(), max: h });
+		}
+	}
 	const setLevel = (node, v) => {
 		if (opts.propsApi?.setLevel) return opts.propsApi.setLevel(node, v);
 		node.traverse((m) => { const i = m.morphTargetDictionary?.level; if (i !== undefined) m.morphTargetInfluences[i] = v; });
@@ -259,8 +303,9 @@ export async function createDirector(opts) {
 		const key = state || "_";
 		if (obj.adopted) {
 			const n = obj.adopted;
-			const kids = n.children.filter((c) => c.name.startsWith("state_"));
-			if (kids.length) kids.forEach((c) => (c.visible = c.name === "state_" + state));
+			// state_<name> nodes may sit at any depth (prop_wok/wok_contents/state_scramble); state_x_2 = variant
+			if (!obj.stateNodes) { obj.stateNodes = []; n.traverse((c) => { const m = /^state_(.+?)(_\d+)?$/.exec(c.name); if (m) obj.stateNodes.push([c, m[1]]); }); }
+			if (obj.stateNodes.length) for (const [c, nm] of obj.stateNodes) c.visible = nm === state;
 			if (obj.levels && obj.levels[state] != null) setLevel(n, obj.levels[state]);
 			n.visible = state !== "gone";
 			return { set visible(v) {}, get visible() { return true; } };
@@ -298,11 +343,15 @@ export async function createDirector(opts) {
 		L[L.length - 1].t1 = iv.t0;
 		L.push(iv);
 	}
-	function objPosAt(id, t) {
+	function ivAt(id, t) {
 		const L = OBJ[id];
-		if (!L) return new THREE.Vector3();
 		let iv = L[0];
 		for (const x of L) if (x.t0 <= t) iv = x;
+		return iv;
+	}
+	function objPosAt(id, t) {
+		if (!OBJ[id]) return new THREE.Vector3();
+		const iv = ivAt(id, t);
 		if (iv.mode === "at") return iv.p.clone();
 		if (iv.mode === "in") return objPosAt(iv.in, t).add(V3(iv.slot));
 		if (iv.mode === "held") return rs[iv.rat].p.clone();
@@ -345,25 +394,94 @@ export async function createDirector(opts) {
 			} else walkLeg(id, a, b, opt);
 		}
 	}
+	// boxes standing on this surface between a and b, inflated by the rat radius, at the time
+	function blockersAt(t, y) {
+		const out = [];
+		for (const o of obstacles) {
+			let c = o.anchor;
+			if (o.obj) {
+				const iv = ivAt(o.obj, t);
+				if (iv.mode !== "at" && iv.mode !== "in") continue; // held / carried / flying: not a blocker
+				c = objPosAt(o.obj, t);
+			}
+			const y0 = c.y + o.min.y, y1 = c.y + o.max.y;
+			if (y1 < y + 0.012 || y0 > y + 0.16) continue; // flat on the surface, or overhead
+			out.push([c.x + o.min.x - RAT_R, c.z + o.min.z - RAT_R, c.x + o.max.x + RAT_R, c.z + o.max.z + RAT_R]);
+		}
+		return out;
+	}
+	const inBox = (q, b, e = 0) => q.x > b[0] - e && q.x < b[2] + e && q.z > b[1] - e && q.z < b[3] + e;
+	function segHits(p, q, b) { // slab test, XZ
+		let t0 = 0, t1 = 1;
+		const d = [q.x - p.x, q.z - p.z], o = [p.x, p.z], lo = [b[0], b[1]], hi = [b[2], b[3]];
+		for (let k = 0; k < 2; k++) {
+			if (Math.abs(d[k]) < 1e-9) { if (o[k] <= lo[k] || o[k] >= hi[k]) return false; continue; }
+			let a = (lo[k] - o[k]) / d[k], c = (hi[k] - o[k]) / d[k];
+			if (a > c) [a, c] = [c, a];
+			t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+			if (t0 >= t1) return false;
+		}
+		return true;
+	}
+	// shortest path a->b around the boxes (visibility graph over box corners, Dijkstra)
+	function route(a, b, t) {
+		const boxes = blockersAt(t, a.y).filter((bx) => !inBox(a, bx) && !inBox(b, bx));
+		const clear = (p, q) => boxes.every((bx) => !segHits(p, q, bx));
+		if (!boxes.length || clear(a, b)) return [a, b];
+		const m = 0.006, nodes = [a, b];
+		for (const bx of boxes) for (const [x, z] of [[bx[0] - m, bx[1] - m], [bx[2] + m, bx[1] - m], [bx[0] - m, bx[3] + m], [bx[2] + m, bx[3] + m]]) {
+			const q = new THREE.Vector3(x, a.y, z);
+			if (!boxes.some((o) => inBox(q, o)) && ground(x, z) >= a.y - 0.02) nodes.push(q);
+		}
+		const N = nodes.length, dist = new Array(N).fill(Infinity), prev = new Array(N).fill(-1), done = new Array(N).fill(false);
+		dist[0] = 0;
+		for (;;) {
+			let u = -1;
+			for (let i = 0; i < N; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+			if (u < 0 || u === 1) break;
+			done[u] = true;
+			for (let v = 0; v < N; v++) {
+				if (done[v] || v === u) continue;
+				const w = dist[u] + nodes[u].distanceTo(nodes[v]);
+				if (w < dist[v] && clear(nodes[u], nodes[v])) { dist[v] = w; prev[v] = u; }
+			}
+		}
+		if (prev[1] < 0) return [a, b]; // boxed in: walk straight, better than standing still
+		const path = [];
+		for (let i = 1; i >= 0; i = prev[i]) path.unshift(nodes[i]);
+		return path;
+	}
 	function walkLeg(id, a, b, opt) {
 		const S = rs[id];
-		const d = a.distanceTo(b);
-		if (d < 0.004) return;
+		if (a.distanceTo(b) < 0.004) return;
 		const clip = opt.clip || (S.holding && hasClip("carry_front") ? "carry_front" : "walk");
 		const v = speedOf(clip) * (opt.speed || 1);
 		const t0 = Math.max(S.t, opt.start ?? 0);
-		const turn = 0.25;
+		const pts = opt.straight ? [a.clone(), b.clone()] : route(a.clone(), b.clone(), t0).map((q) => q.clone());
+		const cum = [0];
+		for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i - 1].distanceTo(pts[i]));
+		const d = cum[cum.length - 1];
+		const at = (s) => {
+			s = THREE.MathUtils.clamp(s, 0, d);
+			let i = 1;
+			while (i < pts.length - 1 && cum[i] < s) i++;
+			const u = (s - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]);
+			return pts[i - 1].clone().lerp(pts[i], u);
+		};
+		const turn = 0.25, R = 0.03; // corners are rounded over +-R of arclength
 		const t1 = t0 + d / v + turn;
-		const yaw0 = S.yaw, yaw1 = yawTo(a, b);
-		const from = a.clone(), to = b.clone();
+		const yaw0 = S.yaw, yawEnd = yawTo(pts[pts.length - 2], pts[pts.length - 1]);
+		const heading = (s) => { const p = at(s - R), q = at(s + R); return q.distanceToSquared(p) < 1e-10 ? yawEnd : yawTo(p, q); };
+		const yaw1 = heading(0);
+		const sOf = (t) => Math.max(0, t - t0 - turn) * v;
 		addSeg(id, {
-			t0, t1, kind: "walk", clip,
-			tau: (t) => (Math.max(0, t - t0 - turn) * v) / speedOf(clip),
-			pos: (t) => from.clone().lerp(to, THREE.MathUtils.clamp(((t - t0 - turn) * v) / d, 0, 1)),
-			yaw: (t) => lerpAngle(yaw0, yaw1, smooth((t - t0) / 0.3)),
+			t0, t1, kind: "walk", clip, path: pts,
+			tau: (t) => sOf(t) / speedOf(clip),
+			pos: (t) => at(sOf(t)),
+			yaw: (t) => (t - t0 < turn + 0.05 ? lerpAngle(yaw0, yaw1, smooth((t - t0) / 0.3)) : heading(sOf(t))),
 		});
 		S.p.copy(b);
-		S.yaw = yaw1;
+		S.yaw = yawEnd;
 	}
 	const t0Of = (id, opt) => Math.max(rs[id].t, opt.start ?? 0);
 	function act(id, clip, opt = {}) {
@@ -437,8 +555,10 @@ export async function createDirector(opts) {
 				A.t = Math.max(A.t, start); B.t = Math.max(B.t, start);
 				const meet = st.at ? place(st.at).p.clone() : A.p.clone().lerp(B.p, 0.5);
 				const dir = B.p.clone().sub(A.p).setY(0).normalize();
-				walk(st.from, meet.clone().addScaledVector(dir, -0.045), { start });
-				walk(st.to, meet.clone().addScaledVector(dir, 0.045), { start });
+				// each rat stands on its own support (a counter rat can hand up to the chef on the crate)
+				const onGround = (q, r) => { const g = ground(q.x, q.z); q.y = g > 0 ? g : rs[r].p.y; return q; };
+				walk(st.from, onGround(meet.clone().addScaledVector(dir, -0.045), st.from), { start });
+				walk(st.to, onGround(meet.clone().addScaledVector(dir, 0.045), st.to), { start });
 				const t0 = Math.max(A.t, B.t);
 				for (const r of [st.from, st.to]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
 				const g = act(st.from, "give", { face: B.p });
@@ -453,8 +573,8 @@ export async function createDirector(opts) {
 				const t0 = Math.max(rs[a].t, rs[b].t, start);
 				for (const r of [a, b]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
 				const to = place(st.to).p;
-				walk(a, to.clone().add(new THREE.Vector3(0, 0, 0.04)), { clip: "carry_walk", start: t0 });
-				walk(b, to.clone().add(new THREE.Vector3(0, 0, -0.04)), { clip: "carry_walk", start: t0 });
+				walk(a, to.clone().add(new THREE.Vector3(0, 0, 0.04)), { clip: "carry_walk", start: t0, straight: true });
+				walk(b, to.clone().add(new THREE.Vector3(0, 0, -0.04)), { clip: "carry_walk", start: t0, straight: true });
 				objPush(st.carry, { t0, mode: "carried", rats: [a, b] });
 				const t1 = Math.max(rs[a].t, rs[b].t);
 				for (const r of [a, b]) if (rs[r].t < t1) act(r, "carry_walk", { for: t1 - rs[r].t });
@@ -514,10 +634,75 @@ export async function createDirector(opts) {
 		}
 		return { p, yaw };
 	}
-	let danceClock = null, userLook = null;
+	let userLook = null;
+	const LOOK_DANCE = {};
+	// ---------- dance breaks (§19) ----------
+	// Master time m always advances; recipe time pauses during a break. A break is a window
+	// [start, end) in master time: live ones come from enterDance/exitDance, scripted ones from
+	// cfg.dance = {start, end} (deterministic ?t= shots). Inside a window each rat crossfades (DANCE_FADE)
+	// from its frozen recipe pose to opts.danceDriver(id, clock); whatever it holds is set down
+	// in front of it on the support below; on exit everything blends back and the recipe resumes
+	// exactly where it stopped.
+	const DANCE_FADE = cfg.danceFade ?? 1.0;
+	const breaks = []; // {start, end, clock?}
+	const danceCfg = opts.dance || cfg.dance;
+	if (danceCfg && danceCfg.start != null) breaks.push({ start: danceCfg.start, end: danceCfg.end ?? Infinity, scripted: true });
+	const recipeTime = (m) => { let r = m; for (const b of breaks) if (m > b.start) r -= Math.min(m, b.end) - b.start; return r; };
+	const breakAt = (m) => breaks.find((b) => m >= b.start && m < b.end + DANCE_FADE) || null;
+	const danceWeight = (m, b) => (b ? Math.min(smooth((m - b.start) / DANCE_FADE), 1 - smooth((m - b.end) / DANCE_FADE)) : 0);
+	function danceClockAt(m, b) {
+		if (b.liveClock) return b.liveClock;
+		if (opts.danceClockAt) return opts.danceClockAt(m - b.start);
+		return { playing: true, t: m - b.start, beat: (m - b.start) * 2, beatPhase: ((m - b.start) * 2) % 1, energy: 0.6 };
+	}
+	// where each rat parks its held object for the break (on the support in front of it)
+	function dropSpot(id, tFreeze) {
+		const s = SEG[id][segAt(id, tFreeze)];
+		const pose = ratPose(s, tFreeze);
+		const p = pose.p.clone().add(new THREE.Vector3(Math.sin(pose.yaw), 0, Math.cos(pose.yaw)).multiplyScalar(0.05));
+		const g = ground(p.x, p.z);
+		p.y = g > 0 ? g : pose.p.y;
+		return { p, yaw: pose.yaw };
+	}
+	let curBreak = null, curW = 0;
 	const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), _m = new THREE.Matrix4();
-	function evaluate(t, dt, secondary) {
+	// personal space. Walkers yield most, standing rats a little, pinned rats (roster `pinned`, e.g.
+	// the chef on the crate) never. Mobility blends across segment changes, so a rat that stops
+	// next to a neighbour eases aside instead of popping. Stateless: a pure function of the
+	// positions at t, so setTime stays deterministic.
+	const SEP = 2.1 * RAT_R;
+	const MOB = { walk: 1, hop: 0, idle: 0.35, act: 0.35 };
+	function mobility(id, t) {
+		if (R_[id].pinned) return 0;
+		const L = SEG[id], i = segAt(id, t), s = L[i];
+		const m = MOB[s.kind] ?? 0.35;
+		if (i === 0) return m;
+		const u = smooth((t - s.t0) / 0.5);
+		return u >= 1 ? m : (MOB[L[i - 1].kind] ?? 0.35) * (1 - u) + m * u;
+	}
+	function separate(t) {
+		const P = ids.map((id) => ratObjects[id].position), M = ids.map((id) => mobility(id, t));
+		const push = ids.map(() => new THREE.Vector3());
+		for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+			const mi = M[i], mj = M[j];
+			if (mi + mj < 1e-4) continue;
+			const a = P[i], b = P[j];
+			if (Math.abs(a.y - b.y) > 0.03) continue;
+			let dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz);
+			if (d >= SEP) continue;
+			if (d < 1e-5) { const k = (i * 7 + j * 13) % 360 * Math.PI / 180; dx = Math.cos(k); dz = Math.sin(k); d = 1e-5; } // coincident: a fixed per-pair direction
+			const k = SEP - d, nx = dx / Math.hypot(dx, dz), nz = dz / Math.hypot(dx, dz);
+			const wi = mi / (mi + mj), wj = mj / (mi + mj);
+			push[i].x += nx * k * wi; push[i].z += nz * k * wi;
+			push[j].x -= nx * k * wj; push[j].z -= nz * k * wj;
+		}
+		for (let i = 0; i < ids.length; i++) P[i].add(push[i]);
+	}
+	function evaluate(m, dt, secondary) {
+		const t = recipeTime(m);
 		const tt = ((t % CYCLE) + CYCLE) % CYCLE;
+		const brk = breakAt(m), dw = danceWeight(m, brk), clock = brk ? danceClockAt(m, brk) : null;
+		curBreak = brk; curW = dw;
 		for (const id of ids) {
 			const L = SEG[id];
 			const i = segAt(id, tt);
@@ -528,21 +713,43 @@ export async function createDirector(opts) {
 				const p = L[i - 1];
 				if (p.clip !== s.clip) { list[0].weight = w; list.push({ name: p.clip, time: p.tau ? p.tau(tt) : tt - p.t0, weight: 1 - w }); }
 			}
-			if (danceClock && opts.danceDriver) { const d = opts.danceDriver(id, danceClock); if (d) { list.length = 0; list.push(...d); } }
-			rigs[id].setClips(list);
 			const pose = ratPose(s, tt);
+			let planting = s.kind !== "hop";
+			rigs[id].setFace(null);
+			if (dw > 0 && opts.danceDriver) {
+				// driver -> [{name|clip, time, weight}] or {layers, root:{x,y,z,yaw}, look, face, feet}
+				const d = opts.danceDriver(id, clock);
+				const layers = Array.isArray(d) ? d : d?.layers;
+				if (layers) {
+					for (const l of list) l.weight *= 1 - dw;
+					for (const l of layers) list.push({ name: l.name || l.clip, time: l.time, weight: (l.weight ?? 1) * dw });
+				}
+				if (d && !Array.isArray(d)) {
+					if (d.root) { pose.p.lerp(tmpA.set(d.root.x, d.root.y, d.root.z), dw); pose.yaw = lerpAngle(pose.yaw, d.root.yaw ?? pose.yaw, dw); }
+					if (d.face) rigs[id].setFace(d.face, dw);
+					if (d.feet && dw > 0.5) planting = d.feet.L !== false || d.feet.R !== false;
+					if (d.look && dw > 0.5) LOOK_DANCE[id] = tmpB.fromArray(d.look).clone(); else delete LOOK_DANCE[id];
+				}
+			} else {
+				delete LOOK_DANCE[id];
+				if (dw > 0) { for (const l of list) l.weight *= 1 - dw; list.push({ name: hasClip("idle_breathe") ? "idle_breathe" : "idle", time: m - brk.start, weight: dw }); } // no dance engine: a living hold
+			}
+			rigs[id].setClips(list);
 			ratObjects[id].position.copy(pose.p);
 			ratObjects[id].rotation.set(0, pose.yaw, 0);
-			rigs[id].setPlanting(s.kind !== "hop");
+			rigs[id].setPlanting(planting);
 			rigs[id].lookAt(null);
 		}
+		if (dw < 0.999) separate(tt);
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
+		for (const id in LOOK_DANCE) rigs[id]?.lookAt(LOOK_DANCE[id]);
 		if (userLook && rigs.reader) rigs.reader.lookAt(userLook);
 		for (const id of ids) rigs[id].mixer.update(0);
 		for (const id of ids) ratObjects[id].updateMatrixWorld(true);
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
 		placeObjects(tt);
 	}
+	const dropCache = {}, _qd = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 	function placeObjects(t) {
 		const done = new Set();
 		const placeOne = (id) => {
@@ -561,12 +768,15 @@ export async function createDirector(opts) {
 			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); } }
 			else if (iv.mode === "held") {
 				const rig = rigs[iv.rat];
-				if (iv.hand === "R" || iv.hand === "L") {
-					const pb = rig.bone(`prop.${iv.hand}`);
-					const seg = SEG[iv.rat][segAt(iv.rat, t)];
-					const tm = meta[seg.clip]?.tool;
-					_m.multiplyMatrices(pb.matrixWorld, propCorr[iv.rat][iv.hand]);
-					if (tm && tm.side === iv.hand) _m.multiply(sampleTool(tm, seg.tau(t), 30, meta[seg.clip].loop !== false));
+				const seg = SEG[iv.rat][segAt(iv.rat, t)];
+				const tm = meta[seg.clip]?.tool;
+				// the clip's exported tool frame drives the object only when it is authored for this
+				// object type (any hand, two-handed vessels included); a foreign clip's frame is ignored
+				const own = tm && (tm.name === o.type || (!tm.name && tm.side === iv.hand));
+				if (own || iv.hand === "R" || iv.hand === "L") {
+					const side = own ? tm.side || "R" : iv.hand;
+					_m.multiplyMatrices(rig.bone(`prop.${side}`).matrixWorld, propCorr[iv.rat][side]);
+					if (own) _m.multiply(sampleTool(tm, seg.tau ? seg.tau(t) : t - seg.t0, 30, meta[seg.clip].loop !== false));
 					_m.decompose(h.position, h.quaternion, h.scale);
 					h.scale.set(1, 1, 1);
 				} else {
@@ -587,6 +797,15 @@ export async function createDirector(opts) {
 				h.position.copy(iv.p0).lerp(p1, u);
 				h.position.y += Math.sin(Math.PI * u) * 0.03;
 			}
+			// dance break: anything held or carried is parked in front of its holder, then picked back up
+			if (curBreak && curW > 0 && (iv.mode === "held" || iv.mode === "carried")) {
+				const holder = iv.rat || iv.rats[0];
+				const key = holder + "@" + curBreak.start;
+				const spot = (dropCache[key] ||= dropSpot(holder, ((recipeTime(curBreak.start) % CYCLE) + CYCLE) % CYCLE));
+				const k = smooth(Math.min(1, curW / 0.6));
+				h.position.lerp(spot.p, k);
+				h.quaternion.slerp(_qd.setFromAxisAngle(_up, spot.yaw), k);
+			}
 			h.updateMatrixWorld(true);
 		};
 		for (const id of Object.keys(objects)) placeOne(id);
@@ -602,16 +821,37 @@ export async function createDirector(opts) {
 	}
 	function update(dt) {
 		dt = Math.min(dt, 0.1);
-		if (!danceClock) time += dt;
+		time += dt;
 		evaluate(time, dt, true);
+	}
+	let burnerSaved = null;
+	function enterDance(beatClock) {
+		const open = breaks.find((b) => b.end === Infinity && !b.scripted);
+		if (open) { open.liveClock = beatClock || open.liveClock; return; }
+		breaks.push({ start: time, end: Infinity, liveClock: beatClock || null });
+		if (opts.propsApi?.setBurner) { burnerSaved = 1; for (const n of ["prop_wok", "prop_pot"]) try { opts.propsApi.setBurner(n, 0.2); } catch {} } // turned to low
+	}
+	function exitDance() {
+		const open = breaks.find((b) => b.end === Infinity && !b.scripted);
+		if (!open) return;
+		open.end = time;
+		if (burnerSaved && opts.propsApi?.setBurner) { for (const n of ["prop_wok", "prop_pot"]) try { opts.propsApi.setBurner(n, 1); } catch {} burnerSaved = null; }
+	}
+	// plain data for the dance engine (createDance): where everyone stands once things are set down
+	function danceData() {
+		const t = ((recipeTime(time) % CYCLE) + CYCLE) % CYCLE;
+		const layout = {};
+		for (const id of ids) { const p = ratObjects[id].position; layout[id] = { pos: [p.x, p.y, p.z], yaw: ratObjects[id].rotation.y }; }
+		return { layout, surfaces: surfaces.map((x) => ({ ...x })), obstacles: obstacles.map((o) => { const c = o.obj ? objPosAt(o.obj, t) : o.anchor; return { name: o.name, min: c.clone().add(o.min).toArray(), max: c.clone().add(o.max).toArray() }; }), rats: ids.slice(), places: Object.fromEntries(Object.keys(cfg.places || {}).map((k) => [k, place(k).p.toArray()])) };
 	}
 	setTime(opts.t ?? 0);
 
 	return {
 		update, setTime,
 		setLookTarget(p) { userLook = p ? p.clone() : null; },
-		enterDance(beatClock) { danceClock = beatClock || {}; },
-		exitDance() { danceClock = null; },
+		enterDance, exitDance, danceData,
+		get dancing() { return curW > 0; },
+		get recipeTime() { return recipeTime(time); },
 		get time() { return time; },
 		duration: CYCLE,
 		count: ids.length,
@@ -620,6 +860,8 @@ export async function createDirector(opts) {
 		rigs,
 		objects,
 		schedule: { segments: SEG, objects: OBJ, states: OST, tasks: taskEnd },
+		// world-space XZ boxes of the props at cycle time t (for dance paths, the engine, debugging)
+		obstacles: (t = 0) => obstacles.map((o) => { const c = o.obj ? objPosAt(o.obj, t) : o.anchor; return { name: o.name, obj: o.obj, min: c.clone().add(o.min), max: c.clone().add(o.max) }; }),
 		events: { tasks: taskEnd },
 		ground,
 		place,
