@@ -1,0 +1,81 @@
+{
+ "pass": false,
+ "ready": true,
+ "directorWarnings": [
+  "[director] place 'small_board': socket_small_board not found, using fallback",
+  "[director] no free spot near (1.48, -0.39)",
+  "[director] no free spot near (1.50, -0.24)",
+  "[director] no free spot near (-1.57, -0.58)",
+  "[director] no free spot near (1.76, -0.39)",
+  "[director] no free spot near (1.62, -0.31)",
+  "[director] no free spot near (-1.23, -0.11)",
+  "[director] no free spot near (-1.23, -0.51)",
+  "[director] no free spot near (1.07, -0.25)",
+  "[director] no free spot near (1.07, -0.26)",
+  "[director] no free spot near (1.08, -0.26)",
+  "[director] place 'ladle_spot': ladle not found, using fallback"
+ ],
+ "errors": [],
+ "samples": [
+  {
+   "t": 127,
+   "rats": 25,
+   "issues": [
+    {
+     "kind": "float",
+     "id": "blancher",
+     "y": 0.955,
+     "surface": 0.92,
+     "over": "kitchen_cabinets_4"
+    },
+    {
+     "kind": "float",
+     "id": "noodle_cook",
+     "y": 0.955,
+     "surface": 0.92,
+     "over": "kitchen_cabinets_4"
+    },
+    {
+     "kind": "no_support",
+     "id": "porter_a",
+     "y": 0.92
+    },
+    {
+     "kind": "no_support",
+     "id": "porter_b",
+     "y": 1.08
+    }
+   ]
+  },
+  {
+   "t": 270,
+   "rats": 25,
+   "issues": [
+    {
+     "kind": "float",
+     "id": "blancher",
+     "y": 0.955,
+     "surface": 0.92,
+     "over": "kitchen_cabinets_4"
+    },
+    {
+     "kind": "float",
+     "id": "noodle_cook",
+     "y": 0.955,
+     "surface": 0.92,
+     "over": "kitchen_cabinets_4"
+    },
+    {
+     "kind": "no_support",
+     "id": "porter_a",
+     "y": 0.92
+    },
+    {
+     "kind": "no_support",
+     "id": "porter_b",
+     "y": 1.08
+    }
+   ]
+  }
+ ]
+}
