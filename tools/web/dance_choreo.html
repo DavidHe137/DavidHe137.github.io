@@ -137,10 +137,13 @@ function drawTop(t) {
 	ly += 6; c.fillStyle = "#cdbca2"; c.fillText("circle radius = move's space", lx, ly); ly += 14; c.fillText("dotted = next 6 beats of travel", lx, ly); ly += 14; c.fillText("green squares = planted feet", lx, ly); ly += 14; c.fillText("faint lines = look targets", lx, ly);
 	return poses;
 }
-const KIND = { groove: "#9aa3ad", unison: "#ff9f43", solo: "#ffd84d", "watch / cheer": "#c7e08a", partner: "#ff7eb6", "call / response": "#4fd1c5", "ripple / canon / domino": "#6cc3ff", "conga / kick line": "#ff5a46", travel: "#8f8cff", wake: "#7be37b" };
+const KIND = { groove: "#9aa3ad", unison: "#ff9f43", solo: "#ffd84d", "watch / cheer": "#c7e08a", partner: "#ff7eb6", "call / response": "#4fd1c5", "ripple / canon / domino": "#6cc3ff", "conga / kick line": "#ff5a46", travel: "#8f8cff", wake: "#7be37b", feature: "#7fe0c0", signature: "#c9b48a" };
 function kindColor(info) {
 	const l = info.label || "";
-	if (/CONGA|KICK|line/i.test(l)) return KIND["conga / kick line"];
+	if (/CONGA|KICK|line|FINALE/i.test(l)) return KIND["conga / kick line"];
+	if (/formation/i.test(l)) return KIND.travel;
+	if (/FEATURE/.test(l)) return KIND.feature;
+	if (/signature/.test(l)) return KIND.signature;
 	if (/ripple|CANON|DOMINO/.test(l)) return KIND["ripple / canon / domino"];
 	if (/CALL|RESPONSE/.test(l)) return KIND["call / response"];
 	if (/watch|cheer/.test(l)) return KIND["watch / cheer"];
@@ -252,9 +255,9 @@ const T1 = prep.beats[prep.n - 1] + 1;
 const tx = (t) => 110 + (t / T1) * (W - 130);
 const tb = (b) => tx(prep.beats[Math.max(0, Math.min(prep.n - 1, Math.round(b)))]);
 const SEC_COL = { intro: "#3d4a5c", verse: "#3f5a46", chorus: "#7a4b2a", break: "#3a3f62", build: "#6c5a2a", peak: "#7c2f2f", outro: "#4a3f52" };
-const LANES = [["conga", "gather"], ["unison"], ["solo"], ["partner"], ["call", "response"], ["ripple", "canon", "domino"], ["wake", "drop", "build"]];
-const LANE_NAMES = ["conga line", "unison hits", "solo spotlight", "partners", "call / response", "ripple · canon · domino", "drop · wake · build"];
-const LANE_COL = { conga: "#ff5a46", gather: "#a8443a", unison: "#ff9f43", solo: "#ffd84d", partner: "#ff7eb6", call: "#4fd1c5", response: "#9b7bff", ripple: "#6cc3ff", canon: "#e0a3ff", domino: "#ffe08a", wake: "#7be37b", drop: "#d8b25c", build: "#b89a55" };
+const LANES = [["conga", "gather", "formation"], ["feature"], ["unison"], ["solo"], ["partner"], ["call", "response"], ["ripple", "canon", "domino"], ["wake", "drop", "build"]];
+const LANE_NAMES = ["conga · formations", "sub-group features", "unison hits", "solo spotlight", "partners", "call / response", "ripple · canon · domino", "drop · wake · build"];
+const LANE_COL = { conga: "#ff5a46", gather: "#a8443a", formation: "#c58a6a", feature: "#7fe0c0", unison: "#ff9f43", solo: "#ffd84d", partner: "#ff7eb6", call: "#4fd1c5", response: "#9b7bff", ripple: "#6cc3ff", canon: "#e0a3ff", domino: "#ffe08a", wake: "#7be37b", drop: "#d8b25c", build: "#b89a55" };
 let tlBase = null;
 function drawTimelineBase() {
 	const c = lctx;

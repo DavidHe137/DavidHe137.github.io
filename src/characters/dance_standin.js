@@ -54,6 +54,21 @@ function single(name, m, cb) {
 	if (kind === "wake") { const f = Math.min(1, cb / N); const st = Math.sin(Math.min(1, cb / 4) * Math.PI); P.armL = { lift: 2.8 * st, fwd: 0.2, spread: 0.4 }; P.armR = { ...P.armL }; P.lean = -0.2 * st; P.crouch = 0.4 * (1 - f); P.head.nod = -0.3 * st; }
 	if (/bow/.test(name)) { const b = Math.sin(Math.min(1, cb / 3) * Math.PI); P.lean = 0.8 * b; P.armR = { lift: 0.6, fwd: 1.2 * b, spread: -0.3 }; }
 	if (kind === "solo" && /tail_spin/.test(name)) { P.tail = Math.sin(cb * TAU) * 2.2; P.armL = { lift: 2.0, fwd: 0.2, spread: 1.0 }; P.armR = { lift: 2.0 + 0.6 * h, fwd: 0.2, spread: 1.0 }; P.bounce = 0.012 * Math.max(0, h); P.crouch = 0.2; }
+	const b2 = Math.sin(beat * TAU);
+	if (/sig_chop/.test(name)) { const c = pulse(cb, acc, N, 0.12); P.armL = { lift: 2.2 - 1.6 * c, fwd: 1.0, spread: 0 }; P.armR = { ...P.armL }; P.lean = 0.15 * c; }
+	if (/sig_stir|stir_off/.test(name)) { P.armR = { lift: 1.2 + 0.4 * Math.sin(ph * 2), fwd: 1.0 + 0.4 * Math.cos(ph * 2), spread: 0.2 }; P.armL = { lift: 0.9, fwd: 0.9, spread: 0.1 }; P.twist = 0.3 * Math.sin(ph * 2); P.sway = 0.2 * Math.cos(ph * 2); if (/stir_off/.test(name) && cb > 7) { P.armL = { lift: 2.6, fwd: 0.2, spread: 1.0 }; P.armR = { ...P.armL }; } }
+	if (/sig_whisk|eggbeater/.test(name)) { const v = Math.sin(cb * TAU * 2); P.armL = { lift: 1.0, fwd: 1.2, spread: 0.1 * v }; P.armR = { lift: 1.0, fwd: 1.2, spread: -0.1 * v }; P.twist = 0.25 * v; P.bounce = 0.004 * Math.abs(v); if (/eggbeater/.test(name)) P.twist = (cb / N) * TAU * 0.25; }
+	if (/sig_scrub|suds/.test(name)) { P.armR = { lift: 1.3 + 0.4 * Math.sin(beat * TAU), fwd: 1.1, spread: 0.3 * Math.cos(beat * TAU) }; P.armL = { lift: 1.3 - 0.4 * Math.sin(beat * TAU), fwd: 1.1, spread: -0.3 * Math.cos(beat * TAU) }; }
+	if (/sig_heave/.test(name)) { const u = Math.sin(Math.min(1, (cb % 2) / 1.2) * Math.PI); P.crouch = 0.5 * (1 - u); P.armL = { lift: 2.6 * u, fwd: 0.2, spread: 0.6 }; P.armR = { ...P.armL }; }
+	if (/stumble/.test(name)) { const f = cb > 3 && cb < 5 ? Math.sin(((cb - 3) / 2) * Math.PI) : 0; P.lean = 0.7 * f; P.armL = { lift: 2.4 * f + 0.4, fwd: 0.8, spread: 1.0 * f }; P.armR = { ...P.armL }; if (cb >= 5) { P.armL = { lift: 2.6, fwd: 0.2, spread: 1.0 }; P.armR = { ...P.armL }; } }
+	if (/sig_sprinkle/.test(name)) { const c = pulse(cb, [1, 3], N, 0.15); P.armR = { lift: 1.8 + 0.8 * c, fwd: 0.4, spread: 0.6 }; P.head.tilt = 0.2 * c; }
+	if (/sig_peel/.test(name)) { P.armL = { lift: 1.2 + 1.2 * Math.max(0, Math.sin(ph)), fwd: 0.4, spread: 0.6 }; P.armR = { lift: 1.2 + 1.2 * Math.max(0, -Math.sin(ph)), fwd: 0.4, spread: 0.6 }; P.twist = 0.3 * Math.sin(ph); }
+	if (/sig_conduct/.test(name)) { P.armR = { lift: 1.6 + 0.4 * b2, fwd: 0.9, spread: 0.2 * Math.cos(beat * TAU) }; P.head.nod = 0.2 * b2; }
+	if (/sig_haul|rope_swing/.test(name)) { const v = Math.sin(beat * TAU); P.armL = { lift: 2.0 + 0.6 * v, fwd: 0.6, spread: 0 }; P.armR = { lift: 2.0 - 0.6 * v, fwd: 0.6, spread: 0 }; P.lean = -0.15; if (/rope_swing/.test(name)) { P.armL = { lift: 1.0, fwd: 0.4, spread: 1.0 + 0.8 * Math.sin(ph * 2) }; P.armR = { ...P.armL }; P.bounce = 0.01 * Math.abs(Math.sin(cb * Math.PI)); } }
+	if (/sig_sweep/.test(name)) { P.sway = 0.35 * Math.sin(ph); P.tail = 2.0 * Math.sin(ph); P.armL = { lift: 0.8, fwd: 1.1, spread: 0.4 * Math.sin(ph) }; P.armR = { ...P.armL }; }
+	if (/line_spin/.test(name)) { P.armL = { lift: 1.5, fwd: 0, spread: 1.2 }; P.armR = { ...P.armL }; P.tail = 1.6; }
+	if (/tableau/.test(name)) { P.armL = { lift: 2.7, fwd: 0.3, spread: 1.1 }; P.armR = { lift: 2.0, fwd: 0.8, spread: 0.6 }; P.lean = -0.1; P.bounce = 0; P.crouch = 0.1; P.head.nod = -0.15; }
+	if (/shake_off/.test(name)) { const v = Math.sin(cb * TAU * 3); P.twist = 0.4 * v; P.armL = { lift: 0.5, fwd: 0.2, spread: 0.4 * v }; P.armR = { ...P.armL }; P.tail = 2 * v; }
 	if (/drop_in/.test(name)) { P.lean = 0.1 * Math.sin(cb * Math.PI); }
 	return P;
 }

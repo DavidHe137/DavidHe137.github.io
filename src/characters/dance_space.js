@@ -71,18 +71,28 @@ export function createSpace(surfaces, obstacles) {
 
 	// ---- grid A* on one floor surface ----
 	const grids = new Map();
+	const bases = new Map();
+	function baseGrid(s, h) {
+		if (bases.has(s.id)) return bases.get(s.id);
+		const nx = Math.ceil((s.x[1] - s.x[0]) / h) + 1, nz = Math.ceil((s.z[1] - s.z[0]) / h) + 1;
+		const clr = new Float32Array(nx * nz);
+		for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) clr[j * nx + i] = clearance(s, s.x[0] + i * h, s.z[0] + j * h);
+		const g = { nx, nz, clr };
+		bases.set(s.id, g);
+		return g;
+	}
 	function grid(s, r, h = 0.01, avoid = null) {
 		const key = s.id + ":" + r.toFixed(3);
 		if (!avoid && grids.has(key)) return grids.get(key);
-		const nx = Math.ceil((s.x[1] - s.x[0]) / h) + 1, nz = Math.ceil((s.z[1] - s.z[0]) / h) + 1;
-		const free = new Uint8Array(nx * nz), clr = new Float32Array(nx * nz);
-		for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-			const px = s.x[0] + i * h, pz = s.z[0] + j * h;
-			let c = clearance(s, px, pz);
-			if (avoid) for (const [ax, az, ar] of avoid) c = Math.min(c, Math.hypot(px - ax, pz - az) - ar + r);
-			clr[j * nx + i] = c;
-			free[j * nx + i] = c >= r ? 1 : 0;
+		const B = baseGrid(s, h), { nx, nz } = B;
+		const free = new Uint8Array(nx * nz), clr = Float32Array.from(B.clr);
+		if (avoid) for (const [ax, az, ar] of avoid) {
+			// only touch cells within reach of this circle
+			const i0 = Math.max(0, Math.floor((ax - ar - 0.05 - s.x[0]) / h)), i1 = Math.min(nx - 1, Math.ceil((ax + ar + 0.05 - s.x[0]) / h));
+			const j0 = Math.max(0, Math.floor((az - ar - 0.05 - s.z[0]) / h)), j1 = Math.min(nz - 1, Math.ceil((az + ar + 0.05 - s.z[0]) / h));
+			for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * nx + i; const c = Math.hypot(s.x[0] + i * h - ax, s.z[0] + j * h - az) - ar + r; if (c < clr[k]) clr[k] = c; }
 		}
+		for (let k = 0; k < nx * nz; k++) free[k] = clr[k] >= r ? 1 : 0;
 		const g = { s, r, h, nx, nz, free, clr };
 		if (!avoid) grids.set(key, g);
 		return g;
