@@ -175,9 +175,9 @@ def door(side, fr, P):
              "fridge_gasket", G, segs=14, caps=False, smooth=80)
     # flip mullion (left door, meeting edge): grey strip with a black seal face
     if side == "l":
-        mx1 = xb - 0.004
-        box("fridge_mullion", mx1 - 0.046, mx1, ya + 0.05, yb - 0.05, zl - 0.022, zl, "fridge_plastic_grey", G, bevel=0.004, segs=3, uv=dict(size=0.8))
-        box("fridge_mullion_face", mx1 - 0.04, mx1 - 0.006, ya + 0.06, yb - 0.06, zl - 0.0235, zl - 0.021, "fridge_black", G, bevel=0.001, segs=1)
+        mx1 = xb - 0.027  # inboard of the gasket
+        box("fridge_mullion", mx1 - 0.032, mx1, ya + 0.05, yb - 0.05, zl - 0.022, zl, "fridge_plastic_grey", G, bevel=0.004, segs=3, uv=dict(size=0.8))
+        box("fridge_mullion_face", mx1 - 0.027, mx1 - 0.005, ya + 0.06, yb - 0.06, zl - 0.0235, zl - 0.021, "fridge_black", G, bevel=0.001, segs=1)
     # door bins: frosted sides + floor, clear front with a satin trim, kept inside the opening and clear of the mullion
     if side == "l":
         ba, bb = P["x0"] + T["wall"] + 0.018, xb - 0.06
