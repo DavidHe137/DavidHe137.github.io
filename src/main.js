@@ -33,6 +33,22 @@ applyCameraData(engineData);
 renderContent(document.getElementById("content"), site, papers);
 const loader = new Loader(site.name);
 
+// Graceful floor: no WebGL2 (old/weak devices), ?lofi=1, or any boot failure before __ready -> the clean text page
+// generated from content/*.json (the same block that serves SEO / screen readers) becomes the site.
+function lofi(reason) {
+	if (document.body.classList.contains("lofi")) return;
+	console.warn("[engine] text version:", reason);
+	document.body.classList.add("lofi");
+	loader.done();
+	document.querySelector("canvas.stage")?.remove();
+	stats.phase = "lofi";
+	window.__ready = true;
+}
+const hasGL2 = (() => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } })();
+if (params.get("lofi") === "1" || !hasGL2) { lofi(hasGL2 ? "requested" : "no webgl2"); await new Promise(() => {}); }
+addEventListener("error", (e) => { if (!window.__ready) lofi(e.message); });
+addEventListener("unhandledrejection", (e) => { if (!window.__ready) lofi(String(e.reason?.message || e.reason)); });
+
 // ------------------------------------------------------------------ renderer
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false, preserveDrawingBuffer: false });
 renderer.toneMapping = THREE.NoToneMapping;
