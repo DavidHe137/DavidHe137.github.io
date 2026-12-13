@@ -415,3 +415,51 @@ Future agents will pick up this work cold. Every session, sub-sessions included,
 - **Update these files as you go**, at least with every milestone commit, not at the end.
 - **Pass §21 and §22 into every sub-session brief.**
 - The orchestrator periodically merges the most broadly useful entries into `docs/AGENT_NOTES.md`.
+
+## 20b. Rat design, revision 2: simple, chubby, bead-eyed (SUPERSEDES the §20 proportions)
+
+**The user's direction (latest):** big expressive eyes and human-like proportions make the rats uncanny. Go simpler: **small black eyes, very simple shapes, a little chubby.** The references (`.refs/rat_simple_*`) are a real hooded rat, two low-poly stylised rats, and a chubby round mouse turnaround. All are generic animal designs. §20's originality rule still applies.
+
+### Design language
+- **Animal first, not a human in a rat suit.** Rats move **on all fours** and **rear up onto their haunches** to work, as real rats do when eating. No upright bipedal walking and no human-like hands.
+- **Body:** a soft, chubby bean or teardrop, widest at the hips and rump. Body length on all fours is about 2× the shoulder height. There's almost no neck: the head flows into the body as a rounded cone. Chubbiness varies per rat, from plump to very round.
+- **Head:** a rounded cone with a short, blunt, soft muzzle and a small pink nose. No visible teeth by default.
+- **Eyes:** **small glossy black beads**, about 0.08–0.11 × head width, set at the front of the sides with a single tiny catchlight. **No sclera, iris, eyelids or brows.** A blink is a quick vertical squash of the bead. **Expression lives in body language**: ears, nose twitch, whiskers, tail, posture, head tilt, little hops.
+- **Ears:** round, medium-large, thin, pink inside with a soft backlit glow, mobile (rig them).
+- **Paws:** small and pink with simple toes. Rats hold things **with both front paws together**, like a real rat holding food. The feet are plantigrade.
+- **Tail:** long, pink and tapered, with a subtle segmenting. It's expressive.
+- **Whiskers:** a few fine whiskers, subtle.
+
+### Look (explore, then pick by critic and show the user)
+Prototype **3 shading looks** on the same shape:
+- **(a)** smooth soft-matte stylised, with a subtle fuzz at the silhouette and rim
+- **(b)** short, soft shell fur, much shorter and cleaner than v0.5
+- **(c)** faceted low-poly with gentle flat shading
+
+Render each as a turnaround plus 3 poses (walking on all fours, reared up holding something with both paws, curled napping), in studio and kitchen light. Use a blind critic with the rubric "cute, simple, appealing, not uncanny", then send the sheet to the orchestrator for the user. Simpler shading is also a big perf win for the weak-hardware tiers in `NEXT_PHASE.md`.
+
+### Coats (original, varied)
+Use real fancy-rat patterns:
+- **hooded:** a dark head and shoulders with a stripe down the back, on a white body
+- **berkshire:** dark on top with a white belly
+- solid grey, agouti brown, cream/fawn, black, silver, and patched or spotted
+
+Each rat gets a size and chubbiness variant. Accessories are minimal and optional: a tiny bandana or a paper hat at most.
+
+### Consequences for other tracks
+- **Character:** new base mesh and rig. Keep the §9 bone names where they still make sense; add quadruped locomotion bones and IK targets (front paws, hind feet), ear bones and a tail chain. Drop the facial shape keys except blink, nose_twitch, ear_* and mouth_open (small). Publish measurements in `docs/contracts/character.md`:
+  - shoulder and back height on all fours
+  - height when reared
+  - paw reach when reared
+  - body length
+  - eye height
+- **Animation:** walking, trotting and scurrying on all fours; rearing up to work. Tasks are done **cooperatively** where a tool is big relative to the rat, which is the "rats working together" vibe:
+  - two rats rock the knife
+  - a team of rats on the spoon or chopsticks
+  - rats pushing the egg
+  - a rat riding the faucet lever
+
+  A single rat handles small items.
+- **Props:** keep the real-world kitchen scale (§16). Tools stay real-sized; the rats adapt cooperatively. Add grip sockets for multiple rats on large tools (e.g. `socket_grip_0..3` on the knife, spoon and chopsticks).
+- **Dance:** favour authored rat moves: hops, bounce-in-place, reared paw-waves and paw-rolls, tail swish and twirl, spins, butt wiggles, ear flops, a conga on all fours, a chain of rats rearing in sequence. Use human mocap only where it maps onto reared upper-body grooves. Licensing rules are unchanged.
+- **Engine:** shell fur and TAA matter less with looks (a) and (c). Keep the LOD tiers.
