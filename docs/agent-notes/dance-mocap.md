@@ -77,3 +77,21 @@ What the critics still flag, and what would actually move it (not done here):
   amplitudes on hero rats in dance.js, would judge them fairly.
 - *Mushy beat 7–7.5 at loop seams.* Author a pickup accent on 7.5 (e.g. force a pulse there).
 Stills critics can't see timing. Re-judge in the live page (choreo unit) before more tuning.
+
+## SPEC §20b pivot: quadruped rats, REARED upper-body grooves only
+
+**Decision (user, via the lead):** the rats are now chubby quadrupeds that rear onto their haunches, so
+human full-body dancing is out. Mocap now drives only the reared upper body:
+- `lib.solve_rear(clip, rest, opt, base)`: hips and hind legs are held at a reared base pose.
+  - The source pelvis yaw/roll goes into `spine_01` as body sway, with pitch ×0.3.
+  - Spine-chain deviations from their clip mean are added at ×0.55 (chubby, short torso), plus the beat bob.
+  - The head takes ×0.25 of the source, soft-clamped to 0.22 rad, lagged 2.5 frames, nods on the beat, and is levelled to face the audience.
+  - Front paws keep the base pose's paw spot in front of the chest and add the captured hand's pumping relative to its mean. That is scaled to 0.55 of rat arm length, x pulled to the midline ×0.45, then solved by IK with elbows down.
+  - The tail is driven by the chest side-bend/twist (the hips no longer move). Ears drag on the head.
+- **Base pose:** `lib.rear_base_proxy(rest)` builds a reared sit on whatever rig is loaded:
+  - hips lowered 45% and rolled back
+  - legs folded by IK with flat feet
+  - paws together under the chest
+  This is a placeholder until the moves unit publishes its reared pose / quadruped proxy. `base_from_pose()` already accepts pose-basis data.
+- **Clips (4, all AIST++ CC BY 4.0):** rear_sway_hiphop (gMH d23), rear_sway_la (gLH d17), rear_pump_waack (gWA d27), rear_pop (gPO d12). The 10 full-body clips are dropped. The full-body solver `solve_rat` stays in the lib for reference (`mode: "full"`).
+- **What carried over unchanged:** fetcher, readers, beat fit + time-warp + loop, hit-hold-release retime + pickup, the tail/ear modules, the bake/export/prune with the duration assert, the 3-view 400 px sheets with trails, and the mesh intersection check.

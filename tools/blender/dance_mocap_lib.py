@@ -1094,3 +1094,212 @@ def glb_durations(path):
     for an in js.get("animations", []):
         out[an["name"]] = max(js["accessors"][s_["input"]]["max"][0] for s_ in an["samplers"])
     return out
+
+
+# ----------------------------------------------------------------------------------
+# SPEC §20b: REARED upper-body grooves. Hips and hind legs hold a reared sit (base pose);
+# human mocap only drives spine/chest/head sway and front-paw pumps; the tail counters.
+# ----------------------------------------------------------------------------------
+def base_from_pose(rest, pose_basis):
+    """totals + hips position from Blender pose-basis quats/hips location ({bone: (w,x,y,z)}, loc)"""
+    rots, loc = pose_basis
+    Dt = {}
+    for n in rest.order:
+        p = rest.parent[n]
+        R = rest.R[n]
+        b = q2m(rots[n]) if n in rots else np.eye(3)
+        loc_d = R @ b @ R.T
+        Dt[n] = (Dt[p] if p else np.eye(3)) @ loc_d
+    hips = rest.head["hips"] + rest.R["hips"] @ np.asarray(loc, float)
+    return Dt, hips
+
+
+def rear_base_proxy(rest, sit_drop=0.45):
+    """a reared sit built on whatever rig we have (preview until the quadruped rig lands):
+    hips lowered by sit_drop × hip height, hind legs folded by IK with flat feet, torso tipped
+    slightly forward, front paws together in front of the chest."""
+    I = np.eye(3)
+    Dt = {n: I.copy() for n in rest.order}
+    hips = rest.head["hips"].copy()
+    hips[2] -= sit_drop * rest.head["hips"][2]
+    lean = rot_exp(np.array([0.12, 0, 0]))
+    for n in ("hips",):
+        Dt[n] = rot_exp(np.array([-0.25, 0, 0]))  # pelvis rolls back onto the haunches
+    for n in rest.order:
+        if n == "hips":
+            continue
+        p = rest.parent[n]
+        if p and n not in ("spine_01",):
+            Dt[n] = Dt[p]
+        if n == "spine_01":
+            Dt[n] = lean @ rot_exp(np.array([0.25, 0, 0])) @ Dt["hips"]
+    # legs: feet flat, a little forward, knees forward
+    _, H, _ = rest.fk({k: v[None] for k, v in Dt.items()}, hips[None])
+    for sd in "LR":
+        th, sh, ft = f"thigh.{sd}", f"shin.{sd}", f"foot.{sd}"
+        Hj = H[th][0]
+        A = rest.head[ft].copy()
+        A[1] -= 0.012
+        a, b = rest.length(th), rest.length(sh)
+        K = _ik_knee(Hj, A, np.array([0, -1.0, 0.3]), a, b)
+        rH, rK, rA = rest.head[th], rest.head[sh], rest.head[ft]
+        ru = (rA - rH) / np.linalg.norm(rA - rH)
+        rpp = (rK - rH) - np.dot(rK - rH, ru) * ru
+        rpp /= np.linalg.norm(rpp)
+        u = (A - Hj) / np.linalg.norm(A - Hj)
+        pp = (K - Hj) - np.dot(K - Hj, u) * u
+        pp /= np.linalg.norm(pp)
+        Dt[th] = _frame(K - Hj, pp) @ _frame(rest.dir(th), rpp).T
+        Dt[sh] = _frame(A - K, pp) @ _frame(rest.dir(sh), rpp).T
+        Dt[ft] = I.copy()
+        Dt[f"toe.{sd}"] = I.copy()
+    # paws: in front of the chest, close together, elbows down
+    _, H, _ = rest.fk({k: v[None] for k, v in Dt.items()}, hips[None])
+    for sd in "LR":
+        sg = 1.0 if sd == "L" else -1.0
+        ua, fa, ha = f"upper_arm.{sd}", f"forearm.{sd}", f"hand.{sd}"
+        S = H[ua][0]
+        a = float(np.linalg.norm(rest.head[fa] - rest.head[ua]))
+        b = float(np.linalg.norm(rest.head[ha] - rest.head[fa]))
+        W = H["chest"][0] + Dt["chest"] @ np.array([sg * 0.008, -0.032, -0.004])
+        K = _ik_knee(S, W, Dt["chest"] @ np.array([sg * 0.4, 0.3, -1.0]), a, b)
+        u = (W - S) / np.linalg.norm(W - S)
+        pp = (K - S) - np.dot(K - S, u) * u
+        pp /= np.linalg.norm(pp)
+        down = np.array([0, 0, -1.0])
+        Dt[ua] = _frame(K - S, pp) @ _frame(rest.dir(ua), down).T
+        Dt[fa] = _frame(W - K, pp) @ _frame(rest.dir(fa), down).T
+        Dt[ha] = Dt[fa] @ rot_exp(np.array([0, sg * 0.5, 0]))  # paws droop, rat-style
+    return Dt, hips
+
+
+def solve_rear(clip, rest, opt, base):
+    """upper-body groove on a fixed reared base. base = (Dt totals {bone: 3x3}, hips pos)."""
+    o = dict(spine=0.55, sway=0.6, head_damp=0.25, head_max=0.22, head_lag=2.5, nod=0.12,
+             paw_gain=0.55, paw_x=0.45, reach_max=0.92, bob=0.10, tail_amp=2.3, tail_lift=1.0,
+             ear_amp=4.0, hit_push=0.6, accents=[], hits=[], pickups=[], hand_lag=1.5)
+    o.update(opt or {})
+    nf = clip["nf"]
+    q, P = clip["q"][:nf], clip["P"][:nf]
+    Ds = q2m(q)
+    J = {n: k for k, n in enumerate(mio.CANON)}
+    B, bh = base
+    T1 = lambda M: np.tile(M, (nf, 1, 1))
+    # beat clock: dip and hit envelope (same shapes as the full-body solve)
+    tb = np.arange(nf) / FPS / BEAT
+    ph = tb - np.floor(tb)
+    amp = np.where(np.floor(tb) % 2 == 0, 1.0, 0.7)
+    dip = np.where(ph < 0.55, (np.cos(np.pi * ph / 0.55) * 0.5 + 0.5) ** 1.5, 0) * amp
+    dip = gauss_smooth(dip, 0.8, wrap=True)
+    pulse = np.zeros(nf)
+    fr = np.arange(nf)
+    hold_f = 0.32 * BEAT * FPS
+    for a in o["hits"]:
+        dd = (fr - a * BEAT * FPS + nf / 2) % nf - nf / 2
+        pulse += np.where(dd < 0, np.exp(-0.5 * (dd / 1.6) ** 2),
+                          np.where(dd <= hold_f, 1.0, np.exp(-0.5 * ((dd - hold_f) / 2.5) ** 2)))
+    for a in o["pickups"]:
+        dd = (fr - a * BEAT * FPS + nf / 2) % nf - nf / 2
+        pulse -= 0.7 * np.exp(-0.5 * (dd / 2.0) ** 2)
+    o["_dip"], o["_pulse"] = dip, pulse
+    Dt = {n: T1(B[n]) for n in rest.order}
+    hips = np.tile(bh, (nf, 1))
+    # whole-body sway of the source (hips yaw/roll) goes into spine_01; spine chain deviations
+    # from their clip mean, damped (chubby, short torso)
+    def dev(R):
+        v = rot_log(R)
+        return v - v.mean(0)
+    sway = dev(Ds[:, J["hips"]]) * o["sway"]
+    sway[:, 0] *= 0.3  # little pitch from the pelvis
+    k = o["spine"] * (1 + o["hit_push"] * np.maximum(pulse, 0))
+    devs = {"spine_01": sway}
+    for n in ("spine_01", "spine_02", "chest"):
+        par = mio.CANON[J[n] - 1]
+        d = dev(np.swapaxes(Ds[:, J[par]], -1, -2) @ Ds[:, J[n]]) * k[:, None]
+        devs[n] = devs.get(n, 0) + d
+    devs["chest"] = devs["chest"] + np.outer(dip * o["bob"] + 0.12 * pulse, [1, 0, 0])
+    hv = dev(np.swapaxes(Ds[:, J["chest"]], -1, -2) @ Ds[:, J["head"]]) * o["head_damp"]
+    nv = np.linalg.norm(hv, axis=-1, keepdims=True)
+    hv = hv / np.maximum(nv, 1e-9) * (o["head_max"] * np.tanh(nv / o["head_max"]))
+    hv = spring_periodic(shift_periodic(hv, o["head_lag"]), k=0.45, damp=0.55)
+    hv[:, 0] += o["nod"] * shift_periodic(dip, 2.0)
+    devs["head"] = hv
+    # recompose totals through the hierarchy: local = base_local · exp(dev)
+    full = {}
+    for n in rest.order:
+        p = rest.parent[n]
+        bl = (B[p].T @ B[n]) if p else B[n]
+        L = T1(bl)
+        if n in devs:
+            L = L @ rot_exp(devs[n])
+        full[n] = (full[p] @ L) if p else L
+    Dt = full
+    # front paws: base paw position + the captured hand's pumping (relative to its mean),
+    # scaled down and pulled toward the midline; IK with elbows down
+    _, H, _ = rest.fk(Dt, hips)
+    _, H0, _ = rest.fk({kk: T1(v) for kk, v in B.items()}, np.tile(bh, (nf, 1)))
+    for sd in "LR":
+        sg = 1.0 if sd == "L" else -1.0
+        ua, fa, ha = f"upper_arm.{sd}", f"forearm.{sd}", f"hand.{sd}"
+        Ss, Ws = P[:, J[ua]], P[:, J[ha]]
+        Es = P[:, J[fa]]
+        Lsrc = np.median(np.linalg.norm(Es - Ss, axis=-1) + np.linalg.norm(Ws - Es, axis=-1))
+        rel = np.einsum("fij,fj->fi", np.swapaxes(Ds[:, J["chest"]], -1, -2), Ws - Ss) / Lsrc
+        rel = rel - rel.mean(0)
+        rel = rel * (1 + o["hit_push"] * np.maximum(pulse, 0))[:, None]
+        rel[:, 0] *= o["paw_x"]
+        a = float(np.linalg.norm(rest.head[fa] - rest.head[ua]))
+        b = float(np.linalg.norm(rest.head[ha] - rest.head[fa]))
+        S = H[ua]
+        # base paw relative to the chest, carried by the (swaying) chest
+        Bc = B["chest"]
+        base_rel = Bc.T @ (H0[ha][0] - H0["chest"][0])
+        W = H["chest"] + np.einsum("fij,j->fi", Dt["chest"], base_rel) + \
+            np.einsum("fij,fj->fi", Dt["chest"], rel * (a + b) * o["paw_gain"])
+        W = gauss_smooth(W - S, 0.8, wrap=True) + S
+        dv = W - S
+        dn = np.linalg.norm(dv, axis=-1, keepdims=True)
+        W = S + dv / np.maximum(dn, 1e-9) * np.minimum(dn, o["reach_max"] * (a + b))
+        pole = np.einsum("fij,j->fi", Dt["chest"], np.array([sg * 0.4, 0.3, -1.0]))
+        K = np.array([_ik_knee(S[f], W[f], pole[f], a, b) for f in range(nf)])
+        down = np.array([0, 0, -1.0])
+        u = (W - S) / np.maximum(np.linalg.norm(W - S, axis=-1, keepdims=True), 1e-9)
+        pp = (K - S) - np.sum((K - S) * u, -1, keepdims=True) * u
+        pp = pp / np.maximum(np.linalg.norm(pp, axis=-1, keepdims=True), 1e-9)
+        Dt[ua] = _frame(K - S, pp) @ _frame(rest.dir(ua), down).T
+        Dt[fa] = _frame(W - K, pp) @ _frame(rest.dir(fa), down).T
+        hl = np.swapaxes(Ds[:, J[fa]], -1, -2) @ Ds[:, J[ha]]
+        v = spring_periodic(shift_periodic(dev(hl) * 0.4, o["hand_lag"]), k=0.4, damp=0.5)
+        Dt[ha] = Dt[fa] @ T1(B[fa].T @ B[ha]) @ rot_exp(v)
+        for kf in range(1, 5):
+            for j in (1, 2):
+                fn = f"finger_{kf}_0{j}.{sd}"
+                if fn in rest.parent:
+                    pn = rest.parent[fn]
+                    Dt[fn] = Dt[pn] @ T1(B[pn].T @ B[fn])
+    # keep the face to the audience: remove most of the head's world pitch/roll
+    Hh = Dt["head"]
+    f = Hh @ np.array([0, -1.0, 0])
+    pitch = np.arctan2(f[:, 2], np.linalg.norm(f[:, :2], axis=-1))
+    side = Hh @ np.array([1.0, 0, 0])
+    roll = np.arcsin(np.clip(side[:, 2], -1, 1))
+    yawv = np.arctan2(f[:, 0], -f[:, 1])
+    lat = np.stack([np.cos(yawv), np.sin(yawv), np.zeros(nf)], 1)
+    fw = np.stack([np.sin(yawv), -np.cos(yawv), np.zeros(nf)], 1)
+    pmean = pitch.mean()
+    corr = rot_exp(lat * ((pitch - 0.3 * (pitch - pmean)) * 0.9)[:, None]) @ rot_exp(fw * (-roll * 0.45)[:, None])
+    Dt["head"] = corr @ Hh
+    for n in rest.order:  # head children (ears, face) follow the corrected head
+        if n != "head" and rest.parent.get(n) == "head":
+            Dt[n] = corr @ Dt[n]
+    # tail counters the chest sway (hips are fixed), ears drag on the head
+    hips_proxy = hips.copy()
+    cl = rot_log(np.swapaxes(T1(B["chest"]), -1, -2) @ Dt["chest"])
+    hips_proxy[:, 0] += -cl[:, 1] * 0.02  # chest side-bend → lateral drive for the tail
+    Dt_h = Dt["hips"]
+    Dt["hips"] = Dt["hips"] @ rot_exp(np.stack([np.zeros(nf), cl[:, 1] * 0.5, cl[:, 2] * 0.6], 1))
+    _tail(Dt, hips_proxy, rest, o, nf)
+    Dt["hips"] = Dt_h
+    _ears(Dt, rest, o, nf)
+    con = {"L": np.ones(nf, bool), "R": np.ones(nf, bool)}
+    return dict(D=Dt, hips=hips, contacts=con, scale=1.0)

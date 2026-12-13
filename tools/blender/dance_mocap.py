@@ -42,29 +42,18 @@ BANDAI_CREDIT = "Bandai Namco Research Motion Dataset (Kobayashi et al. 2023), C
 #   beat_bounce, elbow_min, wrist_break, hand_lag, hip_tilt), meta (energy, kind, personality).
 # Retune = edit a line here, then rerun this script (it rebuilds every clip from the sources).
 CLIPS = [
-    dict(name="dance_hiphop_bounce", src="aist/motions/gMH_sBM_cAll_d23_mMH4_ch01.pkl", beats=8,
+    # SPEC §20b: REARED upper-body grooves only (hips + hind legs hold the reared sit)
+    dict(name="dance_rear_sway_hiphop", src="aist/motions/gMH_sBM_cAll_d23_mMH4_ch01.pkl", beats=8,
          meta=dict(energy="mid", kind="groove", personality=["polite", "bold", "shy", "sleepy"])),
-    dict(name="dance_la_groove", src="aist/motions/gLH_sBM_cAll_d17_mLH4_ch01.pkl", beats=8,
+    dict(name="dance_rear_sway_la", src="aist/motions/gLH_sBM_cAll_d17_mLH4_ch01.pkl", beats=8,
          meta=dict(energy="mid", kind="groove", personality=["bold", "wild", "polite"])),
-    dict(name="dance_house_jack", opt=dict(jack=0.22), src="aist/motions/gHO_sBM_cAll_d19_mHO2_ch01.pkl", beats=8,
-         meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
-    dict(name="dance_pop_hit", snap=1.0, opt=dict(jack=0.10), src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8,
-         meta=dict(energy="mid", kind="accent", personality=["bold", "polite"])),
-    dict(name="dance_waack_arms", snap=0.8, src="aist/motions/gWA_sBM_cAll_d27_mWA4_ch01.pkl", beats=8,
-         meta=dict(energy="high", kind="solo", personality=["wild", "bold"])),
-    dict(name="dance_toprock", src="aist/motions/gBR_sBM_cAll_d05_mBR4_ch01.pkl", beats=8,
-         meta=dict(energy="high", kind="solo", personality=["wild", "bold"])),
-    dict(name="dance_bounce_step", src="aist/motions/gMH_sBM_cAll_d24_mMH4_ch02.pkl", beats=8,
-         meta=dict(energy="mid", kind="travel", personality=["polite", "bold", "wild"])),
-    dict(name="dance_krump_stomp", snap=0.8, opt=dict(spine=1.0, head_max=0.2), src="aist/motions/gKR_sBM_cAll_d30_mKR4_ch01.pkl", beats=8,
-         meta=dict(energy="high", kind="accent", personality=["wild", "bold"])),
-    dict(name="dance_la_stomp", src="aist/motions/gLH_sBM_cAll_d18_mLH4_ch06.pkl", beats=8,
-         meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
-    dict(name="dance_freestyle_bop", src="bandai/dataset-1_dance-short_normal_001.bvh", beats=8,
-         bpm=(120, 140), window=(30.0, 60.0),
-         meta=dict(energy="mid", kind="groove", personality=["shy", "sleepy", "polite"])),
+    dict(name="dance_rear_pump_waack", snap=0.8, src="aist/motions/gWA_sBM_cAll_d27_mWA4_ch01.pkl", beats=8,
+         opt=dict(paw_gain=0.75), meta=dict(energy="high", kind="accent", personality=["wild", "bold"])),
+    dict(name="dance_rear_pop", snap=1.0, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8,
+         meta=dict(energy="mid", kind="accent", personality=["bold", "polite", "shy"])),
 ]
 
+BASE = None
 KEY_SKIP = ("jaw", "eye.", "lid_", "brow.", "whiskers.", "nose", "prop.")
 
 
@@ -115,10 +104,12 @@ def analyse(cfg, rest, src_root):
     acc = sorted(set(acc) | set(hits) | set(pickups))
     opt = dict(src_leg=L.leg_length(c), accents=acc, hits=hits, pickups=pickups)
     opt.update(cfg.get("opt", {}))
-    r = L.solve_rat(clip, rest, opt)
+    r = L.solve_rear(clip, rest, opt, BASE) if cfg.get("mode", "rear") == "rear" else L.solve_rat(clip, rest, opt)
     s = r["scale"]
     # travel per loop in rat metres, rat-local: x right, z forward (armature: right = -X, fwd = -Y)
     trav = [round(-ip["travel_src"][0] * s, 4), round(-ip["travel_src"][1] * s, 4)]
+    if cfg.get("mode", "rear") == "rear":
+        trav = [0.0, 0.0]  # reared grooves stay put
     con = {sd: L.ranges_in_beats(r["contacts"][sd]) for sd in "LR"}
     # space: max horizontal reach of hands/feet from the hips axis (rat metres) + margin
     Dt, H, T = rest.fk(r["D"], r["hips"])
@@ -226,6 +217,8 @@ def main():
     rest_json = os.path.join(os.path.dirname(os.path.abspath(a.meta_out)), "rat_rest.json")
     json.dump(restd, open(rest_json, "w"))
     rest = L.RatRest(rest_json)
+    global BASE
+    BASE = L.rear_base_proxy(rest)  # replaced by the moves unit's published reared pose when available
     only = set(x for x in a.only.split(",") if x)
     metas = {}
     for cfg in CLIPS:
