@@ -83,3 +83,15 @@ Module: `src/world/rain.js` (see its header for the interface). Preview: `tools/
   backgrounds (a reflection only shows against dark).
 - The lead's preview drives install() with a per-frame mipmapped copy and `glassBackLod = log2(0.6·CoC_inf)`. The
   composed window view is the reference from now on (`skyline_preview.html?cam=window&dof=auto`).
+
+## Round 10
+- **The lead's skyline_preview showed drops as sharp as the city** although they write glass depth. Its DofPass returns early
+  when `cocInf < 1`, which is the case for a camera focused at infinity, so near-field defocus never runs, and its gather
+  radius is capped at cocInf. → `dropCoc` (px): an in-shader defocus for such pipelines. The edge AA widens by
+  coc/2 px, contrast spreads as r²/(r + 0.3·coc)², refraction LOD rises, and glints and pinpoints dim.
+  → `setBackground(tex, { dropCoc })`.
+- **The lamp reflection "moon"** survived every dimming pass in critics' eyes. → Off by default (`lampRefl: 0`); the
+  environment provides the real interior reflection.
+- **Square highlight pixels at the default camera** came from pinpoints and glints on 2–5 px drops. → Fade both in over
+  3–8 px.
+- **Vertical water-film smears** (two-octave vnoise, 35 %) soften the view in streaks; critics asked for "a faint film".

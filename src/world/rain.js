@@ -10,7 +10,9 @@
 //       rain drives drop density and the number of running rivulets; glass.* override any uniform directly.
 //   export function weatherToGlass(weather) -> { density, rivulets, fog, ... }  (the mapping, exported for tools)
 //   export function applyRain(material, { renderer, camera, quality, background, panes, seed, time, weather,
-//                                         density, rivulets, fog, lens, spec, glassRefl, glassBackLod }) -> handle
+//                                         density, rivulets, fog, lens, spec, glassRefl, glassBackLod, dropCoc, lampRefl }) -> handle
+//       dropCoc (px): defocus the drops in-shader, for a pipeline whose DOF ignores the glass depth (setBackground({dropCoc})).
+//       lampRefl: 0 (default) | 1 = mirrored pendant openings on the pane (off: the environment provides the reflection).
 //       Mutates `material` in place (onBeforeCompile replaces its shaders; works on MeshPhysical/Standard/Basic).
 //       handle = { material, uniforms, setBackground(tex), bind(mesh), dispose() }. Call handle.bind(mesh) once.
 //   export function createRainPane({ width, height, quality, background, panes, seed }) -> { mesh, handle, update(dt, t) }
@@ -53,7 +55,7 @@ uniform float uTime, uSeed;
 uniform vec3 uOrigin, uAxisU, uAxisV, uNormal;
 uniform vec2 uPaneSize, uPaneDiv;
 uniform sampler2D uBg;
-uniform float uHasBg, uBgCoc, uDepthCut, uFarDepth, uDebug, uGlassBackLod;
+uniform float uHasBg, uBgCoc, uDepthCut, uFarDepth, uDebug, uGlassBackLod, uDropCoc, uLampRefl;
 uniform vec2 uBgSize, uRes;
 uniform float uFovY;
 uniform float uLens, uDensity, uRivulets, uFog, uSpec, uGlassRefl, uBgGain, uDropGain;
@@ -84,7 +86,8 @@ float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a *
 void consider(inout Drop best, vec2 p, vec2 c, float r, vec2 stretch, float wob, float ph, vec3 lobe) {
 	if (r <= 0.) return;
 	vec2 d = p - c;
-	if (abs(d.x) > r * 2.2 || abs(d.y) > r * 2.4) return;
+	float blurR = uDropCoc * .5 * gPx;                 // optional self-defocus (pipelines whose DOF can't see the glass)
+	if (abs(d.x) > r * 2.2 + blurR || abs(d.y) > r * 2.4 + blurR) return;
 	float sy = mix(stretch.y, stretch.x, smoothstep(-r * .4, r * .4, d.y));   // smooth sag (a hard switch made notched 'hearts')
 	vec2 q = vec2(d.x, d.y / sy) / r;
 	float l = length(q);
@@ -97,11 +100,12 @@ void consider(inout Drop best, vec2 p, vec2 c, float r, vec2 stretch, float wob,
 		q = mix(q2, q, hh);
 		l = max(lu, 0.);
 	}
-	if (l > 1.3) return;
+	if (l > 1.3 + blurR / r) return;
 	float th = atan(q.y, q.x);
 	l *= 1. + wob * (sin(th * 2. + ph * 6.2831) * .55 + sin(th * 3. + ph * 17.) * .4 + sin(th * 5. + ph * 41.) * .2);
-	float aa = gPx / r;
+	float aa = (gPx + blurR) / r;
 	float m = 1. - smoothstep(1. - aa, 1. + aa * .5, l);
+	m *= r * r / ((r + blurR * .6) * (r + blurR * .6));   // a defocused drop spreads its contrast
 	m *= smoothstep(1., 1.8, r / gPx);           // drops under ~1 px fade into the haze term instead
 	if (m > best.m) { best.c = c; best.q = q * (l / max(length(q), 1e-4)); best.r = r; best.m = m; }
 }
@@ -334,6 +338,9 @@ void main() {
 	if (atGlass) back = bgLod(uv, clamp(lodBase + uGlassBackLod, 0., 9.));
 	vec3 hazeCol = bgLod(uv, clamp(lodBase + 3. + .5 * log2(max(uBgCoc, 1.)), 0., 9.));
 	vec3 col = mix(back, hazeCol * .95, haze);
+	// rain-washed glass: faint vertical smears of water film soften the view in streaks
+	float smear = smoothstep(.55, .85, vnoise(vec2(p.x * 45., p.y * 3.5 + gSeed))) * smoothstep(.3, .7, vnoise(vec2(p.x * 9., p.y * 1.3 - gSeed)));
+	col = mix(col, bgLod(uv + vec2(0., 2.) / uRes, clamp(lodBase + (atGlass ? uGlassBackLod : 2.), 0., 9.)) * 1.03, smear * .35 * min(uDensity, 1.));
 
 	// wet film of a trail: a long, shallow cylindrical lens. Its middle shows the background (blurred like the
 	// rest by the engine's DOF); its two edges are dark menisci and a lamp glint runs along it as a thin line.
@@ -367,7 +374,7 @@ void main() {
 		dirPix = dot(dirPix, dirPix) > 1e-12 ? normalize(dirPix) : vec2(0.);
 		vec2 uvS = uv - dirPix * dev * pixPerRad / uRes;      // convex lens: sees the opposite side -> flipped image
 		float field = .5 * pixPerRad * uLens;
-		float lod = clamp(log2(max(field / max(rPix, .5), 1.)) + lodBase + mix(-.2, -1.9, smoothstep(3., 25., rPix)), 0., 6.);
+		float lod = clamp(log2(max(field / max(rPix, .5), 1.)) + lodBase + mix(-.2, -1.9, smoothstep(3., 25., rPix)) + log2(1. + uDropCoc / max(rPix, 1.)), 0., 7.);
 		vec3 refr = bgLod(uvS, lod);
 		// the upper half of a drop looks down past the sill at the wet street, which the frame copy cannot see:
 		// fill it with the street glow instead of the dark interior below the window
@@ -394,7 +401,7 @@ void main() {
 				vec3 si = bgLod(uvC - dq * devi * pixPerRad / uRes, clamp(lodBase + 3.5, 0., 6.));   // a light's energy, gathered
 				float ex = max(dot(si, vec3(.3, .6, .1)) - la * 1.05 - .003, 0.);
 				float dotm = smoothstep(pr, pr * .3, length(best.q - qi));
-				dropCol += si / max(dot(si, vec3(.3, .6, .1)), 1e-3) * min(ex * 40., 3.) * mix(1., .45, step(0., qi.y)) * dotm * smoothstep(1.5, 4., rPix);   // ...re-concentrated into a pinpoint
+				dropCol += si / max(dot(si, vec3(.3, .6, .1)), 1e-3) * min(ex * 40., 3.) * mix(1., .45, step(0., qi.y)) * dotm * smoothstep(3., 8., rPix) / (1. + uDropCoc * .15);   // ...re-concentrated into a pinpoint
 			}
 		}
 		// refracting rim: grazing rays see the dark room/frame, a dark ring (wider on the shadowed underside)
@@ -420,7 +427,7 @@ void main() {
 		float cres = smoothstep(.2, .8, dot(best.q, -lp)) * smoothstep(.95, .72, lq);
 		vec3 lampC = uLightCol[0] / max(dot(uLightPos[0] - vWorld, uLightPos[0] - vWorld), .3);
 		dropCol += refr * .35 * smoothstep(.25, .85, -best.q.y) * smoothstep(.97, .7, lq);   // the bright sky, flipped to the bottom
-		dropCol += lampC * (hot * mix(.18, .3, smoothstep(3., 14., rPix)) * mix(step(.55, hr), 1., smoothstep(4., 12., rPix)) * (.4 + .6 * hr) + cres * .09) * uSpec;
+		dropCol += lampC * (hot * mix(.18, .3, smoothstep(3., 14., rPix)) * smoothstep(2.5, 6., rPix) / (1. + uDropCoc * .15) * mix(step(.55, hr), 1., smoothstep(4., 12., rPix)) * (.4 + .6 * hr) + cres * .09) * uSpec;
 		dropCol += spec * uSpec * mix(.2, 1., smoothstep(2., 12., rPix)) + uRoom * fres * .1;
 		col = mix(col, dropCol, best.m);
 	}
@@ -436,7 +443,7 @@ void main() {
 		vec2 e = vec2(dot(dl, uAxisU), dot(dl, uAxisV)) / .032;
 		e.y *= .55;                                             // glass ripple stretches it vertically
 		float disc = smoothstep(1., .55, length(e)) * mix(1., .25, smoothstep(-.2, .5, e.y));
-		refl += uLightCol[i] * disc * .005;
+		refl += uLightCol[i] * disc * .005 * uLampRefl;
 	}
 	col += refl * uGlassRefl * mix(1., .1, smoothstep(.01, .08, dot(back, vec3(.3, .6, .1))));
 
@@ -530,7 +537,7 @@ export function applyRain(material, opts = {}) {
 		uSeed: { value: opts.seed ?? 0 },
 		uOrigin: { value: new THREE.Vector3() }, uAxisU: { value: new THREE.Vector3(1, 0, 0) }, uAxisV: { value: new THREE.Vector3(0, 1, 0) }, uNormal: { value: new THREE.Vector3(0, 0, 1) },
 		uPaneSize: { value: new THREE.Vector2(1, 1) }, uPaneDiv: { value: new THREE.Vector2(...(opts.panes || [1, 1])) },
-		uBg: { value: null }, uHasBg: { value: 0 }, uBgCoc: { value: opts.coc ?? 0 }, uDepthCut: { value: opts.depthCut ?? 1 }, uDebug: { value: opts.debug ?? 0 }, uGlassBackLod: { value: opts.glassBackLod ?? 4.5 }, uFarDepth: { value: 1 }, uBgSize: { value: new THREE.Vector2(1024, 512) },
+		uBg: { value: null }, uHasBg: { value: 0 }, uBgCoc: { value: opts.coc ?? 0 }, uDepthCut: { value: opts.depthCut ?? 1 }, uDebug: { value: opts.debug ?? 0 }, uGlassBackLod: { value: opts.glassBackLod ?? 4.5 }, uDropCoc: { value: opts.dropCoc ?? 0 }, uLampRefl: { value: opts.lampRefl ?? 0 }, uFarDepth: { value: 1 }, uBgSize: { value: new THREE.Vector2(1024, 512) },
 		uRes: { value: new THREE.Vector2(1600, 1000) }, uFovY: { value: 0.6 },
 		uLens: { value: opts.lens ?? 0.8 }, uDensity: { value: opts.density ?? 1 }, uRivulets: { value: opts.rivulets ?? 0.24 },
 		uFog: { value: opts.fog ?? 1 }, uSpec: { value: opts.spec ?? 1 }, uGlassRefl: { value: opts.glassRefl ?? 1 },
@@ -566,6 +573,7 @@ export function applyRain(material, opts = {}) {
 			if (o.width) uniforms.uBgSize.value.set(o.width, o.height);
 			if (o.coc !== undefined) uniforms.uBgCoc.value = o.coc;
 			if (o.glassBackLod !== undefined) uniforms.uGlassBackLod.value = o.glassBackLod;
+			if (o.dropCoc !== undefined) uniforms.uDropCoc.value = o.dropCoc;
 			material.depthWrite = true;   // gl_FragDepth: glass depth under drops, far plane elsewhere (LessEqual passes at the cleared far plane)
 			material.blending = THREE.NormalBlending;
 		},
