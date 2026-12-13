@@ -100,13 +100,13 @@ Changes go through the orchestrator. We add before we remove, and old names stay
 - Dance window: `cfg.dance = {start, end}` in master time, so `?t=` shots work (song t = t − start).
 - The director owns the safe drop (tools to the nearest surface socket, `setBurner(low)`) and the resume at the exact segment checkpoint. Clips go through `retargetClips()`.
 
-## Record player (record unit @ 791bf15)
+## Record player (record unit @ 0f0005d, final pass 1)
 
-- **Asset:** `assets/models/record_player.glb` (1.44 MB, 37k tris). Root `record_player`, baked at world (−0.58, 1.00, −0.71), front +Z. Case 0.32 × 0.20 × 0.088 m; lid open −92°.
+- **Asset:** `assets/models/record_player.glb` (1.31 MB, 48.8k tris). Root `record_player`, baked at world (−0.58, 1.00, −0.728), front +Z. Case 0.32 × 0.19 × 0.088 m (lid 0.031). Lid open 90.5°, clearing the glass by 1 cm. Fully supported on the sill; checked against the kitchen.glb geometry.
 - **Animatable nodes** (glTF local radians): `rp_platter` (rotation.y = −ω·t, 45 rpm), `rp_tonearm` (rotation.y = yaw), `rp_tonearm_lift` (rotation.x; negative = stylus up), `rp_cue_lever`, `rp_lid` (open pose baked).
 - **Sockets:** `socket_needle` (moves with the arm), `socket_record_center`, `socket_tonearm_rest`, `socket_tonearm_lead_in`, `socket_tonearm_run_out`, `socket_rat_stage` (extras.yaw −60°).
 - **Collider:** `col_record_player`.
-- **Root extras `rp_meta` (JSON):** rpm, platter_dir, yaw{rest, lead_in, run_out, mid}, lift_rad, cue_up_rad, lid_open_rad, arm_length, groove_r, record_r, pivot_local, record_center_local.
+- **Root extras `rp_meta` (JSON):** rpm 45, platter_dir, yaw{rest −0.25, lead_in −0.749, run_out −1.010, mid −0.864}, case{w,d,h,lid_h}, lift_rad, cue_up_rad, lid_open_rad, arm_length, groove_r, record_r, pivot_local, record_center_local.
 - **Runtime materials:** `VINYL_record` (anisotropic physical), `LAMP_pilot` (emissive by state), `SHADOW_contact` (alpha decal).
 - **`src/world/record_player.js`:**
   - `install(root, ctx)` → `{update, dispose, player}` (also `root.userData.recordPlayer`).
