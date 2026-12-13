@@ -81,7 +81,7 @@ const [model, anims] = await Promise.all([
 let rat = model.scene;
 if (q.get("ratjs")) { const { createRat } = await import(q.get("ratjs")); rat = (await createRat(q.get("variant") || "chef", { quality: "high", url: q.get("model") })).object; }
 scene.add(rat);
-rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (/lowpoly/.test(o.name) && q.get("look") !== "lowpoly") o.visible = false; } }); // rat v2 ships body + body_lowpoly
 let meta = {};
 anims.scene.traverse((o) => { if (o.userData?.anim_meta) meta = JSON.parse(o.userData.anim_meta); });
 const RIG = await import("/src/characters/rig.js");
@@ -188,6 +188,11 @@ if (st && q.get("props") !== "0") {
 		b.position.copy(B2G(st.center));
 		if (st.sit) { const n = add(new THREE.Mesh(new THREE.CircleGeometry(st.r * 0.9, 32).rotateX(-Math.PI / 2), M("#e8d39a"))); n.position.copy(B2G(st.center)); n.position.y = st.h * 0.62; }
 	}
+	if (st.kind === "tub" || st.kind === "pushload") {
+		const r = st.r, hh = st.h; const pts = []; for (let i = 0; i <= 14; i++) { const u = i / 14; pts.push(new THREE.Vector2(r * (0.62 + 0.38 * Math.sin(u * Math.PI / 2)), hh * u)); }
+		const b = add(new THREE.Mesh(new THREE.LatheGeometry(pts, 48), M(st.kind === "tub" ? "#3d5f8f" : "#7a5c3c", { side: THREE.DoubleSide, roughness: 0.35, transparent: st.kind === "tub", opacity: 0.55, depthWrite: st.kind !== "tub" })));
+		b.position.set(0, 0, st.kind === "tub" ? -0.01 : -st.y);
+	}
 	if (st.kind === "glass") {
 		const g = add(new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.4), new THREE.MeshStandardMaterial({ color: "#9fc4e8", transparent: true, opacity: 0.22, roughness: 0.05, side: THREE.DoubleSide })));
 		g.position.set(0, 0.2, -st.y); g.rotation.y = Math.PI; g.castShadow = false;
@@ -242,7 +247,8 @@ function placeTool(t) {
 		leafObj.matrixWorldNeedsUpdate = true;
 	}
 	if (ropeLine) {
-		const a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());
+		let a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());
+		if (cm.station.mouth) { a = bone("jaw").getWorldPosition(new THREE.Vector3()); b = a.clone().add(new THREE.Vector3(0, 0, -0.004)); }
 		const m = a.clone().add(b).multiplyScalar(0.5), e = ropeLine.userData.edge;
 		const rear = (a.z < b.z ? a : b).clone();   // the rear fist; the slack leaves from it
 		// slack: out past the right hip and down to the floor behind (never through the body)
@@ -250,7 +256,9 @@ function placeTool(t) {
 		const front = (a.z < b.z ? b : a).clone();
 		let far = e.clone();
 		if (ropeLine.userData.cord) {
-			const f = cm.doorOpen ? cm.doorOpen[Math.min(cm.doorOpen.length - 1, Math.round(t * 30))] : 0;
+			let f = 0;
+			if (cm.doorOpen && Array.isArray(cm.doorOpen[0])) { let ang = 0; for (const [tt, a] of cm.doorOpen) if (tt <= t) ang = a; f = Math.sin(ang) * 0.06; }   // [[t, rad]]: handle swings toward the rats
+			else if (cm.doorOpen) f = cm.doorOpen[Math.min(cm.doorOpen.length - 1, Math.round(t * 30))];
 			far.z -= f;
 			if (doorObj) doorObj.position.z = doorObj.userData.z0 - f;
 			ropeLine.geometry.setFromPoints([far, front, rear, s1, s2, s3]);

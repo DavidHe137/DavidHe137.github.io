@@ -65,3 +65,24 @@ hands not on the tip_bin rim, snout through glass on lookout.
   frames late and squats deeper; rope anchor has a level waist-height twine and deeper lean.
 - eat variants now differ in the sit: eat = haunches (knees up), eat_b = side-saddle, eat_c = legs
   out, leaning back on one paw for the belly pat; no clip puts the face in the bowl.
+
+## §20b pivot (rats are quadrupeds) — household rewrite
+- All upright clips were replaced. The module now builds every clip as a per-frame pose function
+  (`drive(c, fn)`, memoised per frame) on top of the lead's `anim_clips_quad.reared_keys` /
+  `fours_keys` / `reared_aims` / `fours_aims`, with absolute `aim.<bone>` posture and
+  `handaim.<s>` paw directions. All geometry comes from `L.CURRENT_REST` (rig v2: shoulder 0.033,
+  hip 0.040, eye 0.056, reared paws ~0.085 high about 3 cm in front of the chest).
+- Bake with `--rig assets/build/ext/rat_v2.glb --units quad,household` (my clips import
+  anim_clips_quad, so the quad unit must be in the build). 18 clips bake in ~45 s.
+- Reared: eat, eat_b, eat_c, dry, lookout, rope_lower/haul(+_b). Fours: scrub (inside the bowl,
+  sponge under the front paws), sweep and tip_bin (shove gaits with rootSpeed, for the director's
+  `push` step), door_pull(+_b)/door_hold(+_b) (cord in the teeth, scrabbling back; meta.doorOpen is
+  [[t, rad]] for the `drive` step), sleep (C-curl via yawed spine aims in the ground plane), wake.
+- The sheet page reads `[[t, rad]]` doorOpen, draws `tub` (washer in the bowl), `pushload`, and puts
+  the cord end at the jaw for the mouth-pull clips.
+- Fragment v2: ropes (sugar twine from the jar's socket_rope_anchor over hh_rope_edge, and the fridge
+  cord from socket_fridge_handle_low_l), push steps (brush, compost), drive on fridge_door_l, move
+  {arc:0} for the jar, staggered gather (wait 0.35·(i mod 8) s), 22 seats around eat_center (8 inner
+  at 0.105 from the nearest bowl, 14 outer on an ellipse rx 0.37 rz 0.20, the front-edge seats
+  dropped), and wash/clean/restock as parallel tasks after eat. Loop ends ~475 s (cycle 720).
+- Front-row tails hung over the counter edge with eat_center at z −0.20 → moved to z −0.27.
