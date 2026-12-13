@@ -266,17 +266,18 @@ def clip_tail_swish():
         big = b % 2 == 0
         HZ += [(b, (0.0090 * sd, 0.0, -0.0080 if big else -0.0060), "hit"), (b + 0.55, (0.0100 * sd, 0.0, -0.0005), "ease")]
         HP += [(b, (3, -16 * sd, 22 * sd), "hit"), (b + 0.55, (0, -12 * sd, 24 * sd), "ease")]
-        CH += [(b, (2, 5 * sd, -10 * sd), "auto"), (b + 0.6, (0, 4 * sd, -12 * sd), "ease")]
+        CH += [(b, (2, 6 * sd, -18 * sd), "auto"), (b + 0.6, (0, 5 * sd, -20 * sd), "ease")]  # shoulders counter the hips
         HD += [(b, (18 if big else 13, 10 * sd, -10 * sd), "hit"), (b + 0.6, (-12, 6 * sd, -6 * sd), "ease")]
     for b in (0, 2, 4, 6):
         sd = 1 if (b // 2) % 2 == 0 else -1
-        TL += [(b + 0.125, (4, -40 * sd, 10, -50 * sd, 14, -60 * sd), "hit"), (b + 0.45, (6, -38 * sd, 12, -46 * sd, 16, -56 * sd), "ease"), (b + 1.125, (8, -4 * sd, 14, -4 * sd, 18, 20 * sd), "auto")]
+        # tail lifted off the floor in a wide visible arc; the tip lags the base ~1/4 beat (tail_seg_lag)
+        TL += [(b + 0.125, (18, -55 * sd, 20, -70 * sd, 24, -85 * sd), "hit"), (b + 0.45, (20, -50 * sd, 22, -64 * sd, 26, -78 * sd), "ease"), (b + 1.125, (22, -6 * sd, 24, -4 * sd, 28, 24 * sd), "auto")]
     c.key("hips.loc", HZ)
     c.key("hips", HP)
     c.key("chest", CH)
     c.key("head", HD)
     c.key("tail6", TL)
-    c.tail_seg_lag = 0.06
+    c.tail_seg_lag = 0.08
     c.tail_follow = 0.6
     c.lags.update({"chest": 0.06, "head": 0.12, "hips": 0.06})
     # paws and feet stay planted; a little paw pat on the backbeat (front paw lifts and taps)
