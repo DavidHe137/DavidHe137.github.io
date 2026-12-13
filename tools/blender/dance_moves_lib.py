@@ -70,7 +70,7 @@ REF = dict(shoulder_z=0.046, thigh_z=0.040)
 RIG = dict(s_arm=1.0, s_leg=1.0, rump=Vector((0, 0.034, 0.044)), center=Vector((0, -0.004, 0.0)),
            hand_L=Vector((0.0125, -0.029, 0.0045)), foot_L=Vector((0.016, 0.032, 0.0055)), chest=Vector((0, -0.014, 0.052)))
 NEUTRAL_TAIL = (-2, 0, 14, 0, 30, 0)  # tail6: (pitch0, yaw0, bend_pitch, bend_yaw, tip_pitch, tip_yaw)
-REAR_TILT = -66.0  # canonical reared spine pitch (hips + spine), degrees about X
+REAR_TILT = -60.0  # canonical reared spine pitch (hips + spine), degrees about X
 
 
 def set_rig(rest):
@@ -414,7 +414,7 @@ def sample_times(clip):
     return [i / SPB for i in range(n + 1)]
 
 
-FACE_BONES = ("eye.", "lid_", "brow.", "jaw", "nose")
+FACE_BONES = ("eye.", "lid_", "brow.", "jaw", "nose", "ik_")  # left unkeyed when untouched (face rig, IK targets)
 
 
 def belly_track(clip, all_t, start, M, dt):

@@ -4,8 +4,8 @@
         [--rig assets/build/rat.glb] [--out assets/models/dance_parts/moves.glb] \
         [--meta assets/build/moves_meta.json] [--only tail_twirl,ear_bop]
 
-Rig: the quadruped proxy (tools/blender/dance_moves_proxy.py -> assets/build/rat_quad_proxy.glb)
-until the character track publishes its §20b quadruped rat.glb; then pass --rig <that glb>.
+Rig: the character track's quadruped rat.glb (git show origin/claude/kitchen-character:assets/models/rat.glb > assets/build/rat_quad.glb);
+the proxy (tools/blender/dance_moves_proxy.py -> assets/build/rat_quad_proxy.glb) is the fallback: --rig <that glb>.
 Needs tools/blender/anim_lib.py from origin/claude/kitchen-animation (not committed here):
     git show origin/claude/kitchen-animation:tools/blender/anim_lib.py > tools/blender/anim_lib.py
 
@@ -24,7 +24,7 @@ import dance_moves_quad
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 args = dict(zip(argv[::2], argv[1::2]))
-RIG = args.get("--rig", "assets/build/rat_quad_proxy.glb")
+RIG = args.get("--rig", "assets/build/rat_quad.glb")
 OUT = args.get("--out", "assets/models/dance_parts/moves.glb")
 ONLY = args.get("--only")
 

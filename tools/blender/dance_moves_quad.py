@@ -75,20 +75,22 @@ def quad():
     }
 
 
-PAWC_L = (0.0045, -0.018, -0.008)   # paws together in front of the chest (upright-chest axes)
-PAWH_L = (-40, 0, -12)
+PAWC_L = (0.0055, -0.030, -0.006)   # paws together, tucked in front of the chest (upright-chest axes)
+PAWH_L = (-40, 0, -14)
 
 
 def rear():
-    """Reared up on the haunches, paws held together in front of the chest, head level."""
+    """Sitting up on the haunches like a rat eating: rump sunk onto flat hind feet, knees
+    folded, back rounded into a soft C (spine pitches back, chest and neck curl forward),
+    head forward and a touch down, paws together tucked at the chest."""
     d = quad()
     d.update({
-        "hips.loc": (0.0, 0.004, -0.012), "hips": (-56, 0, 0), "spine_01": (-6, 0, 0), "spine_02": (-4, 0, 0), "chest": (0, 0, 0),
-        "neck": (20, 0, 0), "head": (30, 0, 0),
-        "foot.L": (0.001, -0.004, 0, 8, 0, 0), "foot.R": (-0.001, -0.004, 0, -8, 0, 0), "knee.L": (0.5, -1, 0.2), "knee.R": (-0.5, -1, 0.2),
+        "hips.loc": (0.0, 0.006, 0.002), "hips": (-66, 0, 0), "spine_01": (-4, 0, 0), "spine_02": (2, 0, 0), "chest": (8, 0, 0),
+        "neck": (24, 0, 0), "head": (32, 0, 0),
+        "foot.L": (0.001, -0.007, 0, 8, 0, 0), "foot.R": (-0.001, -0.007, 0, -8, 0, 0), "knee.L": (0.6, -1, 0.3), "knee.R": (-0.6, -1, 0.3),
         "pawr.L": 1.0, "pawr.R": 1.0, "pawc.L": PAWC_L, "pawc.R": MX(PAWC_L), "pawh.L": PAWH_L, "pawh.R": ME(PAWH_L),
-        "elbow.L": (0.6, 0.6, -0.6), "elbow.R": (-0.6, 0.6, -0.6), "curl.L": CURL_HOLD, "curl.R": CURL_HOLD,
-        "tail6": (-30, 20, 10, 50, 10, 60),
+        "elbow.L": (0.7, 0.6, -0.5), "elbow.R": (-0.7, 0.6, -0.5), "curl.L": CURL_HOLD, "curl.R": CURL_HOLD,
+        "tail6": (-30, 24, 10, 60, 10, 70),
     })
     return d
 
@@ -121,10 +123,13 @@ def clip_rear_base():
     c = new("rear_base", 4, kind="base")
     R = rear()
     hold(c, R)
-    c.poses([(0, {"chest": (0, 0, 0), "hips.loc": R["hips.loc"]}, "ease"), (1.2, {"chest": (-3, 0, 0), "hips.loc": add(R["hips.loc"], (0, 0, 0.0006))}, "ease"),
-             (2.4, {"chest": (0.5, 0, 0), "hips.loc": R["hips.loc"]}, "ease")])
-    c.poses([(0, {"head": R["head"]}), (1.6, {"head": add(R["head"], (-3, 2, 4))}, "ease"), (3.0, {"head": add(R["head"], (1, -1, -2))}, "ease")])
-    c.poses([(1.9, {"ear_01.L": (0, 0, 0)}), (2.0, {"ear_01.L": (-14, -6, 0)}, "hit"), (2.25, {"ear_01.L": (0, 0, 0)}, "ease")])
+    c.key("chest", [(0, R["chest"], "ease"), (0.7, add(R["chest"], (-3, 0, 0)), "ease"), (2.0, R["chest"], "ease"), (2.7, add(R["chest"], (-3, 0, 0)), "ease")])
+    c.key("hips.loc", [(0, R["hips.loc"], "ease"), (0.7, add(R["hips.loc"], (0, 0, 0.0006)), "ease"), (2.0, R["hips.loc"], "ease"), (2.7, add(R["hips.loc"], (0, 0, 0.0006)), "ease")])
+    c.key("belly", [(0, 0.15, "ease"), (0.7, -0.25, "ease"), (2.0, 0.15, "ease"), (2.7, -0.25, "ease")])
+    c.key("head", [(0, R["head"], "ease"), (1.6, add(R["head"], (-4, 4, 6)), "ease"), (3.0, add(R["head"], (2, -2, -3)), "ease")])
+    c.poses([(1.9, {"ear_01.L": (0, 0, 0)}), (2.0, {"ear_01.L": (-16, -8, 0)}, "hit"), (2.25, {"ear_01.L": (0, 0, 0)}, "ease"),
+             (0.4, {"ear_01.R": (0, 0, 0)}), (0.5, {"ear_01.R": (-12, 6, 0)}, "hit"), (0.75, {"ear_01.R": (0, 0, 0)}, "ease"),
+             (2.9, {"whiskers.L": (0, 0, 0), "whiskers.R": (0, 0, 0)}), (3.0, {"whiskers.L": (-10, 0, 12), "whiskers.R": (-10, 0, -12)}, "hit"), (3.3, {"whiskers.L": (0, 0, 0), "whiskers.R": (0, 0, 0)}, "ease")])
     nose = nose_twitches(c, 4, every=2.0, at=0.6, amt=0.6)
     blink(c, 3.2)
     finish_face(c, nose=nose)
