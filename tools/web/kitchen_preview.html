@@ -21,6 +21,7 @@ import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 
 const q = new URLSearchParams(location.search);
 const on = (k, d = true) => (q.has(k) ? q.get(k) !== "0" : d);
@@ -28,7 +29,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(1);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = Number(q.get("exposure") || 1);
 document.body.appendChild(renderer.domElement);
@@ -69,7 +70,7 @@ try { const r = await fetch(LM + "lightmaps.json"); if (r.ok) manifest = await r
 if (manifest?.exposure && !q.has("exposure")) renderer.toneMappingExposure = manifest.exposure.toneMappingExposure;
 // Lightmap chunk: (1) no IBL diffuse (the lightmap already holds all indirect diffuse), (2) specular occlusion:
 // a single probe can't know that a corner is dark, so scale IBL reflections by the local baked irradiance.
-const SPEC_REF = (manifest?.specularOcclusion?.reference ?? 1.0).toFixed(4);
+const SPEC_REF = (manifest?.specularOcclusion?.reference ?? 0.5).toFixed(4);
 const LM_BASE = THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", "");
 const LM_END = LM_BASE.lastIndexOf("#endif"); // closes the RE_IndirectSpecular block
 const LM_CHUNK = LM_BASE.slice(0, LM_END) + `
@@ -135,7 +136,10 @@ if (lights && on("rt")) {
 			l.target.position.set(...L.target);
 			scene.add(l.target);
 		} else if (L.type === "point") l = new THREE.PointLight(c, L.intensity, L.distance || 0, 2);
+		else if (L.type === "rect") { RectAreaLightUniformsLib.init(); l = new THREE.RectAreaLight(c, L.intensity, L.width, L.height); }
+		else continue;
 		l.position.set(...L.position);
+		if (L.type === "rect") l.lookAt(...L.target);
 		if (L.castShadow) {
 			l.castShadow = true;
 			l.shadow.mapSize.set(2048, 2048);
@@ -193,7 +197,7 @@ let frames = 0;
 renderer.setAnimationLoop(() => {
 	controls.update();
 	renderer.render(scene, camera);
-	if (++frames === 3) { window.__stats = { tris, calls: renderer.info.render.calls, info }; window.__ready = true; }
+	if (++frames === 3) { window.__stats = { tris, calls: renderer.info.render.calls, info, dbg: (q.get("dbg") || "").split(",").filter(Boolean).map((n) => { const o = kitchen.getObjectByName(n); if (!o) return n + " missing"; const v = new THREE.Vector3(); o.getWorldPosition(v); return n + " " + o.type + " " + v.toArray().map((x) => x.toFixed(3)) + " parent=" + o.parent?.name; }) }; window.__ready = true; }
 });
 </script>
 </body>

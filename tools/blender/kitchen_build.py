@@ -67,8 +67,8 @@ def materials():
     d("GLASS_window", base=(1, 1, 1, 1), rough=0.02, transmission=1.0, ior=1.52)
     d("oven_glass", base=(0.015, 0.014, 0.013, 1), rough=0.06, coat=1.0, coat_rough=0.02)
     d("ceiling_planks", col="ceiling_col.jpg", orm="ceiling_orm.jpg", nrm="floor_nrm.jpg")
-    d("EMIT_bulb", base=(1, 0.9, 0.75, 1), emit=(1.0, 0.72, 0.42, 1), emit_strength=40.0)
-    d("EMIT_led", base=(1, 1, 1, 1), emit=(1.0, 0.76, 0.5, 1), emit_strength=12.0)
+    d("EMIT_bulb", base=(1, 0.92, 0.82, 1), emit=(1.0, 0.80, 0.58, 1), emit_strength=30.0)
+    d("EMIT_led", base=(1, 1, 1, 1), emit=(1.0, 0.84, 0.66, 1), emit_strength=8.0)
     d("EMIT_downlight", base=(1, 1, 1, 1), emit=(1.0, 0.82, 0.62, 1), emit_strength=25.0)
     d("cord", base=(0.03, 0.028, 0.026, 1), rough=0.8, sheen=0.5)
     d("rug_runner", col="rug_col.jpg", orm="rug_orm.jpg", nrm="rug_nrm.jpg", sheen=1.0)
@@ -132,6 +132,8 @@ def sockets():
     for i, (x, y) in enumerate(S["fridge_overflow"]):
         K.socket(f"socket_fridge_overflow_{i}", (x, y, zf + 0.001), w=0.20, h=0.26)
     K.socket("socket_window_sill", tuple(S["window_sill"]), note="lookout / herb zone on the sill (sill is 0.27 m deep, walkable)")
+    K.socket("socket_napper_towel", tuple(S["napper_towel"]), note="folded dish-towel bed for the napper (props own the towel)")
+    K.socket("socket_sink_rim", tuple(S["sink_rim"]), note="walkable counter strip in front of the sink bowl (6 cm)")
     K.socket("socket_record_player", tuple(S["record_player_zone"]), note="keep clear: dance track's record player sits here")
     K.socket("socket_rope_anchor", tuple(S["rope_anchor"]), note="front edge of the 1.72 shelf: the rope team ties off / lowers the sugar jar here")
     K.socket("socket_board_center", tuple(S["board_center"]), note="suggested cutting board centre (props own the board)")
@@ -187,7 +189,15 @@ def lightmap_uv(o, margin=0.004):
 def main():
     K.reset()
     materials()
+    # unit generators may define their own materials (sub-session contract): call every gen_*.materials()
+    import importlib
+    for mod in ("gen_room", "gen_steel_window", "gen_cabinetry", "gen_fixtures", "gen_range", "gen_sink", "gen_fridge"):
+        m = importlib.import_module(mod)
+        if hasattr(m, "materials"):
+            m.materials()
     scene()
+    import kitchen_placeholders
+    kitchen_placeholders.apply(L)
     groups = join_groups()
     import gen_room as GR
     GR.apply_wall_grime(groups["wall"], CEIL, L["hood"])
@@ -199,6 +209,13 @@ def main():
             lightmap_uv(o)
     for e in K.collection("sockets").objects:
         e.parent = root
+    # magnet prints ride on the fridge doors; fridge interior/handle sockets too
+    xm = (L["fridge"]["x0"] + L["fridge"]["x1"]) / 2
+    for e in K.collection("sockets").objects:
+        if e.name.startswith(("socket_fridge_overflow_", "socket_fridge_handle_low_")):
+            # NOT parented: three's GLTFLoader dropped the transform of a mesh node with child empties (door landed at
+            # the origin). The runtime attaches by extras.rides_on instead (contract).
+            e["rides_on"] = "fridge_door_l" if e.location.x < xm else "fridge_door_r"
     os.makedirs(os.path.dirname(OUT_BLEND), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND, compress=True)
     export_glb(OUT_GLB)
