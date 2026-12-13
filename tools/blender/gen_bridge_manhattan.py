@@ -29,6 +29,7 @@ P = dict(
     walk=(15.4, 18.9),                                           # walkway (south) / bikeway (north), lower level, outside the trusses
     cable_r=0.27, sag_main=44.0, sag_side=9.0,                   # 21 1/4 in cables; ~1/10 sag ratio
     train_stage=(260.0, 40.0, -60.0, 150.0),                     # station of each track's first train head at t = 5 s
+    hero_range=140.0, hero_n=24, glow_gain=0.035, glow_size=1.8,     # wet-glint lamp table around the Brooklyn tower; rain halo
     pier_top=7.0, pier=(20.7, 40.8),            # 68 x 134 ft piers, 23 ft above high water
     col_w=1.5, col_d=(9.75, 3.0),                                # 5 ft columns tapering 32 ft -> 10 ft along the axis
     anch_h=41.1, anch_w=55.5, arch=14.0,                         # 237 x 182 x 135 ft anchorages, 46 x 46 ft arch
@@ -200,14 +201,14 @@ def build(rng, **kw):
         sa, sb = s_list[i], s_list[i + 1]
         Iud, Idk, Ich = G(Iud0, ylow(sa)), G(Idk0, ylow(sa)), G(Ich0, ylow(sa))
         # floor beam (deep plate girder between the outer trusses, brackets out to the walkways)
-        box_local(BR, ax, sa - 0.07, sa + 0.07, -oo, oo, -2.25, -1.15, Iud, ytop=(ylow(sa), ylow(sa)), caps=False)     # I-section web
+        box_local(BR, ax, sa - 0.07, sa + 0.07, -oo, oo, -2.25, -1.18, Iud, ytop=(ylow(sa), ylow(sa)), caps=False)     # I-section web
         box_local(BR, ax, sa - 0.3, sa + 0.3, -oo, oo, -2.33, -2.25, Iud, ytop=(ylow(sa), ylow(sa)))                 # bottom flange
         for sgn in (-1, 1):
             q0, q1 = sorted((sgn * oo, sgn * (w1 - 0.3)))
             beam(BR, ax.pt(sa, sgn * oo, ylow(sa) - 2.2), ax.pt(sa, sgn * (w1 - 0.3), ylow(sa) - 0.9), 0.35, 0.35, Ich)
         # stringers under the tracks and roadway, bottom lateral X bracing between the outer bottom chords
         for o in (-11.7, -7.9, 0.0, 7.9, 11.7):
-            box_local(BR, ax, sa, sb, o - 0.06, o + 0.06, -1.7, -1.15, Iud, ytop=(ylow(sa), ylow(sb)), caps=False)
+            box_local(BR, ax, sa, sb, o - 0.06, o + 0.06, -1.7, -1.18, Iud, ytop=(ylow(sa), ylow(sb)), caps=False)
         if i % 2 == 0 and i + 2 < len(s_list):
             sc = s_list[i + 2]
             beam(BR, ax.pt(sa, -oo, yb(sa) - 0.2), ax.pt(sc, oo, yb(sc) - 0.2), 0.3, 0.3, Ich)
@@ -308,6 +309,11 @@ def build(rng, **kw):
     roadway = kelvin(4000)       # NYC DOT LED cobra heads on the upper roadways
     lower = kelvin(2200)         # lower-level / walkway fixtures: warm, sodium-like
     s_lamps = frange(sA0 - 10, sM0 + 10, 30.5)
+    hero = []          # lamps near the Brooklyn tower (the hero at 145 m): real positions for the wet GGX glints in the shader
+    def hlamp(p, col, inten, size):
+        lamp(p, col, inten, size)
+        st_, _ = ax.station(p[0], p[2])
+        if abs(st_) < P["hero_range"]: hero.append((abs(st_), p, col, inten))
     for s in s_lamps:
         for sgn in (-1, 1):
             # upper roadway lamps on short posts at the outer truss, arm over the lanes
@@ -316,13 +322,20 @@ def build(rng, **kw):
             beam(BR, base, ax.pt(s, sgn * (oo + 0.2), yup(s) + 5.3), 0.2, 0.2, Ipost)
             beam(BR, ax.pt(s, sgn * (oo + 0.2), yup(s) + 5.2), ax.pt(s, sgn * (oo - 1.9), yup(s) + 5.55), 0.12, 0.14, Ipost)
             box_local(BR, ax, s - 0.25, s + 0.25, min(sgn * (oo - 2.2), sgn * (oo - 1.3)), max(sgn * (oo - 2.2), sgn * (oo - 1.3)), 5.4, 5.62, Ipost, ytop=(yup(s), yup(s)))
-            lamp(ax.pt(s, sgn * (oo - 1.75), yup(s) + 5.3), roadway, 13.0 * rng.uniform(0.85, 1.1), 0.16)
+            hlamp(ax.pt(s, sgn * (oo - 1.75), yup(s) + 5.3), roadway, 13.0 * rng.uniform(0.85, 1.1), 0.16)
             # walkway / bikeway lamps on the fence posts
-            lamp(ax.pt(s + 15.0, sgn * (w1 - 0.3), ylow(s + 15.0) + 3.4), lower, 12.0, 0.2)
+            hlamp(ax.pt(s + 15.0, sgn * (w1 - 0.3), ylow(s + 15.0) + 3.4), lower, 12.0, 0.2)
             # lower-level fixtures under the upper deck (track and roadway lighting seen through the truss)
-            lamp(ax.pt(s + 7.0, sgn * (oi + 1.5), ylow(s + 7.0) + 5.0), lower, 14.0, 0.3)
+            hlamp(ax.pt(s + 7.0, sgn * (oi + 1.5), ylow(s + 7.0) + 5.0), lower, 14.0, 0.3)
             lamp(ax.pt(s + 22.0, sgn * (oo - 1.0), ylow(s + 22.0) + 5.0), lower, 12.0, 0.3)
             lamp(ax.pt(s + 22.0, sgn * 2.5, ylow(s + 22.0) + 5.2), lower, 16.0, 0.3)
+    # the nearest N hero lamps -> src/world/skyline_bridge_lamps.js (regenerated on every build; world coordinates follow geo.json),
+    # plus a large faint glow point per hero lamp: the rain-scattered halo around each fixture
+    hero.sort(key=lambda h: h[0])
+    hero = hero[:P["hero_n"]]
+    for _, p, col, inten in hero:
+        lamp(p, col, inten * P["glow_gain"], P["glow_size"])
+    write_hero_lamps([(p, col, inten) for _, p, col, inten in hero])
     for (s0, s1) in ((P["end_b"] + 10, sA1 - 5), (sM1 + 5, P["end_m"] - 10)):
         for s in frange(s0, s1, 30.5):
             for sgn in (-1, 1):
