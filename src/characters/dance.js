@@ -46,6 +46,17 @@ const wrap = (a) => { a = (a + Math.PI) % (Math.PI * 2); if (a < 0) a += Math.PI
 const HEAD = 0.14; // look target height above a rat's root
 
 /** Parse dance_meta from a glTF (extras.dance_meta JSON string on any node) — optional helper. */
+/** Parse dance_meta straight from .glb bytes (node tests / tools; no three.js). */
+export function readDanceMetaFromGlb(buf) {
+	const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+	const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+	const len = dv.getUint32(12, true);
+	const json = JSON.parse(new TextDecoder().decode(u8.subarray(20, 20 + len)));
+	let out = null;
+	for (const n of json.nodes || []) { const m = n.extras?.dance_meta; if (m) out = { ...(out || {}), ...(typeof m === "string" ? JSON.parse(m) : m) }; }
+	return out;
+}
+
 export function readDanceMeta(gltf) {
 	let out = null;
 	const visit = (o) => {
@@ -57,17 +68,48 @@ export function readDanceMeta(gltf) {
 	return out;
 }
 
+/**
+ * Normalise createDance inputs. Accepts either the legacy option names or the director's
+ * danceData() shape: { layout:{id:{pos,yaw}}, surfaces:[{x,z,top,name?}], obstacles:[{name,min,max}], rats:[ids], places }.
+ */
+export function normalizeDanceInputs(opts = {}) {
+	const dd = opts.danceData || {};
+	const layoutIn = opts.layout || dd.layout || null;
+	const ids = (opts.ids || dd.rats || (layoutIn ? Object.keys(layoutIn) : ROSTER)).slice();
+	const layout = layoutIn ? { ...layoutIn } : { ...DEFAULT_LAYOUT };
+	for (const id of ids) if (!layout[id]) layout[id] = DEFAULT_LAYOUT[id] || { pos: [0, 0.92, -0.3], yaw: 0 };
+	let surfaces = (opts.surfaces || dd.surfaces || DEFAULT_SURFACES).map((s, i) => ({ ...s, id: s.id || s.name || `surface_${i}` }));
+	// classify: the biggest support (and anything level with it) is floor, the rest are perches
+	if (surfaces.some((s) => !s.kind)) {
+		const area = (s) => (s.x[1] - s.x[0]) * (s.z[1] - s.z[0]);
+		const big = surfaces.reduce((a, b) => (area(b) > area(a) ? b : a));
+		surfaces = surfaces.map((s) => ({ ...s, kind: s.kind || (s === big ? "floor" : "perch") })); // one walkable floor: the main counter
+	}
+	// a rat standing on something we were not told about (a matchbox) gets a small perch of its own
+	for (const id of ids) {
+		const [x, y, z] = layout[id].pos;
+		const ok = surfaces.some((s) => x >= s.x[0] - 1e-3 && x <= s.x[1] + 1e-3 && z >= s.z[0] - 1e-3 && z <= s.z[1] + 1e-3 && Math.abs(s.top - y) < 0.004);
+		if (!ok) surfaces.push({ id: `perch_${id}`, kind: "perch", x: [x - 0.04, x + 0.04], z: [z - 0.04, z + 0.04], top: y });
+	}
+	const obstacles = (opts.obstacles || dd.obstacles || DEFAULT_OBSTACLES).map((o) => (o.min && o.max ? { id: o.name, kind: "box", x: [o.min[0], o.max[0]], z: [o.min[2], o.max[2]], y: [o.min[1], o.max[1]] } : o));
+	// raised perches standing on the floor (crate, matchbox) block floor walkers, not their perchers
+	const floor = surfaces.find((s) => s.kind === "floor");
+	if (floor) for (const p of surfaces) if (p.kind === "perch" && p.top > floor.top + 0.004 && p.top < floor.top + 0.12 && p.x[1] > floor.x[0] && p.x[0] < floor.x[1] && p.z[1] > floor.z[0] && p.z[0] < floor.z[1] && !obstacles.some((o) => o.perchOnly === p.id))
+		obstacles.push({ id: "perch_" + p.id, kind: "box", x: p.x.slice(), z: p.z.slice(), y: [floor.top, p.top], perchOnly: p.id });
+	return { ids, layout, surfaces, obstacles };
+}
+
 export function createDance(opts = {}) {
-	const ids = opts.ids || ROSTER;
-	const meta = opts.meta || PLACEHOLDER_META;
-	const layout = { ...DEFAULT_LAYOUT, ...(opts.layout || {}) };
+	// degrade: no beat map → nobody dances (pose returns null; the director keeps its tasks)
+	if (!opts.beatMap?.beats?.length) return { ids: [], plan: null, pose: () => null, driver: () => null, meta: {}, choreo: null, timeline: [], sections: [], beatAt: () => 0, timeAtBeat: () => 0, duration: 0 };
+	const choreo = opts.choreo || null;
+	const meta = { ...PLACEHOLDER_META, ...(opts.meta || {}) };
+	const { ids, layout, surfaces, obstacles } = normalizeDanceInputs(opts);
 	const plan = buildPlan({
-		ids, meta, beatMap: opts.beatMap, layout,
-		surfaces: opts.surfaces || DEFAULT_SURFACES,
-		obstacles: opts.obstacles || DEFAULT_OBSTACLES,
-		personalities: { ...DEFAULT_PERSONALITIES, ...(opts.personalities || {}) },
-		groups: opts.groups || DEFAULT_GROUPS,
-		pairs: opts.pairs || DEFAULT_PAIRS,
+		ids, meta, beatMap: opts.beatMap, layout, surfaces, obstacles, choreo,
+		personalities: { ...(choreo ? {} : DEFAULT_PERSONALITIES), ...(choreo?.personalities || {}), ...(opts.personalities || {}) },
+		groups: opts.groups || choreo?.groups || DEFAULT_GROUPS,
+		pairs: opts.pairs || choreo?.pairs || DEFAULT_PAIRS,
 		landmarks: { ...LANDMARKS, ...(opts.landmarks || {}) },
 		seed: opts.seed ?? 7,
 		debug: opts.debug,
@@ -81,7 +123,7 @@ export function createDance(opts = {}) {
 		for (const x of r.moves) {
 			const prev = m[m.length - 1];
 			const N = meta[x.clip]?.beats || 4;
-			if (prev && prev.clip === x.clip && prev.b1 === x.b0 && ((((x.anchor - prev.anchor) % N) + N) % N) < 1e-6 && prev.label === x.label) { prev.b1 = x.b1; continue; }
+			if (prev && prev.clip === x.clip && prev.b1 === x.b0 && prev.freeze == null && x.freeze == null && ((((x.anchor - prev.anchor) % N) + N) % N) < 1e-6 && prev.label === x.label) { prev.b1 = x.b1; continue; }
 			m.push({ ...x });
 		}
 		for (let i = 0; i < m.length; i++) {
@@ -94,7 +136,7 @@ export function createDance(opts = {}) {
 			x.accents = c.accents || [];
 			x.contacts = c.contacts || null;
 			x.amp = c.amp ?? 0.5;
-			x.space = c.space ?? 0.05;
+			x.space = plan.vocab.byName[x.clip]?.space ?? c.space ?? 0.05;
 		}
 		r.moves = m;
 		// blink schedule (song seconds)
@@ -110,6 +152,7 @@ export function createDance(opts = {}) {
 		return ans;
 	}
 	function clipBeat(x, b) {
+		if (x.freeze != null) return x.freeze; // held pose (freeze on an accent)
 		const u = b - x.anchor;
 		if (x.loop) return ((u % x.N) + x.N) % x.N;
 		return Math.max(0, Math.min(x.N - 1e-3, u));
@@ -210,12 +253,14 @@ export function createDance(opts = {}) {
 		return {
 			root, layers, look: lookAt(r, b, t), face, joined: joinedAt(r, b), feet,
 			style: { amp: r.pers.amp, size: r.pers.size || "mid", age: r.pers.age || "adult" },
-			info: { label: prim?.x.label || "", clip: prim?.x.clip || "", kind: prim?.x.kind || "", space: Math.max(0.035, ...L.filter((l) => l.w > 0.01).map((l) => l.x.space)), section: sec.name, beat: b, bar: barOf(prep, b) },
+			info: { label: prim?.x.label || "", clip: prim?.x.clip || "", kind: prim?.x.kind || "", space: Math.max(0.03, ...L.filter((l) => l.w > 0.01).map((l) => l.x.space)), section: sec.name, beat: b, bar: barOf(prep, b) },
 		};
 	}
 
 	return {
-		ids, plan, pose, meta,
+		ids, plan, pose, meta, choreo,
+		/** director adapter: opts.danceDriver = dance.driver */
+		driver: (id, clock) => pose(id, clock),
 		/** Debug: the whole-song plan strip [{ b0, b1, type, label, who }] and section list. */
 		timeline: plan.timeline, sections: plan.sections,
 		beatAt: (t) => beatAt(prep, t), timeAtBeat: (b) => prep.beats[Math.max(0, Math.min(prep.n - 1, Math.round(b)))],

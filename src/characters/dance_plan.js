@@ -27,33 +27,57 @@ const yawTo = (from, to) => Math.atan2(to[0] - from[0], to[1] - from[1]);
 const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 // ---------------------------------------------------------------- clip vocabulary
-function vocabulary(meta) {
-	const all = Object.entries(meta).map(([name, m]) => ({ name, ...m, amp: m.amp ?? ({ low: 0.3, mid: 0.55, high: 0.8 }[m.energy] || 0.5), space: m.space ?? 0.05 }));
+function vocabulary(meta, choreo) {
+	// space is clamped to a sane range: interim mocap meta reports 0.17–0.21 m (hip-height units bug)
+	const maxSp = choreo?.spacing?.max_space ?? 0.07;
+	const mk = (name) => { const m = meta[name]; return { name, ...m, amp: m.amp ?? ({ low: 0.3, mid: 0.55, high: 0.8 }[m.energy] || 0.5), space: Math.max(0.03, Math.min(maxSp, m.space ?? 0.05)) }; };
+	const all = Object.keys(meta).map(mk);
+	const byName = Object.fromEntries(all.map((c) => [c.name, c]));
 	const by = (f) => all.filter(f);
-	const first = (...lists) => { for (const l of lists) if (l && l.length) return l; return all.slice(0, 1); };
-	const grooves = by((c) => c.kind === "groove" && !c.role);
+	// slot → clip list: real clips first (in the choreo's order), then placeholders
+	const slotNames = choreo?.slots || {
+		groove_low: by((c) => c.kind === "groove" && !c.role && c.energy === "low").map((c) => c.name),
+		groove_mid: by((c) => c.kind === "groove" && !c.role && c.energy === "mid").map((c) => c.name),
+		groove_high: by((c) => c.kind === "groove" && !c.role && c.energy === "high").map((c) => c.name),
+		unison_hit: by((c) => c.kind === "unison" && c.role === "hit").map((c) => c.name),
+		unison_block: by((c) => c.kind === "unison" && !c.role && !c.turn).map((c) => c.name),
+		unison_spin: by((c) => c.kind === "unison" && c.turn).map((c) => c.name),
+		ripple: by((c) => c.role === "ripple" || c.role === "hit").map((c) => c.name),
+		domino: by((c) => c.role === "hit").map((c) => c.name),
+		partner_a: by((c) => c.kind === "partner_a").map((c) => c.name), partner_b: by((c) => c.kind === "partner_b").map((c) => c.name),
+		travel: by((c) => c.role === "walk" || c.kind === "travel").map((c) => c.name), conga: by((c) => c.role === "conga").map((c) => c.name),
+		watch: by((c) => c.role === "watch").map((c) => c.name), solo: by((c) => c.kind === "solo").map((c) => c.name),
+		wake: by((c) => c.kind === "wake").map((c) => c.name), bow: by((c) => /bow|tableau/.test(c.name)).map((c) => c.name),
+		exit: by((c) => /shake/.test(c.name)).map((c) => c.name), make_way: by((c) => c.role === "tuck").map((c) => c.name),
+	};
+	const list = (k) => { const L = (slotNames[k] || []).filter((n) => byName[n]); const real = L.filter((n) => !byName[n].placeholder); return [...real, ...L.filter((n) => byName[n].placeholder)].map((n) => byName[n]); };
+	const grooves = [];
+	for (const band of ["low", "mid", "high"]) {
+		const L = list("groove_" + band), real = L.filter((c) => !c.placeholder), use = real.length ? real : L;
+		for (const c of use) if (!grooves.some((g) => g.name === c.name)) grooves.push({ ...c, energy: band, kind: "groove", role: undefined });
+	}
+	if (!grooves.length) grooves.push(...by((c) => c.kind === "groove").slice(0, 3), ...(all.length ? [] : []));
+	if (!grooves.length && all.length) grooves.push(all[0]);
+	const g0 = grooves[0];
+	const S = (k, fb = g0) => list(k)[0] || fb;
+	const pa = list("partner_a")[0], pb = list("partner_b")[0];
 	return {
-		all, byName: Object.fromEntries(all.map((c) => [c.name, c])),
-		grooves: first(grooves, by((c) => c.kind === "groove")),
-		ripple: first(by((c) => c.role === "ripple"), grooves),
-		glance: first(by((c) => c.role === "glance"), by((c) => c.energy === "low" && c.kind === "groove")),
-		watch: first(by((c) => c.role === "watch"), grooves),
-		call: first(by((c) => c.role === "call"), by((c) => c.kind === "accent")),
-		response: first(by((c) => c.role === "response"), by((c) => c.kind === "accent")),
-		hit: first(by((c) => c.kind === "unison" && c.role === "hit"), by((c) => c.kind === "unison")),
-		unison: first(by((c) => c.kind === "unison" && !c.role), by((c) => c.kind === "unison")),
-		solo: first(by((c) => c.kind === "solo")),
-		partnerA: by((c) => c.kind === "partner_a" && c.partner && meta[c.partner]),
-		walk: first(by((c) => c.role === "walk"), by((c) => c.kind === "travel")),
-		conga: first(by((c) => c.role === "conga"), by((c) => c.kind === "travel")),
-		line: first(by((c) => c.role === "line"), by((c) => c.kind === "groove" && c.space <= 0.04)),
-		kick: first(by((c) => c.role === "kick"), by((c) => c.kind === "unison" && c.space <= 0.04)),
-		wake: first(by((c) => c.kind === "wake")),
-		transition: by((c) => c.kind === "transition"),
-		accent: by((c) => c.kind === "accent"),
+		all, byName, grooves, slot: S, slots: list,
+		ripple: [S("ripple", S("unison_hit"))], glance: [S("glance", grooves.find((c) => c.energy === "low") || g0)],
+		watch: list("watch").length ? list("watch") : [g0], call: [S("call", S("unison_hit"))], response: [S("response", S("unison_hit"))],
+		hit: [{ ...S("unison_hit"), role: "hit" }], unison: [S("unison_block"), S("unison_spin", S("unison_block"))],
+		solo: list("solo").length ? list("solo") : [g0], soloPolite: S("solo_polite", S("solo")),
+		partnerA: pa && pb ? [{ ...pa, partner: pb.name }] : [], walk: [[...list("travel")].sort((a, b) => a.space - b.space)[0] || S("travel")], conga: [S("conga", S("travel"))],
+		line: [S("line_wait")], kick: [S("kick", S("unison_hit"))], wake: [S("wake")],
+		accent: [{ ...S("domino", S("unison_hit")), role: "hit" }], makeWay: [...list("make_way"), S("make_way")].sort((a, b) => a.space - b.space)[0], hop: S("hop", S("travel")),
+		sleepy: S("sleepy", grooves.find((c) => c.energy === "low") || g0), spin: S("unison_spin", S("unison_block")),
+		bow: S("bow"), tableau: S("tableau", S("bow")), exit: S("exit"), entry: S("entry"),
+		// the most compact clip of a slot that fits `max` metres (lines, tight formations)
+		compact: (k, max) => { const L = list(k); return L.find((c) => c.space <= max) || L.slice().sort((a, b) => a.space - b.space)[0] || g0; },
 	};
 }
-const clipTravelPerBeat = (c) => Math.hypot(...(c.travel || [0, 0])) / c.beats;
+// travel speed per beat; clips that barely travel (v0.1 biped conga_step) fall back to a scurry pace
+const clipTravelPerBeat = (c) => Math.max(0.035, Math.hypot(...(c.travel || [0, 0])) / c.beats);
 
 // energy bands per section template
 const BANDS = {
@@ -78,13 +102,13 @@ function paint(list, b0, b1, item) {
 
 // =====================================================================================
 export function buildPlan(opts) {
-	const { ids, meta, beatMap, layout, surfaces, obstacles, personalities = {}, groups = {}, pairs = [], landmarks = {}, seed = 1 } = opts;
+	const { ids, meta, beatMap, layout, surfaces, obstacles, personalities = {}, groups = {}, pairs = [], landmarks = {}, seed = 1, choreo = null } = opts;
 	const opts_ = opts;
 	const prep = prepareBeatMap(beatMap);
-	const V = vocabulary(meta);
+	const V = vocabulary(meta, choreo);
 	const space = createSpace(surfaces, obstacles);
 	const nBeats = prep.n;
-	const sections = prep.sections.map((s) => ({ ...s, tpl: TEMPLATE(s.name) }));
+	const sections = prep.sections.map((s) => ({ ...s, label: s.label || s.name, tpl: choreo?.sections?.[s.label || s.name]?.template || TEMPLATE(s.name) }));
 	const L = landmarks;
 	const record = L.record || [-0.55, 1.06, -0.75];
 	const rain = L.rain || [-1.0, 1.35, -0.87];
@@ -94,7 +118,9 @@ export function buildPlan(opts) {
 	const R = {};
 	for (const id of ids) {
 		const lay = layout[id] || { pos: [0, 0.92, -0.3], yaw: 0 };
-		const pers = { tags: ["polite"], amp: 0.7, cap: 0.8, loose: 0.015, ...(personalities[id] || {}) };
+		const pers = { tags: ["polite"], amp: 0.7, cap: 0.8, loose: 0.015, ...(choreo?.default_personality || {}), ...(personalities[id] || {}) };
+		// job → signature slot → clip (choreo.jobs), unless a clip name is given directly
+		if (pers.job && choreo?.jobs?.[pers.job]) { const c = V.slot(choreo.jobs[pers.job], null); if (c) pers.signature = c.name; }
 		const rnd = rngFor(seed, id);
 		const loose = Math.max(-0.03, Math.min(0.03, (rnd() * 2 - 1) * Math.min(0.03, pers.loose)));
 		const surf = space.surfaceAt(lay.pos[0], lay.pos[2], lay.pos[1]) || space.surfaces[0];
@@ -103,11 +129,12 @@ export function buildPlan(opts) {
 	const list = ids.map((id) => R[id]);
 
 	// ---------- home dance spots (spread so moves have room; perchers stay put) ----------
-	const SEP = 0.122, FRONT = 0.185;
+	const SEP = choreo?.spacing?.home_sep ?? 0.122, FRONT = choreo?.spacing?.front_strip ?? 0.185;
 	for (const r of list) r.spot = [r.lay.pos[0], r.lay.pos[2]];
+	const roomy = (r) => r.floor || (r.surf.x[1] - r.surf.x[0]) * (r.surf.z[1] - r.surf.z[0]) > 0.04; // shelf, range: spread out there too
 	for (let it = 0; it < 60; it++) {
 		for (const a of list) {
-			if (!a.floor) continue;
+			if (!roomy(a)) continue;
 			let fx = 0, fz = 0;
 			for (const b of list) {
 				if (a === b || Math.abs(a.surf.top - b.surf.top) > 0.12) continue;
@@ -116,16 +143,17 @@ export function buildPlan(opts) {
 				else if (d <= 1e-6) { fx += 0.01 * (a.rnd() - 0.5); fz += 0.01; }
 			}
 			// keep the front strip clear for formations / the conga: home spots sit behind it
-			const zMax = a.surf.z[1] - FRONT;
-			a.spot = space.settle(a.surf, a.spot[0] + fx * 0.6, Math.min(zMax, a.spot[1] + fz * 0.6), 0.058);
+			const zMax = a.floor ? a.surf.z[1] - FRONT : a.surf.z[1] - 0.04;
+			a.spot = space.settle(a.surf, a.spot[0] + fx * 0.6, Math.min(zMax, a.spot[1] + fz * 0.6), a.floor ? 0.058 : 0.04);
 		}
 	}
 	for (const a of list) {
 		if (!a.floor) continue;
 		const zMax = a.surf.z[1] - FRONT;
-		if (a.spot[1] <= zMax + 0.005) continue;
+		const crowded = list.some((b) => b !== a && Math.abs(b.surf.top - a.surf.top) < 0.12 && dist2(b.spot, a.spot) < SEP - 0.005);
+		if (a.spot[1] <= zMax + 0.005 && !crowded) continue;
 		let best = null, bd = 1e9;
-		for (let dx = -0.4; dx <= 0.4; dx += 0.02) for (let z = zMax; z >= a.surf.z[0] + 0.06; z -= 0.02) {
+		for (let dx = -0.5; dx <= 0.5; dx += 0.02) for (let z = zMax; z >= a.surf.z[0] + 0.06; z -= 0.02) {
 			const q = [a.spot[0] + dx, z];
 			if (space.clearance(a.surf, q[0], q[1]) < 0.058) continue;
 			if (list.some((b) => b !== a && Math.abs(b.surf.top - a.surf.top) < 0.12 && dist2(b.spot, q) < SEP)) continue;
@@ -135,9 +163,9 @@ export function buildPlan(opts) {
 		if (best) a.spot = best;
 	}
 	for (const r of list) {
-		if (!r.floor) { r.free = Math.max(0.035, Math.min(0.07, space.propDist(r.surf, r.spot[0], r.spot[1]))); continue; }
+		if (!r.floor) { let nd = 1e9; for (const b of list) if (b !== r && Math.abs(b.surf.top - r.surf.top) < 0.05) nd = Math.min(nd, dist2(r.spot, b.spot) - 0.045); r.free = Math.max(0.03, Math.min(0.07, space.propDist(r.surf, r.spot[0], r.spot[1]), nd)); continue; }
 		let nd = 1e9;
-		for (const b of list) if (b !== r && Math.abs(b.surf.top - r.surf.top) < 0.12) nd = Math.min(nd, dist2(r.spot, b.spot) - 0.05);
+		for (const b of list) if (b !== r && Math.abs(b.surf.top - r.surf.top) < 0.12) nd = Math.min(nd, dist2(r.spot, b.spot) / 2 - 0.005);
 		r.free = Math.max(0.035, Math.min(space.clearance(r.surf, r.spot[0], r.spot[1]), nd));
 	}
 	const yOf = (r, x, z) => space.surfaceAt(x, z, r.lay.pos[1])?.top ?? r.lay.pos[1];
@@ -152,7 +180,7 @@ export function buildPlan(opts) {
 
 	const hold = (r, b0, b1, face, at = r.spot) => r.rootSegs.push({ type: "hold", b0, b1, x: at[0], z: at[1], face });
 	const fits = (r, c) => c.space <= r.free + 0.004 && c.amp <= r.pers.cap + 0.05;
-	const addMove = (r, b0, b1, clip, o = {}) => { if (b1 > b0) paint(r.moves, b0, b1, { clip: clip.name, anchor: o.anchor ?? b0, fade: o.fade ?? 1, label: o.label || clip.name.replace(/^dance_/, ""), kind: clip.kind, space: clip.space }); };
+	const addMove = (r, b0, b1, clip, o = {}) => { if (b1 > b0) paint(r.moves, b0, b1, { clip: clip.name, anchor: o.anchor ?? b0, fade: o.fade ?? 1, label: o.label || clip.name.replace(/^dance_/, ""), kind: clip.kind, space: clip.space, posture: clip.posture || "fours", freeze: o.freeze ?? null }); };
 	const setLook = (r, b0, b1, target) => paint(r.look, b0, b1, { target });
 
 	// ---------- per-rat repertoire: a signature move from the rat's job + two favourite grooves ----------
@@ -174,9 +202,11 @@ export function buildPlan(opts) {
 			const used = new Set((neighbours[r.id] || []).map((n) => taken[n]).filter(Boolean));
 			const mids = V.grooves.filter((c) => c.energy !== "low" && fits(r, c) && c !== sig);
 			const lows = V.grooves.filter((c) => c.energy === "low" && fits(r, c));
-			const fav1 = weighted(r, mids.filter((c) => !used.has(c.name)).length ? mids.filter((c) => !used.has(c.name)) : mids.length ? mids : V.grooves, tags);
+			const smallest = V.grooves.slice().sort((a, b) => a.space - b.space).slice(0, 2);
+			const fav1 = weighted(r, mids.filter((c) => !used.has(c.name)).length ? mids.filter((c) => !used.has(c.name)) : mids.length ? mids : smallest, tags);
 			const fav2 = weighted(r, mids.filter((c) => c !== fav1).length ? mids.filter((c) => c !== fav1) : [fav1], tags);
-			const calm = weighted(r, lows.length ? lows : V.grooves, tags);
+			const calm = weighted(r, lows.length ? lows : smallest, tags);
+			if (!V.grooves.some((c) => fits(r, c))) r.free = Math.max(r.free, smallest[0].space); // nothing fits: smallest groove, tucked
 			taken[r.id] = fav1.name;
 			r.rep = { sig, fav: [fav1, fav2], calm };
 		}
@@ -407,9 +437,22 @@ export function buildPlan(opts) {
 			const a0 = approach ? approach(p) : null;
 			const start = a0 || p.at;
 			// a standing rat can tuck in ("make way"): if the roomy path fails, plan against tucked radii
-			const TK = (V.byName.dance_make_way?.space ?? 0.036) + V.walk[0].space + 0.006;
+			const TK = (V.makeWay?.space ?? 0.036) + V.walk[0].space + 0.006;
 			const tight = (L) => L.map(([x, z, r]) => [x, z, Math.min(r, TK)]);
-			let sub = space.findPath(counter, start, p.out, 0.04, [...statics, ...avoidIn, ...avoidOut]) || space.findPath(counter, start, p.out, 0.04, [...tight(statics), ...avoidIn, ...tight(avoidOut)]) || space.findPath(counter, start, p.out, 0.04, [...tight(statics), ...tight(avoidIn), ...tight(avoidOut)]) || space.findPath(counter, start, p.out, 0.037, [...tight(statics), ...tight(avoidIn)]) || space.findPath(counter, start, p.out, 0.04);
+			const tighter = (L) => L.map(([x, z, r]) => [x, z, Math.min(r, TK - 0.004)]);
+			const tries = [
+				() => space.findPath(counter, start, p.out, 0.04, [...statics, ...avoidIn, ...avoidOut]),
+				() => space.findPath(counter, start, p.out, 0.04, [...tight(statics), ...avoidIn, ...tight(avoidOut)]),
+				() => space.findPath(counter, start, p.out, 0.04, [...tight(statics), ...tight(avoidIn), ...tight(avoidOut)]),
+				() => space.findPath(counter, start, p.out, 0.034, [...tighter(statics), ...tighter(avoidIn), ...tighter(avoidOut)]),
+				() => space.findPath(counter, start, p.out, 0.034, [...tighter(statics), ...tighter(avoidOut)]),
+				() => space.findPath(counter, start, p.out, 0.034, tighter(statics)),
+				() => space.findPath(counter, start, p.out, 0.04),
+			];
+			let sub = null, lvl = 0;
+			for (; lvl < tries.length && !sub; lvl++) sub = tries[lvl]();
+			if (opts_.debug && lvl > 3) console.log("path level", lvl, p.r.id, mode, fixed);
+			if (false) sub = space.findPath(counter, start, p.out, 0.04, [...statics, ...avoidIn, ...avoidOut]) || space.findPath(counter, start, p.out, 0.04, [...tight(statics), ...avoidIn, ...tight(avoidOut)]) || space.findPath(counter, start, p.out, 0.04, [...tight(statics), ...tight(avoidIn), ...tight(avoidOut)]) || space.findPath(counter, start, p.out, 0.037, [...tight(statics), ...tight(avoidIn)]) || space.findPath(counter, start, p.out, 0.034, [...tighter(statics), ...tighter(avoidIn), ...tighter(avoidOut)]) || space.findPath(counter, start, p.out, 0.04);
 			if (!sub) { sub = [start, p.out]; if (opts_.debug) console.log("no path", p.r.id, start, p.out); }
 			p.path = polyline(a0 ? [p.at, ...sub] : sub);
 			p.w = Math.max(2, Math.ceil(p.path.length / wpb));
@@ -591,8 +634,8 @@ export function buildPlan(opts) {
 	}
 	const outPos = (r) => (r.hopper ? r.entry : r.spot);
 	const outSp = (r) => (r.hopper ? 0.045 : Math.min(0.062, r.free));
-	const hopDown = (r, b1) => { if (!r.hopper) return; r.rootSegs.push({ type: "hop", b0: b1 - 2, b1, from: r.spot, to: r.entry, y0: r.lay.pos[1], y1: counter.top }); addMove(r, b1 - 2.5, b1 + 1, V.byName.dance_hop || V.walk[0], { label: "hop down" }); };
-	const hopUp = (r, b0) => { if (!r.hopper) return b0; r.rootSegs.push({ type: "hop", b0, b1: b0 + 2, from: r.entry, to: r.spot, y0: counter.top, y1: r.lay.pos[1] }); addMove(r, b0 - 0.5, b0 + 3, V.byName.dance_hop || V.walk[0], { label: "hop back up" }); hold(r, b0 + 2, b0 + 3, { mode: "yaw", yaw: r.yaw0 }); return b0 + 2; };
+	const hopDown = (r, b1) => { if (!r.hopper) return; r.rootSegs.push({ type: "hop", b0: b1 - 2, b1, from: r.spot, to: r.entry, y0: r.lay.pos[1], y1: counter.top }); addMove(r, b1 - 2.5, b1 + 1, V.hop, { label: "hop down" }); };
+	const hopUp = (r, b0) => { if (!r.hopper) return b0; r.rootSegs.push({ type: "hop", b0, b1: b0 + 2, from: r.entry, to: r.spot, y0: counter.top, y1: r.lay.pos[1] }); addMove(r, b0 - 0.5, b0 + 3, V.hop, { label: "hop back up" }); hold(r, b0 + 2, b0 + 3, { mode: "yaw", yaw: r.yaw0 }); return b0 + 2; };
 	const floorRats = () => list.filter((r) => (r.surf === counter || r.hopper) && !r.pers.sleepy);
 	const floorAll = (b) => list.filter((r) => (r.surf === counter || r.hopper) && joinedRats(b).includes(r));
 
@@ -610,7 +653,15 @@ export function buildPlan(opts) {
 				hold(r, p.h1, S0.b1, { mode: "point", p: [record[0] * 0.5 + camera[0] * 0.5, record[2] * 0.5 + camera[2] * 0.5] });
 			}
 		}
-		for (const r of list.filter((r) => !r.needsStep && !r.pers.sleepy)) hold(r, r.dropIn + 4, S0.b1, { mode: "point", p: [record[0] * 0.5 + camera[0] * 0.5, record[2] * 0.5 + camera[2] * 0.5] });
+		for (const r of list.filter((r) => !r.floor && !r.pers.sleepy && dist2(r.spot, [r.lay.pos[0], r.lay.pos[2]]) > 0.004)) {
+			const pth = space.findPath(r.surf, [r.lay.pos[0], r.lay.pos[2]], r.spot, 0.03) || [[r.lay.pos[0], r.lay.pos[2]], r.spot];
+			const b0 = r.dropIn + 4, w = Math.max(2, Math.ceil(polyline(pth).length / 0.05));
+			r.rootSegs.push({ type: "walk", b0, b1: b0 + w, pl: polyline(pth), face: { mode: "heading" } });
+			addMove(r, b0, b0 + w, V.walk[0], { label: "step in" });
+			hold(r, b0 + w, S0.b1, { mode: "point", p: [record[0] * 0.5 + camera[0] * 0.5, record[2] * 0.5 + camera[2] * 0.5] });
+			r.stepped = true;
+		}
+		for (const r of list.filter((r) => !r.needsStep && !r.stepped && !r.pers.sleepy)) hold(r, r.dropIn + 4, S0.b1, { mode: "point", p: [record[0] * 0.5 + camera[0] * 0.5, record[2] * 0.5 + camera[2] * 0.5] });
 	}
 	// ---------------------------------------------------------------- per-section templates
 	let partnerDone = 0, congaInfo = null;
@@ -619,141 +670,190 @@ export function buildPlan(opts) {
 		for (const id of want) if (R[id] && !soloists.includes(id)) return R[id];
 		return list.find((r) => !soloists.includes(r.id) && (r.pers.tags.includes("bold") || r.pers.tags.includes("wild"))) || list[0];
 	};
-	const phr = (s, k) => s.b0 + k * 16; // 4-bar phrase boundaries from the section start
-	let verseN = 0;
+	// ---------------------------------------------------------------- devices (choreo events)
+	function soloDownstage(r, b0, len, c, label) {
+		const stg = stageSpot(CX);
+		if (!(counter && (r.surf === counter || r.hopper) && space.clearance(counter, stg[0], stg[1]) >= SOLO_SP)) return solo(r, b0, len, c, label);
+		{
+				const it = [{ r, at: stg, out: outPos(r), outSpace: outSp(r) }];
+				const sb = b0;
+				const st = staticsFor([r]);
+				plan2(it, { mode: "in", fixed: sb, until: sb - 14, standIn: SOLO_SP, statics: st });
+				const p = it[0];
+				hopDown(r, p.g0);
+				r.rootSegs.push({ type: "walk", b0: p.g0, b1: p.g1, pl: p.inPath, face: { mode: "heading" } });
+				addMove(r, p.g0, p.g1, V.walk[0], { label: "the old chef shuffles downstage" });
+				hold(r, p.g1, sb + len, { mode: "point", p: [camera[0], camera[2]] }, stg);
+				if (sb > p.g1) addMove(r, p.g1, sb, r.rep.sig || r.rep.calm, { label: "settling in" });
+				solo(r, sb, len, c, label, stg);
+				const bk = [{ r, at: stg, out: outPos(r), outSpace: outSp(r) }];
+				plan2(bk, { mode: "out", fixed: sb + len + 4, until: sb + len + 20, standIn: SOLO_SP, statics: st });
+				hold(r, sb + len, bk[0].h0, { mode: "point", p: [camera[0], camera[2]] }, stg);
+				r.rootSegs.push({ type: "walk", b0: bk[0].h0, b1: bk[0].h1, pl: bk[0].path, face: { mode: "heading" } });
+				addMove(r, bk[0].h0, bk[0].h1, V.walk[0], { label: "back to the matchbox" });
+				hopUp(r, bk[0].h1);
+		}
+	}
+	function finale(s) {
+		const lastDown = prep.dbPhase + Math.floor((nBeats - 1 - prep.dbPhase) / 4) * 4;
+		const bow = V.bow;
+		const tab = V.tableau || bow;
+		const endHold = nBeats + 2, leave = endHold + 4;
+		const ff = formation(floorAll(s.b1 - 30), lastDown - 12, leave, { label: "final formation", gatherFrom: s.b1 - 50, noDisperse: true });
+		const inF = new Set(ff.map((p) => p.r));
+		if (bow) unison(lastDown - 8, bow.beats, bow, "final bow to camera");
+		if (tab) unison(lastDown, endHold - lastDown, tab, "final tableau on the last downbeat");
+		for (const r of list.filter((r) => !r.floor && !inF.has(r))) hold(r, lastDown - 10, leave, { mode: "point", p: [camera[0], camera[2]] });
+		// after the last note: shake it off, walk home, then back to the station; joined ramps down there
+		const shake = V.exit;
+		if (shake) for (const r of list) addMove(r, endHold, leave, shake, { label: "shake it off" });
+		mark(endHold, leave + 24, "drop", "after the record: shake it off, back to the stations");
+		// straight from the tableau (or home spot) back to each rat's task station
+		const t0 = leave;
+		const lp = (r) => [r.lay.pos[0], r.lay.pos[2]];
+		const its = [];
+		for (const p of ff) its.push({ r: p.r, at: p.at, out: p.r.hopper ? p.r.entry : lp(p.r), outSpace: 0.04, ord: p.ord });
+		for (const r of list) if (r.floor && !inF.has(r) && dist2(r.spot, lp(r)) > 0.004) its.push({ r, at: r.spot, out: lp(r), outSpace: 0.04, ord: 1000 });
+		if (its.length) plan2(its, { mode: "out", fixed: t0, until: t0 + 26, standIn: 0.045, statics: staticsFor(its.map((p) => p.r)) });
+		let tEnd = t0;
+		for (const p of its) {
+			const r = p.r;
+			hold(r, t0, p.h0, { mode: "yaw", yaw: inF.has(r) ? 0 : r.yaw0 }, p.at);
+			if (p.h0 > t0) addMove(r, t0, p.h0, V.line[0], { label: "waiting to go back to work" });
+			r.rootSegs.push({ type: "walk", b0: p.h0, b1: p.h1, pl: p.path, face: { mode: "heading" } });
+			addMove(r, p.h0, p.h1, V.walk[0], { label: "back to the station" });
+			const e = r.hopper ? hopUp(r, p.h1) : p.h1;
+			if (!r.hopper) hold(r, p.h1, nBeats + PAD, { mode: "yaw", yaw: r.lay.yaw }, p.out);
+			else hold(r, e, nBeats + PAD, { mode: "yaw", yaw: r.lay.yaw }, r.spot);
+			tEnd = Math.max(tEnd, e);
+		}
+		for (const r of list) r.joined.push({ b0: tEnd + 1, b1: tEnd + 5, from: 1, to: 0 });
+	}
+	function freeze(b, len, label) {
+		for (const r of joinedRats(b)) {
+			const m = r.moves.find((x) => x.b0 <= b && b < x.b1);
+			if ((m && (m.kind === "travel" || /CONGA|line/i.test(m.label))) || (r.inLine && b >= r.inLine[0] && b < r.inLine[1])) continue;
+			addMove(r, b, b + len, V.hit[0], { label: "FREEZE", fade: 0.25, freeze: 0.5 });
+		}
+		mark(b, b + len, "unison", label || "freeze");
+	}
+	function rivalry(b, len, label) {
+		const rv = choreo?.rivalry; if (!rv) return;
+		const a = R[rv.a], o = R[rv.b];
+		const r = soloists[soloists.length - 1] === rv.a ? o : a;
+		if (!r || !joinedRats(b).includes(r)) return;
+		addMove(r, b, b + len, V.solo[0], { label: "RIVALRY: " + r.id + " answers, bigger" });
+		for (const w of joinedRats(b)) if (w !== r) setLook(w, b, b + len, { rat: r.id });
+		const other = r === a ? o : a;
+		if (other && joinedRats(b).includes(other)) addMove(other, b, b + len, V.sleepy || other.rep.calm, { label: "RIVALRY: " + other.id + " is not impressed" });
+		mark(b, b + len, "feature", label || `rivalry: ${r.id} vs ${other?.id}`, [r.id, other?.id].filter(Boolean));
+	}
+	function napperRelapse(b, len, label) {
+		for (const r of list.filter((r) => r.pers.sleepy && joinedRats(b).includes(r))) {
+			addMove(r, b, b + len - 2, V.sleepy || r.rep.calm, { label: "dozes off mid-groove", anchor: b + 1 });
+			const nb = list.filter((o) => o !== r && o.floor && Math.abs(o.surf.top - r.surf.top) < 0.1).sort((x, y) => dist2(x.spot, r.spot) - dist2(y.spot, r.spot))[0];
+			if (nb) { addMove(nb, b + len - 3, b + len - 1, V.hit[0], { label: "nudges the napper" }); setLook(nb, b, b + len, { rat: r.id }); }
+			addMove(r, b + len - 2, b + len, V.hit[0], { label: "jolts awake!" });
+			mark(b, b + len, "wake", label || `${r.id} dozes off again — nudged awake`, [r.id]);
+		}
+	}
+	function ritardando(b0, b1) {
+		for (const r of joinedRats(b0)) addMove(r, b0, b1, r.rep.calm, { label: "winding down" });
+		mark(b0, b1, "build", "ritardando: half-time grooves");
+	}
+	const srcOf = (f) => (Array.isArray(f) ? f : f === "record" ? record : f === "sink" ? [-1.2, 1, -0.3] : f === "range" ? [1.3, 1, -0.3] : f === "center" ? [CX, 1, -0.3] : record);
+
+	// ---------------------------------------------------------------- section runner (choreo.sections)
+	let lastFormation = null;
+	const accentsIn = (s, kind) => (beatMap.accents || []).filter((a) => a.beat >= s.b0 && a.beat < s.b1 && (!kind || a.kind === kind)).map((a) => a.beat);
+	function T(expr, s, si) {
+		if (typeof expr === "number") return s.b0 + expr;
+		const m = String(expr).match(/^([a-z]+(?::[a-z]+)?(?::\d+)?|-?\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)?$/);
+		if (!m) return s.b0;
+		const base = m[1], off = m[2] ? Number(m[2]) : 0;
+		let b;
+		if (/^-?\d/.test(base)) b = s.b0 + Number(base);
+		else if (base === "end") b = s.b1;
+		else if (base === "next") b = sections[si + 1]?.b0 ?? s.b1;
+		else if (base === "prev") b = sections[si - 1]?.b0 ?? s.b0;
+		else if (base.startsWith("phrase")) b = s.b0 + 16 * Number(base.split(":")[1] || 0);
+		else if (base.startsWith("accent")) { const [, kind, i] = base.split(":"); const L = accentsIn(s, kind); b = L[Number(i || 0)] ?? L[L.length - 1] ?? s.b0; }
+		else b = s.b0;
+		return b + off;
+	}
 	for (let si = 0; si < sections.length; si++) {
-		const s = sections[si], len = s.b1 - s.b0, nxt = sections[si + 1];
+		const s = sections[si];
 		lookoutGlances(s.b0, s.b1);
-		if (s.tpl === "intro") {
-			if (len >= 24) ripple(Math.max(dropBeat + 12, s.b1 - 12), record, "whisker-wave ripple out from the turntable");
-		} else if (s.tpl === "verse" && verseN++ === 0) {
-			unisonHit(s.b0, `section hit: ${s.name}`);
-			if (len >= 32) partnerPhrase(phr(s, 1), phr(s, 2));
-			if (len >= 48) { domino(phr(s, 2) + 4, record, "domino wave of jump hits, out from the record player"); }
-			if (len >= 64) { feature(["porter_a", "porter_b"], phr(s, 3), 8, "dance_feature_stumble", "porters' stumble-and-recover"); feature(["cracker_1", "cracker_2", "whisker"], phr(s, 3) + 8, 8, "dance_feature_eggbeater", "egg-beater trio"); }
-			if (len >= 80) { feature(["rope_1", "rope_2"], phr(s, 4), 8, "dance_feature_rope_swing", "shelf duo"); feature(["lookout", "washer", "dryer"], phr(s, 4) + 8, 8, "dance_feature_suds", "sink & sill trio"); }
-		} else if (s.tpl === "verse") {
-			unisonHit(s.b0, `section hit: ${s.name}`);
-			const cr = Math.min(32, Math.floor((len - 24) / 8) * 8);
-			if (cr >= 16) { callResponse(s.b0 + 4, s.b0 + 4 + cr); ripple(s.b0 + 4 + cr, record, "ripple closes the call-and-response"); }
-			if (len >= 64) feature(["chef", "noodle_cook", "blancher", "taster"], phr(s, 3), 8, "dance_feature_stir_off", "range crew stir-off");
-			// gather into formation for the chorus
-			if (nxt && nxt.tpl === "chorus") {
-				const st = R.whisker || floorRats().find((r) => r.pers.tags.includes("wild"));
-				s.formation = formation(floorAll(s.b1 - 24), nxt.b0, nxt.b0 + 52, { label: "chorus formation", stage: st, gatherFrom: s.b1 - 36, leaveUntil: nxt.b0 + 72 });
-				s.stageRat = st;
-			}
-		} else if (s.tpl === "chorus") {
-			const prev = sections[si - 1];
-			unisonHit(s.b0, "chorus hit — in formation");
-			unison(s.b0 + 4, 16, V.unison[0], "the whole brigade in unison, in formation");
-			const st = prev?.stageRat && prev.formation?.some((p) => p.r === prev.stageRat) ? prev.stageRat : null;
-			if (st) solo(st, s.b0 + 24, 16, V.solo[0], "solo spotlight, front and centre");
-			else solo(pickSoloist(["chef"]), s.b0 + 24, 16, V.solo[0], "solo spotlight on the crate");
-			unison(s.b0 + 44, 8, V.unison[1] || V.unison[0], "unison after the solo");
-			if (len >= 100) partnerPhrase(s.b0 + 80, s.b0 + 96, rePair());
-			if (len >= 120) ripple(s.b0 + 100, [-1.2, 1, -0.2], "ripple back from the sink");
-			if (len >= 140) canon(s.b0 + 108, 24, "canon: the box step rolls sink → middle → range");
-			if (len >= 150) domino(s.b0 + 132, [1.4, 1, -0.4], "domino wave back from the range");
-			if (len >= 152) unisonHit(s.b0 + 144, "chorus out");
-		} else if (s.tpl === "break") {
-			if (len >= 48) {
-				const r = pickSoloist(["reader"]);
-				const c = V.solo.find((c) => (c.personality || []).some((t) => r.pers.tags.includes(t))) || V.solo[V.solo.length - 1];
-				// the old head chef climbs down and takes the stage, front and centre
-				const stg = stageSpot(CX);
-				if (counter && (r.surf === counter || r.hopper) && space.clearance(counter, stg[0], stg[1]) >= SOLO_SP) {
-					const it = [{ r, at: stg, out: outPos(r), outSpace: outSp(r) }];
-					const sb = s.b0 + 16;
-					const st = staticsFor([r]);
-					plan2(it, { mode: "in", fixed: sb, until: s.b0 + 2, standIn: SOLO_SP, statics: st });
-					const p = it[0];
-					hopDown(r, p.g0);
-					r.rootSegs.push({ type: "walk", b0: p.g0, b1: p.g1, pl: p.inPath, face: { mode: "heading" } });
-					addMove(r, p.g0, p.g1, V.walk[0], { label: "the old chef shuffles downstage" });
-					hold(r, p.g1, sb + 16, { mode: "point", p: [camera[0], camera[2]] }, stg);
-					if (sb > p.g1) addMove(r, p.g1, sb, r.rep.sig || r.rep.calm, { label: "settling in" });
-					solo(r, sb, 16, c, "surprise solo from the old head chef, downstage", stg);
-					const bk = [{ r, at: stg, out: outPos(r), outSpace: outSp(r) }];
-					plan2(bk, { mode: "out", fixed: sb + 20, until: sb + 36, standIn: SOLO_SP, statics: st });
-					hold(r, sb + 16, bk[0].h0, { mode: "point", p: [camera[0], camera[2]] }, stg);
-					r.rootSegs.push({ type: "walk", b0: bk[0].h0, b1: bk[0].h1, pl: bk[0].path, face: { mode: "heading" } });
-					addMove(r, bk[0].h0, bk[0].h1, V.walk[0], { label: "back to the matchbox" });
-					hopUp(r, bk[0].h1);
-				} else solo(r, s.b0 + 16, 16, c, "surprise solo from the old head chef");
-			}
-			if (len >= 72) canon(s.b0 + 44, 20, "half-time sway rolls across the counter (canon)", V.grooves.find((c) => /sleepy/.test(c.name)) || V.grooves[0]);
-			if (len >= 72) ripple(s.b0 + 64, [0.5, 1, -0.4], "slow ripple out of the break");
-		} else if (s.tpl === "build") {
-			const hot = V.grooves.filter((c) => c.energy === "high");
-			for (const r of joinedRats(s.b0)) if (hot.length && r.pers.tags.includes("wild")) addMove(r, s.b0 + 4, s.b1, hot[0], { label: "build bounce" });
-			unisonHit(s.b0, "section hit: build");
-			mark(s.b0, s.b1, "build", "build: energy climbs");
-		} else if (s.tpl === "peak" && !congaInfo) {
-			if (!congaLoop(s, sections[si - 1])) conga(s);
-		} else if (s.tpl === "outro") {
-			ripple(s.b0 + 4, [0.2, 1, -0.3], "the brigade exhales: last ripple");
-			// ritardando: grooves fall to half-time, then everyone gathers for the final tableau
-			const calmFrom = s.b0 + 16;
-			for (const r of joinedRats(calmFrom)) addMove(r, calmFrom, s.b1 - 12, r.rep.calm, { label: "winding down" });
-			mark(calmFrom, s.b1 - 12, "build", "ritardando: half-time grooves");
-			const lastDown = prep.dbPhase + Math.floor((nBeats - 1 - prep.dbPhase) / 4) * 4;
-			const bow = V.transition.find((c) => /bow/.test(c.name));
-			const tab = V.byName.dance_tableau || bow;
-			const endHold = nBeats + 2, leave = endHold + 4;
-			const ff = formation(floorAll(s.b1 - 30), lastDown - 12, leave, { label: "final formation", gatherFrom: s.b1 - 50, noDisperse: true });
-			const inF = new Set(ff.map((p) => p.r));
-			if (bow) unison(lastDown - 8, bow.beats, bow, "final bow to camera");
-			if (tab) unison(lastDown, endHold - lastDown, tab, "final tableau on the last downbeat");
-			for (const r of list.filter((r) => !r.floor && !inF.has(r))) hold(r, lastDown - 10, leave, { mode: "point", p: [camera[0], camera[2]] });
-			// after the last note: shake it off, walk home, then back to the station; joined ramps down there
-			const shake = V.byName.dance_shake_off;
-			if (shake) for (const r of list) addMove(r, endHold, leave, shake, { label: "shake it off" });
-			mark(endHold, leave + 24, "drop", "after the record: shake it off, back to the stations");
-			// straight from the tableau (or home spot) back to each rat's task station
-			const t0 = leave;
-			const lp = (r) => [r.lay.pos[0], r.lay.pos[2]];
-			const its = [];
-			for (const p of ff) its.push({ r: p.r, at: p.at, out: p.r.hopper ? p.r.entry : lp(p.r), outSpace: 0.04, ord: p.ord });
-			for (const r of list) if (r.floor && !inF.has(r) && dist2(r.spot, lp(r)) > 0.004) its.push({ r, at: r.spot, out: lp(r), outSpace: 0.04, ord: 1000 });
-			if (its.length) plan2(its, { mode: "out", fixed: t0, until: t0 + 26, standIn: 0.045, statics: staticsFor(its.map((p) => p.r)) });
-			let tEnd = t0;
-			for (const p of its) {
-				const r = p.r;
-				hold(r, t0, p.h0, { mode: "yaw", yaw: inF.has(r) ? 0 : r.yaw0 }, p.at);
-				if (p.h0 > t0) addMove(r, t0, p.h0, V.line[0], { label: "waiting to go back to work" });
-				r.rootSegs.push({ type: "walk", b0: p.h0, b1: p.h1, pl: p.path, face: { mode: "heading" } });
-				addMove(r, p.h0, p.h1, V.walk[0], { label: "back to the station" });
-				const e = r.hopper ? hopUp(r, p.h1) : p.h1;
-				if (!r.hopper) hold(r, p.h1, nBeats + PAD, { mode: "yaw", yaw: r.lay.yaw }, p.out);
-				else hold(r, e, nBeats + PAD, { mode: "yaw", yaw: r.lay.yaw }, r.spot);
-				tEnd = Math.max(tEnd, e);
-			}
-			for (const r of list) r.joined.push({ b0: tEnd + 1, b1: tEnd + 5, from: 1, to: 0 });
+		const cfg = choreo?.sections?.[s.label] || choreo?.sections?.[s.name] || null;
+		const events = cfg?.events || accentsIn(s, "drop").map((b) => ({ at: b - s.b0, device: "hit", label: "drop" }));
+		for (const e of events) {
+			const b = T(e.at, s, si), len = e.len || 8;
+			try {
+				switch (e.device) {
+					case "hit": unisonHit(b, e.label || "hit"); break;
+					case "unison": unison(b, len, V.slot(e.slot || "unison_block"), e.label || "unison"); break;
+					case "ripple": ripple(b, srcOf(e.from), e.label || "ripple"); break;
+					case "domino": domino(b, srcOf(e.from), e.label || "domino"); break;
+					case "partners": partnerPhrase(b, b + len, e.repair ? rePair() : pairs); break;
+					case "feature": { const f = choreo?.features?.[e.feature]; if (f) feature(f.who, b, len, V.slot(f.slot).name, f.label); break; }
+					case "call_response": callResponse(b, b + len); break;
+					case "canon": canon(b, len, e.label || "canon", V.slot(e.slot || "unison_block")); break;
+					case "freeze": freeze(b, e.len || 1, e.label); break;
+					case "rivalry": rivalry(b, len, e.label); break;
+					case "napper_relapse": napperRelapse(b, len, e.label); break;
+					case "roll_call": rollCall(b, e.label || "signature roll call"); break;
+					case "ritardando": ritardando(b, T(e.until || "end-12", s, si)); break;
+					case "finale": finale(s); break;
+					case "formation": {
+						const st = e.stage ? R[e.stage] : null;
+						const items = formation(floorAll(T(e.gather_from || "end-36", s, si)), b, T(e.leave || "+52", s, si), { label: e.label || "formation", stage: st, gatherFrom: T(e.gather_from || "end-36", s, si), leaveUntil: T(e.leave || "+52", s, si) + 20 });
+						lastFormation = { items, stage: st && items.some((p) => p.r === st) ? st : null };
+						break;
+					}
+					case "solo": {
+						const r = e.who === "stage" ? lastFormation?.stage || pickSoloist(["chef"]) : R[e.who] || pickSoloist([]);
+						const c = r.pers.tags.includes("polite") ? V.soloPolite : V.solo[0];
+						solo(r, b, len, c, e.label || "solo");
+						break;
+					}
+					case "solo_downstage": { const r = R[e.who] || pickSoloist([]); soloDownstage(r, b, len, r.pers.tags.includes("polite") ? V.soloPolite : V.solo[0], e.label || "downstage solo"); break; }
+					case "conga": if (!congaInfo && !congaLoop(s, sections[si - 1])) conga(s); break;
+					default: if (opts_.debug) console.log("unknown device", e.device);
+				}
+			} catch (err) { if (opts_.debug) console.log("device failed", e.device, err.message); }
 		}
 	}
 
 	// ---------------------------------------------------------------- the conga line
 	function congaLoop(s, prevSec) {
 		if (!counter) return false;
-		const rt = findRacetrack(counter);
+		const stepC = V.conga[0];
+		const vC = Math.max(Math.hypot(...(stepC.travel || [0, 0])) / stepC.beats, choreo?.spacing?.conga_speed ?? 0.05);
+		const lapMax = choreo?.spacing?.conga_lap_beats ?? 64;
+		const rt = findRacetrack(counter, stepC.space, (lapMax * vC - Math.PI * 0.09) / 2);
 		if (!rt) return false;
 		const step = V.conga[0];
 		const loop = polyline(rt.pts);
 		const Lp = loop.length;
-		const gap = Math.max(0.08, step.space * 2 + 0.01);
-		const cap = Math.floor((Lp * 0.5) / gap);
+		// nose-to-tail on all fours: body length + a gap (clip meta line_spacing or choreo spacing)
+		const gap = Math.max(step.space * 2 + 0.02, step.line_spacing ?? 0, choreo?.spacing?.conga_gap ?? 0.08);
+		const cap = Math.floor((Lp * 0.85) / gap);
 		const sHead = rt.frontLen;
 		const qHead = along(loop, sHead);
 		let members = floorAll(s.b0 - 24).filter((r) => reachable(r, [qHead[0], qHead[1]]));
-		members.sort((a, b) => b.spot[0] - a.spot[0] || b.spot[1] - a.spot[1]);
+		// rats whose home is on (or next to) the loop must ride, everyone else fills by distance
+		for (const r of members) r.loopNear = Math.min(...rt.pts.map((q) => dist2(q, r.spot)));
+		members.sort((a, b) => a.loopNear - b.loopNear);
 		members = members.slice(0, cap);
+		members.sort((a, b) => b.spot[0] - a.spot[0] || b.spot[1] - a.spot[1]);
 		const start = s.b0; // the line takes off on the peak's first downbeat
-		const lapBeats = Math.round(Lp / clipTravelPerBeat(step) / 4) * 4;
+		const lapBeats = Math.max(16, Math.round(Lp / vC / 4) * 4);
 		const ramp = 2;
 		const stop = start + lapBeats; // one lap: the formation ends where it started
 		const vEff = Lp / (lapBeats - ramp);
 		const kickBeats = 8;
+		const laneSp = Math.min(counter.z[1] - rt.z1, gap / 2) - 0.003;
+		const kickC = V.compact("kick", laneSp), spinC = V.compact("unison_spin", laneSp), lineC = V.compact("line_wait", laneSp);
 		const gather0 = Math.max(s.b0 - 26, (prevSec?.b0 ?? s.b0 - 24) - 4);
 		const sAt = (k) => (((sHead - k * gap) % Lp) + Lp) % Lp;
 		const items = members.map((r, k) => { const q = along(loop, sAt(k)); return { r, k, s0: sAt(k), q, at: [q[0], q[1]], out: outPos(r), outSpace: outSp(r) }; });
@@ -771,7 +871,12 @@ export function buildPlan(opts) {
 			addMove(r, p.g1, start, V.line[0], { label: "in line, ready" });
 			r.rootSegs.push({ type: "loop", b0: start, b1: stop + kickBeats, s0: p.s0, start, stop, ramp, v: vEff, loop });
 			addMove(r, start, stop, step, { label: "CONGA", anchor: start });
-			addMove(r, stop, stop + kickBeats, V.kick[0], { label: "KICK LINE" });
+			// the quadruped "kick line": a rear-up ripple running down the line from the head
+			const kb = stop + Math.round(k * 0.5 * 2) / 2;
+			r.inLine = [p.g0, stop + kickBeats + 12];
+			addMove(r, stop, kb, lineC, { label: "line holds" });
+			addMove(r, kb, kb + kickC.beats, kickC, { label: "REAR-UP ripple down the line" });
+			if (kb + kickC.beats < stop + kickBeats) addMove(r, kb + V.kick[0].beats, stop + kickBeats, lineC, { label: "line holds" });
 			setLook(r, p.g0, stop, k > 0 ? { rat: items[k - 1].r.id } : [p.q[0] + 0.6, 1.0, p.q[1]]);
 			setLook(r, stop, stop + kickBeats, camera);
 			r.events.push({ b: start, type: "conga" });
@@ -788,17 +893,20 @@ export function buildPlan(opts) {
 		mark(congaInfo.gather0, start, "gather", `${items.length} rats line up along the counter front`, members.map((r) => r.id));
 		if (others.some((r) => !r.floor)) mark(start + 8, stop, "call", "balcony rats (shelf, sill, ledge) answer the line every other phrase");
 		mark(start, stop, "conga", `CONGA LINE: ${items.length} rats, one lap of the counter front; ${others.length} on the sidelines clap 2 & 4`, members.map((r) => r.id));
-		mark(stop, stop + kickBeats, "unison", "conga stops: kick line to camera");
+		mark(stop, stop + kickBeats, "domino", "conga stops: a rear-up ripple runs down the line");
 		// finale in the line itself: kick line → line spin → hit, then everyone peels off home
-		const spin = V.byName.dance_line_spin || V.kick[0];
+		const spin = spinC;
 		const fin = stop + kickBeats;
 		for (const p of items) {
-			addMove(p.r, fin, fin + 8, spin, { label: "FINALE line spin" });
-			addMove(p.r, fin + 8, fin + 12, V.kick[0], { label: "FINALE hit" });
+			const c0 = fin + 2 * Math.floor((p.k * 3) / Math.max(1, items.length)); // three waves: spin in canon
+			addMove(p.r, fin, c0, lineC, { label: "line holds" });
+			addMove(p.r, c0, c0 + spin.beats, spin, { label: "FINALE spin (canon)" });
+			addMove(p.r, c0 + spin.beats, fin + 8, lineC, { label: "line holds" });
+			addMove(p.r, fin + 8, fin + 12, kickC, { label: "FINALE rear-up hit" });
 			setLook(p.r, fin, fin + 12, camera);
 			hold(p.r, stop + kickBeats, fin + 12, { mode: "yaw", yaw: 0 }, p.at);
 		}
-		mark(fin, fin + 12, "unison", "finale: line spin and hit to camera");
+		mark(fin, fin + 12, "canon", "finale: spin in canon down the line, then everyone rears up");
 		const back = items.map((p) => ({ r: p.r, q: p.q, at: p.at, out: outPos(p.r), outSpace: outSp(p.r) }));
 		plan2(back, { mode: "out", fixed: fin + 12, until: Math.min(s.b1 + 4, fin + 40), standIn: 0.036, statics: st, approach });
 		for (const p of back) {
@@ -811,22 +919,18 @@ export function buildPlan(opts) {
 		mark(fin + 12, Math.max(...back.map((p) => p.h1)), "formation", "the line peels off home", members.map((r) => r.id));
 		const homeMid = back.map((p) => p.r.home ?? p.h1).sort((a, b) => a - b)[Math.floor(back.length * 0.6)] ?? fin + 24;
 		const rc = s.b0 + Math.ceil((homeMid + 1 - s.b0) / 4) * 4;
-		if (rc + 12 <= s.b1) {
-			const e = rollCall(rc, "signature roll call: every rat's job-move, one beat apart, out from the record");
-			const ap = s.b0 + Math.ceil((e - s.b0) / 4) * 4;
-			const sh = V.unison.find((c) => /shimmy/.test(c.name)) || V.unison[0];
-			if (ap + 8 <= s.b1 - 4) unison(ap, 8, sh, "APEX: the whole brigade's biggest unison of the song");
-			unisonHit(s.b0 + Math.floor((s.b1 - 4 - s.b0) / 4) * 4, "peak out");
-		}
+		const ap = rc;
+		if (ap + 8 <= s.b1 - 4) unison(ap, 16, V.unison[0], "APEX: the whole brigade's biggest unison of the song");
+		unisonHit(s.b0 + Math.floor((s.b1 - 4 - s.b0) / 4) * 4, "peak out");
 		return true;
 	}
 
 	// ---------------------------------------------------------------- the conga line
 	// Racetrack version: find a two-lane corridor along the counter front, gather the line on the
 	// front lane during the build, run one lap on the peak's downbeat, stop as a kick line, go home.
-	function findRacetrack(counter) {
-		const z1 = counter.z[1] - 0.045, z2 = z1 - 0.082, zm = (z1 + z2) / 2, rad = (z1 - z2) / 2;
-		const ok = (x) => space.clearance(counter, x, z1) >= 0.044 && space.clearance(counter, x, z2) >= 0.04 && space.clearance(counter, x, zm) >= 0.04;
+	function findRacetrack(counter, cs = 0.04, maxFront = 9) {
+		const z1 = counter.z[1] - cs - 0.006, z2 = z1 - Math.max(0.082, 2 * cs + 0.012), zm = (z1 + z2) / 2, rad = (z1 - z2) / 2;
+		const ok = (x) => space.clearance(counter, x, z1) >= cs + 0.004 && space.clearance(counter, x, z2) >= cs && space.clearance(counter, x, zm) >= cs;
 		const runs = [];
 		let a = null;
 		for (let x = counter.x[0]; x <= counter.x[1] + 1e-9; x += 0.01) {
@@ -835,8 +939,11 @@ export function buildPlan(opts) {
 		}
 		if (a !== null) runs.push([a, counter.x[1]]);
 		runs.sort((p, q) => q[1] - q[0] - (p[1] - p[0]));
-		for (const [ra, rb] of runs) {
-			// U-turn semicircles bulge out by `rad` beyond the lane ends
+		for (const [ra0, rb0] of runs) {
+			// U-turn semicircles bulge out by `rad` beyond the lane ends; keep the lap to the asked length,
+			// centred on the camera where the run allows
+			let ra = ra0, rb = rb0;
+			if (rb - ra > maxFront + 2 * rad) { const c = Math.max(ra + maxFront / 2 + rad, Math.min(rb - maxFront / 2 - rad, camera[0])); ra = c - maxFront / 2 - rad; rb = c + maxFront / 2 + rad; }
 			const xa = ra + rad, xb = rb - rad;
 			if (xb - xa < 0.6) continue;
 			const pts = [];
@@ -958,7 +1065,7 @@ export function buildPlan(opts) {
 				else if (seg.type === "hop") {
 					const u = Math.max(0, Math.min(1, (b - seg.b0) / (seg.b1 - seg.b0) / 0.8)), f = smooth(u); // lands at 80%, then settles
 					x = seg.from[0] + (seg.to[0] - seg.from[0]) * f; z = seg.from[1] + (seg.to[1] - seg.from[1]) * f;
-					hopY = u >= 1 ? null : seg.y0 + (seg.y1 - seg.y0) * f + 0.035 * Math.sin(Math.PI * u);
+					hopY = u >= 1 ? null : seg.y0 + (seg.y1 - seg.y0) * f + 0.035 * Math.sin(Math.PI * Math.min(1, u / 0.85));
 					ty = yawTo(seg.from, seg.to); rate = 2;
 				}
 				else if (seg.type === "walk") {
@@ -1006,7 +1113,7 @@ export function buildPlan(opts) {
 	// the napper is groggy: sways a beat behind everyone for two bars, then jolts into time
 	for (const r of list.filter((r) => r.groggy)) {
 		const [g0, g1] = r.groggy;
-		const sway = V.grooves.find((c) => /sleepy/.test(c.name)) || r.rep.calm;
+		const sway = V.sleepy || r.rep.calm;
 		addMove(r, g0, g1, sway, { label: "groggy — a beat behind", anchor: g0 + 1 });
 		const jolt = V.accent.find((c) => c.role === "hit") || V.hit[0];
 		addMove(r, g1, g1 + jolt.beats, jolt, { label: "jolts awake, catches up!" });
@@ -1019,21 +1126,28 @@ export function buildPlan(opts) {
 	// is NOT travelling tucks in for those beats with a compact "make way" groove (and if both stand,
 	// both tuck). Roots are untouched, so this never changes where anyone is.
 	{
-		const tuck = V.byName.dance_make_way || V.line[0];
+		const tuck = V.makeWay || V.line[0];
 		const moveAt = (r, b) => { let m = null; for (const x of r.moves) { if (x.b0 <= b + 1 && b < x.b1) m = !m || x.space > m.space ? x : m; } return m; };
 		const isTravel = (m) => m && (m.kind === "travel" || /hop/.test(m.label));
+		const hopping = (r, b) => r.moves.some((x) => x.b0 - 1 <= b && b < x.b1 + 1 && /hop/.test(x.label));
 		const rootAt_ = (r, b) => { const i = Math.max(0, Math.min(nS - 1, Math.round((b + PAD) * RES))); return [r.track[i * 4], r.track[i * 4 + 1], r.track[i * 4 + 3]]; };
 		for (let pass = 0; pass < 3; pass++) {
 			const marks = new Map();
-			for (let b = -4; b < nBeats + PAD - 2; b += 0.25) {
+			for (let b = -4; b < nBeats + PAD - 2; b += 0.125) {
 				const P = list.map((r) => [r, rootAt_(r, b), moveAt(r, b)]);
+				// a dancer too close to an edge or a prop for its move also tucks in
+				for (const [r, p_, m] of P) {
+					if (!m || isTravel(m) || hopping(r, b) || m.space <= tuck.space + 1e-6) continue;
+					const sf = space.surfaceAt(p_[0], p_[1], p_[2]);
+					if (sf && (sf.kind === "floor" ? space.clearance(sf, p_[0], p_[1]) : space.propDist(sf, p_[0], p_[1])) < m.space + 0.004) marks.set(r, (marks.get(r) || new Set()).add(Math.floor(b)));
+				}
 				for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
 					const [ra, pa, ma] = P[i], [rb, pb, mb] = P[j];
 					if (!ma || !mb || Math.abs(pa[2] - pb[2]) > 0.1) continue;
 					const d = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]);
-					if (d >= ma.space + mb.space + 0.003) continue;
+					if (d >= ma.space + mb.space + 0.008) continue;
 					for (const [r, m, o] of [[ra, ma, mb], [rb, mb, ma]]) {
-						if (isTravel(m) || m.space <= tuck.space + 1e-6) continue;
+						if (isTravel(m) || hopping(r, b) || m.space <= tuck.space + 1e-6) continue;
 						if (isTravel(o) || pass > 0 || true) { const k = Math.floor(b); marks.set(r, (marks.get(r) || new Set()).add(k)); }
 					}
 				}
@@ -1042,7 +1156,7 @@ export function buildPlan(opts) {
 			for (const [r, ks] of marks) {
 				const sorted = [...ks].sort((a, b) => a - b);
 				let a0 = null, prev = null;
-				const flush = () => { if (a0 !== null) addMove(r, a0 - 1, prev + 2, tuck, { label: "makes way" }); };
+				const flush = () => { if (a0 !== null) addMove(r, a0 - 1.5, prev + 2.5, tuck, { label: "makes way", fade: 0.5 }); };
 				for (const k of sorted) { if (prev !== null && k <= prev + 2) { prev = k; continue; } flush(); a0 = k; prev = k; }
 				flush();
 			}

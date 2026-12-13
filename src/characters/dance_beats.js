@@ -17,7 +17,7 @@ export function prepareBeatMap(map) {
 	const dbPhase = map.downbeat_phase ?? 0;
 	// sections: [{ name, t0, t1, b0, b1 }] in beat indices (b1 exclusive); drop empty ones
 	const starts = (map.section_starts || [0]).slice();
-	const names = map.section_names || map.sections?.map?.((s) => s.name) || null;
+	const names = map.sections?.map?.((s) => s.label || s.name) || map.section_names || null;
 	const raw = [];
 	for (let i = 0; i < starts.length; i++) {
 		const t0 = starts[i], t1 = i + 1 < starts.length ? starts[i + 1] : Infinity;
@@ -34,7 +34,7 @@ export function prepareBeatMap(map) {
 		raw[i].b0 = raw[i - 1].b1 = Math.max(raw[i - 1].b0 + 4, snapped);
 	}
 	const sections = raw.map((s, i) => ({
-		index: i, b0: s.b0, b1: s.b1, t0: beats[s.b0], name: s.given || DEFAULT_NAMES[Math.min(i, DEFAULT_NAMES.length - 1)],
+		index: i, b0: s.b0, b1: s.b1, t0: beats[s.b0], label: s.given || DEFAULT_NAMES[Math.min(i, DEFAULT_NAMES.length - 1)], name: (s.given || DEFAULT_NAMES[Math.min(i, DEFAULT_NAMES.length - 1)]).split(" ")[0],
 		energy: mean(map.beat_energy, s.b0, s.b1),
 	}));
 	if (!names) sections[sections.length - 1].name = "outro";

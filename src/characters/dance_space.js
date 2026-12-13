@@ -5,7 +5,10 @@ const bandOf = (s) => (/sill/.test(s.id) ? "sill" : /shelf/.test(s.id) ? "shelf"
 
 export function createSpace(surfaces, obstacles) {
 	const S = surfaces.map((s) => ({ ...s, band: s.band || bandOf(s) }));
-	const O = obstacles.map((o) => ({ ...o, band: o.band || o.surface || "counter" }));
+	// obstacles with a height range (director {name,min,max}) block every surface whose top they rise
+	// above; legacy ones use a band name ("counter" | "sill" | "shelf")
+	const O = obstacles.map((o) => ({ ...o, band: o.y ? null : o.band || o.surface || "counter" }));
+	const blocks = (o, s) => (o.y ? o.y[0] <= s.top + 0.03 && o.y[1] >= s.top + 0.006 : o.band === s.band);
 
 	function inBox(b, x, z) { return x >= b.x[0] && x <= b.x[1] && z >= b.z[0] && z <= b.z[1]; }
 	/** distance from (x,z) to the outside of box b (positive inside) */
@@ -40,7 +43,7 @@ export function createSpace(surfaces, obstacles) {
 	function propDist(s, x, z) {
 		let d = 1e9;
 		for (const o of O) {
-			if (o.band !== s.band) continue;
+			if (!blocks(o, s)) continue;
 			if (o.perchOnly && o.perchOnly === s.id) continue;
 			if (s.kind === "perch" && o.perchOnly && inBox(byId(o.perchOnly) || { x: [0, 0], z: [0, 0] }, x, z)) continue;
 			d = Math.min(d, obstacleDist(o, x, z));
