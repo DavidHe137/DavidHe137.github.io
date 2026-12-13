@@ -65,7 +65,7 @@ COL_AT, BOWL_AT = (0.091, -0.233), (-0.091, -0.233)  # portion: colander left-fr
 PORTION_PARTNER = (-0.065, -0.005)
 WOK_FWD, WOK_RIM = 0.170, 0.075    # ladle: from a step (wok rim 0.121 above the deck - step ~0.046)
 LADLE_PARTNER = (-0.045, -0.005)
-POUR_BOWL = 0.260                  # pour spot behind the bowl centre: the cranked cup hangs 26 cm ahead of a chest hold
+POUR_BOWL = 0.275                  # pour spot behind the bowl centre: the cranked cup hangs 26 cm ahead of a chest hold
 SPRINKLE_BOWL = 0.110
 PAW_PROP = 0.004
 PLATE_STEP = 0.052                 # plater stands on a 5.2 cm step at each portion spot (colander rim 8.6 cm)
@@ -341,7 +341,7 @@ def faucet_ride():
     R = B.R
     c = Clip("faucet_ride", FR_N, loop=False)
     setup(c)
-    lever = Curve([(0, 0.0), (FR_CATCH, 0.0), (FR_CATCH + 3, 0.02, FAST), (40, 0.06, EASE), (50, 0.36), (FR_DOWN, 0.6, EASE), (FR_N, 0.6)], None)
+    lever = Curve([(0, 0.0), (FR_CATCH, 0.0), (FR_CATCH + 3, 0.055, FAST), (FR_CATCH + 7, 0.025, EASE), (FR_CATCH + 10, 0.035), (40, 0.07, EASE), (50, 0.36), (FR_DOWN, 0.6, EASE), (FR_N, 0.6)], None)
     tip = lambda fr: Vector(LEVER_TIP) + Vector((0, 0.010, -0.075)) * (lever(fr) / 0.6)
     pre = Curve([(0, (0.0, -0.046, 0.004)), (7, (0.0, -0.046, 0.004), EASE), (12, (0.0, -0.014, 0.080), EASE), (17, (-0.004, 0.000, 0.062), EASE), (20, (-0.022, -0.050, 0.130), FAST), (FR_CATCH, (-0.030, -0.056, 0.146))], None)
     post = Curve([(FR_LET, (0.0, 0.0, 0.0)), (FR_LET + 4, (0.0, -0.034, 0.018), FAST), (FR_LET + 14, (0.0, -0.022, 0.006), EASE), (FR_N - 8, (0.0, -0.010, 0.004), EASE), (FR_N, (0.0, 0.0, 0.0), EASE)], None)
@@ -382,9 +382,9 @@ def faucet_ride():
         (43, dict(dx=-0.026, yaw=-14, dy=-0.026, lean=-6, curl=-3, head=6, tail=dict(lift=-0.7, sway=-0.3)), EASE),
         (49, dict(dx=-0.024, yaw=-12, dy=-0.022, lean=8, curl=5, head=16, dz=-0.008, tail=dict(lift=0.2, sway=0.4)), HIT),  # feet touch: squash
         (52, dict(dx=-0.022, yaw=-10, dy=-0.018, lean=8, curl=2, head=14, dz=-0.003, tail=dict(sway=-0.3)), EASE),          # recover
-        (FR_DOWN, dict(dx=-0.022, yaw=-10, dy=-0.012, lean=16, curl=6, head=6, dz=-0.016, tail=dict(lift=0.35)), EASE),      # its whole weight on it: hips sink
-        (FR_DOWN + 3, dict(dx=-0.022, yaw=-10, dy=-0.01, lean=12, curl=4, head=10, dz=-0.010, tail=dict(lift=0.2)), "auto"), # CLUNK bounce
-        (FR_LET, dict(dx=-0.022, yaw=-10, dy=-0.01, lean=14, curl=5, head=6, dz=-0.013, tail=dict(lift=0.25)), EASE),
+        (FR_DOWN, dict(dx=-0.022, yaw=-10, dy=-0.002, lean=16, curl=6, head=6, dz=-0.016, tail=dict(lift=0.35)), EASE),      # its whole weight on it: hips sink
+        (FR_DOWN + 3, dict(dx=-0.022, yaw=-10, dy=0.0, lean=12, curl=4, head=10, dz=-0.010, tail=dict(lift=0.2)), "auto"), # CLUNK bounce
+        (FR_LET, dict(dx=-0.022, yaw=-10, dy=0.0, lean=14, curl=5, head=6, dz=-0.013, tail=dict(lift=0.25)), EASE),
         (FR_LET + 5, dict(dx=-0.012, yaw=-4, dy=-0.004, lean=0, curl=-6, head=26, dz=0.005, tail=dict(lift=-0.2, sway=0.5)), FAST),     # let go: spring up, look at the water
         (FR_LET + 14, dict(lean=3, curl=-4, head=22, head_roll=14, dz=0.002, tail=dict(curl=0.6, sway=-0.4)), EASE),   # pleased
         (FR_LET + 22, dict(lean=6, head=14, head_roll=-6, tail=dict(curl=0.5, sway=0.3)), EASE),
@@ -526,7 +526,7 @@ def rinse_lead():
         return Vector(v[:3]), L.E(0, 0, a) @ toolq(*v[3:6]) @ L.E(0, b, 0)
 
     tp = FnTool(c, pose)
-    paws_on(c, R, tp, dyn_pt((-0.008, 0.0, 0.004)), dyn_pt((0.008, 0.0, 0.004)))
+    paws_on(c, R, tp, dyn_pt((-0.008, 0.0, -0.009)), dyn_pt((0.008, 0.0, -0.009)))   # at the root end
     body_keys(c, B, RINSE_BODY)
     ears(c, [(0, (4, 0), (4, 0)), (8, (12, -2), (12, -2)), (14, (-8, 4), (-8, 4), FAST), (30, (-4, 2), (-4, 2)), (48, (8, 0), (8, 0)), (52, (16, -4), (14, -4)), (SH0, (-6, 2), (-6, 2)), (SH1, (2, 0), (2, 0)), (RN_N - 2, (6, -2), (6, -2))])
     _rinse_shake_layer(c)
@@ -594,7 +594,7 @@ def slice_lead():
     setup(c)
     c.tool_side, c.tool_name = "R", "knife"
     tp = FnTool(c, _slice_tool)
-    paws_on(c, R, tp, dyn_pt((-0.006, 0.0, KNIFE_GRIPS[1])), dyn_pt((0.006, 0.0, KNIFE_GRIPS[1])))
+    paws_on(c, R, tp, dyn_pt((-0.006, 0.0, KNIFE_GRIPS[0])), dyn_pt((0.006, 0.0, KNIFE_GRIPS[0])))   # the handle end: no butt behind the paws
     keys = []
     for f, up in zip(SL_CH, SL_UPS):
         k = (up - SL_DOWN) / (SL_UPS[0] - SL_DOWN)        # 1 = the big chop
@@ -1418,7 +1418,7 @@ LOOK = {
     "noodle_stir_lead": (_tool_pt(dyn_pt((0, SPIDER_BASKET[1], SPIDER_BASKET[0]))), 0.7),
     "portion_lead": (_tool_pt(dyn_pt((0, SPIDER_BASKET[1], SPIDER_BASKET[0]))), 0.75),
     "ladle_lead": (_tool_pt(dyn_pt((0, LADLE_CUP[1], LADLE_CUP[0]))), 0.75),
-    "ladle_pour_lead": (_tool_pt(dyn_pt((0, LADLE_CUP[1], LADLE_CUP[0]))), 0.8),
+    "ladle_pour_lead": (lambda c, fr: Vector((0.0, -POUR_BOWL, BOWL_RIM - 0.015)), 0.8),   # eyes on the bowl it pours into
     "drop_in": (_drop_target, 0.7),
     "faucet_ride": (_faucet_tip, 0.6),
 }
@@ -1474,6 +1474,9 @@ CLIPS = [_assisted(f) for f in (faucet_ride, rinse_lead, rinse_partner, slice_le
 # head volume (rest armature space, measured from the v0.5 body mesh's head-weighted vertices),
 # carried by the head bone: tools must stay this far clear of the face
 HEAD_SPHERES = [((0, -0.046, 0.052), 0.021), ((0, -0.062, 0.050), 0.019), ((0, -0.074, 0.047), 0.013), ((0, -0.083, 0.045), 0.007)]
+# torso volume (rest space, fitted to the v0.5 body cross-sections), carried by the spine bones: handle
+# butts must stay clear of the chest and belly (critics v3r4: "the handle butt sinks into the chest")
+TORSO_SPHERES = [("chest", (0, -0.030, 0.046), 0.020), ("chest", (0, -0.018, 0.046), 0.023), ("spine_02", (0, -0.004, 0.046), 0.024)]
 # tool shaft per clip, tool-frame segment (p0, p1, radius) checked against HEAD_SPHERES
 SHAFT = {}
 
@@ -1548,6 +1551,7 @@ def _check():
             continue
         worst, bad = {}, {}
         clear = (1.0, -1)
+        tclear = (1.0, -1)
         sh = tool_seg(c, 0) is not None
         for fr in range(0, c.length + (0 if c.loop else 1)):
             p = L.solve_frame(c, R, fr)
@@ -1560,6 +1564,10 @@ def _check():
                     fc = min(fc, dd)
                     if dd < clear[0]:
                         clear = (dd, fr)
+                for bn, tp_, tr in TORSO_SPHERES:
+                    dd = _seg_dist(p.point(bn, tp_), a, b) - tr - r
+                    if dd < tclear[0]:
+                        tclear = (dd, fr)
                 if "--v" in _s.argv and fr % 3 == 0:
                     print("   f%3d head %+.0fmm" % (fr, fc * 1000))
             for s in ("L", "R"):
@@ -1572,7 +1580,7 @@ def _check():
                     worst[s] = (e, fr, tuple(round(x * 1000) for x in (want - P[f"upper_arm.{s}"])))
                 if e > 0.004:
                     bad.setdefault(s, []).append(fr)
-        print("CHECK %-20s " % c.name + ("head %+.0fmm@%d " % (clear[0] * 1000, clear[1]) if sh else "") + "  ".join("%s %.1fmm@%d need%s" % (s, w[0] * 1000, w[1], w[2]) for s, w in worst.items()) + "  bad frames: " + " ".join("%s:%d" % (s, len(b)) for s, b in bad.items()))
+        print("CHECK %-20s " % c.name + ("head %+.0fmm@%d torso %+.0fmm@%d " % (clear[0] * 1000, clear[1], tclear[0] * 1000, tclear[1]) if sh else "") + "  ".join("%s %.1fmm@%d need%s" % (s, w[0] * 1000, w[1], w[2]) for s, w in worst.items()) + "  bad frames: " + " ".join("%s:%d" % (s, len(b)) for s, b in bad.items()))
 
 
 def _probe():
