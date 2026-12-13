@@ -292,13 +292,15 @@ def butcher_block_top(c, sink=None, G="counter"):
             top = abs(a.z - y1) < 1e-5 and abs(b.z - y1) < 1e-5
             bw.data[e.index].value = 1.0 if (front and top) else 0.0
         if sink and x0 < sink["x0"] < x1:
-            cut = K.box("sink_cutter", sink["x0"], sink["x1"], y0 - 0.05, y1 + 0.05, sink["z0"], sink["z1"], "steel_brushed", "tmp", bevel=0.03, segs=8, harden=False)
+            import gen_sink
+            cut = gen_sink.counter_cutter(sink, y0, y1)   # rounded to the bowl corners + positive reveal
             K.PARTS.remove(cut)
             m = o.modifiers.new("cut", "BOOLEAN")
             m.object = cut
             m.solver = "EXACT"
             K.apply_mods(o)
             bpy.data.objects.remove(cut)
+            gen_sink.ease_cut_edge(o, sink, y1)   # 3 mm roundover on the cut-out arris
         K.bevel_obj(o, c["nosing_radius"], 6, weight=True)
         K.bevel_obj(o, 0.0015, 2, angle=35)
         K.apply_mods(o)
@@ -306,6 +308,9 @@ def butcher_block_top(c, sink=None, G="counter"):
         # the right-hand piece (beside the range) mirrors the atlas so its range-side edge gets the range-side wear
         sc = BB_LEN / (rx0 - c["x0"])   # left piece fills the atlas exactly; the right piece mirrors its range end
         counter_uv(o, c, xmap=(lambda x: (x - c["x0"]) * sc) if nm == "counter_l" else (lambda x: BB_LEN - (x - rx1)))
+        if sink and x0 < sink["x0"] < x1:
+            import gen_sink
+            gen_sink.tint_cut_faces(o, sink)
 
 
 BB_LEN, BB_DEPTH = 3.05, 0.70   # metres covered by the butcher-block atlas (kitchen_textures.py must agree)

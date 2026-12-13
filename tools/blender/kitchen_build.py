@@ -95,6 +95,9 @@ def scene():
     GR.backsplash(L["backsplash"], COUNTER_Y, WALL_Z)
     GS.undermount_sink(L["sink"], COUNTER_Y, C["thickness"])
     GS.gooseneck_faucet(L["faucet"], COUNTER_Y)
+    GS.soap_dispenser(L.get("soap_dispenser"), COUNTER_Y)
+    if "compost_bin" in L:
+        GS.compost_bin(L["compost_bin"])
     GC.cabinet_run(L["cabinet_run"], C)
     GRG.pro_range(L["range"], COUNTER_Y, WALL_Z)
     GRG.slim_hood(L["hood"], WALL_Z, CEIL)
@@ -213,6 +216,9 @@ def main():
     # magnet prints ride on the fridge doors; fridge interior/handle sockets too
     xm = (L["fridge"]["x0"] + L["fridge"]["x1"]) / 2
     for e in K.collection("sockets").objects:
+        if "parent_node" in e:   # units ask for parenting; we record it instead (three loader bug, see agent notes)
+            e["rides_on"] = e["parent_node"]
+            continue
         if e.name.startswith(("socket_fridge_overflow_", "socket_fridge_handle_low_")):
             # NOT parented: three's GLTFLoader dropped the transform of a mesh node with child empties (door landed at
             # the origin). The runtime attaches by extras.rides_on instead (contract).
