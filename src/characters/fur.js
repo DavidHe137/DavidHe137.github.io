@@ -224,7 +224,9 @@ export function makeShellMaterial(maps, pal, opts) {
 					float wob = sin(uTime * 2.1 + position.x * 300.0 + position.y * 170.0) * uWind * h * h;
 					vec3 dir = N * (0.6 + lift * 0.9) + comb * uComb * (0.3 + 0.7 * h) * (1.0 - lift * 0.6) + g * uGravity * h * h + comb * wob;
 					vStrandDir = normalize(normalMatrix * normalize(dir));
+					#if !defined(FUR_DEBUG) || FUR_DEBUG != 3
 					transformed += normalize(dir) * L * h;
+					#endif
 				}`)
 ;
 		sh.fragmentShader = sh.fragmentShader
@@ -259,6 +261,9 @@ export function makeShellMaterial(maps, pal, opts) {
 				vec3 baseCol = furBaseColor(vFurUv, vBindPos, FA, FB);
 				#endif
 				float h = vH;
+				#if defined(FUR_DEBUG) && FUR_DEBUG == 1
+				gl_FragColor = vec4(FA.r, FA.a, FA.b, 1.0); return;
+				#endif
 				if (FA.r < 0.03 || FA.a > 0.6) discard;
 				// Strands and clumps are jittered points in 3D bind space, sampled in a thin slab around the
 				// surface: uniform density with no dependence on UV islands (no seams).
@@ -303,11 +308,14 @@ export function makeShellMaterial(maps, pal, opts) {
 				// tufts: strands at the clump border are shorter -> rounded clump tips, dark gaps between clumps
 				float slen = mix(0.7, 1.0, fract(srnd * 7.31)) * mix(0.8, 1.0, FA.g) * mix(1.0, 0.7, edge * edge * cl) * mix(0.8, 1.1, cRnd);
 				float rad = 0.78 * pow(1.0 - smoothstep(0.0, slen, h), 0.6) * mix(0.8, 1.1, FA.g);
+				#if defined(FUR_DEBUG) && FUR_DEBUG == 2
+				gl_FragColor = vec4(sd, rad, slen, 1.0); return;
+				#endif
 				if (h > slen || sd > rad) discard;
 				#ifdef FUR_FUZZ
 				// matte look: the coat is the base surface; shells only add a soft fuzz on the silhouette
 				{ vec3 Vf = normalize(vViewPosition); float ndv = abs(dot(normalize(vStrandDir), Vf));
-				  if (fract(srnd * 91.7) > smoothstep(0.75, 0.15, ndv)) discard; }
+				  if (fract(srnd * 91.7) > smoothstep(0.42, 0.08, ndv) * 0.9) discard; }
 				#endif
 				gClumpEdge = edge; gClumpRnd = cRnd;
 				gH = h / slen; gStrandRnd = srnd; gAO = FB.a;`)
@@ -321,9 +329,14 @@ export function makeShellMaterial(maps, pal, opts) {
 					tipC = baseCol * 0.55;
 				}
 				col = mix(col, tipC, smoothstep(0.84, 1.0, gH) * 0.5);
+				#ifdef FUR_FUZZ
+				col = mix(baseCol, tipC, 0.3);
+				#endif
 				col *= (0.95 + 0.1 * fract(gStrandRnd * 13.7)) * (0.86 + 0.28 * gClumpRnd);
 				// root occlusion + darker gaps between clumps (self-shadowing inside the coat)
+				#ifndef FUR_FUZZ
 				col *= mix(0.5, 1.0, pow(vH, 0.5)) * mix(0.55, 1.0, gAO) * mix(1.0, 0.85, gClumpEdge * gClumpEdge);
+				#endif
 				diffuseColor.rgb = col;`)
 			.replace("#include <normal_fragment_maps>", /* glsl */ `#include <normal_fragment_maps>
 				// bend the shading normal toward the strand for a softer, hair-like terminator
@@ -372,7 +385,7 @@ export function makeShellMaterial(maps, pal, opts) {
 	m.defines = { ...m.defines };
 	if (opts.fuzz) m.defines.FUR_FUZZ = "";
 	if (opts.constant) { Object.assign(m.defines, opts.ear ? { FUR_CONST: "", FUR_EAR: "" } : { FUR_CONST: "" }); m.sheen = 0; m.specularIntensity = 0.05; }
-	m.customProgramCacheKey = () => "ratFurShell" + (opts.constant ? "C" : "") + (opts.ear ? "E" : "") + (opts.fuzz ? "Z" : "");
+	m.customProgramCacheKey = () => "ratFurShell" + JSON.stringify(m.defines);
 	return m;
 }
 
@@ -425,4 +438,75 @@ export function createFurShells(body, maps, pal, opts = {}) {
 		mesh, material: mat, tris: (keep.length / 3) * shells, shells,
 		update(t) { mat.userData.uniforms.uTime.value = t; },
 	};
+}
+
+// ------------------------------------------------------------------------------- low-poly look (c)
+// The chosen look (SPEC §20b): deliberate facets. Each facet carries its own coat masks (exported per
+// face from Blender: _coata = back, light, hood; _coatb = stripe, skin; _fc = facet centre; _sn = the
+// smooth normal), so coat patterns follow facet edges crisply. Shading blends the flat facet normal
+// with the smooth normal ("gently flat") so the forms still read soft and round.
+export function makeLowpolyMaterial(pal, opts = {}) {
+	const m = new THREE.MeshPhysicalMaterial({ roughness: 0.78, sheen: 0.5, sheenRoughness: 0.7, sheenColor: new THREE.Color(pal.light), specularIntensity: 0.3 });
+	const c = (h) => new THREE.Color(h);
+	const U = { cMain: { value: c(pal.main) }, cLight: { value: c(pal.light) }, cSkin: { value: c(pal.skin) }, uPattern: { value: pal.pattern ?? 0 }, uSeed: { value: pal.seed ?? 0 }, uFlat: { value: opts.flat ?? 0.5 } };
+	m.userData.uniforms = U;
+	m.onBeforeCompile = (sh) => {
+		Object.assign(sh.uniforms, U);
+		sh.vertexShader = sh.vertexShader
+			.replace("#include <common>", "#include <common>\nattribute vec3 coata, coatb, fc, sn; varying vec3 vCoatA, vCoatB, vFc; varying vec3 vSmoothN;")
+			.replace("#include <begin_vertex>", "#include <begin_vertex>\nvCoatA = coata; vCoatB = coatb; vFc = fc;")
+			// smooth normal goes through the same skinning as the facet normal
+			.replace("#include <defaultnormal_vertex>", `#include <defaultnormal_vertex>
+				{
+					vec3 snrm = sn;
+					#ifdef USE_SKINNING
+					snrm = (skinMatrix * vec4(snrm, 0.0)).xyz;
+					#endif
+					vSmoothN = normalize(normalMatrix * snrm);
+				}`);
+		sh.fragmentShader = sh.fragmentShader
+			.replace("#include <common>", `#include <common>
+				varying vec3 vCoatA, vCoatB, vFc; varying vec3 vSmoothN;
+				uniform vec3 cMain, cLight, cSkin; uniform float uPattern, uSeed, uFlat;
+				float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+				float vnoise(vec3 p) {
+					vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+					return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y),
+						mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+				}
+				float gSkinLP;`)
+			.replace("#include <map_fragment>", `
+				float dors = vCoatA.x, light = vCoatA.y, hood = vCoatA.z, stripe = vCoatB.x;
+				float d;
+				if (uPattern < 0.5) d = mix(0.55, 1.0, smoothstep(0.1, 0.7, dors)) * (1.0 - 0.35 * light);
+				else if (uPattern < 1.5) d = step(0.5, dors) * (1.0 - step(0.6, light));
+				else if (uPattern < 2.5) d = step(0.5, max(hood, stripe * 1.2));
+				else if (uPattern < 3.5) {
+					float n = vnoise(vFc * 55.0 + uSeed) * 0.65 + vnoise(vFc * 140.0 + uSeed * 1.7) * 0.35;
+					d = max(step(0.55, n) * step(0.4, dors), step(0.5, hood));
+				} else d = mix(0.45, 1.0, smoothstep(0.1, 0.7, dors)) * (1.0 - 0.4 * light);
+				// tiny per-facet value jitter makes the facets deliberate without noise
+				float jit = 0.985 + 0.03 * h31(floor(vFc * 4000.0));
+				gSkinLP = step(0.5, vCoatB.y);
+				diffuseColor.rgb = mix(mix(cLight, cMain, d) * jit, cSkin * jit, gSkinLP);`)
+			.replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
+				normal = normalize(mix(normalize(vSmoothN), normal, uFlat));`)
+			.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(0.82, 0.5, gSkinLP);")
+			// soft wrap so facets turning away from the key don't go muddy
+			.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+				#if NUM_DIR_LIGHTS > 0
+				{
+					vec3 wrapL = vec3(0.0);
+					#pragma unroll_loop_start
+					for (int i = 0; i < NUM_DIR_LIGHTS; i++) { {
+						float nl = dot(normal, directionalLights[i].direction);
+						wrapL += directionalLights[i].color * (max((nl + 0.35) / 1.35, 0.0) - max(nl, 0.0)) * 0.5;
+					} }
+					#pragma unroll_loop_end
+					reflectedLight.directDiffuse += wrapL * diffuseColor.rgb * mix(vec3(1.0), vec3(1.0, 0.6, 0.55), gSkinLP);
+				}
+				#endif`);
+	};
+	m.customProgramCacheKey = () => "ratLowpoly";
+	return m;
 }
