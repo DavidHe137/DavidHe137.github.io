@@ -242,13 +242,13 @@ def curd_thick(rnd):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=28, ring_count=14, radius=1.0)
     o = bpy.context.active_object
     sx, sy = rnd.uniform(0.016, 0.026), rnd.uniform(0.013, 0.02)
-    sz = rnd.uniform(0.006, 0.0075)
+    sz = rnd.uniform(0.0075, 0.0095)
     ph = [rnd.random() * 10 for _ in range(6)]
     for v in o.data.vertices:
         c = v.co.copy()
         ang = math.atan2(c.y, c.x)
         lob = 1 + 0.16 * math.sin(3 * ang + ph[0]) + 0.08 * math.sin(7 * ang + ph[1])
-        frill = 0.05 * math.sin(19 * ang + ph[2]) * (1 - abs(c.z)) ** 4
+        frill = 0.018 * math.sin(13 * ang + ph[2]) * (1 - abs(c.z)) ** 4
         fold = 0.35 * max(0.0, math.sin(c.x * 4 + c.y * 2.5 + ph[3])) ** 6 * max(0.0, c.z)
         z = c.z
         if z < 0:
