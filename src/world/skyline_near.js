@@ -43,9 +43,10 @@ vec2 nRipples(vec2 p, float t) {
 		float ring = sin((r - ph * 0.45) * 55.0) * exp(-pow((r - ph * 0.45) * 14.0, 2.0)) * (1.0 - ph);
 		acc += d / max(r, 1e-3) * ring;
 	}
-	return acc * 0.12;
+	return acc * 0.07;
 }
 
+float nDbgMax = 0.0, nDbgIdx = -1.0;
 // ---- lamp lighting: diffuse irradiance, GGX specular (wet film) and in-scatter of the wet air along the view ray
 // kind (LC.w): 0 street luminaire (mostly downward), 1 wall/door lamp, 2 interior/skylight/aggregate glow, 3 string lights
 void nLamps(vec3 P, vec3 N, vec3 Vv, float rough, float f0, out vec3 diff, out vec3 spec, out vec3 scat) {
@@ -78,7 +79,19 @@ void nLamps(vec3 P, vec3 N, vec3 Vv, float rough, float f0, out vec3 diff, out v
 		vec3 E0 = lc.rgb * shape / (d2 + 0.25);
 		vec3 E = E0 * win;
 		diff += E * max(ndl, 0.0);
-		if (ndl > 0.0 && f0 > 0.0) {
+		if (f0 > 0.0 && N.y > 0.7) {
+			// wet ground: the lamp's reflection is a streak below its mirror image, narrow in azimuth, long in elevation
+			vec3 Rr = reflect(Vv, N);
+			float sa = 0.008 + rough * 0.07, se = 0.03 + rough * 0.4;
+			vec2 rh = normalize(Rr.xz + 1e-5), lh = normalize(L.xz + 1e-5);
+			float da = acos(clamp(dot(rh, lh), -1.0, 1.0));
+			float de = asin(clamp(L.y, -1.0, 1.0)) - asin(clamp(Rr.y, -1.0, 1.0));
+			float gs = exp(-da * da / (sa * sa) - de * de / (se * se));
+			float F = nFres(max(dot(N, -Vv), 0.0), f0);
+			vec3 sAdd = E0 * swin * gs * F * 0.05 / (sa * se);
+			spec += sAdd;
+			if (uDebug > 3.5 && dot(sAdd, vec3(1.0)) > nDbgMax) { nDbgMax = dot(sAdd, vec3(1.0)); nDbgIdx = float(i); }
+		} else if (ndl > 0.0 && f0 > 0.0) {
 			vec3 H = normalize(L - Vv);
 			float nh = max(dot(N, H), 0.0);
 			float nv = max(dot(N, -Vv), 1e-3);
@@ -89,7 +102,7 @@ void nLamps(vec3 P, vec3 N, vec3 Vv, float rough, float f0, out vec3 diff, out v
 			float k = a * 0.5;
 			float G = 1.0 / ((nv * (1.0 - k) + k) * (ndl * (1.0 - k) + k));
 			float F = nFres(dot(H, -Vv), f0);
-			spec += E0 * swin * ndl * D * G * F * 0.14;
+			spec += E0 * swin * ndl * min(D, 6000.0) * G * F * 0.12;
 		}
 	}
 }
@@ -99,6 +112,7 @@ void nLamps(vec3 P, vec3 N, vec3 Vv, float rough, float f0, out vec3 diff, out v
 vec3 nRoom(vec2 lp, vec3 rdn, float depthU, float r1, float r2, float r3, float residential) {
 	vec3 ro = vec3(lp, 0.0);
 	vec3 rd = rdn;
+	rd = sign(rd) * max(abs(rd), vec3(1e-4)) + vec3(step(abs(rd), vec3(0.0)) * 1e-4);
 	vec3 t1 = (vec3(1.0, 1.0, depthU) - ro) / rd, t0 = (vec3(0.0) - ro) / rd;
 	vec3 tm = max(t0, t1);
 	float th = min(min(tm.x, tm.y), tm.z);
@@ -429,7 +443,7 @@ void main() {
 			// crowned stones: normal tilts away from the stone centre (fades with distance)
 			vec3 Tu = normalize(vec3(dFdx(P.xz).x, 0.0, 0.0) + vec3(1e-4, 0.0, 0.0));
 			nb = vec3(cr.x * 0.5 + (h21(sid + 3.3) - 0.5) * 0.3, 0.0, cr.y * 0.4 + (h21(sid + 5.1) - 0.5) * 0.3) * (1.0 - filt) * (1.0 - joint);
-			rough = mix(0.16, 0.5, joint);
+			rough = mix(0.11, 0.4, joint);
 			puddle = smoothstep(0.62, 0.7, nFbm(gp * 0.18 + bid) + 0.08 * joint);
 		} else if (ty == 57) {
 			float n = nFbm(gp * 0.4);
@@ -438,8 +452,8 @@ void main() {
 			alb = mix(alb, vec3(0.03), smoothstep(0.66, 0.7, vnoise(gp * 0.25 + 4.0)) * 0.6);
 			float crack = smoothstep(0.03, 0.0, abs(vnoise(gp * 0.7) - 0.5)) * 0.5;
 			alb = mix(alb, vec3(0.015), crack);
-			nb = vec3(vnoise(gp * 3.0) - 0.5, 0.0, vnoise(gp * 3.0 + 4.0) - 0.5) * 0.05;
-			rough = 0.26;
+			nb = vec3(0.0);
+			rough = 0.13;
 			puddle = smoothstep(0.6, 0.68, nFbm(gp * 0.12 + 2.0));
 		} else if (ty == 59) {
 			// concrete flags 1.5 m, scored joints, kerb-side darker
@@ -449,20 +463,20 @@ void main() {
 			alb = vec3(0.24, 0.235, 0.225) * (0.8 + 0.2 * fj) * (0.8 + 0.25 * nFbm(gp * 1.5)) * (1.0 - 0.5 * jt);
 			// gum spots and stains
 			alb *= 1.0 - 0.35 * smoothstep(0.86, 0.9, vnoise(gp * 5.0 + 11.0));
-			nb = vec3(vnoise(gp * 3.0) - 0.5, 0.0, vnoise(gp * 3.0 + 4.0) - 0.5) * 0.04;
-			rough = 0.32;
+			nb = vec3(0.0);
+			rough = 0.17;
 			puddle = smoothstep(0.66, 0.72, nFbm(gp * 0.25 + 7.0));
 		} else {
 			if (s2 > 0.9) {   // timber boardwalk
 				float bd = nPulse(vUv.x / 0.14, 0.9, fwidth(vUv.x / 0.14));
 				alb = vec3(0.12, 0.09, 0.065) * (0.7 + 0.4 * h11(floor(vUv.x / 0.14))) * mix(0.4, 1.0, bd);
-				rough = 0.35;
+				rough = 0.2;
 			} else {        // granite pavers / asphalt paths in the park
 				vec2 pu = gp / vec2(0.6, 0.3);
 				pu.x += 0.5 * mod(floor(pu.y), 2.0);
 				float jt = 1.0 - nPulse(pu.x, 0.95, fwidth(pu.x)) * nPulse(pu.y, 0.9, fwidth(pu.y));
 				alb = vec3(0.2, 0.19, 0.18) * (0.92 + 0.12 * h21(floor(pu))) * (1.0 - 0.35 * jt * (1.0 - smoothstep(0.3, 1.0, fwidth(pu.x)))) * (0.85 + 0.25 * nFbm(gp * 0.35));
-				rough = 0.28;
+				rough = 0.15;
 			}
 			puddle = smoothstep(0.64, 0.7, nFbm(gp * 0.2 + 5.0));
 		}
@@ -471,6 +485,8 @@ void main() {
 		alb = mix(alb, vec3(0.2, 0.11, 0.04) * (0.6 + 0.6 * vnoise(gp * 3.0)), leaves * (1.0 - puddle));
 		vec2 rip = nRipples(gp, t) * puddle;
 		N = normalize(vec3(0.0, 1.0, 0.0) + nb * (1.0 - puddle) + vec3(rip.x, 0.0, rip.y));
+		float film = nFbm(gp * 0.7 + 3.0);                       // uneven water film: glossy patches and drier, rougher ones
+		rough *= mix(0.6, 1.6, smoothstep(0.3, 0.7, film));
 		rough = mix(rough, 0.02, puddle);
 		f0 = mix(f0, 0.02, puddle);
 		alb *= mix(1.0, 0.35, puddle);
@@ -519,10 +535,16 @@ void main() {
 			col = paint * 0.35 + vec3(1.0, 0.7, 0.35) * bulbs * 3.0 * step(8.5, part);
 			col += paint * vec3(1.0, 0.6, 0.3) * 0.25;
 		} else {
-			vec2 pu = vec2(vUv.x / 1.5, (P.y - g) / 1.2);
-			float grid = nSat(nPulse(pu.x, 0.04, fwidth(pu.x)) + nPulse(pu.y, 0.04, fwidth(pu.y)));
+			vec2 pu = vec2(vUv.x / 1.83, (P.y - g) / 1.83);
+			float grid = nSat(nPulse(pu.x, 0.05, fwidth(pu.x)) + nPulse(pu.y, 0.05, fwidth(pu.y)));
 			float hy = (P.y - g) / max(topY - g, 1.0);
-			vec3 inner = vec3(1.0, 0.62, 0.32) * (0.35 + 0.5 * exp(-pow((hy - 0.45) * 2.5, 2.0))) * (0.8 + 0.2 * vnoise(vUv * 0.5));
+			// look through the acrylic: where the view ray passes the carousel drum (radius 7 m about the box centre)
+			float side = fract(vUv.x / 22.0);                                   // position along each 22 m face
+			float drum = smoothstep(0.5, 0.2, abs(side - 0.5));
+			float band = exp(-pow((hy - 0.5) * 3.0, 2.0));
+			float poles = 0.55 + 0.45 * nPulse(vUv.x / 0.9 + uTime * 0.05, 0.75, fwidth(vUv.x / 0.9));
+			vec3 inner = vec3(1.0, 0.6, 0.3) * (0.12 + 0.9 * drum * band * poles + 0.25 * smoothstep(0.25, 0.0, hy) * drum);
+			inner += vec3(1.0, 0.75, 0.45) * 1.6 * drum * exp(-pow((hy - 0.62) * 18.0, 2.0)) * (0.6 + 0.4 * nPulse(vUv.x / 0.35, 0.3, fwidth(vUv.x / 0.35)));   // the row of bulbs on the rounding board
 			vec3 Rg = reflect(Vv, N);
 			float fres = nFres(dot(N, -Vv), 0.05);
 			vec3 dg, sg; nLamps(P, N, Vv, 0.05, 0.05, dg, sg, scat);
@@ -570,10 +592,13 @@ void main() {
 	col += scat;
 	float hz = hazeAmount(vDist, P.y) * 0.7;
 	col = col * (1.0 - hz) + hazeColor(Vv) * hz;
-	gl_FragColor = vec4(finish(col), 1.0);
+	col = finish(col);
+	if (any(isnan(col)) || any(isinf(col))) col = vec3(0.0);      // never let a NaN reach the bloom
+	gl_FragColor = vec4(min(col, vec3(64.0)), 1.0);
 	if (uDebug > 0.5 && uDebug < 1.5) gl_FragColor = vec4(fract(vUv * 0.5), fract(vInfo.x * 0.137), 1.0);
 	if (uDebug > 1.5 && uDebug < 2.5) gl_FragColor = vec4(h11(float(ty) * 1.7), h11(float(ty) * 3.1), h11(float(ty) * 5.3), 1.0);
 	if (uDebug > 2.5 && uDebug < 3.5) gl_FragColor = vec4(Ng * 0.5 + 0.5, 1.0);
+	if (uDebug > 3.5) gl_FragColor = nDbgMax > 0.02 ? vec4(fract(nDbgIdx / 10.0), floor(nDbgIdx / 10.0) / 10.0, 0.0, 1.0) : vec4(0.0, 0.0, 0.3, 1.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }
