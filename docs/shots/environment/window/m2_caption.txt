@@ -1,0 +1,1 @@
+Milestone 2 (Cycles 96 spp, AgX +1; default at 64 spp after the joint-shadow fix): factory-sash lites, heavier frame, proud casement + iron cam latch (m2_hw), sharp chipped arrises, beams bearing into the brick (beams_x layout, proposed). Placeholder: stand-in skyline, no rain/post.

@@ -32,41 +32,33 @@ await page.goto(`http://127.0.0.1:${server.address().port}${urlPath}`, { waitUnt
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 600000, polling: 500 });
 const loadMs = Date.now() - t0;
 
-const result = await page.evaluate(async () => {
+// Each measurement is its own evaluate() so slow software rendering can't hit one giant timeout, and partial
+// results are written as we go.
+await page.evaluate(() => {
 	const e = window.__engine, { renderer, scene, skyScene, post, camera } = e;
 	const gl = renderer.getContext(), px = new Uint8Array(4);
-	const N = 5;
+	window.requestAnimationFrame = () => 0; // freeze the page loop
+	const N = 3;
 	const time = (fn) => { const a = []; for (let i = 0; i < N; i++) { const s = performance.now(); fn(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); a.push(performance.now() - s); } a.sort((x, y) => x - y); return a[N >> 1]; };
-	const full = () => post.render();
-	const measure = () => { renderer.info.reset(); const ms = time(full); renderer.info.reset(); post.render(); return { ms, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; };
-	const count = (o) => { let meshes = 0, tris = 0, mats = new Set(); o.traverse((c) => { if (c.isMesh || c.isPoints || c.isLine) { meshes++; const g = c.geometry; const n = g.index ? g.index.count : g.attributes.position?.count || 0; tris += (n / 3) * (c.isInstancedMesh ? c.count : 1); [].concat(c.material).forEach((m) => mats.add(m)); } }); return { meshes, tris: Math.round(tris), materials: mats.size }; };
-	// stop the page's own loop from interfering: freeze rAF
-	window.requestAnimationFrame = () => 0;
-	await new Promise((r) => setTimeout(r, 500));
-	const base = measure();
-	const areas = [];
-	const groups = [...scene.children.map((o) => ["scene", o]), ...(skyScene ? skyScene.children.map((o) => ["sky", o]) : [])];
-	for (const [where, o] of groups) {
-		if (!o.visible) continue;
-		const c = count(o);
-		if (!c.meshes) continue;
-		o.visible = false;
-		const m = measure();
-		o.visible = true;
-		areas.push({ where, name: o.name || o.type, children: o.children.length, ...c, savedMs: +(base.ms - m.ms).toFixed(1), savedCalls: base.calls - m.calls, savedTris: base.tris - m.tris });
-	}
-	// subdivide the heaviest groups one level
-	const sub = [];
-	for (const a of [...areas].sort((x, y) => y.savedMs - x.savedMs).slice(0, 4)) {
-		const o = groups.find(([, g]) => (g.name || g.type) === a.name)?.[1];
-		if (!o || o.children.length < 2) continue;
-		const kids = o.children.map((k) => ({ k, c: count(k) })).filter((x) => x.c.meshes).sort((x, y) => y.c.tris - x.c.tris).slice(0, 12);
-		for (const { k, c } of kids) { k.visible = false; const m = measure(); k.visible = true; sub.push({ parent: a.name, name: k.name || k.type, ...c, savedMs: +(base.ms - m.ms).toFixed(1), savedCalls: base.calls - m.calls }); }
-	}
-	// post-processing cost
-	const plain = time(() => renderer.render(scene, camera));
-	return { base, plainSceneMs: +plain.toFixed(1), postMs: +(base.ms - plain).toFixed(1), areas, sub, stats: window.__stats };
+	const count = (o) => { let meshes = 0, tris = 0; const mats = new Set(); o.traverse((c) => { if ((c.isMesh || c.isPoints || c.isLine) && c.visible !== false) { meshes++; const g = c.geometry; const n = g.index ? g.index.count : g.attributes.position?.count || 0; tris += (n / 3) * (c.isInstancedMesh ? c.count : 1); [].concat(c.material).forEach((m) => mats.add(m)); } }); return { meshes, tris: Math.round(tris), materials: mats.size }; };
+	const groups = [...scene.children.map((o) => ["scene", o]), ...(skyScene ? skyScene.children.map((o) => ["sky", o]) : [])].filter(([, o]) => o.visible && count(o).meshes);
+	const targets = groups.map(([where, o]) => ({ where, label: o.name || o.type, o, parent: null }));
+	for (const [, o] of groups) { if (count(o).tris < 40000 || o.children.length < 2) continue; o.children.map((k) => ({ k, c: count(k) })).filter((x) => x.c.meshes).sort((x, y) => y.c.tris - x.c.tris).slice(0, 10).forEach(({ k }) => targets.push({ where: "sub", label: k.name || k.type, o: k, parent: o.name || o.type })); }
+	window.__prof = { time, count, targets, measure() { renderer.info.reset(); const ms = time(() => post.render()); renderer.info.reset(); post.render(); return { ms, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }, plain() { return time(() => renderer.render(scene, camera)); } };
 });
+const result = { base: await page.evaluate(() => window.__prof.measure()), areas: [] };
+result.plainSceneMs = +(await page.evaluate(() => window.__prof.plain())).toFixed(1);
+result.postMs = +(result.base.ms - result.plainSceneMs).toFixed(1);
+const nT = await page.evaluate(() => window.__prof.targets.length);
+console.error(`base ${JSON.stringify(result.base)} plain ${result.plainSceneMs}; ${nT} targets`);
+for (let i = 0; i < nT; i++) {
+	const r = await page.evaluate((i) => { const P = window.__prof, t = P.targets[i]; const c = P.count(t.o); t.o.visible = false; const m = P.measure(); t.o.visible = true; return { where: t.where, parent: t.parent, name: t.label, ...c, m }; }, i);
+	r.savedMs = +(result.base.ms - r.m.ms).toFixed(1); r.savedCalls = result.base.calls - r.m.calls; r.savedTris = result.base.tris - r.m.tris; delete r.m;
+	result.areas.push(r);
+	console.error(`${i + 1}/${nT} ${r.where} ${r.parent ? r.parent + "/" : ""}${r.name}: -${r.savedMs} ms, -${r.savedCalls} calls, -${r.savedTris} tris`);
+	fs.writeFileSync(out, JSON.stringify(result, null, 1));
+}
+result.stats = await page.evaluate(() => window.__stats);
 result.loadMs = loadMs;
 result.downloads = Object.entries(sizes).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([p, s]) => [p, +(s / 1e6).toFixed(2)]);
 result.downloadTotalMB = +(Object.values(sizes).reduce((a, b) => a + b, 0) / 1e6).toFixed(1);

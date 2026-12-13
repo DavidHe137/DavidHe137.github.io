@@ -1,0 +1,1 @@
+Round 3 Cycles (64 spp, AgX +0, neighbours props/skyline imported): synthesised edge-grain butcher block, walnut shaker run with mitred ovolo sticking and brass bars, walnut shelves/brackets/ledge. Lead kitchen.json patch applied locally (ledge depth 0.13, letterboard z -0.50, counter x0 -2.025, shelf/ledge x0 0.25).

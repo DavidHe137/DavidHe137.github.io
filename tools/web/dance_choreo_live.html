@@ -13,7 +13,9 @@
 // rat_dances.glb clips + props.glb, with a scripted dance window driven by src/characters/dance.js.
 // Needs the director (src/characters/director.js, animation track) on the served tree, i.e. an
 // integration checkout. Params: everything anim_director.html takes, plus
-//   ?song=<s>[,<s>...]  song times to shoot (one cell each), or ?t=<master>  · dancestart=<master s> (default 20)
+//   ?song=<s>[,<s>...]  song times to shoot (one cell each), or ?t=<master>
+//   ?cam=dance_wide|dance_mid|dance_close (plan-aimed) · ?cams=dance_wide,dance_mid,dance_close (a row per time)
+//   ?kitchen=/assets/models/kitchen.glb [&engine=0 to skip the engine's lighting]  · dancestart=<master s> (default 20)
 //   dances=/assets/models/rat_dances.glb  · songid=<playlist id>
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -21,7 +23,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { createDirector } from "/src/characters/director.js";
-import { createDance, readDanceMeta } from "/src/characters/dance.js";
+import { createDance, readDanceMeta, propNodesFromGlb, recordPlayerFrom } from "/src/characters/dance.js";
 import { clockAt } from "/src/world/music.js";
 
 const q = new URLSearchParams(location.search);
@@ -32,8 +34,9 @@ const songCfg = playlist.songs[q.get("songid") || playlist.default];
 const beatMap = await (await fetch("/" + songCfg.beats)).json();
 const choreo = await (await fetch("/" + songCfg.choreo)).json();
 const [cw, ch] = (q.get("cell") || "800x500").split("x").map(Number);
-const cols = Number(q.get("cols") || Math.min(times?.length || 1, 3));
-const rows = times ? Math.ceil(times.length / cols) : 1;
+const nCams = (q.get("cams") || "").split(",").filter(Boolean).length || 1;
+const cols = Number(q.get("cols") || (nCams > 1 ? nCams : Math.min(times?.length || 1, 3)));
+const rows = times ? Math.ceil((times.length * nCams) / cols) : 1;
 const W = times ? cw * cols : innerWidth, H = times ? ch * rows : innerHeight;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(1);
@@ -58,7 +61,23 @@ key.shadow.normalBias = 0.003;
 scene.add(key, key.target, new THREE.HemisphereLight("#9fb8e8", "#5a3a22", 0.6));
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-if (q.get("kitchen")) { const k = await loader.loadAsync(q.get("kitchen")); scene.add(k.scene); }
+if (q.get("kitchen")) {
+	const k = await loader.loadAsync(q.get("kitchen"));
+	k.scene.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = true; } });
+	scene.add(k.scene);
+	// engine lighting (read-only import from the engine track): IBL probe + real-time rig + lightmaps
+	if (q.get("engine") !== "0") {
+		try {
+			const L = await import("/src/engine/lighting.js");
+			await L.setupEnvironment(renderer, scene);
+			const gl = []; k.scene.traverse((o) => { if (o.isLight) gl.push(o); });
+			L.setupLights(scene, "high", gl);
+			await (L.applyLightmaps?.(k.scene) ?? null);
+			scene.remove(key, key.target); for (const o of scene.children.filter((c) => c.isHemisphereLight)) scene.remove(o);
+			console.log("engine lighting on", gl.length, "gltf lights");
+		} catch (e) { console.log("engine lighting unavailable:", e.message); }
+	}
+}
 else {
 	const wood = new THREE.MeshStandardMaterial({ color: "#a87447", roughness: 0.55 });
 	const top = new THREE.Mesh(new THREE.BoxGeometry(4, 0.04, 0.64), wood);
@@ -100,7 +119,36 @@ const director = await createDirector({ scene, anims, props: { dyn: dynProps, ob
 window.__director = director;
 // plan the dance from the director's own snapshot at the needle drop (positions after the safe drop)
 director.setTime(DSTART);
-dance = createDance({ danceData: director.danceData(), beatMap, choreo, meta: danceMeta || undefined, seed: 7 });
+// live page only: a collision box that misses its prop's visible mesh (WIP props) is replaced by the
+// visible AABB, and logged, so the plan avoids what the camera sees
+function visibleFix(dd) {
+	if (!propsObject) return dd;
+	const byName = {};
+	propsObject.traverse((o) => { byName[o.name] = byName[o.name] || o; });
+	for (const o of Object.values(dynProps)) byName[o.name] = byName[o.name] || o;
+	const fixed = [];
+	dd.obstacles = dd.obstacles.map((ob) => {
+		const n = ob.name.replace(/^col_/, "");
+		const obj = byName[n] || byName["dyn_" + n] || byName["prop_" + n] || byName["stand_" + n];
+		if (!obj) return ob;
+		const vb = new THREE.Box3();
+		obj.traverse((m) => { if (m.isMesh && m.visible && !/^col_|_col$/.test(m.name)) vb.expandByObject(m); });
+		if (vb.isEmpty()) return ob;
+		const hit = ob.max[0] >= vb.min.x && ob.min[0] <= vb.max.x && ob.max[2] >= vb.min.z && ob.min[2] <= vb.max.z && ob.max[1] >= vb.min.y && ob.min[1] <= vb.max.y;
+		if (hit) return ob;
+		fixed.push(ob.name);
+		console.log(`dance live: col box ${ob.name} misses its visible mesh, using visible AABB`, ob.min, ob.max, "→", vb.min.toArray(), vb.max.toArray());
+		return { name: ob.name, min: vb.min.toArray(), max: vb.max.toArray() };
+	});
+	window.__colFixed = fixed;
+	return dd;
+}
+// record player and body footprint read at runtime (SPEC §21): col_record_player / socket_record_center
+// from record_player.glb, rest + reared measurements from the character contract
+let recordPlayer = null, character = null;
+try { const r = await fetch(q.get("recordglb") || "/assets/models/record_player.glb"); if (r.ok) recordPlayer = recordPlayerFrom(propNodesFromGlb(new Uint8Array(await r.arrayBuffer()))); } catch {}
+try { const r = await fetch(q.get("character") || "/docs/contracts/character.json"); if (r.ok) character = await r.json(); } catch {}
+dance = createDance({ danceData: visibleFix(director.danceData()), beatMap, choreo, meta: danceMeta || undefined, seed: 7, recordPlayer, character });
 window.__dance = dance;
 const cams = {
 	default: [[0.05, 1.06, 0.62], [0.05, 0.99, -0.35], 30],
@@ -115,19 +163,53 @@ const cams = {
 	reader: [[0.38, 1.02, -0.18], [0.50, 0.98, -0.46], 30],
 	top: [[-0.2, 2.2, -0.3], [-0.2, 0.92, -0.31], 50],
 };
-const [cp, ct, fov] = cams[q.get("cam") || "default"];
+// dance bookmarks: dance_wide is fixed (diorama 3/4, eye ~1.25 m, the conga lane fills the frame);
+// dance_mid (~0.6 m from the formation centre, eye 1.05 m) and dance_close (rat eye level, ~0.35 m
+// on the soloist / nose-boop pair) aim at whatever the plan says is the focus at that moment
+cams.dance_wide = [[0.95, 1.25, 0.95], [0.18, 0.93, -0.22], 40];
+const FOCUS_CLOSE = /solo|partner|feature|rivalry|wake|call/;
+const FOCUS_MID = /formation|unison|canon|conga|ripple|domino|gather|finale|freeze|hit/;
+function focusAt(songT, close) {
+	if (!dance?.plan) return null;
+	const b = dance.beatAt(songT);
+	const act = dance.timeline.filter((m) => m.who?.length && m.b0 <= b && b < m.b1);
+	const pick = act.filter((m) => (close ? FOCUS_CLOSE : FOCUS_MID).test(m.type)).sort((a, b2) => (close ? a.who.length - b2.who.length : b2.who.length - a.who.length))[0] || act.sort((a, b2) => a.who.length - b2.who.length)[0];
+	let who = pick ? pick.who : dance.ids;
+	const P = who.map((id) => dance.pose(id, { t: songT })).filter((p) => p && p.root.y < 0.97);
+	if (!P.length) return null;
+	const Q = close && P.length > 2 ? P.slice(0, 2) : P;
+	const c = [0, 0, 0];
+	for (const p of Q) { c[0] += p.root.x / Q.length; c[1] += p.root.y / Q.length; c[2] += p.root.z / Q.length; }
+	return { c, label: pick?.label || "" };
+}
+function aim(name, songT) {
+	if (name === "dance_mid" || name === "dance_close") {
+		const close = name === "dance_close", f = focusAt(songT, close);
+		const c = f ? f.c : [0.15, 0.92, -0.2];
+		const d = close ? 0.35 : 0.6, h = close ? c[1] + 0.05 : 1.05, ang = close ? 0.25 : 0.3;
+		return [[c[0] + Math.sin(ang) * d, h, c[2] + Math.cos(ang) * d], [c[0], c[1] + (close ? 0.035 : 0.03), c[2]], close ? 34 : 38, f?.label];
+	}
+	return cams[name] || cams.default;
+}
+const camName = q.get("cam") || "default";
+const [cp, ct, fov] = aim(camName, 0);
 const camera = new THREE.PerspectiveCamera(fov, cw / ch, 0.01, 50);
 camera.position.set(...cp);
 camera.lookAt(...ct);
+// cams=dance_wide,dance_mid,dance_close: one row per time, one column per camera
+const camList = (q.get("cams") || "").split(",").filter(Boolean);
 const lab = document.getElementById("lab");
 if (times) {
 	let html = "";
-	times.forEach((t, i) => {
+	const cells = camList.length ? times.flatMap((t) => camList.map((c) => [t, c])) : times.map((t) => [t, camName]);
+	cells.forEach(([t, cn], i) => {
 		director.setTime(t);
+		const [p0, p1, fv, fl] = aim(cn, t - DSTART);
+		camera.position.set(...p0); camera.fov = fv; camera.updateProjectionMatrix(); camera.lookAt(...p1);
 		const x = (i % cols) * cw, y = H - (Math.floor(i / cols) + 1) * ch;
 		renderer.setViewport(x, y, cw, ch); renderer.setScissor(x, y, cw, ch);
 		renderer.render(scene, camera);
-		html += `<div style="position:absolute;left:${x + 8}px;top:${H - y - ch + 6}px">song ${(t - DSTART).toFixed(1)} s · ${dance?.pose(director.rats[0], { t: t - DSTART })?.info.section || ""}</div>`;
+		html += `<div style="position:absolute;left:${x + 8}px;top:${H - y - ch + 6}px">song ${(t - DSTART).toFixed(1)} s · ${dance?.pose(director.rats[0], { t: t - DSTART })?.info.section || ""}${camList.length ? " · " + cn.replace("dance_", "") : ""}</div>`;
 	});
 	lab.innerHTML = html;
 	window.__stats = { tasks: director.events.tasks, count: director.count };
