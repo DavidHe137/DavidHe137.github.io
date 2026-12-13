@@ -140,7 +140,13 @@ def brick(painted=True, name="window_brick"):
         rgh = rgh * paint + (0.88 + 0.06 * mort) * (1 - paint)
     else:
         rgh = 0.78 + 0.1 * mort + 0.08 * (noise(N, N, 16, rng, 3) - 0.5)   # damp
-    col = col * (0.62 + 0.38 * ao[..., None])
+    # recessed joints: the brick above throws a shadow into the bed joint (key light is overhead: pendants/downlights);
+    # AO darkens the joint, never the brick face (a dark contour on the face read as "puffy" raised mortar)
+    above = np.roll(body, 7, axis=0)                     # image row 0 = top: rolling down = the brick above
+    shade = np.clip(above - body, 0, 1) * mort
+    shade = blur(shade, 1.5)
+    col = col * (1 - 0.55 * shade[..., None])
+    col = col * (1 - (1 - ao) * mort * 0.9)[..., None]
     save(f"{name}_col.jpg", lin2srgb(col))
     save(f"{name}_nrm.jpg", enc(n))
     save(f"{name}_orm.jpg", orm(ao, np.clip(rgh, 0.3, 0.98), 0))
