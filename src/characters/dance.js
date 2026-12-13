@@ -38,6 +38,7 @@ import { buildPlan, rngFor } from "./dance_plan.js";
 import { PLACEHOLDER_META } from "./dance_placeholder_meta.js";
 import { DEFAULT_SURFACES, DEFAULT_OBSTACLES, DEFAULT_LAYOUT, DEFAULT_PERSONALITIES, DEFAULT_GROUPS, DEFAULT_PAIRS, LANDMARKS, ROSTER } from "./dance_layout.js";
 import { along } from "./dance_space.js";
+import { checkFrame, checkMotion } from "./dance_check.js";
 
 export { PLACEHOLDER_META, DEFAULT_SURFACES, DEFAULT_OBSTACLES, DEFAULT_LAYOUT, DEFAULT_PERSONALITIES, DEFAULT_GROUPS, DEFAULT_PAIRS, LANDMARKS, ROSTER };
 export { propNodesFromGlb, propNodesFromObject, recordPlayerFrom } from "./dance_glb.js";
@@ -142,7 +143,7 @@ export function createDance(opts = {}) {
 	const { prep, rats, RES, PAD, nS } = plan;
 
 	// finalize move lists: merge continuous repeats, clamp fades, note full turn loops
-	for (const id of ids) {
+	const finalizeRat = (id) => {
 		const r = rats[id];
 		const m = [];
 		for (const x of r.moves) {
@@ -168,7 +169,8 @@ export function createDance(opts = {}) {
 		const rnd = rngFor(opts.seed ?? 7, id + ":blink");
 		r.blinks = [];
 		for (let t = -5 + rnd() * 3; t < 400; t += 2.2 + rnd() * 3.2) r.blinks.push(t);
-	}
+	};
+	for (const id of ids) finalizeRat(id);
 
 	function moveIndex(r, b) {
 		const m = r.moves;
@@ -296,8 +298,74 @@ export function createDance(opts = {}) {
 		};
 	}
 
+	// ---------------------------------------------------------------- final clean-up (SPEC §23a)
+	// Zero visible clipping beats ambition: sample the finished plan with the same checks as the test
+	// (dance_check.js) and simplify wherever anything brushes, clips or hangs off. A rat away from home
+	// gives up that whole trip (it grooves at home instead); a rat at home tucks in. Repeat until clean.
+	const resolveLog = [];
+	if (opts.resolve !== false && plan.resolver) {
+		const R = plan.resolver, space = plan.space;
+		const CTX = { ids, space, surfaces, layout, choreo, duration: opts.beatMap.duration || prep.beats[prep.beats.length - 1], margin: opts.resolveMargin ?? 0.004 };
+		const HZ = opts.resolveHz ?? 15, T = CTX.duration + 30;
+		const heroOf = (id) => !!(choreo?.personalities?.[id]?.hero);
+		for (let pass = 0; pass < (opts.resolvePasses ?? 14); pass++) {
+			const acts = new Map(); // id → {replan, cancel, tuck: [beats]}
+			const why = {};
+			const want = (id, kind, b, v) => { const a = acts.get(id) || { replan: [], cancel: [], tuck: [], delay: [], stall: [] }; a[kind].push([b, v.kind]); acts.set(id, a); const key = id + ":" + kind; if (!why[key]) why[key] = v.msg + " @" + b.toFixed(1); };
+			const canReplan = (id, b) => { const g = R.walkAt(rats[id], b); return !!g && !g.turnOnly && g.face?.mode !== "yaw" && !(g.replanned >= 2); };
+			let prev = null, nViol = 0;
+			for (let k = -2 * HZ; k <= T * HZ; k++) {
+				const t = k / HZ, P = {};
+				for (const id of ids) P[id] = pose(id, { t });
+				const V = checkFrame(P, t, CTX);
+				if (prev) V.push(...checkMotion(prev, P, 1 / HZ, CTX));
+				prev = P;
+				for (const v of V) {
+					nViol++;
+					const bs = v.ids.map((id) => P[id].info.beat);
+					if (v.ids.length === 1) {
+						const id = v.ids[0];
+						if (canReplan(id, bs[0])) want(id, "replan", bs[0], v);
+						else if (R.trip(rats[id], bs[0])) want(id, "cancel", bs[0], v);
+						else want(id, "tuck", bs[0], v);
+						continue;
+					}
+					// a pair: re-path a walker around the other; else the one away from home gives up its
+					// trip (non-heroes first, shorter trips first); else both tuck in
+					const rp = v.ids.map((id, j) => ({ id, j })).filter((c) => canReplan(c.id, bs[c.j]));
+					if (rp.length) { const c = rp.sort((x, y) => R.walkAt(rats[y.id], bs[y.j]).b0 - R.walkAt(rats[x.id], bs[x.j]).b0)[0]; want(c.id, "replan", bs[c.j], v); continue; }
+					const cand = v.ids.map((id, j) => ({ id, j, tp: R.trip(rats[id], bs[j]) })).filter((c) => c.tp);
+					if (cand.length) {
+						cand.sort((x, y) => heroOf(x.id) - heroOf(y.id) || (x.tp[1] - x.tp[0]) - (y.tp[1] - y.tp[0]) || (x.id < y.id ? -1 : 1));
+						want(cand[0].id, "cancel", bs[cand[0].j], v);
+					} else for (let j = 0; j < 2; j++) want(v.ids[j], "tuck", bs[j], v);
+				}
+			}
+			resolveLog.push({ pass, violations: nViol, rats: acts.size, why });
+			if (!nViol) break;
+			for (const [id, a] of [...acts].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
+				const r = rats[id];
+				const segs = new Set();
+				for (const [b, kind] of a.replan) {
+					const g = R.walkAt(r, b);
+					if (!g || segs.has(g)) continue;
+					segs.add(g);
+					if (!R.replanWalk(r, b, kind === "prop" || kind === "edge" ? 0.004 : 0)) { const tp = R.trip(r, b); if (tp) a.cancel.push([b, kind]); }
+				}
+				const done = [];
+				for (const [b] of a.cancel.sort((x, y) => x[0] - y[0])) { if (done.some(([e0, e1]) => b >= e0 && b <= e1)) continue; const tp = R.trip(r, b); if (tp && R.cancelTrip(r, b)) done.push(tp); }
+				// tucks: merge nearby beats into spans
+				const tb = a.tuck.map((x) => x[0]).filter((b) => !R.walkAt(r, b)).sort((x, y) => x - y);
+				for (let k = 0; k < tb.length;) { let e = k; while (e + 1 < tb.length && tb[e + 1] - tb[e] < 2) e++; R.tuck(r, Math.floor(tb[k]) - 1.5, Math.ceil(tb[e]) + 1.5); k = e + 1; }
+				finalizeRat(id);
+			}
+			R.settleHandback();
+		}
+		if (opts.debug) console.log("resolver", JSON.stringify(resolveLog));
+	}
+
 	return {
-		ids, plan, pose, meta, choreo,
+		ids, plan, pose, meta, choreo, resolveLog,
 		/** director adapter: opts.danceDriver = dance.driver */
 		driver: (id, clock) => pose(id, clock),
 		/** Debug: the whole-song plan strip [{ b0, b1, type, label, who }] and section list. */
