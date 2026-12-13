@@ -269,7 +269,8 @@ def tomato_wedge(rnd, size, slump=0.75):
     V = np.c_[r * np.cos(th) * 1.25, r * np.sin(th) * np.sin(phi), r * np.sin(th) * np.cos(phi)]
     # uv = (along, depth) shows the cut-face texture on the two cut faces; ends/core take the flesh band
     # (u clamped inward), the skin arc samples the skin row. Vertex colour = a gentle per-piece tint.
-    UV = np.c_[0.08 + 0.84 * (a + 1) / 2, np.where(c > 0.85, 0.97, np.clip((c + 1) / 2, 0.02, 0.88))]
+    us, uo, vs = rnd.uniform(0.6, 1.0), rnd.uniform(-0.12, 0.12), rnd.uniform(0.85, 1.1)  # vary the seed pocket per piece
+    UV = np.c_[0.5 + uo + us * 0.42 * a, np.where(c > 0.85, 0.97, np.clip(0.5 + vs * c / 2, 0.02, 0.88))]
     end = np.abs(a) > 0.86
     UV[end & (c <= 0.85), 0] = 0.06
     nz = Wob(rnd, 4, (2, 5))
@@ -534,10 +535,10 @@ def build_contents(cont, oil, t, depth, R, fb):
                     V = getV(ob)
                     cl = get_col(ob)
                     sz = spile.at(V[:, 0], V[:, 1])
-                    w_ = np.clip(1 - (V[:, 2] - sz) / 0.007, 0, 1) ** 1.2
+                    w_ = np.clip(1 - (V[:, 2] - sz) / 0.009, 0, 1) ** 1.1
                     dt = np.array([kd.find(v_)[2] for v_ in V])
                     bl = Wob(rnd, 4, (250, 500))
-                    w2 = np.clip(1 - dt / 0.009, 0, 1) * np.clip(0.6 + 0.8 * bl(V[:, 0], V[:, 1], V[:, 2]), 0, 1)
+                    w2 = np.clip(1 - dt / 0.011, 0, 1) * np.clip(0.7 + 0.8 * bl(V[:, 0], V[:, 1], V[:, 2]), 0, 1)
                     w_ = np.maximum(w_, 0.85 * w2)[:, None]
                     set_col(ob, cl * (1 - 0.8 * w_) + C(EGG["stain"]) * 0.8 * w_)
             pile.add(sV, dilate=0)

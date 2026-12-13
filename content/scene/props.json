@@ -138,10 +138,11 @@
    "builder": "colander",
    "pos": [
     -1.58,
-    0.673,
-    -0.31
+    0.689,
+    -0.29
    ],
-   "yaw": 0
+   "yaw": 0,
+   "note": "env socket_sink_basin (top of the bottom grid)"
   },
   "prop_sugar_jar": {
    "builder": "sugar",

@@ -16,9 +16,8 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, arr) => (
 const PROPS = args.props || "assets/models/props.glb";
 const KITCHEN = args.kitchen || "assets/build/env/kitchen.glb";
 const REST_TOL = 0.002, OVL_TOL = 0.003;
-// props that legitimately do not rest on a kitchen.glb surface (hang, lean, dressing containers; egg carton: the fridge
-// interior shelves are not in kitchen.glb yet, it sits on env socket_egg_carton)
-const REST_SKIP = /^(prop_egg_carton|prop_towel|prop_rainwear|prop_fridge_dressing|prop_shelf_dressing|prop_tool_rests|prop_letterboard|stand_porters_group)$/;
+// props that legitimately do not rest on a kitchen.glb surface (hang, lean, dressing containers)
+const REST_SKIP = /^(prop_towel|prop_rainwear|prop_fridge_dressing|prop_shelf_dressing|prop_tool_rests|prop_letterboard|stand_porters_group)$/;
 const DEFAULT_STATE = /^state_(whole|empty|raw|closed|default)/;
 
 await MeshoptDecoder.ready;
