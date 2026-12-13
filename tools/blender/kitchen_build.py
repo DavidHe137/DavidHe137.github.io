@@ -173,19 +173,51 @@ def join_groups():
     return out
 
 
+def _geom_key(me):
+    import hashlib
+
+    import numpy as np
+    h = hashlib.md5()
+    co = np.empty(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get("co", co)
+    h.update(np.round(co, 5).tobytes())
+    lv = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get("vertex_index", lv)
+    h.update(lv.tobytes())
+    return h.hexdigest()[:16]
+
+
+UV1_CACHE = os.path.join(K.ROOT, "assets", "build", "uv1_cache")
+
+
 def lightmap_uv(o, margin=0.004):
+    """UV1 lightmap atlas. Blender's smart_project/pack_islands is NOT deterministic run to run, so the result is cached
+    by a geometry hash: a rebuild with unchanged static geometry reuses the exact UV1 and stays valid against the
+    committed lightmaps (only node:* parts, e.g. the fridge interior, can then change without a re-bake)."""
+    import numpy as np
     me = o.data
     if "UV1" not in me.uv_layers:
         me.uv_layers.new(name="UV1")
-    me.uv_layers.active = me.uv_layers["UV1"]
-    bpy.context.view_layer.objects.active = o
-    for x in bpy.context.view_layer.objects:
-        x.select_set(x == o)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=margin, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-    bpy.ops.uv.pack_islands(rotate=True, margin=margin, shape_method="CONCAVE")
-    bpy.ops.object.mode_set(mode="OBJECT")
+    key = _geom_key(me)
+    cache = os.path.join(UV1_CACHE, f"{o.name}_{key}.npy")
+    if os.path.exists(cache):
+        me.uv_layers["UV1"].data.foreach_set("uv", np.load(cache).ravel())
+        print(f"UV1 {o.name}: reused cache {key}")
+    else:
+        me.uv_layers.active = me.uv_layers["UV1"]
+        bpy.context.view_layer.objects.active = o
+        for x in bpy.context.view_layer.objects:
+            x.select_set(x == o)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=margin, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+        bpy.ops.uv.pack_islands(rotate=True, margin=margin, shape_method="CONCAVE")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        uv = np.empty(len(me.loops) * 2, np.float32)
+        me.uv_layers["UV1"].data.foreach_get("uv", uv)
+        os.makedirs(UV1_CACHE, exist_ok=True)
+        np.save(cache, uv)
+        print(f"UV1 {o.name}: new atlas {key}")
     me.uv_layers.active = me.uv_layers["UVMap"]
     me.uv_layers["UVMap"].active_render = True
 
