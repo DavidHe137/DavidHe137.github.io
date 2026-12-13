@@ -99,3 +99,9 @@ hands not on the tip_bin rim, snout through glass on lookout.
 - Rope "teddy-bear sit": hips dropped and the reared_aims lean summed to ~vertical → hips up, lean0 −28/−32.
 - Ears turned edge-on read as fins → ear turn clamped to ±5°.
 - Sheet: pushload station is in Blender coords (y negative = ahead), like the other stations.
+
+## Timing pass (720 s cycle)
+- Meal is 25 s. Crew rats (washer, dryer, sweeper, porters, chopper, whisker, blancher) eat 5–12 s inside their own cleanup tasks (after: gather), so cleanup overlaps the meal tail.
+- Wash and dry run 1 loop each. Director run: gather 529, eat 554, restock 565, restock_b 563, clean 572, wash 596.
+- Wash is held up by two-rat carry_walk at ~0.1 m/s: plates (x 1.77) → sink (x −1.28) is 18 s, and the return is 31 s. A `speed` option on carry steps (not in director.js yet; requested from the lead) would bring it to ~575.
+- Debug trick: copy tools/shoot.mjs to a temp file with `page.evaluate(process.env.EVAL)` and dump `__director.schedule.segments[rat]` / `.objects[obj]` to see per-step times.
