@@ -12,9 +12,9 @@
   },
   "scoop_1": {
    "at": [
-    1.321,
+    1.3194,
     0.955,
-    -0.224
+    -0.2262
    ],
    "yaw": 180,
    "inside": true
@@ -30,9 +30,9 @@
   },
   "scoop_2": {
    "at": [
-    1.391,
+    1.3894,
     0.955,
-    -0.224
+    -0.2262
    ],
    "yaw": 180,
    "inside": true
@@ -48,9 +48,9 @@
   },
   "scoop_3": {
    "at": [
-    1.461,
+    1.4594,
     0.955,
-    -0.224
+    -0.2262
    ],
    "yaw": 180,
    "inside": true
@@ -122,9 +122,9 @@
   },
   "ice_drop": {
    "at": [
-    0.7573,
+    0.7601,
     0.92,
-    -0.2517
+    -0.2689
    ]
   },
   "ice_spider_rest": {
@@ -136,18 +136,18 @@
   },
   "peel_a": {
    "at": [
-    0.798,
+    0.8008,
     0.92,
-    -0.2176
+    -0.2348
    ],
    "yaw": 230,
    "inside": true
   },
   "peel_b": {
    "at": [
-    0.7166,
+    0.7194,
     0.92,
-    -0.2176
+    -0.2348
    ],
    "yaw": 130,
    "inside": true
@@ -277,6 +277,14 @@
     -0.22
    ],
    "note": "spider set down after a scoop on the range deck, tomato inside, before the short carry to the pot"
+  },
+  "skin_pile": {
+   "at": [
+    0.8173,
+    0.92,
+    -0.1817
+   ],
+   "note": "torn skins wait here; one trip to the compost at the end"
   }
  },
  "objects": [
@@ -458,7 +466,7 @@
       "slot": [
        0,
        0.164,
-       0.013
+       -0.005
       ]
      },
      "rat": "blancher",
@@ -553,10 +561,12 @@
      "on": "peel"
     },
     {
-     "state": "skins_1",
-     "to": "_",
      "rat": "peeler_2",
-     "on": "peel"
+     "grab": "skins_1",
+     "on": "peel",
+     "hand": "both",
+     "state": "curl",
+     "note": "the torn strip stays in the paws through the tumble"
     },
     {
      "rat": "peeler_2",
@@ -569,6 +579,11 @@
      "to": "peeled",
      "rat": "peeler_2",
      "on": "peel"
+    },
+    {
+     "rat": "peeler_2",
+     "put": "skins_1",
+     "at": "skin_pile"
     },
     {
      "rat": "peeler_2",
@@ -622,7 +637,7 @@
       "slot": [
        0,
        0.164,
-       0.013
+       -0.005
       ]
      },
      "rat": "blancher",
@@ -717,10 +732,12 @@
      "on": "peel"
     },
     {
-     "state": "skins_2",
-     "to": "_",
      "rat": "peeler_2",
-     "on": "peel"
+     "grab": "skins_2",
+     "on": "peel",
+     "hand": "both",
+     "state": "curl",
+     "note": "the torn strip stays in the paws through the tumble"
     },
     {
      "rat": "peeler_2",
@@ -733,6 +750,11 @@
      "to": "peeled",
      "rat": "peeler_2",
      "on": "peel"
+    },
+    {
+     "rat": "peeler_2",
+     "put": "skins_2",
+     "at": "skin_pile"
     },
     {
      "rat": "peeler_2",
@@ -786,7 +808,7 @@
       "slot": [
        0,
        0.164,
-       0.013
+       -0.005
       ]
      },
      "rat": "blancher",
@@ -881,10 +903,12 @@
      "on": "peel"
     },
     {
-     "state": "skins_3",
-     "to": "_",
      "rat": "peeler_2",
-     "on": "peel"
+     "grab": "skins_3",
+     "on": "peel",
+     "hand": "both",
+     "state": "curl",
+     "note": "the torn strip stays in the paws through the tumble"
     },
     {
      "rat": "peeler_2",
@@ -897,6 +921,11 @@
      "to": "peeled",
      "rat": "peeler_2",
      "on": "peel"
+    },
+    {
+     "rat": "peeler_2",
+     "put": "skins_3",
+     "at": "skin_pile"
     },
     {
      "rat": "peeler_2",
