@@ -456,7 +456,7 @@ def build_tomato_states():
     g = L.state_group(root, "peeling")
     th_ = [0.40, 0.34, 0.30, 0.37]
     sk = tomato_skin_surface("tom_peeling_skin", S, g, t_h=th_, gap=0.003, mode="curl", kap=[150, 175, 140, 160], phimax=[2.9, 3.1, 2.6, 3.0],
-                             narrow=0.45, seed=3)
+                             narrow=0.55, seed=3)
     L.set_mat(sk, _skin_tex(S, "peel"))
     inner_skin_layer(sk, g, "tom_peeling_skin_inner")
     fl = tomato_flesh_surface("tom_peeling_flesh", S, g, t_max=min(1.0, max(th_) + 0.08))
