@@ -31,3 +31,15 @@ Owner: the engine's dance-wiring unit, on `claude/kitchen-engine-dance`. Owned f
 - `docs/shots/engine-dance/`: `?song=30/107/250` at `t = song + 20`, `quality=low&rats=10`, default and wide cams.
 
 - **The brigade hook as a patch:** `docs/agent-notes/engine-dance-brigade.patch`. Apply it with `git apply docs/agent-notes/engine-dance-brigade.patch`. The engine lead integrates it, because brigade.js is not owned by this unit.
+
+## Milestone 3 (after merging claude/kitchen-engine with the brigade hook)
+- **Order on the needle drop (SPEC §23a):** `createDance` runs BEFORE `enterDance`, from `danceData()`, which already parks held tools in front of their rat. The driver is never nulled. After the lift, `liveClock` keeps advancing for 1.5 s while the director blends home. Buffering (`state === "loading"`) never toggles enter/exit. The bridge also passes `docs/contracts/character.json` (footprint) and `?offset=`.
+- **`tools/web/test_dance_edges.mjs`:** on a frozen page, it drives a break by hand through `window.__dance.test.{enter(songT), step(dt), exit()}`. While `manual` is set, the live music logic in update() stands aside. It steps `director.update(1/30)` across the drop and the lift for every rat.
+  - Measured with `--rats 8`: before 0.92 cm/frame; enter 0.000 (no pop at the drop); dance 1.0; **exit 2.04 cm/frame** (cracker_2, 19 frames after the lift, about 0.65 s into the director's 1 s danceFade).
+  - Identical at song t = 12 and t = 110, so the cause is the director's blend plus the separation push between the pair, not the dance distance. The fix belongs in the director: scale `separate()` by (1 − dw), or make the fade length depend on distance.
+  - At 75 % through the break, every rat is on a `dance_*` clip. Recipe time is frozen during the break (41.0 → 41.0) and resumes after it (→ 45.0).
+- **`check_scene.mjs --extra "&song=60"`:** no overlapping or stacked rats during the dance. It fails on things the dance doesn't cause:
+  - load-time `missing rat` warnings (the low-tier roster has 10 rats) and director `no free spot` warnings
+  - `blancher` "float" at y 0.955: animation.json gives the x 1.05–1.8 counter span top 0.955, but the geometry is 0.92. Same without the dance.
+  - The only dance-triggered warnings are 2 × `[director] place 'small_board'/'ladle_spot' … using fallback`, which `danceData()` emits because it resolves every cfg place.
+- **Floating strainer and the utensil through the counter front** in the shots: both are present at the same recipe moment without the dance (`m3_nodance_t20_same_recipe_moment.jpg`), so they're props/recipe state, not the break.
