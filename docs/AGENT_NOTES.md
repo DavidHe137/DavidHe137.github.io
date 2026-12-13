@@ -69,3 +69,35 @@ Read this before you start. **When you or your sub-agents hit a roadblock and fi
 - **Warm lighting reads as monochrome sepia.** A 2000 K pendant or the warm kitchen probe turns metals copper, and low-level orange under AgX reads brown. → *Apply a partial white balance before AgX, keep neutral whites (paint about 0.75 linear), add a cool base light, and use a neutral RoomEnvironment for lab shots.* → All look-dev (engine.md, environment.md, dance-record.md, skyline-water.md).
 - **Critic prompts that worked.** → *Two blind personas, only the JPEGs plus a one-line brief, and a list of which elements are other units' placeholders. Ask for a forced 1–10 score (per axis), ranked flaws with location or frame plus a fix, and a word cap (350–900).* → Every track (environment.md, skyline-bridges.md, dance-mocap.md).
 - **Critic noise is about ±0.5, and scores plateau around 4.5–5.** → *Fix the systemic issues that several critics agree on, not per-clip nits. Show the real secondary motion and props, or critics flag artefacts of the sheet. Once scores plateau, switch to a whole-view or live-page critic.* → Iteration loops (dance-mocap.md, animation.md, skyline-water.md).
+
+## Final digest 2026-12-13 05:45 UTC (wrap-up phase)
+
+### Integration / ownership
+- **Tracks committed stale copies of files they don't own,** like director.js, rat.glb and the lightmaps. Each merge then silently reverted the owner (a T-posed v1 rat came back; lightmaps went 512/48 → 1024/128). → *Never `git add` another track's paths. The integrator merges owner-wins and checks every owned path with `git rev-parse HEAD:<path>` against `origin/claude/kitchen-<owner>:<path>`.* → Every merge.
+- **Oversized collision hulls (a 2×2 m pot, a 1.73 m wok) made the rats herd together, gave "no free spot" warnings and broke the dance layout.** FX quads under a prop also inflated its bounds, so the pair-carry flanks ended up 2 m apart. → *Make colliders the visual AABB plus 2 mm. `props_check` fails any collider over 1.5× the visual, and director placement uses solid-mesh bounds only.* → Props, director (props.md, animation.md).
+- **Position-only rest sockets left utensils floating or poking past counter edges.** → *Sockets carry a full pose, and the director applies position + quaternion, then turns the tool until both ends touch the surface.* → Tool rests.
+- **Places authored at old surface heights floated after the kitchen changed** (the range top went flush at 0.92). → *Snap places to the real static geometry at runtime (a height grid rasterised from the meshes) rather than hard-coding y.* → Director (animation.md).
+
+### Sloppiness gate (SPEC §23a)
+- **`tools/web/check_scene.mjs` is the anti-sloppiness gate.** It flags director warnings, capsule overlap ("stacked") and a downward support raycast ("float" or "sunk"). → *Exempt rats mid-hop (`director.stateOf(id).airborne`) and tucked in (`inside`). An open container with no top face, like the tin stands, counts its bounding-box top as support. Allowlist only with a comment giving the cause.* → All tracks: run it before saying "final" (engine.md).
+
+### Performance
+- **The first guess at "what's expensive" was wrong.** Post-processing looked like 75% of the frame, but that number included the sky scene drawn as its background. → *Measure each area with `tools/profile_areas.mjs` (one `page.evaluate` per target, partial JSON written as it goes, so a timeout loses nothing).* On low the skyline was ~67% of the frame, mostly the `near` group; post was only ~0.4 s. Half-res skyline + no `near` + film look off on low → −62% (docs/perf/README.md).
+- **A director-created clone per state bloated `obj_ice_bath` to 198 calls.** → *Share one clone across states.* → Director visuals.
+- **A 16.6 s synchronous `createDance` froze the page at needle-drop.** → *Plan it in a Worker (`createDanceAsync`): 36 ms main-thread gap.* An offline bake was rejected because the layout varies across the cycle (dance.md).
+- **rat_anims.glb 12.6 → 6.3 MB** with a lossless key resample at build time (`tools/blender/anim_resample.py`).
+
+### Look
+- **AgX pushes yellow towards tan** (the egg looked beige). → *Hue-selective vibrance centred near 44° (engine grade).*
+- **Spec occlusion from lightmaps blackened stainless steel.** → *Bake metal-neutral irradiance and use `mix(occ, 1.0, metalnessFactor)`.* (environment.md)
+- **Baked props must ship at their baked positions** (coat, kettle, sill planters), or their shadows are left behind.
+
+### Budget (SPEC §23c)
+- **Critic loops plateau around 5/10 and burn budget.** → *When wrapping up: no new sessions, at most one final check per track, then push, update contracts and agent-notes, say "final", and the orchestrator archives the session.*
+
+### Open items for a next phase
+- Wok egg reads as dumplings and looks peach; untried idea: many small torn curds.
+- The draw-call atlas/join (kitchen 46 → ~12; low tier ~330 calls against a ≤250 target) needs a re-bake (contracts/environment.md).
+- Dance formations only have ~3 rats each, the audio offset is unmeasured (`tools/web/dance_music.html` tap calibration), and the dance exit is a fade, not a walk home.
+- Real-GPU perf is unverified: `node tools/perf.mjs --gpu 1 --tiers high`.
+- The film (docs/film/kitchen.mp4) predates environment release 3; `node tools/film.mjs` re-renders it in ~35 min.
