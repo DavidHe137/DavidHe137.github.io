@@ -83,12 +83,12 @@ def clip_butt_wiggle():
         TL.append((t, (40, 30 * sd * a, 20, 50 * sd * a, 40, 70 * sd * a), "fast"))
     for b in range(8):
         look = b in (3, 7)
-        HD += [(b, (-14, 0, 0) if not look else (-6, 0, 56), "hit" if look else "ease")]
-        NK += [(b, (-26, 0, 0) if not look else (-16, 0, 36), "ease")]
+        HD += [(b, (-14, 0, 0) if not look else (-22, 0, 48), "hit" if look else "ease")]
+        NK += [(b, (-26, 0, 0) if not look else (-34, 0, 34), "ease")]
     c.key("hips", HP)
     c.key("hips.loc", HZ)
     c.key("tail6", TL)
-    c.key("head", HD + [(2.75, (-14, 0, 0), "ease"), (3.75, (-6, 0, 56), "ease"), (6.75, (-14, 0, 0), "ease"), (7.75, (-6, 0, 56), "ease")])
+    c.key("head", HD + [(2.75, (-14, 0, 0), "ease"), (3.75, (-22, 0, 48), "ease"), (6.75, (-14, 0, 0), "ease"), (7.75, (-22, 0, 48), "ease")])
     c.key("neck", NK)
     c.lags.update({"head": 0.1, "neck": 0.08})
     c.tail_seg_lag = 0.035
@@ -113,8 +113,8 @@ def clip_ear_flop():
     for b in range(8):
         sd = 1 if b % 2 == 0 else -1
         k = 1.0 if b < 4 else 1.25
-        HD += [(b, (8, 10 * sd * k, 34 * sd * k), "hit"), (b + 0.18, (8, 9 * sd * k, 31 * sd * k), "ease"), (b + 0.5, (-6, 2 * sd, 4 * sd), "ease")]
-        NK += [(b, (-6, 0, 10 * sd * k), "hit"), (b + 0.5, (-6, 0, 2 * sd), "ease")]
+        HD += [(b, (8, 12 * sd * k, 40 * sd * k), "hit"), (b + 0.18, (8, 11 * sd * k, 37 * sd * k), "ease"), (b + 0.5, (-6, 2 * sd, 4 * sd), "ease")]
+        NK += [(b, (-6, 0, 16 * sd * k), "hit"), (b + 0.5, (-6, 0, 2 * sd), "ease")]
         CH += [(b, (8, -4 * sd, -6 * sd), "hit"), (b + 0.5, (-2, 0, 0), "ease")]
         HZ += [(b, (0, 0, -0.0055), "hit"), (b + 0.5, (0, 0, -0.0005), "ease")]
     c.key("head", HD)
@@ -496,7 +496,7 @@ def clip_wake_up_join():
         kb.at(7.5 + i * 0.25 + 0.12, {"hips.loc": ((0, 0, -0.0005), "ease")})
         kb.at(7.5 + i * 0.25 + 0.24, {"hips.loc": ((0, 0, -0.004), "hit")})
     landing(kb, 9.0, -0.0065)
-    for b, h in ((9, 0.005), (10, 0.007), (11, 0.009)):
+    for b, h in ((9, 0.012), (10, 0.018), (11, 0.024)):
         hop(kb, b, h)
         landing(kb, b + 1, -0.0075)
     kb.apply(c)
@@ -526,7 +526,7 @@ def clip_solo_spotlight():
     kb = KB()
     # bar 1: hops, growing
     landing(kb, 0, -0.0075)
-    for b, h in ((0, 0.006), (1, 0.008), (2, 0.010)):
+    for b, h in ((0, 0.014), (1, 0.020), (2, 0.026)):
         hop(kb, b, h)
         landing(kb, b + 1, -0.0075)
     kb.at(3.6, {"hips.loc": ((0, 0, -0.0085), "ease"), "hips": ((6, 0, 14), "ease"), "head": ((14, 0, 18), "ease")})

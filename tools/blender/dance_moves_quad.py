@@ -155,7 +155,7 @@ def clip_hop_bounce():
     for b in range(8):
         big = b % 2 == 0
         tw = 0 if b < 4 else (14 if b % 2 == 0 else -14)
-        h = 0.022 if big else 0.011  # half-time: the hops on 1 and 3 fly twice as high
+        h = 0.032 if big else 0.016  # half-time: the hops on 1 and 3 fly twice as high
         land, crouch, push, apex, pre = b, b + 0.3, b + 0.45, b + 0.72, b + 0.94
         HZ += [(land, (0, 0.0, -0.0085 if big else -0.0065), "hit"), (crouch, (0, 0.0, -0.0075), "ease"), (push, (0, 0.0, -0.0005), "fast"), (apex, (0, 0.0, h), "ease")]
         HP += [(land, (5, 0, tw * 0.5), "hit"), (push, (-2, 0, tw), "fast"), (apex, (-1, 0, tw), "ease"), (pre, (4, 0, tw * 0.3), "auto")]
@@ -164,10 +164,10 @@ def clip_hop_bounce():
         NK += [(land, (4, 0, 0), "hit"), (apex, (-8, 0, 0), "ease")]
         lf = h * 1.05
         for lst in (FL, FR):
-            lst += [(land + 0.03, (0, 0, 0, 0, 0, 0), "hit"), (push + 0.02, (0, 0, 0.0008, 0, 26, 0), "ease"), (apex + 0.02, (0, 0.002, lf, 0, 18, -14), "ease"),
+            lst += [(land + 0.03, (0, 0, 0, 0, 0, 0), "hit"), (push + 0.02, (0, 0, 0.0008, 0, 26, 0), "ease"), (apex + 0.02, (0, -0.006, lf, 0, 24, -20), "ease"),
                     (pre + 0.02, (0, 0, 0.0015, 0, -4, 0), "fast")]
         for lst in (PL, PR):
-            lst += [(land, (0, 0, 0, 0, 0), "hit"), (push, (0, 0, 0.0008, 0, 22), "ease"), (apex - 0.02, (0, 0.004, lf * 1.25, 0, 40), "ease"),
+            lst += [(land, (0, 0, 0, 0, 0), "hit"), (push, (0, 0, 0.0008, 0, 22), "ease"), (apex - 0.02, (0, 0.007, lf * 1.2, 0, 50), "ease"),
                     (pre - 0.02, (0, -0.002, 0.0018, 0, -6), "fast")]
         TL += [(land + 0.12, (-2, -10 * (tw / 14 if tw else 0), 14, -20 * (tw / 14 if tw else 0), 30, 0), "hit"), (apex + 0.2, (10, 10 * (tw / 14 if tw else 0), 20, 20 * (tw / 14 if tw else 0), 24, 0), "ease")]
     c.key("hips.loc", HZ)
@@ -244,8 +244,8 @@ def clip_tail_swish():
     for b in range(8):
         sd = 1 if (b // 2) % 2 == 0 else -1
         big = b % 2 == 0
-        HZ += [(b, (0.0060 * sd, 0.0, -0.0075 if big else -0.0055), "hit"), (b + 0.55, (0.0068 * sd, 0.0, -0.0005), "ease")]
-        HP += [(b, (3, -10 * sd, 18 * sd), "hit"), (b + 0.55, (0, -8 * sd, 20 * sd), "ease")]
+        HZ += [(b, (0.0090 * sd, 0.0, -0.0080 if big else -0.0060), "hit"), (b + 0.55, (0.0100 * sd, 0.0, -0.0005), "ease")]
+        HP += [(b, (3, -16 * sd, 22 * sd), "hit"), (b + 0.55, (0, -12 * sd, 24 * sd), "ease")]
         CH += [(b, (2, 5 * sd, -10 * sd), "auto"), (b + 0.6, (0, 4 * sd, -12 * sd), "ease")]
         HD += [(b, (18 if big else 13, 10 * sd, -10 * sd), "hit"), (b + 0.6, (-12, 6 * sd, -6 * sd), "ease")]
     for b in (0, 2, 4, 6):

@@ -51,12 +51,12 @@ def clip_scurry():
     c = new("scurry", beats, kind="travel")
     Q = quad()
     hold(c, Q)
-    apply_gait(c, beats, cycle, 0.42, v, 0.008, phases={"paw.L": 0.0, "paw.R": 0.06, "foot.L": 0.5, "foot.R": 0.56})
+    apply_gait(c, beats, cycle, 0.38, v, 0.012, phases={"paw.L": 0.0, "paw.R": 0.06, "foot.L": 0.5, "foot.R": 0.56})
     HZ, HP, SP, CH, HD = [], [], [], [], []
     n = int(beats / cycle)
     for k in range(n):
         t = k * cycle
-        HZ += [(t, (0, 0, -0.0055), "hit"), (t + cycle * 0.3, (0, 0, -0.002), "ease"), (t + cycle * 0.55, (0, 0, -0.0060), "hit"), (t + cycle * 0.8, (0, 0, 0.004), "ease")]
+        HZ += [(t, (0, 0, -0.0065), "hit"), (t + cycle * 0.3, (0, 0, 0.002), "ease"), (t + cycle * 0.55, (0, 0, -0.0070), "hit"), (t + cycle * 0.82, (0, 0, 0.009), "ease")]
         HP += [(t, (6, 0, 0), "hit"), (t + cycle * 0.5, (-6, 0, 0), "auto")]               # rump up on the gather, down on the stretch
         SP += [(t, (-12, 0, 0), "hit"), (t + cycle * 0.5, (18, 0, 0), "auto")]             # back stretches out / arches
         CH += [(t, (-4, 0, 0), "hit"), (t + cycle * 0.5, (6, 0, 0), "auto")]
