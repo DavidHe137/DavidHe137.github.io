@@ -157,19 +157,26 @@ if (cm.tool && q.get("props") !== "0") {
 	const dn = pn("dyn_" + ty);
 	if (dn && D.PROP_AXES[ty]) toolObj = D.adoptProp(ty, dn);
 	else if (dn) { toolObj = dn.clone(true); toolObj.visible = true; toolObj.position.set(0, 0, 0); }
+	else if (pn("prop_" + ty)) {
+		// the real station prop (e.g. prop_egg_bowl: origin at the base centre, +Y up), as the director adopts it
+		toolObj = pn("prop_" + ty).clone(true);
+		toolObj.position.set(0, 0, 0); toolObj.quaternion.identity();
+		toolObj.traverse((c) => { if (/^state_/.test(c.name)) c.userData.stateOff = c.name.replace(/_\d+$/, "") !== "state_" + (st || ""); });
+	}
 	else toolObj = D.standIn(ty, st);
 	if (q.get("heldscale")) { const g = new THREE.Group(); toolObj.scale.setScalar(Number(q.get("heldscale"))); g.add(toolObj); toolObj = g; }
 	toolObj.traverse((m) => { m.visible = true; if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+	toolObj.traverse((m) => { if (m.userData.stateOff) m.visible = false; });
 	toolObj.matrixAutoUpdate = false;
 	scene.add(toolObj);
 }
 for (const ex of (q.get("extra") || "").split(";").filter(Boolean)) {
-	const [ts, at] = ex.split("@");
+	const [ts, at, rx] = ex.split("@");   // type@x,y,z[@rotX deg] (rotX: e.g. -90 lays a jar on its side, mouth toward the rat)
 	const [ty, st] = ts.split(":");
 	const dn = pn(ty.startsWith("prop_") ? ty : "dyn_" + ty);
 	const o = dn ? dn.clone(true) : D.standIn(ty, st);
 	o.traverse((m) => (m.visible = true));
-	o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.updateMatrixWorld(true);
+	o.position.set(0, 0, 0); o.rotation.set(THREE.MathUtils.degToRad(Number(rx || 0)), 0, 0); o.updateMatrixWorld(true);
 	const ob = new THREE.Box3().setFromObject(o), oc = ob.getCenter(new THREE.Vector3());
 	const [ax, ay, az] = at.split(",").map(Number);
 	o.position.set(ax - (dn ? oc.x : 0), ay - (dn ? ob.min.y : 0), az - (dn ? oc.z : 0));
@@ -274,7 +281,9 @@ for (let i = 0; i < n; i++) {
 		renderer.setClearColor(r % 2 ? "#26211c" : "#2b251f");
 		renderer.render(scene, cam);
 	});
-	html += `<div style="position:absolute;left:${i * cw + 6}px;top:${32}px;color:#ffd9a0">f${Math.round(t * 30)}  ${t.toFixed(2)}s</div>`;
+	let pr = "";
+	if (q.get("probe")) { const hb = bone("hand.L") || bone("handL"); if (hb) { const v = hb.getWorldPosition(new THREE.Vector3()); pr = ` L ${(v.x * 1000).toFixed(0)},${(v.y * 1000).toFixed(0)},${(v.z * 1000).toFixed(0)}`; } }
+	html += `<div style="position:absolute;left:${i * cw + 6}px;top:${32}px;color:#ffd9a0">f${Math.round(t * 30)}  ${t.toFixed(2)}s${pr}</div>`;
 }
 html += `<div style="position:absolute;left:8px;top:16px;color:#9fc">${evs}</div>`;
 lab.innerHTML = html;
