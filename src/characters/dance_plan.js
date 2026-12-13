@@ -9,7 +9,7 @@
 //   root:  sampled track (x, z, yaw, y) at RES samples per beat, built from root segments
 //   look:  [{ b0, b1, target }] — target: [x,y,z] | { rat } | { conga } | null
 //   joined:[{ b0, b1, from, to }] ramps
-import { prepareBeatMap, barBeat, sectionAtBeat, energyAt } from "./dance_beats.js";
+import { prepareBeatMap, barBeat, sectionAtBeat, energyAt, beatAt } from "./dance_beats.js";
 import { createSpace, polyline, along, rounded } from "./dance_space.js";
 
 export const RES = 8; // root samples per beat
@@ -778,9 +778,13 @@ export function buildPlan(opts) {
 	{
 		const st = list.filter((r) => r.floor && r.needsStep && !r.pers.sleepy);
 		const items = st.map((r) => ({ r, at: [r.lay.pos[0], r.lay.pos[2]], out: r.spot, outSpace: Math.min(0.062, r.free) }));
-		const fixed = Math.max(...st.map((r) => r.dropIn), dropBeat) + 2;
+		// intro hold (seconds, choreo.spacing.intro_hold_s or opts.introHold): nobody leaves home before it,
+		// so an async (Worker) build can arrive during the intro and take over from in-place grooves
+		const holdS = opts.introHold ?? choreo?.spacing?.intro_hold_s ?? 0;
+		const holdB = holdS > 0 ? beatAt(prep, holdS) : -1e9;
+		const fixed = Math.max(Math.max(...st.map((r) => r.dropIn), dropBeat) + 2, holdB);
 		if (items.length) {
-			plan2(items, { mode: "out", fixed, until: S0.b1 - 2, standIn: 0.04, statics: staticsFor(st).filter(() => true) });
+			plan2(items, { mode: "out", fixed, until: Math.max(S0.b1 - 2, fixed + 6), standIn: 0.04, statics: staticsFor(st).filter(() => true) });
 			for (const p of items) {
 				const r = p.r;
 				r.rootSegs.push({ type: "walk", b0: p.h0, b1: p.h1, pl: p.path, face: { mode: "heading" } });
@@ -790,7 +794,7 @@ export function buildPlan(opts) {
 		}
 		for (const r of list.filter((r) => !r.floor && !r.pers.sleepy && dist2(r.spot, [r.lay.pos[0], r.lay.pos[2]]) > 0.004)) {
 			const pth = space.findPath(r.surf, [r.lay.pos[0], r.lay.pos[2]], r.spot, 0.03) || [[r.lay.pos[0], r.lay.pos[2]], r.spot];
-			const b0 = r.dropIn + 4, w = Math.max(2, Math.ceil(polyline(pth).length / 0.05));
+			const b0 = Math.max(r.dropIn + 4, holdB), w = Math.max(2, Math.ceil(polyline(pth).length / 0.05));
 			r.rootSegs.push({ type: "walk", b0, b1: b0 + w, pl: polyline(pth), face: { mode: "heading" } });
 			addMove(r, b0, b0 + w, V.walk[0], { label: "step in" });
 			hold(r, b0 + w, S0.b1, { mode: "point", p: [record[0] * 0.5 + camera[0] * 0.5, record[2] * 0.5 + camera[2] * 0.5] });

@@ -29,11 +29,21 @@
 //   landmarks     { record:[x,y,z], rain:[x,y,z], camera:[x,y,z] }
 //   seed          integer
 //
+// Async build (the plan takes seconds to compute; never build it on the main thread at the needle drop):
+//   const dance = createDanceAsync({ danceData, beatMap, choreo, meta, character });   // same opts
+//   director opts.danceDriver = dance.driver;  dance.ready → Promise<"live"|"late"|"failed">
+// The plan is built in a module Worker (dance_worker.js). Until it arrives every rat grooves in place
+// where the director left it (the napper keeps sleeping: driver returns null). choreo.json
+// spacing.intro_hold_s keeps everyone home in the plan until then, so the switch is continuous; a plan
+// that arrives after that stays unused (rats keep the in-place groove; no jump). ?song= shots should
+// keep using the synchronous createDance. danceFromPlan(dance.toData(), meta) rebuilds pose() from
+// plain data (that is what crosses the Worker boundary).
+//
 // Time warp: clips are authored at exactly 123 BPM. Song time maps to a continuous beat index
 // piecewise-linearly between the real beats of beatMap.beats, and clip time = beat offset × 60/123,
 // so every authored accent lands on a real beat. Crossfades happen on beats, ≥ 1 beat long, at
 // phrase boundaries. Per-rat timing looseness is a constant offset within ±30 ms.
-import { CLIP_BEAT, beatAt, barOf, sectionAtBeat, energyAt } from "./dance_beats.js";
+import { CLIP_BEAT, beatAt, barOf, sectionAtBeat, energyAt, prepareBeatMap } from "./dance_beats.js";
 import { buildPlan, rngFor } from "./dance_plan.js";
 import { PLACEHOLDER_META } from "./dance_placeholder_meta.js";
 import { DEFAULT_SURFACES, DEFAULT_OBSTACLES, DEFAULT_LAYOUT, DEFAULT_PERSONALITIES, DEFAULT_GROUPS, DEFAULT_PAIRS, LANDMARKS, ROSTER } from "./dance_layout.js";
@@ -150,6 +160,7 @@ export function createDance(opts = {}) {
 		landmarks: { ...LANDMARKS, ...landmarks },
 		seed: opts.seed ?? 7,
 		debug: opts.debug,
+		introHold: opts.introHold,
 	});
 	const { prep, rats, RES, PAD, nS } = plan;
 
@@ -183,6 +194,118 @@ export function createDance(opts = {}) {
 	};
 	for (const id of ids) finalizeRat(id);
 
+	const { pose } = makePoser({ rats, prep, plan, meta, RES, PAD, nS });
+
+	// ---------------------------------------------------------------- final clean-up (SPEC §23a)
+	// Zero visible clipping beats ambition: sample the finished plan with the same checks as the test
+	// (dance_check.js) and simplify wherever anything brushes, clips or hangs off. A rat away from home
+	// gives up that whole trip (it grooves at home instead); a rat at home tucks in. Repeat until clean.
+	const resolveLog = [], cancelWhy = [];
+	if (opts.resolve !== false && plan.resolver) {
+		const R = plan.resolver, space = plan.space;
+		const CTX = { ids, space, surfaces, layout, choreo, duration: opts.beatMap.duration || prep.beats[prep.beats.length - 1], margin: opts.resolveMargin ?? 0.004 };
+		const HZ0 = opts.resolveHz ?? 15, T = CTX.duration + 30;
+		let HZ = HZ0;
+		const heroOf = (id) => !!(choreo?.personalities?.[id]?.hero);
+		for (let pass = 0; pass < (opts.resolvePasses ?? 20); pass++) {
+			const acts = new Map(); // id → {replan, cancel, tuck: [beats]}
+			const why = {}, hist = {};
+			const want = (id, kind, b, v) => { const a = acts.get(id) || { replan: [], cancel: [], tuck: [], delay: [], stall: [], shift: [], shift2: [] }; a[kind].push([b, v.kind]); (a.whyOf = a.whyOf || {})[Math.round(b * 4)] = v.msg.slice(0, 120); acts.set(id, a); const key = id + ":" + kind + (kind === "cancel" ? ":" + Math.round(R.trip(rats[id], b)?.[0] ?? b) : ""); if (!why[key]) why[key] = v.msg + " @" + b.toFixed(1); };
+			const canReplan = (id, b) => { const g = R.walkAt(rats[id], b); return !!g && !g.turnOnly && !g.side && !(g.replanned >= 3) && R.moving(rats[id], b); };
+			let prev = null, nViol = 0;
+			for (let k = -2 * HZ; k <= T * HZ; k++) {
+				const t = k / HZ, P = {};
+				for (const id of ids) P[id] = pose(id, { t });
+				const V = checkFrame(P, t, CTX);
+				if (prev) V.push(...checkMotion(prev, P, 1 / HZ, CTX));
+				prev = P;
+				for (const v of V) {
+					nViol++;
+					{ const hk = v.kind + " " + (v.msg.match(/\[(.*)\]/)?.[1] || v.msg.replace(/^\S+ /, "").replace(/[-\d.(),]+/g, "")).slice(0, 60); hist[hk] = (hist[hk] || 0) + 1; }
+					const bs = v.ids.map((id) => P[id].info.beat);
+					if (v.ids.length === 1) {
+						const id = v.ids[0];
+						if (canReplan(id, bs[0])) want(id, "replan", bs[0], v);
+						else if (R.trip(rats[id], bs[0])) want(id, "cancel", bs[0], v);
+						else want(id, "tuck", bs[0], v);
+						continue;
+					}
+					// a pair: re-path a walker around the other; else the one away from home gives up its
+					// trip (non-heroes first, shorter trips first); else both tuck in
+					// a walker brushing a rat dancing at home: the one at home tucks in first (cheap, local)
+					const home = v.ids.map((id, j) => ({ id, j })).filter((c) => !R.moving(rats[c.id], bs[c.j]) && !/makes way|PARTNER|SOLO/.test(P[c.id].info.label));
+					if (home.length && home.length < 2) { want(home[0].id, "tuck", bs[home[0].j], v); continue; }
+					// two walkers: re-time one of them (the later starter first)
+					const wk = v.ids.map((id, j) => ({ id, j, g: R.walkAt(rats[id], bs[j]) })).filter((c) => c.g && R.moving(rats[c.id], bs[c.j]) && !c.g.side && !((c.g.shifted || 0) >= 8));
+					if (wk.length === 2) { wk.sort((x, y) => y.g.b0 - x.g.b0 || (x.id < y.id ? -1 : 1)); want(wk[0].id, "shift", bs[wk[0].j], v); continue; }
+					const rp = v.ids.map((id, j) => ({ id, j })).filter((c) => canReplan(c.id, bs[c.j]));
+					if (rp.length) { const c = rp.sort((x, y) => R.walkAt(rats[y.id], bs[y.j]).b0 - R.walkAt(rats[x.id], bs[x.j]).b0)[0]; want(c.id, "replan", bs[c.j], v); continue; }
+					const cand = v.ids.map((id, j) => ({ id, j, tp: R.trip(rats[id], bs[j]) })).filter((c) => c.tp);
+					if (cand.length) {
+						cand.sort((x, y) => heroOf(x.id) - heroOf(y.id) || (x.tp[1] - x.tp[0]) - (y.tp[1] - y.tp[0]) || (x.id < y.id ? -1 : 1));
+						want(cand[0].id, "cancel", bs[cand[0].j], v);
+					} else {
+						// both standing after the record: one already at its station next to one still waiting
+						// to leave → the one at its station arrives later
+						const sw = v.ids.map((id, j) => ({ id, j, g: R.stationWalk(rats[id]) }));
+						const arrived = sw.filter((c) => c.g && bs[c.j] >= c.g.b1), waiting = sw.filter((c) => c.g && bs[c.j] < c.g.b0);
+						if (arrived.length === 1 && waiting.length === 1 && /makes way|waiting/.test(P[arrived[0].id].info.label + P[waiting[0].id].info.label)) want(arrived[0].id, "delay", bs[arrived[0].j], v);
+						else for (let j = 0; j < 2; j++) want(v.ids[j], "tuck", bs[j], v);
+					}
+				}
+			}
+			resolveLog.push({ pass, hz: HZ, violations: nViol, rats: acts.size, why, hist });
+			if (!nViol) { if (HZ >= 30) break; HZ = 30; continue; } // clean at 15 Hz: confirm at the test's 30 Hz
+			HZ = HZ0;
+			for (const [id, a] of [...acts].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
+				const r = rats[id];
+				if (a.delay.length) { const g = R.stationWalk(r); if (g) R.delayWalk(r, g, 2); }
+				// shifts: one per walk per pass; the partner walk only if this one could not move
+				const shifted = new Set();
+				for (const [b] of a.shift) { const g = R.walkAt(r, b); if (!g || shifted.has(g)) continue; shifted.add(g); if (!R.shiftWalk(r, b, 2)) a.replan.push([b, "overlap"]); }
+				for (const [b] of a.shift2) { const g = R.walkAt(r, b); if (!g || shifted.has(g) || a.shift.length) continue; shifted.add(g); if (!R.shiftWalk(r, b, 2)) a.replan.push([b, "overlap"]); }
+				const segs = new Set();
+				for (const [b, kind] of a.replan) {
+					const g = R.walkAt(r, b);
+					if (!g || segs.has(g)) continue;
+					segs.add(g);
+					if (!R.replanWalk(r, b, kind === "prop" || kind === "edge" ? 0.004 : 0)) {
+						const tp = R.trip(r, b);
+						if (tp && !(kind === "overlap" && R.stallHomeWalk(r, b))) a.cancel.push([b, kind]);
+						else if (!tp && kind === "overlap" && g === R.stationWalk(r)) R.stallStationWalk(r, b); // last resort: wait a moment on the way back
+					}
+				}
+				const done = [];
+				for (const [b, kind] of a.cancel.sort((x, y) => x[0] - y[0])) { if (done.some(([e0, e1]) => b >= e0 && b <= e1)) continue; const tp = R.trip(r, b); if (tp && R.cancelTrip(r, b)) { done.push(tp); cancelWhy.push({ pass, id, trip: tp.slice(0, 2).map((x) => +x.toFixed(1)), why: a.whyOf?.[Math.round(b * 4)] || kind }); } }
+				// tucks: merge nearby beats into spans
+				const tb = a.tuck.map((x) => x[0]).filter((b) => !R.moving(r, b)).sort((x, y) => x - y);
+				for (let k = 0; k < tb.length;) { let e = k; while (e + 1 < tb.length && tb[e + 1] - tb[e] < 2) e++; R.tuck(r, Math.floor(tb[k]) - 1.5, Math.ceil(tb[e]) + 1.5); k = e + 1; }
+				finalizeRat(id);
+			}
+			R.settleHandback();
+		}
+		if (opts.debug) console.log("resolver", JSON.stringify(resolveLog));
+	}
+
+	return {
+		ids, plan, pose, meta, choreo, resolveLog, cancelWhy, inputWarnings,
+		/** Plain, structured-cloneable plan data; danceFromPlan(data, meta) rebuilds pose() from it. */
+		toData: () => ({
+			v: 1, ids, prep, RES, PAD, nS, conga: plan.conga || null,
+			rats: Object.fromEntries(ids.map((id) => { const r = rats[id]; return [id, { moves: r.moves, track: r.track, joined: r.joined, look: r.look, blinks: r.blinks, loose: r.loose, pers: r.pers }]; })),
+			timeline: plan.timeline, sections: plan.sections, inputWarnings, cancelWhy,
+		}),
+		/** director adapter: opts.danceDriver = dance.driver */
+		driver: (id, clock) => pose(id, clock),
+		/** Debug: the whole-song plan strip [{ b0, b1, type, label, who }] and section list. */
+		timeline: plan.timeline, sections: plan.sections,
+		beatAt: (t) => beatAt(prep, t), timeAtBeat: (b) => prep.beats[Math.max(0, Math.min(prep.n - 1, Math.round(b)))],
+		duration: prep.beats[prep.n - 1] + 2,
+	};
+}
+
+// Samples a finished plan (plain data only), shared by createDance and danceFromPlan.
+function makePoser({ rats, prep, plan, meta, RES, PAD, nS }) {
 	function moveIndex(r, b) {
 		const m = r.moves;
 		let lo = 0, hi = m.length - 1, ans = -1;
@@ -309,104 +432,86 @@ export function createDance(opts = {}) {
 		};
 	}
 
-	// ---------------------------------------------------------------- final clean-up (SPEC §23a)
-	// Zero visible clipping beats ambition: sample the finished plan with the same checks as the test
-	// (dance_check.js) and simplify wherever anything brushes, clips or hangs off. A rat away from home
-	// gives up that whole trip (it grooves at home instead); a rat at home tucks in. Repeat until clean.
-	const resolveLog = [], cancelWhy = [];
-	if (opts.resolve !== false && plan.resolver) {
-		const R = plan.resolver, space = plan.space;
-		const CTX = { ids, space, surfaces, layout, choreo, duration: opts.beatMap.duration || prep.beats[prep.beats.length - 1], margin: opts.resolveMargin ?? 0.004 };
-		const HZ0 = opts.resolveHz ?? 15, T = CTX.duration + 30;
-		let HZ = HZ0;
-		const heroOf = (id) => !!(choreo?.personalities?.[id]?.hero);
-		for (let pass = 0; pass < (opts.resolvePasses ?? 20); pass++) {
-			const acts = new Map(); // id → {replan, cancel, tuck: [beats]}
-			const why = {}, hist = {};
-			const want = (id, kind, b, v) => { const a = acts.get(id) || { replan: [], cancel: [], tuck: [], delay: [], stall: [], shift: [], shift2: [] }; a[kind].push([b, v.kind]); (a.whyOf = a.whyOf || {})[Math.round(b * 4)] = v.msg.slice(0, 120); acts.set(id, a); const key = id + ":" + kind + (kind === "cancel" ? ":" + Math.round(R.trip(rats[id], b)?.[0] ?? b) : ""); if (!why[key]) why[key] = v.msg + " @" + b.toFixed(1); };
-			const canReplan = (id, b) => { const g = R.walkAt(rats[id], b); return !!g && !g.turnOnly && !g.side && !(g.replanned >= 3) && R.moving(rats[id], b); };
-			let prev = null, nViol = 0;
-			for (let k = -2 * HZ; k <= T * HZ; k++) {
-				const t = k / HZ, P = {};
-				for (const id of ids) P[id] = pose(id, { t });
-				const V = checkFrame(P, t, CTX);
-				if (prev) V.push(...checkMotion(prev, P, 1 / HZ, CTX));
-				prev = P;
-				for (const v of V) {
-					nViol++;
-					{ const hk = v.kind + " " + (v.msg.match(/\[(.*)\]/)?.[1] || v.msg.replace(/^\S+ /, "").replace(/[-\d.(),]+/g, "")).slice(0, 60); hist[hk] = (hist[hk] || 0) + 1; }
-					const bs = v.ids.map((id) => P[id].info.beat);
-					if (v.ids.length === 1) {
-						const id = v.ids[0];
-						if (canReplan(id, bs[0])) want(id, "replan", bs[0], v);
-						else if (R.trip(rats[id], bs[0])) want(id, "cancel", bs[0], v);
-						else want(id, "tuck", bs[0], v);
-						continue;
-					}
-					// a pair: re-path a walker around the other; else the one away from home gives up its
-					// trip (non-heroes first, shorter trips first); else both tuck in
-					// a walker brushing a rat dancing at home: the one at home tucks in first (cheap, local)
-					const home = v.ids.map((id, j) => ({ id, j })).filter((c) => !R.moving(rats[c.id], bs[c.j]) && !/makes way|PARTNER|SOLO/.test(P[c.id].info.label));
-					if (home.length && home.length < 2) { want(home[0].id, "tuck", bs[home[0].j], v); continue; }
-					// two walkers: re-time one of them (the later starter first)
-					const wk = v.ids.map((id, j) => ({ id, j, g: R.walkAt(rats[id], bs[j]) })).filter((c) => c.g && R.moving(rats[c.id], bs[c.j]) && !c.g.side && !((c.g.shifted || 0) >= 8));
-					if (wk.length === 2) { wk.sort((x, y) => y.g.b0 - x.g.b0 || (x.id < y.id ? -1 : 1)); want(wk[0].id, "shift", bs[wk[0].j], v); continue; }
-					const rp = v.ids.map((id, j) => ({ id, j })).filter((c) => canReplan(c.id, bs[c.j]));
-					if (rp.length) { const c = rp.sort((x, y) => R.walkAt(rats[y.id], bs[y.j]).b0 - R.walkAt(rats[x.id], bs[x.j]).b0)[0]; want(c.id, "replan", bs[c.j], v); continue; }
-					const cand = v.ids.map((id, j) => ({ id, j, tp: R.trip(rats[id], bs[j]) })).filter((c) => c.tp);
-					if (cand.length) {
-						cand.sort((x, y) => heroOf(x.id) - heroOf(y.id) || (x.tp[1] - x.tp[0]) - (y.tp[1] - y.tp[0]) || (x.id < y.id ? -1 : 1));
-						want(cand[0].id, "cancel", bs[cand[0].j], v);
-					} else {
-						// both standing after the record: one already at its station next to one still waiting
-						// to leave → the one at its station arrives later
-						const sw = v.ids.map((id, j) => ({ id, j, g: R.stationWalk(rats[id]) }));
-						const arrived = sw.filter((c) => c.g && bs[c.j] >= c.g.b1), waiting = sw.filter((c) => c.g && bs[c.j] < c.g.b0);
-						if (arrived.length === 1 && waiting.length === 1 && /makes way|waiting/.test(P[arrived[0].id].info.label + P[waiting[0].id].info.label)) want(arrived[0].id, "delay", bs[arrived[0].j], v);
-						else for (let j = 0; j < 2; j++) want(v.ids[j], "tuck", bs[j], v);
-					}
-				}
-			}
-			resolveLog.push({ pass, hz: HZ, violations: nViol, rats: acts.size, why, hist });
-			if (!nViol) { if (HZ >= 30) break; HZ = 30; continue; } // clean at 15 Hz: confirm at the test's 30 Hz
-			HZ = HZ0;
-			for (const [id, a] of [...acts].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
-				const r = rats[id];
-				if (a.delay.length) { const g = R.stationWalk(r); if (g) R.delayWalk(r, g, 2); }
-				// shifts: one per walk per pass; the partner walk only if this one could not move
-				const shifted = new Set();
-				for (const [b] of a.shift) { const g = R.walkAt(r, b); if (!g || shifted.has(g)) continue; shifted.add(g); if (!R.shiftWalk(r, b, 2)) a.replan.push([b, "overlap"]); }
-				for (const [b] of a.shift2) { const g = R.walkAt(r, b); if (!g || shifted.has(g) || a.shift.length) continue; shifted.add(g); if (!R.shiftWalk(r, b, 2)) a.replan.push([b, "overlap"]); }
-				const segs = new Set();
-				for (const [b, kind] of a.replan) {
-					const g = R.walkAt(r, b);
-					if (!g || segs.has(g)) continue;
-					segs.add(g);
-					if (!R.replanWalk(r, b, kind === "prop" || kind === "edge" ? 0.004 : 0)) {
-						const tp = R.trip(r, b);
-						if (tp && !(kind === "overlap" && R.stallHomeWalk(r, b))) a.cancel.push([b, kind]);
-						else if (!tp && kind === "overlap" && g === R.stationWalk(r)) R.stallStationWalk(r, b); // last resort: wait a moment on the way back
-					}
-				}
-				const done = [];
-				for (const [b, kind] of a.cancel.sort((x, y) => x[0] - y[0])) { if (done.some(([e0, e1]) => b >= e0 && b <= e1)) continue; const tp = R.trip(r, b); if (tp && R.cancelTrip(r, b)) { done.push(tp); cancelWhy.push({ pass, id, trip: tp.slice(0, 2).map((x) => +x.toFixed(1)), why: a.whyOf?.[Math.round(b * 4)] || kind }); } }
-				// tucks: merge nearby beats into spans
-				const tb = a.tuck.map((x) => x[0]).filter((b) => !R.moving(r, b)).sort((x, y) => x - y);
-				for (let k = 0; k < tb.length;) { let e = k; while (e + 1 < tb.length && tb[e + 1] - tb[e] < 2) e++; R.tuck(r, Math.floor(tb[k]) - 1.5, Math.ceil(tb[e]) + 1.5); k = e + 1; }
-				finalizeRat(id);
-			}
-			R.settleHandback();
-		}
-		if (opts.debug) console.log("resolver", JSON.stringify(resolveLog));
-	}
+	return { pose };
+}
 
+/** Rebuild { pose, driver } from createDance(...).toData() (e.g. received from the Worker). */
+export function danceFromPlan(data, metaIn = {}) {
+	const meta = { ...PLACEHOLDER_META, ...metaIn };
+	const prep = data.prep;
+	const { pose } = makePoser({ rats: data.rats, prep, plan: { conga: data.conga }, meta, RES: data.RES, PAD: data.PAD, nS: data.nS });
 	return {
-		ids, plan, pose, meta, choreo, resolveLog, cancelWhy, inputWarnings,
-		/** director adapter: opts.danceDriver = dance.driver */
-		driver: (id, clock) => pose(id, clock),
-		/** Debug: the whole-song plan strip [{ b0, b1, type, label, who }] and section list. */
-		timeline: plan.timeline, sections: plan.sections,
+		ids: data.ids, pose, meta, driver: (id, clock) => pose(id, clock),
+		timeline: data.timeline, sections: data.sections, inputWarnings: data.inputWarnings || [], cancelWhy: data.cancelWhy || [],
 		beatAt: (t) => beatAt(prep, t), timeAtBeat: (b) => prep.beats[Math.max(0, Math.min(prep.n - 1, Math.round(b)))],
 		duration: prep.beats[prep.n - 1] + 2,
+	};
+}
+
+/**
+ * Non-blocking createDance: builds the plan in a module Worker and grooves in place meanwhile.
+ * Returns { driver, ready, get status, dispose }. status: "building" | "live" | "late" | "failed".
+ */
+export function createDanceAsync(opts = {}) {
+	const meta = { ...PLACEHOLDER_META, ...(opts.meta || {}) };
+	if (!opts.beatMap?.beats?.length) return { driver: () => null, ready: Promise.resolve("failed"), status: "failed", dispose() {} };
+	const prep = prepareBeatMap(opts.beatMap);
+	const { ids, layout } = normalizeDanceInputs(opts);
+	const choreo = opts.choreo || null;
+	const sleepy = new Set(ids.filter((id) => (choreo?.personalities?.[id] || opts.personalities?.[id] || {}).sleepy));
+	const holdS = opts.introHold ?? choreo?.spacing?.intro_hold_s ?? 0;
+	const groove = ["dance_hop_bounce", "dance_tail_swish", "dance_ear_flop"].find((c) => meta[c]) || Object.keys(meta)[0];
+	const N = meta[groove]?.beats || 8;
+	const tOf = (clock) => (typeof clock === "number" ? clock : clock?.t ?? 0);
+	function fallback(id, clock) {
+		if (sleepy.has(id)) return null; // keeps napping until the real plan wakes it
+		const L = layout[id];
+		if (!L) return null;
+		const t = tOf(clock), b = beatAt(prep, t) + (id.length % 3) * 0.5; // small per-rat phase offset
+		return {
+			root: { x: L.pos[0], y: L.pos[1], z: L.pos[2], yaw: L.yaw || 0 },
+			layers: [{ clip: groove, time: (((b % N) + N) % N) * CLIP_BEAT, weight: 1 }],
+			look: null, face: { blink_L: 0, blink_R: 0, nose_twitch: 0, sniff: 0, mouth_open: 0 }, joined: 1, feet: { L: true, R: true },
+			style: { amp: 0.5, size: "mid", age: "adult" }, info: { label: "groove (plan building)", clip: groove, kind: "groove", section: "", beat: b, bar: 0 },
+		};
+	}
+	let status = "building", cand = null, live = null, switchT = null, worker = null, resolveReady;
+	const ready = new Promise((res) => (resolveReady = res));
+	const finish = (s) => { if (status === "building" || status === "pending") { status = s; resolveReady(s); } };
+	const SWITCH = 0.6; // s: crossfade from the in-place groove to the plan (positions already match)
+	function driver(id, clock) {
+		const t = tOf(clock);
+		if (cand && !live && status === "pending") {
+			// switch only while every rat is still where the director left it in the plan too
+			const ok = t < holdS && ids.every((k) => { const p = cand.pose(k, t), L = layout[k]; return !p || !L || Math.hypot(p.root.x - L.pos[0], p.root.z - L.pos[2]) < 0.01; });
+			if (ok) { live = cand; switchT = t; finish("live"); } else { finish("late"); if (typeof console !== "undefined") console.warn(`dance: plan arrived after the intro hold (${holdS}s); rats keep the in-place groove`); }
+		}
+		if (!live) return fallback(id, clock);
+		const p = live.pose(id, clock);
+		const u = switchT == null ? 1 : (t - switchT) / SWITCH;
+		if (!p || u >= 1) return p;
+		const f = fallback(id, clock);
+		if (!f) return p;
+		const w = Math.max(0, u), s = w * w * (3 - 2 * w);
+		let dy = p.root.yaw - f.root.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+		return { ...p, root: { ...p.root, yaw: f.root.yaw + dy * s }, layers: [...f.layers.map((l) => ({ ...l, weight: l.weight * (1 - s) })), ...p.layers.map((l) => ({ ...l, weight: l.weight * s }))] };
+	}
+	// structured-cloneable inputs only (drop anything that is not, e.g. three.js objects)
+	const msg = {};
+	for (const [k, v] of Object.entries(opts)) { try { msg[k] = typeof structuredClone === "function" ? structuredClone(v) : v; } catch { if (typeof console !== "undefined") console.warn(`dance: option ${k} is not cloneable; not sent to the Worker`); } }
+	try {
+		worker = new Worker(new URL("./dance_worker.js", import.meta.url), { type: "module" });
+		worker.onmessage = (e) => {
+			if (!e.data?.ok) { if (typeof console !== "undefined") console.error("dance worker:", e.data?.error); finish("failed"); }
+			else { cand = danceFromPlan(e.data.data, meta); status = "pending"; }
+			worker.terminate(); worker = null;
+		};
+		worker.onerror = (e) => { if (typeof console !== "undefined") console.error("dance worker error", e.message || e); finish("failed"); worker?.terminate(); worker = null; };
+		worker.postMessage({ opts: msg });
+	} catch (e) { if (typeof console !== "undefined") console.warn("dance: no module Worker; rats keep the in-place groove", e); finish("failed"); }
+	return {
+		driver, ready, ids,
+		get status() { return status; }, get plan() { return live; },
+		dispose() { worker?.terminate(); worker = null; },
 	};
 }
