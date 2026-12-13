@@ -33,6 +33,20 @@
 >   Local compile: the last peel ends at 300 s and blanch ends ≈308 s (≈ +8 s integrated).
 > - The wedge emits states halved (cut1) → quartered (cut2) → wedges (cut3). halved/quartered need props or stand-in support; until then they fall back to whole.
 
+> **Pipeline v2 (02:20, lead target: blanch ends ≈300 s integrated).** The blanch task is now three parallel stages:
+> - **blancher (solo):** picks the spider, scoops at stage_k (crew [blancher], scoop_lead), carries the spider to pot_front, dips.
+> - **peeler_1:** the ice runner, by hand. It picks the blanched tomato out of the spider, puts it in the ice bath, waits 3 s, picks it, and puts it at ice_drop.
+> - **peeler_2:** peels ×2 and puts the tomato on cut_k.
+>
+> The pot→ice spider carry was 12 s per tomato and was the bottleneck. Local compile: the last peel ends 267 s, blanch ends ≈278 s, wedges run 291–311. Clips unused by the fragment for now (kept for the 2-rat platform): scoop_partner, dip_partner, ice_lead, ice_partner.
+> **v5 critic round (beat-frame sheets, frames=…):** W4–7, C3–6, T4–6, A4–6. Open notes:
+> - ice shiver still unreadable;
+> - peel: no skin strip in the paws, the feet don't go up, the neck crumples in the supine pose, recovery too fast (wants 4 s);
+> - wedge: the blade goes under the tomato at the drop, the colour pops (peeled vs the stand-in), the sweep doesn't move the wedges;
+> - score: the strokes need a lateral draw, the tilt is too small;
+> - no counter-lean on heavy lifts;
+> - the tail never moves.
+
 Owner: tomato sub-session of the animation track (branch `claude/kitchen-animation-tomato`).
 Files: `tools/blender/anim_clips_tomato.py`, `content/scene/animation/tomato.json`, `tools/web/anim_tomato_sheet.html`, the `t_*` cams in `tools/web/anim_director.html`, and `docs/shots/animation/tomato/`.
 
