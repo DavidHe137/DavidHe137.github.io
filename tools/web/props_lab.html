@@ -166,6 +166,24 @@ if (q.get("stage") === "hero" || q.get("staged") === "1") {
 	at("ladle", "socket_rest_ladle", [0, 0.03, 0], [0.3, 2.6, Math.PI / 2]);
 	at("spoon", "socket_rest_spoon", [0, 0.006, 0], [0, 0.8, Math.PI / 2]);
 	const rc = props.dyn.recipe_card; if (rc) { rc.position.set(0.47, 0.92, -0.37); rc.rotation.set(-0.25, 0.3, 0); }
+	const put = (n, x, y, z, ry = 0, rx = 0, rz = 0) => { const d = props.dyn[n]; if (d) { d.position.set(x, y, z); d.rotation.set(rx, ry, rz); } return d; };
+	put("tomato", -0.30, 0.958 + 0.029, -0.33, 0.4);
+	if (q.get("tomato")) props.setState(props.dyn.tomato, q.get("tomato"));
+	const w0 = put("tomato_wedge", -0.40, 0.975, -0.27, 0.3, 0, Math.PI / 2);
+	if (w0) for (let i = 1; i < 5; i++) { const c = w0.clone(); c.position.x += 0.022 * i; c.rotation.y += i * 0.5; root.add(c); }
+	put("tomato_skin", -0.47, 0.962, -0.35, 1.2);
+	put("scallion_bunch", -0.62, 0.935, -0.25, 0.3);
+	put("noodle_bundle", -0.85, 0.933, -0.33, 0.6);
+	put("egg", 0.60, 0.92 + 0.029, -0.30, 0);
+	put("egg_shell_a", 0.55, 0.928, -0.15, 0.4);
+	put("egg_shell_b", 0.58, 0.928, -0.12, 1.4);
+	put("chopsticks", 0.72, 0.926, -0.12, 1.0, 0, Math.PI / 2);
+	put("chopsticks_long", 0.70, 0.93, -0.08, 1.5, 0, Math.PI / 2);
+	put("scrambled_egg", 1.88, 0.94, -0.28, 0);
+	if (q.get("eggbowl")) props.setState("prop_egg_bowl", q.get("eggbowl"));
+	props.setLevel("prop_egg_bowl", 1);
+	props.setLevel("prop_scallion_dishes", 0.8);
+	const nc = props.dyn.noodles_cooked; if (nc) { const b = props.object.getObjectByName("bowl_3"); if (b) { b.updateWorldMatrix(true, false); nc.position.setFromMatrixPosition(b.matrixWorld).add(new THREE.Vector3(0, 0.018, 0)); } }
 	if (q.get("wok")) props.setState("prop_wok", q.get("wok"));
 	props.setLevel("prop_pot", Number(q.get("water") ?? 0.85));
 	props.setLevel("prop_compost", Number(q.get("compost") ?? 0.35));
@@ -192,6 +210,7 @@ if (isolate) {
 		const b = new THREE.Box3();
 		isolate.traverse((o) => { if (o.isMesh && !o.name.startsWith("fx_")) { o.geometry.computeBoundingBox(); b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
 		isolate.position.y += 0.92 - b.min.y;
+		isolate.updateMatrixWorld(true);
 	}
 }
 let tris = 0;

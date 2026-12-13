@@ -227,12 +227,12 @@ def _egg_tex(tint, seed, crack=None):
         for pts, wgt in lines:
             for (ax, ay), (bx, by) in zip(pts, pts[1:]):
                 d = np.minimum(d, seg_dist(px, py, ax, ay, bx, by) / wgt)
-        core = T.smoothstep(0.00016, 0.00004, d)
+        core = T.smoothstep(0.00011, 0.00002, d)
         halo = T.smoothstep(0.00055, 0.00012, d) - core
         dent_r = np.hypot(px - cx, py - cy)
         dent = T.smoothstep(0.0055, 0.0, dent_r)
         col = T.lerp(col, np.minimum(base * 1.3 + 0.12, 1), np.clip(halo, 0, 1) * 0.6)     # chipped white edges
-        col = T.lerp(col, base * 0.28, core * 0.85)
+        col = T.lerp(col, base * 0.4, core * 0.65)
         col = T.lerp(col, base * 0.85, dent * 0.4)
         # crushed facets inside the dent: cellular height
         cell = vnoise3(np.stack([px * 1, py * 1, np.zeros_like(px)], -1), 2200, seed + 3)
@@ -370,6 +370,9 @@ def shell_half(name, parent, which, seg=60, rows=10):
             faces.append((m0, c, d, m1))
         mats.extend([2, 2])
     ob = L.mesh_obj(name, verts, faces, uvs, parent)
+    mem, rim = membrane_mat()
+    for m in (egg_mat("a"), mem, rim):
+        ob.data.materials.append(m)
     for p, mi in zip(ob.data.polygons, mats):
         p.material_index = mi
     bm = bmesh.new()
@@ -459,10 +462,6 @@ def build_shell(which):
     name = f"dyn_egg_shell_{which}"
     root = L.empty(name, (0, 0, 0))
     ob, f, te = shell_half(f"egg_shell_{which}", root, which)
-    mem, rim = membrane_mat()
-    ob.data.materials.clear()
-    for m in (egg_mat("a"), mem, rim):
-        ob.data.materials.append(m)
     alb = _albumen_film(f"egg_shell_{which}_albumen", root, f, which, te)
     L.set_mat(alb, albumen_mat())
     # a small drip hanging over the rim at the tongue (theta ~1.1)
@@ -690,7 +689,7 @@ def carton_lid(parent, outer, open_deg):
 def carton_egg_mesh():
     if "cegg" in _mc:
         return _mc["cegg"]
-    ob = egg_mesh("carton_egg_src", None, 28, 16)
+    ob = egg_mesh("carton_egg_src", None, 24, 14)
     _mc["cegg"] = ob
     return ob
 
@@ -805,8 +804,8 @@ def raw_mats():
         over = np.maximum(over, T.smoothstep(0.0165, 0.012, np.hypot(X - yx, Y - yy)))
     thick = thick * (1 - over)
     cl = T.fbm(u, v, 7, 7, 4, seed=82)
-    alpha = np.clip((0.22 + 0.45 * thick + 0.1 * cl) * (1 - 0.9 * over), 0.02, 0.75)
-    base = T.lerp(np.dstack([np.full_like(u, c) for c in T.srgb("#f4f0de")]), T.srgb("#efe6b8"), thick * 0.6)
+    alpha = np.clip((0.07 + 0.30 * thick + 0.05 * cl) * (1 - 0.9 * over), 0.02, 0.45)   # raw white is clear; only the thick ring clouds
+    base = T.lerp(np.dstack([np.full_like(u, c) for c in T.srgb("#f4f0de")]), T.srgb("#e6dc9c"), thick * 0.7)
     white = L.pbr("FOOD_egg_white", base=base, alpha=alpha, rough=0.025,
                   coat=1.0, coat_rough=0.02, spec=0.8, ior=1.36,
                   normal=T.height_to_normal(cl * 1.0e-5, 0.14 / Wt, 0.14 / Wt),
@@ -815,7 +814,7 @@ def raw_mats():
     return _mc["raw"]
 
 
-def beaten_mat():
+def beaten_mat(rb=0.05):
     if "beaten" in _mc:
         return _mc["beaten"]
     Wt = L.res(1024)
@@ -824,24 +823,25 @@ def beaten_mat():
     rr = np.hypot(X, Y)
     n = T.fbm(u, v, 6, 6, 4, seed=91)
     swirl = np.sin(np.arctan2(Y, X) * 3 + rr * 260 + n * 3) * 0.5 + 0.5
-    col = T.ramp(0.5 + 0.35 * n + 0.15 * swirl, [(0, "#d88a00"), (0.5, "#e29e00"), (1, "#eab012")])
+    col = T.ramp(0.5 + 0.35 * n + 0.15 * swirl, [(0, "#e0a800"), (0.5, "#e8b800"), (1, "#eec420")])
     # froth: dense tiny bubbles at the rim and in drifting islands
-    rim = T.smoothstep(0.043, 0.054, rr)
+    rim = T.smoothstep(rb - 0.009, rb - 0.002, rr)
     isl = T.smoothstep(0.35, 0.6, T.fbm(u, v, 14, 14, 3, seed=92))
     foam = np.clip(rim * 0.9 + isl * 0.5, 0, 1)
     hgt = np.zeros_like(u)
     bub_col = np.zeros_like(u)
-    for fq, sd, amp in ((420, 93, 1.0), (260, 94, 1.4), (700, 95, 0.7)):
+    for fq, sd, amp in ((200, 93, 1.0), (110, 94, 1.4), (320, 95, 0.7)):
         f1, f2, cid, _, _ = T.worley(u, v, fq, fq, seed=sd)
-        rad = 0.25 + 0.2 * cid
-        inside = T.smoothstep(rad, rad * 0.6, f1) * (cid < foam * 0.9 + 0.04)
-        ring = T.smoothstep(rad * 0.55, rad * 0.9, f1) * inside
+        rad = 0.28 + 0.16 * ((cid * 7.31) % 1.0)
+        inside = T.smoothstep(rad, rad * 0.85, f1) * (cid < foam * 0.95 + 0.03)
+        ring = T.smoothstep(rad * 0.6, rad * 0.92, f1) * inside
         hgt += inside * amp * 3e-5 * np.sqrt(np.clip(1 - (f1 / rad) ** 2, 0, 1))
         bub_col = np.maximum(bub_col, ring)
-    col = T.lerp(col, T.srgb("#f0c860"), np.clip(foam * 0.4 + bub_col * 0.4, 0, 1))
-    rough = np.clip(0.30 + 0.16 * foam - 0.12 * bub_col, 0.08, 0.7)
+    col = T.lerp(col, T.srgb("#f2cc6a"), np.clip(foam * 0.35, 0, 1))
+    col = T.lerp(col, T.srgb("#fff2c8"), np.clip(bub_col * 0.85, 0, 1))
+    rough = np.clip(0.36 + 0.2 * foam - 0.16 * bub_col, 0.1, 0.8)
     m = L.pbr("FOOD_beaten_egg", base=col, rough=rough, normal=T.height_to_normal(hgt + n * 4e-6, 0.14 / Wt, 0.14 / Wt),
-              coat=0.25, coat_rough=0.12, spec=0.45, extras=dict(sss=list(T.srgb("#ffa010")), sss_strength=0.7))
+              coat=0.0, spec=0.35, extras=dict(sss=list(T.srgb("#ffc020")), sss_strength=0.9))
     _mc["beaten"] = m
     return m
 
@@ -963,7 +963,7 @@ def build_egg_bowl():
             a = math.atan2(y, x)
             return float(0.0016 * T.smoothstep(0.82, 1.0, s) + 0.0004 * math.sin(3 * a + s * 9) * s)
         be = _disc("beaten_egg", sb, rb, zb, r0, z0, rings=10, seg=48, surf=beat_surf)
-        L.set_mat(be, beaten_mat())
+        L.set_mat(be, beaten_mat(rb))
     root["note"] = "origin = base centre; contents: state_raw (egg_white + yolk_0..3) / state_beaten (beaten_egg); each mesh has morph `level` (0 empty .. 1 = 4 eggs, 200 ml)"
     return root
 
@@ -1103,7 +1103,7 @@ def wok_z(rho):
     return WOK_R - math.sqrt(max(WOK_R * WOK_R - rho * rho, 0.0))
 
 
-def curd(rng, a, b, th, nl=10, nm=26):
+def curd(rng, a, b, th, nl=12, nm=32):
     """A soft curd: thin rounded sheet with ruffled outline, folded over itself. Returns verts,
     faces, per-vertex edge factor, uvs."""
     ph = [rng.uniform(0, 6.28) for _ in range(6)]
