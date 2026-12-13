@@ -82,10 +82,11 @@ def make_eye(A, er, side):
         th = ti + (math.pi * 0.97 - ti) * (k / 22.0) ** 1.15
         prof.append((er * math.sin(th), er * math.cos(th)))
     V, Fc, pol = lathe(prof, 40, c, F, U)
-    uv = np.stack([0.5 + 0.5 * pol[:, 0] / er * np.cos(pol[:, 1]), 0.5 + 0.5 * pol[:, 0] / er * np.sin(pol[:, 1])], -1)
-    # back hemisphere: push uv to a sclera corner so it never samples the iris
-    back = np.array([((V[i] - c) @ F) < 0 for i in range(len(V))])
-    uv[back] = (0.02, 0.02)
+    # uv radius grows monotonically from the front pole (sin(theta) on the front half, then past 1 on
+    # the back half) so no face ever interpolates back through the iris
+    th = np.array([math.atan2(pol[i, 0], (V[i] - c) @ F) for i in range(len(V))])
+    ruv = np.where(th < math.pi / 2, np.sin(th), 1 + (th - math.pi / 2) / (math.pi / 2) * 0.4)
+    uv = np.stack([0.5 + 0.5 * ruv * np.cos(pol[:, 1]), 0.5 + 0.5 * ruv * np.sin(pol[:, 1])], -1)
     eye = Part("eye" + S, V, Fc, uv, bone="eye" + S, material="EYE_eye")
     # cornea: transparent bulged cap
     prof = []
@@ -313,7 +314,7 @@ def make_ear(A, side, scale=0.9, nr=14, nphi=40):
     p = Part("ear" + S, V, Fc, np.array(UV), weights={"ear_01" + S: 1 - w2, "ear_02" + S: w2}, material="SKIN_ear")
     # back sheet: short velvety fur, thinning toward the rim
     rho_all = np.array([((i / (nr - 1)) ** 0.85) for s_ in (0, 1) for i in range(nr) for j in range(nphi)] + [1.0] * nphi)
-    p.furlen = np.where(side_mask < 0.5, np.clip((0.92 - rho_all) / 0.4, 0, 1), 0.0)
+    p.furlen = np.zeros(len(V))  # ear backs: velvet shading only (shells read as glitter at this scale)
     p.furlen[-nphi:] = 0
     p.inner = side_mask
     p.frame = (cen, up, nrm, lat, H, Wd)
@@ -376,3 +377,88 @@ def make_whiskers(A, side, n=8, seed=5):
     uv = np.zeros((len(V), 2))
     p = Part("whiskers" + S, V, Fc, uv, bone="whiskers" + S, material="SKIN_whisker")
     return p
+
+
+# ------------------------------------------------------------------ accessories
+
+
+def surface_radius(f, o, d, tmax=0.06):
+    """Distance along ray o + t d (starting inside) to the SDF zero crossing."""
+    lo, hi = 0.0, tmax
+    for _ in range(40):
+        m = (lo + hi) / 2
+        if f(np.array([o + d * m]))[0] < 0:
+            lo = m
+        else:
+            hi = m
+    return (lo + hi) / 2
+
+
+def band(f, centre, normal, up_dir, width, clearance, n=72, rows=5, thickness=0.00045, width_fn=None):
+    """A cloth band hugging the surface f around an axis: closed loop of `rows` rows, two-sided."""
+    normal = _norm(normal)
+    e1 = _norm(np.asarray(up_dir) - normal * (np.asarray(up_dir) @ normal))
+    e2 = np.cross(normal, e1)
+    V = []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        d = math.cos(a) * e1 + math.sin(a) * e2
+        w = width if width_fn is None else width_fn(a)
+        for r in range(rows):
+            off = (r / (rows - 1) - 0.5) * w
+            o = centre + normal * off
+            t = surface_radius(f, o, d)
+            V.append(o + d * (t + clearance))
+    V = np.array(V)
+    return V, rows
+
+
+def shell_from_grid(V, nu, nv, wrap_u, thickness, outward):
+    """Thicken a (nu x nv) grid surface into a closed-edge slab. outward: (N,3) directions."""
+    Vo = V + outward * thickness * 0.5
+    Vi = V - outward * thickness * 0.5
+    allV = np.vstack([Vo, Vi])
+    F = list(grid_faces(nu, nv, wrap_u=wrap_u))
+    F += [f[::-1] for f in grid_faces(nu, nv, wrap_u=wrap_u, offset=nu * nv)]
+    off = nu * nv
+    # side walls along the v edges
+    for j in (0, nv - 1):
+        for i in range(nu - (0 if wrap_u else 1)):
+            a, b = i * nv + j, ((i + 1) % nu) * nv + j
+            q = (a, b, b + off, a + off)
+            F.append(q if j == 0 else q[::-1])
+    if not wrap_u:
+        for i in (0, nu - 1):
+            for j in range(nv - 1):
+                a, b = i * nv + j, i * nv + j + 1
+                q = (a, b, b + off, a + off)
+                F.append(q[::-1] if i == 0 else q)
+    return allV, F
+
+
+def torus(c, axis, R, r, nu=40, nv=8):
+    axis = _norm(axis)
+    e1 = _norm(np.cross(axis, [0, 0, 1.0]) if abs(axis[2]) < 0.9 else np.cross(axis, [1.0, 0, 0]))
+    e2 = np.cross(axis, e1)
+    V = []
+    for i in range(nu):
+        a = 2 * math.pi * i / nu
+        ra = math.cos(a) * e1 + math.sin(a) * e2
+        for j in range(nv):
+            b = 2 * math.pi * j / nv
+            V.append(c + ra * (R + r * math.cos(b)) + axis * r * math.sin(b))
+    return np.array(V), list(grid_faces(nu, nv, wrap_u=True, wrap_v=True))
+
+
+def tube(pts, r, nv=8):
+    pts = np.asarray(pts, float)
+    T = np.gradient(pts, axis=0)
+    T /= np.linalg.norm(T, axis=1, keepdims=True)
+    V = []
+    for i, p in enumerate(pts):
+        n1 = _norm(np.cross(T[i], [0, 0, 1.0]) if abs(T[i][2]) < 0.95 else np.cross(T[i], [1.0, 0, 0]))
+        n2 = np.cross(T[i], n1)
+        for j in range(nv):
+            b = 2 * math.pi * j / nv
+            V.append(p + r * (math.cos(b) * n1 + math.sin(b) * n2))
+    return np.array(V), list(grid_faces(len(pts), nv, wrap_v=True))

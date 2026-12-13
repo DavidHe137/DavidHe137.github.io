@@ -51,10 +51,28 @@ const ground = new THREE.Mesh(new THREE.CircleGeometry(0.6, 64).rotateX(-Math.PI
 ground.receiveShadow = true;
 if (q.get("grid") !== "0") scene.add(ground);
 
-const rat = await createRat(q.get("variant") || "chef", { quality: q.get("quality") || "high", fur: q.get("fur") !== "0", url: q.get("model") || undefined });
-scene.add(rat.object);
 const pose = q.get("pose") || "t";
-applyPose(rat, pose);
+let rat;
+if (q.get("lineup")) {
+	const ids = ["porter_a", "chopper", "chef", "reader", "porter_b", "herb"];
+	const rats = [];
+	for (const [i, id] of ids.entries()) {
+		const r = await createRat(id, { quality: q.get("quality") || "high", fur: q.get("fur") !== "0", url: q.get("model") || undefined });
+		r.object.position.x = (i - 2.5) * 0.105;
+		if (q.get("rot") !== "0") r.object.rotation.y = -0.25 + i * 0.1;
+		scene.add(r.object);
+		applyPose(r, pose.startsWith("[") ? JSON.parse(pose) : pose);
+		rats.push(r);
+	}
+	const ups = rats.map((r) => r.update);
+	rat = { ...rats[2], update: (t) => ups.forEach((u) => u(t)) };
+	key.shadow.camera.left = key.shadow.camera.bottom = -0.4; key.shadow.camera.right = key.shadow.camera.top = 0.4; key.shadow.camera.updateProjectionMatrix();
+} else {
+	rat = await createRat(q.get("variant") || "chef", { quality: q.get("quality") || "high", fur: q.get("fur") !== "0", url: q.get("model") || undefined });
+	scene.add(rat.object);
+	if (q.get("ry")) rat.object.rotation.y = Number(q.get("ry"));
+	applyPose(rat, pose.startsWith("[") ? JSON.parse(pose) : pose);
+}
 if (q.get("morph")) for (const kv of q.get("morph").split(",")) { const [k, v] = kv.split(":"); rat.morphs.set(k, Number(v)); }
 rat.object.updateMatrixWorld(true);
 if (q.get("weights")) {
@@ -89,6 +107,7 @@ const cams = {
 	faceside: { dir: [1, 0.1, 0.25], dist: 0.2, look: [hp.x, hp.y + 0.014, hp.z + 0.02] },
 	hand: { dir: [0.2, 0.7, 1], dist: 0.16, look: [0.06, 0.095, 0] },
 	top: { dir: [0.01, 1, 0.2], dist: 0.7, look: [0, 0.05, -0.05] },
+	lineup: { dir: [0, 0.18, 1], dist: 1.25, look: [0, 0.085, 0] },
 };
 const c = cams[q.get("cam") || "tq"];
 const camera = new THREE.PerspectiveCamera(Number(q.get("fov") || 30), innerWidth / innerHeight, 0.005, 20);

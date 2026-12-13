@@ -130,7 +130,7 @@ export function makeFurBaseMaterial(maps, pal, opts = {}) {
 // ------------------------------------------------------------------------------------------- shells
 
 export function makeShellMaterial(maps, pal, opts) {
-	const m = new THREE.MeshPhysicalMaterial({ roughness: 0.8, sheen: 0.5, sheenRoughness: 0.5, sheenColor: new THREE.Color(pal.tip), specularIntensity: 0.2, side: THREE.FrontSide });
+	const m = new THREE.MeshPhysicalMaterial({ roughness: 0.8, sheen: 0.3, sheenRoughness: 0.5, sheenColor: new THREE.Color(pal.tip), specularIntensity: 0.2, side: THREE.FrontSide });
 	const U = {
 		...paletteUniforms(maps, pal),
 		uShells: { value: opts.shells },
@@ -141,6 +141,8 @@ export function makeShellMaterial(maps, pal, opts) {
 		uComb: { value: opts.comb ?? 1.1 },
 		uTime: { value: 0 },
 		uWind: { value: opts.wind ?? 0.04 },
+		uCutC: { value: Array.from({ length: 4 }, (_, i) => new THREE.Vector3(...(opts.cutters?.[i]?.slice(0, 3) ?? [0, -10, 0]))) },
+		uCutR: { value: Array.from({ length: 4 }, (_, i) => new THREE.Vector3(...(opts.cutters?.[i]?.slice(3, 6) ?? [1e-3, 1e-3, 1e-3]))) },
 	};
 	m.userData.uniforms = U;
 	m.onBeforeCompile = (sh) => {
@@ -155,6 +157,7 @@ export function makeShellMaterial(maps, pal, opts) {
 				#endif
 				uniform sampler2D furA, furFlow, furSkin;
 				uniform float uShells, uLen, uGravity, uComb, uTime, uWind;
+				uniform vec3 uCutC[4], uCutR[4];
 				varying vec2 vFurUv;
 				varying float vH;
 				varying float vLen;
@@ -173,8 +176,14 @@ export function makeShellMaterial(maps, pal, opts) {
 					vec4 FA = textureLod(furA, uv, 0.0);
 					vec4 FL = textureLod(furFlow, uv, 0.0);
 					#endif
-					float L = FA.r * uLen;
-					vLen = FA.r;
+					// fur compressed under clothing: ellipsoid cutters in bind space
+					float cutF = 1.0;
+					for (int c = 0; c < 4; c++) {
+						float dc = length((position - uCutC[c]) / uCutR[c]);
+						cutF = min(cutF, mix(0.12, 1.0, smoothstep(0.8, 1.1, dc)));
+					}
+					float L = FA.r * uLen * cutF;
+					vLen = FA.r * cutF;
 					vec3 N = normalize(objectNormal);
 					#ifdef FUR_CONST
 					vec3 comb = vec3(0.0);
@@ -217,8 +226,11 @@ export function makeShellMaterial(maps, pal, opts) {
 			.replace("#include <clipping_planes_fragment>", /* glsl */ `#include <clipping_planes_fragment>
 				vec4 FA, FB;
 				#ifdef FUR_CONST
-				FA = vec4(vLen, 1.0, 0.55, 0.0); FB = vec4(1.0, 0.0, 0.0, 1.0);
-				vec3 baseCol = mix(cBack, cUnder, 0.2);
+				FA = vec4(vLen, 1.0, 0.55, 0.0); FB = vec4(0.0, 0.0, 0.0, 1.0);
+				vec3 baseCol = mix(cBack, cUnder, 0.15);
+				#ifdef FUR_EAR
+				baseCol = mix(cBack, cSkin, 0.35);
+				#endif
 				#else
 				vec3 baseCol = furBaseColor(vFurUv, FA, FB);
 				#endif
@@ -268,7 +280,7 @@ export function makeShellMaterial(maps, pal, opts) {
 			.replace("#include <map_fragment>", /* glsl */ `
 				// colour along the strand: dark underfur root -> body colour -> agouti tip
 				vec3 col = mix(cUnder, baseCol, smoothstep(0.05, 0.6, gH));
-				col = mix(col, cTip, smoothstep(0.8, 1.0, gH) * 0.45 * (0.4 + 0.6 * FB.r));
+				col = mix(col, cTip, smoothstep(0.8, 1.0, gH) * 0.32 * (0.4 + 0.6 * FB.r));
 				col *= (0.88 + 0.24 * fract(gStrandRnd * 13.7)) * (0.9 + 0.2 * gClumpRnd);
 				// root occlusion + darker gaps between clumps (self-shadowing inside the coat)
 				col *= mix(0.25, 1.0, pow(vH, 0.55)) * mix(0.55, 1.0, gAO) * mix(1.0, 0.72, gClumpEdge * (1.0 - vH));
@@ -310,12 +322,15 @@ export function makeShellMaterial(maps, pal, opts) {
 					} }
 					#pragma unroll_loop_end
 					#endif
+					#ifdef FUR_CONST
+					spec *= 0.0; rimL *= 0.3;
+					#endif
 					reflectedLight.directSpecular += spec * mix(vec3(1.0), diffuseColor.rgb * 2.0, 0.4) * pow(vH, 1.5);
 					reflectedLight.directDiffuse += rimL * mix(diffuseColor.rgb, cTip, 0.5) * 0.9 * vH;
 				}`);
 	};
-	if (opts.constant) m.defines = { FUR_CONST: "" };
-	m.customProgramCacheKey = () => "ratFurShell" + (opts.constant ? "C" : "");
+	if (opts.constant) { m.defines = opts.ear ? { FUR_CONST: "", FUR_EAR: "" } : { FUR_CONST: "" }; m.sheen = 0; m.specularIntensity = 0.05; }
+	m.customProgramCacheKey = () => "ratFurShell" + (opts.constant ? "C" : "") + (opts.ear ? "E" : "");
 	return m;
 }
 

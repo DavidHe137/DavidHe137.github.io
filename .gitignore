@@ -5,3 +5,4 @@ node_modules/
 assets/src/
 assets/build/
 .shots/
+__pycache__/
