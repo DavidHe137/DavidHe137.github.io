@@ -215,6 +215,16 @@ export async function createDirector(opts) {
 	const counter = cfg.counterY ?? 0.92;
 
 	// ---------- places ----------
+	// environment sockets that ride a moving part are exported unparented with extras.rides_on
+	// (GLTFLoader drops a mesh node's transform for child empties); attach them to it here
+	{
+		const riders = [];
+		scene.traverse((n) => { if (n.userData?.rides_on) riders.push(n); });
+		for (const n of riders) {
+			const host = scene.getObjectByName(n.userData.rides_on);
+			if (host && n.parent !== host) host.attach(n);
+		}
+	}
 	const findNode = (name) => (name ? scene.getObjectByName(name) || props.object?.getObjectByName(name) || findSocket(scene, name) || findSocket(props.object, name) || null : null);
 	const placeCache = {};
 	function place(name) {
