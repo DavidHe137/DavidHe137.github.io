@@ -56,7 +56,8 @@ let glbMeta = null;
 try { const r = await fetch("../../assets/models/rat_dances.glb"); if (r.ok) glbMeta = readDanceMetaFromGlb(new Uint8Array(await r.arrayBuffer())); } catch {}
 const fx = Q.get("fixture") || "120";
 const danceData = fx === "none" ? undefined : DANCE_DATA[fx];
-const dopts = { beatMap, seed: Number(Q.get("seed") || 7), choreo, meta: glbMeta, danceData };
+// ?vocab=v02 plans with the canonical quadruped vocabulary only (stand-ins), as the moves unit re-authors it
+const dopts = { beatMap, seed: Number(Q.get("seed") || 7), choreo, meta: Q.get("vocab") === "v02" ? undefined : glbMeta, danceData };
 const dance = createDance(dopts);
 const { surfaces: DEFAULT_SURFACES, obstacles: DEFAULT_OBSTACLES } = normalizeDanceInputs(dopts);
 const { plan } = dance; const meta = dance.meta;
