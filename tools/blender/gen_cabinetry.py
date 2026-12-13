@@ -21,8 +21,8 @@ from kitchen_lib import B, box, lathe, tube
 FRONT = dict(
     t=0.020,            # front thickness (3/4 in stock)
     frame=0.064,        # stile/rail width (2-1/2 in)
-    frame_drawer=0.042, # narrower frame on shallow drawer fronts
-    slab_below=0.135,   # drawer fronts lower than this are slabs (edge-profiled, no frame)
+    frame_drawer=0.046, # narrower frame on every drawer front
+    slab_below=0.15,   # drawer fronts lower than this are slabs (edge-profiled, no frame)
     edge=0.0028,        # outer edge round-over radius
     recess=0.015,       # depth from the frame face to the panel face
     top_drawer=0.165,   # height of every top drawer band, so the drawer line runs level along the run
@@ -30,8 +30,8 @@ FRONT = dict(
     walnut_size=1.8,    # metres per walnut texture tile
 )
 # ovolo (r 4 mm) + 1 mm quirk + wall down to the panel: (inset from the frame face edge, depth below the face)
-STICK = [(0.004 * math.sin(a), 0.004 - 0.004 * math.cos(a)) for a in [i * math.pi / 2 / 6 for i in range(7)]] + \
-        [(0.004, 0.005), (0.0055, 0.005), (0.0055, None)]
+STICK = [(0.006 * math.sin(a), 0.006 - 0.006 * math.cos(a)) for a in [i * math.pi / 2 / 8 for i in range(9)]] + \
+        [(0.006, 0.0075), (0.0080, 0.0075), (0.0080, None)]   # ovolo r 6 mm, 1.5 mm quirk, 2 mm shoulder
 HW = dict(bar_short=0.128, bar_long=0.224, bar_wide_from=0.5, bar_proj=0.032, bar_r=0.0063, bar_over=0.024,
           knob_from_top=0.075, vbar=0.192)
 
@@ -73,7 +73,7 @@ def bar_pull(name, cx, cy, zf, length, G):
     half = length / 2 + ov
     for s in (-1, 1):
         o = lathe(f"{name}_post{s}", [(0.0, 0.0), (0.0068, 0.0), (0.0068, 0.0015), (0.0058, 0.003), (0.0042, 0.007),
-                                     (0.0040, p - 0.004), (0.0048, p - 0.001), (0.0, p)], "brass_handled", G, segs=20)
+                                     (0.0052, p - 0.006), (0.0062, p - 0.001), (0.0, p)], "brass_handled", G, segs=20)
         place(o, cx + s * length / 2, cy, zf, rot_x_to_z())
         set_uv(o, lambda x, y, z: (0.05 + 0.25 * (z - zf) / p, v0 + 0.1 * s))
     o = tube(f"{name}_bar", [(cx - half + 0.002 + i * (2 * half - 0.004) / 24, cy, zf + p) for i in range(25)], r, "brass_handled", G, segs=20, caps=False)
@@ -158,6 +158,7 @@ def frame_panel(name, u0, u1, v0, v1, G, to_world, panel_grain="v", fw=None, t=N
     # UVs: grain along u (rails, horizontal panel) or v (stiles, vertical panel); end grain on the stile ends
     grain = {"sl": "v", "sr": "v", "sl_end": "end", "sr_end": "end", "rb": "u", "rt": "u", "panel": panel_grain}
     offs = {k: (_rnd.random() * 1.8, _rnd.random() * 1.8) for k in grain}
+    flip = {k: _rnd.choice((-1, 1)) for k in grain}
     me = o.data
     uvl = me.uv_layers.new(name="UVMap")
     loc = list(cache.keys())   # bmesh -> mesh keeps vertex creation order (= cache insertion order)
@@ -167,10 +168,11 @@ def frame_panel(name, u0, u1, v0, v1, G, to_world, panel_grain="v", fw=None, t=N
         ou, ov = offs[tg]
         for li in p.loop_indices:
             u, v, w = loc[me.loops[li].vertex_index]
+            fl = flip[tg]
             if g == "u":
-                uv = (u / sz + ou, (v + w) / sz + ov)
+                uv = (fl * u / sz + ou, (v + w) / sz + ov)
             elif g == "v":
-                uv = (v / sz + ou, (u + w) / sz + ov)
+                uv = (fl * v / sz + ou, (u + w) / sz + ov)
             else:
                 uv = (u * 4 + ou, w * 4 + ov)
             uvl.data[li].uv = uv
@@ -194,7 +196,7 @@ def shaker_front(name, x0, x1, y0, y1, G, kind="door", pull="bar", zf=-0.02, hin
         slab(name, x0, x1, y0, y1, G, tw)
         fw = 0.0
     else:
-        fw = min(FRONT["frame_drawer"] if kind == "drawer" and h < 0.22 else FRONT["frame"], w * 0.2)
+        fw = min(FRONT["frame_drawer"] if kind == "drawer" else FRONT["frame"], w * 0.2)
         frame_panel(name, x0, x1, y0, y1, G, tw, panel_grain="u" if kind == "drawer" else "v", fw=fw)
     if pull == "bar":
         L = HW["bar_long"] if w >= HW["bar_wide_from"] else HW["bar_short"]
@@ -230,10 +232,12 @@ def cabinet_run(spec, counter, G="cabinets"):
     wall_z = counter["z0"]
     rx0, rx1 = counter["range_gap"]
     t = FRONT["t"]
-    for seg in ((counter["x0"], rx0 - 0.005), (rx1 + 0.005, counter["x1"])):
+    x_run0 = spec["units"][0]["x0"]   # the counter may overhang the end panel (counter x0 < run start)
+    for seg in ((x_run0, rx0 - 0.005), (rx1 + 0.005, counter["x1"])):
         a, b = seg
         box(f"carcass_{a:.2f}", a, b, spec["toe"], y_top, wall_z, zf - t, "carcass", G, bevel=0.0, cull="-z,+y,-y")
-        box(f"toe_{a:.2f}", a + 0.004, b - 0.004, 0.0, spec["toe"] + 0.002, wall_z + 0.02, zf - 0.075, "carcass", G, bevel=0.0015, cull="-z,-y,+y")
+        box(f"toe_{a:.2f}", a + 0.004, b - 0.004, 0.0, spec["toe"] + 0.002, wall_z + 0.02, zf - 0.075, "walnut", G, bevel=0.0015, cull="-z,-y,+y",
+            uv=dict(size=FRONT["walnut_size"], grain="x"))
     top = FRONT["top_drawer"]
     for i, u in enumerate(spec["units"]):
         a, b, typ = u["x0"] + g / 2, u["x1"] - g / 2, u["type"]
@@ -252,7 +256,7 @@ def cabinet_run(spec, counter, G="cabinets"):
             shaker_front(f"{nm}_door", a, b, y0, y1 - top - g / 2, G, "door", "knob", zf, hinge=u.get("hinge", "r"))
         elif typ == "pullout":
             shaker_front(nm, a, b, y0, y1, G, "door", "vbar", zf, hinge="r")
-    end_panel(spec["end_panel_x"], wall_z, zf, y_top, spec["toe"], G)
+    end_panel(spec["end_panel_x"] + spec.get("end_panel_inset", 0.0), wall_z, zf, y_top, spec["toe"], G)
 
 
 def end_panel(x, z0, z1, y1, toe, G):
@@ -291,7 +295,8 @@ def butcher_block_top(c, sink=None, G="counter"):
         K.apply_mods(o)
         K.cull_faces(o, "-y,-z", (x0, x1, y0, y1, c["z0"], c["z1"]))
         # the right-hand piece (beside the range) mirrors the atlas so its range-side edge gets the range-side wear
-        counter_uv(o, c, xmap=(lambda x: x - c["x0"]) if nm == "counter_l" else (lambda x: (rx0 - c["x0"]) - (x - rx1)))
+        sc = BB_LEN / (rx0 - c["x0"])   # left piece fills the atlas exactly; the right piece mirrors its range end
+        counter_uv(o, c, xmap=(lambda x: (x - c["x0"]) * sc) if nm == "counter_l" else (lambda x: BB_LEN - (x - rx1)))
 
 
 BB_LEN, BB_DEPTH = 3.05, 0.70   # metres covered by the butcher-block atlas (kitchen_textures.py must agree)
@@ -343,15 +348,17 @@ def walnut_board(name, x0, x1, y0, y1, z0, z1, G, bevel=0.003, segs=3, cull="-z"
 
 def shelf_bracket(name, x, y_under, wall_z, arm, G):
     """Brass shelf bracket: 25 x 5 mm flat-bar L screwed to the brick, with a 6 mm rod gusset on a quarter arc."""
-    t, wdt, leg = 0.005, 0.025, 0.14
-    box(f"{name}_leg", x - wdt / 2, x + wdt / 2, y_under - leg, y_under, wall_z, wall_z + t, "brass", G, bevel=0.0012, segs=2, cull="-z")
-    box(f"{name}_arm", x - wdt / 2, x + wdt / 2, y_under - t, y_under, wall_z, wall_z + arm, "brass", G, bevel=0.0012, segs=2, cull="-z")
+    t, wdt, leg = 0.006, 0.025, 0.15
+    box(f"{name}_leg", x - wdt / 2, x + wdt / 2, y_under - leg, y_under, wall_z, wall_z + t, "brass_handled", G, bevel=0.0012, segs=2, cull="-z")
+    box(f"{name}_arm", x - wdt / 2, x + wdt / 2, y_under - t, y_under, wall_z, wall_z + arm, "brass_handled", G, bevel=0.0012, segs=2, cull="-z")
     rr = min(leg, arm) - 0.03
     tube(f"{name}_gusset", [(x, y_under - t - rr * math.cos(a), wall_z + t + rr * math.sin(a)) for a in [i * math.pi / 2 / 14 for i in range(15)]],
-         0.003, "brass", G, segs=12)
+         0.003, "brass_handled", G, segs=12)
     for sy in (y_under - leg + 0.025, y_under - 0.04):   # screw heads
-        o = lathe(f"{name}_screw{sy:.3f}", [(0.0, 0.0), (0.0042, 0.0), (0.0040, 0.0012), (0.0025, 0.0022), (0.0, 0.0026)], "brass", G, segs=12)
+        o = lathe(f"{name}_screw{sy:.3f}", [(0.0, 0.0), (0.0042, 0.0), (0.0040, 0.0012), (0.0025, 0.0022), (0.0, 0.0026)], "brass_handled", G, segs=12)
         place(o, x, sy, wall_z + t, rot_x_to_z())
+    for o in [q for q in K.PARTS if q.name.startswith(name)]:
+        set_uv(o, lambda x_, y_, z_: (0.32 + 0.1 * math.sin(y_ * 40), 0.37))
 
 
 def open_shelf(s, wall_z, i, G="cabinets"):
@@ -364,9 +371,9 @@ def open_shelf(s, wall_z, i, G="cabinets"):
     if s.get("led"):
         a, b = s["x0"] + 0.02, s["x1"] - 0.02
         y = s["top"] - t
-        zc = wall_z + s["depth"] - 0.04
-        box(f"shelf{i}_led_chan", a, b, y - 0.009, y, zc - 0.009, zc + 0.009, "aluminium", G, bevel=0.0015)
-        box(f"shelf{i}_led_diff", a + 0.002, b - 0.002, y - 0.0095, y - 0.009, zc - 0.007, zc + 0.007, "EMIT_led", "emissive", bevel=0)
+        zc = wall_z + s["depth"] - 0.05      # routed 16 mm channel set 4 cm back from the front: diffuser sits 2 mm up inside it
+        box(f"shelf{i}_led_chan", a, b, y - 0.0005, y + 0.012, zc - 0.008, zc + 0.008, "aluminium", G, bevel=0.001, cull="-y")
+        box(f"shelf{i}_led_diff", a + 0.002, b - 0.002, y + 0.0015, y + 0.002, zc - 0.006, zc + 0.006, "EMIT_led", "emissive", bevel=0)
 
 
 def picture_ledge(L, wall_z, G="cabinets"):
@@ -381,4 +388,7 @@ def picture_ledge(L, wall_z, G="cabinets"):
     walnut_board("ledge_back", L["x0"], L["x1"], y - th, y, z0, zt0, G, bevel=0.0015, segs=2)
     walnut_board("ledge_tray", L["x0"], L["x1"], y - th, y - 0.004, zt0 - 0.001, zt1 + 0.001, G, bevel=0.0, cull="-z,+z")
     walnut_board("ledge_front", L["x0"], L["x1"], y - th, y, zt1, z1, G, bevel=0.0045, segs=4)
+    lip = L.get("lip", 0.008)   # low rounded lip: reads as a picture ledge, rats step over it
+    if lip:
+        walnut_board("ledge_lip", L["x0"], L["x1"], y - 0.002, y + lip, z1 - 0.012, z1, G, bevel=0.004, segs=4)
     walnut_board("ledge_cleat", L["x0"] + 0.02, L["x1"] - 0.02, y - th - 0.045, y - th, z0, z0 + 0.016, G, bevel=0.002, segs=2)

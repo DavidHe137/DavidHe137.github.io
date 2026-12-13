@@ -183,7 +183,7 @@ def walnut():
     rng = np.random.default_rng(12)
     h, w = rough.shape
     pxm = w / 1.8
-    out = srgb2lin(grade(col, (0.135, 0.069, 0.038), sat=0.85, contrast=1.7))
+    out = srgb2lin(grade(col, (0.122, 0.064, 0.036), sat=0.85, contrast=1.7))
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     # board-to-board colour drift across the grain (rows): warm red-brown vs cool purple-grey
     drift = resize(rng.random((24, 1)).astype(np.float32), 1, h)[:, 0]
@@ -207,8 +207,10 @@ def walnut():
     mask = np.clip(noise(w, h, (3, 6), rng, 3) * 3.0 - 2.1, 0, 1)
     curl = np.sin(2 * np.pi * (xx / (0.011 * pxm)) + 2.5 * noise(w, h, (8, 40), rng, 2)) * mask
     out *= (1 + 0.03 * curl)[..., None]
-    rgh = np.clip(0.40 + (rough - rough.mean(dtype=np.float64)) * 1.1 + 0.06 * noise(w, h, 8, rng, 4) + 0.03 * curl + 0.05 * sap, 0.26, 0.7)
-    n = blend_normals(nrm, normal_from_height(curl * 0.2, 1.5))
+    rgh = np.clip(0.52 + (rough - rough.mean(dtype=np.float64)) * 1.1 + 0.06 * noise(w, h, 8, rng, 4) + 0.03 * curl + 0.05 * sap, 0.38, 0.78)
+    pores = blur2((rng.random((h, w)) < 0.02).astype(np.float32), 2.5, 0.6)
+    n = blend_normals(nrm, normal_from_height(curl * 0.2 - pores * 0.8, 1.5))
+    out *= (1 - 0.25 * np.clip(pores * 3, 0, 1))[..., None]
     save("walnut_col.jpg", lin2srgb(out))
     save("walnut_nrm.jpg", enc(n))
     save("walnut_orm.jpg", orm(1, rgh, 0))
@@ -394,8 +396,8 @@ BB_X0 = -2.0                      # world x at u = 0 (gen_cabinetry.counter_uv)
 BB = dict(
     strips=16,
     species=(  # (weight, linear tone) oiled hard maple: honey, brown heartwood, pale sapwood
-        (0.80, (0.42, 0.268, 0.098)), (0.11, (0.31, 0.182, 0.068)), (0.09, (0.50, 0.345, 0.150))),
-    stave_len=(0.45, 1.5), finger_pitch=0.0095, finger_len=0.011, finger_prob=0.75,
+        (0.80, (0.40, 0.268, 0.120)), (0.11, (0.29, 0.180, 0.080)), (0.09, (0.47, 0.335, 0.170))),
+    stave_len=(0.9, 2.4), finger_pitch=0.006, finger_len=0.008, finger_prob=0.3,
     sink=(-1.86, -1.30, 0.12, 0.54),   # x0, x1, d0, d1 (d = metres from the back edge, z = d - 0.64)
     faucet=(-1.58, 0.055), board=(-0.35, 0.34), range_x=1.05, scorch=(0.80, 0.40, 0.095),
     knife_sessions=700, scratches=9000, dents=420,
@@ -563,7 +565,7 @@ def butcher():
         sl = np.where(finger[idx], fslope, 1.0)[None, :]
         sr = np.where(finger[nxt], fslope, 1.0)[None, :]
         dj = np.minimum(np.abs(dl) / sl, np.abs(dr) / sr)
-        glue[r0:r1] = np.maximum(glue[r0:r1], np.exp(-(dj / 0.00028) ** 2) * (finger[idx][None, :] * 0.3 + 0.7))
+        glue[r0:r1] = np.maximum(glue[r0:r1], np.exp(-(dj / 0.00022) ** 2) * (finger[idx][None, :] * 0.2 + 0.5))
         # per-board parameters
         sp = species[i, :nb] if nb <= 64 else rng.integers(0, len(tones), nb)
         tone = tones[sp] * rng.uniform(0.94, 1.06, (nb, 1)) * np.stack([np.ones(nb), rng.uniform(0.97, 1.03, nb), rng.uniform(0.92, 1.06, nb)], -1)
@@ -587,7 +589,7 @@ def butcher():
         late = late * RINGS[ring]
         band = 1 + 0.20 * (BROAD[ring] * (1 - f) + BROAD[(ring + 1) % RINGS.size] * f - 0.5)  # streaks follow the rings
         cu = g(curl) * np.sin(2 * np.pi * (S + 0.004 * np.sin(T * 300)) / g(curl_p))
-        c = g(tone) * ((1 - g(lc) * late) * band * (1 + 0.16 * (fib[r0:r1] - 0.5)) * (1 - 0.10 * pores[r0:r1])
+        c = g(tone) * ((1 - g(lc) * late) * band * (1 + 0.08 * (fib[r0:r1] - 0.5)) * (1 - 0.10 * pores[r0:r1])
                        * (1 + 0.10 * fleck[r0:r1]) * (1 + 0.035 * cu))[..., None]
         # heartwood/sapwood boundary running along some boards (slightly skewed), slow tone drift along each board
         hd = np.where(rng.random(nb) < 0.45, rng.uniform(0.08, 0.28, nb), 0.0)
@@ -630,8 +632,9 @@ def butcher():
     heat = np.exp(-np.maximum(BB["range_x"] - X, 0) / 0.11) * (0.6 + 0.4 * noise(w4, h4, 30, rng, 3))
     front = np.exp(-np.abs(D - 0.648) / 0.022)                                  # nosing: hands, hips, sleeves
     back = np.exp(-D / 0.012)                                                   # grime line at the backsplash
+    front2 = np.clip((D - 0.49) / 0.1, 0, 1)                                    # hand-rubbed front 150 mm: glossier
     up = lambda a: resize(a.astype(np.float32), W, H)  # noqa: E731
-    oil, wet, use, heat, front, back = map(up, (oil, wet, use, heat, front, back))
+    oil, wet, use, heat, front, back, front2 = map(up, (oil, wet, use, heat, front, back, front2))
     print("  zones done")
     # stains: mug/glass rings, water tide marks round the sink, an oil splash by the range, a tomato ghost by the board
     st = Image.new("L", (W, H), 0)
@@ -688,11 +691,11 @@ def butcher():
     lin = lin * (1 - tomato[..., None]) + tomato[..., None] * lin * np.array([1.25, 0.75, 0.55], np.float32)
     lin *= (1 - 0.22 * back[..., None])
     lin = lin * (1 + 0.10 * front[..., None])                                           # nosing rubbed paler
-    lin *= (1 + (0.45 * fresh - 0.25 * (1 - fresh))[..., None] * np.clip(cutv * 1.6, 0, 1)[..., None])        # fresh fibre light, old cuts dirty
+    lin *= (1 + (0.10 * fresh - 0.12 * (1 - fresh))[..., None] * np.clip(cutv * 1.6, 0, 1)[..., None])        # fresh fibre light, old cuts dirty
     lin *= (1 - 0.18 * dent[..., None])
     lin *= (1 - 0.12 * gloss[..., None])
     # ---------------------------------------------------------------- roughness
-    r = (0.15 + 0.22 * (1 - oil) + 0.16 * use + 0.10 * front + 0.15 * back - 0.10 * heat * (1 - use) - 0.06 * wet
+    r = (0.30 + 0.22 * (1 - oil) - 0.12 * front2 + 0.16 * use + 0.10 * front + 0.15 * back - 0.10 * heat * (1 - use) - 0.06 * wet
          + rgh_g + 0.06 * (fib - 0.5) + 0.28 * cutv * fresh + 0.10 * cutv + 0.10 * stain - 0.12 * oilsp + 0.1 * glue)
     r = r * (1 - gloss) + 0.06 * gloss
     r = np.clip(r, 0.05, 0.85)
