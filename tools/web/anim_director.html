@@ -70,7 +70,6 @@ if (q.get("propsglb")) {
 	pg.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
 	pg.scene.traverse((o) => { if (o.name.startsWith("dyn_")) dynProps[o.name.slice(4)] = o; if (o.name.startsWith("stand_")) { stands[o.name.slice(6)] = o; o.userData.top = o.getObjectByName("socket_stand_top"); } });
 	for (const o of Object.values(dynProps)) o.removeFromParent();
-	if (q.get("oldprops") !== "1") for (const n of ["prop_board", "prop_pot", "prop_stew", "prop_basil", "stand_chef"]) pg.scene.getObjectByName(n)?.removeFromParent();
 	scene.add(pg.scene);
 	propsObject = pg.scene;
 }

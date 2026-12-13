@@ -115,10 +115,16 @@
    ]
   },
   "pot_side": {
+   "ref": "burner_pot",
    "at": [
     1.48,
     0.955,
-    -0.3
+    -0.4
+   ],
+   "offset": [
+    -0.14,
+    0,
+    0.08
    ]
   },
   "wok_side": {
@@ -169,11 +175,16 @@
   },
   "pantry_jars": {
    "at": [
-    -0.98,
+    -1.05,
     0.92,
-    -0.48
+    -0.5
    ],
-   "socket": "socket_pantry_noodles"
+   "node": "prop_jars",
+   "offset": [
+    0.1,
+    0,
+    0.1
+   ]
   },
   "porters_start": {
    "at": [
@@ -216,34 +227,39 @@
   },
   "score_station": {
    "at": [
-    0.2,
+    0.45,
     0.92,
     -0.3
-   ],
-   "socket": "socket_score"
+   ]
   },
   "ice_bath": {
    "at": [
-    0.55,
+    0.8,
     0.92,
-    -0.22
+    -0.4
    ],
-   "socket": "socket_ice_bath"
+   "node": "prop_ice_bath"
   },
   "peel_station": {
+   "ref": "ice_bath",
    "at": [
-    0.4,
+    0.65,
     0.92,
-    -0.12
+    -0.32
+   ],
+   "offset": [
+    -0.14,
+    0,
+    0.08
    ]
   },
   "compost": {
    "at": [
-    -0.62,
+    0.06,
     0.92,
-    -0.52
+    -0.5
    ],
-   "socket": "socket_compost"
+   "node": "prop_compost"
   },
   "bin_edge": {
    "at": [
@@ -254,11 +270,11 @@
   },
   "plates": {
    "at": [
-    0.75,
+    1.9,
     0.92,
-    -0.12
+    -0.28
    ],
-   "socket": "socket_plating"
+   "node": "prop_bowls"
   },
   "eat_circle": {
    "at": [
@@ -276,27 +292,39 @@
    "socket": "socket_dish_rack"
   },
   "shelf_edge": {
+   "ref": "shelf_jar",
    "at": [
-    0.6,
+    0.75,
     1.72,
     -0.5
    ],
-   "socket": "socket_shelf_rope"
+   "offset": [
+    -0.1,
+    0,
+    0.05
+   ]
   },
   "shelf_jar": {
    "at": [
-    0.7,
+    0.85,
     1.72,
     -0.55
    ],
-   "socket": "socket_sugar_jar_shelf"
+   "node": "prop_sugar_jar"
   },
   "sugar_landing": {
+   "ref": "shelf_jar",
    "at": [
-    0.62,
+    0.85,
     0.92,
-    -0.4
-   ]
+    -0.45
+   ],
+   "offset": [
+    0,
+    0,
+    0.1
+   ],
+   "y": 0.92
   },
   "lookout_spot": {
    "at": [
@@ -324,7 +352,7 @@
   },
   "wok_crate": {
    "at": [
-    1.02,
+    1.03,
     1.02,
     -0.17
    ],
@@ -339,26 +367,37 @@
   },
   "season_spot": {
    "at": [
-    1.08,
     0.92,
-    -0.42
+    0.92,
+    -0.55
    ],
-   "socket": "socket_salt_cellar"
+   "node": "prop_salt",
+   "offset": [
+    0.0,
+    0,
+    0.07
+   ]
   },
   "noodle_spot": {
+   "ref": "burner_pot",
    "at": [
-    1.48,
+    1.62,
     0.955,
-    -0.36
+    -0.3
+   ],
+   "offset": [
+    0,
+    0,
+    0.16
    ]
   },
   "colander_sink": {
    "at": [
     -1.58,
-    0.75,
+    0.71,
     -0.31
    ],
-   "socket": "socket_colander"
+   "node": "prop_colander"
   },
   "plate_egg": {
    "at": [
@@ -430,16 +469,16 @@
    ]
   },
   "shelf_edge_b": {
-   "ref": "shelf_edge",
+   "ref": "shelf_jar",
    "at": [
-    0.6,
+    0.68,
     1.72,
     -0.5
    ],
    "offset": [
-    -0.07,
+    -0.17,
     0,
-    0.0
+    0.05
    ]
   },
   "eat_reader": {
@@ -743,10 +782,16 @@
    "type": "pot",
    "state": "empty",
    "at": "sink_edge",
+   "node": "prop_pot",
+   "levels": {
+    "empty": 0,
+    "full": 1,
+    "low": 0.3
+   },
    "slot": [
-    0.1,
+    0.12,
     0,
-    0.0
+    0
    ]
   },
   {
@@ -820,12 +865,7 @@
    "id": "salt",
    "type": "salt_cellar",
    "state": "_",
-   "at": "season_spot",
-   "slot": [
-    0.05,
-    0,
-    0.0
-   ]
+   "node": "prop_salt"
   },
   {
    "id": "tomato_1",
@@ -886,13 +926,18 @@
    "id": "ice_bath",
    "type": "ice_bath",
    "state": "ice",
-   "at": "ice_bath"
+   "node": "prop_ice_bath"
   },
   {
    "id": "compost",
    "type": "compost",
    "state": "empty",
-   "at": "compost"
+   "node": "prop_compost",
+   "levels": {
+    "empty": 0,
+    "scraps": 0.5,
+    "full": 1
+   }
   },
   {
    "id": "knife",
@@ -964,18 +1009,13 @@
    "id": "colander",
    "type": "colander",
    "state": "empty",
-   "at": "dish_rack",
-   "slot": [
-    0.08,
-    0,
-    0.0
-   ]
+   "node": "prop_colander"
   },
   {
    "id": "wok",
    "type": "wok",
    "state": "empty",
-   "at": "burner_wok"
+   "node": "prop_wok"
   },
   {
    "id": "plate_egg",
@@ -1031,7 +1071,7 @@
    "id": "sugar_jar",
    "type": "sugar_jar",
    "state": "_",
-   "at": "shelf_jar"
+   "node": "prop_sugar_jar"
   },
   {
    "id": "tasting_spoon",

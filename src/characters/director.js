@@ -153,8 +153,12 @@ async function loadConfig(opts) {
 			const frag = await (await fetch(base + f)).json();
 			Object.assign((cfg.places ||= {}), frag.places || {});
 			(cfg.roster ||= []).push(...(frag.roster || []).filter((r) => !cfg.roster.some((q) => q.id === r.id)));
-			(cfg.objects ||= []).push(...(frag.objects || []));
-			(cfg.tasks ||= []).push(...(frag.tasks || []));
+			for (const o of frag.objects || []) if (!(cfg.objects ||= []).some((x) => x.id === o.id)) cfg.objects.push(o);
+			for (const t of frag.tasks || []) {
+				const i = (cfg.tasks ||= []).findIndex((x) => x.id === t.id);
+				if (i >= 0) cfg.tasks[i] = t; else cfg.tasks.push(t); // a unit may replace a task by id
+			}
+			for (const o of frag.objects || []) { const i = cfg.objects.findIndex((x) => x.id === o.id); if (i >= 0) cfg.objects[i] = o; }
 		} catch (e) { warn(`fragment ${f} failed: ${e.message}`); }
 	}
 	return cfg;
@@ -233,8 +237,34 @@ export async function createDirector(opts) {
 		objects[o.id] = { ...o, holder, states: {} };
 		scene.add(holder);
 	}
+	// objects that already exist as static props (prop_<name> nodes in props.glb) are adopted:
+	// the director moves the real node, toggles its state_<name> children and drives its 'level'
+	for (const o of Object.values(objects)) {
+		if (!o.node) continue;
+		const n = findNode(o.node);
+		if (!n) { warn(`object ${o.id}: node ${o.node} not found, using a stand-in`); continue; }
+		n.updateWorldMatrix(true, false);
+		const wp = n.getWorldPosition(new THREE.Vector3());
+		o.adopted = n;
+		o.anchor = wp; // its authored world position (used when the object has no 'at')
+		o.holder.position.copy(wp);
+		o.holder.updateMatrixWorld(true);
+		o.holder.attach(n);
+	}
+	const setLevel = (node, v) => {
+		if (opts.propsApi?.setLevel) return opts.propsApi.setLevel(node, v);
+		node.traverse((m) => { const i = m.morphTargetDictionary?.level; if (i !== undefined) m.morphTargetInfluences[i] = v; });
+	};
 	function visualFor(obj, state) {
 		const key = state || "_";
+		if (obj.adopted) {
+			const n = obj.adopted;
+			const kids = n.children.filter((c) => c.name.startsWith("state_"));
+			if (kids.length) kids.forEach((c) => (c.visible = c.name === "state_" + state));
+			if (obj.levels && obj.levels[state] != null) setLevel(n, obj.levels[state]);
+			n.visible = state !== "gone";
+			return { set visible(v) {}, get visible() { return true; } };
+		}
 		if (obj.states[key]) return obj.states[key];
 		const dyn = props.dyn || props;
 		const node = (dyn && (dyn[`${obj.type}_${state}`] || dyn[obj.type])) || null;
@@ -257,7 +287,7 @@ export async function createDirector(opts) {
 		SEG[id] = [];
 	}
 	for (const o of Object.values(objects)) {
-		const at = o.in ? null : place(o.at || "nowhere");
+		const at = o.in ? null : o.at ? place(o.at) : o.anchor ? { p: o.anchor, yaw: 0 } : place("nowhere");
 		OBJ[o.id] = [{ t0: 0, mode: o.in ? "in" : "at", in: o.in, slot: o.slot, p: at ? at.p.clone().add(V3(o.slot)) : null, yaw: at?.yaw || 0 }];
 		OST[o.id] = [{ t: 0, state: o.state }];
 	}
@@ -335,6 +365,7 @@ export async function createDirector(opts) {
 		S.p.copy(b);
 		S.yaw = yaw1;
 	}
+	const t0Of = (id, opt) => Math.max(rs[id].t, opt.start ?? 0);
 	function act(id, clip, opt = {}) {
 		const S = rs[id];
 		if (!hasClip(clip)) { warn(`clip '${clip}' missing; using 'work'`); clip = hasClip("work") ? "work" : "idle"; }
@@ -343,7 +374,11 @@ export async function createDirector(opts) {
 		const dur = opt.for ?? (opt.loops ? opt.loops * L : L);
 		const t0 = Math.max(S.t, opt.start ?? 0);
 		let yaw = S.yaw;
-		if (opt.face != null) yaw = typeof opt.face === "number" ? THREE.MathUtils.degToRad(opt.face) : yawTo(S.p, typeof opt.face === "string" ? place(opt.face).p : opt.face);
+		if (opt.face != null) {
+			const f = opt.face;
+			const fp = typeof f === "string" ? (objects[f] ? objPosAt(f, t0Of(id, opt)) : rs[f] ? rs[f].p : place(f).p) : f;
+			yaw = typeof f === "number" ? THREE.MathUtils.degToRad(f) : fp.distanceTo(S.p) > 1e-4 ? yawTo(S.p, fp) : S.yaw;
+		}
 		const yaw0 = S.yaw;
 		const off = opt.offset || 0;
 		const seg = { t0, t1: t0 + dur, kind: "act", clip, once, tau: (t) => t - t0 + off, p: S.p.clone(), yaw: (t) => lerpAngle(yaw0, yaw, smooth((t - t0) / 0.35)) };
@@ -515,7 +550,7 @@ export async function createDirector(opts) {
 			done.add(id);
 			const o = objects[id];
 			const st = objStateAt(id, t);
-			for (const v of Object.values(o.states)) v.visible = false;
+			if (!o.adopted) for (const v of Object.values(o.states)) v.visible = false;
 			const vis = visualFor(o, st);
 			vis.visible = st !== "gone";
 			const L = OBJ[id];
