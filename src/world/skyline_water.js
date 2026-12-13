@@ -180,7 +180,8 @@ void main() {
 	vec3 col = deep + sheen + deck * fres * 0.16 * mix(1.0, 0.55, smoothstep(500.0, 1100.0, dist)) + refl * fres * REFL_GAIN;
 	// rain-pocked surface scatters a little of the city glow even off-specular (foam-free, just micro facets)
 	col += GLOW * 0.0008 * (1.0 - slick * 0.5);
-	float hz = hazeAmount(P) * 0.6;
+	// the veil over the far water must not end up brighter than the near water (it read as a pale slab with a hard edge)
+	float hz = hazeAmount(P) * mix(0.6, 0.35, smoothstep(400.0, 1100.0, dist));
 	col = col * (1.0 - hz) + hazeColor(V) * hz;
 	gl_FragColor = vec4(finish(col), 1.0);
 	if (uDebug > 4.5) { vec4 c = uReflMat * vec4(P, 1.0); vec2 uv = c.xy / c.w; gl_FragColor = vec4(texture(tRefl, uv).rgb * 3.0, 1.0); if (uDebug > 5.5) gl_FragColor = vec4(fract(uv * 4.0), 0.0, 1.0); }

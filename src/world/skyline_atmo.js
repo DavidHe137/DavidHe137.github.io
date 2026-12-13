@@ -202,7 +202,8 @@ float deckLump(vec3 d, out float n, out vec2 w) {
 	// what lights the deck from below: brightest over the downtown core and along the bridges, dimmer over the
 	// water and the dark Brooklyn blocks (positions relative to the camera, world -Z ~ 318 deg)
 	b *= deckLightMap(p - cameraPosition.xz);
-	return mix(1.0, b, exp(-dist / 3000.0) * W_COVER);
+	// near the horizon the deck plane is seen so obliquely that lumps smear into horizontal streaks: fade them there
+	return mix(1.0, b, exp(-dist / 3000.0) * smoothstep(0.03, 0.12, d.y) * W_COVER);
 }
 // distant rain curtains: faint vertical streak texture drifting down (scaled by the rain); shared by dome and haze
 float rainCurtain(vec3 d) {

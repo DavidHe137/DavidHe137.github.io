@@ -91,3 +91,7 @@
 - **Water base is cool** (0.0020, 0.0027, 0.0036) and the near sheen is COOL-tinted, so the warm light columns pop.
 - **New API `skyAmbient(n)`:** cool overcast plus warm city ambient irradiance for a surface normal n, for the near and facades units to light shadowed wet surfaces with the same split.
 - **Lamp-cone drops looked like "snow"** (short dots at 20–40 m). → ×2.5 shutter under LAMP_RAIN, so they become long bright strokes.
+
+## Round 16 (holding point 2)
+- The far water's veil is ×0.35 beyond 1.1 km (it was brighter than the near water, a pale slab), and deck lumps fade below about 7° elevation, where the oblique deck plane smears them into horizontal streaks (tele).
+- **Critic noise:** rounds 13–15 scored 5, 4, 4 on visibly different images, and critics contradict each other (zenith brighter vs darker, deck lower vs the lead's 300 m). Diminishing returns: past ~4.5 the blind-critic loop mostly reflects other units' placeholders and the AgX/bloom chain. Use the lead's whole-view critic for direction instead.
