@@ -1,4 +1,11 @@
-# Dance track contract (v0.1)
+# Dance track contract (v0.2)
+
+> **v0.2 (SPEC §20b pivot):** the rats are chubby, bead-eyed quadrupeds that rear up on their haunches. The dance vocabulary is being re-authored as rat behaviour on the beat:
+> - hop_bounce, rear_paw_wave/roll, tail_swish/twirl, spin, butt_wiggle, ear_flop
+> - nose_boop_a/_b, rear_ripple, conga_scurry, groom_shimmy, wake_up_join, solo_spotlight, shake_off
+> - mocap only as reared upper-body grooves: rear_sway_*, rear_pump_*
+>
+> Contacts cover 4 feet: front `hand.L/R`, hind `foot.L/R`. Faces are only blink, nose_twitch, ear_* and mouth_open. Footprints are oriented capsules (length ≈ 2× shoulder height). The biped clips listed below (v0.1) are retired once the quadruped set lands.
 
 Owner: dance lead (`claude/kitchen-dance`). Details and unit ownership: `docs/agent-notes/dance.md`.
 Changes go through the orchestrator. We add before we remove, and old names stay as aliases for one milestone (SPEC §21).
