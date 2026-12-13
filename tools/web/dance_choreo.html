@@ -38,7 +38,8 @@
 <canvas id="tl"></canvas>
 <script type="module">
 import * as THREE from "three";
-import { createDance, DEFAULT_SURFACES, DEFAULT_OBSTACLES, LANDMARKS } from "../../src/characters/dance.js";
+import { createDance, normalizeDanceInputs, readDanceMetaFromGlb, LANDMARKS } from "../../src/characters/dance.js";
+import { DANCE_DATA } from "../dance_test_fixture.mjs";
 import { standinPose } from "../../src/characters/dance_standin.js";
 import { rngFor } from "../../src/characters/dance_plan.js";
 
@@ -46,8 +47,19 @@ const Q = new URLSearchParams(location.search);
 const view = Q.get("view") || "all";
 const W = 1600;
 const beatMap = await (await fetch("../../content/music/worlds_end_rhapsody.beats.json")).json();
-const dance = createDance({ beatMap, seed: Number(Q.get("seed") || 7) });
-const { plan, meta } = dance;
+// song data via the playlist (beats + choreo), real clip meta from rat_dances.glb, layout from a
+// director.danceData() fixture (?fixture=30|120|300, or ?fixture=none for the built-in defaults)
+const playlist = await (await fetch("../../content/music/playlist.json")).json();
+const song = playlist.songs[Q.get("songid") || playlist.default];
+const choreo = Q.get("choreo") === "none" ? null : await (await fetch("../../" + song.choreo)).json();
+let glbMeta = null;
+try { const r = await fetch("../../assets/models/rat_dances.glb"); if (r.ok) glbMeta = readDanceMetaFromGlb(new Uint8Array(await r.arrayBuffer())); } catch {}
+const fx = Q.get("fixture") || "120";
+const danceData = fx === "none" ? undefined : DANCE_DATA[fx];
+const dopts = { beatMap, seed: Number(Q.get("seed") || 7), choreo, meta: glbMeta, danceData };
+const dance = createDance(dopts);
+const { surfaces: DEFAULT_SURFACES, obstacles: DEFAULT_OBSTACLES } = normalizeDanceInputs(dopts);
+const { plan } = dance; const meta = dance.meta;
 const prep = plan.prep;
 const ids = dance.ids;
 
@@ -76,7 +88,7 @@ function drawTop(t) {
 	box([X0, X1], [-0.99, -0.64], 1, "#241d17");
 	{ const [a, b] = P(-1.9, -0.87), [d] = P(0.15, -0.87); c.strokeStyle = "#5f86a8"; c.lineWidth = 3; c.beginPath(); c.moveTo(a, b); c.lineTo(d, b); c.stroke(); c.lineWidth = 1; c.fillStyle = "#7aa6c9"; c.font = "11px sans-serif"; c.fillText("rainy window glass", a + 6, b - 5); }
 	for (const s of DEFAULT_SURFACES) {
-		const fill = s.id === "counter_main" || s.id === "counter_right" ? "#7a5634" : s.id === "sill" ? "#4e3422" : s.id === "shelf" ? "#5a3c26" : s.id === "range_ledge" ? "#3c3c40" : "#9a6a3c";
+		const fill = s.kind === "floor" || Math.abs(s.top - 0.92) < 0.004 ? "#7a5634" : Math.abs(s.top - 1.0) < 0.01 ? "#4e3422" : s.top > 1.5 ? "#5a3c26" : Math.abs(s.top - 0.955) < 0.004 ? "#3c3c40" : "#9a6a3c";
 		box(s.x, s.z, s.top, fill, s.kind === "perch" ? "#c79a5f" : null);
 		for (const h of s.holes || []) box(h.x, h.z, s.top, "#2b3036", "#56606a");
 	}
@@ -86,7 +98,8 @@ function drawTop(t) {
 	lab("SINK", -1.62, -0.3); lab("RANGE", 1.36, -0.03); lab("SILL y 1.00", -1.85, -0.66, 1); lab("SHELF y 1.72 (drawn shifted back)", 0.19, -0.405, 1.72);
 	// obstacles
 	for (const o of DEFAULT_OBSTACLES) {
-		const y = o.band === "shelf" ? 1.72 : 0.92;
+		const y = o.y ? o.y[0] : o.band === "shelf" ? 1.72 : 0.92;
+		if (o.y && (o.y[0] > 1.8 || o.x[1] < X0 - 0.3 || o.x[0] > X1 + 0.3)) continue;
 		if (o.kind === "circle") { const [a, b] = P(o.c[0], o.c[1], y); c.fillStyle = "rgba(190,190,185,.35)"; c.beginPath(); c.arc(a, b, o.r * SC, 0, 7); c.fill(); }
 		else box(o.x, o.z, y, o.perchOnly ? "rgba(214,170,110,.55)" : "rgba(190,190,185,.32)", "rgba(230,230,225,.35)");
 	}
@@ -170,7 +183,11 @@ if (view === "all" || view === "persp") {
 	scene = new THREE.Scene();
 	scene.background = new THREE.Color("#1d1814");
 	camera = new THREE.PerspectiveCamera(Number(Q.get("fov") || (view === "persp" ? 44 : 36)), PW / PH, 0.05, 20);
-	const cp = (Q.get("cam") || (view === "persp" ? "0.0,2.05,1.0" : "0.0,2.2,1.35")).split(",").map(Number), ct = (Q.get("look") || (view === "persp" ? "0.12,1.0,-0.32" : "0.0,0.92,-0.3")).split(",").map(Number);
+	const CAMS = { diorama: ["0.2,1.75,1.55", "0.1,0.95,-0.3", 42] }; // SPEC §17 default diorama framing (director preview bookmark)
+	const camQ = CAMS[Q.get("cam")];
+	if (camQ) camera.fov = camQ[2];
+	const cp = (camQ ? camQ[0] : Q.get("cam") || (view === "persp" ? "0.0,2.05,1.0" : "0.0,2.2,1.35")).split(",").map(Number), ct = (camQ ? camQ[1] : Q.get("look") || (view === "persp" ? "0.12,1.0,-0.32" : "0.0,0.92,-0.3")).split(",").map(Number);
+	camera.updateProjectionMatrix();
 	camera.position.set(...cp); camera.lookAt(...ct);
 	scene.add(new THREE.HemisphereLight("#ffe7c7", "#2a2018", 1.1));
 	const key = new THREE.DirectionalLight("#ffd9a8", 2.2); key.position.set(0.6, 2.4, 1.2); key.castShadow = true;
@@ -180,8 +197,9 @@ if (view === "all" || view === "persp") {
 	const dark = new THREE.MeshStandardMaterial({ color: "#2c2c30", roughness: 0.5, metalness: 0.4 });
 	const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = m.castShadow = true; scene.add(m); return m; };
 	for (const s of DEFAULT_SURFACES) {
-		const h = s.id.startsWith("counter") ? 0.04 : s.id === "shelf" ? 0.03 : s.id === "sill" ? 0.035 : s.id.startsWith("stand") ? s.top - 0.92 : 0.02;
-		add(new THREE.BoxGeometry(s.x[1] - s.x[0], h, s.z[1] - s.z[0]), s.id.startsWith("stand") ? new THREE.MeshStandardMaterial({ color: s.id === "stand_chef" ? "#a37a4a" : "#b33a2c", roughness: 0.7 }) : wood, (s.x[0] + s.x[1]) / 2, s.top - h / 2, (s.z[0] + s.z[1]) / 2);
+		const stand = s.kind === "perch" && s.top > 0.925 && s.top < 0.99;
+		const h = stand ? s.top - 0.92 : s.kind === "floor" ? 0.04 : 0.03;
+		add(new THREE.BoxGeometry(s.x[1] - s.x[0], h, s.z[1] - s.z[0]), stand ? new THREE.MeshStandardMaterial({ color: /chef|crate/.test(s.id) ? "#a37a4a" : "#b33a2c", roughness: 0.7 }) : wood, (s.x[0] + s.x[1]) / 2, s.top - h / 2, (s.z[0] + s.z[1]) / 2);
 	}
 	add(new THREE.BoxGeometry(0.75, 0.04, 0.64), dark, 1.425, 0.9, -0.32);
 	add(new THREE.BoxGeometry(0.56, 0.01, 0.42), new THREE.MeshStandardMaterial({ color: "#1a1d21", roughness: 0.2, metalness: 0.8 }), -1.58, 0.918, -0.31);
@@ -191,8 +209,9 @@ if (view === "all" || view === "persp") {
 	const propMat = new THREE.MeshStandardMaterial({ color: "#b9b2a6", roughness: 0.7, transparent: true, opacity: 0.55 });
 	for (const o of DEFAULT_OBSTACLES) {
 		if (o.perchOnly) continue;
-		const y = o.band === "shelf" ? 1.72 : o.band === "sill" ? 1.0 : 0.92;
-		const ht = Math.min(0.09, (o.top ?? y + 0.06) - y);
+		if (o.y && o.y[0] > 1.8) continue;
+		const y = o.y ? o.y[0] : o.band === "shelf" ? 1.72 : o.band === "sill" ? 1.0 : 0.92;
+		const ht = Math.min(0.09, (o.y ? o.y[1] : o.top ?? y + 0.06) - y);
 		if (o.kind === "circle") add(new THREE.CylinderGeometry(o.r, o.r * 0.8, 0.05, 24), propMat, o.c[0], y + 0.025, o.c[1]);
 		else add(new THREE.BoxGeometry(o.x[1] - o.x[0], ht, o.z[1] - o.z[0]), propMat, (o.x[0] + o.x[1]) / 2, y + ht / 2, (o.z[0] + o.z[1]) / 2);
 	}

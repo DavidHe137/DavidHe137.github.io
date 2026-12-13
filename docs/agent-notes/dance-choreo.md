@@ -16,3 +16,45 @@ Format: **Problem → Workaround → Where it applies.**
 - **Root-track samples with no covering segment fell back to the home spot (teleport) after the last scheduled hold.** → The default is now the previous sample's position. → `dance_plan.js` bake.
 - **A rat hopping between perch heights (crate, matchbox, sill) is off-support for a moment, which a node test treats as falling.** → Hop segments land at 80% of their duration. The test allows airborne poses while a `dance_hop` layer is active. → choreo test, director foot IK (both feet are off during the hop).
 - **`tools/shoot.mjs` worked for the choreo page with no changes** (three.js r187 from jsDelivr through the proxy). → Debug pages under `tools/web/`.
+
+## Milestone 3 learnings (choreo.json, quadrupeds, director data) — §22
+
+**Techniques**
+- **Rules as data.** `content/music/<song>.choreo.json` holds:
+  - `slots` → clip lists (the first clip present in the loaded `dance_meta` wins, real before placeholder)
+  - `jobs` → signature slot
+  - `personalities`, `groups`, `pairs`, `features`, `rivalry`
+  - `spacing`/`footprint`
+  - per-section `events`, keyed by the beat map's `sections[].label`
+  
+  Event times are expressions: `N`, `phrase:N`, `end-N`, `next+N`, `prev-N`, `accent:drop|fill|stab[:i]`. Devices are implemented in `dance_plan.js` (hit, unison, ripple, domino, partners, feature, call_response, formation, solo, solo_downstage, rivalry, canon, freeze, napper_relapse, roll_call, ritardando, finale, conga). A new song or roster is a data swap.
+- **Graceful substitution.** `addMove` swaps any clip too big for where the rat stands (home `free` radius, formation budget, line) for the first clip of the same slot that fits (`V.fit`). Labels show the clip actually used.
+- **Director input.** `normalizeDanceInputs` accepts `danceData()` as is:
+  - `{name,min,max}` boxes become height-ranged obstacles that block every surface they rise above.
+  - The largest support is the one floor; everything else is a perch.
+  - Raised perches inside the floor (crate, matchbox) become floor obstacles that their own perchers ignore.
+  - A rat standing on an unlisted support gets a synthetic 8 cm perch.
+- **Fixture capture.** Run the animation branch's own `tools/web/anim_director.html` from a scratch `git worktree`, with the props branch's `props.glb` copied in (not committed). Then use `page.evaluate(() => __director.danceData())` at several cycle times, and save the result as `tools/dance_test_fixture.mjs`.
+
+**Tuned values (and why)**
+- `spacing.home_sep = 0.15`. At 0.13 a walker (0.034) plus a tucked dancer (0.03) needs a 0.128 gap, so a lattice of homes at 0.13 has no passages and A* falls back to ignoring rats. 0.15 leaves real lanes.
+- `spacing.front_strip = 0.27`. Home spots stay behind the conga's back lane (z1 − 2·space) plus a home groove, so the stage strip is free.
+- `spacing.max_space = 0.07`. The interim mocap meta reports 0.17–0.21 m spaces (hip-height units). Clamped and noted for the mocap unit.
+- `conga_gap = 0.17`. Quadruped nose to tail is body length 0.14 plus a 3 cm gap; on a 1.9–2.9 m racetrack that fits 9–14 rats.
+- `conga_speed = 0.05` m/beat and `conga_lap_beats = 64`. The v0.1 `conga_step` barely travels (0.006 m/beat); the planner never trusts a clip slower than a scurry.
+- Formation budget `formation_space = 0.05`, with slots at 2·0.05 + 0.012. The +0.012 margin keeps the make-way pass from tucking neighbours in the line.
+
+**Gotchas**
+- The refined beat map's `section_names` are generic ("verse"), while `sections[].label` is specific ("verse A"). Key choreo by label, fall back to name.
+- `downbeat_phase` is now 0, so section boundaries snap to multiples of 4.
+- Per-rat timing looseness (±30 ms) shifts poses by up to 0.06 beats relative to plan time. Safety passes need about 1.5-beat margins around the beats they flag.
+- A hop must go out first, then down (or up first, then out), or the arc dips below the edge it leaves.
+
+**Critic prompt that works:** tell critics explicitly not to judge the stand-ins or the camera. Name the four axes (staging, variety/arc, musicality, personality) and ask for ranked, shot-referenced changes. Without this they score the capsule models.
+
+**Perf:** plan build is about 3.5–5 s in node for 25 rats over 680 beats plus padding (A* grids with avoid circles dominate). pose() is O(moves) and trivial.
+
+**Known residuals:**
+- Fixture t=120 passes except 2 frames.
+- Fixtures t=30 and t=300 still show some walker-walker brushes (0.06 vs 0.068 m) during the conga line-up and peel-off. The greedy scheduler gives up there.
+- Next fix: runtime yield (pause the lower-priority walker), like the director does.

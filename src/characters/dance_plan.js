@@ -73,6 +73,11 @@ function vocabulary(meta, choreo) {
 		sleepy: S("sleepy", grooves.find((c) => c.energy === "low") || g0), spin: S("unison_spin", S("unison_block")),
 		bow: S("bow"), tableau: S("tableau", S("bow")), exit: S("exit"), entry: S("entry"),
 		// the most compact clip of a slot that fits `max` metres (lines, tight formations)
+		fit: (clip, max) => {
+			for (const k of Object.keys(slotNames)) { const L = list(k); if (!L.some((c) => c.name === clip.name)) continue; const f = L.find((c) => c.space <= max); if (f) return { ...f, kind: clip.kind, role: clip.role, energy: clip.energy }; }
+			const g = grooves.filter((c) => c.space <= max).sort((a, b) => b.space - a.space)[0];
+			return g ? { ...g, kind: clip.kind } : clip;
+		},
 		compact: (k, max) => { const L = list(k); return L.find((c) => c.space <= max) || L.slice().sort((a, b) => a.space - b.space)[0] || g0; },
 	};
 }
@@ -180,7 +185,18 @@ export function buildPlan(opts) {
 
 	const hold = (r, b0, b1, face, at = r.spot) => r.rootSegs.push({ type: "hold", b0, b1, x: at[0], z: at[1], face });
 	const fits = (r, c) => c.space <= r.free + 0.004 && c.amp <= r.pers.cap + 0.05;
-	const addMove = (r, b0, b1, clip, o = {}) => { if (b1 > b0) paint(r.moves, b0, b1, { clip: clip.name, anchor: o.anchor ?? b0, fade: o.fade ?? 1, label: o.label || clip.name.replace(/^dance_/, ""), kind: clip.kind, space: clip.space, posture: clip.posture || "fours", freeze: o.freeze ?? null }); };
+	// a dance move that would not fit where the rat stands swaps for the slot's most suitable smaller clip
+	const allowedAt = (r, b) => {
+		if ((r.fwin || []).some(([a, z]) => b >= a && b < z)) return FS_;
+		if (r.inLine && b >= r.inLine[0] && b < r.inLine[1]) return 0.04;
+		return r.free ?? 0.07;
+	};
+	let FS_ = 0.05;
+	const addMove = (r, b0, b1, clip, o = {}) => {
+		if (!(b1 > b0)) return;
+		if (!o.noFit && clip.kind !== "travel" && !/hop/.test(o.label || "") && r.free !== undefined) { const lim = allowedAt(r, (b0 + b1) / 2) + 0.004; if (clip.space > lim) { const f = V.fit(clip, lim); if (f.name !== clip.name && o.label) o = { ...o, label: o.label.replace(clip.name.replace(/^dance_(unison_)?/, ""), f.name.replace(/^dance_/, "")) }; clip = f; } }
+		paint(r.moves, b0, b1, { clip: clip.name, anchor: o.anchor ?? b0, fade: o.fade ?? 1, label: o.label || clip.name.replace(/^dance_/, ""), kind: clip.kind, space: clip.space, posture: clip.posture || "fours", freeze: o.freeze ?? null });
+	};
 	const setLook = (r, b0, b1, target) => paint(r.look, b0, b1, { target });
 
 	// ---------- per-rat repertoire: a signature move from the rat's job + two favourite grooves ----------
@@ -412,7 +428,7 @@ export function buildPlan(opts) {
 	}
 	function solo(r, b0, beats, clip, label, at = null) {
 		soloists.push(r.id);
-		addMove(r, b0, b0 + beats, clip, { label: "SOLO " + clip.name.replace(/^dance_solo_/, ""), fade: 1 });
+		addMove(r, b0, b0 + beats, clip, { label: "SOLO " + clip.name.replace(/^dance_solo_/, ""), fade: 1, noFit: true });
 		setLook(r, b0, b0 + beats, camera);
 		hold(r, b0 - 2, b0 + beats, { mode: "point", p: [camera[0], camera[2]] }, at || pos(r, b0));
 		watchers(r, b0, b0 + beats, [r]);
@@ -526,8 +542,10 @@ export function buildPlan(opts) {
 	// ---------------------------------------------------------------- formations
 	// Two staggered rows along the counter front, centred on the hero zone, facing camera; perched
 	// rats (sill, shelf, stands, range ledge) are the natural high tier behind them.
-	const FS = Math.max(0.05, ...[...V.unison, ...V.hit, ...V.watch, ...V.kick].map((c) => c.space));
-	const SP = 2 * FS + 0.006;
+	// formation spacing: a fixed budget (moves are swapped for compact variants to fit, see addMove)
+	const FS = choreo?.spacing?.formation_space ?? 0.05;
+	FS_ = FS;
+	const SP = 2 * FS + 0.012;
 	const SOLO_SP = Math.max(0.05, ...V.solo.map((c) => c.space));
 	const stageSpot = (centre) => [centre, counter.z[1] - SOLO_SP - 0.006];
 	function formationSlots(n, { centre = CX, stage = false } = {}) {
@@ -603,6 +621,7 @@ export function buildPlan(opts) {
 			addMove(p.r, p.g0, p.g1, V.walk[0], { label: "into formation" });
 			if (arrive > p.g1) addMove(p.r, p.g1, arrive, V.line[0], { label: "in formation" });
 			hold(p.r, p.g1, leave, { mode: "yaw", yaw: face }, p.at);
+			(p.r.fwin = p.r.fwin || []).push([p.g1, leave]);
 			addMove(p.r, arrive, leave, V.line[0], { label: "in formation" });
 		}
 		if (noDisperse) { mark(Math.min(...items.map((p) => p.g0)), arrive, "formation", `${label}: ${items.length} rats travel into a line facing camera`, all.map((r) => r.id)); return items; }
@@ -854,7 +873,7 @@ export function buildPlan(opts) {
 		const kickBeats = 8;
 		const laneSp = Math.min(counter.z[1] - rt.z1, gap / 2) - 0.003;
 		const kickC = V.compact("kick", laneSp), spinC = V.compact("unison_spin", laneSp), lineC = V.compact("line_wait", laneSp);
-		const gather0 = Math.max(s.b0 - 26, (prevSec?.b0 ?? s.b0 - 24) - 4);
+		const gather0 = s.b0 - 40;
 		const sAt = (k) => (((sHead - k * gap) % Lp) + Lp) % Lp;
 		const items = members.map((r, k) => { const q = along(loop, sAt(k)); return { r, k, s0: sAt(k), q, at: [q[0], q[1]], out: outPos(r), outSpace: outSp(r) }; });
 		const st = staticsFor(members);
@@ -1064,8 +1083,10 @@ export function buildPlan(opts) {
 				if (seg.type === "hold") { x = seg.x; z = seg.z; ty = faceYaw(seg.face, [x, z], yaw); }
 				else if (seg.type === "hop") {
 					const u = Math.max(0, Math.min(1, (b - seg.b0) / (seg.b1 - seg.b0) / 0.8)), f = smooth(u); // lands at 80%, then settles
-					x = seg.from[0] + (seg.to[0] - seg.from[0]) * f; z = seg.from[1] + (seg.to[1] - seg.from[1]) * f;
-					hopY = u >= 1 ? null : seg.y0 + (seg.y1 - seg.y0) * f + 0.035 * Math.sin(Math.PI * Math.min(1, u / 0.85));
+					// out first, then down (or up first, then out): never dips below the edge it leaves
+					const down = seg.y1 < seg.y0, fx = smooth(down ? Math.min(1, u / 0.55) : Math.max(0, (u - 0.35) / 0.65)), fy = smooth(down ? Math.max(0, (u - 0.45) / 0.55) : Math.min(1, u / 0.55));
+					x = seg.from[0] + (seg.to[0] - seg.from[0]) * fx; z = seg.from[1] + (seg.to[1] - seg.from[1]) * fx;
+					hopY = u >= 1 ? null : seg.y0 + (seg.y1 - seg.y0) * fy + 0.03 * Math.sin(Math.PI * Math.min(1, u / 0.85));
 					ty = yawTo(seg.from, seg.to); rate = 2;
 				}
 				else if (seg.type === "walk") {

@@ -110,12 +110,12 @@
       { "at": "4", "device": "call_response", "len": 32 },
       { "at": "36", "device": "ripple", "from": "record", "label": "ripple closes the call-and-response" },
       { "at": "phrase:3", "device": "feature", "feature": "stir_off", "len": 8 },
-      { "at": "next+0", "device": "formation", "leave": "next+52", "gather_from": "end-36", "stage": "whisker", "shape": "wedge", "label": "peak A wedge" }
+      { "at": "next+0", "device": "formation", "leave": "next+52", "gather_from": "end-36", "stage": "whisker", "label": "peak A front line" }
     ]},
     "peak A": { "template": "peak", "events": [
-      { "at": "accent:drop", "device": "hit", "label": "PEAK A drop — the wedge rears up together" },
-      { "at": "4", "device": "unison", "slot": "unison_block", "len": 16, "label": "the whole wedge in unison" },
-      { "at": "24", "device": "solo", "who": "stage", "len": 16, "label": "solo at the point of the wedge" },
+      { "at": "accent:drop", "device": "hit", "label": "PEAK A drop — the line rears up together" },
+      { "at": "4", "device": "unison", "slot": "unison_block", "len": 16, "label": "the whole line in unison" },
+      { "at": "24", "device": "solo", "who": "stage", "len": 16, "label": "solo front and centre of the line" },
       { "at": "40", "device": "rivalry", "len": 8, "label": "chef answers from the crate: bigger" },
       { "at": "44", "device": "unison", "slot": "unison_spin", "len": 8, "label": "spin in unison" },
       { "at": "80", "device": "partners", "len": 16, "repair": true },
@@ -135,7 +135,9 @@
     ]},
     "peak B": { "template": "peak", "events": [
       { "at": "0", "device": "conga", "gather_from": "prev-24", "label": "peak B showpiece" },
-      { "at": "accent:stab", "device": "freeze", "len": 1, "label": "the line freezes on the stab" }
+      { "at": "accent:stab", "device": "freeze", "len": 1, "label": "everyone off the line freezes on the stab" },
+      { "at": "100", "device": "canon", "slot": "unison_block", "len": 20, "label": "peak B canon rolls across the counter" },
+      { "at": "124", "device": "domino", "from": "range", "label": "rear-up domino back from the range" }
     ]},
     "outro": { "template": "outro", "events": [
       { "at": "4", "device": "ripple", "from": "center", "label": "the brigade exhales: last ripple" },
