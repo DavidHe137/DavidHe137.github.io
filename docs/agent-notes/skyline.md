@@ -26,3 +26,11 @@ When data moved footprints.json to the long v2 keys (height/ground_y/levels), ge
 - Open items for a future pass (from the final critic): foreground park trees are the highest-contrast element (thin them, haze them
   blue-grey); the bottom-left park lamp blooms hot where the diorama sits; One Manhattan Square at the right edge is geographically right
   but crowds the MB silhouette in the window cam; Lower Manhattan lacks a strong anchor silhouette at window distance.
+
+## Integration bug: frosted window in the engine (rain.js plane frame)
+Symptom: in the engine (m9) the whole pane was a grey-white haze with no drops, while skyline_preview (a zero-thickness plane) looked
+fine. Cause: rain.js `bind()` took the glass normal from the first vertex normal. The engine's `kitchen_glass` is a 6 mm slab whose
+vertex 0 sits on an edge face, so the derived U axis ran through the glass: `uPaneSize` = [0.006, 1.76] m. Drops became sub-pixel and
+the side/corner condensation mask covered everything. Fix: the normal is now the bbox's thinnest axis when the mesh is clearly flat.
+Diagnosis trick: read the live uniforms via `renderer.properties.get(material).uniforms` (onBeforeCompile shaders keep them there),
+and hide the glass mesh to split rain from atmosphere.
