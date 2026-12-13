@@ -61,9 +61,6 @@ Z_GROOVE = 0.00135                  # groove-area top above record bottom
 Z_LABEL = 0.0018
 P = Vector((0.115, 0.058))          # tonearm pivot
 ARM_L = 0.135                       # pivot -> stylus
-Z_TURRET = ZD + 0.016
-Z_ARM = 0.114                       # arm tube axis height (world-local z)
-Z_TIP = ZD + Z_MAT + Z_GROOVE       # stylus tip height when playing
 REST_YAW = -0.25                    # arm rest angle: ~29 deg swing to the lead-in like a real portable
 LIFT = -0.085                       # rp_tonearm_lift rotation.x when lifted (~11 mm at the stylus)
 CUE_UP = -0.42
@@ -80,17 +77,56 @@ SILL_FRONT_LOCAL_Y = -0.098         # prop-local y of the sill's front edge (con
 PALETTE = {"tolex_a": ["#3e0c0c", "#5c1515", "#74201c"], "tolex_b": ["#b9ab8e", "#d2c5a6", "#e2d7bc"]}
 TEX = {"tolex_px_per_m": 2048, "deck": 1024, "vinyl": 1024, "tile": 512, "label": 1024}
 SEG = {"record": 96, "platter": 64, "knob": 48, "rrect_step": 0.012, "rrect_corner": 8, "fillet": 5}
+
+# ---- style: a data swap. "mcm" (default, user direction 2026-12-13) = mid-century walnut plinth with an
+# aluminium front band, backlit lattice grille and a smoked-acrylic dust cover; "suitcase" = the r8 portable.
+STYLE = "mcm"
+STYLES = {
+    "suitcase": {},
+    "mcm": {
+        "WORLD": (-0.58, 1.00, -0.723),   # front edge 3 mm inside the sill nosing (z -0.63), cover clears the glass
+        "CW": 0.340, "CD": 0.180, "RC": 0.006,
+        "ZB": 0.010,                      # feet height
+        "ZT": 0.082, "ZD": 0.082,         # plinth top = deck top (low and wide)
+        "LH": 0.045,                      # dust-cover height (clears the counterweight by ~4 mm when closed)
+        "LID_OPEN": math.radians(-88.0),
+        "C": Vector((-0.062, 0.000)), "HOLE_R": 0.00362, "LABEL_R": 0.045,
+        "Z_MAT": 0.016,
+        "P": Vector((0.112, 0.046)),
+        "REST_YAW": -0.25,
+        "SILL_FRONT_LOCAL_Y": -0.093,
+    },
+}
+MCM = {   # mid-century specifics (sizes in metres, colours sRGB hex)
+    "frame_depth": 0.012,                 # aluminium front band depth
+    "frame_margin": 0.011,                # band width around the grille window
+    "grille_cell": 0.006,                 # diamond lattice pitch
+    "glow": "#ff8a2a",                    # warm amber backlight
+    "glow_on": 1.6, "glow_idle": 0.07,    # emissive strength playing / standby (runtime reads these)
+    "walnut": ["#3b2616", "#563720", "#6c4729", "#7f5735"],
+    "label": "#2e5a5c",                   # plain label (no text, no marks)
+    "cover_t": 0.003, "cover_alpha": 0.24, "cover_tint": "#2a2420",
+    "foot_r": 0.0095,
+    "knobs": [(0.118, -0.064), (0.146, -0.064)], "knob_r": 0.0075,
+    "cue": (0.150, 0.022),
+    "hinge_x": 0.115,
+}
 # ================================================================== end PARAMS
 
+if "--style" in argv:
+    STYLE = argv[argv.index("--style") + 1]
+globals().update(STYLES[STYLE])
 if "--params" in argv:
     with open(argv[argv.index("--params") + 1]) as fh:
         for k, v in json.load(fh).items():
             if k in ("C", "P", "SPEED_KNOB", "VOLUME_KNOB", "LAMP", "CUE", "MARK"):
                 v = Vector(v)
             globals()[k] = v
-    Z_TURRET = ZD + 0.016
-    Z_TIP = ZD + Z_MAT + Z_GROOVE
-    PLATE_W, PLATE_D = CW - 2 * LIP, CD - 2 * LIP
+# derived (after style + params)
+PLATE_W, PLATE_D = CW - 2 * LIP, CD - 2 * LIP
+Z_TURRET = ZD + 0.016
+Z_TIP = ZD + Z_MAT + Z_GROOVE       # stylus tip height when playing
+Z_ARM = Z_TIP + 0.0127              # arm tube axis (cartridge + headshell stack above the stylus tip)
 
 
 def needle_at(yaw):
@@ -1033,7 +1069,8 @@ def build():
 
 
 KEEP = {"record", "record_label", "pilot_jewel", "col_record_player"}
-AO_BAKE = {"deck_plate": 0.012, "case_shell": 0.02, "lid_shell": 0.02}   # object -> AO distance (m)
+AO_BAKE = {"deck_plate": 0.012, "case_shell": 0.02, "lid_shell": 0.02,     # object -> AO distance (m)
+           "plinth_top": 0.014, "plinth_shell": 0.02}
 AO_SAMPLES = 48
 
 
@@ -1128,7 +1165,13 @@ def merge_by_material(root):
 
 
 if __name__ == "__main__":
-    root, meta = build()
+    if STYLE == "mcm":
+        import music_lib_mcm
+        root, meta = music_lib_mcm.build_mcm(sys.modules[__name__])
+    else:
+        root, meta = build()
+        meta["style"] = "suitcase"
+        root["rp_meta"] = json.dumps(meta)
     if "--no-ao" not in argv:
         bake_ao(root)
     merge_by_material(root)
