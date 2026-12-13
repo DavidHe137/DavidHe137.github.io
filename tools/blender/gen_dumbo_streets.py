@@ -91,7 +91,8 @@ def tree(rng, L, lines, x, z, gy, bid, kind=None, detail=1.0):
     s2 = rng.random()
     bark = (bid, N_FOLIAGE, gy, gy + h, gy, 2.0 + s2)        # seed >= 2: bark
     gen_water_tower._band(L, x, z, 0.16 * sc + 0.06, 0.11 * sc + 0.05, gy, gy + trunk_h, 5, bark)
-    top_ = (x, gy + trunk_h, z)
+    la = rng.uniform(0, 6.28); ln_ = rng.uniform(0.0, 0.08) * trunk_h
+    top_ = (x + math.cos(la) * ln_, gy + trunk_h, z + math.sin(la) * ln_)
     nl = rng.randint(3, 4) if detail >= 1.0 else 2
     plane = s2 >= 0.5                                         # planes keep a thin brown canopy; locusts are bare
     for k in range(nl):
@@ -394,6 +395,7 @@ def build(rng, data, sy=None, water_floor=None):
     for t in data.trees:
         x, z = t["p"]
         if not on_land((x, z)) or math.hypot(x, z) < 12 or not in_view((x, z), 480.0, 80.0): continue
+        if coast and min(seg_dist((x, z), coast[i], coast[i + 1]) for i in range(len(coast) - 1)) < 4.0: continue
         tree(rng, L, lines, x, z, base_y + 0.2, nid(), detail=1.0 if math.hypot(x, z) < 180 else 0.5)
     # ---- lamps: OSM nodes (park lanterns inside the park, Bishop's Crooks on streets) + infill along car roads
     placed = []
@@ -457,7 +459,7 @@ def build(rng, data, sy=None, water_floor=None):
     # ---- benches in the park near the camera
     for bn in data.benches:
         x, z = bn["p"]
-        if math.hypot(x, z) < 220 and on_land((x, z)):
+        if False and math.hypot(x, z) < 220 and on_land((x, z)):
             bench(rng, L, x, z, base_y + 0.1, rng.uniform(0, 6.28), bid)
     print('NEAR cars', CAR_COUNT[0], 'lamps placed', len(placed))
     return {"land": land, "parks": parks, "in_park": in_park}
