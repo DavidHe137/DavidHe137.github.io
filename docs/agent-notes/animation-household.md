@@ -163,6 +163,19 @@ Round 3: 3–6. The consensus was that clips were too static at 10–12 samples 
 - door_pull_b keeps its head turned aside (+22°) through the pull. door_pull's sit flings the paws up and out (±3.2 cm), away from the mouth.
 - Director: zero warnings from my fragment. The stale kitchen.glb lacked socket_fridge_handle_low_l; re-fetch the environment GLB when sockets look missing.
 
+## Round 5 → fixes (lead audit 5c30e4c)
+- Run the lead audit with `node tools/web/anim_audit.mjs --step 3 --json out.json --anims /assets/build/anim_qh.glb`, then filter rows to my rats. A local quad+household build adds noise from other units' missing clips.
+- tip_bin: the turned snout poked over the rim into the bowl (geometrically legal, but it reads as the head inside). TIP_HEAD_YAW 46 and head pitch −44 keep the snout below the rim, cheek along the wall.
+- sleep: a loaf curl (SLEEP_DZ −0.015, head level, ears −40) with the tail laid back along the towel (SLEEP_TAIL_DIR backward, gentle curve). Critics read the forward-wrapped tail as a broken hind leg. A positive SLEEP_DZ gave a rump-up "prayer hunch".
+- Sheet: a noodle tube (bowl → paws → mouth) for eat clips, because without it eat_b read as miming. The rope slack leaves the rear fist sideways (it used to cut through a leaning-back belly and read as the twine stabbing the torso).
+- dry inspect: the wad is held at chest height, 5 cm out, instead of on the snout.
+- Fragment:
+  - t=0 hh_sweeper_rest (the sweeper used to idle inside prop_pot's box);
+  - eat_sweeper moved off a raised object;
+  - the wash pair drops at hh_rack_front, then `move`s bowl_1 into the rack;
+  - all crews walk home at the end of their task.
+- Open (lead-side): pair routing through props, the tail verlet using counter height on the shelf, routing past moved objects. Requested a small sponge piece for scrub.
+
 ## Appendix A: contact audit script
 ```python
 """Household contact audit: bake each clip on the real rat mesh and measure how deep skinned
