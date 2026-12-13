@@ -430,7 +430,7 @@ def faucet_ride():
 # =================================================================================
 RN_N = 96
 SH0, SH1, SHP = 56, 90, 6.4
-RINSE_YAW = math.degrees(math.atan2(-RINSE_STREAM[0], RINSE_STREAM[1] - 0.030))   # sign checked on the sheet (tool yaw vs stream)
+RINSE_YAW = -math.degrees(math.atan2(-RINSE_STREAM[0], RINSE_STREAM[1] - 0.030))   # toward the stream (right); checked on the sheet
 
 
 def _rinse_tool_keys():
@@ -969,10 +969,10 @@ def _po_tool():
                (30, hp(0.004, -0.004, -0.004), EASE), (40, hp(0.002, 0.006, -0.012)), (46, hp(0.0, 0.006, -0.012), EASE), (49, hp(0.0, 0.006, -0.010), FAST), (52, hp(0.0, 0.006, -0.012), FAST),
                (60, hp(-0.004, -0.004, -0.004), EASE), (PO_REL, hp(-0.006, -0.008, 0.002), EASE), (70, hp(-0.006, -0.008, 0.004)), (76, hp(-0.004, -0.004, 0.000), EASE), (80, hp(-0.004, -0.006, -0.004), FAST),
                (86, hp(-0.002, 0.0, 0.0), EASE), (PO_N, hp(), EASE)], None)
-    A = Curve([(0, (0, 10, 0), EASE), (10, (COL_YAW * 0.8, 4, 0)), (18, (COL_YAW, -18, 0), EASE), (PO_GRAB, (COL_YAW, -22, 0), EASE), (30, (COL_YAW, -20, 4), EASE),
+    A = Curve([(0, (0, 0, 0), EASE), (10, (COL_YAW * 0.8, -4, 0)), (18, (COL_YAW, -18, 0), EASE), (PO_GRAB, (COL_YAW, -22, 0), EASE), (30, (COL_YAW, -20, 4), EASE),
                (40, (COL_YAW * 0.9, 8, 0)), (46, (COL_YAW * 0.85, 12, 0), EASE), (49, (COL_YAW * 0.85, 10, 6), FAST), (52, (COL_YAW * 0.85, 12, -6), FAST),
                (60, (BOWL_YAW, 2, 0), EASE), (64, (BOWL_YAW, -12, -10), EASE), (PO_REL, (BOWL_YAW, -14, -40)), (68, (BOWL_YAW, -14, -52)), (70, (BOWL_YAW, -14, -44)), (76, (BOWL_YAW, -8, -10), EASE),
-               (80, (BOWL_YAW, -12, -6), FAST), (86, (BOWL_YAW * 0.5, 6, 0), EASE), (PO_N, (0, 10, 0), EASE)], None)
+               (80, (BOWL_YAW, -12, -6), FAST), (86, (BOWL_YAW * 0.5, 0, 0), EASE), (PO_N, (0, 0, 0), EASE)], None)
 
     def f(fr):
         q = toolq(*A(fr))
@@ -1289,9 +1289,8 @@ HEAD_MARGIN = 0.006
 def head_clear(c, step=2):
     """chin up: per sampled frame, the least extra head pitch (with some neck) that keeps the tool
     shaft HEAD_MARGIN clear of the face; smoothed and layered on (after the reach assist)"""
-    sh = SHAFT.get(c.name)
     R = L.CURRENT_REST
-    if not sh or c.ch.get("tool") is None or "aim.head" not in c.ch:
+    if tool_seg(c, 0) is None or "aim.head" not in c.ch:
         return c
     base = {k: c.ch[k] for k in ("aim.head", "aim.neck") if k in c.ch}
     state = {"d": (0.0, 0.0), "fn": None}
@@ -1316,10 +1315,8 @@ def head_clear(c, step=2):
         state["d"] = d
         p = L.solve_frame(c, R, fr)
         p.fk()
-        t = c.ch["tool"](fr)
-        q = L.E(*t[3:6])
-        a, b = Vector(t[:3]) + q @ sh[0], Vector(t[:3]) + q @ sh[1]
-        return min(_seg_dist(p.point("head", hp), a, b) - hr - sh[2] for hp, hr in HEAD_SPHERES)
+        a, b, r = tool_seg(c, fr)
+        return min(_seg_dist(p.point("head", hp), a, b) - hr - r for hp, hr in HEAD_SPHERES)
 
     last = c.length if not c.loop else c.length - 1
     frames = list(range(0, last + 1, step))
@@ -1389,6 +1386,30 @@ SHAFT.update({
 })
 
 
+def _loop_seg(c, fr):
+    """tip_pot: the top bar of the pot's loop handle (pot frame (0, 0.106, 0.159) -> (0, 0.150, 0.128)), mirrored for b"""
+    th = c.extras["potTilt"][min(len(c.extras["potTilt"]) - 1, int(round(fr)))]
+    base, Rq = pot_frame(th)
+    a, b = base + Rq @ Vector((0, 0.106, 0.159 - 0.004)), base + Rq @ Vector((0, 0.150, 0.128))
+    if c.name.endswith("_b"):
+        a, b = Vector((-a.x, a.y, a.z)), Vector((-b.x, b.y, b.z))
+    return a, b, 0.006
+
+
+SEG_FN = {"tip_pot_a": _loop_seg, "tip_pot_b": _loop_seg}
+
+
+def tool_seg(c, fr):
+    if c.name in SEG_FN:
+        return SEG_FN[c.name](c, fr)
+    sh = SHAFT.get(c.name)
+    if not sh or c.ch.get("tool") is None:
+        return None
+    t = c.ch["tool"](fr)
+    q = L.E(*t[3:6])
+    return Vector(t[:3]) + q @ sh[0], Vector(t[:3]) + q @ sh[1], sh[2]
+
+
 def _seg_dist(p, a, b):
     ab = b - a
     t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.dot(ab), 1e-12)))
@@ -1414,17 +1435,15 @@ def _check():
             continue
         worst, bad = {}, {}
         clear = (1.0, -1)
-        sh = SHAFT.get(c.name)
+        sh = tool_seg(c, 0) is not None
         for fr in range(0, c.length + (0 if c.loop else 1)):
             p = L.solve_frame(c, R, fr)
             Dc, P = p.fk()
-            if sh and c.ch.get("tool"):
-                t = c.ch["tool"](fr)
-                q = L.E(*t[3:6]).to_quaternion() if hasattr(L.E(*t[3:6]), "to_quaternion") else L.E(*t[3:6])
-                a, b = Vector(t[:3]) + q @ sh[0], Vector(t[:3]) + q @ sh[1]
+            if sh:
+                a, b, r = tool_seg(c, fr)
                 fc = 1.0
                 for i, (hp, hr) in enumerate(HEAD_SPHERES):
-                    dd = _seg_dist(p.point("head", hp), a, b) - hr - sh[2]
+                    dd = _seg_dist(p.point("head", hp), a, b) - hr - r
                     fc = min(fc, dd)
                     if dd < clear[0]:
                         clear = (dd, fr)
