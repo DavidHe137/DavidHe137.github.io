@@ -26,9 +26,8 @@ from mathutils import Vector
 import anim_lib as L
 from anim_lib import Clip, Curve
 from anim_common import FAST, EASE, HIT
-# shared §20b posture helpers authored by the eggs unit (Body, paws, ears, twitch, setup, Q_tool);
-# asked the lead to hoist them into anim_common
-from anim_clips_eggs import Body, paws, ears, twitch, setup, Q_tool
+# shared §20b posture helpers (lead-owned)
+from anim_body import Body, paws, ears, twitch, setup, Q_tool
 
 # ------------------------------------------------------------------ station + props (named, §21)
 WOK = 0.188            # rat root -> wok centre (both crate spots)
