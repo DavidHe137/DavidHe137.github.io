@@ -1,0 +1,1 @@
+Round 1 (Cycles 96 spp): closed in the fridge cam; left door open 100° at rat-ish eye level; both doors open (L 100°, R 90°) with light_fridge 7 W 4500K; handle/standoff detail with the right door at 35°. Magnets are the props track's, re-parented to the doors in the test harness.
