@@ -197,11 +197,11 @@ def deck_print(path, spec, N=1400):
 def sticker(path, W=512, H=300, seed=3):
     """Second-hand shop price sticker (original)."""
     rnd = random.Random(seed)
-    img = Image.new("RGB", (W, H), (236, 226, 200))
+    img = Image.new("RGB", (W, H), (226, 210, 168))
     d = ImageDraw.Draw(img)
     red = (150, 34, 28)
     d.rounded_rectangle([10, 10, W - 10, H - 10], radius=26, outline=red, width=7)
-    d.text((W / 2, 62), "WATER ST. MUSIC", font=font("cond", 52), fill=red, anchor="mm")
+    d.text((W / 2, 62), "WATER ST. MUSIC", font=font("cond", 42), fill=red, anchor="mm")
     d.line([(40, 104), (W - 40, 104)], fill=red, width=3)
     d.text((W / 2, 160), "$19.95", font=font("serif_bold", 78), fill=(40, 30, 26), anchor="mm")
     d.text((W / 2, 238), "GUARANTEED  •  BROOKLYN", font=font("sans_bold", 26), fill=red, anchor="mm")
@@ -211,7 +211,7 @@ def sticker(path, W=512, H=300, seed=3):
         x, y = rnd.uniform(0, W), rnd.uniform(0, H)
         d.point((x, y), fill=(200, 188, 160))
     img = img.filter(ImageFilter.GaussianBlur(0.7))
-    grime = Image.radial_gradient("L").resize((W, H)).point(lambda v: int(v * 0.35))
+    grime = Image.radial_gradient("L").resize((W, H)).point(lambda v: int(v * 0.55))
     img = Image.composite(Image.new("RGB", (W, H), (170, 150, 110)), img, grime)
     img.save(path)
 

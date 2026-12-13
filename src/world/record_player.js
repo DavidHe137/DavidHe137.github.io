@@ -219,7 +219,7 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 					const up = 0.09, fall = 0.17;
 					const hop = ph < up ? easeOut(ph / up) : ph < up + fall ? 1 - ((ph - up) / fall) ** 2 : 0;
 					const reb = ph >= up + fall ? 0.18 * Math.exp(-(ph - up - fall) * 18) * Math.abs(Math.sin((ph - up - fall) * 40)) : 0;
-					l += LIFT * 0.36 * (hop + reb); // ~5 mm hop at the stylus
+					l += LIFT * 0.5 * (hop + reb); // ~7 mm hop at the stylus
 					// each hop lands a groove or two off, then the arm drifts back
 					const jump = (hash(k) - 0.35) * 0.010;
 					const drift = Math.exp(-ph * 3.2);
