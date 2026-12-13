@@ -34,9 +34,9 @@ except Exception:  # manifest missing -> defaults below
 # ------------------------------------------------------------------ parameters
 TOM = dict(R=0.0325, c=0.0285, cols=40, rows=26, arm=0.013, mass=0.13)  # R: equator radius, c: half height
 BOWL = dict(pos=(-0.70, 0.92, -0.48), R=0.13, H=0.062, wall=0.007)
-DISHES = dict(pos=(-0.62, 0.92, -0.12), R=0.038, H=0.02, gap=0.086, white_rings=80, green_rings=100)
+DISHES = dict(pos=(-0.62, 0.92, -0.12), R=0.038, H=0.02, gap=0.086, white_rings=80, green_rings=82)
 SCAL = dict(n=6, length=0.32, white=0.075, d=0.0085, band_x=0.055)
-NOOD = dict(bundle_len=0.24, bundle_d=0.025, strand_d=0.0012, cooked_d=0.0015, nest_R=0.06, nest_H=0.036, strands=44)
+NOOD = dict(bundle_len=0.24, bundle_d=0.025, strand_d=0.0012, cooked_d=0.0015, nest_R=0.06, nest_H=0.036, strands=38)
 
 _mc = {}
 
@@ -659,7 +659,7 @@ def build_fruit_bowl():
     L.set_mat(bowl, _wood_mat())
     # ---- tomatoes: 3 shape variants, 5 instances settled into the bowl
     variants = []
-    for vi, (R, c, sd) in enumerate(((0.0325, 0.0285, 11), (0.0310, 0.0270, 12), (0.0338, 0.0292, 13))):
+    for vi, (R, c, sd) in enumerate(((0.0325, 0.0285, 11), (0.0336, 0.0291, 13))):
         S = TomShape(R=R, c=c, seed=sd)
         g = tomato_whole(f"fb_tomato_v{vi}", None, S, seed=sd)
         meshes = [o for o in g.children if o.type == "MESH"]
@@ -667,7 +667,7 @@ def build_fruit_bowl():
         Vb = np.array([v.co[:] for v in meshes[0].data.vertices])
         variants.append((g, S, V, Vb))
     rots = [(0.12, 0.05, 0.4), (0.55, -0.2, 2.1), (-0.25, 0.35, 3.9), (1.25, 0.1, 5.0), (0.7, -0.4, 1.3)]
-    use = [0, 1, 2, 0, 1]
+    use = [0, 1, 0, 1, 0]
     mats = []
     placed = []
 
@@ -933,7 +933,7 @@ def _resample_loop(poly, n, inflate=0.0):
 
 def _droplet_mesh(name, parent):
     bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=7, v_segments=4, radius=1.0)
+    bmesh.ops.create_uvsphere(bm, u_segments=6, v_segments=3, radius=1.0)
     for v in list(bm.verts):
         if v.co.z < -0.05:
             v.co.z = -0.05
@@ -1333,7 +1333,7 @@ def build_noodles_cooked():
     L.set_mat(core, mcore)
     strands = []
     N = NOOD["strands"]
-    step = 0.0095
+    step = 0.0108
     for k in range(N + 4):
         loose = k >= N
         rho0 = (rnd.uniform(0.012, Rn * 0.8) if k % 3 else rnd.uniform(Rn * 0.78, Rn * 0.95)) if not loose else Rn * 0.75
