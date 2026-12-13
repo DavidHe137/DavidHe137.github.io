@@ -1,7 +1,7 @@
 {
  "version": 2,
  "note": "Animation-track scene data (SPEC \u00a718, \u00a721). Places resolve through sockets/stands at runtime; 'at' is only a fallback. Station actions not yet authored fall back to the 'work' clip. Units add content/scene/animation/<unit>.json fragments.",
- "cycle": 660,
+ "cycle": 720,
  "counterY": 0.92,
  "fade": 0.3,
  "surfaces": [
@@ -2705,133 +2705,133 @@
     {
      "rat": "reader",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "chef",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "taster",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "seasoner",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "cracker_1",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "cracker_2",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "whisker",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "scorer",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "blancher",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "peeler_1",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "peeler_2",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "chopper",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "scallion_wash",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "scallion_cut",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "noodle_cook",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "porter_a",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "porter_b",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "plater",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "washer",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "dryer",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "sweeper",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "napper",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
