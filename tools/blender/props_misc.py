@@ -180,8 +180,8 @@ def fill_beans(g, ri, fill, rnd):
         L.set_mat(b, mats[k])
         protos.append(b)
     pieces = []
-    for k in range(330):
-        shell = k < 250
+    for k in range(230):
+        shell = k < 190
         a = rnd.random() * 2 * math.pi
         r = ri - 0.0068 if shell else (ri - 0.008) * math.sqrt(rnd.random())
         z = 0.011 + rnd.random() * (fill - 0.014) if shell else fill - 0.004 - rnd.random() * 0.006
@@ -231,7 +231,7 @@ def fill_flour(g, ri, fill):
 
 
 # ======================================================================== BASIL
-def leaf_geo(name, parent=None, length=0.045, width=0.026, cup=0.006, curl=0.004, seed=0, nu=8, nv=6):
+def leaf_geo(name, parent=None, length=0.045, width=0.026, cup=0.006, curl=0.004, seed=0, nu=6, nv=4):
     """Basil leaf along +X from petiole (origin) to tip, upper face +Z. UV: u along, v across."""
     rnd = random.Random(seed)
     verts, uvs, faces = [], [], []
