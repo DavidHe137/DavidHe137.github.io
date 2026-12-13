@@ -43,5 +43,11 @@ Format: Problem → Workaround → Where it applies.
   Street lawn). Give critics the true place: "…looking NW over Plymouth St and the Main Street lawn of Brooklyn Bridge Park to
   the East River; DUMBO lofts and parked streets to the left", and say which layers belong to other units.
 
+- **Streak lobe, final form.** Measuring the azimuth match at the surface point (R vs L) still produced arcs in some views.
+  → Measure at the CAMERA: mirror the lamp in the plane y = P.y, take the camera's direction to that mirror image, and apply a
+  Gaussian narrow in camera azimuth (σ ≈ 0.0015 + 0.012·rough rad) and long only DOWNWARD in elevation (σ ≈ 0.012 + 0.22·rough;
+  upward σ = 1.5·σ_az). Guarantees vertical streaks under each lamp on screen; ripples/film widen it. Debug by A/B: zero one
+  specular term per render.
+
 ## Critic log
-r2 3.5 · r3 4/3.5 · r4 4.5 (left facade 6) · r5 4 (ground "reads as frost": grazing sky mirror too strong on rough ground → only glossy film mirrors the sky) · r6 pending. Recurring asks: wet ground pools, tree quality, car quality, colour split.
+r2 3.5 · r3 4/3.5 · r4 4.5 (left facade 6) · r5 4 (ground "reads as frost": grazing sky mirror too strong on rough ground → only glossy film mirrors the sky) · r6 4 ("diagonal scratches" → camera-space streak lobe; puddles smaller) · r7 pending. Recurring asks: wet ground pools, tree quality, car quality, colour split.

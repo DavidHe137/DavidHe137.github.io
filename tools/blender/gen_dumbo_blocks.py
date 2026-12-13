@@ -274,7 +274,7 @@ def build(rng, data=None, geo=None, streets=True, rooftops=True, lamps=True, **k
             tank = None
             if ty in (N_BRICK, N_CONCRETE) and top - g > 12 and rng.random() < (0.45 if ty == N_BRICK else 0.3): tank = True
             gen_rooftop_clutter.scatter(rng, skyline_lib.near, skyline_lib.lines, offset(roof, -0.4), top, g, bid,
-                                      density=1.0 if dist < 140 else 0.3, water_tank=tank, deck_p=0.45 if res else 0.1, residential=res)
+                                      density=2.2 if dist < 60 else (1.0 if dist < 140 else 0.3), water_tank=tank, deck_p=0.45 if res else 0.1, residential=res)
     st = gen_dumbo_streets.build(rng, data) if streets else None
     if lamps: write_lamps()
     return data
