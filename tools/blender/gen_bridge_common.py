@@ -347,7 +347,9 @@ def lane(path, speed, dens, toward_manhattan, rng, kind=None):
     for i in range(len(path) - 1):
         a, b = path[i], path[i + 1]
         seg = math.dist(a, b)
-        for _ in range(max(1, int(seg / rng.uniform(dens * 0.6, dens * 1.4)))):
+        # expected seg / dens cars per segment, in clumps: whole cars plus a Bernoulli remainder (never a forced minimum)
+        lam = seg / dens * rng.uniform(0.3, 1.7)
+        for _ in range(int(lam) + (1 if rng.random() < lam - int(lam) else 0)):
             SL.traffic.add(a, _TDIR=(b[0] - a[0], b[1] - a[1], b[2] - a[2]), _TP=(speed * rng.uniform(0.8, 1.15), rng.random(), 1.0 if toward_manhattan else 0.0))
 
 # ---------------------------------------------------------------- trains (subway) layer

@@ -38,7 +38,31 @@
 ## Critic prompts that worked
 - Two blind critics, the JPEGs plus "Manhattan Bridge and Brooklyn Bridge seen from DUMBO on a rainy night", told to judge only the
   bridges (sky/water/city are placeholders of other units), score per image and overall, ranked flaws with concrete fixes, < 500 words.
-  Round r2: 4/10 and 4/10.
+  Scores: r2 4/4 (blue-hour placeholder sky, bridges only), r5 4/4, r7 5/4 (composed rainy build), r8 5/5.5 (window 6/6.5),
+  r9 5/5 (window 6/5), r10 5 (window 6). Plateau around 5: the window views (the real use) hold at 6; close-ups fail on wet
+  material response, under-deck detail and train bodies.
+- Recurring critic themes and what fixed them:
+  - "Halftone dots / moiré on the deck": the shader lattice dither. Fixed with real members.
+  - "White zig-zag decal": truss diagonals catching wet env reflection and lamp light. Fixed by reducing lamp gain (0.03 to 0.014) and
+    damping specular on downward faces (smoothstep(-0.6, 0.2, N.y)).
+  - "Floating orbs": lamps whose posts were 1 px lines. Fixed by building the posts as beams.
+  - "Neon tube" trains: v flipped (see gotchas), then too bright. Interior 1.0 × (0.84, 0.95, 0.92) with 30 % mullions.
+  - "BB towers are brown blobs / slabs": needed more flood (0.95 × warm white) and darker arch reveals (0.08), not more geometry.
+- Tell critics which elements are other units' placeholders (sky, water, city, shoreline). Otherwise they spend half the budget on them.
 
 ## Perf
+- r8: bridge ~166k tris (lead's budget: don't grow; detail goes into shaders except on the MB Brooklyn tower at 145 m).
 - r4: bridge ~160k tris, 4.7k line segments, 868 lights, 867 cars, 12 trains (1.7k tris); glb 20 MB before meshopt. Build 3 s.
+
+## More gotchas
+- **glTF export flips TEXCOORD_0.v (v' = 1 - v)**, also noted by the facades unit. The subway trains rendered as a thin line at
+  floor height because the window band, roof and end-face codes all live in v. Un-flip in the fragment shader:
+  `vec2 uv = vec2(vUv.x, 1.0 - vUv.y)`. BRIDGE_FS does the same before calling bridgeShade().
+- **From the apartment you look UP at the MB deck (about 9° at 150 m)**, so the trains on the lower level are only seen through the
+  outer truss, under the upper deck. Keep the walkway deck thin and the fence as lines, or the trains vanish.
+
+- **BB arch openings must reach below the roadway** (truss_d + 1 m), or the stiffening trusses run into solid masonry at the towers.
+- **Traffic density**: never force at least one car per path segment (`max(1, ...)`); 24 m segments then gave a continuous red band.
+  Use a Bernoulli remainder on seg/dens.
+- **Composed build vs window**: the BB Brooklyn tower (bearing 274.5) is outside cam=window; judge BB legibility on its
+  Manhattan tower at 845 m, where haze is strong, so the flood needs about 2.2x more gain than looks right up close.
