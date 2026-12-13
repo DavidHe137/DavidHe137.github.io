@@ -350,3 +350,68 @@ def fours_idle():
 
 
 CLIPS = [quad_walk, quad_trot, scurry, rear_up, settle, reared_idle, fours_idle]
+
+# ------------------------------------------------------------------ pair carry (§23a)
+CARRY_N = 16          # frames per waddle cycle (2 steps): a brisk little shuffle
+CARRY_STRIDE = 0.022  # per step
+CARRY_PAW_UP = 0.012  # paws a little higher than the neutral hold (lifting a handle)
+
+
+def carry_pair():
+    """Two rats carry a heavy thing (the pot) by its handles: reared on the haunches, a short
+    waddling shuffle, weight thrown back, tail out as a counterweight. The director IKs the paws
+    onto the object's socket_carry_a/b; this clip supplies the body. Loops; posture reared."""
+    R = _R(); m = measure(R)
+    N = CARRY_N
+    c = L.Clip("carry_pair", N, loop=True)
+    _arm_setup(c)
+    base = reared_keys(R, m)
+    v = 2 * CARRY_STRIDE / N  # m per frame
+    for k, val in base.items():
+        if k.startswith(("foot.", "hips.loc", "arm.", "aim.")):
+            continue
+        c.fn(k, lambda fr, val=val: val)
+
+    def foot(fr, s):
+        ph = (fr / N + (0.0 if s == "L" else 0.5)) % 1.0
+        f0 = base[f"foot.{s}"]
+        duty = 0.62
+        if ph < duty:
+            u = ph / duty
+            fwd, z = CARRY_STRIDE * (0.5 - u), 0.0
+        else:
+            u = (ph - duty) / (1 - duty)
+            fwd, z = -CARRY_STRIDE * 0.5 + CARRY_STRIDE * (u * u * (3 - 2 * u)), 0.006 * math.sin(math.pi * u)
+        return (f0[0], f0[1] - fwd, f0[2] + z, f0[3], 0.0, 8.0 * z / 0.006)
+
+    for s in "LR":
+        c.fn(f"foot.{s}", lambda fr, s=s: foot(fr, s))
+
+    def hips(fr):
+        h = base["hips.loc"]
+        ph = 2 * math.pi * fr / N
+        return (h[0] + 0.0022 * math.sin(ph), h[1] + 0.002, h[2] - 0.0015 + 0.0012 * abs(math.cos(ph)))
+
+    c.fn("hips.loc", hips)
+    lean_back = 6.0  # weight thrown back against the load
+    aims0 = reared_aims(lean=REAR_LEAN - lean_back)
+    for k, d0 in aims0.items():
+        def aimf(fr, k=k, d0=d0):
+            ph = 2 * math.pi * fr / N
+            sway = 0.05 * math.sin(ph) if k != "aim.head" else -0.03 * math.sin(ph)
+            return (d0[0] + sway, d0[1], d0[2])
+        c.fn(k, aimf)
+    P = posed_points(R, base["hips.loc"], aims0, ["chest"])
+    chest = P["chest"]
+    for s, sg in (("L", 1), ("R", -1)):
+        w = R.head(f"hand.{s}")
+        c.fn(f"arm.{s}", lambda fr, sg=sg, w=w: tuple(Vector((sg * (PAWS_TOGETHER + 0.004), chest.y - 0.024, chest.z + CARRY_PAW_UP + 0.001 * math.sin(2 * math.pi * fr / N))) - w))
+    c.fn("aim.tail_01", lambda fr: (0.02 * math.sin(2 * math.pi * fr / N), 0.85, -0.25))
+    c.poses([(0, {"face.mouth_open": 0.15}), (N // 2, {"face.mouth_open": 0.25}), (N, {"face.mouth_open": 0.15})])
+    c.extras.update(posture="reared", rootSpeed=v * L.FPS, carry=dict(pawHeight=float(chest.z + CARRY_PAW_UP), side=0.03))
+    for f, lab in ((0, "footL"), (N // 2, "footR")):
+        c.events.append((f, "footfall", {"paw": lab}))
+    return c
+
+
+CLIPS.append(carry_pair)

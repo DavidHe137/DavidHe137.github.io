@@ -485,6 +485,7 @@ export async function createDirector(opts) {
 		if (iv.mode === "in") return objPosAt(iv.in, t).add(V3(iv.slot));
 		if (iv.mode === "held") return rs[iv.rat].p.clone();
 		if (iv.mode === "carried") return rs[iv.rats[0]].p.clone();
+		if (iv.mode === "carried2") return rs[iv.rats[0]].p.clone().add(rs[iv.rats[1]].p).multiplyScalar(0.5);
 		if (iv.mode === "front") return rs[iv.rats[0]].p.clone().addScaledVector(iv.dir, iv.dist);
 		if (iv.mode === "frames") return rs[iv.rat].p.clone();
 		return iv.p1 ? iv.p1.clone() : objPosAt(iv.inTo, t);
@@ -610,7 +611,7 @@ export async function createDirector(opts) {
 		const S = rs[id];
 		if (a.distanceTo(b) < 0.004) return;
 		S.holdClip = null;
-		if (QUAD && S.posture === "reared" && hasClip("settle")) act(id, "settle", { start: opt.start });
+		if (QUAD && S.posture === "reared" && hasClip("settle") && !(opt.clip && postureOf(opt.clip) === "reared")) act(id, "settle", { start: opt.start });
 		const clip = opt.clip || (QUAD ? gaitFor(a.distanceTo(b)) : S.holding && hasClip("carry_front") ? "carry_front" : "walk");
 		const v = speedOf(clip) * (opt.speed || 1);
 		const t0 = Math.max(S.t, opt.start ?? 0);
@@ -862,6 +863,41 @@ export async function createDirector(opts) {
 				objPush(st.give, { t0: evTime(g, "release"), mode: "held", rat: st.to, hand: "both" });
 				A.holding = null;
 				B.holding = st.give;
+			} else if (st.carry && QUAD && hasClip("carry_pair") && !st.clip) {
+				// §23a: a heavy load is carried by two REARED rats standing either side of it, paws on its
+				// carry sockets (socket_carry_a/b, else its flanks), waddling along -- not on their backs
+				const [a, b] = st.rats;
+				const o = objects[st.carry];
+				if (!rs[a] || !rs[b] || !o) { warn("carry: missing rat/object"); continue; }
+				touched.add(a); touched.add(b);
+				const tS = Math.max(rs[a].t, rs[b].t, start);
+				const p0 = objPosAt(st.carry, tS), to = place(st.to).p.clone();
+				const yawO = to.clone().sub(p0).setY(0).lengthSq() > 1e-6 ? yawTo(p0, to) : rs[a].yaw;
+				o.holder.updateWorldMatrix(true, true);
+				const sockLocal = (n, fb) => { const sk = findSocket(o.holder, n); return sk ? o.holder.worldToLocal(sk.getWorldPosition(new THREE.Vector3())) : fb; };
+				const bb = new THREE.Box3().setFromObject(o.holder);
+				const half = bb.isEmpty() ? 0.06 : Math.max(0.03, (bb.max.x - bb.min.x) / 2);
+				const A = sockLocal("socket_carry_a", new THREE.Vector3(half, 0.05, 0)), B = sockLocal("socket_carry_b", new THREE.Vector3(-half, 0.05, 0));
+				const rotO = (v) => v.clone().setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yawO);
+				const out = (v) => rotO(v).setLength(rotO(v).length() + (meta.carry_pair?.carry?.side ?? 0.03));
+				const spotA = (c) => { const q = c.clone().add(out(A)); q.y = ground(q.x, q.z, c.y + 0.02) || c.y; return q; };
+				const spotB = (c) => { const q = c.clone().add(out(B)); q.y = ground(q.x, q.z, c.y + 0.02) || c.y; return q; };
+				walk(a, spotA(p0), { start: tS, allowInside: true });
+				walk(b, spotB(p0), { start: tS, allowInside: true });
+				const t0 = Math.max(rs[a].t, rs[b].t);
+				for (const r of [a, b]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
+				for (const r of [a, b]) act(r, "reared_idle", { for: 0.6, face: rs[r].p.clone().add(new THREE.Vector3(Math.sin(yawO), 0, Math.cos(yawO))) }); // grip and lift
+				const tLift = Math.max(rs[a].t, rs[b].t) - 0.3;
+				const pawH = meta.carry_pair?.carry?.pawHeight ?? 0.09;
+				objPush(st.carry, { t0: tLift, mode: "carried2", rats: [a, b], A: A.clone(), B: B.clone(), yaw: yawO, pawH });
+				walk(a, spotA(to), { start: tLift + 0.3, clip: "carry_pair", straight: true, speed: st.speed });
+				walk(b, spotB(to), { start: tLift + 0.3, clip: "carry_pair", straight: true, speed: st.speed });
+				const t1 = Math.max(rs[a].t, rs[b].t);
+				for (const r of [a, b]) if (rs[r].t < t1) act(r, "carry_pair", { for: t1 - rs[r].t, offset: 0 });
+				objPush(st.carry, { t0: t1 + 0.3, mode: "at", p: to.clone(), yaw: yawO });
+				CREW.push({ rat: a, t0: tLift - 0.2, t1: t1 + 0.2, tool: st.carry, paws: [A.clone().add(new THREE.Vector3(0, 0, 0.008)), A.clone().add(new THREE.Vector3(0, 0, -0.008))] });
+				CREW.push({ rat: b, t0: tLift - 0.2, t1: t1 + 0.2, tool: st.carry, paws: [B.clone().add(new THREE.Vector3(0, 0, -0.008)), B.clone().add(new THREE.Vector3(0, 0, 0.008))] });
+				for (const r of [a, b]) act(r, "reared_idle", { for: 0.5 }); // set it down
 			} else if (st.carry) {
 				const [a, b] = st.rats;
 				if (!rs[a] || !rs[b]) { warn("carry: missing rat"); continue; }
@@ -1295,6 +1331,16 @@ export async function createDirector(opts) {
 					const ang = h.position.distanceTo(iv.p0) / iv.roll;
 					h.quaternion.setFromAxisAngle(tmpA.set(iv.dir.z, 0, -iv.dir.x), -ang);
 				}
+			} else if (iv.mode === "carried2") { // between two reared rats, sockets at paw height
+				const pa = ratObjects[iv.rats[0]].position, pb = ratObjects[iv.rats[1]].position;
+				h.position.copy(pa).add(pb).multiplyScalar(0.5);
+				const sc = (ratObjects[iv.rats[0]].scale.y + ratObjects[iv.rats[1]].scale.y) / 2;
+				h.rotation.set(0, iv.yaw, 0);
+				// sockets at paw height, but never below the counter: a load too tall to lift is held just
+				// clear of it (the paws reach up to the handles as far as the arms allow)
+				if (o.carryMinY === undefined) { h.position.set(0, 0, 0); h.updateMatrixWorld(true); const bx = new THREE.Box3().setFromObject(h); o.carryMinY = bx.isEmpty() ? 0 : bx.min.y; h.position.copy(pa).add(pb).multiplyScalar(0.5); }
+				const floor = Math.min(pa.y, pb.y);
+				h.position.y = Math.max(floor + iv.pawH * sc - (iv.A.y + iv.B.y) / 2, floor + 0.004 - o.carryMinY);
 			} else if (iv.mode === "carried") {
 				// biped rats carried loads on their heads; quadrupeds carry them on their backs
 				const hs = iv.rats.map((r) => QUAD
