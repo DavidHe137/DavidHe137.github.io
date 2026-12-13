@@ -113,3 +113,4 @@ safe drop), `exitDance()` blends back and resumes. `joined` lets late joiners (t
   → Decompress first: `node -e` with gltf-transform `NodeIO` + `MeshoptDecoder`, write without the extension,
   then import into Blender. The assembler `tools/dance_assemble.mjs` reads either form. → mocap, moves.
 - **Blender's default scene fps is 24.** A clip keyed on frames for 30 fps exports 25% too long (117 frames → 4.875 s). → Set `scene.render.fps=30, fps_base=1` before export, and assert duration = beats·60/123. `dance_assemble.mjs` flags mismatches. → mocap, moves.
+- **CREDITS.md conflicts on every unit merge,** because every unit appends rows at the end of the table. And `git add -A && git commit` happily commits conflict markers. → After every merge, run `grep -rn '^<<<<<<<\|^>>>>>>>' docs src content tools` before committing. Resolve CREDITS by keeping both sides and dropping rows for assets a unit has removed. → lead merges.
