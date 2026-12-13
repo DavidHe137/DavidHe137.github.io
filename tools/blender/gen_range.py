@@ -193,14 +193,15 @@ def frame_slab(name, outer, inner, z0, z1, mat, G, bevel=0.004, ibevel=0.002, uv
 
 
 def jitter(o, amt, seed):
-    """Gentle cast unevenness: a smooth low-frequency displacement field (cm-scale wavelengths), so bevels stay clean."""
+    """Gentle cast unevenness: a smooth low-frequency displacement field (cm-scale wavelengths), so bevels stay clean.
+    Horizontal only (Blender x/y): the grate top must stay exactly at grate_top where pots sit."""
     rnd = random.Random(seed)
     ph = [rnd.uniform(0, 6.283) for _ in range(9)]
     k = [rnd.uniform(40, 90) for _ in range(9)]
     for v in o.data.vertices:
         x, y, z = v.co
         v.co += Vector(tuple(amt * math.sin(x * k[3 * i] + ph[3 * i]) * math.sin(y * k[3 * i + 1] + ph[3 * i + 1]) * math.sin(z * k[3 * i + 2] + ph[3 * i + 2])
-                             for i in range(3)))
+                             for i in range(2)) + (0.0,))
 
 
 def tbar(name, p0, p1, w0, w1, y0, y1, mat, G, draft=0.22, bevel=0.0024, segs=3, foot=None):
@@ -403,7 +404,7 @@ def _grates(P, r, x0, x1, cx, cy, wall_z, zf, G):
             jitter(o, jit, gi * 1000 + k)
 
 
-def _knob(i, kx, ky, zf, ang, big, G):
+def _knob(i, kx, ky, zf, ang, big, G, burner=None):
     """Pro-style brass knob as its own pivoted node: flared skirt with a pointer notch, knurled grip, dished face
     with an enamel-filled indicator line."""
     g = f"node:range_knob_{i}"
@@ -430,6 +431,8 @@ def _knob(i, kx, ky, zf, ang, big, G):
     for p in parts:
         p.data.transform(M)
         p["pivot"] = (kx, ky, zf)
+        p["burner"] = -1 if burner is None else burner      # -1 = oven thermostat
+        p["angle_deg"] = round(math.degrees(ang), 2)       # current setting (0 = OFF, +ccw toward HI)
     K.world_uv(parts[1])
     K.world_uv(parts[2])
 
@@ -473,17 +476,7 @@ def _panel(P, x0, x1, cx, zf, G):
         burner = P["knob_burner"][i]
         big = burner is None
         _dial(i, kx, ky, zf, big, burner is None, G)
-        _knob(i, kx, ky, zf + 0.0012, math.radians(P["knob_angle_deg"][i]), big, G)
-        if False and burner is not None:   # (removed after critics: read as floating stickers) burner-position map above the knob: 2x2 dots, the one it drives filled
-            for b in range(4):
-                col, row = b % 2, b // 2          # burners: 0 back-left, 1 back-right, 2 front-left, 3 front-right
-                dx, dy = (col - 0.5) * 0.0074, (0.5 - row) * 0.0074
-                on = b == burner
-                M = front_M(kx + dx, py1 - 0.0135 + dy, zf)
-                if on:
-                    disc(f"map_{i}_{b}", 0.0029, 0.0, "print_white", G, M, segs=14, h=0.0003)
-                else:
-                    disc(f"map_{i}_{b}", 0.0026, 0.0, "print_white", G, M, segs=16, r_in=0.0017, h=0.0003)
+        _knob(i, kx, ky, zf + 0.0016, math.radians(P["knob_angle_deg"][i]), big, G, burner)
     # indicator lamps flanking the oven knob: chrome bezel + domed lens
     for j, (lx, lit) in enumerate(((cx - 0.072, P["lamp_on"][0]), (cx + 0.072, P["lamp_on"][1]))):
         disc(f"lamp_bezel_{j}", 0.0062, 0.0, "chrome", G, front_M(lx, ky, zf), segs=32, r_in=0.0038, h=0.0022)
