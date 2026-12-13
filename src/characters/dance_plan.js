@@ -30,7 +30,8 @@ const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function vocabulary(meta, choreo) {
 	// space is clamped to a sane range: interim mocap meta reports 0.17–0.21 m (hip-height units bug)
 	const maxSp = choreo?.spacing?.max_space ?? 0.07;
-	const mk = (name) => { const m = meta[name]; return { name, ...m, amp: m.amp ?? ({ low: 0.3, mid: 0.55, high: 0.8 }[m.energy] || 0.5), space: Math.max(0.03, Math.min(maxSp, m.space ?? 0.05)) }; };
+	const reared = (name) => /rear|sig_|watch|bow|solo|paw_/.test(name);
+	const mk = (name) => { const m = meta[name]; return { name, ...m, posture: m.posture || (reared(name) ? "reared" : "fours"), amp: m.amp ?? ({ low: 0.3, mid: 0.55, high: 0.8 }[m.energy] || 0.5), space: Math.max(0.03, Math.min(maxSp, m.space ?? 0.05)) }; };
 	const all = Object.keys(meta).map(mk);
 	const byName = Object.fromEntries(all.map((c) => [c.name, c]));
 	const by = (f) => all.filter(f);
@@ -54,7 +55,7 @@ function vocabulary(meta, choreo) {
 	const grooves = [];
 	for (const band of ["low", "mid", "high"]) {
 		const L = list("groove_" + band), real = L.filter((c) => !c.placeholder), use = real.length ? real : L;
-		for (const c of use) if (!grooves.some((g) => g.name === c.name)) grooves.push({ ...c, energy: band, kind: "groove", role: undefined });
+		for (const c of use) if (!grooves.some((g) => g.name === c.name)) grooves.push({ ...c, energy: band, kind: "groove", role: undefined, texture: c.role === (choreo?.texture_role || "texture") });
 	}
 	if (!grooves.length) grooves.push(...by((c) => c.kind === "groove").slice(0, 3), ...(all.length ? [] : []));
 	if (!grooves.length && all.length) grooves.push(all[0]);
@@ -135,7 +136,11 @@ export function buildPlan(opts) {
 
 	// ---------- home dance spots (spread so moves have room; perchers stay put) ----------
 	const SEP = choreo?.spacing?.home_sep ?? 0.122, FRONT = choreo?.spacing?.front_strip ?? 0.185;
-	const BODY = (choreo?.footprint?.length ?? 0.14) / 2 + 0.006; // half a body length: nose / rump clearance
+	const BODY = Math.max(choreo?.footprint?.nose ?? 0.07, choreo?.footprint?.rump ?? 0.07) + 0.006; // nose / rump clearance
+	// rats mostly face the camera (±z), so homes need more room front-to-back than side-to-side:
+	// an ellipse metric, z axis = body length + two limb reaches
+	const SEPZ = Math.max(SEP, (choreo?.footprint?.nose ?? 0.07) + (choreo?.footprint?.rump ?? 0.07) + 0.05);
+	const edist = (a, b) => Math.hypot((a[0] - b[0]) / SEP, (a[1] - b[1]) / SEPZ) * SEP; // = SEP at the ellipse
 	for (const r of list) r.spot = [r.lay.pos[0], r.lay.pos[2]];
 	const roomy = (r) => r.floor || (r.surf.x[1] - r.surf.x[0]) * (r.surf.z[1] - r.surf.z[0]) > 0.04; // shelf, range: spread out there too
 	for (let it = 0; it < 60; it++) {
@@ -144,7 +149,7 @@ export function buildPlan(opts) {
 			let fx = 0, fz = 0;
 			for (const b of list) {
 				if (a === b || Math.abs(a.surf.top - b.surf.top) > 0.12) continue;
-				const d = dist2(a.spot, b.spot);
+				const d = edist(a.spot, b.spot);
 				if (d < SEP && d > 1e-6) { const k = (SEP - d) / d * (b.floor ? 0.5 : 1); fx += (a.spot[0] - b.spot[0]) * k; fz += (a.spot[1] - b.spot[1]) * k; }
 				else if (d <= 1e-6) { fx += 0.01 * (a.rnd() - 0.5); fz += 0.01; }
 			}
@@ -158,13 +163,13 @@ export function buildPlan(opts) {
 	for (const a of list) {
 		if (!a.floor) continue;
 		const zMax = a.surf.z[1] - FRONT;
-		const crowded = list.some((b) => b !== a && Math.abs(b.surf.top - a.surf.top) < 0.12 && dist2(b.spot, a.spot) < SEP - 0.005) || space.clearance(a.surf, a.spot[0], a.spot[1]) < 0.058;
+		const crowded = list.some((b) => b !== a && Math.abs(b.surf.top - a.surf.top) < 0.12 && edist(b.spot, a.spot) < SEP - 0.005) || space.clearance(a.surf, a.spot[0], a.spot[1]) < 0.058;
 		if (a.spot[1] <= zMax + 0.005 && !crowded) continue;
 		let best = null, bd = 1e9;
 		for (let dx = -0.5; dx <= 0.5; dx += 0.02) for (let z = zMax; z >= a.surf.z[0] + BODY; z -= 0.02) {
 			const q = [a.spot[0] + dx, z];
 			if (space.clearance(a.surf, q[0], q[1]) < 0.058) continue;
-			if (list.some((b) => b !== a && Math.abs(b.surf.top - a.surf.top) < 0.12 && dist2(b.spot, q) < SEP)) continue;
+			if (list.some((b) => b !== a && Math.abs(b.surf.top - a.surf.top) < 0.12 && edist(b.spot, q) < SEP)) continue;
 			const d = dist2(q, a.spot);
 			if (d < bd) { bd = d; best = q; }
 		}
@@ -219,8 +224,9 @@ export function buildPlan(opts) {
 			const tags = r.pers.tags;
 			const sig = V.byName[r.pers.signature] && fits(r, V.byName[r.pers.signature]) ? V.byName[r.pers.signature] : null;
 			const used = new Set((neighbours[r.id] || []).map((n) => taken[n]).filter(Boolean));
-			const mids = V.grooves.filter((c) => c.energy !== "low" && fits(r, c) && c !== sig);
-			const lows = V.grooves.filter((c) => c.energy === "low" && fits(r, c));
+			const okTex = (c) => !c.texture || !r.pers.hero; // mocap texture grooves: background rats only
+			const mids = V.grooves.filter((c) => c.energy !== "low" && fits(r, c) && c !== sig && okTex(c));
+			const lows = V.grooves.filter((c) => c.energy === "low" && fits(r, c) && okTex(c));
 			const smallest = V.grooves.slice().sort((a, b) => a.space - b.space).slice(0, 2);
 			const fav1 = weighted(r, mids.filter((c) => !used.has(c.name)).length ? mids.filter((c) => !used.has(c.name)) : mids.length ? mids : smallest, tags);
 			const fav2 = weighted(r, mids.filter((c) => c !== fav1).length ? mids.filter((c) => c !== fav1) : [fav1], tags);
@@ -551,7 +557,7 @@ export function buildPlan(opts) {
 	const SP = 2 * FS + 0.012;
 	const SOLO_SP = Math.max(0.05, ...V.solo.map((c) => c.space));
 	// oriented capsule: a rat facing the camera reaches half a body length toward the edge (§20b)
-	const HL = (choreo?.footprint?.length ?? 0.14) / 2;
+	const HL = choreo?.footprint?.nose ?? (choreo?.footprint?.length ?? 0.14) / 2; // root → nose (rig contract)
 	const stageSpot = (centre) => [centre, counter.z[1] - Math.max(SOLO_SP, HL) - 0.012]; // downstage, near the lip
 	function formationSlots(n, { centre = CX, stage = false } = {}) {
 		if (!counter) return [];
@@ -1074,7 +1080,16 @@ export function buildPlan(opts) {
 
 	// ---------------------------------------------------------------- bake roots
 	const nS = (nBeats + 2 * PAD) * RES + 1;
-	for (const r of list) {
+	// walk progress with optional yield knots: [[b, u], ...] (u = path fraction before easing)
+	const walkU = (seg, b) => {
+		const K = seg.warp;
+		if (!K) return smooth((b - seg.b0) / (seg.b1 - seg.b0));
+		let i = 1; while (i < K.length - 1 && K[i][0] < b) i++;
+		const [ba, ua] = K[i - 1], [bb, ub] = K[i];
+		const f = bb > ba ? Math.max(0, Math.min(1, (b - ba) / (bb - ba))) : 1;
+		return smooth(ua + (ub - ua) * f);
+	};
+	const bake = (r) => {
 		r.rootSegs.sort((a, b) => a.b0 - b.b0);
 		const tr = new Float32Array(nS * 4);
 		let yaw = r.lay.yaw;
@@ -1095,7 +1110,7 @@ export function buildPlan(opts) {
 					ty = yawTo(seg.from, seg.to); rate = 2;
 				}
 				else if (seg.type === "walk") {
-					const f = smooth((b - seg.b0) / (seg.b1 - seg.b0));
+					const f = walkU(seg, b);
 					const p = seg.turnOnly ? [seg.pl.pts[seg.pl.pts.length - 1][0], seg.pl.pts[seg.pl.pts.length - 1][1], 0] : along(seg.pl, f * seg.pl.length);
 					x = p[0]; z = p[1];
 					ty = seg.turnOnly || seg.pl.length < 0.01 || f > 0.96 ? faceYaw(seg.face, [x, z], yaw) : p[2];
@@ -1128,6 +1143,41 @@ export function buildPlan(opts) {
 			tr[i * 4] = x; tr[i * 4 + 1] = z; tr[i * 4 + 2] = yaw; tr[i * 4 + 3] = hopY ?? yOf(r, x, z);
 		}
 		r.track = tr;
+	};
+	for (const r of list) bake(r);
+
+	// ---------------------------------------------------------------- runtime yielding
+	// Two walkers about to brush: the one that started later pauses (its path progress holds) and
+	// catches up afterwards, so start and arrival beats, and every later plan, stay as scheduled.
+	{
+		const posAt = (r, b) => { const i = Math.max(0, Math.min(nS - 1, Math.round((b + PAD) * RES))); return [r.track[i * 4], r.track[i * 4 + 1], r.track[i * 4 + 3]]; };
+		const walkAt = (r, b) => { let g = null; for (const x of r.rootSegs) if (b >= x.b0 && b < x.b1) g = x; return g && g.type === "walk" && !g.turnOnly && g.pl.length > 0.02 ? g : null; };
+		const WS2 = (V.walk[0]?.space ?? 0.04) * 2 + 0.004;
+		for (let pass = 0; pass < 4; pass++) {
+			let changed = 0;
+			for (let b = -4; b < nBeats + PAD - 2; b += 0.25) {
+				for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+					const A = list[i], B = list[j];
+					const ga = walkAt(A, b), gb = walkAt(B, b);
+					if (!ga || !gb) continue;
+					const pa = posAt(A, b), pb = posAt(B, b);
+					if (Math.abs(pa[2] - pb[2]) > 0.1 || dist2(pa, pb) >= WS2) continue;
+					// the later starter yields (ties: the one with more time left)
+					const [Y, gy] = ga.b0 > gb.b0 || (ga.b0 === gb.b0 && ga.b1 - b > gb.b1 - b) ? [A, ga] : [B, gb];
+					if (gy.b1 - b < 1.5) continue; // no room left to catch up
+					const u0 = (() => { const K = gy.warp || [[gy.b0, 0], [gy.b1, 1]]; let k = 1; while (k < K.length - 1 && K[k][0] < b - 0.75) k++; const [ba, ua] = K[k - 1], [bb, ub] = K[k]; return ua + (ub - ua) * Math.max(0, Math.min(1, (b - 0.75 - ba) / Math.max(1e-6, bb - ba))); })();
+					const hold0 = Math.max(gy.b0, b - 0.75), hold1 = Math.min(gy.b1 - 1, b + 1.25);
+					const K = (gy.warp || [[gy.b0, 0], [gy.b1, 1]]).filter(([kb]) => kb < hold0 || kb > hold1);
+					K.push([hold0, u0], [hold1, u0]);
+					K.sort((x, y) => x[0] - y[0]);
+					for (let k = 1; k < K.length; k++) if (K[k][1] < K[k - 1][1]) K[k][1] = K[k - 1][1];
+					gy.warp = K;
+					bake(Y);
+					changed++;
+				}
+			}
+			if (!changed) break;
+		}
 	}
 	function faceYaw(face, p, cur) {
 		if (!face) return cur;
@@ -1159,7 +1209,12 @@ export function buildPlan(opts) {
 		// re-assert every hop (later events may have painted over them)
 		for (const r of list) for (const [a, z, l] of r.hops || []) addMove(r, a, z, V.hop, { label: l });
 		const hopMoves = list.map((r) => [r, r.moves.filter((x) => /hop/.test(x.label)).map((x) => ({ ...x }))]);
-		const rootAt_ = (r, b) => { const i = Math.max(0, Math.min(nS - 1, Math.round((b + PAD) * RES))); return [r.track[i * 4], r.track[i * 4 + 1], r.track[i * 4 + 3]]; };
+		const rootAt_ = (r, b) => { const i = Math.max(0, Math.min(nS - 1, Math.round((b + PAD) * RES))); return [r.track[i * 4], r.track[i * 4 + 1], r.track[i * 4 + 3], r.track[i * 4 + 2]]; };
+		// oriented capsule distance (rump → nose along yaw), as the test measures it
+		const FPc = choreo?.footprint || {}, HW = FPc.half_width ?? 0.03;
+		const seg = (p, m) => { const rd = m?.posture === "reared"; const n = Math.max(0, (rd ? FPc.reared_nose ?? 0.03 : FPc.nose ?? 0.093) - HW), c = Math.max(0, (rd ? FPc.reared_rump ?? 0.03 : FPc.rump ?? 0.068) - HW); const sx = Math.sin(p[3]), sz = Math.cos(p[3]); return [[p[0] - sx * c, p[1] - sz * c], [p[0] + sx * n, p[1] + sz * n]]; };
+		const ptSeg = (q, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, u = L > 1e-12 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / L)) : 0; return Math.hypot(q[0] - a[0] - u * dx, q[1] - a[1] - u * dz); };
+		const capD = (pa, ma, pb, mb) => { const [a0, a1] = seg(pa, ma), [b0, b1] = seg(pb, mb); return Math.min(ptSeg(a0, b0, b1), ptSeg(a1, b0, b1), ptSeg(b0, a0, a1), ptSeg(b1, a0, a1)); };
 		for (let pass = 0; pass < 3; pass++) {
 			const marks = new Map();
 			for (let b = -4; b < nBeats + PAD - 2; b += 0.125) {
@@ -1173,8 +1228,9 @@ export function buildPlan(opts) {
 				for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
 					const [ra, pa, ma] = P[i], [rb, pb, mb] = P[j];
 					if (!ma || !mb || Math.abs(pa[2] - pb[2]) > 0.1) continue;
-					const d = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]);
-					if (d >= ma.space + mb.space + 0.008) continue;
+					const d = capD(pa, ma, pb, mb);
+					if (d >= Math.max(HW, ma.space) + Math.max(HW, mb.space) + 0.008) continue;
+					if (/PARTNER|boop/i.test(ma.label + mb.label)) continue;
 					for (const [r, m, o] of [[ra, ma, mb], [rb, mb, ma]]) {
 						if (isTravel(m) || hopping(r, b) || m.space <= tuck.space + 1e-6) continue;
 						if (isTravel(o) || pass > 0 || true) { const k = Math.floor(b); marks.set(r, (marks.get(r) || new Set()).add(k)); }

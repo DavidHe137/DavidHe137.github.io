@@ -242,7 +242,21 @@ export function createDance(opts = {}) {
 		let blink = 0;
 		for (const bt of r.blinks) { const d = t - bt; if (d > -0.07 && d < 0.09) { blink = 1 - Math.abs(d - 0.01) / 0.08; break; } if (bt > t + 1) break; }
 		blink = Math.max(0, Math.min(1, blink));
-		const face = { smile: Math.max(0, Math.min(1, smile)), mouth_open: Math.max(0, Math.min(1, mouth)), brow_up: Math.max(0, Math.min(1, brow)), blink_L: blink, blink_R: blink };
+		// §20b face: blink_L/R, nose_twitch, sniff, mouth_open, sampled from meta.face at the warped clip
+		// time and blended by layer weight; procedural fallbacks where a clip carries no curve
+		const face = { blink_L: 0, blink_R: 0, nose_twitch: 0, sniff: 0, mouth_open: 0 };
+		let fw = { blink: 0, nose_twitch: 0, sniff: 0, mouth_open: 0 };
+		for (const { x, w } of L) {
+			const fm = meta[x.clip]?.face, spb = meta[x.clip]?.samples_per_beat || 15;
+			if (!fm) continue;
+			const cb = clipBeat(x, b), i = Math.max(0, Math.floor(cb * spb)), f = cb * spb - i;
+			for (const k of Object.keys(fw)) { const arr = fm[k]; if (!arr || !arr.length) continue; const a0 = arr[Math.min(arr.length - 1, i)], a1 = arr[Math.min(arr.length - 1, i + 1)]; const v = a0 + (a1 - a0) * f; if (k === "blink") { face.blink_L += v * w; face.blink_R += v * w; } else face[k] += v * w; fw[k] += w; }
+		}
+		if (fw.blink < 0.5) { face.blink_L = Math.max(face.blink_L, blink); face.blink_R = Math.max(face.blink_R, blink); }
+		if (fw.mouth_open < 0.5) face.mouth_open = Math.max(face.mouth_open, Math.min(1, mouth));
+		if (fw.nose_twitch < 0.5) face.nose_twitch = Math.max(face.nose_twitch, Math.min(1, 0.5 * mouth + 0.2 * e));
+		for (const k of Object.keys(face)) face[k] = Math.max(0, Math.min(1, face[k]));
+		void smile; void brow;
 		// feet from the dominant layer's contact ranges
 		const feet = { L: true, R: true };
 		if (prim && prim.x.contacts) {

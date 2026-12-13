@@ -3,110 +3,88 @@
  "song": "worlds_end_rhapsody",
  "note": "Choreography rules as data (SPEC \u00a721; schema in docs/agent-notes/dance-choreo.md). The planner (src/characters/dance_plan.js) reads slots \u2192 clip lists (first clip present in the loaded dance_meta wins, so new clips are a data edit), personalities per rat id, spacing/footprint numbers, and a per-section event list. Times: a number = beats from the section start; 'phrase:N' = section start + 16\u00b7N; 'end-N'; 'next+N' = next section start + N; 'accent:KIND[:i]' = i-th accent of that kind inside the section; any of these may take '+K'/'-K'.",
  "footprint": {
-  "note": "\u00a720b quadrupeds: an oriented capsule along the rat's yaw. Until docs/contracts/character.md lands these are our numbers: shoulder height \u2248 0.07 m, body length \u2248 2\u00d7 that.",
-  "length": 0.14,
-  "half_width": 0.032,
-  "reared_half_length": 0.012
+  "note": "\u00a720b quadruped rig (docs/contracts/character.md v0.1, character @ af232c7): body nose +0.093 / rump -0.068 from root, ~0.06 wide; tail is a soft trailing zone; reared bodies are short. Scaled per rat by size.",
+  "nose": 0.093,
+  "rump": 0.068,
+  "half_width": 0.03,
+  "reared_nose": 0.03,
+  "reared_rump": 0.03,
+  "size_scale": {
+   "small": 0.86,
+   "mid": 1.0,
+   "hefty": 1.06
+  }
  },
  "spacing": {
   "home_sep": 0.15,
-  "front_strip": 0.33,
-  "conga_gap": 0.17,
+  "front_strip": 0.27,
+  "conga_gap": 0.185,
   "conga_speed": 0.05,
-  "conga_lap_beats": 64,
+  "conga_lap_beats": 80,
   "formation_margin": 0.006,
   "max_space": 0.07
  },
  "slots": {
   "groove_low": [
-   "dance_rear_sway",
-   "dance_rear_sway_la",
+   "dance_tail_swish",
+   "dance_rear_paw_roll",
    "dance_groom_shimmy",
-   "dance_ear_flop",
-   "dance_ear_bop",
-   "dance_polite_bop",
-   "dance_la_groove"
+   "dance_rear_sway"
   ],
   "groove_mid": [
    "dance_hop_bounce",
-   "dance_tail_swish",
-   "dance_rear_paw_roll",
    "dance_butt_wiggle",
-   "dance_rear_sway_hiphop",
-   "dance_belly_bounce",
-   "dance_paw_roll",
-   "dance_shimmy_sniff",
-   "dance_hiphop_bounce",
-   "dance_bounce_step"
+   "dance_ear_flop",
+   "dance_rear_sway_2"
   ],
   "groove_high": [
-   "dance_rear_pump",
-   "dance_rear_pump_waack",
    "dance_hop_bounce",
    "dance_butt_wiggle",
-   "dance_wild_herb",
-   "dance_house_jack",
-   "dance_toprock",
-   "dance_krump_stomp"
+   "dance_rear_pump"
   ],
   "unison_hit": [
-   "dance_rear_up_hit",
-   "dance_rear_pop",
-   "dance_pop_hit",
-   "dance_clap_step"
+   "dance_rear_up_hit"
   ],
   "unison_block": [
    "dance_rear_paw_wave",
-   "dance_tail_twirl",
-   "dance_hand_jive",
-   "dance_rear_pump"
+   "dance_tail_twirl"
   ],
   "unison_spin": [
    "dance_spin",
    "dance_tail_twirl"
   ],
   "ripple": [
-   "dance_rear_up_hit",
-   "dance_whisker_wave"
+   "dance_rear_up_hit"
   ],
   "domino": [
-   "dance_rear_up_hit",
-   "dance_rear_pop",
-   "dance_pop_hit"
+   "dance_rear_up_hit"
+  ],
+  "kick": [
+   "dance_rear_up_hit"
   ],
   "partner_a": [
-   "dance_nose_boop_a",
-   "dance_partner_spin_a"
+   "dance_nose_boop_a"
   ],
   "partner_b": [
-   "dance_nose_boop_b",
-   "dance_partner_spin_b"
+   "dance_nose_boop_b"
   ],
   "travel": [
-   "dance_scurry",
-   "dance_conga_step"
+   "dance_scurry"
   ],
   "make_way": [
-   "dance_scurry_tuck",
-   "dance_groom_shimmy",
-   "dance_ear_bop"
+   "dance_rear_base",
+   "dance_groom_shimmy"
   ],
   "line_wait": [
-   "dance_tail_swish",
-   "dance_ear_flop",
-   "dance_ear_bop"
+   "dance_rear_base",
+   "dance_tail_swish"
   ],
   "conga": [
    "dance_conga_scurry",
-   "dance_conga_step"
-  ],
-  "kick": [
-   "dance_rear_up_hit",
-   "dance_pop_hit"
+   "dance_scurry"
   ],
   "watch": [
-   "dance_watch_cheer",
-   "dance_clap_step"
+   "dance_watch_cheer"
   ],
   "solo": [
    "dance_solo_spotlight",
@@ -117,36 +95,29 @@
    "dance_rear_paw_roll"
   ],
   "call": [
-   "dance_rear_paw_wave",
-   "dance_pop_hit"
+   "dance_rear_paw_wave"
   ],
   "response": [
-   "dance_rear_up_hit",
-   "dance_clap_step"
+   "dance_rear_up_hit"
   ],
   "glance": [
-   "dance_ear_flop",
-   "dance_ear_bop"
+   "dance_ear_flop"
   ],
   "sleepy": [
-   "dance_rear_sway",
    "dance_groom_shimmy",
-   "dance_polite_bop"
+   "dance_rear_paw_roll"
   ],
   "hop": [
-   "dance_hop_bounce",
    "dance_scurry"
   ],
   "wake": [
    "dance_wake_up_join"
   ],
   "bow": [
-   "dance_bow_tableau",
-   "dance_groove_to_idle"
+   "dance_bow_tableau"
   ],
   "tableau": [
-   "dance_bow_tableau",
-   "dance_solo_spotlight"
+   "dance_bow_tableau"
   ],
   "exit": [
    "dance_shake_off"
@@ -155,28 +126,24 @@
    "dance_drop_to_groove"
   ],
   "sig_stir": [
-   "dance_sig_stir",
-   "dance_paw_roll"
+   "dance_sig_stir"
   ],
   "sig_chop": [
-   "dance_sig_chop",
-   "dance_hand_jive"
+   "dance_sig_chop"
   ],
   "sig_scrub": [
-   "dance_sig_scrub",
-   "dance_shimmy_sniff"
+   "dance_sig_scrub"
   ],
   "feature_duo": [
-   "dance_nose_boop_a",
-   "dance_butt_wiggle"
+   "dance_butt_wiggle",
+   "dance_tail_twirl"
   ],
   "feature_trio": [
    "dance_spin",
    "dance_tail_twirl"
   ],
   "feature_stir_off": [
-   "dance_sig_stir",
-   "dance_paw_roll"
+   "dance_sig_stir"
   ]
  },
  "jobs": {
@@ -202,7 +169,8 @@
    "loose": 0.006,
    "age": "old",
    "size": "mid",
-   "note": "old head chef: polite bops, one surprise downstage solo; running gag vs chef"
+   "note": "old head chef: polite bops, one surprise downstage solo; running gag vs chef",
+   "hero": true
   },
   "chef": {
    "job": "stir",
@@ -214,7 +182,8 @@
    "loose": 0.008,
    "age": "adult",
    "size": "mid",
-   "note": "leader; one-upmanship with the reader"
+   "note": "leader; one-upmanship with the reader",
+   "hero": true
   },
   "taster": {
    "job": "sprinkle",
@@ -226,7 +195,8 @@
    "cap": 0.75,
    "loose": 0.02,
    "age": "young",
-   "size": "small"
+   "size": "small",
+   "hero": true
   },
   "seasoner": {
    "job": "sprinkle",
@@ -273,7 +243,8 @@
    "loose": 0.028,
    "age": "young",
    "size": "small",
-   "note": "first solo spotlight"
+   "note": "first solo spotlight",
+   "hero": true
   },
   "scorer": {
    "job": "chop",
@@ -377,7 +348,8 @@
    "cap": 0.85,
    "loose": 0.014,
    "age": "adult",
-   "size": "hefty"
+   "size": "hefty",
+   "hero": true
   },
   "porter_b": {
    "job": "heave",
@@ -388,7 +360,8 @@
    "cap": 0.85,
    "loose": 0.016,
    "age": "adult",
-   "size": "hefty"
+   "size": "hefty",
+   "hero": true
   },
   "plater": {
    "job": "sprinkle",
@@ -459,7 +432,8 @@
    "age": "adult",
    "size": "mid",
    "glance": true,
-   "note": "keeps glancing at the rain"
+   "note": "keeps glancing at the rain",
+   "hero": true
   },
   "napper": {
    "job": "sweep",
@@ -472,7 +446,8 @@
    "age": "adult",
    "size": "mid",
    "sleepy": true,
-   "note": "wakes a few bars in, groggy, relapses once"
+   "note": "wakes a few bars in, groggy, relapses once",
+   "hero": true
   },
   "sweeper": {
    "job": "sweep",
@@ -911,5 +886,6 @@
     }
    ]
   }
- }
+ },
+ "texture_role": "texture"
 }
