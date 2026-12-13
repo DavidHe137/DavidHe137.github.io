@@ -107,7 +107,7 @@ def build_wok():
     STATES = {  # n_tom, n_egg, greens, mound height H, mound radius Rm, glaze height (fraction of H), egg scale
         "scramble": (0, 12, 0, 0.012, 0.062, 0.0, 1.22),
         "saucy": (15, 0, 0, 0.012, 0.066, 0.45, 1.0),
-        "final": (13, 13, 40, 0.02, 0.068, 0.7, 1.1),
+        "final": (13, 12, 24, 0.02, 0.068, 0.62, 1.15),
     }
     for st_name, (n_tom, n_egg, greens, H, Rm, glaze, es) in STATES.items():
         g = L.state_group(cont, st_name)
@@ -120,9 +120,24 @@ def build_wok():
             Rg = Rm * (1.02 if st_name == "final" else 1.0)
             edge = lambda th: Rg * (1 + 0.08 * math.sin(3 * th + ph[0]) + 0.04 * math.sin(5 * th + ph[1]) + 0.02 * math.sin(11 * th + ph[2]))
             Hg = H * glaze
-            prof = [(1.0, t + 0.0012), (0.95, t + 0.0036)] + [(rho, t + 0.0042 + Hg * (1 - (rho / 0.95) ** 2) ** 0.8) for rho in (0.85, 0.7, 0.55, 0.4, 0.25, 0.1, 0.0)]
+            prof = [(1.0, t + 0.0004), (0.99, t + 0.0018), (0.97, t + 0.003), (0.94, t + 0.0038)] + [(rho, t + 0.0042 + Hg * (1 - (rho / 0.94) ** 2) ** 0.8) for rho in (0.85, 0.7, 0.55, 0.4, 0.25, 0.1, 0.0)]
             sp, _ = L.lathe(f"wok_sauce_{st_name}", prof, seg=160, parent=g, radial_fn=lambda th, tt, r, z: (r * (edge(th) - 1.0), 0.0))
             L.set_mat(sp, sauce_m)
+            beads = []  # a few orange chilli-oil beads on the glaze near its edge
+            for k in range(5):
+                a = rnd.random() * 6.28
+                rho = rnd.uniform(0.72, 0.88)
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=6, radius=1.0)
+                bd = bpy.context.active_object
+                rb = rnd.uniform(0.0015, 0.0032)
+                bd.scale = (rb, rb * rnd.uniform(0.8, 1.0), 0.0005)
+                bd.location = (rho * edge(a) * math.cos(a), rho * edge(a) * math.sin(a), t + 0.0042 + Hg * (1 - (rho / 0.94) ** 2) ** 0.8 + 0.0001)
+                L.bake_transform(bd)
+                bd.data.shade_smooth()
+                beads.append(bd)
+            bj = L.join(beads, f"wok_oil_beads_{st_name}")
+            bj.parent = g
+            L.set_mat(bj, simple("FOOD_chilli_oil_bead", "#f2a03a", 0.04, coat=1.0, coat_rough=0.02))
         parts_t, parts_e, parts_g, parts_w = [], [], [], []
 
         def place(o, r, a, lift):
@@ -133,16 +148,16 @@ def build_wok():
         for k in range(n_egg):
             a = rnd.random() * 6.28
             r = Rm * 0.92 * math.sqrt(rnd.random())
-            e = curd_fluffy(rnd)
-            e.scale = (es, es, es * 0.95)
+            e = curd_meta(rnd)
+            e.scale = (es, es, es)
             e.rotation_euler = (rnd.uniform(-0.15, 0.15), rnd.uniform(-0.15, 0.15), a)
             place(e, r, a, hm(r) * (rnd.uniform(0.35, 1.0) if st_name == "scramble" else rnd.uniform(0.2, 0.8)) + (0.0003 if st_name == "scramble" else 0.0))
             parts_e.append(e)
         for k in range(n_tom):
             a = rnd.random() * 6.28
             r = Rm * 0.9 * math.sqrt(rnd.random())
-            w = tomato_chunk_soft(rnd)
-            sc = rnd.uniform(0.7, 1.25)
+            w = tomato_meta(rnd)
+            sc = rnd.uniform(0.85, 1.2)
             w.scale = (sc, sc * rnd.uniform(0.85, 1.1), sc * rnd.uniform(0.7, 1.0))
             w.rotation_euler = (rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), a + rnd.uniform(-1, 1))
             place(w, r, a, hm(r) * rnd.uniform(0.75, 1.25) + 0.001)
@@ -153,7 +168,7 @@ def build_wok():
             ringp = scallion_ring_thin(rnd)
             ringp.rotation_euler = (rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35), a)
             place(ringp, r, a, hm(r) + 0.0095 + rnd.uniform(-0.002, 0.003))
-            (parts_w if k % 4 == 0 else parts_g).append(ringp)
+            (parts_w if k % 5 == 0 else parts_g).append(ringp)
         for parts, nm, mk in ((parts_t, "tomato", lambda: cooked_tomato_mat()),
                               (parts_e, "egg", lambda: egg_curd_mat("FOOD_wok_egg_sauced" if st_name == "final" else "FOOD_wok_egg")),
                               (parts_g, "greens", lambda: simple("FOOD_scallion_green_ring", "#4ea030", 0.4, double_sided=True, extras=dict(sss=list(T.srgb("#6aba3a")), sss_strength=0.6))),
@@ -220,7 +235,7 @@ def tomato_wedge_soft(rnd):
 def curd_thick(rnd):
     """Thick, pillowy scrambled-egg curd (closed mesh): 3-5 cm across, 1-1.4 cm thick, soft folds,
     flat-ish browned underside, lacy frilled edge."""
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=28, ring_count=14, radius=1.0)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=10, radius=1.0)
     o = bpy.context.active_object
     sx, sy = rnd.uniform(0.016, 0.026), rnd.uniform(0.013, 0.02)
     sz = rnd.uniform(0.0075, 0.0095)
@@ -250,12 +265,14 @@ def egg_curd_mat(name):
         n = T.fbm(u, v, 10, 10, 4, seed=3121)
         base = T.ramp(np.clip(0.55 + 0.3 * n, 0, 1), [(0, "#f4ca00"), (0.55, "#fcd810"), (1, "#ffe240")])
         base = T.lerp(base, T.srgb("#ffe860"), T.smoothstep(0.75, 0.98, v) * 0.35)
-        base = T.lerp(base, T.srgb("#c8801c"), T.smoothstep(0.36, 0.2, v) * np.clip(0.4 + 0.8 * n, 0, 1) * 0.6)
+        whites = T.smoothstep(0.2, 0.5, T.fbm(u, v, 5, 4, 3, seed=3125))  # streaks of set white folded through
+        base = T.lerp(base, T.srgb("#fff2b8"), whites * 0.3)
+        base = T.lerp(base, T.srgb("#c8801c"), T.smoothstep(0.32, 0.12, v) * np.clip(0.4 + 0.8 * n, 0, 1) * 0.8)
         if "sauced" in name:
             stain = T.smoothstep(0.45, 0.2, v) * np.clip(0.6 + 0.6 * T.fbm(u, v, 4, 4, 3, seed=3122), 0, 1)
             base = T.lerp(base, T.srgb("#e07a28"), stain * 0.55)  # tomato-stained lower edges
         h = T.fbm(u, v, 24, 24, 4, seed=3123)
-        _mcache[key] = L.pbr(name, base=base, rough=0.58, normal=T.height_to_normal(h * 0.00012, 0.05 / u.shape[1], 0.05 / u.shape[0]),
+        _mcache[key] = L.pbr(name, base=base, rough=0.42, coat=0.15, coat_rough=0.25, normal=T.height_to_normal(h * 0.00012, 0.05 / u.shape[1], 0.05 / u.shape[0]),
                              extras=dict(sss=list(T.srgb("#ffc000")), sss_strength=0.35))
     return _mcache[key]
 
@@ -264,21 +281,23 @@ def cooked_tomato_mat():
     key = ("ctom",)
     if key not in _mcache:
         u, v = T.grid(L.res(256), L.res(256))
-        n = T.fbm(u, v, 8, 8, 4, seed=3141)
-        col = T.ramp(np.clip(0.5 + 0.4 * n, 0, 1), [(0, "#a8180a"), (0.5, "#c8280e"), (1, "#d84418")])
-        pulp = T.smoothstep(0.05, 0.35, T.fbm(u, v, 3, 3, 3, seed=3143))  # skinless flesh patches
-        col = T.lerp(col, T.srgb("#e0502c"), pulp * 0.6)
-        gel = T.smoothstep(0.16, 0.05, T.worley(u, v, 6, 6, seed=3142)[0]) * pulp  # seed gel in the flesh
-        col = T.lerp(col, T.srgb("#f0a030"), gel * 0.7)
-        _mcache[key] = L.pbr("FOOD_wok_tomato_cooked", base=col, rough=0.34, coat=0.25, coat_rough=0.2,
-                             normal=T.height_to_normal(n * 0.0001, 0.04 / u.shape[1], 0.04 / u.shape[0]),
-                             extras=dict(sss=list(T.srgb("#ff3818")), sss_strength=1.0))
+        n = T.fbm(u, v, 6, 6, 3, seed=3141)
+        skin = T.ramp(np.clip(0.5 + 0.4 * n, 0, 1), [(0, "#b02414"), (0.5, "#c8321e"), (1, "#d23e22")])
+        pulp = T.ramp(np.clip(0.5 + 0.4 * n, 0, 1), [(0, "#e04a2c"), (1, "#ec6a40")])
+        gel = T.smoothstep(0.2, 0.08, T.worley(u * 1.0, v, 5, 4, seed=3142)[0])
+        pulp = T.lerp(pulp, T.srgb("#f09048"), gel * 0.8)
+        seeds = T.smoothstep(0.06, 0.02, T.worley(u, v, 16, 12, seed=3144)[0]) * gel
+        pulp = T.lerp(pulp, T.srgb("#f0c050"), seeds * 0.8)
+        side = T.smoothstep(0.42, 0.55, v)
+        col = T.lerp(pulp, skin, side[..., None] if side.ndim == 2 else side)
+        _mcache[key] = L.pbr("FOOD_wok_tomato_cooked", base=col, rough=np.clip(0.45 - 0.2 * (1 - side), 0.15, 1), coat=0.1, coat_rough=0.3,
+                             extras=dict(sss=list(T.srgb("#ff4020")), sss_strength=1.2, translucent=1))
     return _mcache[key]
 
 
 def tomato_chunk_soft(rnd):
     """Stewed tomato piece: a soft, slumped, tapered wedge-lump (no hard facets), 1.6-2.4 cm long."""
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=22, ring_count=11, radius=1.0)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=9, radius=1.0)
     o = bpy.context.active_object
     lx, ly, lz = rnd.uniform(0.028, 0.036) / 2, rnd.uniform(0.018, 0.024) / 2, rnd.uniform(0.011, 0.014) / 2
     ph = [rnd.random() * 10 for _ in range(4)]
@@ -293,6 +312,132 @@ def tomato_chunk_soft(rnd):
     return o
 
 
+def meta_blob(name, elems, res=0.0016, threshold=0.6, decimate=0.5):
+    """Soft blobby union of ellipsoids (Blender metaballs) -> mesh with planar UVs: u = x, v = height fraction
+    (so v-ramped materials put skin/brown on the top/bottom). elems: [(x, y, z, radius, sx, sy, sz)]."""
+    K = 100.0  # metaballs misbehave at millimetre scale: build at 100x, scale back
+    mb = bpy.data.metaballs.new(name)
+    mb.resolution = res * K
+    mb.render_resolution = res * K
+    mb.threshold = threshold
+    for x, y, z, r, sx, sy, sz in elems:
+        e = mb.elements.new()
+        e.type = "ELLIPSOID"
+        e.co = (x * K, y * K, z * K)
+        e.radius = r * K
+        e.size_x, e.size_y, e.size_z = sx * r * K, sy * r * K, sz * r * K
+    ob = bpy.data.objects.new(name + "_mb", mb)
+    bpy.context.scene.collection.objects.link(ob)
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    bpy.data.objects.remove(ob)
+    bpy.data.metaballs.remove(mb)
+    me.transform(Matrix.Scale(1.0 / K, 4))
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    if decimate < 1:
+        m = o.modifiers.new("dec", "DECIMATE")
+        m.ratio = decimate
+        L.apply_mods(o)
+    zs = [v.co.z for v in me.vertices] or [0]
+    z0, z1 = min(zs), max(zs)
+    uvl = me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            c = me.vertices[me.loops[li].vertex_index].co
+            uvl.data[li].uv = (0.5 + c.x / 0.06 + 0.3 * c.y / 0.06, (c.z - z0) / max(z1 - z0, 1e-6))
+    me.shade_smooth()
+    return o
+
+
+def curd_meta(rnd):
+    """Fluffy scrambled-egg curd, gently stylised: 4-6 soft ellipsoid puffs melted together (3-4.5 cm),
+    rounded silhouette, ~1.2 cm tall."""
+    n = rnd.choice((4, 5, 5, 6))
+    el = []
+    for k in range(n):
+        a = rnd.random() * 6.28
+        d = 0.0 if k == 0 else rnd.uniform(0.008, 0.017)
+        r = rnd.uniform(0.0085, 0.012) * (1.15 if k == 0 else 1.0)
+        el.append((d * math.cos(a), d * math.sin(a) * 0.8, r * 0.25 + rnd.uniform(0, 0.002), r, rnd.uniform(1.1, 1.45), rnd.uniform(0.9, 1.2), rnd.uniform(0.42, 0.52)))
+    o = meta_blob("curd", el)
+    zmin = min(v.co.z for v in o.data.vertices)
+    ph = [rnd.random() * 10 for _ in range(4)]
+    for v in o.data.vertices:  # soft lumpy curd surface (folds/creases), stronger on top
+        x, y, z = v.co
+        up = max(0.0, z - zmin) / 0.012
+        d = 0.00045 * (math.sin(x * 520 + ph[0]) * math.sin(y * 470 + ph[1]) + 0.6 * math.sin((x + y) * 900 + ph[2])) * up
+        n = v.normal
+        v.co = (x + n.x * d, y + n.y * d, z - zmin + n.z * d)
+    return o
+
+
+def tomato_meta(rnd):
+    """Soft collapsed tomato wedge: 2-3 slumped ellipsoids in a gentle arc (blunt ends, no points)."""
+    n = rnd.choice((2, 3, 3))
+    Lx = rnd.uniform(0.008, 0.011)
+    bend = rnd.uniform(-0.3, 0.3)
+    el = []
+    for k in range(n):
+        tpos = (k / (n - 1) - 0.5) if n > 1 else 0
+        x = tpos * Lx * 1.4
+        el.append((x, bend * x * x * 40 + rnd.uniform(-0.002, 0.002), 0.0, rnd.uniform(0.0095, 0.0135) * (1 - 0.2 * abs(tpos)), rnd.uniform(1.0, 1.3), rnd.uniform(0.8, 1.05), rnd.uniform(0.5, 0.6)))
+    o = meta_blob("tom", el, decimate=0.7)
+    zmin = min(v.co.z for v in o.data.vertices)
+    for v in o.data.vertices:
+        v.co.z -= zmin
+    return o
+
+
+def curd_ribbon(rnd):
+    """Soft folded scrambled-egg piece (critic r5: 'folded ribbons, rounded silhouettes, not rocky lumps'):
+    a thick rounded sheet 3-4.5 cm across, cupped, folded over along its short axis like a loose taco,
+    with a gentle ruffle on the free edge."""
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=1.0)
+    o = bpy.context.active_object
+    a_, b_ = rnd.uniform(0.016, 0.023), rnd.uniform(0.011, 0.016)
+    th = rnd.uniform(0.0034, 0.0046)
+    fold = rnd.uniform(0.9, 1.6)  # fold angle of the +x half (rad)
+    ph = [rnd.random() * 6 for _ in range(3)]
+    for v in o.data.vertices:
+        x, y, z = v.co
+        ang = math.atan2(y, x)
+        lob = 1 + 0.12 * math.sin(2 * ang + ph[0]) + 0.06 * math.sin(5 * ang + ph[1])
+        X, Y = x * a_ * lob, y * b_ * lob
+        r = math.hypot(x, y)
+        Z = z * th * (1 - 0.35 * r ** 4) + 0.0016 * math.sin(7 * ang + ph[2]) * r ** 3 + 0.004 * (Y / b_) ** 2  # rounded rim, ruffle, cup
+        if X > 0:  # fold the +x half up and back over
+            c, s_ = math.cos(fold * min(1.0, X / (a_ * 0.6))), math.sin(fold * min(1.0, X / (a_ * 0.6)))
+            k = min(X, a_ * 0.6)
+            rest = X - k
+            # bend the first part on an arc, keep the rest straight along the final direction
+            R_ = (a_ * 0.6) / fold
+            fx = R_ * math.sin(fold * k / (a_ * 0.6)) + rest * math.cos(fold)
+            fz = R_ * (1 - math.cos(fold * k / (a_ * 0.6))) + rest * math.sin(fold)
+            nx, nz = -math.sin(fold * k / (a_ * 0.6)), math.cos(fold * k / (a_ * 0.6))
+            X, Z = fx + nx * Z, fz + nz * Z
+        v.co = (X - a_ * 0.25, Y, Z + th)
+    o.data.shade_smooth()
+    return o
+
+
+def tomato_wedge_cooked(rnd):
+    """Collapsed cooked tomato wedge: skin side (uv v > 0.5) rounded on top, gel/pulp side (v < 0.5) slumped
+    underneath; smooth, no crinkle."""
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=1.0)
+    o = bpy.context.active_object
+    Lx, W_, H_ = rnd.uniform(0.026, 0.036) / 2, rnd.uniform(0.016, 0.022) / 2, rnd.uniform(0.010, 0.013) / 2
+    bend = rnd.uniform(-0.25, 0.25)
+    for v in o.data.vertices:
+        x, y, z = v.co
+        wid = 0.4 + 0.6 * (z + 1) / 2  # wedge cross-section: wide skin side on top
+        zz = z if z > 0 else z * 0.55
+        X = x * Lx
+        v.co = (X, y * W_ * wid * (1 - 0.25 * x * x) + bend * X * X * 30, (zz * H_ + H_ * 0.55) * (1 - 0.3 * x * x))
+    o.data.shade_smooth()
+    return o
+
+
 def curd_fluffy(rnd):
     """Puffy, ragged scrambled-egg curd (gently stylised to sit with the low-poly rats): a flat folded
     base sheet plus 2-4 overlapping puffs, high-frequency lumpy displacement and a frilled edge."""
@@ -301,7 +446,7 @@ def curd_fluffy(rnd):
     blobs.append(base)
     sx = max(v.co.x for v in base.data.vertices)
     for k in range(rnd.choice((2, 3, 3, 4))):
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=1.0)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=7, radius=1.0)
         o = bpy.context.active_object
         rr = rnd.uniform(0.007, 0.012)
         ph = [rnd.random() * 10 for _ in range(4)]
@@ -321,11 +466,12 @@ def curd_fluffy(rnd):
 def scallion_ring_thin(rnd):
     """A 2.5 mm slice of scallion green: thin hollow ring, slightly oval."""
     ro = rnd.uniform(0.0032, 0.0042)
-    ri = ro - 0.0005
-    hh = 0.0009
+    ri = ro - 0.00035
+    hh = 0.0007
     ring, _ = L.lathe("scal", [(ri, -hh), (ro, -hh), (ro, hh), (ri, hh), (ri, -hh)], seg=24, smooth=True)
     for v in ring.data.vertices:
-        v.co.x *= 1.15
+        v.co.x *= 1.25
+        v.co.y *= 0.8
     return ring
 
 
