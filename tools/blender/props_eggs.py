@@ -837,9 +837,12 @@ def beaten_mat(rb=0.05):
     # one or two streaks of unmixed white: thin spiral ribbons, translucent-pale and glossier
     streak = np.zeros_like(u)
     for k, (ph, w0, r0) in enumerate(((0.6, 0.0024, 0.012), (3.4, 0.0016, 0.022))):
-        spiral = r0 + (ang + ph) % (2 * np.pi) / (2 * np.pi) * 0.022
+        spiral = r0 + (ang + ph) % (2 * np.pi) / (2 * np.pi) * 0.05
         d = np.abs(rr - spiral - 0.002 * T.fbm(u, v, 9, 9, 2, seed=96 + k))
-        streak = np.maximum(streak, T.smoothstep(w0, w0 * 0.3, d) * T.smoothstep(0.0, 0.25, ((ang + ph) % (2 * np.pi)) / (2 * np.pi)))
+        t = ((ang + ph) % (2 * np.pi)) / (2 * np.pi)
+        span = T.smoothstep(0.0, 0.08, t) * T.smoothstep(0.42, 0.25, t)       # ~120 degree arc, tapered
+        wv = w0 * (0.5 + 0.8 * np.clip(T.fbm(u, v, 12, 12, 2, seed=98 + k) + 0.5, 0, 1.2))
+        streak = np.maximum(streak, T.smoothstep(wv, wv * 0.3, d) * span)
     col = T.lerp(col, T.srgb("#f6e2b0"), np.clip(streak, 0, 1) * 0.75)
     # fine froth near the wall (the geometric bubble ring sits on top of this)
     rim = T.smoothstep(rb - 0.010, rb - 0.002, rr)
@@ -1174,7 +1177,7 @@ def curd_material(sauced=False):
     # slight browning on a few edges (u-periodic patches; random per-curd u offset varies it)
     brown = edge * T.smoothstep(0.35, 0.65, T.fbm(u, v, 4, 2, 3, seed=127)) * T.smoothstep(0.2, 0.6, T.fbm(u, v, 24, 12, 3, seed=128) + 0.4)
     col = T.lerp(col, T.srgb("#c78a34"), np.clip(brown, 0, 1) * 0.55)
-    rough = np.clip(0.30 + 0.12 * n - 0.1 * lumps + 0.2 * brown, 0.15, 0.7)
+    rough = np.clip(0.38 + 0.12 * n - 0.1 * lumps + 0.2 * brown, 0.2, 0.75)
     hgt = lumps * 1.2e-5 + n * 1.0e-5 + streak * 3e-6
     if sauced:
         sm = T.smoothstep(0.0, 0.35, T.fbm(u, v, 5, 3, 4, seed=131) + 0.12 * (v - 0.4))
@@ -1183,7 +1186,7 @@ def curd_material(sauced=False):
         rough = np.clip(rough * (1 - sm) + 0.12 * sm, 0.08, 0.7)
         hgt = hgt * (1 - sm) + sm * T.fbm(u, v, 40, 20, 2, seed=133) * 4e-6
     m = L.pbr("FOOD_scrambled_egg_sauced" if sauced else "FOOD_scrambled_egg", base=col, rough=rough,
-              normal=T.height_to_normal(hgt, 0.07 / Wt, 0.035 / Ht), coat=0.35 if not sauced else 0.6,
+              normal=T.height_to_normal(hgt, 0.07 / Wt, 0.035 / Ht), coat=0.12 if not sauced else 0.45,
               coat_rough=0.12, spec=0.45,
               extras=dict(sss=list(T.srgb("#ffb428" if not sauced else "#ff7a30")), sss_strength=1.1))
     _mc[key] = m
@@ -1295,15 +1298,18 @@ def _curd_pile(rng, specs, base_fn, half):
     out = []
     nl, nm = 12, 32
     for (cx, cy, a, b, th) in specs:
+        pile_s = pile.copy()                                # spatially smoothed copy for the drape test
+        for _ in range(2):
+            pile_s = (np.roll(pile_s, 1, 0) + np.roll(pile_s, -1, 0) + np.roll(pile_s, 1, 1) + np.roll(pile_s, -1, 1) + pile_s * 4) / 8
+        pile_s = np.maximum(pile_s, pile - 0.0008)
         vs, fs, ed, uv = curd(rng, a, b, th, nl, nm)
         Rm = Matrix.Rotation(rng.uniform(0, 6.28), 3, "Z") @ Matrix.Rotation(rng.uniform(-0.15, 0.15), 3, "X")
         P = np.array([tuple(Rm @ v) for v in vs]) + np.array([cx, cy, 0.0])
         ix = np.clip((P[:, 0] / cell + G / 2).astype(int), 0, G - 1)
         iy = np.clip((P[:, 1] / cell + G / 2).astype(int), 0, G - 1)
         # rest on the pile at a low percentile (settles into hollows), then drape
-        P[:, 2] += float(np.percentile(pile[ix, iy] - P[:, 2], 35))
-        P[:, 2] = np.maximum(P[:, 2], P[:, 2] + 0)  # (no-op, clarity)
-        need = pile[ix, iy] + 0.0004 - P[:, 2]
+        P[:, 2] += float(np.percentile(pile[ix, iy] - P[:, 2], 60))
+        need = pile_s[ix, iy] + 0.0004 - P[:, 2]
         lift = np.zeros(len(P))
         for i in range(nl + 1):
             for j in range(nm):
@@ -1311,10 +1317,15 @@ def _curd_pile(rng, specs, base_fn, half):
                 c = max(need[k1], need[k2], 0.0)
                 lift[k1] = max(lift[k1], c)
                 lift[k2] = max(lift[k2], c)
-        L2 = lift.reshape(nl + 1, nm)
-        for _ in range(2):                                  # smooth, never below the requirement
-            sm = (np.roll(L2, 1, 1) + np.roll(L2, -1, 1) + L2 * 2) / 4
-            L2 = np.maximum(sm, lift.reshape(nl + 1, nm))
+        req = lift.reshape(nl + 1, nm)
+        L2 = req.copy()
+        for _ in range(10):                                 # smooth in both directions, never below the need
+            pad = np.vstack([L2[:1], L2, L2[-1:]])
+            sm = (np.roll(L2, 1, 1) + np.roll(L2, -1, 1) + pad[:-2] + pad[2:] + L2 * 2) / 6
+            L2 = np.maximum(sm, req)
+        for _ in range(4):                                  # final relax (tiny residual overlap allowed)
+            pad = np.vstack([L2[:1], L2, L2[-1:]])
+            L2 = (np.roll(L2, 1, 1) + np.roll(L2, -1, 1) + pad[:-2] + pad[2:] + L2 * 4) / 8
         P[:, 2] += L2.ravel()
         # also lift above the base (wok / counter) everywhere
         bz = np.vectorize(base_fn)(np.hypot(P[:, 0], P[:, 1]))

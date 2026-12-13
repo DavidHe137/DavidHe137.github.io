@@ -34,9 +34,9 @@ except Exception:  # manifest missing -> defaults below
 # ------------------------------------------------------------------ parameters
 TOM = dict(R=0.0325, c=0.0285, cols=40, rows=26, arm=0.013, mass=0.13)  # R: equator radius, c: half height
 BOWL = dict(pos=(-0.70, 0.92, -0.48), R=0.13, H=0.062, wall=0.007)
-DISHES = dict(pos=(-0.62, 0.92, -0.12), R=0.038, H=0.02, gap=0.086, white_rings=80, green_rings=82)
+DISHES = dict(pos=(-0.62, 0.92, -0.12), R=0.038, H=0.02, gap=0.086, white_rings=80, green_rings=140)
 SCAL = dict(n=6, length=0.30, white=0.06, d=0.0085, band_x=0.042, wilted=2)
-NOOD = dict(bundle_len=0.24, bundle_d=0.025, strand_d=0.0012, cooked_d=0.0015, nest_R=0.06, nest_H=0.036, strands=38)
+NOOD = dict(bundle_len=0.26, bundle_d=0.02, band_w=0.04, band_text=("手工挂面", "精制小麦面条"), strand_d=0.0012, cooked_d=0.0015, nest_R=0.06, nest_H=0.036, strands=38)
 
 _mc = {}
 
@@ -1156,19 +1156,19 @@ def _ring_mat(kind):
     n = T.fbm(u, v, 8, 4, 3, seed=491)
     col = np.zeros((Ht, Wt, 3), np.float32)
     if kind == "white":
-        side = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#d4dab8"), (1, "#e6ead0")])
+        side = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#d0dcb0"), (1, "#e4ecc8")])
         cu, cv = (u - 0.75) / 0.25, (v - 0.5) / 0.5
         rr = np.sqrt(cu * cu + cv * cv)
         layers = 0.5 + 0.5 * np.cos(rr * 2 * np.pi * 4.5 + 0.6 * n)
-        cap = T.lerp(T.srgb("#e2e6c8"), T.srgb("#b8c890"), layers * 0.6 * T.smoothstep(1.0, 0.2, rr))
+        cap = T.lerp(T.srgb("#e6ecd0"), T.srgb("#a8bc78"), layers * 0.7 * T.smoothstep(1.0, 0.15, rr))
         cap = T.lerp(cap, T.srgb("#b8c890"), T.smoothstep(0.25, 0.0, rr) * 0.7)
         col = np.where((u < 0.5)[..., None], side, cap)
         rough = np.where(u < 0.5, 0.3, 0.14 + 0.05 * n)
         sss, st = "#e8f0b8", 0.9
     else:
-        outer = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#2e5c18"), (1, "#467a26")])
-        inner = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#b8cc88"), (1, "#d0dca0")])
-        cap = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#7aa040"), (1, "#a8c060")])
+        outer = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#33861a"), (1, "#4ea42a")])
+        inner = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#bcdc8c"), (1, "#d8ecb0")])
+        cap = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#78b440"), (1, "#a4d064")])
         col = np.where((u < 0.34)[..., None], outer, np.where((u < 0.67)[..., None], inner, cap))
         rough = np.where(u < 0.34, 0.32, np.where(u < 0.67, 0.25, 0.18)) + 0.04 * n
         sss, st = "#80b830", 0.6
@@ -1178,7 +1178,7 @@ def _ring_mat(kind):
     return m
 
 
-def _ring_template(kind, sides=None):
+def _ring_template(kind, sides=None, ri=0.88):
     """Unit ring slice along local Z (height 1, outer radius 1). Returns (verts, faces, uvs-per-face-corner)."""
     V, F, U = [], [], []
     hz = 0.5
@@ -1199,7 +1199,6 @@ def _ring_template(kind, sides=None):
         F.append(bot)
         U.append([(0.75 + 0.25 * math.cos(2 * math.pi * j / sides), 0.5 + 0.5 * math.sin(2 * math.pi * j / sides)) for j in reversed(range(sides))])
     else:
-        ri = 0.88
         for z in (-hz, hz):
             for rr in (1.0, ri):
                 for j in range(sides):
@@ -1226,9 +1225,10 @@ def ring_pile(name, kind, parent, count, spread, base_fn, rmax, seed, morph_floo
     hf.h[:] = base_fn(np.hypot(hf.x0 + X * hf.c, hf.y0 + Y * hf.c)).astype(np.float32)
     verts, faces, uvs, verts_low = [], [], [], []
     for k in range(count):
+        sl = math.tan(rnd.uniform(0.35, 0.65)) if rnd.random() < 0.3 else 0.0  # some slanted (bias) cuts
         if kind == "white":
-            r = rnd.uniform(0.0034, 0.0046)
-            h = rnd.uniform(0.0018, 0.0028)
+            r = rnd.uniform(0.0030, 0.0046)
+            h = rnd.uniform(0.002, 0.0038)
             sq = rnd.uniform(0.88, 1.0)
         else:
             r = rnd.uniform(0.0021, 0.0032)
@@ -1255,7 +1255,7 @@ def ring_pile(name, kind, parent, count, spread, base_fn, rmax, seed, morph_floo
         base = len(verts)
         floor = float(base_fn(np.array(math.hypot(x, y))))
         for vx, vy, vz in V0:
-            q = Mr @ Vector((vx * r, vy * r * sq, vz * h))
+            q = Mr @ Vector((vx * r, vy * r * sq, vz * h + sl * vx * r))
             verts.append((x + q.x, y + q.y, zc + q.z))
             verts_low.append((x + q.x, y + q.y, floor - r - 0.0006 + q.z))
         for f, uv in zip(F0, U0):
@@ -1271,6 +1271,21 @@ def ring_pile(name, kind, parent, count, spread, base_fn, rmax, seed, morph_floo
     return ob, hf
 
 
+def scallion_ring(green=True, name=None, parent=None):
+    """One sliced scallion ring as a mesh object at the origin (axis local +Z, Blender). green=True: a short
+    thick-walled hollow tube (r 3 mm, h 2.6 mm) with a lighter inner face; green=False: a white slice with
+    concentric layers on the cut faces (r 4 mm). Material is shared per kind."""
+    kind = "green" if green else "white"
+    V0, F0, U0 = _ring_template(kind, sides=8 if green else 10, ri=0.74)
+    r, h = (0.003, 0.0026) if green else (0.004, 0.0028)
+    verts = [(vx * r, vy * r, vz * h) for vx, vy, vz in V0]
+    uvs = [uv for f in U0 for uv in f]
+    ob = L.mesh_obj(name or f"scallion_ring_{kind}", verts, F0, uvs, parent, smooth=True)
+    ob.data.set_sharp_from_angle(angle=math.radians(60))
+    L.set_mat(ob, _ring_mat(kind))
+    return ob
+
+
 def _flat0(rho):
     return np.zeros_like(np.asarray(rho, np.float64))
 
@@ -1278,7 +1293,7 @@ def _flat0(rho):
 def build_scallion_pile(kind):
     root = L.empty(f"dyn_scallion_{kind}s", (0, 0, 0))
     cnt = DISHES[f"{kind}_rings"]
-    ob, hf = ring_pile(f"scallion_{kind}_pile", kind, root, cnt, 0.011, _flat0, 0.03, seed=501 if kind == "white" else 502, heap_h=0.015)
+    ob, hf = ring_pile(f"scallion_{kind}_pile", kind, root, cnt, 0.011, _flat0, 0.03, seed=501 if kind == "white" else 502, heap_h=0.015 if kind == "white" else 0.02)
     cen = Vector(np.array([v.co[:] for v in ob.data.vertices]).mean(0))
     ob.data.transform(Matrix.Translation(-cen))
     top = float(hf.h.max())
@@ -1324,7 +1339,7 @@ def build_scallion_dishes():
         dish, _ = L.lathe(f"scallion_dish_{i}", _dish_profile(), seg=64, parent=g)
         L.mat_by_faces(dish, [gm[i], raw], lambda j, c, n: 1 if c.z < 0.0012 and n.z < -0.5 else 0)
         cnt = DISHES[f"{kind}_rings"]
-        pile, hf = ring_pile(f"scallion_dish_{kind}s", kind, g, cnt, 0.012, _dish_floor, DISHES["R"] - 0.005, seed=511 + i, morph_floor=True, heap_h=0.014)
+        pile, hf = ring_pile(f"scallion_dish_{kind}s", kind, g, cnt, 0.012, _dish_floor, DISHES["R"] - 0.005, seed=511 + i, morph_floor=True, heap_h=0.014 if kind == "white" else 0.018)
         L.empty(f"socket_dish_{kind}", (0, 0, float(_dish_floor(0.0))), g, size=0.01)
     root["note"] = "two little dishes: scallion_dish_white (x-) and scallion_dish_green (x+); each pile has morph `level` (0 empty, 1 full); socket_dish_<kind> at the dish floor centre"
     return root
@@ -1332,12 +1347,61 @@ def build_scallion_dishes():
 
 
 # ====================================================================== NOODLES
+def text_raster(canvas, text, cx, cy, height, max_w=None, font="Noto Sans CJK Regular.woff2"):
+    """Rasterise `text` (any script the font has) into canvas (rows = y, cols = x, row 0 at the bottom) as an
+    anti-aliased coverage mask, centred at (cx, cy) px with glyph height `height` px. Uses a Blender text curve
+    (FreeType) -> triangles -> 2x supersampled numpy fill. Returns canvas (max-blended)."""
+    import os
+    fp = os.path.join(bpy.utils.system_resource("DATAFILES", path="fonts"), font)
+    fnt = bpy.data.fonts.get(font) or bpy.data.fonts.load(fp)
+    cu = bpy.data.curves.new("txt_tmp", "FONT")
+    cu.body = text
+    cu.font = fnt
+    ob = bpy.data.objects.new("txt_tmp", cu)
+    bpy.context.scene.collection.objects.link(ob)
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = ob.evaluated_get(dg).to_mesh()
+    me.calc_loop_triangles()
+    V = np.array([v.co[:2] for v in me.vertices], np.float64)
+    tris = np.array([t.vertices[:] for t in me.loop_triangles], np.int64)
+    ob.evaluated_get(dg).to_mesh_clear()
+    bpy.data.objects.remove(ob)
+    bpy.data.curves.remove(cu)
+    if len(tris) == 0:
+        return canvas
+    lo, hi = V.min(0), V.max(0)
+    sc = height / max(hi[1] - lo[1], 1e-6)
+    if max_w is not None:
+        sc = min(sc, max_w / max(hi[0] - lo[0], 1e-6))
+    ss = 2
+    P = (V - (lo + hi) / 2) * sc * ss + np.array([cx, cy]) * ss
+    H, Wd = canvas.shape
+    hi_res = np.zeros((H * ss, Wd * ss), np.float32)
+    for a, b, c in tris:
+        A, B, C = P[a], P[b], P[c]
+        x0, x1 = int(max(0, np.floor(min(A[0], B[0], C[0])))), int(min(Wd * ss - 1, np.ceil(max(A[0], B[0], C[0]))))
+        y0, y1 = int(max(0, np.floor(min(A[1], B[1], C[1])))), int(min(H * ss - 1, np.ceil(max(A[1], B[1], C[1]))))
+        if x1 < x0 or y1 < y0:
+            continue
+        X, Y = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        d = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1])
+        if abs(d) < 1e-12:
+            continue
+        l1 = ((B[1] - C[1]) * (X - C[0]) + (C[0] - B[0]) * (Y - C[1])) / d
+        l2 = ((C[1] - A[1]) * (X - C[0]) + (A[0] - C[0]) * (Y - C[1])) / d
+        inside = (l1 >= 0) & (l2 >= 0) & (l1 + l2 <= 1)
+        hi_res[y0:y1 + 1, x0:x1 + 1] = np.maximum(hi_res[y0:y1 + 1, x0:x1 + 1], inside.astype(np.float32))
+    cov = hi_res.reshape(H, ss, Wd, ss).mean((1, 3))
+    np.maximum(canvas, cov, out=canvas)
+    return canvas
+
+
 def _noodle_dry_mats():
     if "ndry" in _mc:
         return _mc["ndry"]
     u, v = T.grid(L.res(64), L.res(256))
     n = T.fbm(u, v, 2, 16, 3, seed=521)
-    col = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#d6b468"), (1, "#e8cc88")])
+    col = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#e4d8b8"), (1, "#f2ead4")])
     side = L.pbr("FOOD_noodle_dry", base=col, rough=np.clip(0.42 + 0.06 * n, 0, 1).astype(np.float32), spec=0.45,
                  extras=dict(sss=list(T.srgb("#f0d080")), sss_strength=0.45))
     # end face of the bundle: hex-packed strand ends
@@ -1354,22 +1418,26 @@ def _noodle_dry_mats():
     jit = T.fbm(u, v, 30, 30, 2, seed=522)
     end = T.lerp(T.srgb("#5a4626"), T.srgb("#e2c88a"), T.smoothstep(1.05, 0.8, d + 0.15 * jit))
     endm = L.pbr("FOOD_noodle_dry_ends", base=end, rough=0.6, extras=dict(sss=list(T.srgb("#f0d080")), sss_strength=0.3))
-    # paper band: off-white paper, red double border, a plain blue wheat-ear motif (no brand)
-    u, v = T.grid(L.res(512), L.res(128))
+    # paper band: off-white paper, red borders, red Chinese title + small blue line (generic, no brand).
+    # u = around the bundle (circumference), v = along the bundle axis. Characters stand upright along u and
+    # read along v, so they read left-to-right when the bundle lies horizontally.
+    Hu, Wv = L.res(1024), L.res(640)
+    circ = 2 * math.pi * (NOOD["bundle_d"] / 2)
+    u, v = T.grid(Hu, Wv)
     pap = T.ramp(np.clip(0.5 + 0.4 * T.fbm(u, v, 30, 8, 4, seed=523), 0, 1), [(0, "#e8e0cc"), (1, "#f4eedc")])
-    bord = ((np.abs(v - 0.08) < 0.035) | (np.abs(v - 0.92) < 0.035)).astype(np.float32)
-    thin = ((np.abs(v - 0.17) < 0.008) | (np.abs(v - 0.83) < 0.008)).astype(np.float32)
+    bord = ((np.abs(v - 0.06) < 0.025) | (np.abs(v - 0.94) < 0.025)).astype(np.float32)
+    thin = ((np.abs(v - 0.12) < 0.006) | (np.abs(v - 0.88) < 0.006)).astype(np.float32)
     pap = T.lerp(pap, T.srgb("#b8281e"), np.clip(bord + thin, 0, 1))
-    for c0 in (0.18, 0.68):  # simple wheat-ear motif: a stalk with leaf ovals
-        cu = np.abs(np.angle(np.exp(1j * 2 * np.pi * (u - c0)))) / (2 * np.pi)
-        stalk = (cu < 0.003) & (np.abs(v - 0.5) < 0.22)
-        ov = np.zeros_like(u, bool)
-        for k in range(5):
-            vy = 0.34 + k * 0.07
-            for sgn in (-1, 1):
-                ov |= (((u - c0 - sgn * 0.012) / 0.011) ** 2 + ((v - vy) / 0.03) ** 2) < 1
-        pap = T.lerp(pap, T.srgb("#24427a"), (stalk | ov).astype(np.float32) * 0.9)
-    band = L.pbr("PAPER_noodle_band", base=pap, rough=0.75, normal=T.height_to_normal(0.000006 * T.fbm(u, v, 60, 16, 3, seed=524), 0.08 / u.shape[1], 0.045 / u.shape[0]))
+    pxm = Hu / circ  # pixels per metre along u (v has the same density by construction below)
+    title, sub = NOOD["band_text"]
+    canvas_t = np.zeros((Hu, Wv), np.float32)  # rows = u, cols = v (text x -> v, text y -> u)
+    canvas_s = np.zeros((Hu, Wv), np.float32)
+    for c0 in (0.25, 0.75):
+        text_raster(canvas_t, title, cx=Wv / 2, cy=c0 * Hu + 0.0012 * pxm, height=0.0068 * pxm, max_w=Wv * 0.72)
+        text_raster(canvas_s, sub, cx=Wv / 2, cy=c0 * Hu - 0.0052 * pxm, height=0.0026 * pxm, max_w=Wv * 0.6)
+    pap = T.lerp(pap, T.srgb("#c0201a"), canvas_t.T)
+    pap = T.lerp(pap, T.srgb("#24427a"), canvas_s.T)
+    band = L.pbr("PAPER_noodle_band", base=pap, rough=0.75, normal=T.height_to_normal(0.000006 * T.fbm(u, v, 60, 16, 3, seed=524), circ / u.shape[1], NOOD["band_w"] / u.shape[0]))
     _mc["ndry"] = (side, endm, band)
     return _mc["ndry"]
 
@@ -1379,16 +1447,16 @@ def build_noodle_bundle():
     root = L.empty("dyn_noodle_bundle", (0, 0, 0))
     side, endm, bandm = _noodle_dry_mats()
     Ln, R, d = NOOD["bundle_len"], NOOD["bundle_d"] / 2, NOOD["strand_d"]
-    bw = 0.045
+    bw = NOOD["band_w"]
     rnd = random.Random(531)
-    rb = R - 0.0006  # squeezed under the band
+    rb = R - 0.0005  # squeezed under the band
     strands = []
     for layer, rr0 in ((0, rb - d / 2),):
         nst = int(2 * math.pi * rr0 / (d * 1.04))
         for k in range(nst):
             a = 2 * math.pi * (k + 0.5 * layer) / nst + rnd.uniform(-0.01, 0.01)
             e0, e1 = rnd.uniform(0, 0.0025), rnd.uniform(0, 0.0025)
-            spl0, spl1 = 1 + rnd.uniform(0.06, 0.13), 1 + rnd.uniform(0.06, 0.13)
+            spl0, spl1 = 1 + rnd.uniform(0.03, 0.07), 1 + rnd.uniform(0.03, 0.07)
             xs = [-Ln / 2 + e0, -bw / 2 - 0.01, 0, bw / 2 + 0.01, Ln / 2 - e1]
             sc = [spl0, 1.0, 1.0, 1.0, spl1]
             path = [(x, rr0 * f * math.cos(a), rr0 * f * math.sin(a)) for x, f in zip(xs, sc)]
