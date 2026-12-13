@@ -73,3 +73,12 @@
 - Far water is darker (haze ×0.6 on the river, deck Fresnel ×0.55 beyond 1 km), and high-source reflections landing on the near water (MB beacons) are dimmed ×0.35 under 90 m.
 - Recurring critic asks that are outside this unit: crisp, full-bright distant windows (facades), bloom size and consistency (engine/lead), a lower cloud deck (the lead's decision is 300 m), and the pale Manhattan bulkhead strip at the waterline (the lead's geometry).
 - Critic asks that are mine but hard in this renderer: "streak brightness ∝ background luminance" needs a scene-colour lookup the far scene doesn't have. A copy of the opaque pass as a texture for the rain material would enable it, at the cost of one extra copy per frame.
+
+## Round 14 (near-field rain pass)
+- **The rain lights itself from the near unit's lamp table:** `import { NEAR_LAMPS }` from skyline_near.js and rename its `NL` to `NEAR_NL` when injecting, to avoid clashing with mine. Street luminaires (kind 0) emit downward, wall lamps (kind 1) down and forward, and kind ≥ 2 (interior/skylight glows) is skipped. Reach is `min(LP.w·0.4, 14 m)`, gain 1500. A higher reach or a lower gain gives uniform rain everywhere instead of cones.
+- **There was no rain at lamp level at all:** the wedge's vertical extent bottomed out around y ≈ −7, above the street lamps. → The rain column now runs from WATER_Y + 1 up to anchor + 8 + 0.32·r.
+- **The global wedge is too sparse for cones** (~0.1 drops/m³, so about 10 drops within 3 m of a lamp). → A second instanced mesh, `rainfall_lamps` with 170 drops per lamp in a 4.5 m disc from 2.5 m above the head to 6 m below, shares the same shader via `defines: { LAMP_RAIN: 1 }`. Indexing a GLSL ES 3.0 const array with a per-instance attribute is fine in the vertex shader.
+- **To share uniforms** between two ShaderMaterials, pass the same `uniforms` object. Don't `clone()`: that deep-copies the uniforms and the clone stops seeing uTime.
+- **Debugging invisible particles:** force `vCol = red` under the define first. That separates "not drawn or culled" from "too dim" in one shot.
+- **Distant rain is haze:** line streaks are ×0.15 beyond 150 m, and rainCurtain in the haze carries the rest.
+- **Grade:** glow (1.0, 0.58, 0.38) more sodium. Horizon ×0.19, mid band cooler grey, zenith cold and dark, for a wider colour range.
