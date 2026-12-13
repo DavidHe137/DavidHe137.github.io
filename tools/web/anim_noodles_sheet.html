@@ -89,7 +89,7 @@ function cm0() { let m = {}; anims.scene.traverse((o) => { if (o.userData?.anim_
 const clip = THREE.AnimationClip.findByName(allClips, clipName);
 const cm = meta[clipName] || {};
 const len = clip.duration;
-const t0 = Number(q.get("t0") || 0), t1 = Number(q.get("t1") || (cm.loop === false ? len : len - len / n));
+const t0 = Number(q.get("t0") || 0), t1 = Number(q.get("t1") || (cm.loop === false ? len - 0.02 : len - len / n));
 
 let rig = null;
 const mixer = new THREE.AnimationMixer(rat);
@@ -124,7 +124,7 @@ let toolObj = null;
 if (cm.tool && q.get("props") !== "0") { toolObj = dyn(cm.tool.name); toolObj.matrixAutoUpdate = false; scene.add(toolObj); }
 const add = (o, x, y, z, ry = 0) => { if (!o) return null; o.position.set(x, y, z); o.rotation.y = ry; scene.add(o); o.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return o; };
 const box = (w, h, d, col, x, y, z) => add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 })), x, y, z);
-let handsObj = null, potB = null, partner = null;
+let handsObj = null, potB = null, partner = null, stateObjs = null, stateEv = null, clumpObj = null;
 const ex = cm;
 if (q.get("props") !== "0") {
 	if (clipName === "rinse") {
@@ -160,10 +160,11 @@ if (q.get("props") !== "0") {
 	if (clipName === "portion") {
 		const c0 = pnode("prop_colander"); add(c0, ex.colander[0], 0, -ex.colander[1]);
 		const n = SI("noodles", "cooked"); add(n, ex.colander[0] + 0.03, 0.025, -ex.colander[1] + 0.03);
-		add(SI("serving_bowl", "empty"), ex.bowl[0], 0, -ex.bowl[1]);
+		stateObjs = [add(SI("serving_bowl", "empty"), ex.bowl[0], 0, -ex.bowl[1]), add(SI("serving_bowl", "noodles"), ex.bowl[0], 0, -ex.bowl[1])]; stateEv = "contact";
+		clumpObj = SI("noodles", "cooked"); clumpObj.scale.set(0.35, 1.6, 1.6); scene.add(clumpObj);
 	}
-	if (clipName === "ladle") { const w = pnode("prop_wok"); add(w, 0, 0, ex.wok.fwd); }
-	if (clipName === "ladle_pour") add(SI("serving_bowl", "noodles"), 0, 0, ex.bowl.fwd);
+	if (clipName === "ladle") { const st = ex.wok.step || 0; const w = pnode("prop_wok"); add(w, 0, -st, ex.wok.fwd); if (st) { box(0.09, st, 0.07, "#c9a35a", 0, -st / 2, 0); ground.position.y = -st; } }
+	if (clipName === "ladle_pour") { stateObjs = [add(SI("serving_bowl", "noodles"), 0, 0, ex.bowl.fwd), add(SI("serving_bowl", "served"), 0, 0, ex.bowl.fwd)]; stateEv = "pour"; }
 	if (/sprinkle/.test(clipName)) add(SI("serving_bowl", "served"), 0, 0, ex.bowl.fwd);
 }
 const bone = (name) => rat.getObjectByName(name.replace(/\./g, "")) || rat.getObjectByName(name);
@@ -182,17 +183,24 @@ function dist(t) {
 const root = bone("root") || rat;
 
 function placeTool(t) {
+	if (stateObjs) { const te = (cm.events || []).find((e) => e.name === stateEv)?.t ?? 1e9; stateObjs[0].visible = t < te; stateObjs[1].visible = t >= te; }
+	if (clumpObj && toolObj) {
+		const ev = cm.events || [], g = ev.find((e) => e.name === "grab")?.t ?? 1e9, r = ev.find((e) => e.name === "release")?.t ?? -1;
+		clumpObj.visible = t >= g && t < r;
+		const tip = new THREE.Vector3(0, -0.012, 0.25).applyMatrix4(toolObj.children[0]?.matrixWorld || toolObj.matrixWorld);
+		clumpObj.position.copy(tip); clumpObj.rotation.set(0, 0, Math.PI / 2);
+	}
 	if (handsObj) {
 		const ev = cm.events || [], r = ev.find((e) => e.name === "release")?.t ?? 1e9;
 		const a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());
 		if (t < r) { handsObj.position.copy(a).add(b).multiplyScalar(0.5); handsObj.position.y -= 0.012; }
-		else { const u = Math.min(1, (t - r) / 0.5); handsObj.position.y = Math.max(cm.pot.water - 0.01, handsObj.position.y - u * 0.02); }
+		else { const u = Math.min(1, (t - r) / 0.5); handsObj.position.lerp(new THREE.Vector3(0, cm.pot.water - 0.006, cm.pot.fwd), u * u); }
 	}
 	if (potB && cm.potTilt) {
 		const P = cm.pot, th = cm.potTilt[Math.min(cm.potTilt.length - 1, Math.round(t * 30))] * Math.PI / 180;
 		const R = new THREE.Matrix4().makeRotationZ(-th), piv = new THREE.Vector3(P.radius - P.xoff, -P.step, P.dist);
 		const base = piv.clone().add(new THREE.Vector3(-P.radius, 0, 0).applyMatrix4(R));
-		const m = new THREE.Matrix4().makeTranslation(base.x, base.y, base.z).multiply(R);
+		const m = new THREE.Matrix4().makeTranslation(base.x, base.y, base.z).multiply(R).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2));
 		const S = new THREE.Matrix4().makeScale(-1, 1, 1);
 		potB.matrix.copy(S).multiply(m).multiply(S); potB.matrixWorldNeedsUpdate = true;
 	}
@@ -256,7 +264,7 @@ function slideMetric() {
 const metrics = { clip: clipName, len: +len.toFixed(3), speed, slide: slideMetric() };
 
 const cam = new THREE.PerspectiveCamera(24, cw / ch, 0.01, 10);
-const dirs = { btq: [0.8, 0.45, -0.7], left: [-1, 0.25, 0.25], side: [1, 0.12, 0], front: [0, 0.12, 1], back: [0, 0.2, -1], tq: [0.75, 0.28, 0.9], top: [0.001, 1, 0.02], other: [-1, 0.12, 0] };
+const dirs = { tqr: [-0.75, 0.28, 0.9], right: [-1, 0.12, 0], btq: [0.8, 0.45, -0.7], left: [-1, 0.25, 0.25], side: [1, 0.12, 0], front: [0, 0.12, 1], back: [0, 0.2, -1], tq: [0.75, 0.28, 0.9], top: [0.001, 1, 0.02], other: [-1, 0.12, 0] };
 const zoom = Number(q.get("zoom") || 1);
 const lab = document.getElementById("lab");
 let html = `<div style="position:absolute;left:8px;top:6px">${clipName}  ${len.toFixed(2)}s  ${meta[clipName]?.loop === false ? "one-shot" : "loop"}</div>`;

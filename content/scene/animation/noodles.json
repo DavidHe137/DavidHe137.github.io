@@ -304,12 +304,26 @@
    "note": "colander in the sink where the tipped pot pours"
   },
   "ladle_spot": {
+   "stand": "ladle",
    "at": [
     1.32,
-    0.955,
+    1.005,
     -0.03
    ],
-   "note": "range deck in front of the wok"
+   "note": "requested stand_ladle (0.05 high) on the range deck in front of the wok, so the wok rim is at chest height"
+  },
+  "plating_sticks": {
+   "ref": "plating",
+   "at": [
+    0.16,
+    0.92,
+    -0.01
+   ],
+   "offset": [
+    0,
+    0,
+    0.12
+   ]
   }
  },
  "objects": [
@@ -336,7 +350,7 @@
    "id": "long_chopsticks",
    "type": "chopsticks_long",
    "state": "_",
-   "at": "chopsticks_rest"
+   "at": "plating_sticks"
   },
   {
    "id": "scallion_knife",
@@ -355,6 +369,24 @@
    "type": "dish",
    "state": "empty",
    "at": "scallion_dish_g"
+  },
+  {
+   "id": "noodle_clump_1",
+   "type": "noodles",
+   "state": "gone",
+   "at": "plating"
+  },
+  {
+   "id": "noodle_clump_2",
+   "type": "noodles",
+   "state": "gone",
+   "at": "plating"
+  },
+  {
+   "id": "noodle_clump_3",
+   "type": "noodles",
+   "state": "gone",
+   "at": "plating"
   }
  ],
  "tasks": [
@@ -476,6 +508,16 @@
      "rat": "porter_b",
      "put": "bowl_3",
      "at": "plate_bowl_3"
+    },
+    {
+     "rat": "noodle_cook",
+     "pick": "long_chopsticks",
+     "hand": "R"
+    },
+    {
+     "rat": "noodle_cook",
+     "put": "long_chopsticks",
+     "at": "chopsticks_rest"
     },
     {
      "rat": "porter_a",
@@ -630,6 +672,11 @@
     },
     {
      "rat": "plater",
+     "pick": "long_chopsticks",
+     "hand": "R"
+    },
+    {
+     "rat": "plater",
      "walk": "portion_1"
     },
     {
@@ -638,10 +685,36 @@
      "face": 245
     },
     {
+     "state": "noodle_clump_1",
+     "to": "cooked",
+     "rat": "plater",
+     "on": "grab"
+    },
+    {
+     "move": "noodle_clump_1",
+     "to": {
+      "in": "long_chopsticks",
+      "slot": [
+       0,
+       0.25,
+       -0.012
+      ]
+     },
+     "rat": "plater",
+     "on": "grab",
+     "dur": 0.05
+    },
+    {
+     "state": "noodle_clump_1",
+     "to": "gone",
+     "rat": "plater",
+     "on": "release"
+    },
+    {
      "state": "bowl_1",
      "to": "noodles",
      "rat": "plater",
-     "on": "contact"
+     "on": "release"
     },
     {
      "rat": "plater",
@@ -653,10 +726,36 @@
      "face": 300
     },
     {
+     "state": "noodle_clump_2",
+     "to": "cooked",
+     "rat": "plater",
+     "on": "grab"
+    },
+    {
+     "move": "noodle_clump_2",
+     "to": {
+      "in": "long_chopsticks",
+      "slot": [
+       0,
+       0.25,
+       -0.012
+      ]
+     },
+     "rat": "plater",
+     "on": "grab",
+     "dur": 0.05
+    },
+    {
+     "state": "noodle_clump_2",
+     "to": "gone",
+     "rat": "plater",
+     "on": "release"
+    },
+    {
      "state": "bowl_2",
      "to": "noodles",
      "rat": "plater",
-     "on": "contact"
+     "on": "release"
     },
     {
      "rat": "plater",
@@ -668,16 +767,47 @@
      "face": 355
     },
     {
+     "state": "noodle_clump_3",
+     "to": "cooked",
+     "rat": "plater",
+     "on": "grab"
+    },
+    {
+     "move": "noodle_clump_3",
+     "to": {
+      "in": "long_chopsticks",
+      "slot": [
+       0,
+       0.25,
+       -0.012
+      ]
+     },
+     "rat": "plater",
+     "on": "grab",
+     "dur": 0.05
+    },
+    {
+     "state": "noodle_clump_3",
+     "to": "gone",
+     "rat": "plater",
+     "on": "release"
+    },
+    {
      "state": "bowl_3",
      "to": "noodles",
      "rat": "plater",
-     "on": "contact"
+     "on": "release"
     },
     {
      "state": "noodles",
      "to": "gone",
      "rat": "plater",
-     "on": "contact"
+     "on": "release"
+    },
+    {
+     "rat": "plater",
+     "put": "long_chopsticks",
+     "at": "plating_sticks"
     },
     {
      "rat": "plater",
