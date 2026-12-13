@@ -1,1 +1,839 @@
-{"note": "noodles unit fragment: places, objects and tasks here replace/extend content/scene/animation.json by id.", "places": {}, "objects": [], "tasks": []}
+{
+ "note": "noodles unit fragment (animation-noodles): places, objects and tasks replace/extend content/scene/animation.json by id. Clips in tools/blender/anim_clips_noodles.py; layout numbers match that module's constants.",
+ "places": {
+  "plating": {
+   "at": [
+    0.16,
+    0.92,
+    -0.13
+   ],
+   "note": "noodles unit: colander centre while portioning; bowls, portion/pour/sprinkle spots hang off this (geometry from anim_clips_noodles COL_C/BOWL_C/POUR_FWD/SPR_FWD)"
+  },
+  "portion_1": {
+   "ref": "plating",
+   "at": [
+    0.3,
+    0.92,
+    -0.175
+   ],
+   "offset": [
+    0.14,
+    0,
+    -0.045
+   ]
+  },
+  "plate_bowl_1": {
+   "ref": "plating",
+   "at": [
+    0.224,
+    0.92,
+    -0.343
+   ],
+   "offset": [
+    0.064,
+    0,
+    -0.213
+   ]
+  },
+  "pour_1": {
+   "ref": "plating",
+   "at": [
+    0.286,
+    0.92,
+    -0.549
+   ],
+   "offset": [
+    0.126,
+    0,
+    -0.419
+   ]
+  },
+  "sprinkle_1": {
+   "ref": "plating",
+   "at": [
+    0.25,
+    0.92,
+    -0.429
+   ],
+   "offset": [
+    0.09,
+    0,
+    -0.299
+   ]
+  },
+  "portion_2": {
+   "ref": "plating",
+   "at": [
+    0.204,
+    0.92,
+    -0.271
+   ],
+   "offset": [
+    0.044,
+    0,
+    -0.141
+   ]
+  },
+  "plate_bowl_2": {
+   "ref": "plating",
+   "at": [
+    0.022,
+    0.92,
+    -0.305
+   ],
+   "offset": [
+    -0.138,
+    0,
+    -0.175
+   ]
+  },
+  "pour_2": {
+   "ref": "plating",
+   "at": [
+    -0.111,
+    0.92,
+    -0.473
+   ],
+   "offset": [
+    -0.271,
+    0,
+    -0.343
+   ]
+  },
+  "sprinkle_2": {
+   "ref": "plating",
+   "at": [
+    -0.033,
+    0.92,
+    -0.375
+   ],
+   "offset": [
+    -0.193,
+    0,
+    -0.245
+   ]
+  },
+  "portion_3": {
+   "ref": "plating",
+   "at": [
+    0.07,
+    0.92,
+    -0.246
+   ],
+   "offset": [
+    -0.09,
+    0,
+    -0.116
+   ]
+  },
+  "plate_bowl_3": {
+   "ref": "plating",
+   "at": [
+    -0.062,
+    0.92,
+    -0.117
+   ],
+   "offset": [
+    -0.222,
+    0,
+    0.013
+   ]
+  },
+  "pour_3": {
+   "ref": "plating",
+   "at": [
+    -0.277,
+    0.92,
+    -0.105
+   ],
+   "offset": [
+    -0.437,
+    0,
+    0.025
+   ]
+  },
+  "sprinkle_3": {
+   "ref": "plating",
+   "at": [
+    -0.152,
+    0.92,
+    -0.112
+   ],
+   "offset": [
+    -0.312,
+    0,
+    0.018
+   ]
+  },
+  "rinse_spot": {
+   "at": [
+    -1.576,
+    0.92,
+    -0.065
+   ],
+   "note": "toes over the sink's front lip, faucet stream 0.225 ahead (kitchen stream x -1.576, z -0.29)"
+  },
+  "scallion_meet": {
+   "at": [
+    -1.1,
+    0.92,
+    -0.05
+   ]
+  },
+  "slice_spot": {
+   "at": [
+    -0.64,
+    0.92,
+    -0.12
+   ]
+  },
+  "slice_bunch": {
+   "ref": "slice_spot",
+   "at": [
+    -0.64,
+    0.92,
+    -0.178
+   ],
+   "offset": [
+    0,
+    0,
+    -0.058
+   ]
+  },
+  "slice_knife": {
+   "ref": "slice_spot",
+   "at": [
+    -0.585,
+    0.92,
+    -0.13
+   ],
+   "offset": [
+    0.055,
+    0,
+    -0.01
+   ]
+  },
+  "scallion_dish_w": {
+   "ref": "slice_spot",
+   "at": [
+    -0.57,
+    0.92,
+    -0.136
+   ],
+   "offset": [
+    0.07,
+    0,
+    -0.016
+   ]
+  },
+  "scallion_dish_g": {
+   "ref": "slice_spot",
+   "at": [
+    -0.71,
+    0.92,
+    -0.136
+   ],
+   "offset": [
+    -0.07,
+    0,
+    -0.016
+   ]
+  },
+  "pot_step": {
+   "stand": "noodle_cook",
+   "at": [
+    1.62,
+    1.04,
+    -0.315
+   ],
+   "note": "stand_noodle_cook requested from props: top = pot rim - 0.085"
+  },
+  "noodle_spot": {
+   "at": [
+    1.5,
+    0.955,
+    -0.24
+   ]
+  },
+  "noodle_meet": {
+   "at": [
+    1.52,
+    0.955,
+    -0.16
+   ]
+  },
+  "chopsticks_rest": {
+   "at": [
+    1.5,
+    0.955,
+    -0.3
+   ]
+  },
+  "pot_drain": {
+   "at": [
+    -1.192,
+    0.92,
+    -0.31
+   ],
+   "note": "pot bottom edge on the sink rim (x -1.30)"
+  },
+  "tip_a": {
+   "stand": "tip_a",
+   "at": [
+    -1.238,
+    0.98,
+    -0.118
+   ],
+   "note": "porter_a step (requested stand_tip_a, 0.06 high), faces -Z"
+  },
+  "tip_b": {
+   "stand": "tip_b",
+   "at": [
+    -1.238,
+    0.98,
+    -0.502
+   ],
+   "note": "porter_b step (requested stand_tip_b), faces +Z"
+  },
+  "colander_drain": {
+   "at": [
+    -1.47,
+    0.71,
+    -0.31
+   ],
+   "note": "colander in the sink where the tipped pot pours"
+  },
+  "ladle_spot": {
+   "at": [
+    1.32,
+    0.955,
+    -0.03
+   ],
+   "note": "range deck in front of the wok"
+  }
+ },
+ "objects": [
+  {
+   "id": "colander",
+   "type": "colander",
+   "state": "empty",
+   "node": "prop_colander",
+   "at": "colander_drain"
+  },
+  {
+   "id": "pot",
+   "type": "pot",
+   "state": "empty",
+   "at": "pot_drain",
+   "node": "prop_pot",
+   "levels": {
+    "empty": 0,
+    "full": 1,
+    "low": 0.3
+   }
+  },
+  {
+   "id": "long_chopsticks",
+   "type": "chopsticks_long",
+   "state": "_",
+   "at": "chopsticks_rest"
+  },
+  {
+   "id": "scallion_knife",
+   "type": "knife",
+   "state": "_",
+   "at": "slice_knife"
+  },
+  {
+   "id": "dish_whites",
+   "type": "dish",
+   "state": "empty",
+   "at": "scallion_dish_w"
+  },
+  {
+   "id": "dish_greens",
+   "type": "dish",
+   "state": "empty",
+   "at": "scallion_dish_g"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "scallions",
+   "after": [
+    "fetch_eggs"
+   ],
+   "steps": [
+    {
+     "rat": "scallion_wash",
+     "pick": "scallions",
+     "hand": "R"
+    },
+    {
+     "rat": "scallion_wash",
+     "walk": "rinse_spot"
+    },
+    {
+     "rat": "scallion_wash",
+     "do": "rinse",
+     "face": 180
+    },
+    {
+     "state": "scallions",
+     "to": "rinsed",
+     "rat": "scallion_wash",
+     "on": "lift"
+    },
+    {
+     "give": "scallions",
+     "from": "scallion_wash",
+     "to": "scallion_cut",
+     "at": "scallion_meet"
+    },
+    {
+     "rat": "scallion_cut",
+     "walk": "slice_spot"
+    },
+    {
+     "rat": "scallion_cut",
+     "put": "scallions",
+     "at": "slice_bunch"
+    },
+    {
+     "rat": "scallion_cut",
+     "pick": "scallion_knife",
+     "hand": "R"
+    },
+    {
+     "rat": "scallion_cut",
+     "walk": "slice_spot"
+    },
+    {
+     "rat": "scallion_cut",
+     "do": "slice",
+     "loops": 5,
+     "face": 180
+    },
+    {
+     "rat": "scallion_cut",
+     "do": "slice_scrape",
+     "face": 180
+    },
+    {
+     "state": "scallions",
+     "to": "gone",
+     "rat": "scallion_cut",
+     "on": "pour"
+    },
+    {
+     "state": "dish_whites",
+     "to": "whites",
+     "rat": "scallion_cut",
+     "on": "pour"
+    },
+    {
+     "state": "dish_greens",
+     "to": "greens",
+     "rat": "scallion_cut",
+     "on": "pour2"
+    },
+    {
+     "rat": "scallion_cut",
+     "put": "scallion_knife",
+     "at": "slice_knife"
+    }
+   ]
+  },
+  {
+   "id": "noodles",
+   "after": [
+    "blanch"
+   ],
+   "steps": [
+    {
+     "rat": "porter_b",
+     "pick": "bowl_1"
+    },
+    {
+     "rat": "porter_b",
+     "put": "bowl_1",
+     "at": "plate_bowl_1"
+    },
+    {
+     "rat": "porter_b",
+     "pick": "bowl_2"
+    },
+    {
+     "rat": "porter_b",
+     "put": "bowl_2",
+     "at": "plate_bowl_2"
+    },
+    {
+     "rat": "porter_b",
+     "pick": "bowl_3"
+    },
+    {
+     "rat": "porter_b",
+     "put": "bowl_3",
+     "at": "plate_bowl_3"
+    },
+    {
+     "rat": "porter_a",
+     "pick": "noodles"
+    },
+    {
+     "give": "noodles",
+     "from": "porter_a",
+     "to": "noodle_cook",
+     "at": "noodle_meet"
+    },
+    {
+     "rat": "noodle_cook",
+     "walk": "pot_step"
+    },
+    {
+     "rat": "noodle_cook",
+     "do": "drop_in",
+     "face": 180
+    },
+    {
+     "move": "noodles",
+     "to": {
+      "in": "pot",
+      "slot": [
+       0,
+       0.1,
+       0
+      ]
+     },
+     "rat": "noodle_cook",
+     "on": "release",
+     "dur": 0.5
+    },
+    {
+     "state": "noodles",
+     "to": "cooked",
+     "rat": "noodle_cook",
+     "on": "splash"
+    },
+    {
+     "rat": "noodle_cook",
+     "pick": "long_chopsticks",
+     "hand": "R"
+    },
+    {
+     "rat": "noodle_cook",
+     "walk": "pot_step"
+    },
+    {
+     "rat": "noodle_cook",
+     "do": "noodle_stir",
+     "loops": 10,
+     "face": 180
+    },
+    {
+     "rat": "noodle_cook",
+     "put": "long_chopsticks",
+     "at": "chopsticks_rest"
+    }
+   ]
+  },
+  {
+   "id": "drain",
+   "after": [
+    "noodles"
+   ],
+   "steps": [
+    {
+     "rat": "porter_a",
+     "walk": "pot_side"
+    },
+    {
+     "rat": "porter_b",
+     "walk": "pot_side"
+    },
+    {
+     "carry": "pot",
+     "rats": [
+      "porter_a",
+      "porter_b"
+     ],
+     "to": "pot_drain"
+    },
+    {
+     "rat": "porter_a",
+     "walk": "tip_a"
+    },
+    {
+     "rat": "porter_b",
+     "walk": "tip_b"
+    },
+    {
+     "sync": [
+      "porter_a",
+      "porter_b"
+     ]
+    },
+    {
+     "rat": "porter_a",
+     "do": "tip_pot_a",
+     "face": 180,
+     "wield": "pot"
+    },
+    {
+     "rat": "porter_b",
+     "do": "tip_pot_b",
+     "face": 0
+    },
+    {
+     "state": "pot",
+     "to": "low",
+     "rat": "porter_a",
+     "on": "pour"
+    },
+    {
+     "move": "noodles",
+     "to": {
+      "in": "colander",
+      "slot": [
+       0,
+       0.03,
+       0
+      ]
+     },
+     "rat": "porter_a",
+     "on": "release",
+     "dur": 0.6
+    },
+    {
+     "state": "pot",
+     "to": "empty",
+     "rat": "porter_a",
+     "on": "contact"
+    }
+   ]
+  },
+  {
+   "id": "portion",
+   "after": [
+    "drain"
+   ],
+   "steps": [
+    {
+     "rat": "plater",
+     "pick": "colander"
+    },
+    {
+     "rat": "plater",
+     "put": "colander",
+     "at": "plating"
+    },
+    {
+     "rat": "plater",
+     "walk": "portion_1"
+    },
+    {
+     "rat": "plater",
+     "do": "portion",
+     "face": 245
+    },
+    {
+     "state": "bowl_1",
+     "to": "noodles",
+     "rat": "plater",
+     "on": "contact"
+    },
+    {
+     "rat": "plater",
+     "walk": "portion_2"
+    },
+    {
+     "rat": "plater",
+     "do": "portion",
+     "face": 300
+    },
+    {
+     "state": "bowl_2",
+     "to": "noodles",
+     "rat": "plater",
+     "on": "contact"
+    },
+    {
+     "rat": "plater",
+     "walk": "portion_3"
+    },
+    {
+     "rat": "plater",
+     "do": "portion",
+     "face": 355
+    },
+    {
+     "state": "bowl_3",
+     "to": "noodles",
+     "rat": "plater",
+     "on": "contact"
+    },
+    {
+     "state": "noodles",
+     "to": "gone",
+     "rat": "plater",
+     "on": "contact"
+    },
+    {
+     "rat": "plater",
+     "pick": "colander"
+    },
+    {
+     "rat": "plater",
+     "put": "colander",
+     "at": "colander_drain"
+    }
+   ]
+  },
+  {
+   "id": "plate",
+   "after": [
+    "season_taste",
+    "portion"
+   ],
+   "steps": [
+    {
+     "rat": "plater",
+     "pick": "ladle",
+     "hand": "R"
+    },
+    {
+     "rat": "plater",
+     "walk": "ladle_spot"
+    },
+    {
+     "rat": "plater",
+     "do": "ladle",
+     "face": "wok"
+    },
+    {
+     "rat": "plater",
+     "walk": "pour_1"
+    },
+    {
+     "rat": "plater",
+     "do": "ladle_pour",
+     "face": "bowl_1"
+    },
+    {
+     "state": "bowl_1",
+     "to": "served",
+     "rat": "plater",
+     "on": "pour"
+    },
+    {
+     "rat": "plater",
+     "walk": "ladle_spot"
+    },
+    {
+     "rat": "plater",
+     "do": "ladle",
+     "face": "wok"
+    },
+    {
+     "rat": "plater",
+     "walk": "pour_2"
+    },
+    {
+     "rat": "plater",
+     "do": "ladle_pour",
+     "face": "bowl_2"
+    },
+    {
+     "state": "bowl_2",
+     "to": "served",
+     "rat": "plater",
+     "on": "pour"
+    },
+    {
+     "rat": "plater",
+     "walk": "ladle_spot"
+    },
+    {
+     "rat": "plater",
+     "do": "ladle",
+     "face": "wok"
+    },
+    {
+     "state": "wok",
+     "to": "empty",
+     "rat": "plater",
+     "on": "scoop"
+    },
+    {
+     "rat": "plater",
+     "walk": "pour_3"
+    },
+    {
+     "rat": "plater",
+     "do": "ladle_pour",
+     "face": "bowl_3"
+    },
+    {
+     "state": "bowl_3",
+     "to": "served",
+     "rat": "plater",
+     "on": "pour"
+    },
+    {
+     "rat": "plater",
+     "put": "ladle",
+     "at": "plates",
+     "slot": [
+      0,
+      0,
+      0.09
+     ]
+    },
+    {
+     "rat": "scallion_cut",
+     "pick": "dish_greens",
+     "hand": "L"
+    },
+    {
+     "rat": "scallion_cut",
+     "walk": "sprinkle_1"
+    },
+    {
+     "rat": "scallion_cut",
+     "do": "sprinkle_pinch",
+     "face": "bowl_1"
+    },
+    {
+     "rat": "scallion_cut",
+     "walk": "sprinkle_2"
+    },
+    {
+     "rat": "scallion_cut",
+     "do": "sprinkle_pinch",
+     "face": "bowl_2"
+    },
+    {
+     "rat": "scallion_cut",
+     "walk": "sprinkle_3"
+    },
+    {
+     "rat": "scallion_cut",
+     "do": "sprinkle",
+     "face": "bowl_3"
+    },
+    {
+     "state": "dish_greens",
+     "to": "empty",
+     "rat": "scallion_cut",
+     "on": "flourish"
+    },
+    {
+     "rat": "scallion_cut",
+     "put": "dish_greens",
+     "at": "scallion_dish_g"
+    }
+   ]
+  }
+ ]
+}
