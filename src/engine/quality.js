@@ -12,9 +12,13 @@
 //   filmLook              §23b: false drops chromatic aberration, grain and sharpen (medium/low); medium also loses volumetrics
 //   batchCollapse         assets.js batchStatic: textured static props under this radius (m) become flat-colour batch members.
 //                         OFF everywhere: even at 0.08 m it blanks jar/wine labels and book spines (tested 0.3 and 0.08).
+// 2026-12-13 (user: "super laggy, reduce the image effects"): high lost the lamp-beam raymarch (volumetrics),
+// full-res GTAO (half-res now; the kitchen's AO is baked into the lightmaps anyway), film look (CA/grain/sharpen),
+// DPR 1.5 -> 1.25, DoF 80 -> 32 taps, bloom 6 -> 5 mips, shadows every 2nd frame. Medium lost GTAO entirely.
+// Previous values: git show 9806703:src/engine/quality.js
 export const TIERS = {
-	high: { name: "high", maxDpr: 1.5, aoFullMaxPx: 2.4e6, scale: 1, minScale: 0.6, shadowSize: 2048, shadowRadius: 5, ao: true, aoHalf: false, taa: true, dof: true, dofSamples: 80, bloomMips: 6, furShells: 32, shadowEvery: 1, contactShadows: true, volumetrics: true, anisotropy: 8, ratLodPx: [110, 40], ratMaxLod: 2, ratShadowPx: 0, furBudget: 3.0e6, batchCollapse: 0, texMax: 0, skyScale: 0.5, filmLook: true },
-	medium: { name: "medium", maxDpr: 1.5, aoFullMaxPx: 0, scale: 1, minScale: 0.55, shadowSize: 1024, shadowRadius: 4, ao: true, aoHalf: true, taa: true, dof: true, dofSamples: 36, bloomMips: 5, furShells: 16, shadowEvery: 2, contactShadows: true, volumetrics: false, anisotropy: 4, ratLodPx: [140, 50], ratMaxLod: 2, ratShadowPx: 12, furBudget: 1.4e6, batchCollapse: 0, texMax: 0, skyScale: 0.5, filmLook: false },
+	high: { name: "high", maxDpr: 1.25, aoFullMaxPx: 0, scale: 1, minScale: 0.6, shadowSize: 2048, shadowRadius: 5, ao: true, aoHalf: true, taa: true, dof: true, dofSamples: 32, bloomMips: 5, furShells: 32, shadowEvery: 2, contactShadows: true, volumetrics: false, anisotropy: 8, ratLodPx: [110, 40], ratMaxLod: 2, ratShadowPx: 8, furBudget: 3.0e6, batchCollapse: 0, texMax: 0, skyScale: 0.5, filmLook: false },
+	medium: { name: "medium", maxDpr: 1.25, aoFullMaxPx: 0, scale: 1, minScale: 0.55, shadowSize: 1024, shadowRadius: 4, ao: false, aoHalf: true, taa: true, dof: true, dofSamples: 20, bloomMips: 4, furShells: 16, shadowEvery: 2, contactShadows: true, volumetrics: false, anisotropy: 4, ratLodPx: [140, 50], ratMaxLod: 2, ratShadowPx: 12, furBudget: 1.4e6, batchCollapse: 0, texMax: 0, skyScale: 0.5, filmLook: false },
 	low: { name: "low", maxDpr: 1, scale: 1, minScale: 0.5, shadowSize: 1024, shadowRadius: 3, ao: false, aoHalf: true, taa: true, dof: true, dofSamples: 16, bloomMips: 3, furShells: 8, shadowEvery: 3, contactShadows: false, volumetrics: false, anisotropy: 2, ratLodPx: [9999, 60], ratMaxLod: 1, ratShadowPx: 18, furBudget: 0.6e6, batchCollapse: 0, texMax: 1024, skyScale: 0.5, filmLook: false },
 };
 

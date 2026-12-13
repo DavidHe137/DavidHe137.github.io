@@ -1354,7 +1354,7 @@ export async function createDirector(opts) {
 	// §23a: a rat's root never ends up inside what it stands near. Static supports: never below the
 	// height grid. Resting objects (board, towel, tomato, mug ...): a broad flat one under the root is
 	// stood on; a small one is stepped out of. Stateless (a function of the poses at t); hops skipped.
-	const _rc = new THREE.Raycaster(), _dn = new THREE.Vector3(0, -1, 0), _o = new THREE.Vector3(), _sb = new THREE.Box3();
+	const _rc = Object.assign(new THREE.Raycaster(), { firstHitOnly: true }), _dn = new THREE.Vector3(0, -1, 0), _o = new THREE.Vector3(), _sb = new THREE.Box3();
 	let ratRoots = null, settleCache = null;
 	function settleSupports(t) {
 		// targets: every visible solid mesh that is not a rat (the scene's real geometry, as checks see it);
@@ -1373,6 +1373,8 @@ export async function createDirector(opts) {
 				for (const c of n.children) walk(c, k);
 			};
 			walk(scene, null);
+			// BVH per target geometry (built once, kept on the geometry) when the page installed three-mesh-bvh
+			for (const n of targets) { const g = n.geometry; if (g && !g.boundsTree && g.computeBoundsTree && !n.morphTargetInfluences) g.computeBoundsTree(); }
 			settleCache = { t, targets, owner };
 		}
 		const { targets, owner } = settleCache;

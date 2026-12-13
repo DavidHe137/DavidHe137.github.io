@@ -19,6 +19,15 @@ import { Ambience } from "./ui/audio.js";
 import { loadBrigade } from "./engine/brigade.js";
 import { setupDance } from "./engine/dance_bridge.js";
 import { setupFX } from "./engine/fx.js";
+// Perf: BVH-accelerated raycasts (three-mesh-bvh). Same hits as brute force, ~100x fewer triangle tests. The
+// director's per-frame support pass (settleSupports) was ~115 ms/frame of brute-force triangle tests without it.
+// Optional: if the CDN import fails, raycasts fall back to three's brute force.
+try {
+	const bvh = await import("three-mesh-bvh");
+	THREE.BufferGeometry.prototype.computeBoundsTree = bvh.computeBoundsTree;
+	THREE.BufferGeometry.prototype.disposeBoundsTree = bvh.disposeBoundsTree;
+	THREE.Mesh.prototype.raycast = bvh.acceleratedRaycast;
+} catch (e) { console.warn("[perf] three-mesh-bvh unavailable, brute-force raycasts", e); }
 
 const params = new URLSearchParams(location.search);
 const time = new Time(params);
