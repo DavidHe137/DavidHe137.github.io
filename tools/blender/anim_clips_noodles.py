@@ -26,6 +26,8 @@ Rest-agnostic (§20b, §21): every length comes from anim_lib.CURRENT_REST via t
 left, +Z up. Tool frames: rotation 0 = tool +Y (tip) forward along -Y, +Z up; a point at dyn
 (x, y, z) on a TOOL_AXES prop sits at (x, -z, y) in that frame.
 """
+import sys as _sys, os as _os
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import math
 from mathutils import Vector, Quaternion
 import anim_lib as L
@@ -55,9 +57,9 @@ SLICE_PARTNER = (0.060, -0.040)    # slice: the rocker at the lead's left-front,
 STAND_POT = (0.155, 0.085)         # stand_noodle_cook: pot centre ahead, rim above the stand top
 WATER = 0.042                      # full water surface above the stand top
 STIR_PARTNER = (-0.060, -0.010)
-TIP_DIST, TIP_XOFF, TIP_STEP = 0.200, 0.040, 0.040   # stand_porter_a/b: 4 cm, pot centre 0.2 ahead
+TIP_DIST, TIP_XOFF, TIP_STEP = 0.192, 0.040, 0.070   # porter steps 7 cm (props built 4 cm: requested taller), pot centre ahead
 TIP_MAX = 28.0
-COL_AT, BOWL_AT = (0.090, -0.150), (-0.110, -0.160)  # portion: colander left-front, bowl right-front
+COL_AT, BOWL_AT = (0.080, -0.122), (-0.100, -0.150)  # portion: colander left-front, bowl right-front
 PORTION_PARTNER = (-0.065, -0.005)
 WOK_FWD, WOK_RIM = 0.170, 0.075    # ladle: from a step (wok rim 0.121 above the deck - step ~0.046)
 LADLE_PARTNER = (-0.065, -0.030)
@@ -236,10 +238,10 @@ def partner_from(c, B, keys, lag=2.0, mirror=-1.0):
         f = k[0] + lag if 0 < k[0] < c.length else k[0]
         out.append((min(f, c.length), d, k[2] if len(k) > 2 else "auto"))
     body_keys(c, B, out)
-    c.poses([(0, paws(B.R, (-0.007, -0.026, 0.076), (0.007, -0.026, 0.076)))])
+    c.poses([(0, paws(B.R, *REST_PAWS))])
 
 
-REST_PAWS = ((-0.007, -0.026, 0.076), (0.007, -0.026, 0.076))
+REST_PAWS = ((-0.007, -0.016, 0.078), (0.007, -0.016, 0.078))
 
 
 # =================================================================================
@@ -248,7 +250,7 @@ REST_PAWS = ((-0.007, -0.026, 0.076), (0.007, -0.026, 0.076))
 # counter with a squash, a pleased nose twitch. extras.lever = lever angle (rad) per frame.
 # =================================================================================
 FR_N, FR_CATCH, FR_DOWN, FR_LET = 84, 22, 46, 58
-LEVER_TIP = (0.0, -0.030, 0.150)   # lever tip above/ahead of the root when up (env socket_faucet_lever_tip)
+LEVER_TIP = (0.0, -0.026, 0.138)   # lever tip above/ahead of the root when up (env socket_faucet_lever_tip)
 
 
 def faucet_ride():
@@ -274,8 +276,8 @@ def faucet_ride():
         (0, dict(), EASE),
         (8, dict(lean=4, head=20, dz=0.004, tail=dict(lift=0.1)), EASE),           # look up at the lever
         (16, dict(lean=18, curl=3, head=14, dz=-0.012, tail=dict(lift=0.2)), EASE),  # crouch
-        (FR_CATCH, dict(lean=-6, curl=-5, head=24, dz=0.040, tail=dict(lift=-0.2, sway=0.2), feet={"L": (30, -10, 0.020), "R": (30, -10, 0.020)}), FAST),
-        (FR_CATCH + 6, dict(lean=-4, curl=-4, head=18, dz=0.036, tail=dict(lift=-0.4, sway=-0.3), feet={"L": (10, 0, 0.018), "R": (10, 0, 0.016)})),
+        (FR_CATCH, dict(lean=-6, curl=-5, head=24, dz=0.050, tail=dict(lift=-0.2, sway=0.2), feet={"L": (30, -10, 0.020), "R": (30, -10, 0.020)}), FAST),
+        (FR_CATCH + 6, dict(lean=-4, curl=-4, head=18, dz=0.044, tail=dict(lift=-0.4, sway=-0.3), feet={"L": (10, 0, 0.018), "R": (10, 0, 0.016)})),
         (FR_DOWN - 6, dict(lean=0, curl=-2, head=10, dz=0.008, tail=dict(lift=-0.3, sway=0.3), feet={"L": (6, 0, 0.004), "R": (6, 0, 0.004)})),
         (FR_DOWN, dict(lean=8, curl=2, head=2, dz=-0.006, tail=dict(sway=-0.1)), HIT),     # feet touch: lever bottoms out
         (FR_DOWN + 6, dict(lean=6, head=8, dz=-0.002, tail=dict(sway=0.2)), EASE),
@@ -426,12 +428,12 @@ SL_CH = [2 + 7.5 * i for i in range(6)]
 def _slice_tool_keys():
     k = []
     for i, f in enumerate(SL_CH):
-        x = -0.008 + 0.003 * i
+        x = 0.016 + 0.003 * i
         # pivot about the tip: heel down = pitch 0 (edge flat on the board)
-        k.append((f, (x, -0.004, KNIFE_EDGE + 0.002, 70, 0, 0), HIT))
-        k.append((f + 1.5, (x, -0.004, KNIFE_EDGE + 0.002, 70, 0, 0), EASE))
-        k.append((f + 4.5, (x + 0.0015, -0.002, KNIFE_EDGE + 0.020, 70, 14, 0), "auto"))
-    k.append((SL_N - 2, (-0.008, -0.002, KNIFE_EDGE + 0.018, 70, 12, 0), EASE))
+        k.append((f, (x, -0.046, KNIFE_EDGE + 0.002, 25, 0, 0), HIT))
+        k.append((f + 1.5, (x, -0.046, KNIFE_EDGE + 0.002, 25, 0, 0), EASE))
+        k.append((f + 4.5, (x + 0.0015, -0.044, KNIFE_EDGE + 0.020, 25, 14, 0), "auto"))
+    k.append((SL_N - 2, (0.016, -0.044, KNIFE_EDGE + 0.018, 25, 12, 0), EASE))
     return k
 
 
@@ -446,7 +448,7 @@ def slice_lead():
     setup(c)
     c.tool_side, c.tool_name = "R", "knife"
     tp = ToolPath(c, _slice_tool_keys())
-    paws_on(c, R, tp, dyn_pt((-0.006, 0, KNIFE_GRIPS[0])), dyn_pt((0.006, 0, KNIFE_GRIPS[1])))
+    paws_on(c, R, tp, dyn_pt((-0.008, 0, KNIFE_GRIPS[1])), dyn_pt((0.008, 0, KNIFE_GRIPS[1])))
     body_keys(c, B, [(0, dict(lean=26, curl=3, head=-30, dz=-0.006, yaw=-6, tail=dict(lift=0.1)), EASE)] + SLICE_BODY)
     c.lags.update({"aim.head": 1.5, "aim.neck": 0.8})
     ears(c, [(0, (4, 0), (4, 0)), (24, (8, -2), (4, 2)), (46, (4, 0), (4, 0))], lag=(3, 4))
@@ -516,7 +518,7 @@ def drop_in():
     c.tool_side, c.tool_name = "R", "noodles"
     rim_y, rim_z = -(STAND_POT[0] - POT_R), STAND_POT[1]
     hold = (0.0, -0.030, 0.070)
-    over = (0.0, rim_y - 0.016, rim_z + 0.016)
+    over = (0.0, rim_y - 0.008, rim_z + 0.008)
     tk = [(0, hold + (0, 0, 0), EASE), (8, (0.0, -0.026, 0.062, 0, 0, 0), EASE), (18, (0.0, -0.040, 0.094, 0, 0, 4)), (28, over + (0, 0, 0), EASE), (36, (0.0, over[1] - 0.004, over[2] + 0.008, 0, 0, 0), EASE),
           (DI_REL, (0.0, over[1] - 0.004, over[2] + 0.009, 0, 0, 0), EASE), (DI_REL + 4, (0.0, over[1] - 0.030, over[2] - 0.010, 0, -10, 0)), (DI_REL + 10, (0.0, -STAND_POT[0], WATER - 0.004, 0, -30, 6), EASE), (DI_N, (0.0, -STAND_POT[0], WATER - 0.006, 0, -40, 8), EASE)]
     tp = ToolPath(c, tk)
@@ -572,7 +574,7 @@ def _stir_tip(f):
 
 def _stir_hand(f):
     ang = [0, 60, 120, 180, 240, 300]
-    h0 = Vector((-0.004, -0.022, 0.090))
+    h0 = Vector((-0.004, -0.020, 0.080))
     keys = [(fr, tuple(h0 + Vector((-0.006 * math.cos(math.radians(a)), 0.004 * math.sin(math.radians(a)), 0.003 * math.sin(math.radians(a))))), "auto") for fr, a in zip(ST_FR, ang)]
     keys += [(37, keys[0][1], "auto"), (42, tuple(h0 + Vector((0, 0.002, -0.004))), EASE), (56, tuple(h0 + Vector((0, 0.010, 0.012)))), (61, tuple(h0 + Vector((0, 0.011, 0.013))), EASE), (64, tuple(h0 + Vector((0, 0.0, 0.002))), HIT), (70, keys[0][1], EASE)]
     return Vector(Curve(keys, ST_N)(f))
@@ -581,8 +583,8 @@ def _stir_hand(f):
 def _stir_tool(f):
     T, H = Vector(_stir_tip(f)), _stir_hand(f)
     d = (T - H).normalized()
-    g = (CHOP_LONG_GRIPS[0] + CHOP_LONG_GRIPS[1]) * 0.5
-    # tool origin such that the paws' grip point (between grips 0 and 1) sits at H; tip lands where it lands
+    g = CHOP_LONG_GRIPS[1]
+    # tool origin such that the lead's grip (grip_1, both paws) sits at H; the tip lands where it lands
     origin = H - d * g
     F = L.frame_from(d, Vector((0, 0, 1)))
     F0 = L.frame_from(Vector((0, -1, 0)), Vector((0, 0, 1)))
@@ -603,8 +605,8 @@ def noodle_stir_lead():
     setup(c)
     c.tool_side, c.tool_name = "R", "chopsticks_long"
     c.fn("tool", lambda fr: tool_tuple(*_stir_tool(fr)))
-    for s, z in (("R", CHOP_LONG_GRIPS[0]), ("L", CHOP_LONG_GRIPS[1])):
-        c.fn(f"arm.{s}", lambda fr, s=s, z=z: tuple((lambda o, q: o + q @ dyn_pt((0, 0, z)))(*_stir_tool(fr)) + Vector((0, 0.002, PAW_PROP)) - R.head(f"hand.{s}")))
+    for s, x in (("R", -0.008), ("L", 0.008)):
+        c.fn(f"arm.{s}", lambda fr, s=s, x=x: tuple((lambda o, q: o + q @ dyn_pt((x, 0.004, CHOP_LONG_GRIPS[1])))(*_stir_tool(fr)) + Vector((0, 0.002, PAW_PROP)) - R.head(f"hand.{s}")))
     c.poses([(0, {"hand.R": (-40, 0, 70), "hand.L": (-40, 0, -70), "elbow.R": (-0.6, 0.3, -1), "elbow.L": (0.6, 0.3, -1), "curl.L": (60, 65, 70, 75), "curl.R": (60, 65, 70, 75)})])
     body_keys(c, B, STIR_BODY)
     c.lags.update({"aim.head": 2.5, "aim.neck": 1.5, "aim.chest": 1.0})
@@ -772,8 +774,8 @@ def _po_tip():
 
 
 def _po_hand():
-    h = (0.0, -0.024, 0.086)
-    return Curve([(0, h, EASE), (12, (0.004, -0.026, 0.090)), (PO_GRAB, (0.006, -0.028, 0.084), EASE), (46, (0.004, -0.016, 0.096), EASE), (60, (-0.006, -0.026, 0.090)), (PO_REL, (-0.006, -0.028, 0.084), EASE), (86, (-0.004, -0.026, 0.088)), (PO_N, h, EASE)], None)
+    h = (0.0, -0.020, 0.078)
+    return Curve([(0, h, EASE), (12, (0.004, -0.028, 0.084)), (PO_GRAB, (0.006, -0.030, 0.080), EASE), (46, (0.004, -0.016, 0.088), EASE), (60, (-0.006, -0.028, 0.082)), (PO_REL, (-0.006, -0.030, 0.078), EASE), (86, (-0.004, -0.024, 0.080)), (PO_N, h, EASE)], None)
 
 
 def _po_tool(fr, TP=None, HP=None):
@@ -806,14 +808,14 @@ def portion_lead():
     def tool(fr):
         Tv, Hv = Vector(T(fr)), Vector(H(fr))
         d = (Tv - Hv).normalized()
-        origin = Hv - d * (CHOP_LONG_GRIPS[0] + CHOP_LONG_GRIPS[1]) * 0.5
+        origin = Hv - d * CHOP_LONG_GRIPS[1]
         F = L.frame_from(d, Vector((0, 0, 1)))
         F0 = L.frame_from(Vector((0, -1, 0)), Vector((0, 0, 1)))
         return origin, (F @ F0.transposed()).to_quaternion()
 
     c.fn("tool", lambda fr: tool_tuple(*tool(fr)))
-    for s, z in (("R", CHOP_LONG_GRIPS[0]), ("L", CHOP_LONG_GRIPS[1])):
-        c.fn(f"arm.{s}", lambda fr, s=s, z=z: tuple((lambda o, q: o + q @ dyn_pt((0, 0, z)))(*tool(fr)) + Vector((0, 0.002, PAW_PROP)) - R.head(f"hand.{s}")))
+    for s, x in (("R", -0.008), ("L", 0.008)):
+        c.fn(f"arm.{s}", lambda fr, s=s, x=x: tuple((lambda o, q: o + q @ dyn_pt((x, 0.004, CHOP_LONG_GRIPS[1])))(*tool(fr)) + Vector((0, 0.002, PAW_PROP)) - R.head(f"hand.{s}")))
     c.poses([(0, {"hand.R": (-40, 0, 70), "hand.L": (-40, 0, -70), "elbow.R": (-0.6, 0.3, -1), "elbow.L": (0.6, 0.3, -1), "curl.L": (60, 65, 70, 75), "curl.R": (60, 65, 70, 75)})])
     body_keys(c, B, PO_BODY)
     c.lags.update({"aim.head": 1.5, "aim.neck": 0.8})
@@ -821,7 +823,7 @@ def portion_lead():
     twitch(c, [8, 50, 88])
     blinks(c, [(0, 0.0, 0.0), (PO_GRAB, 0.3, 0.0), (36, 0.6, 0.3), (46, 0.2, 0.0), (PO_REL, 0.3, 0.0), (80, 0.0, 0.0), (82, 0.9, 0.0, FAST), (86, 0.0, 0.0)])
     c.events += [(PO_GRAB, "grab", {}), (PO_REL - 2, "contact", {"what": "bowl"}), (PO_REL, "release", {})]
-    c.extras["crew"] = dict(partnerAt=PORTION_PARTNER, grips=[2])
+    c.extras["crew"] = dict(partnerAt=PORTION_PARTNER, grips=[3])
     c.extras.update(colander=COL_AT, bowl=BOWL_AT)
     return c
 
@@ -848,7 +850,7 @@ LD_N, LP_N = 84, 78
 
 def _ladle_tool(pos_keys, ang_keys, loop_len=None):
     P, A = Curve(pos_keys, loop_len), Curve(ang_keys, loop_len)
-    g = (LADLE_GRIPS[0][0] + LADLE_GRIPS[1][0]) * 0.5
+    g = LADLE_GRIPS[1][0]
 
     def f(fr):
         a = A(fr)
@@ -861,9 +863,9 @@ def _ladle_tool(pos_keys, ang_keys, loop_len=None):
 def _ladle_common(c, B, tf, body):
     R = B.R
     c.fn("tool", lambda fr: tool_tuple(*tf(fr)))
-    for s, gi in (("R", 0), ("L", 1)):
-        z, y = LADLE_GRIPS[gi]
-        c.fn(f"arm.{s}", lambda fr, s=s, z=z, y=y: tuple((lambda o, q: o + q @ dyn_pt((0, y + 0.006, z)))(*tf(fr)) + Vector((0, 0.002, PAW_PROP)) - R.head(f"hand.{s}")))
+    z, y = LADLE_GRIPS[1]
+    for s, x in (("R", -0.008), ("L", 0.008)):
+        c.fn(f"arm.{s}", lambda fr, s=s, x=x: tuple((lambda o, q: o + q @ dyn_pt((x, y + 0.006, z)))(*tf(fr)) + Vector((0, 0.002, PAW_PROP)) - R.head(f"hand.{s}")))
     c.poses([(0, {"hand.R": (-40, 0, 70), "hand.L": (-40, 0, -70), "elbow.R": (-0.6, 0.3, -1), "elbow.L": (0.6, 0.3, -1), "curl.L": (60, 65, 70, 75), "curl.R": (60, 65, 70, 75)})])
     body_keys(c, B, body)
     c.lags.update({"aim.head": 1.5, "aim.neck": 0.8})
@@ -879,15 +881,15 @@ def ladle_lead():
     c = Clip("ladle_lead", LD_N, loop=False)
     setup(c)
     c.tool_side, c.tool_name = "R", "ladle"
-    carry = (0.0, -0.026, 0.088)
-    tf = _ladle_tool([(0, carry, EASE), (10, (0.0, -0.030, 0.104)), (22, (0.0, -0.032, 0.100), EASE), (34, (0.0, -0.020, 0.098), EASE), (48, (0.0, -0.016, 0.112)), (56, (0.0, -0.018, 0.110), EASE), (68, carry, EASE), (LD_N, carry, EASE)],
+    carry = (0.0, -0.020, 0.078)
+    tf = _ladle_tool([(0, carry, EASE), (10, (0.0, -0.026, 0.088)), (22, (0.0, -0.030, 0.086), EASE), (34, (0.0, -0.020, 0.084), EASE), (48, (0.0, -0.016, 0.094)), (56, (0.0, -0.018, 0.092), EASE), (68, carry, EASE), (LD_N, carry, EASE)],
                      [(0, (0, 4, 0), EASE), (10, (0, -8, 0)), (22, (0, -18, 0), EASE), (34, (0, -12, -6), EASE), (48, (0, -2, 0)), (56, (0, 0, 0), EASE), (68, (0, 4, 0), EASE), (LD_N, (0, 4, 0), EASE)])
     _ladle_common(c, B, tf, LD_BODY)
     ears(c, [(0, (0, 0), (0, 0)), (22, (10, -2), (10, -2)), (48, (-8, 4), (-8, 4)), (60, (8, -2), (8, -2)), (LD_N, (0, 0), (0, 0), EASE)])
     twitch(c, [12, 62, 66])
     blinks(c, [(0, 0.0, 0.0), (22, 0.3, 0.1), (44, 0.6, 0.3), (56, 0.2, 0.0), (64, 0.6, 0.0), (70, 0.0, 0.0)])
     c.events += [(22, "contact", {"what": "sauce"}), (34, "scoop", {}), (48, "lift", {})]
-    c.extras["crew"] = dict(partnerAt=LADLE_PARTNER, grips=[2])
+    c.extras["crew"] = dict(partnerAt=LADLE_PARTNER, grips=[3])
     c.extras["wok"] = dict(fwd=WOK_FWD, rim=WOK_RIM)
     return c
 
@@ -910,16 +912,16 @@ def ladle_pour_lead():
     c = Clip("ladle_pour_lead", LP_N, loop=False)
     setup(c)
     c.tool_side, c.tool_name = "R", "ladle"
-    carry = (0.0, -0.026, 0.088)
-    over = (0.0, -0.028, 0.092)
-    tf = _ladle_tool([(0, carry, EASE), (14, over, EASE), (28, (0.002, -0.028, 0.088)), (34, (-0.002, -0.030, 0.088)), (40, (0.002, -0.030, 0.088)), (46, (-0.002, -0.028, 0.088)), (52, over, EASE), (58, over), (61, (0.0, -0.028, 0.089), FAST), (64, over), (67, (0.0, -0.028, 0.090), FAST), (LP_N, carry, EASE)],
+    carry = (0.0, -0.020, 0.078)
+    over = (0.0, -0.024, 0.082)
+    tf = _ladle_tool([(0, carry, EASE), (14, over, EASE), (28, (0.002, -0.024, 0.078)), (34, (-0.002, -0.026, 0.078)), (40, (0.002, -0.026, 0.078)), (46, (-0.002, -0.024, 0.078)), (52, over, EASE), (58, over), (61, (0.0, -0.024, 0.079), FAST), (64, over), (67, (0.0, -0.024, 0.080), FAST), (LP_N, carry, EASE)],
                      [(0, (0, 4, 0), EASE), (14, (0, 0, 0), EASE), (28, (0, -4, -60)), (34, (2, -4, -70)), (40, (0, -4, -66)), (46, (-2, -4, -70)), (52, (0, -2, -64)), (58, (0, 0, 0), EASE), (61, (0, -4, 0), FAST), (64, (0, 0, 0)), (67, (0, -3, 0), FAST), (LP_N, (0, 4, 0), EASE)])
     _ladle_common(c, B, tf, LP_BODY)
     ears(c, [(0, (0, 0), (0, 0)), (28, (10, -2), (8, -2)), (61, (-6, 2), (-6, 2), FAST), (LP_N, (0, 0), (0, 0), EASE)])
     twitch(c, [10, 70])
     blinks(c, [(0, 0.0, 0.0), (20, 0.3, 0.1), (50, 0.3, 0.1), (56, 0.0, 0.0), (66, 0.7, 0.0), (72, 0.0, 0.0)])
     c.events += [(28, "pour", {}), (28, "contact", {"what": "pour"}), (61, "flick", {})]
-    c.extras["crew"] = dict(partnerAt=LADLE_PARTNER, grips=[2])
+    c.extras["crew"] = dict(partnerAt=LADLE_PARTNER, grips=[3])
     c.extras["bowl"] = dict(fwd=POUR_BOWL, rim=BOWL_RIM)
     return c
 
@@ -940,7 +942,7 @@ def ladle_pour_partner():
 # rear-up: tall, chin up, eyes shut, tail curling, a bounce on the toes; settle.
 # =================================================================================
 SP_N = 110
-SP_DISH = (0.070, -0.020)
+SP_DISH = (0.048, -0.030)
 
 
 def sprinkle():
@@ -979,5 +981,129 @@ def sprinkle():
     return c
 
 
-CLIPS = [faucet_ride, rinse_lead, rinse_partner, slice_lead, slice_rock, slice_scrape, drop_in, noodle_stir_lead, noodle_stir_partner,
-         tip_pot_a, tip_pot_b, portion_lead, portion_partner, ladle_lead, ladle_partner, ladle_pour_lead, ladle_pour_partner, sprinkle]
+# ---------------------------------------------------------------------------------
+# reach assist: reared paws reach only ~1.5 cm ahead of the root (front limb 0.031), so every
+# forward reach is carried by the spine. Per sampled frame, find the extra forward lean (spine and
+# neck aims pitched forward, pelvis eased forward and down) that brings both paws onto their
+# targets, smooth it and layer it on. The head aim is left alone so the gaze stays on the work.
+# ---------------------------------------------------------------------------------
+LEAN_CH = (("aim.spine_01", 0.55), ("aim.spine_02", 0.8), ("aim.chest", 1.0), ("aim.neck", 0.7))
+ASSIST_MAX = 50.0
+
+
+def reach_assist(c, step=3):
+    R = L.CURRENT_REST
+    if c.ch.get("arm.L") is None and c.ch.get("arm.R") is None:
+        return c
+    base = {k: c.ch[k] for k, _ in LEAN_CH if k in c.ch}
+    hl0, fL0, fR0 = c.ch.get("hips.loc"), c.ch.get("foot.L"), c.ch.get("foot.R")
+    state = {"d": (0.0, 0.0), "fn": None}
+
+    def dl(fr):
+        return state["d"] if state["fn"] is None else state["fn"](fr)
+
+    for k, w in LEAN_CH:
+        if k in base:
+            c.fn(k, (lambda k, w: lambda fr: tuple(L.E(dl(fr)[0] * w, 0, 0) @ Vector(base[k](fr))))(k, w))
+    if hl0 is not None:
+        c.fn("hips.loc", lambda fr: (lambda v, d: (v[0], v[1] - 0.00022 * d[0], v[2] - 0.00010 * d[0] + d[1]))(hl0(fr), dl(fr)))
+    # rising on the toes: heels come up with the hips
+    for k, f0 in (("foot.L", fL0), ("foot.R", fR0)):
+        if f0 is not None:
+            c.fn(k, (lambda f0: lambda fr: (lambda v, d: tuple(v[:4]) + (v[4] + d[1] * 2200.0, v[5] - d[1] * 800.0))(L._vec(f0(fr), 6), dl(fr)))(f0))
+    lag_backup = dict(c.lags)
+    for k, _ in LEAN_CH:
+        c.lags.pop(k, None)
+
+    def err(fr, d):
+        state["d"] = d
+        p = L.solve_frame(c, R, fr)
+        Dc, P = p.fk()
+        e = 0.0
+        for s in ("L", "R"):
+            av = c.get(f"arm.{s}", fr)
+            if av is not None:
+                e = max(e, (P[f"hand.{s}"] - (R.head(f"hand.{s}") + Vector(L._vec(av)))).length)
+        return e
+
+    last = c.length if not c.loop else c.length - 1
+    frames = list(range(0, last + 1, step))
+    if frames[-1] != last:
+        frames.append(last)
+    ds = []
+    for fr in frames:
+        e0 = err(fr, (0.0, 0.0))
+        if e0 < 0.002:
+            ds.append((0.0, 0.0))
+            continue
+        best = (e0, (0.0, 0.0))
+        for lift in (0.0, 0.004, 0.008, 0.012):
+            for d in range(0, int(ASSIST_MAX) + 1, 5):
+                score = err(fr, (float(d), lift)) + d * 0.00004 + lift * 0.15
+                if score < best[0]:
+                    best = (score, (float(d), lift))
+        ds.append(best[1])
+    sm = []
+    for i in range(len(ds)):
+        w = ds[max(0, i - 1): i + 2]
+        sm.append(tuple(0.5 * max(x[j] for x in w) + 0.5 * sum(x[j] for x in w) / len(w) for j in (0, 1)))
+    if c.loop:
+        state["fn"] = Curve([(f, d, "auto") for f, d in zip(frames, sm) if f < c.length], c.length)
+    else:
+        state["fn"] = Curve([(f, d, "auto") for f, d in zip(frames, sm)], None)
+    c.lags = lag_backup
+    c.extras["reachAssist"] = dict(maxLean=round(max(x[0] for x in sm), 1), maxLift=round(max(x[1] for x in sm), 4))
+    return c
+
+
+def _assisted(fn):
+    def f():
+        return reach_assist(fn())
+    f.__name__ = fn.__name__
+    return f
+
+
+CLIPS = [_assisted(f) for f in (faucet_ride, rinse_lead, rinse_partner, slice_lead, slice_rock, slice_scrape, drop_in, noodle_stir_lead, noodle_stir_partner,
+         tip_pot_a, tip_pot_b, portion_lead, portion_partner, ladle_lead, ladle_partner, ladle_pour_lead, ladle_pour_partner, sprinkle)]
+
+
+# ---------------------------------------------------------------------------------
+# reach checker: blender -b --factory-startup -P tools/blender/anim_clips_noodles.py -- --check [names] [--v]
+# prints, per clip, the worst paw-target miss (target vs solved wrist) and the frame; --v lists frames > 4 mm
+# ---------------------------------------------------------------------------------
+def _check():
+    import sys as _s
+    import os as _o
+    import bpy
+
+    argv = _s.argv[_s.argv.index("--") + 1:] if "--" in _s.argv else []
+    names = [a for a in argv[1:] if not a.startswith("--")]
+    only = set(names[0].split(",")) if names else None
+    rig = _o.path.join(_o.path.dirname(_o.path.abspath(__file__)), "..", "..", "assets", "build", "ext", "rat_v2.glb")
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=rig, bone_heuristic="TEMPERANCE")
+    arm = [o for o in bpy.data.objects if o.type == "ARMATURE"][0]
+    L.CURRENT_REST = R = L.Rest(arm)
+    for fn in CLIPS:
+        c = fn()
+        if only and c.name not in only:
+            continue
+        worst, bad = {}, {}
+        for fr in range(0, c.length + (0 if c.loop else 1)):
+            p = L.solve_frame(c, R, fr)
+            Dc, P = p.fk()
+            for s in ("L", "R"):
+                av = c.get(f"arm.{s}", fr)
+                if av is None:
+                    continue
+                want = R.head(f"hand.{s}") + Vector(L._vec(av))
+                e = (P[f"hand.{s}"] - want).length
+                if e > worst.get(s, (0, 0))[0]:
+                    worst[s] = (e, fr, tuple(round(x * 1000) for x in (want - P[f"upper_arm.{s}"])))
+                if e > 0.004:
+                    bad.setdefault(s, []).append(fr)
+        print("CHECK %-20s " % c.name + "  ".join("%s %.1fmm@%d need%s" % (s, w[0] * 1000, w[1], w[2]) for s, w in worst.items()) + "  bad frames: " + " ".join("%s:%d" % (s, len(b)) for s, b in bad.items()))
+
+
+if __name__ == "__main__":
+    _check()
