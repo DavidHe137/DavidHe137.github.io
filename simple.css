@@ -166,8 +166,3 @@ footer {
 	font-size: 12px;
 	color: var(--color-3);
 }
-
-article p a {
-	color: #457b9d;
-	text-decoration: underline;
-}

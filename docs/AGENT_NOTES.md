@@ -103,4 +103,4 @@ Read this before you start. **When you or your sub-agents hit a roadblock and fi
 - The film (docs/film/kitchen.mp4) predates environment release 3; `node tools/film.mjs` re-renders it in ~35 min.
 
 ## 2026-12-13: site layout change (user request)
-- **The 3D diorama now lives at `/kitchen.html`.** `/` (`index.html` + `simple.css`) is the simple text homepage and links to it. The kitchen keeps using absolute `/src`, `/assets` paths, so nothing else moved. Tools (shoot, film, perf, check_scene, dance tests, profile_areas) now default to `/kitchen.html?...`. Use that path in any new harness, not `/?...`.
+- **The 3D diorama now lives at `/kitchen.html`.** `/` (`index.html` + `simple.css`) is the simple text homepage; per the user it must NOT link to the kitchen yet (unlisted while in progress). The kitchen keeps using absolute `/src`, `/assets` paths, so nothing else moved. Tools (shoot, film, perf, check_scene, dance tests, profile_areas) now default to `/kitchen.html?...`. Use that path in any new harness, not `/?...`.
