@@ -45,7 +45,8 @@ T = dict(
     drawer_handle=dict(y=0.672, inset=0.115),
     bins_y=[0.835, 1.125, 1.415],    # door bin floors
     bin_depth=0.092,
-    led=dict(w=0.42, d=0.05, z=-0.21, kelvin=4500, watts=11.0),
+    led=dict(w=0.42, d=0.05, z=-0.21, kelvin=5000, watts=18.0),
+    spill=dict(watts=22.0, kelvin=5000),   # optional second realtime light: area at the cavity mouth, facing out
     swing_max_deg=dict(l=105, r=90),
     panel_gap=0.016,       # end panel to door edge (lets the left door swing past 100 deg)
 )
@@ -57,18 +58,18 @@ STEEL_H = dict(size=0.6, grain="x")
 def materials():
     d = K.define
     d("fridge_steel", col="fridge_steel_col.jpg", orm="fridge_steel_orm.jpg", nrm="fridge_steel_nrm.jpg", nrm_strength=0.12, ao=False, aniso=0.7)
-    d("fridge_liner", base=(0.86, 0.865, 0.86, 1), orm="fridge_liner_orm.jpg", nrm="fridge_liner_nrm.jpg", nrm_strength=0.15, ao=False)
-    d("fridge_frost", base=(0.88, 0.90, 0.91, 1), rough=0.4, transmission=0.2, ior=1.49)
+    d("fridge_liner", base=(0.85, 0.865, 0.88, 1), orm="fridge_liner_orm.jpg", nrm="fridge_liner_nrm.jpg", nrm_strength=0.15, ao=False)
+    d("fridge_frost", base=(0.90, 0.92, 0.94, 1), rough=0.35, transmission=0.9, ior=1.49)
     d("fridge_glass", base=(0.80, 0.93, 0.88, 1), rough=0.03, transmission=1.0, ior=1.5)
     d("fridge_frit", base=(0.70, 0.71, 0.70, 1), rough=0.6)
     d("fridge_bin", base=(0.90, 0.93, 0.95, 1), rough=0.12, transmission=0.95, ior=1.58)
-    d("fridge_bin_milk", base=(0.84, 0.86, 0.87, 1), rough=0.32, transmission=0.3, ior=1.49)
+    d("fridge_bin_milk", base=(0.92, 0.95, 0.97, 1), rough=0.1, transmission=1.0, ior=1.49)
     d("fridge_rail", base=(0.30, 0.31, 0.32, 1), rough=0.35)
     d("fridge_trim", base=(0.62, 0.63, 0.64, 1), rough=0.32, metal=1.0, orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.1, ao=False)
     d("fridge_plastic_grey", base=(0.55, 0.56, 0.57, 1), rough=0.42)
     d("fridge_gasket", base=(0.16, 0.165, 0.17, 1), rough=0.55, sheen=0.4)
     d("fridge_black", base=(0.012, 0.012, 0.013, 1), rough=0.48, orm="black_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.2, ao=False)
-    d("EMIT_fridge", base=(1, 1, 1, 1), emit=(1.0, 0.86, 0.73, 1), emit_strength=10.0)  # ~4500K
+    d("EMIT_fridge", base=(1, 1, 1, 1), emit=(1.0, 0.90, 0.82, 1), emit_strength=14.0)  # ~5000K
 
 
 # ===================================================================================== helpers
@@ -164,9 +165,9 @@ def door(side, fr, P):
     box(f"fridge_door_{side}_liner", la, lb, ya + ins, yb - ins, zl, zs + 0.002, "fridge_liner", G, bevel=0.006, segs=3, uv=dict(size=0.8))
     # moulded dyke (raised rim) on the liner where the bins hang
     ga, gb, gy0, gy1 = la + 0.022, lb - 0.022, ya + ins + 0.022, yb - ins - 0.022
-    for nm, a0, a1, b0, b1 in (("dl", ga, ga + 0.016, gy0, gy1), ("dr", gb - 0.016, gb, gy0, gy1)):
-        box(f"fridge_door_{side}_{nm}", a0, a1, b0, b1, zl - 0.02, zl + 0.001, "fridge_liner", G, bevel=0.006, segs=3, uv=dict(size=0.8))
-    for nm, b0, b1 in (("db", gy0, gy0 + 0.016), ("dt", gy1 - 0.016, gy1)):
+    for nm, a0, a1, b0, b1 in (("dl", ga, ga + 0.028, gy0, gy1), ("dr", gb - 0.028, gb, gy0, gy1)):
+        box(f"fridge_door_{side}_{nm}", a0, a1, b0, b1, zl - 0.02, zl + 0.001, "fridge_liner", G, bevel=0.009, segs=4, uv=dict(size=0.8))
+    for nm, b0, b1 in (("db", gy0, gy0 + 0.028), ("dt", gy1 - 0.028, gy1)):
         box(f"fridge_door_{side}_{nm}", ga + 0.014, gb - 0.014, b0, b1, zl - 0.02, zl + 0.001, "fridge_liner", G, bevel=0.005, segs=3, uv=dict(size=0.8))
     # magnetic gasket: a soft bellows loop pressed onto the case front
     # bulb (seals on the case flange), an outer bellows fold, and the dart flange keyed into the liner
@@ -190,14 +191,11 @@ def door(side, fr, P):
         hb = 0.105 if i < 2 else 0.095
         hf = hb * 0.72
         zfr = zbk - bd
-        box(f"{n}_floor", ba, bb, by, by + 0.006, zfr, zbk, "fridge_bin_milk", G, bevel=0.002, segs=2, uv=dict(size=0.5))
-        box(f"{n}_front", ba, bb, by, by + hf, zfr, zfr + 0.004, "fridge_bin", G, bevel=0.0015, segs=2, uv=dict(size=0.5))
+        box(f"{n}_floor", ba, bb, by, by + 0.006, zfr, zbk, "fridge_bin_milk", G, bevel=0.0028, segs=3, uv=dict(size=0.5))
+        box(f"{n}_front", ba, bb, by, by + hf, zfr, zfr + 0.004, "fridge_bin", G, bevel=0.0019, segs=3, uv=dict(size=0.5))
         box(f"{n}_trim", ba - 0.002, bb + 0.002, by + hf - 0.014, by + hf + 0.003, zfr - 0.004, zfr + 0.007, "fridge_rail", G, bevel=0.002, segs=2, uv=dict(size=0.5, grain="x"))
         for sx, nm in ((ba, "sl"), (bb - 0.005, "sr")):
             sd = side_profile(f"{n}_{nm}", sx, sx + 0.005, by, by + hf, by + hb, zfr, zbk, G)
-        # mounting clips on the dyke
-        for cx in (ba + 0.01, bb - 0.022):
-            box(f"{n}_clip{cx:.3f}", cx, cx + 0.012, by + hb - 0.03, by + hb + 0.004, zbk, zl - 0.019, "fridge_plastic_grey", G, bevel=0.002, segs=2)
     # dairy compartment with a frosted flip lid at the top of the door
     dy0 = T["bins_y"][-1] + 0.2
     if dy0 + 0.1 < yb - 0.05:
@@ -259,7 +257,7 @@ def interior(P):
     for i, ys in enumerate(sh):
         xa, xb = x0i + 0.004, x1i - 0.004
         za, zb = zbi + 0.03, T["shelf_front"]
-        box(f"fridge_shelf_{i}_glass", xa + 0.008, xb - 0.008, ys - 0.006, ys, za + 0.006, zb - 0.004, "fridge_glass", G, bevel=0.0012, segs=1, uv=dict(size=0.5))
+        box(f"fridge_shelf_{i}_glass", xa + 0.008, xb - 0.008, ys - 0.006, ys, za + 0.006, zb - 0.004, "fridge_frost" if i == 0 else "fridge_glass", G, bevel=0.0012, segs=1, uv=dict(size=0.5))
         # silkscreened frit border on the underside of the glass (reads as the glass edge, hides the rails)
         fw_ = 0.022
         for nm, a, b, c, dd in (("fl", xa + 0.008, xa + 0.008 + fw_, za + 0.006, zb - 0.004), ("fr", xb - 0.008 - fw_, xb - 0.008, za + 0.006, zb - 0.004),
@@ -305,6 +303,10 @@ def interior(P):
     e = K.socket("light_fridge", (xm, y1i - 0.012, L["z"]), type="area", size_x=L["w"], size_y=L["d"], kelvin=L["kelvin"], watts=L["watts"],
                  aim="down (-Y)", note="LED panel centre; realtime light, off until a door opens")
     e.rotation_euler = (0, 0, 0)
+    S = T["spill"]
+    K.socket("light_fridge_spill", (xm, (y0i + y1i) / 2, zfi - 0.03), type="area", size_x=round(x1i - x0i, 3), size_y=round(y1i - y0i, 3),
+             kelvin=S["kelvin"], watts=S["watts"], aim="+Z (out of the cavity)",
+             note="optional: stands in for the interior's bounce spilling out of the opening; off until a door opens")
     # egg carton spot: shelf 0 (crisper cover), front-left, nearest the counter side
     ys = sh[0]
     K.socket("socket_egg_carton", (x0i + 0.2, ys, T["shelf_front"] - 0.1), w=0.30, d=0.11,
