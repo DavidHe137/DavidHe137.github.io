@@ -507,8 +507,8 @@ def solve_rat(clip, rest, opt):
     """clip: dict(q,P,T,nf) in source units, in place & looping. Returns dict(D, hips, contacts...)"""
     o = dict(bounce=1.5, sway=1.0, spine=1.25, head_damp=0.35, head_lag=2.0, head_max=0.35, nod=0.16,
              tail_amp=1.6, tail_lift=1.0, ear_amp=2.5, hip_tilt=0.85, accents=[], leg_lift=1.4,
-             beat_bounce=0.013, crouch=0.006, reach_max=0.93, push=0.6, wrist_break=0.22,
-             arm_out=1.4, arm_open=0.18, arm_lift=1.7, arm_raise=0.15, shrug=0.6, head_level=0.75,
+             beat_bounce=0.013, crouch=0.006, reach_max=0.88, body_margin=0.010, jack=0.0, push=0.6, wrist_break=0.22,
+             arm_out=1.25, arm_open=0.16, arm_lift=1.7, arm_raise=0.15, shrug=0.6, head_level=0.75,
              hand_lag=1.5, nbeats=8)
     o.update(opt or {})
     nf = clip["nf"]
@@ -570,7 +570,10 @@ def solve_rat(clip, rest, opt):
     hips[:, 2] += s * (hz - h0) * o["bounce"]
     hips[:, :2] += s * P[:, 0, :2] * o["sway"]
     hips[:, 2] -= o["beat_bounce"] * (dip + 0.4 * np.maximum(pulse, 0)) + o["crouch"]
-    sq = rot_exp(np.outer(dip * 0.20 + 0.14 * pulse, [1, 0, 0]))  # chest bows forward on the down
+    # optional chest "jack" (house): chest pumps forward on the beat, back on the and
+    jk = o["jack"] * gauss_smooth(np.cos(2 * np.pi * ph) * amp, 1.0, wrap=True)
+    sq = rot_exp(np.outer(dip * 0.20 + 0.14 * pulse + jk, [1, 0, 0]))
+    Dt["hips"] = rot_exp(np.outer(-0.5 * jk, [1, 0, 0])) @ Dt["hips"]  # chest bows forward on the down
     for n in list(Dt):
         if n not in ("hips", "spine_01"):
             Dt[n] = sq @ Dt[n]  # rotates the whole upper body about spine_02
@@ -766,7 +769,7 @@ def _arm_ik(Dt, hips, rest, P, Ds, J, o, nf):
                 for spheres, bone, mul in ((HEAD_SPHERES, "head", 1.0), (BODY_SPHERES, "chest", 1.0)):
                     for c, r in spheres:
                         cw_ = H[bone][f] + Dt[bone][f] @ (np.array(c) - rest.head[bone])
-                        rr = r + ARM_R + (HEAD_MARGIN if bone == "head" else 0.005)
+                        rr = r + ARM_R + (HEAD_MARGIN if bone == "head" else o["body_margin"])
                         for pt, kind in ((W[f], "w"), (0.5 * (W[f] + K), "w"), (K, "k")):
                             dv = pt - cw_
                             dd = np.linalg.norm(dv)
@@ -919,6 +922,8 @@ def _tail(Dt, hips, rest, o, nf):
         YAW.append((shift_periodic(drive, delay) * math.radians(3.5 + 5.0 * t) + wave) * o["tail_amp"])
         pitch = math.radians(base_pitch[i] * o["tail_lift"]) + shift_periodic(lift_drive, 0.9 * i) * math.radians(2.0 + 3.0 * t) * o["tail_amp"]
         PIT.append(pitch + shift_periodic(o["_dip"], 1.2 * i + 1) * math.radians(1.0 + 4.0 * t) * o["tail_amp"])
+    base = np.radians(np.array(base_pitch) * o["tail_lift"])[:, None]
+    PIT = base + np.clip(np.array(PIT) - base, -math.radians(9), math.radians(9))  # never a rigid rod
     YAW = gauss_smooth(np.array(YAW), 1.2, axis=0)  # smooth along the chain: no kinks
     PIT = gauss_smooth(np.array(PIT), 1.0, axis=0)
     prev = Dt["hips"]
