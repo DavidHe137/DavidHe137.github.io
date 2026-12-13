@@ -330,7 +330,7 @@ export function createRig(root, opts = {}) {
 		return m[i] + ((m[Math.min(i + 1, m.length - 1)] ?? m[i]) - m[i]) * k;
 	}
 
-	const FACE_KEYS = ["smile", "mouth_open", "brow_up", "brow_down", "brow_angry", "sniff", "cheek_puff", "blink_L", "blink_R"];
+	const FACE_KEYS = ["smile", "mouth_open", "brow_up", "brow_down", "brow_angry", "sniff", "cheek_puff", "blink_L", "blink_R", "nose_twitch"];
 	function noBlinkNow() {
 		for (const [n, a] of Object.entries(actions)) {
 			if (a.getEffectiveWeight() < 0.5) continue;

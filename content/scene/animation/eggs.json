@@ -219,16 +219,16 @@
    ],
    "steps": [
     {
-     "crew": [
+     "push": "egg_1",
+     "rats": [
       "cracker_1",
       "cracker_2"
      ],
-     "do": "egg_roll",
-     "tool": "egg_1",
      "from": "egg_roll_start",
      "to": "egg_at_bowl",
-     "roll": true,
-     "note": "PROVISIONAL shape: two rats nose the egg from the carton to the bowl (egg_roll meta.egg)"
+     "clip": "egg_roll",
+     "dist": 0.108,
+     "roll": 0.022
     },
     {
      "crew": [
@@ -241,11 +241,12 @@
      },
      "tool": "egg_1",
      "grips": [
-      "end_pointed",
-      "end_blunt"
+      1,
+      0
      ],
      "at": "crack_at",
-     "face": "egg_at_bowl"
+     "face": "egg_at_bowl",
+     "note": "switch to socket_end_pointed/socket_end_blunt when props adds them"
     },
     {
      "state": "egg_1",
@@ -265,7 +266,7 @@
      "to": "cracker_2",
      "rat": "cracker_1",
      "on": "split",
-     "note": "REQUESTED step: the partner's half becomes its own held object at the event (meta.parts.partner)"
+     "key": "partner"
     },
     {
      "state": "egg_bowl",
@@ -320,16 +321,16 @@
      "dur": 0.45
     },
     {
-     "crew": [
+     "push": "egg_2",
+     "rats": [
       "cracker_2",
       "cracker_1"
      ],
-     "do": "egg_roll",
-     "tool": "egg_2",
      "from": "egg_roll_start",
      "to": "egg_at_bowl",
-     "roll": true,
-     "note": "PROVISIONAL shape: two rats nose the egg from the carton to the bowl (egg_roll meta.egg)"
+     "clip": "egg_roll",
+     "dist": 0.108,
+     "roll": 0.022
     },
     {
      "crew": [
@@ -342,11 +343,12 @@
      },
      "tool": "egg_2",
      "grips": [
-      "end_pointed",
-      "end_blunt"
+      1,
+      0
      ],
      "at": "crack_at",
-     "face": "egg_at_bowl"
+     "face": "egg_at_bowl",
+     "note": "switch to socket_end_pointed/socket_end_blunt when props adds them"
     },
     {
      "state": "egg_2",
@@ -366,7 +368,7 @@
      "to": "cracker_1",
      "rat": "cracker_2",
      "on": "split",
-     "note": "REQUESTED step: the partner's half becomes its own held object at the event (meta.parts.partner)"
+     "key": "partner"
     },
     {
      "state": "egg_bowl",
@@ -421,16 +423,16 @@
      "dur": 0.45
     },
     {
-     "crew": [
+     "push": "egg_3",
+     "rats": [
       "cracker_1",
       "cracker_2"
      ],
-     "do": "egg_roll",
-     "tool": "egg_3",
      "from": "egg_roll_start",
      "to": "egg_at_bowl",
-     "roll": true,
-     "note": "PROVISIONAL shape: two rats nose the egg from the carton to the bowl (egg_roll meta.egg)"
+     "clip": "egg_roll",
+     "dist": 0.108,
+     "roll": 0.022
     },
     {
      "crew": [
@@ -443,11 +445,12 @@
      },
      "tool": "egg_3",
      "grips": [
-      "end_pointed",
-      "end_blunt"
+      1,
+      0
      ],
      "at": "crack_at",
-     "face": "egg_at_bowl"
+     "face": "egg_at_bowl",
+     "note": "switch to socket_end_pointed/socket_end_blunt when props adds them"
     },
     {
      "state": "egg_3",
@@ -467,7 +470,7 @@
      "to": "cracker_2",
      "rat": "cracker_1",
      "on": "split",
-     "note": "REQUESTED step: the partner's half becomes its own held object at the event (meta.parts.partner)"
+     "key": "partner"
     },
     {
      "state": "egg_bowl",
@@ -522,16 +525,16 @@
      "dur": 0.45
     },
     {
-     "crew": [
+     "push": "egg_4",
+     "rats": [
       "cracker_2",
       "cracker_1"
      ],
-     "do": "egg_roll",
-     "tool": "egg_4",
      "from": "egg_roll_start",
      "to": "egg_at_bowl",
-     "roll": true,
-     "note": "PROVISIONAL shape: two rats nose the egg from the carton to the bowl (egg_roll meta.egg)"
+     "clip": "egg_roll",
+     "dist": 0.108,
+     "roll": 0.022
     },
     {
      "crew": [
@@ -544,11 +547,12 @@
      },
      "tool": "egg_4",
      "grips": [
-      "end_pointed",
-      "end_blunt"
+      1,
+      0
      ],
      "at": "crack_at",
-     "face": "egg_at_bowl"
+     "face": "egg_at_bowl",
+     "note": "switch to socket_end_pointed/socket_end_blunt when props adds them"
     },
     {
      "state": "egg_4",
@@ -568,7 +572,7 @@
      "to": "cracker_1",
      "rat": "cracker_2",
      "on": "split",
-     "note": "REQUESTED step: the partner's half becomes its own held object at the event (meta.parts.partner)"
+     "key": "partner"
     },
     {
      "state": "egg_bowl",
