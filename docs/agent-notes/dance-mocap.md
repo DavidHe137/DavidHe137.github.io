@@ -58,3 +58,22 @@ those, not per-clip nits.
 of 16 half-beats × 2 views × 11 clips ≈ 90 s; glb 0.96 MB (≈41 channels × 148 keys per clip).
 - **Blender's glTF exporter converts frames → seconds with the scene fps (factory default 24).** Clips baked at 30 fps came out 4.875 s instead of 3.902 s (8 beats @ 123). → Set `scene.render.fps = 30; fps_base = 1` before export, and assert every exported clip's duration == beats·60/123 (±1 frame) by reading the glb accessors (`glb_durations`). (Caught by the dance lead's assembler.) → Any Blender clip export.
 - **Critics report "hands through the face/chest" when hands merely overlap the torso silhouette.** Ground truth (`tools/blender/dance_mocap_check.py`: BVH of the deformed head/torso surface vs forearm/hand/finger vertices, inside test by nearest-normal sign) showed only a few real intersections. → Keep hands *out of the silhouette* for appeal: body proxy margin 10 mm, face margin 11 mm, reach clamp 0.88 (≈56° elbow bend). Use upper-arm-free vertex sets for the check (armpit verts touch the body by design) and a small search radius (15 mm) or the open shoulder boundary produces false positives.
+
+## Status at a36c9f5 (final hand-off of this session)
+
+Blind-critic averages: r1 4.3, r2 4.0, r3 4.3, r4 4.6, r5 4.9, r6 4.3, r7 4.8. Critic noise is about ±0.5, so
+the curve has **plateaued below the 8/10 target**. Best clips: krump_stomp (6), toprock, la_groove,
+hiphop_bounce, bounce_step (5). Weakest: freestyle_bop, pop_hit, waack_arms (4).
+What the critics still flag, and what would actually move it (not done here):
+- *Hands at the muzzle from overhead/face-framing passes.* The real-mesh check finds almost no
+  intersections, but the long muzzle sits where a human's hands go. The character track's redesign
+  (shorter muzzle, SPEC §20) helps directly. Otherwise, add an explicit "frame the face"
+  pose library that replaces hand-to-face intents with cheek/ear targets.
+- *Hit vs in-between contrast.* Retiming with snap+hold isn't enough on smooth mocap. You need
+  authored key poses on accents (pose library + blend to mocap in between), i.e. a layer from the
+  moves unit on top of these clips.
+- *Tail/ears read as passive in stills.* They animate (spring + wave + counter-sway), but on a
+  0.17 m rat at 200 px they don't read in a contact sheet. A turntable/video critic, or larger
+  amplitudes on hero rats in dance.js, would judge them fairly.
+- *Mushy beat 7–7.5 at loop seams.* Author a pickup accent on 7.5 (e.g. force a pulse there).
+Stills critics can't see timing. Re-judge in the live page (choreo unit) before more tuning.
