@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { Time } from "./engine/time.js";
 import { detectQuality } from "./engine/quality.js";
-import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader, batchStatic } from "./engine/assets.js";
+import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader, batchStatic, batchRigid, capTextures } from "./engine/assets.js";
 import { Post } from "./engine/post.js";
 import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
@@ -110,6 +110,7 @@ stats.phase = "environment";
 loader.progress(0.08);
 const kitchen = await loadKitchen(quality);
 const envMap = await setupEnvironment(renderer, scene, kitchen.manifest);
+stats.texCap = capTextures(kitchen.root, quality.texMax); // weak tiers: downscale big textures before first upload
 scene.add(kitchen.root);
 ctx.sockets = kitchen.sockets;
 if (kitchen.standin) standins.push("kitchen");
@@ -196,6 +197,7 @@ if (propsMod?.createProps && (await head("/assets/models/props.glb"))) {
 		const props = await propsMod.createProps({ quality: quality.name, renderer });
 		propsRoot = props.object;
 		prepare(propsRoot, quality);
+		capTextures(propsRoot, quality.texMax);
 		scene.add(propsRoot);
 		ctx.propsApi = props;
 		updaters.push({ update: (dt, t) => props.update(t, camera) });
@@ -215,17 +217,24 @@ fx = await setupFX(env);
 stats.standins = standins;
 // bookmarks that follow live objects (only when the user hasn't moved off the start pose yet)
 resolveBookmarkTargets(engineData, scene);
-// static batching + cached static shadows (engine perf unit: assets.js batchStatic, post.js ShadowCache). ?batch=0 for A/B
-if (quality.batch !== false && params.get("batch") !== "0") {
-	const batch = batchStatic([kitchen.root, propsRoot], { scene });
-	updaters.push(batch);
-	stats.batch = batch.stats;
-}
-stats.shadowCache = post.shadowCache?.stats;
 if (!film && !params.has("campos") && startCam !== "default" && !rig.anim) rig.set(BOOKMARKS[startCam]);
 
 // ------------------------------------------------------------------ record player + music + dance (owned by the dance-wiring unit)
 const dance = await setupDance(env);
+// static batching + cached static shadows (engine perf unit: assets.js batchStatic, post.js ShadowCache). ?batch=0 for A/B
+capTextures(scene.getObjectByName("record_player"), quality.texMax);
+if (params.get("batch") !== "0") {
+	const batch = batchStatic([kitchen.root, propsRoot, scene.getObjectByName("record_player")], { scene, collapseTextures: quality.batchCollapse || 0 });
+	updaters.push(batch);
+	stats.batch = batch.stats;
+	// director objects (pots, tomatoes, tools) move as rigid units: merge each holder's parts in holder space
+	if (ctx.director?.objects) {
+		const rigid = batchRigid(() => Object.values(ctx.director.objects).map((o) => o.holder), { scene });
+		updaters.push(rigid);
+		stats.rigid = rigid.stats;
+	}
+}
+stats.shadowCache = post.shadowCache?.stats;
 
 // ------------------------------------------------------------------ interaction: posters
 const overlay = new Overlay(() => closePoster());
