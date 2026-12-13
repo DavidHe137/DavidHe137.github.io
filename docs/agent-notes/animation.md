@@ -1,0 +1,27 @@
+# Animation agent notes (§22)
+
+## Roadblocks → workarounds
+- **three's PropertyMixer skips writing unchanged values.** Additive secondary motion then accumulates on held poses (one rat slowly folded in half). → rig.js snapshots the clean clip pose after the mixer and restores it before the next mixer run (`restoreClean`/`saveClean`). Applies to any post-mixer bone edits.
+- **Shared module-level temp quaternions corrupted world rotations.** `rotateWorld(b, _q2...)` was being called while rotateWorld itself used `_q2`. → rotateWorld uses private temps. Never pass a shared temp into a helper that uses temps itself.
+- **GLTFLoader sanitises node names** (`hand.L` → `handL`). → Always look bones up with `boneKey()`/`rig.bone()`.
+- **The Blender glTF importer re-orients bones** (bone_heuristic), so a re-exported skeleton's rest rolls differ from rat.glb. → Clips are authored in delta space (D-space: armature-axis deltas over rest), and rig.js retargets by armature-space deltas, so any roll works. The tool frames are absolute (`TOOL_F0`), and propCorrection maps them onto the model's prop bones.
+- **Clip time offset by one frame.** Blender exports start at the scene frame_start. → Key from frame 0 and set `scene.frame_start = 0`.
+- **Contact-sheet NaN.** The integrated root-speed curve was indexed past its end for looped clips, which put the camera at NaN and gave a blank sheet. → Integrate per loop.
+- **Rats with short arms (reach ≈ 0.044 m, shoulders 0.096 m, muzzle 0.075 m forward).** Overhead carries and the long spoon were impossible: the spoon went through the rim or the face. → The load rides on the heads with the hands at its sides; the spoon grip→bowl must be ≤ 0.11 m; the stand height puts the rim at belly height.
+
+## Techniques that worked
+- **Key poses on a small control rig, solved per frame and baked to quaternions.** The rig has IK legs with heel/ball roll, IK arms in chest or root space, and a tool frame for two-handed grips. Breaking the tangent (`hit`) gives the chop impact: arrive fast, leave from rest.
+- **Footstep generator** (`anim_common.footsteps`): planted feet drift back at v(f), so the director's root motion pins them. A variable speed curve handles the stumble.
+- **Deterministic director:** segments with `tau(t)`; walking clips get their phase from distance (cadence follows speed); crossfades are weights computed from the segment start. `setTime` warms the springs over 2.5 s.
+- **Tail:** verlet. Horizontal stiffness pulls toward the clip pose (the S-curve survives); vertical stiffness is weak, so the tail drapes on the counter, with ground friction.
+- **Blind critics** saw contact sheets (side / three-quarter / front, arcs drawn, 1 cm grid) plus SPEC §1–4. Useful prompt elements: ask for scores per axis (weight, contact, timing, appeal) and for flaws with frame number, view and fix. Show the runtime secondary layer and the real props, or critics flag missing secondary motion and floating spoons that are only sheet artefacts. Hide the foot-slide header (it counted heel-roll pivots as sliding).
+
+## Tuned values
+- Critically damped look-at spring at 1.6 Hz, eyes at 7 Hz, saccades every 0.25–1.65 s, ±0.09 rad.
+- Ears 3.2 Hz with damping 0.32; whiskers 9 Hz with damping 0.25; belly 5.5 Hz with damping 0.22.
+- Tail k_h = 0.10·(1-i/n)^0.8 + 0.02, k_v = 0.05·(1-i/n)^1.5 + 0.003, drag 0.94, 4 constraint iterations.
+- Crossfade 0.3 s, plus a 0.25 s turn-in at walk start.
+- Walk 0.135 m/s (9 cm stride, 20 frames). carry_walk 0.075 m/s. carry_front 0.1 m/s.
+
+## Performance
+- 25 rats at ~0.6 ms each for the rig update on desktop (tail + IK). `setTime` re-simulates 150 steps, so it costs about 0.3 s for 25 rats. Quality tiers drop the tail on the "low" rats (first N by roster order keep it).
