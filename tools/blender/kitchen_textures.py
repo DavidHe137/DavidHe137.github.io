@@ -396,7 +396,7 @@ BB_X0 = -2.0                      # world x at u = 0 (gen_cabinetry.counter_uv)
 BB = dict(
     strips=16,
     species=(  # (weight, linear tone) oiled hard maple: honey, brown heartwood, pale sapwood
-        (0.68, (0.46, 0.300, 0.140)), (0.10, (0.30, 0.180, 0.080)), (0.08, (0.55, 0.390, 0.210)), (0.09, (0.30, 0.140, 0.075)), (0.05, (0.11, 0.062, 0.034))),  # maple honey/brown/pale, cherry, walnut
+        (0.70, (0.43, 0.262, 0.102)), (0.15, (0.29, 0.165, 0.062)), (0.10, (0.50, 0.335, 0.150)), (0.05, (0.12, 0.068, 0.036))),  # maple honey / brown heart / pale sap, walnut
     stave_len=(0.9, 2.4), finger_pitch=0.006, finger_len=0.008, finger_prob=0.0,
     sink=(-1.86, -1.30, 0.12, 0.54),   # x0, x1, d0, d1 (d = metres from the back edge, z = d - 0.64)
     faucet=(-1.58, 0.055), board=(-0.35, 0.34), range_x=1.05, scorch=(0.80, 0.40, 0.095),
