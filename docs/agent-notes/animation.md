@@ -32,3 +32,6 @@
 - Two-rat carries walk `straight` so the pair stays together.
 - Rat-vs-rat: `separate(t)` pushes walkers out to 2.1 × ratRadius, splitting the push 50/50 when both rats are walking. Standing rats never move. It is stateless, so seeking and scrubbing stay deterministic.
 - Props shipped col_* proxies and many new prop_* nodes at 9206251 (egg_bowl, egg_carton, towel, tool_rests, oil, kettle, ...).
+- **Gotcha:** props v2 `col_*` proxies are EMPTIES, not meshes. A box keeps its size in `extras.dims` (centred on the node); hulls have no dims, so use the bounds of the meshes under the proxy's parent. The first version looked only for `.geometry` and found 0 obstacles. Now there is one box per proxy (27 in props 9206251), and 40 of 156 walks detour.
+- Separation v2: per-rat mobility (walk 1, act/idle 0.35, hop 0, roster `pinned` 0), blended over 0.5 s at segment changes; coincident rats split along a fixed per-pair direction. The check `route_test.mjs` samples every 15 s: no pairs closer than 4.5 cm.
+- A 22-rat meal needs a ring radius of at least 22 × 6 cm / 2π ≈ 0.21 m, or two rows, otherwise separation squashes the ring into a pile (seen at t=600).

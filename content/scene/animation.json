@@ -659,12 +659,14 @@
   {
    "id": "reader",
    "home": "reader_box",
-   "idle": "read_point"
+   "idle": "read_point",
+   "pinned": true
   },
   {
    "id": "chef",
    "home": "wok_crate",
-   "idle": "idle_breathe"
+   "idle": "idle_breathe",
+   "pinned": true
   },
   {
    "id": "taster",

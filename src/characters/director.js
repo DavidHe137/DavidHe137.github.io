@@ -269,13 +269,21 @@ export async function createDirector(opts) {
 		for (const r of roots) r.traverse((n) => {
 			if (!/^prop_/.test(n.name) || seen.has(n.name) || (cfg.obstacleIgnore || []).includes(n.name)) return;
 			seen.add(n.name);
-			box.makeEmpty();
 			n.updateWorldMatrix(true, true);
-			n.traverse((c) => { if (/^col_/.test(c.name) && c.geometry) { c.geometry.computeBoundingBox(); bb.copy(c.geometry.boundingBox).applyMatrix4(c.matrixWorld); box.union(bb); } });
-			if (box.isEmpty()) return;
 			const anchor = n.getWorldPosition(new THREE.Vector3());
 			const owner = Object.values(objects).find((o) => o.adopted === n);
-			obstacles.push({ name: n.name, obj: owner?.id, anchor, min: box.min.clone().sub(anchor), max: box.max.clone().sub(anchor) });
+			// one box per col_* proxy (a prop_bowls stack spread on the counter stays several boxes).
+			// col_* are empties (props v2): box -> extras.dims centred on the node; hull/capsule without
+			// dims -> the bounds of the meshes under the proxy's parent. Mesh proxies use their geometry.
+			n.traverse((c) => {
+				if (!/^col_/.test(c.name)) return;
+				const dims = c.userData?.dims;
+				bb.makeEmpty();
+				if (c.geometry) { c.geometry.computeBoundingBox(); bb.copy(c.geometry.boundingBox).applyMatrix4(c.matrixWorld); }
+				else if (Array.isArray(dims) && dims.length === 3) { const h = new THREE.Vector3(...dims).multiplyScalar(0.5); bb.set(h.clone().negate(), h).applyMatrix4(c.matrixWorld); }
+				else c.parent.traverse((m) => { if (m.isMesh && !/^col_/.test(m.name)) { m.geometry.computeBoundingBox(); bb.union(box.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)); } });
+				if (!bb.isEmpty()) obstacles.push({ name: n.name + "/" + c.name, obj: owner?.id, anchor, min: bb.min.clone().sub(anchor), max: bb.max.clone().sub(anchor) });
+			});
 		});
 		for (const o of cfg.obstacles || []) { // extra hand-placed blockers: {at|place, size:[w,h,d]}
 			const c = o.place ? place(o.place).p : V3(o.at), h = V3(o.size).multiplyScalar(0.5);
@@ -623,24 +631,37 @@ export async function createDirector(opts) {
 	}
 	let danceClock = null, userLook = null;
 	const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), _m = new THREE.Matrix4();
-	// walkers yield to each other and to standing rats. Stateless (a pure function of the
-	// positions at t), so setTime stays deterministic; continuous, so nothing pops.
+	// personal space. Walkers yield most, standing rats a little, pinned rats (roster `pinned`, e.g.
+	// the chef on the crate) never. Mobility blends across segment changes, so a rat that stops
+	// next to a neighbour eases aside instead of popping. Stateless: a pure function of the
+	// positions at t, so setTime stays deterministic.
 	const SEP = 2.1 * RAT_R;
+	const MOB = { walk: 1, hop: 0, idle: 0.35, act: 0.35 };
+	function mobility(id, t) {
+		if (R_[id].pinned) return 0;
+		const L = SEG[id], i = segAt(id, t), s = L[i];
+		const m = MOB[s.kind] ?? 0.35;
+		if (i === 0) return m;
+		const u = smooth((t - s.t0) / 0.5);
+		return u >= 1 ? m : (MOB[L[i - 1].kind] ?? 0.35) * (1 - u) + m * u;
+	}
 	function separate(t) {
-		const P = ids.map((id) => ratObjects[id].position), walking = ids.map((id) => SEG[id][segAt(id, t)].kind === "walk");
+		const P = ids.map((id) => ratObjects[id].position), M = ids.map((id) => mobility(id, t));
 		const push = ids.map(() => new THREE.Vector3());
 		for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
-			if (!walking[i] && !walking[j]) continue;
+			const mi = M[i], mj = M[j];
+			if (mi + mj < 1e-4) continue;
 			const a = P[i], b = P[j];
 			if (Math.abs(a.y - b.y) > 0.03) continue;
-			const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz);
+			let dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz);
 			if (d >= SEP) continue;
-			const k = SEP - d, nx = d > 1e-5 ? dx / d : 1, nz = d > 1e-5 ? dz / d : 0;
-			const wi = walking[i] ? (walking[j] ? 0.5 : 1) : 0, wj = walking[j] ? (walking[i] ? 0.5 : 1) : 0;
+			if (d < 1e-5) { const k = (i * 7 + j * 13) % 360 * Math.PI / 180; dx = Math.cos(k); dz = Math.sin(k); d = 1e-5; } // coincident: a fixed per-pair direction
+			const k = SEP - d, nx = dx / Math.hypot(dx, dz), nz = dz / Math.hypot(dx, dz);
+			const wi = mi / (mi + mj), wj = mj / (mi + mj);
 			push[i].x += nx * k * wi; push[i].z += nz * k * wi;
 			push[j].x -= nx * k * wj; push[j].z -= nz * k * wj;
 		}
-		for (let i = 0; i < ids.length; i++) if (walking[i]) P[i].add(push[i]);
+		for (let i = 0; i < ids.length; i++) P[i].add(push[i]);
 	}
 	function evaluate(t, dt, secondary) {
 		const tt = ((t % CYCLE) + CYCLE) % CYCLE;
