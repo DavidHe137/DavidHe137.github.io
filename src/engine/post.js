@@ -404,6 +404,9 @@ export class Post {
 		const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
 		this.sceneRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true, depthTexture, samples: 0 });
 		this.combineRT = rt(w, h);
+		// screen-space copy of everything behind the window glass (for rain.js refraction), mipmapped
+		this.bgRT = rt(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+		this.onRebuild?.(this.bgRT.texture);
 		this.taaRT = [rt(w, h), rt(w, h)];
 		this.hw = Math.max(1, w >> 1); this.hh = Math.max(1, h >> 1);
 		this.preRT = rt(this.hw, this.hh);
@@ -487,7 +490,22 @@ export class Post {
 			renderer.render(this.background.scene, bc);
 			renderer.clearDepth();
 		}
-		renderer.render(scene, camera);
+		if (this.glassLayer) {
+			// opaque + everything but the glass, then copy as the glass background, then the glass on top
+			camera.layers.disable(this.glassLayer);
+			renderer.render(scene, camera);
+			camera.layers.enable(this.glassLayer);
+			const bg = scene.background; scene.background = null;
+			this.m.copy.uniforms.tSrc.value = this.sceneRT.texture;
+			this._pass(this.m.copy, this.bgRT);
+			renderer.setRenderTarget(this.sceneRT);
+			const mask = camera.layers.mask;
+			camera.layers.set(this.glassLayer);
+			const ov = scene.overrideMaterial;
+			renderer.render(scene, camera);
+			camera.layers.mask = mask;
+			scene.background = bg;
+		} else renderer.render(scene, camera);
 		renderer.autoClear = ac;
 
 		if (P.enabled.ao) {
@@ -617,7 +635,7 @@ export class Post {
 	}
 
 	dispose(keepMaterials) {
-		for (const k of ["sceneRT", "combineRT", "preRT", "gatherRT", "dofRT"]) this[k]?.dispose();
+		for (const k of ["sceneRT", "bgRT", "combineRT", "preRT", "gatherRT", "dofRT"]) this[k]?.dispose();
 		this.sceneRT?.depthTexture?.dispose();
 		this.taaRT?.forEach((r) => r.dispose());
 		this.bloomRT?.forEach((r) => r.dispose());
