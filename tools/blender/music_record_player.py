@@ -374,7 +374,7 @@ def vinyl_material():
     h = np.where(band, groove_h + wig, 0.0)
     # lead-in / run-out spirals: a few wide, smooth turns
     gaps = np.zeros_like(r, dtype=bool)
-    for rg in (0.0745, 0.0655, 0.0595):          # silent bands between movements: crisp visible rings
+    for rg in ():                                # (silent bands read as "toy rings" to critics; a single has none)
         gaps |= np.abs(r - rg) < 0.0005
     h = np.where(gaps, 0.0, h)
     band = band & ~gaps
@@ -882,7 +882,7 @@ def build():
     rp_cue.rotation_euler = (0, 0, 0)
 
     # knobs + pilot lamp
-    knob("speed_knob", root, SPEED_KNOB, M).rotation_euler = (0, 0, math.radians(86))  # pointer on "45"
+    knob("speed_knob", root, SPEED_KNOB, M).rotation_euler = (0, 0, math.radians(46))  # pointer on "45"
     knob("volume_knob", root, VOLUME_KNOB, M).rotation_euler = (0, 0, math.radians(35))
     bez = G.lathe("pilot_bezel", G.fillet([(0.0040, 0.0026), (0.0062, 0.0024), (0.0067, 0.0), (0.0040, 0.0), (0.0040, 0.0026)], [0, 0.0009, 0, 0, 0], 4), seg=32, parent=root)
     bez.location = (LAMP.x, LAMP.y, ZD)
