@@ -223,11 +223,35 @@ def main():
             # NOT parented: three's GLTFLoader dropped the transform of a mesh node with child empties (door landed at
             # the origin). The runtime attaches by extras.rides_on instead (contract).
             e["rides_on"] = "fridge_door_l" if e.location.x < xm else "fridge_door_r"
+    snap_sockets(("socket_sink_basin",))
     os.makedirs(os.path.dirname(OUT_BLEND), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND, compress=True)
     export_glb(OUT_GLB)
     for g, o in groups.items():
         print(f"group {g:10} tris {sum(len(p.vertices) - 2 for p in o.data.polygons):8d} mats {[m.name for m in o.data.materials]}")
+
+
+def snap_sockets(names, max_drop=0.1):
+    """Drop resting sockets onto the geometry that is actually below them (graceful if a unit's surface changed)."""
+    from mathutils import Vector
+    dg = bpy.context.evaluated_depsgraph_get()
+    hidden = [o for o in bpy.data.objects if o.name in ("kitchen_glass", "kitchen_emissive")]
+    for o in hidden:
+        o.hide_viewport = True
+    dg.update()
+    for n in names:
+        e = bpy.data.objects.get(n)
+        if not e:
+            continue
+        p = e.matrix_world.translation.copy()
+        hit, loc, *_ = bpy.context.scene.ray_cast(dg, p + Vector((0, 0, 0.02)), Vector((0, 0, -1)), distance=max_drop)
+        if hit:
+            mw = e.matrix_world.copy()
+            mw.translation.z = loc.z
+            e.matrix_world = mw
+            print(f"snapped {n} by {loc.z - p.z:+.4f} m")
+    for o in hidden:
+        o.hide_viewport = False
 
 
 def export_glb(path):
