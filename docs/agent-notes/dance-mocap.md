@@ -103,3 +103,21 @@ human full-body dancing is out. Mocap now drives only the reared upper body:
   - paws together at (±0.007, chest − 0.028, 0.085), drooped 40°
   - tail_01 lifted +62° to counter the hip pitch
   The paws are capped 12 mm below the chin, soft (tanh): human waack arms would otherwise put the paws over the face.
+
+## Reared set on the v2 rig: status at a2c5539
+
+- Baked on the character rig af232c7, with the torso from the moves unit's `dance_rear_base` (9932079).
+  `hips_loc` z is ignored because it sank this rig's rump through the floor.
+  The `--base assets/build/moves.glb` flag reads `dance_meta.dance_rear_base.rear_base`.
+- Motion-only critics (3 views, 400 px, trails): r1 4.25 → r2 5.25 → r3 5.25 → r4 5.25. Best clips: rear_pump and
+  rear_sway_2 (6); rear_sway 5; rear_pump_2 4.
+- What moved the score:
+  - the half-time lean must **peak on the beat ticks** (`cos(π·beat)`, not `sin`)
+  - the head tilts against the lean (2.5-frame lag)
+  - paws ~4 cm in front of the chest, capped below the chin
+  - hits spread over both bars
+- What plateaus it: critics now ask for mirrored, paired paw strokes and an even left/right sway, i.e. removing the
+  human-mocap asymmetry. Past this point the right tool is authored/procedural moves (moves unit). Mocap's value is
+  the organic asymmetry and timing texture; use these as variants mixed with authored rear moves, not as hero moves.
+- Rerun: `node` decompress rat.glb (see above) → `blender -b -P tools/blender/dance_mocap.py -- --rat assets/build/rat_quad_raw.glb --base assets/build/moves.glb`.
+  Then `dance_mocap_render.py` + `dance_mocap_sheet.py`.
