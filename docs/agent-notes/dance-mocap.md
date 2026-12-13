@@ -1,0 +1,79 @@
+# Mocap unit: roadblocks and workarounds (Problem → Workaround → Where it applies)
+
+- **Blender Workbench/Eevee render fails headless: "Couldn't open libEGL.so.1".** → `apt-get install -y libegl1 libgl1-mesa-dri libegl-mesa0` (Mesa software EGL); Workbench then renders fine in `blender -b`. → Any track rendering verification shots with Workbench/Eevee in the container.
+- **AIST++ `storage.googleapis.com` answers 403 through the proxy.** → The same SMPL motions are a GitHub *release asset*: `https://github.com/google/aistplusplus_dataset/releases/download/v1.0/motions.zip` (302 → release-assets.githubusercontent.com, 79 MB, 1408→411 sequences incl. all `sBM` basic moves). → mocap unit; anyone needing AIST++.
+- **AIST++ motions are Python pickles (untrusted code).** → Read them with a restricted `pickle.Unpickler` whose `find_class` only allows numpy's `_reconstruct`/`ndarray`/`dtype`/`scalar` (`tools/blender/dance_mocap_io.py`). → Any pickle from the internet.
+- **AIST++ music tempo is in the file name.** `m<GENRE><i>`: i = 0..5 → 80,90,100,110,120,130 BPM (house: 110..135 step 5). Index 4 (house 2) is 120 BPM, so warping to 123 BPM is only 2.5%. Confirmed by comb-fitting hips/foot onsets (119–123 BPM). → Picking dance material near the target tempo.
+- **GitHub API listings of public repos 403 here (session scope), raw.githubusercontent.com works.** → `add_repo` answers "read available": `git clone --depth 1 --filter=blob:none --no-checkout <url>` then `git ls-tree -r --name-only HEAD` lists the Bandai Namco dataset without downloading blobs. → Listing any public dataset repo.
+- **Converting Y-up rotations to Blender axes:** points map with `A`, but rotation matrices need `A @ G @ A.T`, not `A @ G` (the latter made every heading spin ~700°/clip). → Any retarget math moving between axis conventions.
+- **Blender's glTF exporter writes T/R/S channels for every bone of every clip** (213 channels/clip, 1.5 MB for 13 clips) even with `export_force_sampling=False` in NLA mode. → `dance_mocap_lib.prune_glb()` rewrites the glb dropping channels that never leave the rest pose (→ ~41 channels/clip, 1.0 MB), keeping the skin and armature.
+- **`tools/optimize.mjs` on a skeleton-only glb keeps the animations (0.36 MB) but prunes the skin** (no meshes reference it), so Blender re-imports the bones as loose empties. → Ship the skeleton-only part un-meshopted so the lead's Blender `dance_assemble.py` can merge it; optimise the final merged `rat_dances.glb` instead. → mocap/moves parts.
+- **Contact detection on the ankle alone misses ball-of-foot pivots** (Charleston swivel, twist): the ankle moves ~1 m/s while the ball is planted. → Use the min speed of ankle and toe-ball points. → Any foot-plant detection on dance mocap.
+- **Some AIST++ `sBM` sequences are upper-body only** (street jazz, some pop/lock/waack: feet planted for all 8 beats → "dead legs"). → Survey every `sBM` file's best 8-beat loop for contact changes + hips bounce and pick lively ones (scratch survey in the notes of this unit; e.g. gPO d12 ch02, gKR d30 ch01, gWA d27 ch01).
+
+## Learnings (techniques, tuned values, critic loop) — milestone 55ba97d
+
+**Pipeline that works.** Canonical human motion in rat armature axes (CANON joints = §9 names),
+D-space deltas `D = G · RT⁻¹` where `RT` = source rest swung onto the rat's rest bone direction
+(hips: no swing). Beat grid = comb fit of an onset signal (hips vertical acceleration peaks +
+foot decelerations near the floor + hand decelerations) with a tempo prior, each beat nudged
+halfway to the local onset centroid; segment = N-beat window with the best start/end pose match
+(`loop_score`); piecewise-linear warp so source beat k lands on k·60/123 s; 1-beat cosine
+cross-fade into the motion *preceding* the start (so frame N == frame 0 exactly).
+
+**What moved the critics (r1 4.3 → r2 4.0 → r3 ?):** incremental fixes on copied joint angles
+did nothing. What changed the read:
+1. *Arms by intent, not angles*: source wrist position in the source chest frame ÷ source arm
+   length → × rat arm length from the rat shoulder, clamped to 0.93 reach (elbows never lock),
+   2-bone IK with an elbow pole 55% source / 45% "out-back-down" (`(±0.5, 0.35, -1)` chest-local).
+   Then push hand/forearm points out of fitted sphere proxies (head 3 spheres along the muzzle,
+   body 3 spheres, +11 mm face margin) and the elbow pole away from them. Human hand-to-face
+   poses must be pushed out: the rat muzzle is where a human's hands go.
+2. *Head led by the body*: only 35% of the captured head-vs-chest rotation, soft-clamped to
+   0.35 rad (tanh), 2-frame lag + spring; head rides a 3-frame-lagged chest (drag) and nods
+   0.16 rad two frames after each beat. Copying human head rotation onto a 40%-of-height head
+   reads as a broken neck.
+3. *Beat-locked weight*: pelvis dip 7.5 mm (≈15% hip height) on every beat (even beats ×1,
+   odd ×0.7, cos-shaped over 0.55 beat, small anticipation rise before), +3 mm crouch, plus
+   1.5× the source bounce scaled by rat-leg/human-leg (≈0.05). Chest bows 0.12 rad on the dip.
+4. *Pose-to-pose accents*: `snap` retime (hold 12% of the beat, then ease-in power 1.7 into the
+   next beat; 0.8 for pop/lock/waack/krump, 0.35 otherwise) and an accent pulse that pushes the
+   hand targets 45% further from their mean, deepens the dip and settles with a small rebound.
+5. *Rat anatomy*: tail = base S-curve (+14°…−3° per bone), sway counter to hips x/roll/yaw
+   with 1.9 frames delay per bone, always-on 2-beat S-wave (2°→7° per bone toward the tip),
+   flick up on dips; ears = spring on head angular velocity/vertical accel + droop outward
+   0.3 rad, 2.5 frames after each beat.
+6. *Source choice beats cleverness*: AIST++ `sBM` at music index 4 (120 BPM) only needs 2.5%
+   warp. CMU salsa (183 BPM) / Charleston (100) warped to 123 read sluggish or dead → dropped.
+   Reject sources > ~15% off tempo, and survey sBM files for steps/bounce (many are upper-body
+   only).
+
+**Critic prompt that worked:** give the critic only SPEC §1–4, §19 and the sheets; say what the
+timeline marks mean, that mesh/face are out of scope, the rat's size, that each clip is one
+move in a larger number; ask for a 1–10 per clip with beat numbers, one fix each, an average
+and top-5 systemic issues, < 700 words. Critics converge on the same systemic issues — fix
+those, not per-clip nits.
+
+**Perf:** full rebuild (11 clips, numpy solve, bake, export, prune) ≈ 25 s; Workbench renders
+of 16 half-beats × 2 views × 11 clips ≈ 90 s; glb 0.96 MB (≈41 channels × 148 keys per clip).
+- **Blender's glTF exporter converts frames → seconds with the scene fps (factory default 24).** Clips baked at 30 fps came out 4.875 s instead of 3.902 s (8 beats @ 123). → Set `scene.render.fps = 30; fps_base = 1` before export, and assert every exported clip's duration == beats·60/123 (±1 frame) by reading the glb accessors (`glb_durations`). (Caught by the dance lead's assembler.) → Any Blender clip export.
+- **Critics report "hands through the face/chest" when hands merely overlap the torso silhouette.** Ground truth (`tools/blender/dance_mocap_check.py`: BVH of the deformed head/torso surface vs forearm/hand/finger vertices, inside test by nearest-normal sign) showed only a few real intersections. → Keep hands *out of the silhouette* for appeal: body proxy margin 10 mm, face margin 11 mm, reach clamp 0.88 (≈56° elbow bend). Use upper-arm-free vertex sets for the check (armpit verts touch the body by design) and a small search radius (15 mm) or the open shoulder boundary produces false positives.
+
+## Status at a36c9f5 (final hand-off of this session)
+
+Blind-critic averages: r1 4.3, r2 4.0, r3 4.3, r4 4.6, r5 4.9, r6 4.3, r7 4.8. Critic noise is about ±0.5, so
+the curve has **plateaued below the 8/10 target**. Best clips: krump_stomp (6), toprock, la_groove,
+hiphop_bounce, bounce_step (5). Weakest: freestyle_bop, pop_hit, waack_arms (4).
+What the critics still flag, and what would actually move it (not done here):
+- *Hands at the muzzle from overhead/face-framing passes.* The real-mesh check finds almost no
+  intersections, but the long muzzle sits where a human's hands go. The character track's redesign
+  (shorter muzzle, SPEC §20) helps directly. Otherwise, add an explicit "frame the face"
+  pose library that replaces hand-to-face intents with cheek/ear targets.
+- *Hit vs in-between contrast.* Retiming with snap+hold isn't enough on smooth mocap. You need
+  authored key poses on accents (pose library + blend to mocap in between), i.e. a layer from the
+  moves unit on top of these clips.
+- *Tail/ears read as passive in stills.* They animate (spring + wave + counter-sway), but on a
+  0.17 m rat at 200 px they don't read in a contact sheet. A turntable/video critic, or larger
+  amplitudes on hero rats in dance.js, would judge them fairly.
+- *Mushy beat 7–7.5 at loop seams.* Author a pickup accent on 7.5 (e.g. force a pulse there).
+Stills critics can't see timing. Re-judge in the live page (choreo unit) before more tuning.
