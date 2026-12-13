@@ -66,14 +66,14 @@
   "sprinkle_dish_1": {
    "ref": "plating",
    "at": [
-    0.551,
+    0.568,
     0.92,
-    -0.241
+    -0.242
    ],
    "offset": [
-    0.211,
+    0.228,
     0,
-    -0.101
+    -0.102
    ]
   },
   "portion_2": {
@@ -133,14 +133,14 @@
   "sprinkle_dish_2": {
    "ref": "plating",
    "at": [
-    0.358,
+    0.366,
     0.92,
-    -0.373
+    -0.388
    ],
    "offset": [
-    0.018,
+    0.026,
     0,
-    -0.233
+    -0.248
    ]
   },
   "portion_3": {
@@ -200,14 +200,14 @@
   "sprinkle_dish_3": {
    "ref": "plating",
    "at": [
-    0.148,
+    0.138,
     0.92,
-    -0.272
+    -0.287
    ],
    "offset": [
-    -0.192,
+    -0.202,
     0,
-    -0.132
+    -0.147
    ]
   },
   "rinse_bunch": {
@@ -356,19 +356,6 @@
    ],
    "note": "needs a ~4.6 cm riser in front of the wok (wok rim 0.121 above the deck vs reared paws ~0.085); falls back to this height"
   },
-  "plating_sticks": {
-   "ref": "plating",
-   "at": [
-    0.34,
-    0.92,
-    -0.020000000000000018
-   ],
-   "offset": [
-    0,
-    0,
-    0.12
-   ]
-  },
   "plating_spider": {
    "ref": "plating",
    "at": [
@@ -402,12 +389,6 @@
     "full": 1,
     "low": 0.3
    }
-  },
-  {
-   "id": "long_chopsticks",
-   "type": "chopsticks_long",
-   "state": "_",
-   "at": "plating_sticks"
   },
   {
    "id": "scallion_knife",
@@ -584,11 +565,11 @@
     },
     {
      "rat": "noodle_cook",
-     "pick": "long_chopsticks"
+     "pick": "plating_spider"
     },
     {
      "rat": "noodle_cook",
-     "put": "long_chopsticks",
+     "put": "plating_spider",
      "at": "chopsticks_rest"
     },
     {
@@ -637,7 +618,7 @@
      "do": {
       "lead": "noodle_stir_lead"
      },
-     "tool": "long_chopsticks",
+     "tool": "plating_spider",
      "at": "pot_step",
      "face": 180,
      "loops": 10,
@@ -645,12 +626,12 @@
     },
     {
      "rat": "noodle_cook",
-     "pick": "long_chopsticks"
+     "pick": "plating_spider"
     },
     {
      "rat": "noodle_cook",
-     "put": "long_chopsticks",
-     "at": "plating_sticks"
+     "put": "plating_spider",
+     "at": "plating_spider"
     }
    ]
   },
