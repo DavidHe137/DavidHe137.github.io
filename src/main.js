@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { Time } from "./engine/time.js";
 import { detectQuality } from "./engine/quality.js";
-import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader } from "./engine/assets.js";
+import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gltfLoader, batchStatic } from "./engine/assets.js";
 import { Post } from "./engine/post.js";
 import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
@@ -207,6 +207,13 @@ fx = await setupFX(env);
 stats.standins = standins;
 // bookmarks that follow live objects (only when the user hasn't moved off the start pose yet)
 resolveBookmarkTargets(engineData, scene);
+// static batching + cached static shadows (engine perf unit: assets.js batchStatic, post.js ShadowCache). ?batch=0 for A/B
+if (quality.batch !== false && params.get("batch") !== "0") {
+	const batch = batchStatic([kitchen.root, propsRoot], { scene });
+	updaters.push(batch);
+	stats.batch = batch.stats;
+}
+stats.shadowCache = post.shadowCache?.stats;
 if (!film && !params.has("campos") && startCam !== "default" && !rig.anim) rig.set(BOOKMARKS[startCam]);
 
 // ------------------------------------------------------------------ record player + music + dance (owned by the dance-wiring unit)

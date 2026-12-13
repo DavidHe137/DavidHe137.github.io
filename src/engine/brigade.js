@@ -105,6 +105,7 @@ export async function loadBrigade(env) {
 		const extra = { gltf: ratGltf, clips, animGltf, props: propsRoot, modules: { rat: ratMod, fur: furMod, rig: rigMod, director: dirMod } };
 		if (ratGltf) charactersReal = await runHook(ratMod, ratGltf.scene, "rat", extra);
 	}
+	if (charactersReal && ratObjs.some((r) => r.setLOD && r.look === "lowpoly")) { for (const r of ratObjs) r.lodOwner = "brigade"; }
 	if (charactersReal && ratObjs.some((r) => r.setLOD && r.look === "lowpoly")) updaters.push(screenLOD(THREE, camera, renderer, ratObjs, tier, stats));
 	if (!charactersReal) {
 		standins.push("characters");
