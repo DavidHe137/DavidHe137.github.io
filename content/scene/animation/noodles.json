@@ -12,15 +12,17 @@
   "portion_1": {
    "ref": "plating",
    "at": [
-    0.47,
+    0.557,
     0.92,
-    -0.074
+    -0.015
    ],
    "offset": [
-    0.13,
+    0.217,
     0,
-    0.066
-   ]
+    0.125
+   ],
+   "face": 218.8,
+   "note": "plater on a 5.2 cm step (requested); colander 25 cm left-front, bowl 25 cm right-front"
   },
   "plate_bowl_1": {
    "ref": "plating",
@@ -38,14 +40,14 @@
   "pour_1": {
    "ref": "plating",
    "at": [
-    0.638,
+    0.685,
     0.92,
-    -0.38
+    -0.418
    ],
    "offset": [
-    0.298,
-    0,
-    -0.24
+    0.345,
+    0.0,
+    -0.278
    ]
   },
   "sprinkle_1": {
@@ -64,28 +66,30 @@
   "sprinkle_dish_1": {
    "ref": "plating",
    "at": [
-    0.555,
+    0.551,
     0.92,
-    -0.251
+    -0.241
    ],
    "offset": [
-    0.215,
+    0.211,
     0,
-    -0.111
+    -0.101
    ]
   },
   "portion_2": {
    "ref": "plating",
    "at": [
-    0.462,
+    0.556,
     0.92,
-    -0.22
+    -0.266
    ],
    "offset": [
-    0.122,
+    0.216,
     0,
-    -0.08
-   ]
+    -0.126
+   ],
+   "face": 278.8,
+   "note": "plater on a 5.2 cm step (requested); colander 25 cm left-front, bowl 25 cm right-front"
   },
   "plate_bowl_2": {
    "ref": "plating",
@@ -103,14 +107,14 @@
   "pour_2": {
    "ref": "plating",
    "at": [
-    0.281,
+    0.272,
     0.92,
-    -0.518
+    -0.577
    ],
    "offset": [
-    -0.059,
-    0,
-    -0.378
+    -0.068,
+    0.0,
+    -0.437
    ]
   },
   "sprinkle_2": {
@@ -129,28 +133,30 @@
   "sprinkle_dish_2": {
    "ref": "plating",
    "at": [
-    0.351,
+    0.358,
     0.92,
-    -0.382
+    -0.373
    ],
    "offset": [
-    0.011,
+    0.018,
     0,
-    -0.242
+    -0.233
    ]
   },
   "portion_3": {
    "ref": "plating",
    "at": [
-    0.332,
+    0.339,
     0.92,
-    -0.286
+    -0.39
    ],
    "offset": [
-    -0.008,
+    -0.001,
     0,
-    -0.146
-   ]
+    -0.25
+   ],
+   "face": 338.8,
+   "note": "plater on a 5.2 cm step (requested); colander 25 cm left-front, bowl 25 cm right-front"
   },
   "plate_bowl_3": {
    "ref": "plating",
@@ -168,14 +174,14 @@
   "pour_3": {
    "ref": "plating",
    "at": [
-    -0.016,
+    -0.072,
     0.92,
-    -0.278
+    -0.3
    ],
    "offset": [
-    -0.356,
-    0,
-    -0.138
+    -0.412,
+    0.0,
+    -0.16
    ]
   },
   "sprinkle_3": {
@@ -194,14 +200,14 @@
   "sprinkle_dish_3": {
    "ref": "plating",
    "at": [
-    0.136,
+    0.148,
     0.92,
-    -0.27
+    -0.272
    ],
    "offset": [
-    -0.204,
+    -0.192,
     0,
-    -0.13
+    -0.132
    ]
   },
   "rinse_bunch": {
@@ -246,12 +252,12 @@
    "at": [
     -0.64,
     0.92,
-    -0.11
+    -0.145
    ],
    "offset": [
     0,
     0,
-    -0.05
+    -0.085
    ]
   },
   "slice_knife": {
@@ -362,6 +368,19 @@
     0,
     0.12
    ]
+  },
+  "plating_spider": {
+   "ref": "plating",
+   "at": [
+    0.34,
+    0.92,
+    0.02
+   ],
+   "offset": [
+    0,
+    0,
+    0.16
+   ]
   }
  },
  "objects": [
@@ -413,6 +432,12 @@
    "type": "noodles",
    "state": "gone",
    "at": "plating"
+  },
+  {
+   "id": "plating_spider",
+   "type": "spider",
+   "state": "_",
+   "at": "plating_spider"
   }
  ],
  "tasks": [
@@ -448,8 +473,8 @@
      },
      "tool": "scallions",
      "grips": [
-      1,
-      0
+      0,
+      1
      ],
      "at": "rinse_spot",
      "face": 180,
@@ -721,20 +746,15 @@
     },
     {
      "crew": [
-      "plater",
-      "noodle_cook"
+      "plater"
      ],
      "do": {
-      "lead": "portion_lead",
-      "partner": "portion_partner"
+      "lead": "portion_lead"
      },
-     "tool": "long_chopsticks",
-     "grips": [
-      0,
-      2
-     ],
+     "tool": "plating_spider",
      "at": "portion_1",
-     "face": 210
+     "face": 218.8,
+     "to": "plating_spider"
     },
     {
      "state": "noodle_clump_1",
@@ -745,11 +765,11 @@
     {
      "move": "noodle_clump_1",
      "to": {
-      "in": "long_chopsticks",
+      "in": "plating_spider",
       "slot": [
        0,
-       0.25,
-       -0.012
+       0.19,
+       0.004
       ]
      },
      "rat": "plater",
@@ -770,20 +790,15 @@
     },
     {
      "crew": [
-      "plater",
-      "noodle_cook"
+      "plater"
      ],
      "do": {
-      "lead": "portion_lead",
-      "partner": "portion_partner"
+      "lead": "portion_lead"
      },
-     "tool": "long_chopsticks",
-     "grips": [
-      0,
-      2
-     ],
+     "tool": "plating_spider",
      "at": "portion_2",
-     "face": 270
+     "face": 278.8,
+     "to": "plating_spider"
     },
     {
      "state": "noodle_clump_2",
@@ -794,11 +809,11 @@
     {
      "move": "noodle_clump_2",
      "to": {
-      "in": "long_chopsticks",
+      "in": "plating_spider",
       "slot": [
        0,
-       0.25,
-       -0.012
+       0.19,
+       0.004
       ]
      },
      "rat": "plater",
@@ -819,20 +834,15 @@
     },
     {
      "crew": [
-      "plater",
-      "noodle_cook"
+      "plater"
      ],
      "do": {
-      "lead": "portion_lead",
-      "partner": "portion_partner"
+      "lead": "portion_lead"
      },
-     "tool": "long_chopsticks",
-     "grips": [
-      0,
-      2
-     ],
+     "tool": "plating_spider",
      "at": "portion_3",
-     "face": 330
+     "face": 338.8,
+     "to": "plating_spider"
     },
     {
      "state": "noodle_clump_3",
@@ -843,11 +853,11 @@
     {
      "move": "noodle_clump_3",
      "to": {
-      "in": "long_chopsticks",
+      "in": "plating_spider",
       "slot": [
        0,
-       0.25,
-       -0.012
+       0.19,
+       0.004
       ]
      },
      "rat": "plater",
@@ -896,35 +906,23 @@
     },
     {
      "crew": [
-      "plater",
-      "porter_a"
+      "plater"
      ],
      "do": {
-      "lead": "ladle_lead",
-      "partner": "ladle_partner"
+      "lead": "ladle_lead"
      },
      "tool": "ladle",
-     "grips": [
-      0,
-      2
-     ],
      "at": "ladle_spot",
      "face": "wok"
     },
     {
      "crew": [
-      "plater",
-      "porter_a"
+      "plater"
      ],
      "do": {
-      "lead": "ladle_pour_lead",
-      "partner": "ladle_pour_partner"
+      "lead": "ladle_pour_lead"
      },
      "tool": "ladle",
-     "grips": [
-      0,
-      2
-     ],
      "at": "pour_1",
      "face": "bowl_1"
     },
@@ -936,35 +934,23 @@
     },
     {
      "crew": [
-      "plater",
-      "porter_a"
+      "plater"
      ],
      "do": {
-      "lead": "ladle_lead",
-      "partner": "ladle_partner"
+      "lead": "ladle_lead"
      },
      "tool": "ladle",
-     "grips": [
-      0,
-      2
-     ],
      "at": "ladle_spot",
      "face": "wok"
     },
     {
      "crew": [
-      "plater",
-      "porter_a"
+      "plater"
      ],
      "do": {
-      "lead": "ladle_pour_lead",
-      "partner": "ladle_pour_partner"
+      "lead": "ladle_pour_lead"
      },
      "tool": "ladle",
-     "grips": [
-      0,
-      2
-     ],
      "at": "pour_2",
      "face": "bowl_2"
     },
@@ -976,18 +962,12 @@
     },
     {
      "crew": [
-      "plater",
-      "porter_a"
+      "plater"
      ],
      "do": {
-      "lead": "ladle_lead",
-      "partner": "ladle_partner"
+      "lead": "ladle_lead"
      },
      "tool": "ladle",
-     "grips": [
-      0,
-      2
-     ],
      "at": "ladle_spot",
      "face": "wok"
     },
@@ -999,18 +979,12 @@
     },
     {
      "crew": [
-      "plater",
-      "porter_a"
+      "plater"
      ],
      "do": {
-      "lead": "ladle_pour_lead",
-      "partner": "ladle_pour_partner"
+      "lead": "ladle_pour_lead"
      },
      "tool": "ladle",
-     "grips": [
-      0,
-      2
-     ],
      "at": "pour_3",
      "face": "bowl_3"
     },

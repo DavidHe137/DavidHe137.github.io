@@ -124,6 +124,7 @@ let toolObj = null;
 if (cm.tool && q.get("props") !== "0") { toolObj = dyn(cm.tool.name); toolObj.matrixAutoUpdate = false; scene.add(toolObj); }
 const add = (o, x, y, z, ry = 0) => { if (!o) return null; o.position.set(x, y, z); o.rotation.y = ry; scene.add(o); o.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return o; };
 const box = (w, h, d, col, x, y, z) => add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 })), x, y, z);
+let stateAt = null, leverRig = null;
 let handsObj = null, potB = null, partner = null, stateObjs = null, stateEv = null, clumpObj = null;
 const ex = cm;
 if (q.get("props") !== "0") {
@@ -132,8 +133,9 @@ if (q.get("props") !== "0") {
 		// counter ends at the sink lip; the basin drops away; the faucet stream ahead
 		ground.scale.set(1, 1, 1); ground.position.z = -0.5 + ex.lip; ground.position.y = 0;
 		box(0.6, 0.21, 0.42, "#b9bfc4", 0, -0.105 - 0.002, ex.lip + 0.21).material.side = THREE.BackSide;
-		const st = add(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, 0.44, 12), new THREE.MeshStandardMaterial({ color: "#cfe6f5", transparent: true, opacity: 0.55, roughness: 0.05 })), 0, 0.01, ex.stream);
-		add(new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.03, 12), new THREE.MeshStandardMaterial({ color: "#b58c4a", metalness: 1, roughness: 0.3 })), 0, 0.245, ex.stream);
+		const sx = ex.sink?.streamX ?? 0;
+		const st = add(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, 0.44, 12), new THREE.MeshStandardMaterial({ color: "#cfe6f5", transparent: true, opacity: 0.55, roughness: 0.05 })), sx, 0.01, ex.stream);
+		add(new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.03, 12), new THREE.MeshStandardMaterial({ color: "#b58c4a", metalness: 1, roughness: 0.3 })), sx, 0.245, ex.stream);
 	}
 	if (clipName === "slice_lead" || clipName === "slice_scrape") {
 		ex.bunchFwd = ex.board?.bunch ?? 0.05; ex.dishes = { x: 0.065, fwd: 0.012 };
@@ -160,13 +162,30 @@ if (q.get("props") !== "0") {
 		ground.scale.set(1, 1, 1);
 	}
 	if (clipName === "portion_lead") {
-		const c0 = pnode("prop_colander"); add(c0, ex.colander[0], 0, -ex.colander[1]);
-		const n = SI("noodles", "cooked"); add(n, ex.colander[0] + 0.03, 0.025, -ex.colander[1] + 0.03);
-		stateObjs = [add(SI("serving_bowl", "empty"), ex.bowl[0], 0, -ex.bowl[1]), add(SI("serving_bowl", "noodles"), ex.bowl[0], 0, -ex.bowl[1])]; stateEv = "contact";
-		clumpObj = SI("noodles", "cooked"); clumpObj.scale.set(0.35, 1.6, 1.6); scene.add(clumpObj);
+		const st = ex.step || 0; ground.position.y = -st; if (st) box(0.10, st, 0.08, "#c9a35a", 0, -st / 2, 0);
+		const c0 = pnode("prop_colander"); add(c0, ex.colander[0], -st, -ex.colander[1]);
+		const n = SI("noodles", "cooked"); add(n, ex.colander[0], -st + 0.025, -ex.colander[1]);
+		stateObjs = [add(SI("serving_bowl", "empty"), ex.bowl[0], -st, -ex.bowl[1]), add(SI("serving_bowl", "noodles"), ex.bowl[0], -st, -ex.bowl[1])]; stateEv = "release";
+		clumpObj = new THREE.Group(); const nm = new THREE.MeshStandardMaterial({ color: "#efd9a0", roughness: 0.6 });
+		for (let i = 0; i < 5; i++) { const k = new THREE.Mesh(new THREE.TorusKnotGeometry(0.009, 0.0022, 48, 6, 2 + (i % 2), 3), nm); k.rotation.set(i, i * 1.7, i * 0.6); k.position.set((i - 2) * 0.006, 0.004 + (i % 2) * 0.004, (i % 3 - 1) * 0.005); clumpObj.add(k); }
+		scene.add(clumpObj);
 	}
 	if (clipName === "ladle_lead") { const st = ex.wok.step || 0; const w = pnode("prop_wok"); add(w, 0, -st, ex.wok.fwd); if (st) { box(0.09, st, 0.07, "#c9a35a", 0, -st / 2, 0); ground.position.y = -st; } }
-	if (clipName === "ladle_pour_lead") { stateObjs = [add(SI("serving_bowl", "noodles"), 0, 0, ex.bowl.fwd), add(SI("serving_bowl", "served"), 0, 0, ex.bowl.fwd)]; stateEv = "pour"; }
+	if (clipName === "ladle_pour_lead") { stateObjs = [add(SI("serving_bowl", "noodles"), 0, 0, ex.bowl.fwd), add(SI("serving_bowl", "served"), 0, 0, ex.bowl.fwd)]; stateEv = "pour"; stateAt = ex.bowl.fill ? (ex.bowl.fill[0] + ex.bowl.fill[1]) / 60 : null; }
+	if (clipName === "faucet_ride" && cm.lever) {
+		// the faucet lever: pivot ahead (solved from the authored tip path), rod to the tip; the tap and its stream
+		const T = cm.leverTip, piv = new THREE.Vector3(0, 0.0844, 0.142);
+		const tip0 = new THREE.Vector3(T[0], T[2], -T[1]);
+		const rod = new THREE.Group(); rod.position.copy(piv); scene.add(rod);
+		const d = tip0.clone().sub(piv), Lr = d.length();
+		const m = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.005, Lr, 10), new THREE.MeshStandardMaterial({ color: "#c9ccd0", metalness: 1, roughness: 0.25 }));
+		m.position.copy(d.clone().multiplyScalar(0.5)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); rod.add(m);
+		const knob = new THREE.Mesh(new THREE.SphereGeometry(0.007, 12, 10), m.material); knob.position.copy(d); rod.add(knob);
+		add(new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.03, 16), m.material), 0, 0.0844, 0.142).rotation.x = Math.PI / 2;
+		add(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.10, 0.03), new THREE.MeshStandardMaterial({ color: "#b0b4b8", metalness: 1, roughness: 0.3 })), 0, 0.05, 0.16);
+		const water = add(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.06, 10), new THREE.MeshStandardMaterial({ color: "#cfe6f5", transparent: true, opacity: 0.6 })), 0, 0.03, 0.19);
+		leverRig = { rod, water };
+	}
 	if (/sprinkle/.test(clipName)) { add(SI("serving_bowl", "served"), 0, 0, ex.bowl.fwd); if (ex.dish) add(SI("dish", "greens"), ex.dish[0], 0, -ex.dish[1]); }
 }
 const bone = (name) => rat.getObjectByName(name.replace(/\./g, "")) || rat.getObjectByName(name);
@@ -185,13 +204,8 @@ function dist(t) {
 const root = bone("root") || rat;
 
 function placeTool(t) {
-	if (stateObjs) { const te = (cm.events || []).find((e) => e.name === stateEv)?.t ?? 1e9; stateObjs[0].visible = t < te; stateObjs[1].visible = t >= te; }
-	if (clumpObj && toolObj) {
-		const ev = cm.events || [], g = ev.find((e) => e.name === "grab")?.t ?? 1e9, r = ev.find((e) => e.name === "release")?.t ?? -1;
-		clumpObj.visible = t >= g && t < r;
-		const tip = new THREE.Vector3(0, -0.012, 0.25).applyMatrix4(toolObj.children[0]?.matrixWorld || toolObj.matrixWorld);
-		clumpObj.position.copy(tip); clumpObj.rotation.set(0, 0, Math.PI / 2);
-	}
+	if (leverRig) { const a = cm.lever[Math.min(cm.lever.length - 1, Math.round(t * 30))]; leverRig.rod.rotation.x = -a; leverRig.water.visible = a > 0.4; }
+	if (stateObjs) { const te = stateAt ?? (cm.events || []).find((e) => e.name === stateEv)?.t ?? 1e9; stateObjs[0].visible = t < te; stateObjs[1].visible = t >= te; }
 	if (handsObj) {
 		const ev = cm.events || [], r = ev.find((e) => e.name === "release")?.t ?? 1e9;
 		const a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());
@@ -211,6 +225,14 @@ function placeTool(t) {
 	rat.updateMatrixWorld(true);
 	toolObj.matrix.multiplyMatrices(pb.matrixWorld, propCorr).multiply(D.sampleTool(cm.tool, t, 30, cm.loop !== false));
 	toolObj.matrixWorldNeedsUpdate = true;
+	if (clumpObj && toolObj) {
+		const ev = cm.events || [], g = ev.find((e) => e.name === "grab")?.t ?? 1e9, r = ev.find((e) => e.name === "release")?.t ?? -1;
+		clumpObj.visible = t >= g && t < r;
+		toolObj.updateMatrixWorld(true);
+		const bk = cm.basket || [0.25, -0.012];
+		const tip = new THREE.Vector3(0, bk[1], bk[0]).applyMatrix4(toolObj.children[0]?.matrixWorld || toolObj.matrixWorld);
+		clumpObj.position.copy(tip);
+	}
 }
 function poseAt(t) {
 	mixer.setTime(Math.min(t, len - 1e-4));

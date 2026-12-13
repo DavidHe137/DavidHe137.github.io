@@ -2,6 +2,34 @@
 
 > **The rat changed (§20b, 2026-12-13).** The rats are now chubby quadrupeds that rear up and work with both paws together; big tools are crew jobs. The clips were re-authored in `anim_clips_noodles.py` (v2). The upright pass is kept as `anim_noodles_upright_v1.py` for reference. Its lessons about props crossing the head still apply in spirit. The sections below marked "(v1)" describe the upright rig.
 
+## v3 (character contract v0.5: frozen skeleton; reared reach ≈ 0.046)
+- **Base posture is the character's reared base, not mine.** `Body.__init__` and `rear()` use `anim_clips_quad` REAR_HIP_K (0.58), REAR_FOOT_FWD and REAR_PELVIS (62°), with spine offsets +14/+6/0 on top of `lean`.
+  - My v2 hips (0.42 × hind leg, pelvis nearly vertical) produced the "teddy-bear sit, legs out" that all 3 critics flagged.
+  - The higher base also puts the shoulders at z 0.093 and the mouth at about (0, −0.028, 0.098). **CHEST = (0, −0.028, 0.074)** is a two-paw hold about 2.5 cm under the chin; author holds there.
+- **Tools at the muzzle/through the head were the #1 critic note (S1).** The checker now tests every tool shaft (`SHAFT[clip]`, a tool-frame segment plus radius) against `HEAD_SPHERES`. These are 4 spheres fitted to the v0.5 head-weighted vertices and carried by the head bone.
+  - `head_clear()` runs after `reach_assist` and searches chin-up pitch (0–45°, neck gets half) plus a sideways dodge (±30°) for a 6 mm margin. It smooths and layers the result, like the reach assist.
+  - Geometry still decides most of it:
+    - Hold long tools at the END (ladle grip_0, so nothing but 1 cm of handle sits behind the paws).
+    - Run the upper part of the chopsticks back past the right shoulder (hands at x −0.018, tips biased left).
+    - Don't lean in more than ~20° while holding something at the chest.
+- **Partners that don't fit were cut.** Portion and ladle are now single-rat.
+  - A partner on the ladle (27 cm) would stand over the wok.
+  - On the long chopsticks, the partner's grip is 15–20 cm up in the air once the tips are in the colander.
+  - Real crews remain: rinse (partner at the lead's right, grip 1 of the bunch), slice (brace on the spine) and tip_pot (two porters).
+- **The scallion tool is the director's z-long standIn** (root/whites at z 0, greens to 0.19), not the x-long dyn_scallion_bunch. v2 gripped it 12.6 cm off-centre, so on the sheets it floated away to the floor.
+  - Rinse geometry from the runtime: the stream is 22.5 cm ahead and 4.4 cm right of rinse_spot (`RINSE_STREAM`).
+  - The bunch is held by its root at the chest, with the greens out into the stream.
+- **Pour by rolling, not pitching.** The ladle's cup is cranked 7 cm under the handle line. To pour, roll −60° and yaw the handle −15°, which brings the cup back over the bowl centre with the paws still at the chest.
+  - Pitching it forward would put the paws 16 cm up.
+  - From a chest hold, the full cup hangs about 26 cm ahead, so **POUR_BOWL = 0.26** (pour_k recomputed).
+- **Rims vs a chest hold (z ≈ 0.074):**
+  - Wok: rim 0.121 over the deck; a 4.6 cm riser still works because the cup hangs under the handle.
+  - Pot: on the tin can, the rim is 0.085 over the stand top, so the chopsticks and the bundle cross the pot wall. **The stand needs +2.5 cm** (rim 0.060); STAND_POT and WATER are authored for that.
+  - Colander: rim 0.086 on the counter. **The plater needs a 4 cm step** at the portion spots (PLATE_STEP).
+- **Knife rock:** the tip-edge point (dyn (0, −0.010, 0.082)) is pinned on the board and the knife pitches about it, 6° (heel down; below ~5.6° the curved edge would sink) to 26°.
+  - The handle then runs only 2–5.7 cm above the board, so the chop is a whole-body drop onto the handle.
+  - The bunch sits under the heel, 8.5 cm ahead.
+
 ## v2 (rat v2, reared/crew)
 - **Measurements (rat_v2.glb, reared neutral via Body.rear):**
   - hips at y +0.036, chest (0, 0.028, 0.084), shoulder joint (±0.015, 0.014, 0.086);
