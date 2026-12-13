@@ -23,3 +23,32 @@
   about 0.72 × kelvin colour × a 0.55–1.25 per-building dimmer.
 - Curtain-wall reflectance: R0 0.14–0.40 (coated glass), ×1.6, against the city-lit deck.
 - LOD: switch to zone means when the bay footprint is 0.3–0.9 px, and average 4 floor taps when the floor footprint is 0.35–1.1 px.
+
+## r3–r5 (composed build)
+- **Iterate against the composed build** (`skyline_build.py -- --out assets/build/composed.glb`, preview with `glb=`). Standalone shots
+  have no bridges, water or near field, and critics marked them down for that. Never write `assets/models/skyline.glb` (lead's).
+- **One WTC is invisible from the 25 Washington St window.** It sits at bearing ~297°, behind the Brooklyn Bridge Manhattan tower
+  (297.1°), and above ~5.4° the cloud deck hides it. Critics flag "no One WTC" every round, and no facade change fixes this.
+- **Critics read a gold-lit gothic crown as the Chrysler Building.** Keep gold floodlight rare (<8 % of crowns), and use verdigris for
+  copper roofs (Woolworth).
+- **Residential towers read as "confetti" when every lit room is office-bright.** Home radiance ×0.6 of offices, a cubic brightness
+  distribution per room, and the room plan keyed on the bay column only (it repeats every floor).
+- **Punched windows reflecting the bright cloud deck made masonry look tiled.** Reflection ×0.45 behind blinds, grime and reveals.
+- **Thin streaks from "mirrored city lights" looked like scratches.** Keep reflected-light spots sparse (cells 9×14 m, 10 %), soft and glass-only.
+- **Critic prompt that worked:** only the JPEG paths plus "Lower Manhattan from DUMBO on a rainy night", a 1–10 score overall and
+  for the buildings, and harsh, concrete flaws under 350 words. Scores went 3 → 3 → 3 → 3 → 4. Much of the remaining feedback is
+  grade, rain, water and the window glass, which belong to other units.
+- **Perf:** the composed city is ~55k tris (facades ~29k). The facade shader does 4 floor taps only when a floor's footprint is under ~1 px.
+- **FACADE_PARAMS** (skyline_facade.js) holds the lit-fraction scales and gains as data, injected as #defines.
+
+## r6–r10
+- **"Confetti" was self-inflicted.** Hard dark gaps inside lit office floors (r4) and per-room on/off in condos read as a random
+  checkerboard. What helped: smooth variation along a lit floor, one fit-out (colour) per building, flats stacking in 3-floor
+  vertical runs, ~18 % nearly dark floors in residential towers, and blue/teal cells under 1 %.
+- **Lit office floors at full gain clip to white "UI bars".** officeGain 0.72 keeps the 4000 K colour.
+- **A bright point-light column inside the cloud deck becomes a moon-like disc** through the shared halo. One WTC spire lights went
+  55 → 6 per light and the parapet 45 → 11; the remaining disc is the halo spread (water unit).
+- **Data-tier towers (footprints `parts`) got no roof massing**, so critics saw flat boxes. Penthouse or lit crown plus aviation
+  lights on the highest part.
+- **Critic scores:** 3,3,3,3,4,4,3.5–4,4–4.5 overall; buildings 3–4. The top-ranked items every round belong to other units: grade,
+  rain overlay, water, window glass, bridge detail.

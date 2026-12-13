@@ -47,3 +47,29 @@
 - **Lights inside cloud:** don't extinguish the halo. Clouds scatter and hardly absorb, so keep about 90% of the energy (exp(−0.06·(tau−1))) and spread it: `haloSpread = clamp(1 + 0.5·(tau−1), 1, 4)` multiplies the halo radius and the sprite size, so peak brightness falls as 1/spread².
 - **Venetian-blind columns:** any modulation keyed on world z gets compressed by grazing incidence to a few px per cycle. → Column wobble now depends on (x, t) only, and z-keyed breaks are frequency-divided by the footprint `max(pz/4, 1)`.
 - **Uniform deck lighting:** `deckLightMap(q)` is a camera-relative map of what lights the deck from below (downtown core blob, a Midtown blob, a band along the bridges, a darker strip over the river), multiplied inside deckLump so haze and sky stay identical.
+
+## Round 10
+- Critic 9 scored 4.5, the first move off 4 (sky 5, river 5). The higher deck plus the light map helped.
+- **Scud band without xz:** to soften roofs just under the deck through `hazeAmount(dist, y)` (no position), integrate a second ramp from b0−70 to b0−10 m, cut off at b0, at 1/900 m⁻¹. It's analytic with the same cloudG antiderivative.
+- **Fog hangs low:** visibility 16 km with mist e-fold 1800 m (H = 45 m) plus a 25 m skin, so the far shore loses contrast at its base while the upper air stays clearer.
+- **Near columns fade**, ×0.35 at 120 m up to ×1 at 600 m: steeper view, rougher water. This stops building reflections running to the bottom of frame.
+
+## Round 11
+- **A beacon in cloud became a "moon"** once facades lit the One WTC spire. → Cap haloSpread at 2.5 and divide the halo energy by spread², so the peak falls as 1/spread⁴. A lit spire in cloud should read as a modest smeared patch.
+- **Hard horizontal cuts and ghost copies in the river** had two causes:
+  - Taps beyond the reflection image clamp to its edge row. → Weight each tap by an inside-the-image mask and fade the result by (kept weight / total weight).
+  - The lod depended on the slick-modulated spread, so it jumped at current lines. → Compute the lod from the un-slicked spread.
+- **Gotcha:** after raising the blur, the "only the lights survive" threshold `smoothstep(0.04, 0.3, lum)` killed nearly every column. Blurring lowers peak radiance, so re-tune the threshold together with any lod or kernel change (now 0.012–0.12).
+- **Near fade must respect the real distances:** the river runs 150–800 m from the window, so a fade over 150–800 m erased it. Now 0.4 → 1 over 100–500 m.
+- GLSL `smoothstep(e0, e1, x)` with e0 > e1 is undefined by spec, though SwiftShader and ANGLE compute it "reversed" fine. New code uses `1.0 - smoothstep(...)`; the old reversed ones work but are worth a sweep before a GPU QA pass.
+
+## Round 12
+- **Coloured lamps inside cloud read as a blue "ghost disc."** Multiple scattering in cloud washes out a lamp's hue. → `haloTint(lc, dist, y)` mixes the lamp colour toward the deck's GLOW colour (keeping its peak) as tau goes 1→6, and the in-cloud energy now falls as 1/spread³.
+- **The shoreline grey "seam" in tele** was my 25 m water-skin mist: a near-horizontal ray at the far shore runs entirely inside it. → Skin weight 0.25. Height layers thinner than the eye height above water read as a solid band at the waterline.
+- Visibility 12 km (critics want far ridge ≈50% contrast). Deck lumps fade with distance over 3 km, so the stretched far deck doesn't stripe.
+
+## Round 13 (holding point)
+- Critic 12 scored **5** overall (sky 5, fog 5, river 5, halos 5, rain 4), the best so far. Critic trend: 4, 4, 4, 4, 4, 4, 4, 4, 4.5, 4, 4, 5.
+- Far water is darker (haze ×0.6 on the river, deck Fresnel ×0.55 beyond 1 km), and high-source reflections landing on the near water (MB beacons) are dimmed ×0.35 under 90 m.
+- Recurring critic asks that are outside this unit: crisp, full-bright distant windows (facades), bloom size and consistency (engine/lead), a lower cloud deck (the lead's decision is 300 m), and the pale Manhattan bulkhead strip at the waterline (the lead's geometry).
+- Critic asks that are mine but hard in this renderer: "streak brightness ∝ background luminance" needs a scene-colour lookup the far scene doesn't have. A copy of the opaque pass as a texture for the rain material would enable it, at the cost of one extra copy per frame.

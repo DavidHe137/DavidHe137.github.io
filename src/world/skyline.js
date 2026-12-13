@@ -126,7 +126,7 @@ void main() {
 	else if (mode == 4) b = 0.4 + 0.6 * smoothstep(0.0, 0.3, abs(s - 0.5) * 2.0);                // slow flashing amber (barge)
 	float hz = hazeAmount(td, wp.y);
 	vCol = _lc * inten * b * (1.0 - hz);
-	vHalo = _lc * inten * b * 0.8 * pxd * pxd * haloAmount(td, wp.y);   // rain/mist halo (skyline_atmo.js)
+	vHalo = haloTint(_lc, td, wp.y) * inten * b * 0.8 * pxd * pxd * haloAmount(td, wp.y);   // rain/mist halo (skyline_atmo.js)
 	if (uReflect > 0.5 && wp.y < WATER_Y) { vCol = vec3(0.0); vHalo = vec3(0.0); }
 	vPx = pxd;
 	vSpread = min(haloSpread(td, wp.y), 2.5);
@@ -560,6 +560,7 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		setExposure(x) { uniforms.uExposure.value = x; },
 		setWeather(w) { applyWeather(uniforms, w); if (w.wet !== undefined) uniforms.uWet.value = w.wet; if (w.rain !== undefined) uniforms.uRain.value = w.rain; },
 		uniforms,
+		weather,          // the loaded weather object (content/scene/skyline_weather.json); rain.js takes it as ctx.weather
 		_debug: { reflRT, reflCam, reflScene },
 		dispose() {
 			reflRT.dispose();

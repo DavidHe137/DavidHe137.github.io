@@ -77,6 +77,17 @@ def build(rng, **kw):
             for face in (-1, 1):
                 sf = st + face * ((d1 + d2) / 4 + 0.3)
                 box_local(BR, ax, sf - 0.3, sf + 0.3, o - 0.9, o + 0.9, WY + 1.2, ycorn - 1.2, Ist)
+        # projecting string courses: at the roadway (the old tower 'belt') and at the arch springing
+        for yb_, hgt in ((yr - 1.2, 1.1), (yr + P["arch_spring"] - 0.6, 0.7)):
+            dw = w1 + (w2 - w1) * max(0.0, (yb_ - yr) / (ycorn - yr)); dd = d1 + (d2 - d1) * max(0.0, (yb_ - yr) / (ycorn - yr))
+            for (q0, q1) in ((-dw / 2 - 0.45, -a1), (-a0, a0), (a1, dw / 2 + 0.45)):   # piers only, never across the arches
+                box_local(BR, ax, st - dd / 2 - 0.45, st + dd / 2 + 0.45, q0, q1, yb_, yb_ + hgt, Ist)
+        # lateral faces: two tall recessed panels per side between the string course and the cornice (shadow lines read at 400 m)
+        for sgn in (-1, 1):
+            for c in (-0.25, 0.25):
+                sc_ = st + c * d1
+                q = sgn * (w1 / 2 - 0.05)
+                box_local(BR, ax, sc_ - 2.2, sc_ + 2.2, min(q, q - sgn * 0.6), max(q, q - sgn * 0.6), yr + 1.0, ycorn - 3.0, I(bid, T_BB_STONE, yr, WY + P["top"], yr, seed=0.7))
         # cornice (projecting, stepped) and the top block with the saddle houses
         box_local(BR, ax, st - d2 / 2 - 0.9, st + d2 / 2 + 0.9, -w2 / 2 - 0.9, w2 / 2 + 0.9, ycorn, ycorn + 1.4, Ist)
         box_local(BR, ax, st - d2 / 2 - 0.3, st + d2 / 2 + 0.3, -w2 / 2 - 0.3, w2 / 2 + 0.3, ycorn + 1.4, ycorn + 2.4, Ist)
@@ -101,7 +112,7 @@ def build(rng, **kw):
         return yprom(s) - 0.4 if abs(o) < 7 else yroad(s) + 0.3
     for o in (-P["o_cab"][1], -P["o_cab"][0], P["o_cab"][0], P["o_cab"][1]):
         pts = [ax.pt(s, o, ycab(s)) for s in frange(S0, S1, 5.0)]
-        SL.lines.strip(pts, (0.42, LK_CABLE, 1.0))
+        rope(pts, 0.42, LK_BB_ROPE, lambda p: 0.55)       # main cables: dark tan, lit by their own necklace
         # vertical suspenders, skipping the stay zones near the towers is NOT done: both coexist on the real bridge
         for s in frange(S0 + 3, S1 - 3, P["hanger"]):
             if abs(s) < 8 or abs(s - L) < 8: continue
@@ -126,7 +137,7 @@ def build(rng, **kw):
     s_list = frange(S0, S1, 6.1)
     Ist = I(nid(), T_BB_STEEL, WY, WY + 50)
     for o in (-P["o_cab"][1], P["o_cab"][1]):      # outer trusses below the roadway
-        truss_members(BR, ax, s_list, lambda s: yroad(s) - P["truss_d"], lambda s: yroad(s) - 0.4, o, lambda s: G(Ist, yroad(s)), wv=0.3, wd=0.25, depth=0.45, xbrace=True)
+        truss_members(BR, ax, s_list, lambda s: yroad(s) - P["truss_d"], lambda s: yroad(s) - 0.4, o, lambda s: G(Ist, yroad(s)), wv=0.3, wd=0.25, depth=0.45, xbrace=False)
     for o in (-P["o_cab"][0], P["o_cab"][0]):      # inner trusses rise to the promenade
         truss_members(BR, ax, s_list, lambda s: yroad(s) - P["truss_d"] + 1.0, lambda s: yprom(s) - 0.4, o, lambda s: G(Ist, yroad(s)), wv=0.3, wd=0.25, depth=0.45, xbrace=True)
     for o in (-P["o_cab"][1], -P["o_cab"][0], P["o_cab"][0], P["o_cab"][1]):    # chords
@@ -194,7 +205,7 @@ def build(rng, **kw):
             p0 = ax.pt(s, sgn * (P["prom_hw"] - 0.2), yprom(s))
             SL.lines.strip([p0, ax.pt(s, sgn * (P["prom_hw"] - 0.2), yprom(s) + 3.6)], (0.12, LK_DARK, 0.0))
             lamp(ax.pt(s, sgn * (P["prom_hw"] - 0.2), yprom(s) + 3.7), kelvin(2700), 12.0, 0.35)
-            lamp(ax.pt(s + 12.2, sgn * (hw0 - 0.6), yroad(s + 12.2) + 6.0), kelvin(3000), 20.0, 0.4)
+            lamp(ax.pt(s + 12.2, sgn * (hw0 - 0.6), yroad(s + 12.2) + 6.0), kelvin(3000), 12.0, 0.3)
 
     # ------------------------------------------------ traffic: north roadway Manhattan-bound (2 lanes + bike lane),
     # south roadway Brooklyn-bound (3 lanes)
@@ -202,9 +213,9 @@ def build(rng, **kw):
     def path(o, a, b):
         return [ax.pt(s, o, yroad(s) + 0.7) for s in frange(a, b, 24.0)]
     for o in (10.9, 8.0):
-        lane(path(o, sA, sB), 11.0, 40.0, True, rng)
+        lane(path(o, sA, sB), 11.0, 75.0, True, rng)
     for o in (-11.6, -9.2, -6.8):
-        lane(path(o, sB, sA), 11.0, 34.0, False, rng)
+        lane(path(o, sB, sA), 11.0, 60.0, False, rng)
     return ax
 
 if __name__ == "__main__":
