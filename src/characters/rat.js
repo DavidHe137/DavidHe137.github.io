@@ -32,9 +32,9 @@ const MODEL_URL = BASE + "assets/models/rat.glb";
 export const VARIANTS = {
 	chef: { scale: 1.0, back: "#4f5a66", belly: "#a9adb3", tip: "#b8c2cc", under: "#2a3038", skin: "#e8a0a0", nose: "#e88a86", iris: "#6a4022", accessories: ["neckerchief"] },
 	chopper: { scale: 1.02, back: "#6b4a30", belly: "#c49a72", tip: "#d8b48a", under: "#3e2a1c", skin: "#e39a92", nose: "#de807a", iris: "#4a2c16", accessories: ["bandana"] },
-	porter_a: { scale: 1.04, back: "#3a3c40", belly: "#8a8a8c", tip: "#9aa0a8", under: "#222428", skin: "#d99a98", nose: "#d27e7c", iris: "#5a3a20", accessories: [] },
-	porter_b: { scale: 0.97, back: "#a8865a", belly: "#e4ccaa", tip: "#f0dcb8", under: "#6a5236", skin: "#eaa49c", nose: "#e48c84", iris: "#5c3818", accessories: [] },
-	herb: { scale: 0.86, back: "#8d9298", belly: "#d8dadc", tip: "#e2e6ea", under: "#5c6268", skin: "#f0aaa8", nose: "#ec948e", iris: "#7a4a24", accessories: [] },
+	porter_a: { scale: 1.06, back: "#2a2c30", belly: "#6a6a6e", tip: "#7e848c", under: "#141518", skin: "#d99a98", nose: "#d27e7c", iris: "#5a3a20", accessories: [] },
+	porter_b: { scale: 0.94, back: "#a8865a", belly: "#e4ccaa", tip: "#f0dcb8", under: "#6a5236", skin: "#eaa49c", nose: "#e48c84", iris: "#5c3818", accessories: [] },
+	herb: { scale: 0.82, back: "#8d9298", belly: "#d8dadc", tip: "#e2e6ea", under: "#5c6268", skin: "#f0aaa8", nose: "#ec948e", iris: "#7a4a24", accessories: [] },
 	reader: { scale: 1.0, back: "#4a3426", belly: "#9c8270", tip: "#b8a898", under: "#2c1e16", skin: "#d4968e", nose: "#c87a72", iris: "#3e2614", accessories: ["glasses"] },
 };
 
@@ -53,12 +53,22 @@ const col = (h) => new THREE.Color(h);
 export const boneName = (n) => THREE.PropertyBinding.sanitizeNodeName(n);
 export const getBone = (skeleton, n) => skeleton.getBoneByName(boneName(n));
 
+// meshopt/KHR_mesh_quantization stores attributes as normalized integers: decode to float before maths.
+function toFloat(attr) {
+	if (!attr || attr.array instanceof Float32Array) return attr;
+	const n = attr.count, k = attr.itemSize, out = new Float32Array(n * k);
+	for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) out[i * k + c] = attr.getComponent(i, c);
+	return new THREE.BufferAttribute(out, k);
+}
+
 function bakeVariantMorph(mesh, variant) {
 	// Bake var_<id> proportions into the base positions/normals, then drop all var_* targets.
 	const dict = mesh.morphTargetDictionary;
 	if (!dict) return;
 	const g = mesh.geometry.clone();
 	mesh.geometry = g;
+	for (const a of ["position", "normal"]) if (g.attributes[a]) g.setAttribute(a, toFloat(g.attributes[a]));
+	for (const a of Object.keys(g.morphAttributes)) g.morphAttributes[a] = g.morphAttributes[a].map(toFloat);
 	const key = "var_" + variant;
 	const pos = g.attributes.position;
 	const nrm = g.attributes.normal;
@@ -74,8 +84,14 @@ function bakeVariantMorph(mesh, variant) {
 	// keep only expression targets
 	const keep = Object.entries(dict).filter(([n]) => !n.startsWith("var_")).sort((a, b) => a[1] - b[1]);
 	for (const attr of Object.keys(g.morphAttributes)) g.morphAttributes[attr] = keep.map(([, i]) => g.morphAttributes[attr][i]);
-	mesh.morphTargetDictionary = Object.fromEntries(keep.map(([n], j) => [n, j]));
-	mesh.morphTargetInfluences = keep.map(() => 0);
+	if (keep.length === 0) {
+		g.morphAttributes = {};
+		delete mesh.morphTargetDictionary;
+		delete mesh.morphTargetInfluences;
+	} else {
+		mesh.morphTargetDictionary = Object.fromEntries(keep.map(([n], j) => [n, j]));
+		mesh.morphTargetInfluences = keep.map(() => 0);
+	}
 	if (g.attributes.normal) {
 		const n = g.attributes.normal;
 		const v = new THREE.Vector3();
@@ -134,7 +150,7 @@ function earMaterial(pal) {
 				// faint veins on the inner sheet
 				float vein = smoothstep(0.035, 0.0, abs(sin(atan(q.y, q.x) * 5.0 + rr * 3.0)) * rr) * smoothstep(0.95, 0.4, rr);
 				vec3 innerC = cSkin * mix(1.08, 0.82, smoothstep(0.2, 1.0, rr)) * (1.0 - 0.18 * vein);
-				vec3 backC = mix(cBack, cSkin, 0.18);
+				vec3 backC = mix(cBack, cSkin, 0.3) * (0.9 + 0.1 * fract(sin(dot(floor(vEarUv * 400.0), vec2(12.9898, 78.233))) * 43758.5453));
 				diffuseColor.rgb = mix(backC, innerC, inner);`)
 			.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
 				#if NUM_DIR_LIGHTS > 0
@@ -155,6 +171,37 @@ function earMaterial(pal) {
 	return m;
 }
 
+function clothMaterial(kind, a, b, sheenC) {
+	// woven cloth: fine weave normal + colour pattern from uv (linen slub / bandana dots)
+	const m = new THREE.MeshPhysicalMaterial({ color: col(a), roughness: 0.92, sheen: 1, sheenRoughness: 0.7, sheenColor: col(sheenC), side: THREE.DoubleSide });
+	const U = { cA: { value: col(a) }, cB: { value: col(b) } };
+	m.onBeforeCompile = (sh) => {
+		Object.assign(sh.uniforms, U);
+		sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vCUv;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvCUv = uv;");
+		sh.fragmentShader = sh.fragmentShader
+			.replace("#include <common>", "#include <common>\nvarying vec2 vCUv; uniform vec3 cA, cB; float gW;")
+			.replace("#include <map_fragment>", kind === "linen" ? `
+				vec2 w = vCUv * vec2(260.0, 260.0);
+				float warp = 0.5 + 0.5 * sin(w.x * 6.2832), weft = 0.5 + 0.5 * sin(w.y * 6.2832);
+				gW = mix(warp, weft, step(0.5, fract(floor(w.x) * 0.5 + floor(w.y) * 0.5)));
+				float slub = 0.5 + 0.5 * sin(vCUv.y * 97.0 + sin(vCUv.x * 13.0) * 3.0);
+				vec3 c = mix(cA, cB, 0.25 * slub);
+				// darker hem near the edges
+				c *= mix(0.82, 1.0, smoothstep(0.0, 0.06, min(vCUv.y, 0.35 - vCUv.y) + 0.06));
+				diffuseColor.rgb = c * (0.88 + 0.12 * gW);` : `
+				vec2 g = vCUv * vec2(5.0, 5.0);
+				vec2 cell = fract(g) - 0.5;
+				float dots = smoothstep(0.13, 0.1, length(cell));
+				vec2 g2 = fract(g + 0.5) - 0.5;
+				float ring = smoothstep(0.035, 0.015, abs(length(g2) - 0.22)) * 0.0;
+				vec2 w = vCUv * 300.0; gW = 0.5 + 0.25 * (sin(w.x * 6.28) + sin(w.y * 6.28));
+				diffuseColor.rgb = mix(cA, cB, max(dots * 0.9, ring * 0.7)) * (0.9 + 0.1 * gW);`)
+			.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal + 0.12 * vec3(dFdx(gW), dFdy(gW), 0.0) * 40.0);");
+	};
+	m.customProgramCacheKey = () => "ratCloth" + kind;
+	return m;
+}
+
 function makeMaterials(pal, eyeMask) {
 	const skinWet = (c, r = 0.35, cc = 0.6) => new THREE.MeshPhysicalMaterial({ color: col(c), roughness: r, clearcoat: cc, clearcoatRoughness: 0.15, sheen: 0.3, sheenColor: col("#ffd0c8") });
 	return {
@@ -168,6 +215,10 @@ function makeMaterials(pal, eyeMask) {
 		tongue: skinWet("#c4585c", 0.35, 0.5),
 		whisker: new THREE.MeshStandardMaterial({ color: col(pal.whisker || "#d8d4cc"), roughness: 0.35 }),
 		nail: skinWet("#e8d8c8", 0.3, 0.5),
+		linen: clothMaterial("linen", "#e9e1d0", "#b9ab90", "#fff4e0"),
+		bandana: clothMaterial("bandana", "#a3140f", "#f4ece0", "#5a0806"),
+		wire: new THREE.MeshPhysicalMaterial({ color: col("#c9a46a"), metalness: 1, roughness: 0.28 }),
+		lens: new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.08, specularIntensity: 1, depthWrite: false, side: THREE.DoubleSide }),
 	};
 }
 
@@ -183,6 +234,7 @@ export async function createRat(variant = "chef", opts = {}) {
 	const { maps, eyeMask } = await sharedMaps();
 	const mats = makeMaterials(pal, eyeMask);
 	let skeleton = null, body = null;
+	const cutters = [];
 	const meshes = [];
 	let tris = 0;
 	scene.traverse((o) => {
@@ -193,8 +245,16 @@ export async function createRat(variant = "chef", opts = {}) {
 		if (o.isSkinnedMesh) skeleton = o.skeleton;
 		const n = o.name.replace(/[LR]$/, "");
 		const key = { eye: "eye", cornea: "cornea", lid_upper: "lid", lid_lower: "lid", nose: "nose", ear: "ear", teeth_upper: "teeth", teeth_lower: "teeth", mouth: "mouth", tongue: "tongue", whiskers: "whisker", nails: "nail" }[n];
+		if (o.name.startsWith("acc_")) {
+			const own = o.userData.variant || o.name.split("_")[1];
+			if (own !== variant) { o.visible = false; return; }
+			o.material = mats[o.name.includes("neckerchief") ? "linen" : o.name.includes("bandana") ? "bandana" : o.name.includes("lenses") ? "lens" : "wire"];
+			if (o.userData.fur_cutters) cutters.push(...JSON.parse(o.userData.fur_cutters));
+			if (o.name.includes("lenses")) o.renderOrder = 3;
+		}
 		if (o.name === "body") body = o;
 		else if (key) o.material = mats[key];
+		if (o.name.startsWith("acc_")) o.castShadow = true;
 		if (key === "cornea") o.renderOrder = 2;
 		o.frustumCulled = false;
 		meshes.push(o);
@@ -204,7 +264,7 @@ export async function createRat(variant = "chef", opts = {}) {
 	if (body) {
 		body.material = makeFurBaseMaterial(maps, pal);
 		if (opts.fur !== false) {
-			fur = createFurShells(body, maps, pal, { shells: q.shells, strandSpacing: q.strandSpacing });
+			fur = createFurShells(body, maps, pal, { shells: q.shells, strandSpacing: q.strandSpacing, cutters });
 			body.parent.add(fur.mesh);
 		}
 	}
@@ -212,7 +272,7 @@ export async function createRat(variant = "chef", opts = {}) {
 	const extraFur = [];
 	if (opts.fur !== false) for (const m of meshes) {
 		if (!m.geometry.attributes.furlen) continue;
-		const f = createFurShells(m, maps, pal, { constant: true, shells: Math.max(8, q.shells >> 1), length: /ear/.test(m.name) ? 0.0011 : 0.0009, comb: 0, gravity: 0.2, strandSpacing: q.strandSpacing * 0.8, clumpSpacing: 0.0008 });
+		const f = createFurShells(m, maps, pal, { constant: true, shells: Math.max(8, q.shells >> 1), ear: /ear/.test(m.name), length: /ear/.test(m.name) ? 0.0007 : 0.0009, comb: 0, gravity: 0.2, strandSpacing: q.strandSpacing * 0.8, clumpSpacing: 0.0008 });
 		m.parent.add(f.mesh);
 		extraFur.push(f);
 	}

@@ -172,11 +172,11 @@ BASE = dict(
 
 VARIANTS = {
     "chef": dict(),
-    "chopper": dict(belly=1.18, chest=1.16, shoulders=1.18, hips=1.1, limb=1.22, cheeks=1.15, snout=0.92, neck=1.15),
-    "porter_a": dict(belly=0.9, chest=0.94, hips=0.95, limb=0.92, snout=1.2, snout_droop=1.0, cheeks=0.9, ear=0.95, neck=0.92),
-    "porter_b": dict(belly=1.38, belly_drop=1.0, chest=1.1, hips=1.22, limb=1.12, cheeks=1.28, snout=0.84, head=1.04, neck=1.1),
-    "herb": dict(belly=0.95, head=1.07, snout=0.82, eye=1.12, ear=1.1, limb=0.92, cheeks=1.08, neck=0.95),
-    "reader": dict(belly=1.18, belly_drop=0.6, chest=1.0, hips=1.08, snout=1.06, snout_droop=0.5, cheeks=1.05, limb=1.0, ear=1.02),
+    "chopper": dict(belly=1.32, chest=1.45, shoulders=1.5, hips=1.2, limb=1.55, cheeks=1.35, snout=0.9, neck=1.45, head=1.05),
+    "porter_a": dict(belly=0.8, chest=0.86, hips=0.88, limb=0.82, snout=1.55, snout_droop=1.5, cheeks=0.82, ear=0.9, neck=0.86, head=0.96),
+    "porter_b": dict(belly=1.75, belly_drop=1.0, chest=1.15, hips=1.5, limb=1.2, cheeks=1.6, snout=0.78, head=1.07, neck=1.2),
+    "herb": dict(belly=0.92, head=1.12, snout=0.78, eye=1.16, ear=1.12, limb=0.88, cheeks=1.15, neck=0.9),
+    "reader": dict(belly=1.32, belly_drop=0.8, hips=1.14, snout=1.12, snout_droop=0.8, cheeks=1.1, ear=1.0, neck=1.05),
 }
 
 
@@ -293,9 +293,13 @@ def _sp(p, pivot, k):
     return tuple(np.asarray(pivot) + (np.asarray(p, float) - pivot) * k)
 
 
+def snout_offset(sn, droop):
+    return np.array([0, -0.0125 * (sn - 1), -0.0035 * droop])
+
+
 def lip_curve(A, sn=1.0, droop=0.0, n=9):
     """Mouth line (unscaled head space): right corner -> centre -> left corner."""
-    off = np.array([0, -0.0035 * (sn - 1) * 2, -0.0015 * droop])
+    off = snout_offset(sn, droop) * 0.85
     half = [np.array([0.0, -0.0478, 0.1158]), np.array([0.0030, -0.0455, 0.1150]), np.array([0.0058, -0.0400, 0.1138]), np.array([0.0076, -0.0330, 0.1136]), np.array([0.0084, -0.0270, 0.1145])]
     pts = [p * np.array([-1, 1, 1]) for p in half[::-1]] + half[1:]
     for i, p in enumerate(pts):
@@ -352,7 +356,7 @@ def build_ops(variant="chef", detail=True):
     add(Ell((0, 0.0010, 0.1300), (0.0215 * hs, 0.0225 * hs, 0.0205 * hs), rot=(10, 0, 0)), 0.010, "head")
     # back-of-head / occiput fullness
     add(Ell((0, 0.0070, 0.1270), (0.0170 * hs, 0.0155 * hs, 0.0165 * hs)), 0.008, "head")
-    nose_c = np.array(A["nose_tip"]) + np.array([0, -0.004 * (sn - 1) * 2.0, -0.002 * droop])
+    nose_c = np.array(A["nose_tip"]) + snout_offset(sn, droop)
     snout_root = np.array([0, -0.0110, 0.1285])
     add(Squash(Cone(snout_root, nose_c + np.array([0, 0.0040, -0.0006]), 0.0148 * hs, 0.0047), snout_root, (0.82, 1, 1)), 0.012, "head")
     # muzzle bridge (slight convex arch from brow to nose)
@@ -370,7 +374,7 @@ def build_ops(variant="chef", detail=True):
         ea = np.array(A["ear.L"]) * np.array([s, 1, 1])
         add(Ell(ea + np.array([-s * 0.002, 0.0005, -0.0035]), (0.0055, 0.0045, 0.0050)), 0.0050, "head")
     # lower jaw / chin
-    jt = np.array(A["jaw_tip"]) + np.array([0, -0.0035 * (sn - 1) * 2, -0.0015 * droop])
+    jt = np.array(A["jaw_tip"]) + snout_offset(sn, droop) * 0.85
     add(Cone(np.array(A["jaw"]) + np.array([0, 0.002, -0.0015]), jt, 0.0068 * ch ** 0.5, 0.0030), 0.0050, "jaw", "muzzle")
     # mouth crease (subtractive groove along the lip line); the mesh is split along it later
     lc = lip_curve(A, sn, droop)
