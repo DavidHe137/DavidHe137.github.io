@@ -116,3 +116,13 @@ Changes go through the orchestrator. We add before we remove, and old names stay
   - If present, snaps y to the kitchen's `socket_window_sill`.
 - **Engine wiring:** raycast `hitMeshes`, then call `music.toggle()` + `player.click()` inside the handler. Map music state to player state: loading→cueing, playing→playing, paused/off→stopping, skipping→skipping. Call `setProgress(clock.t/clock.duration)` each frame.
 - **Builder:** `blender -b -P tools/blender/music_record_player.py -- --out assets/build/record_player.glb [--params x.json]`, with a PARAMS block at the top.
+
+## Choreography (choreo unit @ 60e5b8c): `src/characters/dance.js`
+
+- **Create:** `createDance({ danceData?, layout?, surfaces?, obstacles?, ids?, beatMap, choreo?, meta?, personalities?, groups?, pairs?, landmarks?, seed? })` → `{ pose(id, clock), driver(id, clock), plan, timeline, sections, beatAt(t), duration, meta, choreo }`.
+- **`danceData`:** `director.danceData()`. The largest surface is the floor; the others are perches. A rat on an unlisted support gets an 8 cm perch.
+- **`pose()`:** pure in `clock.t`. Returns `{root, layers (≤2, summing to 1, warped beat to beat), look, face, joined, feet, style:{amp,size,age}, info:{label,clip,kind,space,section,beat,bar}}`.
+- **`meta`:** merged `dance_meta`, via `readDanceMetaFromGlb(bytes)` / `readDanceMeta(gltf)`. Placeholders fill only missing slots.
+- **`choreo`:** `content/music/<song>.choreo.json`, via the playlist. It holds slots → clip lists with fallbacks, jobs → `sig_*`, personalities, groups, pairs, features, rivalry, spacing and footprint. Section events are keyed by section label and timed by `accent:drop|fill|stab`, `phrase:N`, `end-N`, `next+N`.
+- **Degradation:** no choreo → grooves plus hits on drop accents; no beat map → `pose()` returns null.
+- **`joined`:** ramps 0→1 at the drop (the napper on wake-up) and 1→0 after the record.
