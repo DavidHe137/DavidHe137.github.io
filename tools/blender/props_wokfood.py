@@ -148,8 +148,8 @@ def curd_sheet(rnd, size, th0=0.0065, fold=True, ns=32):
     (+1 top / -1 underside, flipped on the folded flap) for colouring."""
     ex = rnd.uniform(1.05, 1.4)
     ph = [rnd.random() * 6.283 for _ in range(8)]
-    k_r = rnd.choice((4, 5, 6))
-    ruff = size * rnd.uniform(0.09, 0.14)
+    k_r = rnd.choice((5, 6, 7))
+    ruff = size * rnd.uniform(0.11, 0.16)
     dome = th0 * rnd.uniform(0.6, 1.0)
     crum = Wob(rnd, 3, (2.2 / size, 3.6 / size))
     crum2 = Wob(rnd, 3, (4.5 / size, 6.5 / size))
@@ -214,7 +214,7 @@ def egg_colours(rnd, V, N, rho, side, cool=False):
     return col
 
 
-EGG = dict(y0="#e2d000", y1="#f2e200", hi="#fff890", white="#fffbe8", brown="#d08a10", stain="#e85c08")
+EGG = dict(y0="#e2d000", y1="#f2e200", hi="#fff890", white="#fffbe8", brown="#d49c14", stain="#e85c08")
 
 
 # ---------------------------------------------------------------- tomato: rounded slumped wedge chunk
@@ -254,7 +254,6 @@ def tomato_wedge(rnd, size, slump=0.75):
     cut faces and the core edge are distinct faces; vertex colours put a deep glossy skin on the arc and a
     lighter wall/gel/core gradient on the cut faces. Lies on a cut face so the pulp reads, then slumps."""
     P, F = cube_grid(5)
-    # cube_grid winding check: make faces outward
     Rt = size
     w = math.radians(rnd.uniform(62, 80))
     th0 = rnd.uniform(0.5, 0.72)
@@ -352,10 +351,10 @@ def skin_curl(rnd):
 # ---------------------------------------------------------------- scallion: short hollow tube
 def scallion_tube(rnd, pale=False):
     ns = 10
-    ro = rnd.uniform(0.003, 0.0046)
-    wall = min(0.0011, ro * 0.3)
+    ro = rnd.uniform(0.003, 0.0048)
+    wall = min(0.0014, ro * 0.34)
     ri = ro - wall
-    hh = rnd.uniform(0.0024, 0.0034)
+    hh = rnd.uniform(0.003, 0.0042)
     ov = rnd.uniform(1.0, 1.25)
     if pale:
         c_out, c_cut, c_in = C("#e6f0c8"), C("#f6fae4"), C("#c4d8a0")
@@ -455,18 +454,15 @@ def build_contents(cont, oil, t, depth, R, fb):
     # per state: (#egg, egg size range, #tomato, tomato size, tomato slump, sauce (Rs, base, dome, cling) or None,
     #             #scallion (+ on wall), #skin curls, mound radius)
     STATES = {
-        "scramble": dict(egg=12, es=(0.0085, 0.024), tom=0, sauce=None, scal=0, wall=0, curls=0, Rm=0.058),
+        "scramble": dict(egg=10, es=(0.0095, 0.026), tom=0, sauce=None, scal=0, wall=0, curls=0, Rm=0.058),
         "saucy": dict(egg=0, tom=13, ts=(0.017, 0.027), slump=0.66, sauce=(0.066, 0.0012, 0.0012, 0.0022), scal=0, wall=0, curls=5, Rm=0.045),
-        "final": dict(egg=9, es=(0.0085, 0.024), late=5, tom=8, ts=(0.021, 0.026), slump=0.66, sauce=(0.064, 0.0010, 0.0012, 0.0022), scal=11, wall=3, curls=2, Rm=0.06),
+        "final": dict(egg=9, es=(0.0085, 0.024), late=5, tom=8, ts=(0.021, 0.026), slump=0.66, sauce=(0.064, 0.0010, 0.0012, 0.0022), scal=11, wall=3, curls=0, Rm=0.06),
     }
     for st, P in STATES.items():
         g = L.state_group(cont, st)
         f2, _ = L.lathe(f"wok_oil_{st}", [(0.0, t + 0.0004), (fb + 0.016, floor(fb + 0.016) + 0.0005)], seg=48, parent=g)
         L.set_mat(f2, oil)
         rnd = random.Random(sum(map(ord, st)) * 7 + 3)
-        if st == "scramble" and __import__("os").environ.get("WF_CALIB"):
-            _calib(g, t)
-            continue
         pile = Pile(floor)
         Rm = P["Rm"]
         # spots: outer ring first, then inward so the pile mounds in the centre
@@ -553,9 +549,10 @@ def build_contents(cont, oil, t, depth, R, fb):
             r = Rm * rnd.uniform(0.3, 0.95)
             ob = skin_curl(rnd)
             V = getV(ob)
+            V[:, 2] *= 0.5  # curled but lying down in the sauce, not standing shards
             V[:, 0] += r * math.cos(a)
             V[:, 1] += r * math.sin(a)
-            V[:, 2] += float(np.median(pile.at(V[:, 0], V[:, 1]))) - 0.0008
+            V[:, 2] += float(np.percentile(pile.at(V[:, 0], V[:, 1]), 30)) - 0.0006
             setV(ob, V)
             curls.append(ob)
         # scallion: seated in the pile/sauce; a few stuck to the wok wall
@@ -571,21 +568,30 @@ def build_contents(cont, oil, t, depth, R, fb):
                 slope = math.atan((floor(r + dz) - floor(r)) / dz)
                 tilt = (0.0, slope, a)
             else:
-                r = Rm * 0.9 * math.sqrt(rnd.random())
-                tilt = (rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35), rnd.random() * 6.283)
+                best = None  # pick the flattest of a few candidate spots, then lie on the local surface
+                for _ in range(6):
+                    r_, a_ = Rm * 0.9 * math.sqrt(rnd.random()), rnd.random() * 6.283
+                    x_, y_, d_ = r_ * math.cos(a_), r_ * math.sin(a_), 0.003
+                    gx = float(pile.at(x_ + d_, y_) - pile.at(x_ - d_, y_)) / (2 * d_)
+                    gy = float(pile.at(x_, y_ + d_) - pile.at(x_, y_ - d_)) / (2 * d_)
+                    if best is None or gx * gx + gy * gy < best[0]:
+                        best = (gx * gx + gy * gy, r_, a_, gx, gy)
+                _, r, a, gx, gy = best
+                cl_ = lambda q: max(-0.45, min(0.45, q))
+                tilt = (cl_(math.atan(gy)), cl_(-math.atan(gx)), 0.0)
             V = getV(ob)
             if on_wall:
                 V = rot_xyz(V, 0, -slope, 0)
                 V = rot_xyz(V, 0, 0, a)
             else:
-                V = rot_xyz(V, *tilt)
+                V = rot_xyz(rot_xyz(V, 0, 0, rnd.random() * 6.283), *tilt)
             cx, cy = r * math.cos(a), r * math.sin(a)
             V[:, 0] += cx
             V[:, 1] += cy
             if on_wall:
                 V[:, 2] += floor(r) + hh * 0.3
             else:
-                V[:, 2] += float(np.percentile(pile.at(V[:, 0], V[:, 1]), 60)) + hh * 0.05
+                V[:, 2] += 0.5 * float(pile.at(cx, cy)) + 0.5 * float(np.median(pile.at(V[:, 0], V[:, 1]))) - hh * 0.3
             setV(ob, V)
             (sc_w if pale else sc_g).append(ob)
         groups = ((toms, "tomato", tomato_mat),
@@ -606,26 +612,3 @@ def build_contents(cont, oil, t, depth, R, fb):
 
 
 EGG_SAT = 2.0
-
-
-def _calib(g, t):  # TEMP colour calibration swatches
-    import os
-    if not os.environ.get("WF_CALIB"):
-        return
-    R = dict(rough=0.34, coat=0.3, coat_rough=0.1)
-    E = lambda c, k: dict(R, emissive=C(c), emissive_strength=k)
-    sw = [("#e0dc00", 2.0, R, True), ("#e0dc00", 2.0, E("#ffd000", 0.08), True), ("#e0dc00", 2.0, E("#ffd000", 0.2), True), ("#c8c400", 2.4, E("#ffc800", 0.15), True),
-          ("#f0d800", 1.6, E("#ffd000", 0.12), True), ("#d8d000", 2.0, E("#ffe000", 0.3), False), ("#b0a800", 2.6, E("#ffc800", 0.25), False), ("#eee000", 1.8, E("#ffcc00", 0.15), True)]
-    for k, (hx, sat, kw, sss) in enumerate(sw):
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=0.009)
-        o = bpy.context.active_object
-        o.scale = (1, 1, 0.45)
-        o.location = (-0.03 + 0.02 * (k % 4), -0.012 + 0.024 * (k // 4), t + 0.004)
-        L.bake_transform(o)
-        o.data.shade_smooth()
-        o.name = f"calib{k}"
-        o.parent = g
-        ex = dict(food_sat=sat)
-        if sss:
-            ex.update(sss=list(C("#ffb800")), sss_strength=0.45)
-        L.set_mat(o, L.pbr(f"FOOD_calib{k}", base=C(hx), extras=ex, **kw))
