@@ -24,7 +24,7 @@ from kitchen_lib import B, box, lathe, tube
 # ------------------------------------------------------------------------------------------ tunables (data, §21)
 RANGE = dict(
     burner_r=[0.038, 0.046, 0.046, 0.038],   # sealed-burner head radius per burner (index 2 = wok, 1 = pot: the big ones)
-    burner_ports=[20, 26, 26, 20],
+    burner_ports=[26, 32, 32, 26],
     knob_burner=[2, 0, None, 1, 3],          # knob -> burner it controls (None = oven thermostat), left to right
     knob_angle_deg=[95, 0, 0, 140, 0],       # current knob setting: 0 = OFF (12 o'clock), +ccw toward HI (90) and LO (~300)
     lamp_on=[True, False],                   # panel indicator lamps: [burner on (amber), oven heating (red)]
@@ -60,10 +60,11 @@ def materials():
     d("lens_red", base=(0.25, 0.015, 0.01, 1), rough=0.08, coat=1.0, coat_rough=0.03)
     d("steel_dark", base=(0.10, 0.10, 0.10, 1), orm="steel_orm.jpg", nrm="steel_nrm.jpg", nrm_strength=0.3, ao=False)
     # satin #4 stainless without the long albedo streaks of the room-scale steel: brushing lives in the normal/roughness only
-    d("steel_satin", base=(0.70, 0.70, 0.69, 1), rough=0.30, metal=1.0, nrm="steel_nrm.jpg", nrm_strength=0.05, aniso=0.5)
+    d("steel_satin", base=(0.70, 0.70, 0.69, 1), orm="steel_fine_orm.jpg", nrm="steel_fine_nrm.jpg", nrm_strength=0.4, ao=False, aniso=0.6)
     d("steel_plain", base=(0.66, 0.66, 0.65, 1), rough=0.32, metal=1.0, nrm="grunge_nrm.jpg", nrm_strength=0.04)
     d("brass_satin", base=(0.80, 0.58, 0.30, 1), rough=0.26, metal=1.0, nrm="grunge_nrm.jpg", nrm_strength=0.05)
     d("brass_heat", base=(0.55, 0.34, 0.18, 1), rough=0.42, metal=1.0, nrm="grunge_nrm.jpg", nrm_strength=0.3)
+    d("enamel_cap", base=(0.018, 0.018, 0.019, 1), rough=0.38, coat=0.5, coat_rough=0.22, nrm="grunge_nrm.jpg", nrm_strength=0.08)
     d("port_shadow", base=(0.008, 0.007, 0.006, 1), rough=0.9)
     d("EMIT_amber", base=(1, 0.6, 0.2, 1), emit=(1.0, 0.45, 0.08, 1), emit_strength=8.0)
 
@@ -321,13 +322,14 @@ def _burners(P, r, cy, G):
         rr = P["burner_r"][i]
         npt = P["burner_ports"][i]
         # pressed spill boss in the cooktop (a shallow raised dish around the head)
-        lathe(f"burner_boss_{i}", [(rr + 0.045, yt + 0.0002), (rr + 0.032, yt + 0.0012), (rr + 0.022, yt + 0.0035), (rr + 0.012, yt + 0.0042),
-                                   (rr + 0.006, yt + 0.0036), (0.0, yt + 0.0036)], "steel_plain", G, segs=64, cx=bx, cz=bz)
+        lathe(f"burner_boss_{i}", [(rr + 0.040, yt + 0.0001), (rr + 0.034, yt + 0.0003), (rr + 0.0315, yt + 0.0020), (rr + 0.0300, yt + 0.0032),
+                                   (rr + 0.0280, yt + 0.0036), (rr + 0.0260, yt + 0.0031), (rr + 0.0230, yt + 0.0016), (rr + 0.0160, yt + 0.0011),
+                                   (rr + 0.0110, yt + 0.0016), (rr + 0.0092, yt + 0.0036), (0.0, yt + 0.0036)], "steel_plain", G, segs=72, cx=bx, cz=bz, smooth=28)
         # brass burner head: flared base, port band (crenellated), top flange
         prof = [(rr + 0.009, yt + 0.0036), (rr + 0.007, yt + 0.0062), (rr + 0.002, yt + 0.0078), (rr, yt + 0.0092),
                 (rr, yt + 0.0115), (rr, yt + 0.0175), (rr - 0.0015, yt + 0.0190), (rr - 0.006, yt + 0.0192), (0.0, yt + 0.0192)]
-        o = lathe(f"burner_head_{i}", prof, "brass_heat", G, segs=npt * 6, cx=bx, cz=bz, smooth=35)
-        notch_ring(o, bx, bz, rr, yt + 0.0108, yt + 0.0180, npt, 0.0035, per=6, cut=(2, 3))
+        o = lathe(f"burner_head_{i}", prof, "brass_heat", G, segs=npt * 8, cx=bx, cz=bz, smooth=30)
+        notch_ring(o, bx, bz, rr, yt + 0.0108, yt + 0.0180, npt, 0.003, per=8, cut=(3, 4))
         # dark core behind the port band: slots read as deep black ports instead of lit brass notches
         lathe(f"burner_core_{i}", [(rr - 0.0022, yt + 0.0100), (rr - 0.0022, yt + 0.0186), (0.0, yt + 0.0186)], "port_shadow", G, segs=48, cx=bx, cz=bz)
         if rr > 0.042:   # dual-stacked: a lower simmer ring of small ports on the flange
@@ -335,8 +337,9 @@ def _burners(P, r, cy, G):
                        "brass_heat", G, segs=npt * 2 * 6, cx=bx, cz=bz, smooth=35)
             notch_ring(o2, bx, bz, rr + 0.0085, yt + 0.0062, yt + 0.0085, npt * 2, 0.0014, per=6, cut=(2, 3))
         # porcelain-enamel cap, overhanging the ports
-        lathe(f"burner_cap_{i}", [(0.0, yt + 0.0190), (rr - 0.0005, yt + 0.0190), (rr + 0.0004, yt + 0.0200), (rr - 0.0002, yt + 0.0222),
-                                  (rr * 0.85, yt + 0.0245), (rr * 0.6, yt + 0.0275), (rr * 0.3, yt + 0.0290), (0.0, yt + 0.0294)], "enamel_matte", G, segs=64, cx=bx, cz=bz, smooth=60)
+        lathe(f"burner_cap_{i}", [(0.0, yt + 0.0190), (rr - 0.0005, yt + 0.0190), (rr + 0.0004, yt + 0.0199), (rr + 0.0002, yt + 0.0215),
+                                  (rr - 0.0012, yt + 0.0222), (rr - 0.0040, yt + 0.0224), (rr - 0.0052, yt + 0.0236), (rr * 0.72, yt + 0.0254),
+                                  (rr * 0.42, yt + 0.0268), (rr * 0.18, yt + 0.0273), (0.0, yt + 0.0274)], "enamel_cap", G, segs=72, cx=bx, cz=bz, smooth=32)
         # spark igniter: white ceramic post with a steel electrode, front-right of the head
         a = math.radians(-35)
         ix, iz = bx + math.cos(a) * (rr + 0.006), bz - math.sin(a) * (rr + 0.006)
@@ -567,6 +570,11 @@ def _cavity(cav, G):
             tube(f"rack_wire_{k}_{j}", [(wx, ry + 0.0035, rz0), (wx, ry + 0.0035, rz1)], 0.0016, "chrome", G, segs=6)
         for rz in (rz0 + 0.12, rz1 - 0.12):
             tube(f"rack_cross_{k}_{rz:.2f}", [(rx0, ry, rz), (rx1, ry, rz)], 0.0022, "chrome", G, segs=6)
+    lm = Matrix.Translation(B(cx0, cy1 - 0.07, cz0 + 0.12)) @ Matrix.Rotation(math.radians(90), 4, "Z") @ rot_x_to_z()
+    lamp = lathe("oven_lamp_lens", [(0.0, 0.0), (0.019, 0.0), (0.019, 0.003), (0.016, 0.008), (0.009, 0.012), (0.0, 0.013)], "porcelain", G, segs=32)
+    lamp.data.transform(lm)
+    ring = lathe("oven_lamp_ring", [(0.0185, 0.0), (0.024, 0.0), (0.024, 0.0015), (0.0185, 0.0030)], "chrome", G, segs=32)
+    ring.data.transform(lm)
     fx, fy = (cx0 + cx1) / 2, (cy0 + cy1) / 2
     fan = lathe("cav_fan_cover", [(0.10, 0.0), (0.098, 0.006), (0.085, 0.009), (0.03, 0.011), (0.0, 0.011)], "enamel_oven", G, segs=48)
     fan.data.transform(front_M(fx, fy, cz0))
