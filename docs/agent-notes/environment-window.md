@@ -69,3 +69,23 @@ outgoing += texture2D(tWinRefl, uv).rgb * F * uReflI;  // linear, before tone ma
   `(a * b)[..., None]`.
 - Perf: tex_window total ≈ 40 s. The wall group is 33k tris (grid step 0.05 for COLOR_0) and beams with bolts add
   15k to room. A Cycles 1000×625 test shot at 48 spp ≈ 60 s on 4 cores.
+
+## Rounds 2-5 (critic-driven), status at hand-off
+- **Blind critic scores by round:** M1 4/4 → M2 5/5 → M3 6/5.5 → M4 6/5. They plateaued. Prompts are in the session
+  transcript (persona A: "harsh feature-animation art director"; persona B: "architectural photographer who shot DUMBO
+  lofts"). Scope notes that list what is NOT under review (the ceiling decking, the lighting, the city, the glass
+  reflection) cut the off-target complaints a lot.
+- **Critics often 'miss' details that exist:** beads, common-bond header courses, a 0.21 m reveal, the keep. At 1000 px
+  and 64-96 spp, sub-centimetre detail doesn't resolve. Lesson: render review close-ups at 1600+ px. A detail that
+  matters must read at 1/100 of the frame width.
+- **What moved the scores:** a clear section hierarchy (frame 58 / mullion 38 / muntin 21 mm sightlines, with beads at
+  8 mm). Small-lite factory division (`lites_across`, `top_muntin_y`). A proud sash (depth 54 mm) with three hinge
+  knuckles. Sharp, chipped arrises instead of 14 mm rounds, which critics called "bullnose columns". A faked joint cast
+  shadow in the brick colour plus AO only in the joints: mortar read as raised until then, and the normal map alone
+  can't shadow. Dropping the apron: stool plus apron over the counter read as "stair treads".
+- **Persistent complaint, not fully fixed:** black satin steel reads warm brown under 2900 K light. Albedo 0.011 with
+  spec 0.35 helped. The rest is the light colour; the engine's grade can keep it neutral.
+- Brass-coloured hardware reads "copper pipe". Oil-rubbed bronze (0.13, 0.085, 0.05) reads as hardware.
+- Proposed lead data (kitchen.json): `room.beams_x = [-2.2, 0.9, 2.5]` with `beams_z = []` (beams bear into pockets
+  in the brick on steel plates; critics asked for this repeatedly), and `window.sill.apron = false`. gen_room supports
+  both layouts.
