@@ -1,5 +1,22 @@
 # Animation, noodles unit: agent notes (§22)
 
+> **The rat changed (§20b, 2026-12-13).** The rats are now chubby quadrupeds that rear up and work with both paws together; big tools are crew jobs. The clips were re-authored in `anim_clips_noodles.py` (v2). The upright pass is kept as `anim_noodles_upright_v1.py` for reference. Its lessons about props crossing the head still apply in spirit. The sections below marked "(v1)" describe the upright rig.
+
+## v2 (rat v2, reared/crew)
+- **Measurements (rat_v2.glb, reared neutral via Body.rear):**
+  - hips at y +0.036, chest (0, 0.028, 0.084), shoulder joint (±0.015, 0.014, 0.086);
+  - paws at about (±0.008, −0.015, 0.080) when upright;
+  - front limb 0.031, hind 0.046;
+  - nose tip (0, −0.026, 0.102), eyes z 0.113.
+  - **The paws reach only ~1.5 cm ahead of the root.** Anything forward has to come from the spine.
+- **Reach assist (`reach_assist`) is how v2 clips land on props.** Per sampled frame (every 3 f) it searches extra forward lean (0–50°, spine/neck aims pitched about X) and hip lift (0–1.2 cm, with heel roll), so both paws reach their IK targets. It smooths the result, keys it, and layers it on all clips through `_assisted()`. The head aim is left alone, so the gaze holds. The checker (`-- --check`) then reports what's left. Typical result: misses go from 30–60 mm to under 3 mm.
+- **One rat, one grip.** Two grips 6 cm apart on a long tool can't both be held by one reared rat, so both paws go on one grip at ±8 mm in tool X. The partner takes a farther grip (stir/portion grip 3, ladle grip 3, knife brace_spine).
+- **TOOL_AXES point mapping:** a dyn point (x, y, z) sits at (x, −z, y) in the tool frame at rotation 0. dyn x maps straight to the armature x (the rat's left), so the right paw gets −x. (I had the sign flipped once; the checker caught it.)
+- **Rim heights against v2 reach:** the pot rim is 0.171 (the tin-can stand puts it at 0.085, OK), the wok rim 0.121 above the deck (needs a ~4.6 cm riser for the ladle crew), the colander rim 0.086 (the plater stands with its belly at the rim), and the pot handle bar 0.128 (porter steps need ~7 cm: requested).
+- **Lead's anim_sheet reads `meta.pot.center`.** My station extras are named `potStation` so the shared sheet doesn't crash.
+- **Plating layout:** the moved bread took (0.16, −0.13). A search over the props footprints gives `plating` = (−0.60, −0.45) with plater yaws 30/70/110°.
+
+
 Scope: scallions (rinse, slice), noodles (drop_in, noodle_stir), the drain (tip_pot_a/b), plating (portion, ladle, ladle_pour, sprinkle_pinch, sprinkle).
 Files: `tools/blender/anim_clips_noodles.py` (clips plus a reach/collision checker), `content/scene/animation/noodles.json` (fragment), and the `tools/web/anim_noodles_*.html` previews (sheet, director, probe, meshes).
 
