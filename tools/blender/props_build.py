@@ -85,6 +85,41 @@ def auto_collider(root):
     root["mass"] = float(MASS.get(root.name, max(0.005, size.x * size.y * size.z * 300.0)))
 
 
+# Multi-rat grip sockets (SPEC §20b): rats work tools cooperatively. glTF z ranges of the handle per tool
+# (z along the tool's long axis); 4 sockets spread over the range, placed on the handle's centre line.
+GRIPS = {"dyn_knife": (-0.044, -0.004), "dyn_spoon": (-0.03, 0.065), "dyn_ladle": None, "dyn_spider": None,
+         "dyn_chopsticks": None, "dyn_chopsticks_long": None}
+
+
+def add_grips(root):
+    import bpy
+    from mathutils import Vector
+    if root.name not in GRIPS:
+        return
+    inv = root.matrix_world.inverted()
+    pts = []
+    stack = [root]
+    bpy.context.view_layer.update()
+    while stack:
+        o = stack.pop()
+        stack.extend(o.children)
+        if o.type == "MESH":
+            pts += [inv @ (o.matrix_world @ v.co) for v in o.data.vertices]
+    if not pts:
+        return
+    # Blender local: glTF z = -Blender y
+    gz = [-p.y for p in pts]
+    rng = GRIPS[root.name] or (min(gz) + 0.01, min(gz) + 0.55 * (max(gz) - min(gz)))
+    for i in range(4):
+        z = rng[0] + (rng[1] - rng[0]) * i / 3
+        sl = [p for p in pts if abs(-p.y - z) < 0.004] or pts
+        c = sum(sl, Vector()) / len(sl)
+        e = L.empty(f"socket_grip_{i}", (c.x, -z, c.z), root, size=0.008)
+        e["order"] = i
+    if root.name == "dyn_knife":  # bracing spot on the spine for the rocking partner
+        L.empty("socket_brace_spine", (0, -0.03, 0.008), root, size=0.008)
+
+
 names = opts["only"] or [n for n in builders if n not in SUPERSEDED]
 for n in names:
     t0 = time.time()
@@ -94,6 +129,7 @@ for n in names:
     if root.name in PL.PROPS and not root.name.startswith("dyn_"):
         PL.place(root, root.name)  # the manifest is authoritative for placement
     auto_collider(root)
+    add_grips(root)
     path = os.path.abspath(os.path.join(opts["out"], f"{n}.glb"))
     L.export_glb(root, path)
     print(f"[props] {n}: {time.time() - t0:.1f}s -> {path}", flush=True)

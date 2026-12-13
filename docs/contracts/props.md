@@ -67,3 +67,7 @@ World positions are in `content/scene/props.json` (static props) — read them f
 
 Runtime API: `api.setState(nodeOrName, state)`, `api.setLevel(nodeOrName, 0..1)`, `api.setBurner("prop_wok"|"prop_pot", 0..1)`, `api.setBoil(0..1)`, `api.setWokSteam(0..1)`, `api.burstSteam(_, seconds)`. Defaults: `state_whole` / `state_empty` / `state_raw` visible.
 Collision: every prop/dyn root has a `col_*` child (`extras.shape`, `extras.dims`) and `extras.mass` (kg).
+
+## Multi-rat grips (SPEC §20b, add-only)
+Big tools carry `socket_grip_0..3` (child empties, extras.order 0..3) evenly spaced along the handle on its centre line, ordered from the butt (0) toward the working end (3):
+`dyn_knife` (handle z −0.044…−0.004, plus `socket_brace_spine` at z 0.03 on the spine for the rocking partner), `dyn_spoon` (z −0.03…0.065), `dyn_ladle`, `dyn_spider`, `dyn_chopsticks`, `dyn_chopsticks_long` (butt end → 55% of length). Single-grip small items keep only the origin grip. Tool sizes stay at real-world scale (§16); crate height is frozen until character publishes reared height/paw reach.
