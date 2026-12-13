@@ -49,7 +49,7 @@ CLIPS = [
     dict(name="dance_rear_sway_2", src="aist/motions/gLH_sBM_cAll_d17_mLH4_ch01.pkl", beats=8,
          meta=dict(energy="mid", kind="groove", personality=["bold", "wild", "polite"])),
     dict(name="dance_rear_pump", snap=0.8, src="aist/motions/gWA_sBM_cAll_d27_mWA4_ch01.pkl", beats=8,
-         opt=dict(paw_gain=0.75), meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
+         opt=dict(paw_gain=0.95), meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
     dict(name="dance_rear_pump_2", snap=1.0, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8,
          meta=dict(energy="mid", kind="accent", personality=["bold", "polite", "shy"])),
 ]
@@ -103,7 +103,7 @@ def analyse(cfg, rest, src_root):
     ip = L.make_in_place(clip)
     acc, _ = L.accents(clip, nbeats=n)
     acc = sorted(set(acc) | set(hits) | set(pickups))
-    opt = dict(src_leg=L.leg_length(c), accents=acc, hits=hits, pickups=pickups)
+    opt = dict(src_leg=L.leg_length(c), accents=acc, hits=hits, pickups=pickups, tail_base0=62.0)
     opt.update(cfg.get("opt", {}))
     r = L.solve_rear(clip, rest, opt, BASE) if cfg.get("mode", "rear") == "rear" else L.solve_rat(clip, rest, opt)
     s = r["scale"]
@@ -228,7 +228,10 @@ def main():
             BASE = L.base_from_rear_meta(rest, rb)
             print("reared base from", a.base)
     if BASE is None:
-        BASE = L.rear_base_proxy(rest)  # placeholder until the moves unit's dance_rear_base exists
+        quad = abs(np.dot(rest.dir("spine_01"), [0, 0, 1.0])) < 0.5  # spine runs along the body
+        # placeholder until the moves unit's dance_rear_base exists
+        BASE = L.rear_base_quad(rest) if quad else L.rear_base_proxy(rest)
+        print("reared base:", "quadruped contract (62 deg)" if quad else "biped proxy")
     only = set(x for x in a.only.split(",") if x)
     metas = {}
     for cfg in CLIPS:

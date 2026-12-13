@@ -103,15 +103,17 @@ def main():
     a = ap.parse_args(argv)
     meta = json.load(open(a.meta))
     scene = bpy.context.scene
+    HIDE = ("Icosphere", "body_lowpoly")
     for o in bpy.data.objects:
-        if o.type == "MESH" and o.name != "body":
+        if o.type == "MESH" and (o.name.startswith(HIDE) or o.parent is None):
             o.hide_render = True
     arm = [o for o in bpy.data.objects if o.type == "ARMATURE"][0]
     cams = setup(scene)
     for o in bpy.data.objects:
-        if o.type == "MESH" and o.name not in ("body", "floor"):
+        if o.type == "MESH" and o.name != "floor" and (o.name.startswith(HIDE) or o.parent is None):
             o.hide_render = True
-    bpy.data.objects["body"].color = (0.62, 0.6, 0.64, 1)
+        elif o.type == "MESH" and o.name != "floor":
+            o.color = (0.12, 0.12, 0.12, 1) if o.name.startswith(("eye", "nose")) else (0.62, 0.6, 0.64, 1)
     only = set(x for x in a.only.split(",") if x)
     for tr in arm.animation_data.nla_tracks:
         tr.mute = True
