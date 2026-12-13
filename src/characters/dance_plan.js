@@ -174,6 +174,7 @@ export function buildPlan(opts) {
 			if (d < bd) { bd = d; best = q; }
 		}
 		if (best) a.spot = best;
+		else if (space.clearance(a.surf, a.spot[0], a.spot[1]) < 0.058) a.spot = space.settle(a.surf, a.spot[0], Math.min(zMax, a.spot[1]), 0.058); // crowded: at least clear of props
 	}
 	for (const r of list) {
 		if (!r.floor) { let nd = 1e9; for (const b of list) if (b !== r && Math.abs(b.surf.top - r.surf.top) < 0.05) nd = Math.min(nd, dist2(r.spot, b.spot) - 0.045); r.free = Math.max(0.03, Math.min(0.07, space.propDist(r.surf, r.spot[0], r.spot[1]), nd)); continue; }
@@ -452,6 +453,12 @@ export function buildPlan(opts) {
 	const counter = space.surfaces.find((x) => x.kind === "floor");
 	const wpb = clipTravelPerBeat(V.walk[0]) * 1.35; // brisk walk (m / beat)
 	const walkPos = (pl, u) => { const q = along(pl, smooth(u) * pl.length); return [q[0], q[1]]; };
+	// oriented body capsules (same model as the test): rump → nose along yaw
+	const FPg = choreo?.footprint || {}, HWg = FPg.half_width ?? 0.03;
+	const NOSEg = Math.max(0, (FPg.nose ?? 0.093) - HWg), RUMPg = Math.max(0, (FPg.rump ?? 0.068) - HWg);
+	const capSeg = (p, yaw) => { const sx = Math.sin(yaw), sz = Math.cos(yaw); return [[p[0] - sx * RUMPg, p[1] - sz * RUMPg], [p[0] + sx * NOSEg, p[1] + sz * NOSEg]]; };
+	const ptSegG = (q, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, u = L > 1e-12 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / L)) : 0; return Math.hypot(q[0] - a[0] - u * dx, q[1] - a[1] - u * dz); };
+	const capDist = (p, ya, q, yb) => { const [a0, a1] = capSeg(p, ya), [b0, b1] = capSeg(q, yb); return Math.min(ptSegG(a0, b0, b1), ptSegG(a1, b0, b1), ptSegG(b0, a0, a1), ptSegG(b1, a0, a1)); };
 	function plan2(items, { mode, fixed, until, standIn, statics, approach }) {
 		// mode "in": everyone must be inside by `fixed` (latest departure from outside ≥ until);
 		// mode "out": departures from inside in [fixed, until].
@@ -860,7 +867,7 @@ export function buildPlan(opts) {
 		const stepC = V.conga[0];
 		const vC = Math.max(Math.hypot(...(stepC.travel || [0, 0])) / stepC.beats, choreo?.spacing?.conga_speed ?? 0.05);
 		const lapMax = choreo?.spacing?.conga_lap_beats ?? 64;
-		const rt = findRacetrack(counter, stepC.space, (lapMax * vC - Math.PI * 0.09) / 2);
+		const rt = findLoopAround(counter, stepC.space) || findRacetrack(counter, stepC.space, (lapMax * vC - Math.PI * 0.09) / 2);
 		if (!rt) return false;
 		const step = V.conga[0];
 		const loop = polyline(rt.pts);
@@ -883,7 +890,8 @@ export function buildPlan(opts) {
 		const vEff = Lp / (lapBeats - ramp);
 		const kickBeats = 8;
 		const laneSp = Math.min(counter.z[1] - rt.z1, gap / 2) - 0.003;
-		const kickC = V.compact("kick", laneSp), spinC = V.compact("unison_spin", laneSp), lineC = V.compact("line_wait", laneSp);
+		const rearedOnly = (k) => V.slots(k).filter((c) => c.posture === "reared");
+		const kickC = rearedOnly("kick")[0] || V.compact("kick", laneSp), spinC = rearedOnly("unison_block")[0] || V.compact("unison_spin", laneSp), lineC = rearedOnly("line_wait")[0] || V.slots("make_way").find((c) => c.posture === "reared") || V.compact("line_wait", laneSp);
 		const gather0 = s.b0 - 40;
 		const sAt = (k) => (((sHead - k * gap) % Lp) + Lp) % Lp;
 		const items = members.map((r, k) => { const q = along(loop, sAt(k)); return { r, k, s0: sAt(k), q, at: [q[0], q[1]], out: outPos(r), outSpace: outSp(r) }; });
@@ -897,7 +905,7 @@ export function buildPlan(opts) {
 			hopDown(r, p.g0);
 			r.rootSegs.push({ type: "walk", b0: p.g0, b1: p.g1, pl: p.inPath, face: { mode: "heading" } });
 			addMove(r, p.g0, p.g1, V.walk[0], { label: "line up for the conga" });
-			hold(r, p.g1, start, { mode: "yaw", yaw: Math.PI / 2 }, p.at);
+			hold(r, p.g1, start, { mode: "yaw", yaw: p.q[2] }, p.at);
 			addMove(r, p.g1, start, V.line[0], { label: "in line, ready" });
 			r.rootSegs.push({ type: "loop", b0: start, b1: stop + kickBeats, s0: p.s0, start, stop, ramp, v: vEff, loop });
 			addMove(r, start, stop, step, { label: "CONGA", anchor: start });
@@ -934,13 +942,13 @@ export function buildPlan(opts) {
 			addMove(p.r, c0 + spin.beats, fin + 8, lineC, { label: "line holds" });
 			addMove(p.r, fin + 8, fin + 12, kickC, { label: "FINALE rear-up hit" });
 			setLook(p.r, fin, fin + 12, camera);
-			hold(p.r, stop + kickBeats, fin + 12, { mode: "yaw", yaw: 0 }, p.at);
+			hold(p.r, stop + kickBeats, fin + 12, { mode: "yaw", yaw: p.q[2] }, p.at);
 		}
 		mark(fin, fin + 12, "canon", "finale: spin in canon down the line, then everyone rears up");
 		const back = items.map((p) => ({ r: p.r, q: p.q, at: p.at, out: outPos(p.r), outSpace: outSp(p.r) }));
 		plan2(back, { mode: "out", fixed: fin + 12, until: Math.min(s.b1 + 4, fin + 24), standIn: 0.036, statics: st, approach });
 		for (const p of back) {
-			hold(p.r, fin + 12, p.h0, { mode: "yaw", yaw: 0 }, p.at);
+			hold(p.r, fin + 12, p.h0, { mode: "yaw", yaw: p.q[2] }, p.at);
 			if (p.h0 > fin + 12) addMove(p.r, fin + 12, p.h0, V.line[0], { label: "waiting to go home" });
 			p.r.rootSegs.push({ type: "walk", b0: p.h0, b1: p.h1, pl: p.path, face: { mode: "heading" } });
 			addMove(p.r, p.h0, p.h1, V.walk[0], { label: "back home" });
@@ -957,8 +965,47 @@ export function buildPlan(opts) {
 	// ---------------------------------------------------------------- the conga line
 	// Racetrack version: find a two-lane corridor along the counter front, gather the line on the
 	// front lane during the build, run one lap on the peak's downbeat, stop as a kick line, go home.
+	// Conga around a prop: a rounded rectangle hugging one prop footprint inside the stage window
+	// (the board is the classic), so the whole line stays on screen. Returns the racetrack shape.
+	function findLoopAround(counter, cs = 0.04) {
+		const win = choreo?.spacing?.stage_window || [-0.6, 1.1];
+		const off = Math.max(cs, HL * 0.6) + 0.014, rad = off;
+		const cands = space.obstacles.filter((o) => o.kind === "box" && !o.perchOnly && (!o.y || (o.y[0] <= counter.top + 0.03 && o.y[1] >= counter.top + 0.006)) && o.x[0] - off >= win[0] && o.x[1] + off <= win[1] && o.z[0] - off > counter.z[0] && o.z[1] + off < counter.z[1]);
+		const out = [];
+		for (const o of cands) {
+			const x0 = o.x[0] - off, x1 = o.x[1] + off, z0 = o.z[0] - off, z1 = o.z[1] + off;
+			const per = 2 * (x1 - x0 + z1 - z0);
+			if (per < 1.0 || per > 3.4) continue;
+			// counter-clockwise seen from above, starting at the front-left corner, running +x along the front
+			const pts = [], N = 6, arc = (cx, cz, a0) => { for (let k = 1; k < N; k++) { const t = a0 + (k / N) * (Math.PI / 2); pts.push([cx + Math.cos(t) * rad, cz + Math.sin(t) * rad]); } };
+			pts.push([x0 + rad, z1]); pts.push([x1 - rad, z1]); arc(x1 - rad, z1 - rad, Math.PI / 2 * -1 + Math.PI); // placeholder, replaced below
+			pts.length = 0;
+			pts.push([x0 + rad, z1], [x1 - rad, z1]);
+			for (let k = 1; k < N; k++) { const t = Math.PI / 2 - (k / N) * (Math.PI / 2); pts.push([x1 - rad + Math.cos(t) * rad, z1 - rad + Math.sin(t) * rad]); }
+			pts.push([x1, z1 - rad], [x1, z0 + rad]);
+			for (let k = 1; k < N; k++) { const t = 0 - (k / N) * (Math.PI / 2); pts.push([x1 - rad + Math.cos(t) * rad, z0 + rad + Math.sin(t) * rad]); }
+			pts.push([x1 - rad, z0], [x0 + rad, z0]);
+			for (let k = 1; k < N; k++) { const t = -Math.PI / 2 - (k / N) * (Math.PI / 2); pts.push([x0 + rad + Math.cos(t) * rad, z0 + rad + Math.sin(t) * rad]); }
+			pts.push([x0, z0 + rad], [x0, z1 - rad]);
+			for (let k = 1; k < N; k++) { const t = Math.PI - (k / N) * (Math.PI / 2); pts.push([x0 + rad + Math.cos(t) * rad, z1 - rad + Math.sin(t) * rad]); }
+			pts.push([x0 + rad, z1]);
+			// clear of everything except the prop it circles (which it keeps `off` from by construction)
+			const okPt = (p) => space.edgeDist(counter, p[0], p[1]) >= Math.max(cs, HL) + 0.004 * 0 && space.obstacles.every((q) => q === o || q.perchOnly || (q.y && !(q.y[0] <= counter.top + 0.03 && q.y[1] >= counter.top + 0.006)) || (q.kind === "circle" ? Math.hypot(p[0] - q.c[0], p[1] - q.c[1]) - q.r : Math.max(q.x[0] - p[0], 0, p[0] - q.x[1]) === 0 && Math.max(q.z[0] - p[1], 0, p[1] - q.z[1]) === 0 ? -1 : Math.hypot(Math.max(q.x[0] - p[0], 0, p[0] - q.x[1]), Math.max(q.z[0] - p[1], 0, p[1] - q.z[1]))) >= cs);
+			const dense = polyline(pts);
+			let ok = true;
+			for (let u = 0; u < dense.length && ok; u += 0.01) { const q = along(dense, u); ok = okPt([q[0], q[1]]); }
+			if (!ok) continue;
+			const cx = (o.x[0] + o.x[1]) / 2;
+			out.push({ pts, xa: x0 + rad, xb: x1 - rad, z1, z2: z0, frontLen: x1 - x0 - 2 * rad, around: o.id, score: Math.abs(cx - camera[0]) - per * 0.05 });
+		}
+		out.sort((a, b) => a.score - b.score);
+		return out[0] || null;
+	}
 	function findRacetrack(counter, cs = 0.04, maxFront = 9) {
-		const z1 = counter.z[1] - Math.max(cs, HL) - 0.006, z2 = z1 - Math.max(0.082, 2 * cs + 0.012), zm = (z1 + z2) / 2, rad = (z1 - z2) / 2;
+		// lanes: on all fours the line runs along x, so the lip only needs the side reach; the two lanes
+		// pass body to body (capsules). The kick / finale use reared moves (short nose) so nothing hangs off.
+		const HWl = choreo?.footprint?.half_width ?? 0.03;
+		const z1 = counter.z[1] - cs - 0.006, z2 = z1 - Math.max(2 * HWl + 0.012, cs + HWl + 0.006), zm = (z1 + z2) / 2, rad = (z1 - z2) / 2;
 		const ok = (x) => space.clearance(counter, x, z1) >= cs + 0.004 && space.clearance(counter, x, z2) >= cs && space.clearance(counter, x, zm) >= cs;
 		const runs = [];
 		let a = null;
@@ -967,6 +1014,9 @@ export function buildPlan(opts) {
 			else if (a !== null) { runs.push([a, x - 0.01]); a = null; }
 		}
 		if (a !== null) runs.push([a, counter.x[1]]);
+		// keep the loop inside the stage window (what the default / diorama camera sees)
+		const win = choreo?.spacing?.stage_window;
+		if (win) for (const r of runs) { r[0] = Math.max(r[0], win[0]); r[1] = Math.min(r[1], win[1]); }
 		// prefer a run that holds the whole lap, then the one nearest the camera's x (the conga must read on screen)
 		const needLen = Math.min(maxFront, 3) + 2 * rad;
 		const camDist = (r) => Math.max(0, r[0] - camera[0], camera[0] - r[1]);
@@ -1124,7 +1174,7 @@ export function buildPlan(opts) {
 					const L = seg.loop.length, u = (((seg.s0 + seg.v * g) % L) + L) % L;
 					const q = along(seg.loop, u);
 					x = q[0]; z = q[1];
-					ty = b < seg.stop ? q[2] : 0; rate = 1.4;
+					ty = q[2]; rate = 1.4; // keeps facing along the line after it stops (bodies nose to rump, two lanes side by side)
 				} else if (seg.type === "conga") {
 					const sH = (bb) => Math.min(seg.sEnd, seg.cs + (bb - seg.J) * seg.v);
 					if (b < seg.J) {
@@ -1153,9 +1203,9 @@ export function buildPlan(opts) {
 	// Two walkers about to brush: the one that started later pauses (its path progress holds) and
 	// catches up afterwards, so start and arrival beats, and every later plan, stay as scheduled.
 	{
-		const posAt = (r, b) => { const i = Math.max(0, Math.min(nS - 1, Math.round((b + PAD) * RES))); return [r.track[i * 4], r.track[i * 4 + 1], r.track[i * 4 + 3]]; };
+		const posAt = (r, b) => { const i = Math.max(0, Math.min(nS - 1, Math.round((b + PAD) * RES))); return [r.track[i * 4], r.track[i * 4 + 1], r.track[i * 4 + 3], r.track[i * 4 + 2]]; };
 		const walkAt = (r, b) => { let g = null; for (const x of r.rootSegs) if (b >= x.b0 && b < x.b1) g = x; return g && g.type === "walk" && !g.turnOnly && g.pl.length > 0.02 ? g : null; };
-		const WS2 = (V.walk[0]?.space ?? 0.04) * 2 + 0.004;
+		void 0;
 		for (let pass = 0; pass < 4; pass++) {
 			let changed = 0;
 			for (let b = -4; b < nBeats + PAD - 2; b += 0.25) {
@@ -1164,7 +1214,7 @@ export function buildPlan(opts) {
 					const ga = walkAt(A, b), gb = walkAt(B, b);
 					if (!ga || !gb) continue;
 					const pa = posAt(A, b), pb = posAt(B, b);
-					if (Math.abs(pa[2] - pb[2]) > 0.1 || dist2(pa, pb) >= WS2) continue;
+					if (Math.abs(pa[2] - pb[2]) > 0.1 || dist2(pa, pb) > 0.3 || capDist([pa[0], pa[1]], pa[3], [pb[0], pb[1]], pb[3]) >= 2 * HWg + 0.012) continue;
 					// the later starter yields (ties: the one with more time left)
 					const [Y, gy] = ga.b0 > gb.b0 || (ga.b0 === gb.b0 && ga.b1 - b > gb.b1 - b) ? [A, ga] : [B, gb];
 					if (gy.b1 - b < 1.5) continue; // no room left to catch up
