@@ -125,12 +125,16 @@ export async function setupDance(env) {
 	// ---- choreography (rebuilt at every needle drop from where the rats are)
 	let danceMeta = null;
 	if (danceMod && st.gltf) { try { danceMeta = danceMod.readDanceMeta?.(st.gltf) || null; } catch { danceMeta = null; } }
-	function buildDance() {
+	// live = true: non-blocking plan in a Worker (createDanceAsync, dance lead 9953e1e); rats groove in place until it lands.
+	// ?song= shot mode keeps the synchronous, deterministic createDance.
+	function buildDance(live = false) {
 		const d = ctx.director;
 		if (!danceMod?.createDance || !map || !d) { st.driver = null; return; }
 		try {
 			const t0 = performance.now();
-			const dance = danceMod.createDance({ danceData: d.danceData?.(), beatMap: map, choreo: choreo || undefined, meta: danceMeta || undefined, character: character || undefined, seed: 7 });
+			const opts = { danceData: d.danceData?.(), beatMap: map, choreo: choreo || undefined, meta: danceMeta || undefined, character: character || undefined, seed: 7 };
+			const dance = live && danceMod.createDanceAsync ? danceMod.createDanceAsync(opts) : danceMod.createDance(opts);
+			dance.ready?.then?.((r) => { info.planReady = r; });
 			st.driver = dance.driver || dance.pose;
 			st.dance = dance;
 			info.plan = { ms: Math.round(performance.now() - t0), rats: dance.ids?.length ?? 0, roster: d.rats?.length ?? 0, duration: dance.duration, choreo: !!choreo, character: !!character, meta: !!danceMeta };
@@ -160,7 +164,7 @@ export async function setupDance(env) {
 		const d = ctx.director;
 		dancing = true;
 		fadeLeft = 0;
-		buildDance();
+		buildDance(S === null); // live: async Worker plan (no main-thread freeze); ?song=: sync + deterministic
 		d.enterDance(liveClock); // recipe time pauses here; liveClock is mutated in place every frame
 		info.dancing = true;
 	}
