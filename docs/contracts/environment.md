@@ -22,7 +22,8 @@ All values are in glTF space (metres, +Y up, the camera looks −Z, and the orig
 |---|---|
 | `socket_poster_0..3` | on the picture ledge (top y 1.05), leaning back 5°, centres about y 1.17–1.22 |
 | `socket_poster_4..5` | second tier hung on the brick, y ≈ 1.5 |
-| `socket_letterboard` | (0.60, 0.92, −0.54), bottom-centre, on the counter in front of the ledge lip, leaning back 8° |
+| `socket_letterboard` | (0.02, 0.92, −0.592), bottom-centre, on the counter LEFT of the poster pier, leaning 14° on the window-sill nose, 0.22×0.17 m. It never overlaps the posters, which start at x 0.24 (checked from the default camera: its wall shadow ends at about x 0.15). |
+| `socket_dish_rack` | (−1.08, 0.92, −0.30), drying-rack spot right of the sink |
 | `socket_fridge_overflow_0..3` | fridge door faces (magnet prints). `extras.rides_on` names the door node. Re-parent at runtime with `door.attach(socket)` so the prints swing with the door. |
 | `socket_burner_0..3` | grate top y = 0.955 at (1.23,−0.47) (1.62,−0.47) (1.23,−0.17) (1.62,−0.17). Index 2 = the wok (front-left), index 1 = the pot (back-right). |
 | `socket_range_ledge` | walkable range back-guard top, y 1.01, z −0.656…−0.590 (6.6 cm); extras x0/x1/depth |
