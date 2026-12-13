@@ -43,3 +43,9 @@ Owner: the engine's dance-wiring unit, on `claude/kitchen-engine-dance`. Owned f
   - `blancher` "float" at y 0.955: animation.json gives the x 1.05–1.8 counter span top 0.955, but the geometry is 0.92. Same without the dance.
   - The only dance-triggered warnings are 2 × `[director] place 'small_board'/'ladle_spot' … using fallback`, which `danceData()` emits because it resolves every cfg place.
 - **Floating strainer and the utensil through the counter front** in the shots: both are present at the same recipe moment without the dance (`m3_nodance_t20_same_recipe_moment.jpg`), so they're props/recipe state, not the break.
+
+## Milestone 4: why the dance looked small
+- **Not stale files, not the driver.** The dance runtime files are byte-identical to the dance tip (ec8eb17). choreo, character and meta are all non-null. roster = danceData().rats = plan.ids = 25. At song 250, `rigs[id].current === pose.info.clip` and the root error is 0 for every rat (`tools/web/dance_log.mjs`, `docs/shots/engine-dance/dance_log_song250_rats25.json`).
+- **The planner restages from the in-engine danceData:** conga with 4 rats instead of 12, "peak A front line: 0 rats", apex 3 rats. Inputs dumped to `docs/shots/engine-dance/danceData_engine_rats25.json` (13 surfaces, 27 prop col_ obstacles) for the dance lead.
+- **Most of the "small" look in the earlier shots was `?rats=8/10`.** Shoot with `rats=25` (the low tier otherwise caps at 10).
+- `check_scene --times 127,270 --extra "&song=107"` with 25 rats: no overlapping or stacked rats during the break. Remaining issues: blancher and noodle_cook float (animation.json's 0.955 span vs 0.92 geometry), porter_a/porter_b have no support at their frozen recipe spots (z −1.12; y 1.08 z +0.55), plus director warnings (no free spot, 2 × place fallback).
