@@ -323,8 +323,8 @@ def _crew_vessel(name, N, R_, H_, lipk, tiltk, partner, tool_name, events, lean_
 
 
 POUR_N = 100
-POUR_LIP = [(0, (0.034, LINE_L, 0.100), EASE), (16, (0.040, LINE_L, 0.108), EASE), (30, (0.042, LINE_L, 0.110), EASE), (72, (0.044, LINE_L, 0.112), EASE),
-            (80, (0.044, LINE_L, 0.115), FAST), (86, (0.044, LINE_L, 0.111), FAST), (100, (0.034, LINE_L, 0.100), EASE)]
+POUR_LIP = [(0, (0.022, LINE_L, 0.100), EASE), (16, (0.026, LINE_L, 0.106), EASE), (30, (0.028, LINE_L, 0.108), EASE), (72, (0.030, LINE_L, 0.110), EASE),
+            (80, (0.030, LINE_L, 0.113), FAST), (86, (0.030, LINE_L, 0.109), FAST), (100, (0.022, LINE_L, 0.100), EASE)]
 POUR_TILT = [(0, 0, EASE), (16, 2, EASE), (30, 16, "auto"), (40, 16, EASE), (72, 34, EASE), (80, 40, FAST), (86, 33, FAST), (92, 40, FAST), (100, 0, EASE)]
 
 
