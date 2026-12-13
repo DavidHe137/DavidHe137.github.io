@@ -140,3 +140,25 @@ Round 3: 3–6. The consensus was that clips were too static at 10–12 samples 
   - hh_napper_bed → socket_napper_bed.
   - Carry speed 1.5–1.8 (lead's new option; quad pairs carry on their backs).
 - **Timing (director here)**: eat 468; restock 477, restock_b 475, wash 477, clean 491.
+
+## Contact audit (SPEC §23a) and round 4 → fixes
+- **Audit script**: a copy is at docs/agent-notes/animation-household-audit.py (the source of truth is the scratch copy).
+  - Run: `blender -b --factory-startup -P <audit.py> -- clip…`. It bakes each clip onto rat_v2.glb, evaluates the skinned mesh every 2 frames and reports the worst penetration per prop, with the frame and the dominant bone.
+  - Props checked: floor; noodle-bowl wall material (3 mm) plus trunk/upper arm inside the bowl below the rim; compost bowl with loadPush/loadRock applied; glass plane; sponge box (tool frame).
+  - Tail vertices are excluded from the floor check because the runtime tail verlet collides with surfaces. Whiskers are excluded everywhere.
+  - Result after tuning: every clip ≤ 3 mm, and that is resting contact only (paws on a rim, fingers on the counter).
+- Audited fixes:
+  - ROPE_DZ 0.012: the tipped-back pelvis sank the rump 11–17 mm into the counter.
+  - door sit dz +0.002.
+  - SLEEP_DZ +0.002 and sleep paws z 0.010.
+  - TIP_SKINS: per-bone mesh radii (head 16 mm, neck 18 mm, shoulders 14 mm, chest 22 mm) plus TIP_SKIN 9 mm.
+  - LOOK_NOSE_CLEAR 0.016: the nose mesh tip sits ~1 cm ahead of the nose bone head.
+  - scrub:
+    - SCRUB_D 0.133 (hh_washer offset matches), so the shoulders stay outside the rim.
+    - SCRUB_TOP (−0.050, 0.072), SCRUB_STROKE 0.016 and SCRUB_PAW_UP 0.021: the paws rest on the sponge's top face and stay within reach.
+    - The head is turned 30° aside and the sniff no longer dips the head into the sponge.
+  - eat/eat_c: smaller dip and lean-in, so the head clears the rim.
+  - dry: lean 30, wad 1.6 cm above the rim.
+- Rope `_b` is truly side-on now: the fragment's hh_rope_face_b turns the anchor ~35° and the clip twists its chest back to the twine. Its fists moved out to the shoulder, clear of the cheek.
+- door_pull_b keeps its head turned aside (+22°) through the pull. door_pull's sit flings the paws up and out (±3.2 cm), away from the mouth.
+- Director: zero warnings from my fragment. The stale kitchen.glb lacked socket_fridge_handle_low_l; re-fetch the environment GLB when sockets look missing.

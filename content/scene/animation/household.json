@@ -519,7 +519,7 @@
   "hh_washer": {
    "ref": "hh_wash_bowl",
    "offset": [
-    -0.118,
+    -0.133,
     0,
     0
    ]
@@ -532,6 +532,15 @@
     -0.3
    ],
    "inside": true
+  },
+  "hh_rope_face_b": {
+   "ref": "hh_rope_2",
+   "offset": [
+    -0.42,
+    0,
+    0.6
+   ],
+   "note": "the anchor stands side-on (body ~35 deg right of the twine; the clip twists its chest back)"
   }
  },
  "objects": [],
@@ -690,7 +699,7 @@
      "rat": "rope_2",
      "do": "rope_lower_b",
      "loops": 5,
-     "face": "hh_rope_face"
+     "face": "hh_rope_face_b"
     },
     {
      "move": "sugar_jar",
@@ -737,7 +746,7 @@
      "rat": "rope_2",
      "do": "rope_haul_b",
      "loops": 5,
-     "face": "hh_rope_face"
+     "face": "hh_rope_face_b"
     },
     {
      "move": "sugar_jar",
