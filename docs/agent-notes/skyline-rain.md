@@ -95,3 +95,24 @@ Module: `src/world/rain.js` (see its header for the interface). Preview: `tools/
 - **Square highlight pixels at the default camera** came from pinpoints and glints on 2–5 px drops. → Fade both in over
   3–8 px.
 - **Vertical water-film smears** (two-octave vnoise, 35 %) soften the view in streaks; critics asked for "a faint film".
+
+## Round 11
+- **Orange dot grid at the wide camera:** 2–4 px drops sample a wide, inverted field. The frame copy below the window
+  holds the warmly lit interior wall, so every tiny drop turned orange. → Scale the deviation by
+  `mix(0.15, 1, smoothstep(2.5, 8, rPix))`, and fade the street fill, sky crescent, rim tint and spec on tiny drops.
+- In cityfocus (`dropCoc` > 2) rivulet film no longer takes the glass depth, and its edges and glint spread out, so drops and
+  trails defocus together.
+
+## Final (wrap-up per lead)
+- **quality tiers:**
+  - `high`: every layer, 10 pinpoint taps, mist.
+  - `medium`: 6 pinpoint taps, no fine mist.
+  - `low`: one cell per bead layer, no small-bead layer, no pinpoint gather, no per-drop `clearAt()` lane test (drops
+    clear only where the pixel itself is in a lane), 10 bokeh taps. Visually close at a calm density; much cheaper.
+- **Last critic scores** (r11): 4–6, overall about 5, judged against a photoreal rubric. The orchestrator re-scoped the target
+  to "cozy, believable, nothing distracting" (≥7), given the faceted low-poly rats.
+- **Open asks** worth a next pass if rain comes back into focus:
+  - warm interior reflection on the glass (environment and engine own it);
+  - stronger clustering with bare patches;
+  - rivulets as a flat film with one bright edge, not a tube;
+  - star-shaped defocused speckles from the preview DOF at small CoC.
