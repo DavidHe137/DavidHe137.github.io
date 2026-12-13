@@ -361,7 +361,14 @@ export async function createDirector(opts) {
 
 	// multi-rat grips (§20b): socket_grip_<i> / socket_brace_spine on dyn_<type>, in holder frame
 	const gripCache = {};
-	function gripLocal(type, g) {
+	function gripLocal(type, g, obj = null) {
+		// sockets on the object itself first (adopted prop_* nodes such as prop_egg_bowl), then dyn_<type>
+		const okey = obj ? obj.id + ":" + g : null;
+		if (okey && gripCache[okey]) return gripCache[okey];
+		if (obj) {
+			const sk = obj.holder.getObjectByName(typeof g === "number" ? `socket_grip_${g}` : `socket_${g}`);
+			if (sk) { obj.holder.updateWorldMatrix(true, true); return (gripCache[okey] = obj.holder.worldToLocal(sk.getWorldPosition(new THREE.Vector3()))); }
+		}
 		const key = type + ":" + g;
 		if (gripCache[key]) return gripCache[key];
 		const name = typeof g === "number" ? `socket_grip_${g}` : `socket_${g}`;
@@ -698,7 +705,7 @@ export async function createDirector(opts) {
 				const side = new THREE.Vector3(axis.z, 0, -axis.x);
 				partners.forEach((r, i) => {
 					const g = [].concat(st.grips?.[i + 1] ?? i + 1)[0];
-					const along = tool ? gripLocal(objects[tool].type, g).y : 0.04 * (i + 1);
+					const along = tool ? gripLocal(objects[tool].type, g, objects[tool]).y : 0.04 * (i + 1);
 					const spot = leadP.clone().addScaledVector(axis, Math.max(0.02, along * 0.7)).addScaledVector(side, (i % 2 ? -1 : 1) * 0.05);
 					const gy = ground(spot.x, spot.z, rs[r].p.y);
 					spot.y = gy > 0 ? gy : leadP.y;
@@ -939,7 +946,7 @@ export async function createDirector(opts) {
 			const o = objects[c.tool], rig = rigs[c.rat];
 			if (!o || !rig) continue;
 			const w = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.3), 1 - smooth((tt - c.t1) / 0.3));
-			const g = gripLocal(o.type, c.grip);
+			const g = gripLocal(o.type, c.grip, o);
 			for (const [hs, dx] of [["L", -0.007], ["R", 0.007]]) rig.setHandTarget(hs, tmpA.set(g.x + dx, g.y, g.z).applyMatrix4(o.holder.matrixWorld), w); // both paws together
 		}
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
