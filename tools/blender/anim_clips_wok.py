@@ -170,6 +170,47 @@ def bowl_wall(base, up, front, h, lat=0.0):
     return base + up * h - front * r * math.cos(a) + side * r * math.sin(a)
 
 
+
+def holder_local(t6, w):
+    """root-space point -> the held object's holder-local coordinates (what the director's crew gripLocal wants)"""
+    q = L.E(*t6[3:6]) @ L.TOOL_F0
+    return q.inverted() @ (Vector(w) - Vector(t6[:3]))
+
+
+def crew_grips(c, w, kind, R_=None, H_=None, step=4):
+    """meta.crew.gripLocal for the partner: the lead's paw spots mirrored across the gap between the two rats,
+    put back on the tool (rim points for vessels, handle points for the spoon). Exact in tool space because
+    those spots are fixed on the object."""
+    px = c.extras["crew"]["partnerAt"][0]
+    frames = range(0, c.length + 1, step)
+    mir = lambda v: Vector((px - v.x, v.y, v.z))
+    if kind == "vessel":
+        d = w.at(frames[len(frames) // 2])
+        t6 = d["tool"]
+        out = []
+        for lead_paw in (d["cR"], d["cL"]):   # partner L mirrors lead R and vice versa
+            m = mir(lead_paw)
+            rp = rim_point_x(t6, R_, H_, m.x) + Vector((0, 0, 0.002))
+            out.append([round(x, 4) for x in holder_local(t6, rp)])
+        c.extras["crew"]["gripLocal"] = [out]
+        return
+    # spoon: the handle parameter (metres from the grip origin toward the bowl, negative = toward the butt)
+    acc = []
+    for f in frames:
+        d = w.at(f)
+        t6 = d["tool"]
+        o = Vector(t6[:3])
+        ax = (L.E(*t6[3:6]) @ Vector((0, -1, 0))).normalized()
+        m = mir((d["cL"] + d["cR"]) * 0.5)
+        acc.append(max(-SPOON_BACK + 0.006, min(SPOON_BOWL - 0.03, (m - o).dot(ax))))
+    sp = sum(acc) / len(acc)
+    out = []
+    for k in (0.007, -0.007):
+        loc = L.TOOL_F0.inverted() @ Vector((0, -(sp + k), 0))
+        out.append([round(x, 4) for x in loc])
+    c.extras["crew"]["gripLocal"] = [out]
+
+
 # ------------------------------------------------------------------ clip assembly
 class Work:
     """Per-frame evaluation: body(fr) -> dict; want(fr, P) -> (contact_L, contact_R); tool(fr, cL, cR, P) -> tuple"""
@@ -250,7 +291,7 @@ def pair(m, sep=0.007):
 # =================================================================================
 ST_N = 40
 STIR_LEAN, STIR_HEAD, STIR_HYAW = 18.0, 16.0, 30.0
-STIR_PAW = (-0.016, 0.030)   # paws: left offset, height above the rim (handle butt passes beside the right cheek)
+STIR_PAW = (-0.028, 0.020)   # paws: left offset, height above the rim (handle butt passes beside the right cheek)
 STIR_AIM_L = 0.055
 
 
@@ -313,6 +354,7 @@ def _stir(name, N, partner, fan=0.020):
         w = Work(rig, body, want, tool)
         c.tool_side, c.tool_name = "R", "spoon"
         c.extras["crew"] = dict(partnerAt=PARTNER_AT, grips=[2])
+        crew_grips(c, w, "spoon")
     w.install(c)
     held_paws(c)
     ears(c, [(0, (10, 0), (10, 0)), (N // 4, (-8, 6), (-6, 6)), (N // 2, (10, 0), (10, 0)), (3 * N // 4, (-6, 6), (-8, 6))])
@@ -372,6 +414,7 @@ def _fold(name, partner):
         w = Work(rig, body, want, tool)
         c.tool_side, c.tool_name = "R", "spoon"
         c.extras["crew"] = dict(partnerAt=PARTNER_AT, grips=[2])
+        crew_grips(c, w, "spoon")
     w.install(c)
     held_paws(c)
     ears(c, [(0, (6, 0), (6, 0)), (14, (-14, 8), (-12, 8)), (30, (14, 0), (14, 0), FAST), (40, (-16, 8), (-16, 8)), (52, (6, 0), (6, 0))])
@@ -434,6 +477,7 @@ def _slide(name, partner):
         w = Work(rig, body, want, tool)
         c.tool_side, c.tool_name = "R", "spoon"
         c.extras["crew"] = dict(partnerAt=PARTNER_AT, grips=[2])
+        crew_grips(c, w, "spoon")
     w.install(c)
     held_paws(c)
     ears(c, [(0, (8, 0), (8, 0)), (42, (-18, 10), (-16, 10)), (rel + 1, (20, -2), (20, -2), FAST), (rel + 14, (-6, 4), (-6, 4)), (N, (6, 0), (6, 0), EASE)])
@@ -457,7 +501,8 @@ def slide_out_partner():
 # wok_hold (loop) and wok_sniff: paws planted on the near rim (contact), leaning in over the wok, head up.
 # =================================================================================
 def rim_paws(press=0.0):
-    return pair(R3(RIM_F + 0.004, 0.0, RIM + 0.004 - press), 0.008)
+    # palms rest ON the rim lip (audit body check: hand proxy clears the rim by ~1 mm at full press)
+    return pair(R3(RIM_F + 0.004, 0.0, RIM + 0.0075 - press), 0.008)
 
 
 def wok_hold():
@@ -489,8 +534,8 @@ def wok_sniff():
     setup(c, "reared")
     # lean in over the rim for quick sniffs, then the big inhale stays OVER the steam (chest swells, chin lifts),
     # a held breath, and a slumping sigh
-    lean = Curve([(0, 40, EASE), (8, 36, EASE), (18, 50, "auto"), (36, 50, EASE), (46, 45, "auto"), (60, 44, EASE), (66, 50, FAST), (74, 46, "auto"), (N, 40, EASE)])
-    rise = Curve([(0, 0.0), (8, 0.004, EASE), (18, -0.004, "auto"), (36, -0.004), (46, 0.005, EASE), (60, 0.006, EASE), (66, -0.005, FAST), (74, -0.002, "auto"), (N, 0.0, EASE)])
+    lean = Curve([(0, 40, EASE), (8, 36, EASE), (18, 48, "auto"), (36, 48, EASE), (46, 44, "auto"), (60, 43, EASE), (66, 46, FAST), (74, 44, "auto"), (N, 40, EASE)])
+    rise = Curve([(0, 0.0), (8, 0.004, EASE), (18, -0.002, "auto"), (36, -0.002), (46, 0.005, EASE), (60, 0.006, EASE), (66, -0.001, FAST), (74, 0.0, "auto"), (N, 0.0, EASE)])
     head = Curve([(0, 2), (8, 6), (18, 6), (40, 8), (46, 24, EASE), (60, 28, EASE), (66, -2, FAST), (74, 4), (N, 2, EASE)])
     darts = [21, 25, 29, 33]
 
@@ -634,9 +679,11 @@ def _pour(name, partner):
     if partner:
         Work(rig, body, want).install(c)
     else:
-        Work(rig, body, want, tool).install(c)
+        w = Work(rig, body, want, tool)
+        w.install(c)
         c.tool_side, c.tool_name = "R", "egg_bowl"
         c.extras["crew"] = dict(partnerAt=PARTNER_AT, grips=[0, 1])
+        crew_grips(c, w, "vessel", EGG_BOWL_R, EGG_BOWL_H)
     held_paws(c, hR=(-10, 0, 80), hL=(-10, 0, -80))
     ears(c, [(0, (4, 0), (4, 0)), (16, (-10, 6), (-10, 6), FAST), (36, (14, 0), (14, 0)), (70, (8, 0), (8, 0)), (81, (-12, 8), (-12, 8), FAST), (89, (-12, 8), (-12, 8), FAST), (N, (4, 0), (4, 0), EASE)])
     twitch(c, [42, 46, 96])
@@ -681,7 +728,7 @@ def _plate(name, N, partner, reachk, tiltk, effk, lookk, events):
 
     def want(fr, P):
         r = reach(fr)
-        return pair(R3(0.028 + 0.024 * r, lat * 0.25, 0.076 - 0.010 * r - 0.004 * max(eff(fr), 0)), 0.008)
+        return pair(R3(0.028 + 0.024 * r, lat * 0.25, 0.079 - 0.010 * r - 0.004 * max(eff(fr), 0)), 0.008)
 
     def tool(fr, cL, cR, P):
         M = (cL + cR) * 0.5
@@ -690,9 +737,11 @@ def _plate(name, N, partner, reachk, tiltk, effk, lookk, events):
     if partner:
         Work(rig, body, want).install(c)
     else:
-        Work(rig, body, want, tool).install(c)
+        w = Work(rig, body, want, tool)
+        w.install(c)
         c.tool_side, c.tool_name = "R", "plate"
         c.extras["crew"] = dict(partnerAt=PARTNER_AT, grips=[0, 1])
+        crew_grips(c, w, "vessel", PLATE_R, PLATE_H)
     held_paws(c, hR=(-50, 0, 80), hL=(-50, 0, -80))
     ears(c, [(0, (4, 0), (4, 0)), (N // 2, (14, 0), (14, 0)), (N // 2 + 8, (-14, 8), (-14, 8), FAST), (N, (4, 0), (4, 0), EASE)])
     twitch(c, [N - 14, N - 10])
@@ -758,8 +807,8 @@ def taste_lead():
         air = max(h, 0.0)
         return rig.rear(lean=40 - 22 * u + 6 * max(-h, 0), curl=1 - 2 * u + 3 * max(-h, 0), yaw=6 - 8 * u, pelvis=26 - 6 * u,
                         head=-2 - 22 * u * (T_SIP - 6 < fr < T_SIP + 16) + 18 * air, head_yaw=-10 * u, head_roll=8 * (T_SIP + 16 < fr < T_VERDICT),
-                        dz=0.004 * u - 0.008 * max(-h, 0) + 0.024 * air, dy=-0.002 * air, tail=dict(lift=0.3 * air - 0.1 * max(-h, 0), curl=0.4 * air),
-                        feet={"L": (24 * air, -10 * air, 0.018 * air), "R": (24 * air, -10 * air, 0.018 * air)})
+                        dz=0.004 * u - 0.005 * max(-h, 0) + 0.008 * air, dy=-0.002 * air, tail=dict(lift=0.4 * air - 0.1 * max(-h, 0), curl=0.4 * air),
+                        feet={"L": (26 * air, -10 * air), "R": (26 * air, -10 * air)})   # a heel-bounce, not a hop: the chef still steadies the handle
 
     OUT = R3(0.16, -0.030, 0.07)   # the handle runs out toward the chef, who steadies its far end
 
@@ -767,7 +816,7 @@ def taste_lead():
         return smooth((up(fr) - 0.5) / 0.5)
 
     def lips(P):
-        return P["nose"] + Vector((0, 0.006, -0.009))
+        return P["nose"] + Vector((0, 0.002, -0.016))   # just under the lower lip, not in the muzzle
 
     def want(fr, P):
         u, k = up(fr), sip(fr)
@@ -783,7 +832,7 @@ def taste_lead():
         if u < 0.05:
             return spoon_from_paws(M, R3(0.140, 0.010, 0.0), hint=(0, -0.4, 1))
         d_out = (OUT - M).normalized()
-        bowl = (M + Vector((0, 0, 0.004))).lerp(M - d_out * 0.024 + Vector((0, 0, 0.004)), k)
+        bowl = (M + d_out * 0.012 + Vector((0, 0, 0.004))).lerp(M - d_out * 0.024 + Vector((0, 0, 0.004)), k)   # off-sip: the bowl sits just past the paws, clear of the chest
         d_out = (OUT - bowl).normalized()
         origin = bowl + d_out * SPOON_BOWL
         F = L.frame_from((bowl - origin).normalized(), Vector((0, 0, 1)))
@@ -791,7 +840,8 @@ def taste_lead():
         q = (F @ F0.transposed()).to_quaternion()
         return tuple(origin) + tuple(math.degrees(a) for a in q.to_euler("XYZ"))
 
-    Work(rig, body, want, tool).install(c)
+    w = Work(rig, body, want, tool)
+    w.install(c)
     c.tool_side, c.tool_name = "R", "spoon"
     held_paws(c)
     ears(c, [(0, (4, 0), (4, 0)), (T_SIP, (10, 2), (10, 2)), (T_VERDICT - 2, (-10, 6), (-10, 6)), (T_VERDICT + 4, (24, -2), (24, -2), FAST), (T_VERDICT + 22, (10, 0), (10, 0)), (N, (4, 0), (4, 0), EASE)])
@@ -800,6 +850,7 @@ def taste_lead():
     c.events += [(16, "dip", {}), (18, "contact", {}), (T_SIP, "taste", {}), (T_VERDICT, "verdict", {})]
     c.extras["noBlink"] = [[(T_SIP + 8) / L.FPS, (T_VERDICT + 4) / L.FPS]]
     c.extras["crew"] = dict(partnerAt=(-PARTNER_AT[0], 0.0), grips=[0])
+    crew_grips(c, w, "spoon")
     wok_extras(c)
     return c
 
@@ -857,8 +908,7 @@ def chef_react():
     def want(fr, P):
         k, q, u = creep(fr), squash(fr), up(fr)
         m = R3(0.018 + 0.006 * k + 0.008 * u, 0.0, 0.082 + 0.004 * k - 0.006 * q + 0.016 * u)
-        sep = 0.008 + 0.022 * u
-        return (m + Vector((sep, 0, 0)), m + Vector((-sep, 0, 0)))
+        return pair(m, 0.008)   # paws stay together (rat, not human): the joy is in the rise, ears and tail
 
     Work(rig, body, want).install(c)
     held_paws(c)
@@ -917,7 +967,7 @@ def pinch_take_cellar():
 def pinch_take_jar():
     # the sugar jar (r 0.048, 0.121 tall: far beyond a 3.4 cm reach upright) lies on its side, mouth toward
     # the rat (requested of the lead): a dive into the mouth, paws on the sugar along the lower inner wall
-    return _take("pinch_take_jar", 0.048, 0.018, 0.0605, 0.075)
+    return _take("pinch_take_jar", 0.048, 0.018, 0.0605, 0.095)
 
 
 def wok_pinch():
@@ -956,6 +1006,9 @@ CLIPS = [wok_stir, wok_stir_partner, wok_fold, wok_fold_partner, wok_hold, wok_o
 # =================================================================================
 # audit (Blender): paw reach shortfall, paw vs contact, tool vs wok surface/rim, tool vs head/snout
 # =================================================================================
+BODY_PROXIES = [("hand.L", 0.006), ("hand.R", 0.006), ("forearm.L", 0.008), ("forearm.R", 0.008), ("chest", 0.026), ("spine_02", 0.03), ("neck", 0.02)]
+
+
 def audit(rig_path, only=None):
     import bpy
 
@@ -971,7 +1024,7 @@ def audit(rig_path, only=None):
             continue
         w = WORK.get(c.name)
         nfr = c.length + (0 if c.loop else 1)
-        worst = dict(short=0.0, grip=0.0, wok=9.0, head=9.0, snout_rim=9.0)
+        worst = dict(short=0.0, grip=0.0, wok=9.0, head=9.0, snout_rim=9.0, body=9.0, spoon_body=9.0)
         wf = {}
         for fr in range(nfr):
             p = L.solve_frame(c, R, fr)
@@ -1008,10 +1061,30 @@ def audit(rig_path, only=None):
                         g = q_.z - lim
                         if g < worst["wok"]:
                             worst["wok"], wf["wok"] = g, fr
+                if c.tool_name == "spoon":
+                    for bn, rad in (("neck", 0.022), ("chest", 0.028), ("upper_arm.L", 0.012), ("upper_arm.R", 0.012)):
+                        if bn in P:
+                            gb = (q_ - P[bn]).length - rad
+                            if gb < worst["spoon_body"]:
+                                worst["spoon_body"], wf["spoon_body"] = gb, "%s:%s" % (fr, bn)
                 g = min((q_ - skull).length - 0.020, (q_ - snout).length - 0.010)
                 if g < worst["head"]:
                     worst["head"], wf["head"] = g, fr
             if c.extras.get("wok"):
+                # body parts (sphere proxies) against the wok: inside the bowl above its surface; at the rim zone above the rim
+                for bn, rad in BODY_PROXIES:
+                    if bn not in P:
+                        continue
+                    q_ = P[bn]
+                    rr = math.hypot(WOK - (-q_.y), q_.x)
+                    if rr > WOK_R + rad + 0.004:
+                        continue
+                    if rr < WOK_R - 0.012:
+                        g = q_.z - rad - wok_z(-q_.y, q_.x)
+                    else:
+                        g = max(q_.z - rad - (RIM + 0.002), rr - (WOK_R + 0.004 + rad))
+                    if g < worst["body"]:
+                        worst["body"], wf["body"] = g, "%s:%s" % (fr, bn)
                 r3 = math.hypot(WOK - (-snout.y), snout.x)
                 if r3 < WOK_R + 0.012:
                     lim = RIM if abs(r3 - WOK_R) < 0.016 else wok_z(-snout.y, snout.x)
