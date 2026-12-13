@@ -13,21 +13,23 @@ Owner: character track (`claude/kitchen-character`). Consumers: animation, dance
 - **Rest pose: standing on all fours**, with paws and feet on y = 0. The variant size is `rat.object.scale` (about 0.82–1.06). **Never scale `root`.**
 
 ## Measurements (rest pose, size 1.0)
+Machine-readable copy: `docs/contracts/character.json` (same version; read it instead of copying numbers).
+
 | what | value |
 |---|---|
-| back height on all fours (top of the rump) | 0.073 m (v2.1 slimmed; was 0.078) |
+| back height on all fours (top of the rump) | 0.075 m |
 | shoulder joint (`upper_arm.L`) height | 0.0315 m, at z = 0.032, x = ±0.0168 (v0.5: out and forward of the chest) |
 | hip joint height | 0.040 m |
 | eye height | 0.056 m |
 | ear top height | ~0.089 m |
 | body length, nose tip to rump (no tail) | ~0.150 m (nose tip z ≈ +0.084, rump z ≈ −0.066) |
 | tail length (along the curve) | 0.138 m: about body length, a gentle S-curve with the tip lifted |
-| reared (`POSES.rear` in rat.js: hips pitched up 62°): top of head/ears | 0.147 m |
+| reared (`POSES.rear` in rat.js: hips pitched up 62°): top of head/ears | 0.136 m (hip joint stays at 0.040) |
 | reared eye height | 0.124 m |
 | reared paws, `POSES.rear` (hold) | `prop.L/R` at (±0.011, 0.094, 0.015): in front of the chest, 0.022 m apart, a prop fits between them |
 | reared paws, `POSES.rear_mouth` | `prop.L/R` at (±0.001, 0.123, 0.025): paws meet at the mouth (nose at y 0.116, z 0.023) |
 | reared paws, `POSES.rear_reach` | `prop.L/R` at (0, 0.090, 0.044): paws meet on the midline 0.037 m in front of the shoulder joint, about one body-width (chest is 0.034 m wide) |
-| reared arm reach, shoulder joint to grip point | ~0.046 m (v0.4 was ~0.031 m) |
+| reared arm reach, shoulder joint to grip point | ~0.041 m: upper arm 0.018 + forearm 0.018 + paw to grip 0.005 (v0.4 was ~0.031 m to the wrist) |
 | reared nose tip | y ≈ 0.116, z ≈ +0.023 (head pitched 24–26°) |
 
 ## Skeleton (§9 names, 1 joint = 1 node)
@@ -70,7 +72,7 @@ Joint head positions are given in glTF coordinates (x, y, z):
 ## Changelog
 - **v0.5 (arm reach; skeleton now frozen):** the front legs were too short and the shoulder was buried in the chest, so reared paws could only reach about 0.031 m. Changes:
   - the shoulder joint (`upper_arm.L`) moved out and forward to (0.0168, 0.0315, 0.032), clear of the chest;
-  - the upper arm is ~0.017 m and the forearm ~0.016 m (both longer); the paw rests ~6 mm further forward;
+  - the upper arm is ~0.018 m and the forearm ~0.018 m (both longer); the paw rests ~6 mm further forward;
   - `shoulder.L`, `forearm.L`, `hand.L`, the finger bones, `prop.L` and `ik_hand.L` moved to match (values above);
   - the upper chest and neck are slimmer so the arms can cross in front of it.
   Every other bone, all morph names and all pose names are unchanged. New reference poses `rear_mouth` and `rear_reach` join `rear`. Reach test: `docs/shots/character/v05_reach_test.jpg`. Retarget any baked arm clips; the leg, spine, head and tail clips carry over. No more bone changes after this one.
