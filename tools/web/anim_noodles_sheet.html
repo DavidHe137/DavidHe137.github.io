@@ -138,12 +138,12 @@ if (q.get("props") !== "0") {
 		add(new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.03, 12), new THREE.MeshStandardMaterial({ color: "#b58c4a", metalness: 1, roughness: 0.3 })), sx, 0.245, ex.stream);
 	}
 	if (clipName === "slice_lead" || clipName === "slice_scrape") {
-		ex.bunchFwd = ex.board?.bunch ?? 0.05; ex.dishes = { x: 0.065, fwd: 0.012 };
+		ex.bunchFwd = ex.board?.bunch ?? 0.05; ex.dishes = { x: 0.090, fwd: 0.030 };
 		if (clipName === "slice_lead") { const b = bunch(); b.rotation.z = -Math.PI / 2; add(b, 0.10, (ex.board || 0) + 0.008, ex.bunchFwd ?? 0.058); b.rotation.z = Math.PI / 2; b.position.x = 0.10; } // greens to the left (+X)
 		else { // slice_scrape: the cut piles, herded into their dishes (whites right, greens left) with the strokes
 			const W = add(SI("scallion", "whites"), -0.012, 0, 0.050), G = add(SI("scallion", "greens"), 0.012, 0, 0.050);
 			W.scale.setScalar(1.6); G.scale.setScalar(1.6);
-			pileRig = { W, G, w: [[0, -0.012, 0.050], [20, -0.030, 0.048], [24, -0.034, 0.047], [34, -0.050, 0.040], [38, -0.054, 0.036]], g: [[0, 0.012, 0.050], [56, 0.030, 0.048], [60, 0.034, 0.047], [68, 0.050, 0.040], [71, 0.054, 0.036]] };
+			pileRig = { W, G, w: [[0, -0.012, 0.050, 0], [20, -0.030, 0.048, 0], [24, -0.036, 0.047, 0], [34, -0.056, 0.042, 0], [37, -0.072, 0.036, 0.022], [40, -0.088, 0.030, 0.012]], g: [[0, 0.012, 0.050, 0], [56, 0.030, 0.048, 0], [60, 0.036, 0.047, 0], [68, 0.056, 0.042, 0], [70, 0.072, 0.036, 0.022], [73, 0.088, 0.030, 0.012]] };
 		}
 		const dx = ex.dishes?.x ?? 0.062, df = ex.dishes?.fwd ?? 0.05;
 		add(SI("dish", clipName === "slice_scrape" ? "_" : "_"), -dx, 0, df); add(SI("dish", "_"), dx, 0, df);
@@ -217,8 +217,8 @@ const root = bone("root") || rat;
 
 function placeTool(t) {
 	if (pileRig) {
-		const f = t * 30, lerpK = (keys) => { let a = keys[0], b = keys[keys.length - 1]; for (let i = 0; i < keys.length - 1; i++) if (f >= keys[i][0] && f <= keys[i + 1][0]) { a = keys[i]; b = keys[i + 1]; } const u = b[0] > a[0] ? Math.min(1, Math.max(0, (f - a[0]) / (b[0] - a[0]))) : (f >= b[0] ? 1 : 0); return [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; };
-		const w = lerpK(pileRig.w), g = lerpK(pileRig.g); pileRig.W.position.set(w[0], 0, w[1]); pileRig.G.position.set(g[0], 0, g[1]);
+		const f = t * 30, lerpK = (keys) => { let a = keys[0], b = keys[keys.length - 1]; for (let i = 0; i < keys.length - 1; i++) if (f >= keys[i][0] && f <= keys[i + 1][0]) { a = keys[i]; b = keys[i + 1]; } const u = b[0] > a[0] ? Math.min(1, Math.max(0, (f - a[0]) / (b[0] - a[0]))) : (f >= b[0] ? 1 : 0); return [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, (a[3] || 0) + ((b[3] || 0) - (a[3] || 0)) * u]; };
+		const w = lerpK(pileRig.w), g = lerpK(pileRig.g); pileRig.W.position.set(w[0], w[2], w[1]); pileRig.G.position.set(g[0], g[2], g[1]);
 	}
 	if (greensRig) {
 		const ev = cm.events || [], P = ev.filter((e) => e.name === "pinch").map((e) => e.t), C = ev.filter((e) => e.name === "contact").map((e) => e.t);
@@ -228,7 +228,11 @@ function placeTool(t) {
 		for (const [m, k] of greensRig.bits) m.visible = C[k] != null && t >= C[k] + 0.1;
 	}
 	if (leverRig) { const a = cm.lever[Math.min(cm.lever.length - 1, Math.round(t * 30))]; leverRig.rod.rotation.x = -a; leverRig.water.visible = a > 0.4; }
-	if (stateObjs) { const te = stateAt ?? (cm.events || []).find((e) => e.name === stateEv)?.t ?? 1e9; stateObjs[0].visible = t < te; stateObjs[1].visible = t >= te; }
+	if (stateObjs && clipName === "ladle_pour_lead" && cm.bowl?.fill) { // the sauce fades in across the pour
+		const [f0, f1] = cm.bowl.fill, u = Math.min(1, Math.max(0, (t * 30 - f0) / (f1 - f0)));
+		stateObjs[0].visible = true; stateObjs[1].visible = u > 0.01;
+		stateObjs[1].traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = u; } });
+	} else if (stateObjs) { const te = stateAt ?? (cm.events || []).find((e) => e.name === stateEv)?.t ?? 1e9; stateObjs[0].visible = t < te; stateObjs[1].visible = t >= te; }
 	if (handsObj) {
 		const ev = cm.events || [], r = ev.find((e) => e.name === "release")?.t ?? 1e9;
 		const a = bone("propL").getWorldPosition(new THREE.Vector3()), b = bone("propR").getWorldPosition(new THREE.Vector3());

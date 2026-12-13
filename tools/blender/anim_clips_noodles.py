@@ -66,7 +66,7 @@ PORTION_PARTNER = (-0.065, -0.005)
 WOK_FWD, WOK_RIM = 0.170, 0.075    # ladle: from a step (wok rim 0.121 above the deck - step ~0.046)
 LADLE_PARTNER = (-0.045, -0.005)
 POUR_BOWL = 0.260                  # pour spot behind the bowl centre: the cranked cup hangs 26 cm ahead of a chest hold
-SPRINKLE_BOWL = 0.085
+SPRINKLE_BOWL = 0.110
 PAW_PROP = 0.004
 PLATE_STEP = 0.052                 # plater stands on a 5.2 cm step at each portion spot (colander rim 8.6 cm)
 COL_RIM_R, COL_FLOOR = COL_RIM - PLATE_STEP, -PLATE_STEP + 0.030   # relative to the plater's root
@@ -405,9 +405,14 @@ def faucet_ride():
     hang = lambda fr: (lambda i, u: (1 - u) * tbl.get(i, 0.0) + u * tbl.get(i + 1, 0.0))(int(math.floor(fr)), fr - math.floor(fr))
     hl = c.ch["hips.loc"]
     c.fn("hips.loc", lambda fr: (lambda v: (v[0], v[1], v[2] + hang(fr)))(hl(fr)))
+    # feet off: from the catch to the landing the legs tuck and dangle (the bar is low, so the hip lift
+    # alone is only a few mm); they reach down for the counter just before the landing
+    def tuck(fr):
+        u = min(1.0, max(0.0, (fr - 20) / 4.0)) * min(1.0, max(0.0, (49 - fr) / 5.0))
+        return u * u * (3 - 2 * u)
     for s in ("L", "R"):
         fb = c.ch[f"foot.{s}"]
-        c.fn(f"foot.{s}", (lambda fb: lambda fr: (lambda v, h: (v[0], v[1], v[2] + max(0.0, h - 0.002), v[3], v[4] + 2600.0 * h, v[5] - 600.0 * h))(fb(fr), hang(fr)) if hang(fr) < 0.002 else (lambda v, h: (v[0], v[1] + 0.006, v[2] + h + 0.010 * min(1.0, h / 0.006), v[3], v[4] + 3200.0 * h, v[5] - 800.0 * h))(fb(fr), hang(fr)))(fb))
+        c.fn(f"foot.{s}", (lambda fb: lambda fr: (lambda v, h, t: (v[0], v[1] + 0.008 * t, v[2] + h + 0.014 * t, v[3], v[4] + 34.0 * t, v[5] - 12.0 * t))(L._vec(fb(fr), 6), hang(fr), tuck(fr)))(fb))
     c.lags.update({"aim.head": 1.2, "aim.neck": 0.8})
     ears(c, [(0, (0, 0), (0, 0)), (6, (14, -4), (14, -4)), (17, (-18, 8), (-18, 8)), (FR_CATCH, (-26, 12), (-24, 12), FAST), (30, (8, -2), (6, -2)), (49, (22, -6), (20, -6), HIT), (54, (0, 0), (0, 0)),
              (FR_DOWN, (-12, 6), (-12, 6)), (FR_LET + 5, (22, -8), (22, -8), FAST), (FR_LET + 12, (8, 0), (8, 0)), (FR_N, (0, 0), (0, 0), EASE)])
@@ -551,7 +556,7 @@ def rinse_partner():
 # =================================================================================
 SL_N = 48
 SL_CH = [8, 32]                    # heel down (cut) frames: a big chop and a smaller follow-up
-SL_UPS = [24.0, 13.0]              # knife pitch (deg, heel up) before each chop
+SL_UPS = [24.0, 11.0]              # knife pitch (deg, heel up) before each chop
 SL_UP, SL_DOWN = 24.0, 6.0         # top / the cut
 SL_PIVOT = (0.0, -0.152, 0.0)      # the tip-edge contact on the board (root space)
 SL_YAW = 8.0
@@ -676,7 +681,7 @@ def drop_in():
     setup(c)
     c.tool_side, c.tool_name = "R", "noodles"
     rim_y, rim_z = -(STAND_POT[0] - POT_R), STAND_POT[1]
-    hold = Vector((0.0, -0.044, 0.062))
+    hold = Vector((0.0, -0.056, 0.068))
     over = Vector((0.0, rim_y - 0.018, rim_z + 0.012))
     tk = [(0, tuple(hold) + (0, 0, 0), EASE), (8, tuple(hold + Vector((0, 0.004, -0.008))) + (0, 0, 0), EASE), (16, tuple(hold + Vector((0, -0.010, 0.012))) + (0, 0, 0)),
           (24, tuple(over + Vector((0, 0.002, 0.006))) + (0, 0, 0), EASE), (32, tuple(over) + (0, 0, 0), EASE), (36, tuple(over + Vector((0, 0.003, -0.002))) + (0, 0, 0), EASE),
@@ -686,7 +691,7 @@ def drop_in():
     rel = DI_REL
     for s, sg in (("R", -1), ("L", 1)):
         def f(fr, s=s, sg=sg):
-            g = tp.point(min(fr, rel), dyn_pt((sg * 0.020, 0.006, 0.0))) + Vector((0, 0.002, PAW_PROP))
+            g = tp.point(min(fr, rel), dyn_pt((sg * 0.022, -0.002, -0.011))) + Vector((0, 0.002, PAW_PROP))
             if fr <= rel:
                 return tuple(g - R.head(f"hand.{s}"))
             k = Curve([(rel, tuple(g)), (rel + 3, (sg * 0.020, rim_y - 0.002, rim_z + 0.042), FAST), (rel + 7, (sg * 0.014, rim_y + 0.004, rim_z + 0.030), EASE),
@@ -1053,10 +1058,11 @@ def _ladle_by_cup(pos_keys, ang_keys):
     return f
 
 
-def _ladle_common(c, B, tf, body):
+def _ladle_common(c, B, tf, body, z_off=0.0):
     R = B.R
     tp = FnTool(c, tf)
     z, y = LADLE_HOLD
+    z += z_off
     paws_on(c, R, tp, dyn_pt((-0.007, y + 0.005, z)), dyn_pt((0.007, y + 0.005, z)))
     body_keys(c, B, body)
     c.lags.update({"aim.head": 1.5, "aim.neck": 0.8})
@@ -1080,7 +1086,7 @@ def ladle_lead():
     carry = tuple(CHEST + Vector((0, 0.002, 0.0)))
     tf = _ladle_by_hand([(0, carry, EASE), (8, tuple(CHEST + Vector((0, 0.004, 0.006))), EASE), (16, tuple(CHEST + Vector((0, -0.008, -0.002))), EASE), (22, tuple(CHEST + Vector((0, -0.010, -0.004))), EASE),
                          (24, tuple(CHEST + Vector((0, -0.010, -0.004))), EASE), (34, tuple(CHEST + Vector((0.004, -0.002, -0.002))), EASE), (38, tuple(CHEST + Vector((0.002, -0.006, 0.002))), FAST),
-                         (50, tuple(CHEST + Vector((0, 0.006, -0.008)))), (56, tuple(CHEST + Vector((0, 0.006, -0.008))), EASE), (66, tuple(CHEST + Vector((0, 0.004, -0.002))), EASE), (LD_N, carry, EASE)],
+                         (50, tuple(CHEST + Vector((0, -0.006, -0.010)))), (56, tuple(CHEST + Vector((0, 0.004, -0.008))), EASE), (66, tuple(CHEST + Vector((0, 0.004, -0.002))), EASE), (LD_N, carry, EASE)],
                         [(0, (0, LADLE_CARRY, 0), EASE), (8, (0, LADLE_CARRY + 4, 0), EASE), (16, (0, 6, 0), EASE), (22, (0, 1, 0), EASE), (24, (0, 1, 0), EASE), (34, (6, 2, -6), EASE), (38, (4, 0, 0), FAST),
                          (50, (0, LADLE_CARRY + 2, 0)), (56, (0, LADLE_CARRY + 4, 0), EASE), (66, (0, LADLE_CARRY, 0), EASE), (LD_N, (0, LADLE_CARRY, 0), EASE)])
     _ladle_common(c, B, tf, LD_BODY)
@@ -1129,7 +1135,7 @@ def ladle_pour_lead():
                        [(0, (0, LADLE_CARRY, 0), EASE), (14, (0, LADLE_CARRY, 0), EASE), (22, (-2, LADLE_CARRY - 1, -6), EASE), (32, (-8, 17, -30)), (40, (-14, 12, -58)), (46, (-17, 11, -68), EASE),
                         (50, (-15, 12, -64), EASE), (55, (-2, LADLE_CARRY, -6), FAST), (58, (0, LADLE_CARRY, -4)), (60, (0, LADLE_CARRY - 3, -8), FAST), (63, (0, LADLE_CARRY, -3)),
                         (65, (0, LADLE_CARRY - 2, -7), FAST), (LP_N, (0, LADLE_CARRY, 0), EASE)])
-    _ladle_common(c, B, tf, LP_BODY)
+    _ladle_common(c, B, tf, LP_BODY, z_off=-0.007)   # paws at the very end: nothing behind them to reach the throat on the roll
     ears(c, [(0, (0, 0), (0, 0)), (20, (8, -2), (8, -2)), (34, (12, -2), (10, -2)), (61, (-6, 2), (-6, 2), FAST), (72, (16, -4), (16, -4)), (LP_N, (0, 0), (0, 0), EASE)])
     ear_flicks(c, [73])
     twitch(c, [10, 70, 74])
@@ -1157,7 +1163,7 @@ def ladle_pour_partner():
 # chin up, eyes shut, ears up, tail curled, a hop on the toes, a 12 f hold; settles planted.
 # =================================================================================
 SP_N = 110
-SP_DISH = (0.064, -0.026)
+SP_DISH = (0.060, -0.022)
 
 
 def sprinkle():
@@ -1377,9 +1383,75 @@ def secondary(c):
     return c
 
 
+def _tool_pt(local):
+    def f(c, fr):
+        t = c.ch["tool"](fr)
+        return Vector(t[:3]) + L.E(*t[3:6]) @ Vector(local)
+    return f
+
+
+def _faucet_tip(c, fr):
+    if not (FR_CATCH - 4 <= fr <= FR_LET + 2):
+        return None
+    return _lever_seg(c, fr)[1]
+
+
+def _drop_target(c, fr):
+    if fr <= DI_REL + 8:
+        return _tool_pt(dyn_pt((0, 0, 0)))(c, fr)
+    if fr >= DI_REL + 36:
+        return Vector((0.0, -STAND_POT[0], WATER + 0.01))
+    return None     # the flinch: keyed
+
+
+# eyes on the task (critics, every round): the head aims at the work, blended over the keyed head
+LOOK = {
+    "rinse_lead": (_tool_pt(dyn_pt((0, 0, 0.15))), 0.7),
+    "slice_lead": (_tool_pt(dyn_pt((0, -0.018, 0.035))), 0.7),
+    "noodle_stir_lead": (_tool_pt(dyn_pt((0, SPIDER_BASKET[1], SPIDER_BASKET[0]))), 0.7),
+    "portion_lead": (_tool_pt(dyn_pt((0, SPIDER_BASKET[1], SPIDER_BASKET[0]))), 0.75),
+    "ladle_lead": (_tool_pt(dyn_pt((0, LADLE_CUP[1], LADLE_CUP[0]))), 0.75),
+    "ladle_pour_lead": (_tool_pt(dyn_pt((0, LADLE_CUP[1], LADLE_CUP[0]))), 0.8),
+    "drop_in": (_drop_target, 0.7),
+    "faucet_ride": (_faucet_tip, 0.6),
+}
+
+
+def look_at(c, step=2):
+    spec = LOOK.get(c.name)
+    if not spec or "aim.head" not in c.ch:
+        return c
+    tgt, w = spec
+    R = L.CURRENT_REST
+    base = c.ch["aim.head"]
+    last = c.length if not c.loop else c.length - 1
+    keys = []
+    for fr in range(0, last + 1, step):
+        T = tgt(c, fr)
+        if T is None:
+            keys.append((fr, 0.0, (0.0, -1.0, 0.0)))
+            continue
+        p = L.solve_frame(c, R, fr)
+        Dc, P = p.fk()
+        d = (Vector(T) - P["head"]).normalized()
+        keys.append((fr, 1.0, tuple(d)))
+    # smooth: weight and direction curves
+    Wc = Curve([(f, wt, "auto") for f, wt, _ in keys], c.length if c.loop else None)
+    Dcv = Curve([(f, dd, "auto") for f, _, dd in keys], c.length if c.loop else None)
+
+    def f(fr):
+        v = Vector(base(fr))
+        k = max(0.0, min(1.0, Wc(fr))) * w
+        if k <= 0.001:
+            return tuple(v)
+        return tuple(v.normalized().lerp(Vector(Dcv(fr)).normalized(), k).normalized())
+    c.fn("aim.head", f)
+    return c
+
+
 def _assisted(fn):
     def f():
-        return secondary(head_clear(reach_assist(fn())))
+        return secondary(head_clear(look_at(reach_assist(fn()))))
     f.__name__ = fn.__name__
     return f
 
