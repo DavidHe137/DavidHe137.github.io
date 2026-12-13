@@ -119,8 +119,8 @@ BP bparams(int ty, float bid) {
 vec3 officeColour(float kind, float r) {
 	// tenant fit-outs vary: mostly the building's own type, some others
 	if (r > 0.7) kind = floor(fract(r * 13.1) * 4.0);    // tenants' fit-outs: 3000 K, 3500 K, 4000 K, cool fluorescent
-	vec3 c = kind < 0.5 ? kelvin(4000.) : kind < 1.5 ? kelvin(3500.) : kind < 2.5 ? kelvin(4100.) * vec3(0.9, 1.04, 0.94) : kelvin(3000.);
-	if (fract(r * 71.3) < 0.008) c = vec3(0.4, 0.9, 0.85);         // the odd teal LED
+	vec3 c = kind < 0.5 ? kelvin(4000.) : kind < 1.5 ? kelvin(3500.) : kind < 2.5 ? kelvin(4100.) * vec3(0.8, 1.06, 0.9) : kelvin(3000.);
+	if (fract(r * 71.3) < 0.02) c = vec3(0.45, 0.95, 0.85);        // the odd teal-green LED fit-out
 	return c;
 }
 vec3 homeColour(float r, float t, float id) {
@@ -177,7 +177,7 @@ float isWinFrac(BP p) { return p.winW * p.winH; }
 // uv = (u along wall, v above ground) m; hgtTop = building top above ground; refH = crown/reference height above ground
 vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTop, float refH, vec3 amb, float s2) {
 	BP p = bparams(ty, bid);
-	if (s2 > 1.0) { p.lit = 0.8; p.kOff = 0.0; p.dark = 0.0; p.stackN = 2.0; p.zoneLen = 12.0; }   // hero-lit landmark (One WTC)
+	if (s2 > 1.0) { p.lit = 0.38; p.kOff = 0.0; p.dark = 0.0; p.stackN = 3.0; p.zoneLen = 12.0; p.R0 = 0.35; }   // hero-lit landmark (One WTC)
 	float v = uv.y;
 	float wet = FACADE_WET;
 	vec3 up = vec3(0, 1, 0);
@@ -261,7 +261,7 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 	}
 	float bright = mix(0.7, 1.5, h11(bid * 7.71));     // per-building dimmer / glass tint
 	emit *= bright * FP_EMIT_GAIN;
-	if (s2 > 1.0) emit *= 1.35;   // One WTC is notably bright at night
+	if (s2 > 1.0) emit *= 1.35 * (0.3 + 0.7 * pow(abs(sin(atan(N.z, N.x) * 2.0 + 0.4)), 2.0));   // One WTC: bright, toned per facet
 	// distant facades: lit floors under ~1.5 px soften and bleed a little into the wall around them (rain on glass, lens)
 	float far_ = max(lodX, lodY);
 	emit = mix(emit, emit * 0.78 + emit / max(isWinFrac(p), 0.05) * 0.05, far_);   // lit interiors are hundreds of times brighter than the night sky: let them clip and bloom
@@ -293,7 +293,9 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 	Fe *= mix(1.0, 0.55 + 2.0 * sheet, wet);
 	vec3 refl = sky * Fe * (0.8 + 0.4 * panel * (1.0 - filtP)) * (0.9 + 0.25 * riv);
 	// One WTC: the eight triangular facets catch the lit deck differently, which is what makes the taper read at night
-	if (s2 > 1.0) refl *= 0.6 + 1.6 * pow(abs(sin(atan(N.z, N.x) * 2.0)), 2.0);
+	// facet tone: each triangle faces a different part of the lit deck (strong, flat-shaded per facet)
+	float facetK = s2 > 1.0 ? 0.15 + 4.0 * pow(abs(sin(atan(N.z, N.x) * 2.0 + 0.4)), 3.0) : 1.0;
+	refl *= facetK;
 	// neighbouring lit windows and street lights mirrored in the glass: sparse warm/cool smears, stretched by the water film
 	{
 		vec2 rc = vec2(uv.x / 9.0 + R.x * 30.0, v / 14.0 + R.y * 20.0);
