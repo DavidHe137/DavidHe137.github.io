@@ -1177,7 +1177,7 @@ def rear_base_proxy(rest, sit_drop=0.45):
 def solve_rear(clip, rest, opt, base):
     """upper-body groove on a fixed reared base. base = (Dt totals {bone: 3x3}, hips pos)."""
     o = dict(spine=0.9, sway=1.2, head_damp=0.25, head_max=0.22, head_lag=3.7, nod=0.14,
-             groove_sway=0.10, stroke=0.007, stroke_fwd=0.006, smooth=2.0,
+             groove_sway=0.12, stroke=0.010, stroke_fwd=0.007, smooth=2.0, paw_smooth=3.0,
              paw_gain=0.85, paw_x=0.5, reach_max=0.95, chin_clear=0.012, bob=0.10, tail_amp=2.3, tail_lift=1.0,
              ear_amp=1.6, ear_droop=0.35, hit_push=1.0, accents=[], hits=[], pickups=[], hand_lag=1.5)
     o.update(opt or {})
@@ -1221,8 +1221,8 @@ def solve_rear(clip, rest, opt, base):
     sway[:, 2] = np.clip(sway[:, 2] * 0.45, -0.3, 0.3)  # keep the face toward the audience
     # half-time groove: the torso rocks side to side over 2 beats (side-bend + a little twist),
     # landing on the downbeats; head, ears and tail overlap it
-    rock = np.sin(np.pi * tb)  # +1 at beat 0.5, -1 at 1.5 ... crosses zero on beats
-    rock = np.sign(rock) * np.abs(rock) ** 0.7  # linger at the extremes
+    rock = np.cos(np.pi * tb)  # lean left on even beats, right on odd beats: peaks ON the ticks
+    rock = np.sign(rock) * np.abs(rock) ** 0.6  # linger at the extremes (a readable pose per beat)
     sway[:, 1] += o["groove_sway"] * rock
     sway[:, 2] += 0.5 * o["groove_sway"] * shift_periodic(rock, 2.0)
     k = o["spine"] * (1 + o["hit_push"] * np.maximum(pulse, 0))
@@ -1237,6 +1237,7 @@ def solve_rear(clip, rest, opt, base):
     hv = hv / np.maximum(nv, 1e-9) * (o["head_max"] * np.tanh(nv / o["head_max"]))
     hv = spring_periodic(shift_periodic(hv, o["head_lag"]), k=0.45, damp=0.55)
     hv[:, 0] += o["nod"] * shift_periodic(dip, 2.0)
+    hv[:, 1] -= 1.6 * o["groove_sway"] * shift_periodic(rock, 2.5)  # head tilts against the lean
     Rc = {n: rot_exp(v) for n, v in cum.items()}
     Rh = rot_exp(hv) @ Rc["chest"]
     # which chain does each bone ride?
@@ -1267,7 +1268,7 @@ def solve_rear(clip, rest, opt, base):
         Es = P[:, J[fa]]
         Lsrc = np.median(np.linalg.norm(Es - Ss, axis=-1) + np.linalg.norm(Ws - Es, axis=-1))
         rv = (Ws - Ss) / Lsrc
-        rv = gauss_smooth(rv - rv.mean(0), o["smooth"], wrap=True)
+        rv = gauss_smooth(rv - rv.mean(0), o["paw_smooth"], wrap=True)
         rv = rv * (1 + o["hit_push"] * np.maximum(pulse, 0))[:, None]
         rv[:, 0] *= o["paw_x"]
         a = float(np.linalg.norm(rest.head[fa] - rest.head[ua]))
@@ -1376,7 +1377,7 @@ def glb_extras(path, key="dance_meta"):
     return None
 
 
-def rear_base_quad(rest, pitch_deg=62.0, extra_chest=10.0, paw_h=0.078, paw_fwd=0.040):
+def rear_base_quad(rest, pitch_deg=62.0, extra_chest=10.0, paw_h=0.078, paw_fwd=0.040, rb=None):
     """reared sit on the v2 quadruped rig (character contract: hips pitched up 62°, paws held
     together ~3 cm in front of the chest at ~0.085 m, head level). Placeholder until the moves
     unit publishes dance_rear_base."""
@@ -1410,6 +1411,15 @@ def rear_base_quad(rest, pitch_deg=62.0, extra_chest=10.0, paw_h=0.078, paw_fwd=
             Dt[n] = neck_tot
         elif under(n, "chest"):
             Dt[n] = chest_tot
+    if rb:  # the moves unit's published torso (D-space local eulers) wins over the defaults
+        for n in rest.order:
+            p = rest.parent[n]
+            if n in ("root",) or n.startswith(("thigh", "shin", "foot", "toe", "tail")):
+                continue
+            Lr = euler_xyz_deg(rb["D"][n]) if n in rb["D"] else np.eye(3)
+            Dt[n] = (Dt[p] if p else np.eye(3)) @ Lr
+        hl_ = np.asarray(rb.get("hips_loc", [0, 0, 0]), float)
+        hips = rest.head["hips"] + np.array([hl_[0], hl_[1], 0.0])  # their drop sinks this rig's rump
     _, H, _ = rest.fk({k: v[None] for k, v in Dt.items()}, hips[None])
     # hind legs: feet flat at their rest spots, knees forward/up
     for sd in "LR":
