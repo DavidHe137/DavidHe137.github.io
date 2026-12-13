@@ -1,0 +1,17 @@
+# Engine "framing + FX" unit notes (SPEC §22)
+
+Owner of `src/engine/fx.js`, `src/engine/lighting.js`, `src/engine/camera.js`, and the `bookmarks` / `bookmarkTargets` / `film` (+ proposed `fx`) sections of `content/scene/engine.json`.
+
+## FX layer (src/engine/fx.js)
+- **Deterministic event FX without per-frame state.** → Every frame, re-derive all live particles from `director.eventsBetween(rt - window, rt)` (wrapping the cycle) plus seeded hashes of (event time, particle index). The CPU writes origin / velocity / age per particle into instanced attributes, and the vertex shader integrates the motion in closed form (ballistic with exponential drag, landing time solved analytically for flecks). Nothing is spawned or remembered, so `?t=` and `__seek` are exact and dance pauses freeze FX in recipe time. *Applies to:* any event-keyed effect.
+- **Event positions.** `onEvent` gives `pos` (the rat's live position) but `eventsBetween` doesn't. → Look the act segment up in `director.schedule.segments[rat]` (`t0 <= t < t1`, `p`, `yaw` which may be a function of t), and use `p + forward*0.055 + up*0.085` as the hands. Vessels are `director.objects[id].holder` (props' adopted `prop_*` nodes), whose Box3 top gives the water/oil surface.
+- **The tap has no driven lever yet** (the director only drives `fridge_door_l`). → On-intervals are derived once from the schedule: a `faucet_ride|haul` act within 0.2 m of `socket_faucet_lever_tip` turns it on at its `pull` event, and any sink-zone act (within 0.22 m of `socket_tap_stream`, not idle/look) starting before it would close chains it on. Head falls `v0·a + g·a²/2` after on, tail after off. When the lever gets a `drive`, switch to reading the node's rotation.
+- **props.js steam is reused, not duplicated:** `setBoil`, `setWokSteam`, `setBurner` and `setLighting` are driven from the recipe (pot on a burner and full → boil ramps 4–40 s; wok state → steam/sizzle level; burners off when their vessel is carried away, since the flames are children of `prop_pot`/`prop_wok`). `props.burstSteam()` is NOT deterministic (it latches the first t it sees), so event steam bursts are drawn by fx.js.
+- **Greens obey Rule 0:** scallion rings and salt grains land (closed-form landing on `director.ground(x,z)`) and stay until the cycle's last sweep event; the long-lived ones are re-derived from all events since cycle start, so a `?t=` late in the cycle still shows them.
+
+## Lighting
+- **Lightmapped materials:** one chunk patch (`patchLightmapped`) now does no-IBL-diffuse + optional sqrt decode + specular occlusion (`lightmaps.json specularOcclusion.reference`). Previously the sqrt path skipped the no-IBL-diffuse fix (double bounce if the environment ships WebP lightmaps), and spec occlusion wasn't applied at all (cabinet bevels glowing).
+- **Window reflection:** the environment's `kitchen_window_reflection.hdr` is composited as an additive overlay mesh on each `GLASS_window` mesh (same layer, renderOrder+1, polygonOffset because rain.js writes `gl_FragDepth`), box-projected with Schlick Fresnel exactly as their README specifies. rain.js replaces the glass shader wholesale, so this can't live in the glass material without editing a skyline file.
+
+## Tooling
+- **Multi-pose shoots in one page load:** `CameraRig.active` is the live rig. In-page, `const cam = await import("/src/engine/camera.js"); cam.CameraRig.active.set(pose); await window.__seek(t, 8)`. The page load costs ~2.5 min in SwiftShader at low and each extra pose ~1 min, so batch poses.

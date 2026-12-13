@@ -35,6 +35,7 @@ export class CameraRig {
 		this.parallaxAmount = new THREE.Vector2(0.035, 0.018);
 		this.home = "default";
 		this.set(BOOKMARKS.default);
+		CameraRig.active = this; // tooling hook (multi-pose shoots): import camera.js in-page and call CameraRig.active.set(pose)
 		dom.addEventListener("pointermove", (e) => {
 			if (e.pointerType === "touch") return;
 			this.pointer.set((e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1));
