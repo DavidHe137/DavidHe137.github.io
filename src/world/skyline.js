@@ -16,8 +16,8 @@
  *   sky.setExposure(x);  // one scalar on every skyline emission/radiance, to balance against the interior
  *   sky.dispose();
  *
- * Options: quality "high" | "medium" | "low" (reflection resolution, sample counts, cloud detail; "low" also
- *   drops the mirrored reflection pass, the far rain field and the MB trains, for weak hardware);
+ * Options: quality "high" | "medium" | "low" (reflection resolution, sample counts, cloud detail; "low" uses a
+ *   tiny mirror pass and drops the far rain field and the MB trains, for weak hardware);
  *   url (default "/assets/models/skyline.glb"); loader (a GLTFLoader with MeshoptDecoder set; one is
  *   made if omitted); exposure (default 1); reflections (default true).
  *
@@ -51,7 +51,7 @@ export { WATER_Y };
 const QUALITY = {
 	high: { refl: 0.5, streak: 14, clouds: 5 },
 	medium: { refl: 0.35, streak: 10, clouds: 4 },
-	low: { refl: 0.25, streak: 6, clouds: 3, reflections: false, rain: false, trains: false },   // weak hardware: no mirror pass, no rain field, no trains
+	low: { refl: 0.12, streak: 6, clouds: 3, rain: false, trains: false },   // weak hardware: tiny mirror pass (the river reads pale without it), no rain field, no trains
 };
 
 // ------------------------------------------------------------------------------------- GLSL
