@@ -122,3 +122,21 @@ Round 2 (3 critics, 17 sheets): 3–7, nothing at 8. The worst were tip_bin, scr
 - **lookout**: the glass is measured from the posed nose (−3 mm, two-pass drive). New beats: nose bump, ear perk, weight shift, tail drift. The paws are flat on the pane but can't reach above chin height on this rig (arm reach ~3.1 cm).
 - **sweep**: a low bulldoze (shoulders down, rump up), paws pressed on the handle with elbows bent, the tail dragging.
 - **Timing after the fixes**: gather 530, eat 556, restock 567, restock_b 565, clean 580, wash 598 (waiting on the carry `speed` request).
+
+## Round 3 critics → fixes (rig v0.5, props 9ea0d0e)
+Round 3: 3–6. The consensus was that clips were too static at 10–12 samples (accents shorter than the sample spacing are invisible), the loops too short for multi-beat briefs, the variants clones, and the gizmos noisy. Fixes:
+- Sheets for critics now use `&trail=none`. Make every acting beat last ≥ 6 frames and give it a silhouette change, or it doesn't exist at critic sampling.
+- **rope**: ROPE_N 96 (3.2 s). Haul: coil, heave, trembling hold, hand-over-hand, step back, then a slipping heave and re-grip. Lower: hand-over-hand pay-out with paws alternating, a slip (paws dragged out, body lurches) with an overshooting catch, a step forward, then a second slip. _b: ROPE_B_DELAY 6 f, side-on (ROPE_B_TWIST 32°), cord over the right shoulder, lower, wider feet, 0.75 amplitude. Fragment loops 10 → 5; the jar move triggers on 'slip'.
+- **lookout**: v0.5 arm reach (~0.046) lets the paws sit on the pane flanking the face (LOOK_PAW_X/Z 0.024/0.118). The settle drops to 0.15 tall, the light-follow is ±38°, and the wipe is a big arc kept within reach.
+- **scrub**: SCRUB_TOP (−0.060, 0.074) and SCRUB_STROKE 0.025 along the sponge axis. The head stays up and to the side (pitch −14, yaw 18), so the face is clear of the sponge. Stroke frames lean +18° with dy −0.012 so the paws keep reach (verified with chk2: hands hit their targets).
+- **door_pull**: on the pop the pose blends (`Q._mix`) to a reared sit (lean −6, paws up at z 0.09), which reads as a hard rump sit. b is offset 8 f, scrabbles with period 7, and plants wider.
+- **door_hold**: raked back (dy T+0.018) with the forelegs planted forward and skidding on the 1.2 cm surge. Bigger tremor, a head yank and an 18° jaw on the re-grip.
+- **tip_bin**: TIP_N 60 (2 s), TIP_STRIDE 0.08. The tilt is held through the strain. TIP_SKIN is 0.011: the near rim rises toward the head when the bowl tips away, so the clearance must cover the rock. loadPush/loadRock are sampled every frame.
+- **sweep**: SHOVE_N 48 with two pushes and two hind steps per cycle; SHOVE_STRIDE 0.11.
+- **wake**: 8 s (N 240). Uncurl 60→100, the rest shifted 30 f, a bigger hind stretch.
+- **sleep**: on v0.5 the tail curl sign flipped (the curl was going up). SLEEP_TAIL (0,0,0,120,0,50) with SLEEP_TAIL_DIR z −0.12 wraps the tail round the front (checked with chk3: the tail tip sits ahead of the body at floor level). The kick is bigger.
+- **Fragment**:
+  - Wash ends with the bowl in hh_dish_rack (socket_dish_rack), saving the 30 s return. bowl_1 pops home at the wrap (flagged to the lead).
+  - hh_napper_bed → socket_napper_bed.
+  - Carry speed 1.5–1.8 (lead's new option; quad pairs carry on their backs).
+- **Timing (director here)**: eat 468; restock 477, restock_b 475, wash 477, clean 491.
