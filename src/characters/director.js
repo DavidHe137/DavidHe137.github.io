@@ -163,6 +163,17 @@ export function standIn(type, state) {
 	return g;
 }
 
+// GLTFLoader de-duplicates repeated node names (socket_grip_0 -> socket_grip_0_2) and Blender
+// exports .001 copies; find a socket by its base name under root.
+export function findSocket(root, name) {
+	if (!root) return null;
+	let hit = root.getObjectByName?.(name) || null;
+	if (hit) return hit;
+	const re = new RegExp("^" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(_\\d+|\\.?\\d{3})?$");
+	root.traverse((c) => { if (!hit && re.test(c.name)) hit = c; });
+	return hit;
+}
+
 // ---------------------------------------------------------------------------------
 // config loading (animation.json + fragments)
 // ---------------------------------------------------------------------------------
@@ -204,7 +215,17 @@ export async function createDirector(opts) {
 	const counter = cfg.counterY ?? 0.92;
 
 	// ---------- places ----------
-	const findNode = (name) => (name ? scene.getObjectByName(name) || props.object?.getObjectByName(name) || null : null);
+	// environment sockets that ride a moving part are exported unparented with extras.rides_on
+	// (GLTFLoader drops a mesh node's transform for child empties); attach them to it here
+	{
+		const riders = [];
+		scene.traverse((n) => { if (n.userData?.rides_on) riders.push(n); });
+		for (const n of riders) {
+			const host = scene.getObjectByName(n.userData.rides_on);
+			if (host && n.parent !== host) host.attach(n);
+		}
+	}
+	const findNode = (name) => (name ? scene.getObjectByName(name) || props.object?.getObjectByName(name) || findSocket(scene, name) || findSocket(props.object, name) || null : null);
 	const placeCache = {};
 	function place(name) {
 		if (placeCache[name]) return placeCache[name];
@@ -377,7 +398,7 @@ export async function createDirector(opts) {
 		const okey = obj ? obj.id + ":" + g : null;
 		if (okey && gripCache[okey]) return gripCache[okey];
 		if (obj) {
-			const sk = obj.holder.getObjectByName(typeof g === "number" ? `socket_grip_${g}` : `socket_${g}`);
+			const sk = findSocket(obj.holder, typeof g === "number" ? `socket_grip_${g}` : `socket_${g}`);
 			if (sk) { obj.holder.updateWorldMatrix(true, true); return (gripCache[okey] = obj.holder.worldToLocal(sk.getWorldPosition(new THREE.Vector3()))); }
 		}
 		const key = type + ":" + g;
@@ -385,7 +406,7 @@ export async function createDirector(opts) {
 		const name = typeof g === "number" ? `socket_grip_${g}` : `socket_${g}`;
 		const dyn = (props.dyn || props)[type];
 		let v = null;
-		const sock = dyn?.getObjectByName?.(name);
+		const sock = findSocket(dyn, name);
 		if (sock) {
 			dyn.updateWorldMatrix(true, true);
 			v = dyn.worldToLocal(sock.getWorldPosition(new THREE.Vector3()));
@@ -1060,7 +1081,7 @@ export async function createDirector(opts) {
 	});
 	function ropeAnchor(a) {
 		if (!a) return null;
-		if (a.obj && objects[a.obj]) { const h = objects[a.obj].holder; const sk = a.socket && h.getObjectByName(a.socket); return (sk || h).getWorldPosition(new THREE.Vector3()); }
+		if (a.obj && objects[a.obj]) { const h = objects[a.obj].holder; const sk = a.socket && findSocket(h, a.socket); return (sk || h).getWorldPosition(new THREE.Vector3()); }
 		if (a.node) { const n = findNode(a.node); return n ? n.getWorldPosition(new THREE.Vector3()) : null; }
 		if (a.place) return place(a.place).p.clone();
 		return null;
