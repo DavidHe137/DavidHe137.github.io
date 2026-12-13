@@ -365,21 +365,11 @@ def build_crock():
     for k in range(8):
         a = k / 8 * math.pi
         pts = []
-        for s in np.linspace(0, 1, 30):
-            th = math.pi * s
-            rr = 0.026 * math.sin(th)
-            h = 0.075 * (1 - math.cos(th) * 0.0) * (s if s < 0.5 else 1 - s) * 2
-            x = rr * math.cos(a) * math.cos(th * 0 + 0)
-            pts.append(hx @ Vector((rr * math.cos(a) * (1 if s < 0.5 else -1) * 0 + rr * math.cos(a) * math.cos(math.pi * s * 0), rr * math.sin(a), 0.2 + 0.12 * math.sin(th) * 0 + 0.12 * (1 - abs(2 * s - 1)) ** 0.5)))
-        # simpler: loop in the plane at angle a
-        pts = []
-        for s in np.linspace(0, 1, 36):
-            th = math.pi * s
-            x = 0.025 * math.sin(th)
-            z = 0.2 + 0.125 * math.sin(th * 0.5) ** 0.7 if s <= 0.5 else 0.2 + 0.125 * math.sin((1 - s) * math.pi * 0.5) ** 0.7
-            z = 0.2 + 0.12 * (1 - (2 * s - 1) ** 2) ** 0.5 * 0 + 0.0
-            pts.append(hx @ Vector((x * math.cos(a), x * math.sin(a), 0.2 + 0.13 * math.sin(th) ** 0.25 * (1 if True else 0) - 0.0)))
-        w_, _ = L.sweep(f"whisk_wire{k}", pts, 0.0009, seg=6)
+        for phi in np.linspace(0, 2 * math.pi, 48):
+            x = 0.026 * math.sin(phi) * ((1 - math.cos(phi)) / 2) ** 0.3
+            z = 0.2 + 0.13 * (1 - math.cos(phi)) / 2
+            pts.append(hx @ Vector((x * math.cos(a), x * math.sin(a), z)))
+        w_, _ = L.sweep(f"whisk_wire{k}", pts, 0.0009, seg=6, cap=False)
         wires.append(w_)
     hnd, _ = L.sweep("whisk_handle", [hx @ Vector((0, 0, 0.03)), hx @ Vector((0, 0, 0.2))], lambda t: 0.0085 - 0.002 * t, seg=20)
     wires.append(hnd)
@@ -926,9 +916,10 @@ def build_board_mess():
     fall = T.smoothstep(0.5, 0.15, np.sqrt(dx * dx + dy * dy))
     alpha = np.clip(blobs * fall * (0.5 + 0.5 * n2) * 0.65, 0, 1)
     # one mesh per dust patch, lying flat on the counter (alpha blended)
-    for k, (x, y, s) in enumerate(((0.21, -0.02, 0.16), (-0.19, 0.08, 0.12))):
+    fm = L.pbr("PAINT_flour_dust", base=np.full((S, S, 3), 0.85, np.float32), alpha=alpha, rough=0.95)
+    for k, (x, y, s) in enumerate(((0.235, -0.02, 0.16), (-0.215, 0.09, 0.12))):
         pl = L.mesh_obj(f"flour_dust_{k}", [(x - s / 2, y - s / 2, 0.0004), (x + s / 2, y - s / 2, 0.0004), (x + s / 2, y + s / 2, 0.0004), (x - s / 2, y + s / 2, 0.0004)], [(0, 1, 2, 3)], [(0, 0), (1, 0), (1, 1), (0, 1)], root)
-        L.set_mat(pl, L.pbr("PAINT_flour_dust", base=np.full((S, S, 3), 0.92, np.float32), alpha=alpha, rough=0.95))
+        L.set_mat(pl, fm)
     crumbs(root, 14, 0.2, 0.0, seed=71, spread=(0.08, 0.1))
     # zucchini trimmings: the cut-off blossom end
     import props_station as PS

@@ -134,9 +134,8 @@ def fill_pasta(g, ri, fill, rnd):
             for rr, inner in ((rad * (1 + 0.04 * math.cos(a * 8)), 0), (rad - 0.0009, 1)):
                 pass
     # build as solidified ridged tube via lathe then shear ends
-    prof = [(rad - 0.0009, -ln / 2), (rad, -ln / 2), (rad, ln / 2), (rad - 0.0009, ln / 2)]
-    prof = L.resample(prof, 0.004)
-    proto, _ = L.lathe("penne_proto", [(rad - 0.0009, ln / 2), (rad - 0.0009, -ln / 2)] if False else prof + [(rad - 0.0009, -ln / 2 + 0.0001)], seg=16, radial_fn=lambda th, t, r, z: (0.00025 * math.cos(th * 10) * (r >= rad - 1e-5), 0))
+    prof = [(rad - 0.0009, -ln / 2), (rad, -ln / 2), (rad, -ln / 6), (rad, ln / 6), (rad, ln / 2), (rad - 0.0009, ln / 2), (rad - 0.0009, -ln / 2 + 0.0001)]
+    proto, _ = L.lathe("penne_proto", prof, seg=12, radial_fn=lambda th, t, r, z: (0.00025 * math.cos(th * 6) * (r >= rad - 1e-5), 0))
     # diagonal cut: shear z by x
     for v in proto.data.vertices:
         v.co.z += v.co.x * 0.7
@@ -163,7 +162,7 @@ def fill_beans(g, ri, fill, rnd):
             L.pbr("FOOD_bean_black", base=T.srgb("#141010"), rough=0.25, coat=0.5)]
     protos = []
     for k in range(3):
-        b, _ = L.lathe(f"bean_proto{k}", [(0.0, -0.0042), (0.003, -0.0036), (0.0042, 0.0), (0.003, 0.0036), (0.0, 0.0042)], seg=12)
+        b, _ = L.lathe(f"bean_proto{k}", [(0.0, -0.0042), (0.0032, -0.0032), (0.0042, 0.0), (0.0032, 0.0032), (0.0, 0.0042)], seg=10)
         b.scale = (1.0, 0.75, 1.55 if k == 0 else 1.35)
         b.data.transform(Matrix.Diagonal((1.0, 0.75, 1.5, 1)))
         uvl = b.data.uv_layers[0]

@@ -347,9 +347,6 @@ def img(name, arr, non_color=False, alpha=None):
         arr = np.concatenate([arr[..., :3], a], -1)
     elif C == 3:
         arr = np.concatenate([arr, np.ones((H, Wd, 1), np.float32)], -1)
-    old = bpy.data.images.get(name)
-    if old:
-        bpy.data.images.remove(old)
     im = bpy.data.images.new(name, Wd, H, alpha=True, float_buffer=False)
     if non_color:
         im.colorspace_settings.name = "Non-Color"
@@ -579,3 +576,35 @@ def instance_copy(src, name, parent=None, loc=None, rot=None, scale=None, share=
     link(ob, parent)
     transform(ob, loc, rot, scale)
     return ob
+
+
+# ---------------------------------------------------------------- contracts: colliders, mass, states, levels
+def collider(root, shape, dims, offset=(0, 0, 0), mass=None):
+    """Collision proxy child `col_<shape>` (SPEC NEXT_PHASE). dims in glTF metres:
+    box -> (x, y, z) full size; sphere -> (r,); capsule -> (r, h) along glTF Y (h = cylinder length);
+    hull -> ignored (engine builds a hull from the visual mesh). offset in glTF coords from the root origin.
+    mass (kg) is written to the root's extras."""
+    e = empty(f"col_{shape}", W(*offset), root, size=0.01)
+    e["shape"] = shape
+    e["dims"] = [float(d) for d in dims]
+    if mass is not None:
+        root["mass"] = float(mass)
+    return e
+
+
+def state_group(root, name):
+    """Container for one visual state of a food item: child `state_<name>` (only one visible at a time).
+    props.js: setState(node, name)."""
+    return empty(f"state_{name}", (0, 0, 0), root, size=0.005)
+
+
+def level_shape(ob, fn, key="level"):
+    """Add a 'level' shape key (morph) to a liquid/fill mesh. The basis is the EMPTY/low state;
+    fn(co) -> new co (Vector) gives the FULL state. glTF exports it as morph target 0 named `level`;
+    props.js setLevel(node, 0..1) drives morphTargetInfluences."""
+    if not ob.data.shape_keys:
+        ob.shape_key_add(name="Basis", from_mix=False)
+    sk = ob.shape_key_add(name=key, from_mix=False)
+    for i, v in enumerate(ob.data.vertices):
+        sk.data[i].co = fn(v.co.copy())
+    return sk

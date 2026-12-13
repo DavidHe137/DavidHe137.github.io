@@ -14,15 +14,15 @@ fs.mkdirSync(out, { recursive: true });
 // Each job: name, w, h, draw(ctx, w, h, rnd, hand) as source text evaluated in the page.
 const jobs = {
 	"recipe_card.png": [1024, 613, `
-		hand("Ratatouille", 70, 98, 64, { slant: -0.05, color: "#1d2a5e" });
-		hand("(Papa's way)", 520, 96, 34, { color: "#1d2a5e" });
-		const lines = ["2 zucchini - sliced thin!", "1 eggplant, 3 ripe tomatoes", "1 onion + 2 cloves garlic", "olive oil, thyme, fresh basil", "simmer low ~ 40 min, stir often", "taste! (more salt) - serve w/ bread"];
-		lines.forEach((l, i) => hand(l, 60 + (i % 2) * 6, 178 + i * 66, 40, { color: "#22306a" }));
+		hand("Tomato & Egg Noodles", 60, 92, 54, { slant: -0.04, color: "#1d2a5e" });
+		hand("(Ma's way)", 640, 90, 30, { color: "#1d2a5e" });
+		const lines = ["4 eggs - beat w/ a pinch of salt", "4 ripe tomatoes - X, 30s boil, ice, peel", "3 green onions: whites / greens apart", "noodles in the same pot! drain", "wok: eggs just set - out", "whites, tomatoes till saucy + pinch sugar", "eggs back in - ladle over, greens on top"];
+		lines.forEach((l, i) => hand(l, 52 + (i % 2) * 6, 166 + i * 58, 36, { color: "#22306a" }));
 		// underline + little doodles
-		ctx.strokeStyle = "#1d2a5e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(70, 112); ctx.bezierCurveTo(250, 120, 380, 106, 480, 114); ctx.stroke();
-		ctx.beginPath(); ctx.arc(900, 540, 26, 0, 6.28); ctx.stroke();
-		ctx.beginPath(); ctx.moveTo(885, 530); ctx.lineTo(888, 533); ctx.moveTo(912, 530); ctx.lineTo(915, 533); ctx.moveTo(886, 550); ctx.quadraticCurveTo(900, 562, 914, 550); ctx.stroke();
-		hand("*", 640, 450, 48, { color: "#b0302a" });
+		ctx.strokeStyle = "#1d2a5e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(60, 106); ctx.bezierCurveTo(250, 114, 420, 100, 600, 108); ctx.stroke();
+		ctx.beginPath(); ctx.arc(930, 560, 22, 0, 6.28); ctx.stroke();
+		ctx.beginPath(); ctx.moveTo(918, 552); ctx.lineTo(921, 555); ctx.moveTo(939, 552); ctx.lineTo(942, 555); ctx.moveTo(918, 568); ctx.quadraticCurveTo(930, 578, 942, 568); ctx.stroke();
+		hand("*", 590, 340, 44, { color: "#b0302a" });
 	`],
 	"matchbox_label.png": [1024, 567, `
 		const cx = w * 0.5;
