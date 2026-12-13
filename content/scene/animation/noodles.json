@@ -297,6 +297,8 @@
    ]
   },
   "chopsticks_rest": {
+   "socket": "socket_rest_chopsticks_long",
+   "note": "§23c: the props tool rest (not the hob); 'at' is the old fallback",
    "at": [
     1.5,
     0.955,

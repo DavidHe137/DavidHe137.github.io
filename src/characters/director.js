@@ -312,7 +312,7 @@ export async function createDirector(opts) {
 	// (kitchen + static props; built once below), so rats stand exactly on what the renderer shows
 	// (range deck, crate, board edges, sink hole). Fallback: cfg.surfaces boxes.
 	let HF = null; // {x0, z0, cell, nx, nz, levels: Float32Array(nx*nz*HF_L)}
-	const HF_L = 6; // levels per cell: deck, hob, crate, shelves, hood ... (3 lost the range top under the hood)
+	const HF_L = 8; // levels per cell: deck, hob, crate, shelves, hood ... (3 lost the range top under the hood)
 	function ground(x, z, y = Infinity, reach = 0.05) {
 		if (HF) {
 			const i = Math.floor((x - HF.x0) / HF.cell), j = Math.floor((z - HF.z0) / HF.cell);
@@ -457,11 +457,18 @@ export async function createDirector(opts) {
 				const v = levels[o + k];
 				if (v > 0 && Math.abs(v - yv) < 0.012) { if (yv > v) levels[o + k] = yv; return; }
 			}
-			// insert sorted descending, dropping the lowest if full
+			// keep the LOWEST HF_L levels (rats live on the counter and shelves; undersides of the hood and
+			// wall cabinets pile up overhead): sorted descending, a full cell drops its highest
+			let n = 0;
+			while (n < HF_L && levels[o + n] > 0) n++;
+			if (n === HF_L) {
+				if (yv >= levels[o]) return; // higher than everything kept
+				for (let q = 0; q < HF_L - 1; q++) levels[o + q] = levels[o + q + 1];
+				levels[o + HF_L - 1] = 0; n--;
+			}
 			let k = 0;
-			while (k < HF_L && levels[o + k] > yv) k++;
-			if (k >= HF_L) return;
-			for (let q = HF_L - 1; q > k; q--) levels[o + q] = levels[o + q - 1];
+			while (k < n && levels[o + k] > yv) k++;
+			for (let q = n; q > k; q--) levels[o + q] = levels[o + q - 1];
 			levels[o + k] = yv;
 		};
 		const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
@@ -479,18 +486,29 @@ export async function createDirector(opts) {
 				const area = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z);
 				if (Math.abs(area) < 1e-12) continue;
 				const len = e1.clone().cross(e2).length();
-				if (ny / len < 0.5) continue; // walls, steep faces and undersides (glTF faces wind CCW: up-facing => +y) are not floors
+				if (Math.abs(ny) / len < 0.5) continue; // walls and steep faces are not floors (either winding: kitchen_cabinets_12's top is wound downward)
 				// only faces pointing up (either winding): skip undersides by comparing with neighbours is
 				// overkill here; a downward face would sit under an upward one and is merged/out-ranked
 				const i0 = Math.max(0, Math.floor((Math.min(A.x, B.x, C.x) - x0) / cell)), i1 = Math.min(nx - 1, Math.floor((Math.max(A.x, B.x, C.x) - x0) / cell));
 				const j0 = Math.max(0, Math.floor((Math.min(A.z, B.z, C.z) - z0) / cell)), j1 = Math.min(nz - 1, Math.floor((Math.max(A.z, B.z, C.z) - z0) / cell));
+				let hits = 0;
 				for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
 					const px = x0 + (i + 0.5) * cell, pz = z0 + (j + 0.5) * cell;
 					const w1 = ((B.x - px) * (C.z - pz) - (C.x - px) * (B.z - pz)) / area;
 					const w2 = ((C.x - px) * (A.z - pz) - (A.x - px) * (C.z - pz)) / area;
 					const w3 = 1 - w1 - w2;
 					if (w1 < -1e-6 || w2 < -1e-6 || w3 < -1e-6) continue;
-					insert((j * nx + i) * HF_L, w1 * A.y + w2 * B.y + w3 * C.y);
+					insert((j * nx + i) * HF_L, w1 * A.y + w2 * B.y + w3 * C.y); hits++;
+				}
+				// thin tops (a 1.5 cm lip of the range body) can fall between cell centres: walk their edges
+				// (only triangles that hit no centre, so ordinary objects are not inflated by a cell)
+				if (!hits) for (const [P0, P1] of [[A, B], [B, C], [C, A]]) {
+					const L2 = Math.hypot(P1.x - P0.x, P1.z - P0.z), st = Math.max(1, Math.ceil(L2 / (cell * 0.5)));
+					for (let q = 0; q <= st; q++) {
+						const u = q / st, x = P0.x + (P1.x - P0.x) * u, z = P0.z + (P1.z - P0.z) * u;
+						const i = Math.floor((x - x0) / cell), j = Math.floor((z - z0) / cell);
+						if (i >= 0 && j >= 0 && i < nx && j < nz) insert((j * nx + i) * HF_L, P0.y + (P1.y - P0.y) * u);
+					}
 				}
 			}
 		}
@@ -606,7 +624,7 @@ export async function createDirector(opts) {
 		OST[o.id] = [{ t: 0, state: o.state }];
 	}
 	// homes inside a prop's box start at its edge instead (unless the place says inside: true)
-	for (const id of ids) if (!R_[id].pinned && !place(R_[id].home || id).inside) rs[id].p.copy(clearSpot(rs[id].p, 0));
+	for (const id of ids) if (!R_[id].pinned && !place(R_[id].home || id).inside) rs[id].p.copy(footing(clearSpot(rs[id].p, 0), 0));
 	// §23a: waiting rats spread out (no herds): relax homes to >= HOME_GAP apart on their support,
 	// out of props; then a little seeded variety in facing so they do not all stare the same way
 	{
@@ -679,7 +697,8 @@ export async function createDirector(opts) {
 		p.y = Math.abs(target.y - S.p.y) < 0.03 ? S.p.y : ground(p.x, p.z, Math.max(S.p.y, target.y)) || S.p.y;
 		// the object is down in a hole (colander in the sink): reach from the rim -- the last point on
 		// the line from the rat that keeps the rat (centre and flanks) on its own support level
-		if (target.y < S.p.y - 0.03 && Math.abs(p.y - S.p.y) > 0.02) {
+		// ...or the spot has no footing at all (the carton on a fridge shelf past the counter's end)
+		if ((target.y < S.p.y - 0.03 && Math.abs(p.y - S.p.y) > 0.02) || (HF && !onLevel(p.x, p.z, p.y) && Math.abs(ground(p.x, p.z, p.y + 0.01, 0.01) - p.y) > 0.01)) {
 			const from = S.p.clone(), dir = p.clone().sub(from).setY(0), D = dir.length();
 			let best = from.clone();
 			for (let u = 0; u <= D; u += 0.005) {
@@ -697,7 +716,8 @@ export async function createDirector(opts) {
 		const S = rs[id];
 		curWalker = id;
 		if (!opt.allowInside && !R_[id].pinned && !opt.straight) to = spaceOut(id, clearSpot(to, Math.max(S.t, opt.start ?? 0)), Math.max(S.t, opt.start ?? 0));
-		{ const g = ground(to.x, to.z, to.y + 0.04); if (g > 0 && Math.abs(g - to.y) > 0.004 && !R_[id].pinned) to = to.clone().setY(g); } // stand ON the support
+		{ const g = ground(to.x, to.z, to.y + 0.04); if (g > to.y + 0.004 && !R_[id].pinned) to = to.clone().setY(g); } // stand ON the support (raise only: stand tops are not in the static grid)
+		if (!opt.allowInside && !R_[id].pinned) to = footing(to, Math.max(S.t, opt.start ?? 0)); // never inside a raised strip / over an edge
 		const pts = [S.p.clone(), ...(opt.via || []).map((v) => place(v).p.clone()), to.clone()];
 		for (let i = 1; i < pts.length; i++) {
 			const a = S.p.clone(), b = pts[i];
@@ -766,6 +786,20 @@ export async function createDirector(opts) {
 			return new THREE.Vector3(best[0], best[2], best[1]);
 		}
 		return new THREE.Vector3(best[0], p.y, best[1]);
+	}
+	// a spot meant for the static surface (a grid level at its height) that is not cleanly on it (a
+	// raised strip beside the range, an edge): the nearest spot within 15 cm that is, clear of props.
+	// Spots on dynamic stands (no grid level there) are left alone.
+	function footing(p, t) {
+		if (!HF || onLevel(p.x, p.z, p.y, RAT_R * 0.6)) return p;
+		if (Math.abs(ground(p.x, p.z, p.y + 0.01, 0.01) - p.y) > 0.01) return p; // not on the static grid: a stand top, a towel ...
+		const boxes = blockersAt(t, p.y);
+		for (let r = 0.01; r <= 0.15; r += 0.01) for (let k = 0; k < 16; k++) {
+			const a = (k / 16) * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+			if (boxes.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3])) continue;
+			if (onLevel(x, z, p.y, RAT_R * 0.6)) return new THREE.Vector3(x, p.y, z);
+		}
+		return p;
 	}
 	// §23a: a target another rat is standing on (or heading to) moves to the nearest free spot around it
 	// (rings of candidates, same support, out of props), so arrivals never collapse onto one point
@@ -1344,10 +1378,11 @@ export async function createDirector(opts) {
 				const hit = _rc.intersectObjects(targets, false)[0];
 				if (!hit || hit.point.y <= P.y + 0.006) break;
 				const k = owner.get(hit.object);
-				if (!k) { if (hit.point.y - P.y < 0.03) P.y = hit.point.y; break; } // static ledge: step on (deck lip)
-				solidBox(objects[k].holder, _sb);
+				if (!k && hit.point.y - P.y < 0.03) { P.y = hit.point.y; break; } // static ledge: step on (deck lip)
+				if (k) solidBox(objects[k].holder, _sb);
+				else { _sb.setFromObject(hit.object); if (Math.max(_sb.max.x - _sb.min.x, _sb.max.z - _sb.min.z) > 0.4) break; } // small static clutter (the basil pot): step out; big furniture: leave
 				const w = _sb.max.x - _sb.min.x, d = _sb.max.z - _sb.min.z;
-				if (Math.min(w, d) >= 0.1 && _sb.max.y - _sb.min.y < 0.045 && hit.point.y - P.y < 0.05) { P.y = hit.point.y; break; } // flat & broad (board, towel): step on
+				if (k && Math.min(w, d) >= 0.1 && _sb.max.y - _sb.min.y < 0.045 && hit.point.y - P.y < 0.05) { P.y = hit.point.y; break; } // flat & broad (board, towel): step on
 				// small thing: step out of its footprint the short way
 				const m = RAT_R * 0.6;
 				const opts2 = [[_sb.min.x - m - P.x, 0], [_sb.max.x + m - P.x, 0], [0, _sb.min.z - m - P.z], [0, _sb.max.z + m - P.z]];
@@ -1365,7 +1400,7 @@ export async function createDirector(opts) {
 				const below = ground(P.x, P.z, P.y + 0.01, 0);
 				if (below > 0 && P.y - below < 0.08 && onLevel(P.x, P.z, below)) { P.y = below; continue; } // what is really underfoot
 				let best = null;
-				for (let r = 0.008; r <= 0.06 && !best; r += 0.008) for (let k = 0; k < 12; k++) {
+				for (let r = 0.008; r <= 0.12 && !best; r += 0.008) for (let k = 0; k < 12; k++) {
 					const a = (k / 12) * Math.PI * 2, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r;
 					if (onLevel(x, z, P.y)) { best = [x, z]; break; }
 				}
@@ -1603,7 +1638,16 @@ export async function createDirector(opts) {
 			if (iv.mode !== "held" && o.partNodes) for (const pn of Object.values(o.partNodes)) pn.visible = false;
 			if (iv.mode === "at") {
 				h.position.copy(iv.p);
-				if (PROP_AXES[o.type] && !o.restUpright) { h.quaternion.setFromAxisAngle(_up, iv.yaw || 0).multiply(LAY_FLAT); h.position.y += o.restLift ?? 0.003; } // a tool at rest lies on its side, tip along the place yaw
+				if (PROP_AXES[o.type] && !o.restUpright) { // a tool at rest lies on its side, tip along the place yaw...
+					if (iv._restYaw === undefined) { // ...turned (90° steps) until both ends lie on the support (no sticks off the edge)
+						if (o.toolLen === undefined) { const bx = solidBox(h); o.toolLen = bx.isEmpty() ? 0.1 : Math.max(bx.max.x - bx.min.x, bx.max.z - bx.min.z, bx.max.y - bx.min.y); }
+						const c = h.position, half = o.toolLen * 0.55, y0 = iv.yaw || 0;
+						const g0 = ground(c.x, c.z, c.y + 0.02, 0.03);
+						const ok = (y) => [1, -1].every((sg) => { const x = c.x + Math.sin(y) * half * sg, z = c.z + Math.cos(y) * half * sg; return Math.abs(ground(x, z, c.y + 0.02, 0.03) - g0) < 0.012; });
+						iv._restYaw = [0, Math.PI / 2, -Math.PI / 2, Math.PI].map((d) => y0 + d).find(ok) ?? y0;
+					}
+					h.quaternion.setFromAxisAngle(_up, iv._restYaw).multiply(LAY_FLAT); h.position.y += o.restLift ?? 0.003;
+				}
 				else {
 					h.rotation.set(0, iv.yaw || 0, 0);
 					if (iv.rot) h.quaternion.multiply(_qd.setFromEuler(new THREE.Euler(...iv.rot.map((d) => THREE.MathUtils.degToRad(d)), "YXZ"))); // e.g. a jar laid on its side
