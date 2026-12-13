@@ -575,9 +575,13 @@ export function createRig(root, opts = {}) {
 			pp.copy(p);
 			p.add(vel);
 			p.y += g;
-			// pull toward the animated pose: the clip steers the base, physics owns the rest
-			const k = i <= 2 ? 0.45 : 0.06 * Math.pow(1 - i / m, 1.5) + 0.004;
-			p.lerp(anim[i], k);
+			// pull toward the animated pose: the clip steers the base and the tail's lateral
+			// S-curve (bending stiffness in the horizontal plane), gravity owns the vertical
+			const kh = i <= 2 ? 0.45 : 0.10 * Math.pow(1 - i / m, 0.8) + 0.02;
+			const kv = i <= 2 ? 0.45 : 0.05 * Math.pow(1 - i / m, 1.5) + 0.003;
+			p.x += (anim[i].x - p.x) * kh;
+			p.z += (anim[i].z - p.z) * kh;
+			p.y += (anim[i].y - p.y) * kv;
 		}
 		tail.p[0].copy(anim[0]);
 		tail.pp[0].copy(anim[0]);
