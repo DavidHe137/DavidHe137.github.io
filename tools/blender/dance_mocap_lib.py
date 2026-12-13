@@ -1177,8 +1177,8 @@ def rear_base_proxy(rest, sit_drop=0.45):
 def solve_rear(clip, rest, opt, base):
     """upper-body groove on a fixed reared base. base = (Dt totals {bone: 3x3}, hips pos)."""
     o = dict(spine=0.9, sway=1.2, head_damp=0.25, head_max=0.22, head_lag=3.7, nod=0.14,
-             groove_sway=0.12, stroke=0.010, stroke_fwd=0.007, smooth=2.0, paw_smooth=3.0,
-             paw_gain=0.85, paw_x=0.5, reach_max=0.95, chin_clear=0.012, bob=0.10, tail_amp=2.3, tail_lift=1.0,
+             groove_sway=0.20, stroke=0.009, stroke_fwd=0.014, smooth=2.0, paw_smooth=3.0, head_lift=0.10,
+             paw_gain=0.35, paw_x=0.5, reach_max=0.97, chin_clear=0.012, bob=0.10, tail_amp=2.3, tail_lift=1.0,
              ear_amp=1.6, ear_droop=0.35, hit_push=1.0, accents=[], hits=[], pickups=[], hand_lag=1.5)
     o.update(opt or {})
     nf = clip["nf"]
@@ -1223,20 +1223,22 @@ def solve_rear(clip, rest, opt, base):
     # landing on the downbeats; head, ears and tail overlap it
     rock = np.cos(np.pi * tb)  # lean left on even beats, right on odd beats: peaks ON the ticks
     rock = np.sign(rock) * np.abs(rock) ** 0.6  # linger at the extremes (a readable pose per beat)
-    sway[:, 1] += o["groove_sway"] * rock
+    sway[:, 1] += 0.55 * o["groove_sway"] * rock
     sway[:, 2] += 0.5 * o["groove_sway"] * shift_periodic(rock, 2.0)
     k = o["spine"] * (1 + o["hit_push"] * np.maximum(pulse, 0))
     cum = {}
     acc_v = sway.copy()
     for n, par in (("spine_01", "hips"), ("spine_02", "spine_01"), ("chest", "spine_02")):
         acc_v = acc_v + dev(rel(n, par)) * k[:, None]
+        if n != "spine_01":  # the rest of the lean bends up the spine, a beat-tick C-curve
+            acc_v[:, 1] += 0.225 * o["groove_sway"] * shift_periodic(rock, 1.0)
         cum[n] = acc_v.copy()
-    cum["chest"] = cum["chest"] + np.outer(dip * o["bob"] + 0.12 * pulse, [1, 0, 0])
+    cum["chest"] = cum["chest"] + np.outer(dip * o["bob"] + 0.05 * pulse, [1, 0, 0])
     hv = dev(rel("head", "chest")) * o["head_damp"]
     nv = np.linalg.norm(hv, axis=-1, keepdims=True)
     hv = hv / np.maximum(nv, 1e-9) * (o["head_max"] * np.tanh(nv / o["head_max"]))
     hv = spring_periodic(shift_periodic(hv, o["head_lag"]), k=0.45, damp=0.55)
-    hv[:, 0] += o["nod"] * shift_periodic(dip, 2.0)
+    hv[:, 0] += o["nod"] * shift_periodic(dip, 2.0) - o["head_lift"] * np.maximum(pulse, 0)
     hv[:, 1] -= 1.6 * o["groove_sway"] * shift_periodic(rock, 2.5)  # head tilts against the lean
     Rc = {n: rot_exp(v) for n, v in cum.items()}
     Rh = rot_exp(hv) @ Rc["chest"]

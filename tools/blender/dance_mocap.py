@@ -45,14 +45,14 @@ CLIPS = [
     # SPEC §20b / contract v0.2: canonical dance_rear_sway + dance_rear_pump (+ _2 variants);
     # REARED upper-body grooves only (hips + hind legs hold the moves unit's dance_rear_base)
     dict(name="dance_rear_sway", src="aist/motions/gMH_sBM_cAll_d23_mMH4_ch01.pkl", beats=8,
-         opt=dict(groove_sway=0.16, sway=1.6), hits=[2, 4, 6],
+         opt=dict(groove_sway=0.24, sway=1.2), hits=[2, 4, 6],
          meta=dict(energy="low", kind="groove", personality=["polite", "bold", "shy", "sleepy"])),
     dict(name="dance_rear_sway_2", src="aist/motions/gLH_sBM_cAll_d17_mLH4_ch01.pkl", beats=8,
-         opt=dict(paw_gain=0.45, groove_sway=0.13), hits=[2, 4, 6],
+         opt=dict(paw_gain=0.3, groove_sway=0.22), hits=[2, 4, 6],
          meta=dict(energy="mid", kind="groove", personality=["bold", "wild", "polite"])),
     dict(name="dance_rear_pump", snap=0.8, src="aist/motions/gWA_sBM_cAll_d27_mWA4_ch01.pkl", beats=8,
-         hits=[2, 4, 6], opt=dict(paw_gain=0.8), meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
-    dict(name="dance_rear_pump_2", snap=1.0, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8, hits=[4],
+         hits=[2, 4, 6], opt=dict(paw_gain=0.45, stroke=0.012, stroke_fwd=0.018), meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
+    dict(name="dance_rear_pump_2", snap=1.0, src="aist/motions/gPO_sBM_cAll_d12_mPO4_ch02.pkl", beats=8, hits=[2, 4, 6], opt=dict(groove_sway=0.16, stroke=0.010),
          meta=dict(energy="mid", kind="accent", personality=["bold", "polite", "shy"])),
 ]
 
