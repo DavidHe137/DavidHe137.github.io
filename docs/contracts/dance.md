@@ -40,3 +40,29 @@ Changes go through the orchestrator. We add before we remove, and old names stay
 - **Beat map v1** (additive): `beats[]` de-jittered (`beats_raw`), `downbeat_phase` 0 (raw 2; `downbeat_phase_confidence`), `bpm_measured` 121.5, `energy_curve[]`, `section_names[]`, `sections[]`, `phrases[]`/`phrase_beats[]`, `accents[{t,beat,kind,strength}]`, `refinement{}`.
 - **Unverified:** the offset is 0 (expect under about 50 ms plus output latency); the downbeat phase is either right or off by exactly 2 beats. Human calibration via `tools/web/dance_music.html`: tap Space on 16 beats.
 - **Engine:** no `referrerpolicy="no-referrer"` on the iframe (YouTube error 150/153). Headless Chromium gets error 150 on every video, so shots use `?song=`.
+
+## Moves part (moves unit @ f6a864b): `assets/models/dance_parts/moves.glb`
+
+- **Armature:** root node `moves`. Bones match `rat.glb` §9 node for node (rest TRS within 1e-6), so they bind by name with no retarget.
+- **18 clips** `dance_*`: ear_bop, paw_roll, shimmy_sniff, belly_bounce, polite_bop, tail_twirl, wild_herb, wake_up_join, shake_off, whisker_wave, solo_spotlight, clap_step, hand_jive, partner_spin_a/_b, conga_step, drop_to_groove, groove_to_idle.
+- **Timing:** each clip lasts exactly beats·60/123 s, sampled at 15 keys per beat (`samples_per_beat`). This amends the "30 fps" wording: any rate is fine if the duration is exact.
+- **Root and face:** no root motion (hips translation only). Unused face bones are not keyed.
+- **`dance_meta` extras** (beyond the §2 schema):
+  - `duration`, `samples_per_beat`
+  - `face{smile,mouth_open,brow_up,blink_L,blink_R,sniff,cheek_puff: [per sample]}`
+  - `events[{beat,name}]`, `rig_scale{arm,leg}`
+  - partner fields: `partner_offset{pos:[x,z],yaw}` (+x is the rat's own left), `hands`
+  - per-move: `line_spacing` (conga), `ripple_offset`/`wave_peak`/`wave_dir` (whisker_wave), `joined_at` (wake), `freeze_at` (solo)
+- **Regenerate:** `blender -b --factory-startup -P tools/blender/dance_moves.py -- --rig assets/build/rat.glb [--only a,b]`. Tune in the `MOVES` table; key poses are in `dance_moves_{groove,feature,social}.py`.
+- **Review:** `tools/web/dance_sheet.html?clip=&beat=` | `&mode=film&n=` | `&partner=1`, `&travel=1`, `&ratjs=`. Falls back to a capsule stand-in.
+
+## Mocap part (mocap unit @ 55ba97d, interim): `assets/models/dance_parts/mocap.glb`
+
+- **Armature:** node `mocap`, with the `rat.glb` rest. 11 clips, all 8-beat loops. From AIST++ (CC BY 4.0): hiphop_bounce, la_groove, house_jack, lock_point, pop_hit, waack_arms, toprock, bounce_step, krump_stomp, la_stomp. From Bandai Namco (CC BY-NC 4.0): freestyle_sway.
+- **Extra meta:** `licence`, `hip_height`, `travel_rel`/`space_rel` (÷hip_height), `src_bpm`, `src_start_s`.
+- **Regenerate:** `blender -b -P tools/blender/dance_mocap.py -- --rat <rat.glb>`. The manifest is the `CLIPS` block. Fetch sources with `python3 -I tools/dance_fetch_mocap.py`.
+- **Known issue at 55ba97d:** exported at 24 fps (clips are 4.875 s, not 3.902 s); a fix is in progress.
+
+## Assembly
+
+`node tools/dance_assemble.mjs` merges the parts into `assets/models/rat_dances.glb` (root `rat_dances`, merged `dance_meta`, meshopt). It warns when a duration doesn't match beats·60/123 or when rest poses differ.
