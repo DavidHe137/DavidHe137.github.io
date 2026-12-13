@@ -75,7 +75,7 @@ const LM_BASE = THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance +=
 const LM_END = LM_BASE.lastIndexOf("#endif"); // closes the RE_IndirectSpecular block
 const LM_CHUNK = LM_BASE.slice(0, LM_END) + `
 	#ifdef USE_LIGHTMAP
-		float lmSpecOcc = clamp( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) / ${SPEC_REF}, 0.0, 1.0 );
+		float lmSpecOcc = mix( clamp( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) / ${SPEC_REF}, 0.0, 1.0 ), 1.0, metalnessFactor );
 		radiance *= lmSpecOcc;
 		#ifdef USE_CLEARCOAT
 			clearcoatRadiance *= lmSpecOcc;

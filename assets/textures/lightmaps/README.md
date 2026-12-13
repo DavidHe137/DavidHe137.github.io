@@ -37,7 +37,7 @@ If `assets/build/neighbours/{skyline,props}.glb` exist (copied read-only from th
 4. **Specular occlusion (important).** One probe from the counter centre can't know that a cabinet bevel or the side panel by the fridge sees a dark corner. Without correction, grazing surfaces mirror the bright room and the cabinet seams glow. Scale the IBL specular by the local baked irradiance, in the same chunk patch, just before the final `#endif`:
    ```glsl
    #ifdef USE_LIGHTMAP
-     float lmSpecOcc = clamp( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) / REF, 0.0, 1.0 ); // REF = lightmaps.json specularOcclusion.reference
+     float lmSpecOcc = mix( clamp( dot( lightMapIrradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) / REF, 0.0, 1.0 ), 1.0, metalnessFactor ); // REF = lightmaps.json specularOcclusion.reference; metals keep full reflections
      radiance *= lmSpecOcc;
      #ifdef USE_CLEARCOAT
        clearcoatRadiance *= lmSpecOcc;

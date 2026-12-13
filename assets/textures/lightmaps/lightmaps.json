@@ -38,6 +38,7 @@
  "realtime_lights_excluded": [
   "burner_glow",
   "candle",
+  "light_fridge",
   "pendant_0",
   "pendant_1",
   "window_fill"
