@@ -340,3 +340,54 @@ export async function installWindowReflection(scene, opts = {}) {
 	}
 	return added.length ? { material: mat, uniforms, meshes: added } : null;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Live lighting touches (SPEC §12, §23a), installed once the brigade exists:
+//   * a cool window RIM on the rats only (an onBeforeCompile term on rat_* materials, so the lightmapped statics
+//     don't get the window twice): fresnel x facing-the-window, tinted with lights.json window_fill's colour. Cheap
+//     (no extra light, no shadow), stylised and consistent, and it separates pale coats from the butcher block.
+//   * candle and burner_glow flicker (lights.json realtime), deterministic in t.
+// createLightingFX(scene, camera, opts) -> { update(dt, t), rim: { color, strength } }
+export const RIM_DEFAULTS = { color: [0.55, 0.68, 1.0], strength: 0.55, power: 2.6, toward: [-0.45, 0.55, -1.0], ratPrefix: "rat_" };
+export function createLightingFX(scene, camera, opts = {}) {
+	const R = { ...RIM_DEFAULTS, ...(opts.rim || {}) };
+	const towardW = new THREE.Vector3(...R.toward).normalize();
+	const shared = { uRimCol: { value: new THREE.Color().setRGB(...R.color).multiplyScalar(R.strength) }, uRimDir: { value: new THREE.Vector3() }, uRimPow: { value: R.power } };
+	const patched = new Set();
+	const patch = (m) => {
+		if (!m || patched.has(m) || m.userData?.noRim || !(m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.isMeshLambertMaterial)) return;
+		patched.add(m);
+		const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.bind(m);
+		m.onBeforeCompile = (sh, r) => {
+			prev?.call(m, sh, r);
+			Object.assign(sh.uniforms, shared);
+			sh.fragmentShader = sh.fragmentShader
+				.replace("#include <common>", "#include <common>\nuniform vec3 uRimCol, uRimDir; uniform float uRimPow;")
+				.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+	{
+		vec3 rV = normalize(vViewPosition);
+		float rimF = pow(1.0 - clamp(dot(normal, -rV), 0.0, 1.0), uRimPow);
+		float toward = clamp(dot(normal, uRimDir) * 0.75 + 0.25, 0.0, 1.0);
+		reflectedLight.directDiffuse += uRimCol * rimF * toward * mix(vec3(1.0), diffuseColor.rgb, 0.35);
+	}`);
+		};
+		m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|rim";
+		m.needsUpdate = true;
+	};
+	const scan = () => { for (const c of scene.children) if (c.name.startsWith(R.ratPrefix) || c.name === "rats") c.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(patch); }); scene.traverse((o) => { if (o.name.startsWith(R.ratPrefix) && o.isObject3D) o.traverse((k) => { if (k.isMesh) (Array.isArray(k.material) ? k.material : [k.material]).forEach(patch); }); }); };
+	scan();
+	let candle = null, burner = null;
+	scene.traverse((l) => { if (!l.isLight) return; if (/candle/i.test(l.name)) candle = l; if (/burner/i.test(l.name)) burner = l; });
+	const base = { candle: candle?.intensity ?? 0, burner: burner?.intensity ?? 0 };
+	const flick = (t, a, s) => 1 + a * (Math.sin(t * 13.1 + s) * 0.45 + Math.sin(t * 27.7 + 1.3 * s) * 0.35 + Math.sin(t * 51.3 + 0.4 + s) * 0.2);
+	let frames = 0;
+	return {
+		rim: shared,
+		update(dt, t) {
+			shared.uRimDir.value.copy(towardW).transformDirection(camera.matrixWorldInverse);
+			if (++frames % 60 === 0) scan(); // rats stream in / dance swaps
+			if (candle) candle.intensity = base.candle * flick(t, opts.candleFlicker ?? 0.2, 0.0);
+			if (burner) burner.intensity = base.burner * flick(t, opts.burnerFlicker ?? 0.25, 2.1);
+		},
+	};
+}
