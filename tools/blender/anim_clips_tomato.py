@@ -50,6 +50,11 @@ BOARD_T = 0.042        # board top above the counter
 FPS = L.FPS
 
 
+def _gl(p):
+    """Blender root-space point -> rat-local glTF axes (x left, y up, z forward) for event data"""
+    return [round(p[0], 4), round(p[2], 4), round(-p[1], 4)]
+
+
 def F(x, fwd, z):
     """root-space point from (left, forward, up)"""
     return (x, -fwd, z)
@@ -538,14 +543,15 @@ def clip_dip_ice():
              (46, {"blink_L": 0.5, "blink_R": 0.55, "mouth_open": 0.15}), (56, {"blink_L": 0.0, "blink_R": 0.0, "mouth_open": 0.0, "brow_up": 0.1}, EASE),
              (92, {"brow_up": 0.5, "smile": 0.4}, EASE), (104, {"smile": 0.6, "brow_up": 0.3}), (120, {"smile": 0.25, "brow_up": 0.1}, EASE)])
     blink(c, 72, 4)
-    c.events += [(24, "lower", {}), (64, "lift", {}), (91, "release", {}), (99, "contact", {})]
+    b91 = c.basket(91)
+    c.events += [(24, "lower", {}), (64, "lift", {}), (91, "release", {"at": _gl((b91[0], b91[1], b91[2] - 0.010))}), (99, "contact", {})]
     c.extras["noBlink"] = [[30 / FPS, 58 / FPS]]
     tip_at = Vector(c.basket(91)[:3])
     tip_at.z = 0.0
     c.extras["station"] = dict(bowl=F(0, ICE_D, 0), tipAt=tuple(round(v, 4) for v in tip_at), basketSlot=[0, SPIDER_BASKET, -0.010])
     c.extras["focus"] = F(-0.03, 0.09, 0.04)
     c.extras["scene"] = [dict(kind="bowl", at=F(0, ICE_D, 0), r=ICE_R, h=ICE_RIM, water=ICE_WATER),
-                         dict(kind="tomato", at=tuple(tip_at), states=[[0, "blanched"]], path=[[0, 91 / FPS, "tool", [0, SPIDER_BASKET, -0.010]], [91 / FPS, 97 / FPS, "fly", None, tuple(tip_at), 0.02]])]
+                         dict(kind="tomato", at=tuple(tip_at), states=[[0, "blanched"]], path=[[0, 91 / FPS, "tool", [0, SPIDER_BASKET, -0.010]], [91 / FPS, 97 / FPS, "fly", (b91[0], b91[1], b91[2] - 0.010), tuple(tip_at), 0.02]])]
     return c
 
 
@@ -675,7 +681,7 @@ def clip_peel():
     blink(c, 150, 4)
     for fp in peels:
         c.events.append((round(fp), "peel", {}))
-    c.events += [(178, "grab", {"hand": "R"}), (192, "flick", {})]
+    c.events += [(178, "grab", {"hand": "R"}), (192, "flick", {"at": _gl(F(-0.032, 0.000, 0.098))})]
     c.extras["noBlink"] = [[186 / FPS, 202 / FPS]]
     pe = [round(fp) / FPS for fp in peels]
     c.extras["station"] = dict(tomato=F(0, PEEL_FWD, 0), pile=PILE, flickTo=FLICK_TO)
@@ -1003,7 +1009,7 @@ def _gen_fragment(out):
     places["spider_rest"] = {"socket": "socket_rest_spider", "at": [0.78, CT, -0.16]}
     places["range_front"] = {"ref": "burner_pot", "at": [1.40, 0.955, -0.30], "offset": [-0.22, 0, 0.17], "y": 0.955}
     POT = (1.62, -0.47); STEP_TOP = 0.955 + STEP_H
-    d = (0.6, -0.8)  # rat -> pot direction (world xz)
+    d = (math.sin(math.radians(70 + POT_HEAD)), math.cos(math.radians(70 + POT_HEAD)))  # rat faces yaw 70 (+x, a little toward camera); pot 12 deg to its right
     rat = (POT[0] - POT_D * d[0], POT[1] - POT_D * d[1])
     yaw_b = math.degrees(math.atan2(d[0], d[1])) - POT_HEAD
     places["blanch_step"] = {"stand": "blancher", "ref": "burner_pot", "at": R([rat[0], STEP_TOP, rat[1]]), "offset": R([rat[0] - POT[0], 0, rat[1] - POT[1]]), "y": round(STEP_TOP, 4), "yaw": round(yaw_b, 2),
@@ -1017,8 +1023,8 @@ def _gen_fragment(out):
     tx, tz = local(yaw_i, TIP[0], -TIP[1])
     places["ice_drop"] = {"ref": "ice_bath", "offset": R([irat[0] + tx - BOWL[0], 0, irat[1] + tz - BOWL[1]]), "y": CT}
     # --- peel beside the compost (skins flicked back over the right shoulder land in it) ---
-    COMP = (0.06, -0.5); yaw_p = -80
-    prat = (-0.03, -0.37)
+    COMP = (0.06, -0.5); yaw_p = -90
+    prat = (-0.06, -0.40)
     fx, fz = local(yaw_p, 0, PEEL_FWD)
     places["peel_spot"] = {"ref": "compost", "offset": R([prat[0] - COMP[0], 0, prat[1] - COMP[1]]), "yaw": yaw_p, "y": CT}
     places["peel_tom"] = {"ref": "compost", "offset": R([prat[0] + fx - COMP[0], 0, prat[1] + fz - COMP[1]]), "y": CT}

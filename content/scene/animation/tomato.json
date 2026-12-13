@@ -105,17 +105,17 @@
    "stand": "blancher",
    "ref": "burner_pot",
    "at": [
-    1.515,
+    1.4716,
     1.083,
-    -0.33
+    -0.5627
    ],
    "offset": [
-    -0.105,
+    -0.1484,
     0,
-    0.14
+    -0.0927
    ],
    "y": 1.083,
-   "yaw": 155.13,
+   "yaw": 70.0,
    "note": "needs props stand_blancher (top 0.128 above the grate) + a director surface; until then the rat floats on the fallback"
   },
   "ice_spot": {
@@ -140,28 +140,28 @@
   "peel_spot": {
    "ref": "compost",
    "offset": [
-    -0.09,
+    -0.12,
     0,
-    0.13
+    0.1
    ],
-   "yaw": -80,
+   "yaw": -90,
    "y": 0.92
   },
   "peel_tom": {
    "ref": "compost",
    "offset": [
-    -0.1451,
+    -0.176,
     0,
-    0.1397
+    0.1
    ],
    "y": 0.92
   },
   "skin_pile": {
    "ref": "compost",
    "offset": [
-    -0.1159,
+    -0.14,
     0,
-    0.098
+    0.064
    ],
    "y": 0.92
   },
@@ -429,7 +429,7 @@
     {
      "rat": "blancher",
      "do": "dip",
-     "face": 155.13
+     "face": 70.0
     },
     {
      "state": "tomato_3",
@@ -562,7 +562,7 @@
     {
      "rat": "blancher",
      "do": "dip",
-     "face": 155.13
+     "face": 70.0
     },
     {
      "state": "tomato_2",
@@ -695,7 +695,7 @@
     {
      "rat": "blancher",
      "do": "dip",
-     "face": 155.13
+     "face": 70.0
     },
     {
      "state": "tomato_1",
