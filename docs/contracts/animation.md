@@ -68,7 +68,9 @@
   - stepped out of a small one (a tomato, the mug, the salt bowl);
   - moved back onto footing when it is over an edge.
   Hops and inside tuck-ins are skipped.
-- **Pick and put below the support:** when the object is lower than the rat's support (the colander in the sink), the rat reaches from the rim. That is the last point toward the object with its centre and flanks still on its own level.
+- **Footing (plan time):** walk targets and homes meant for the static surface move to the nearest spot within 20 cm that is cleanly on it: off the raised lip beside the range, back from an edge. A spot hanging in the air (more than 15 cm above whatever is below it, such as the fridge handle's height past the counter) drops to the nearest support up to 12 cm lower. Spots on dynamic stands are left alone.
+- **Height grid:** 2 cm cells, up to 16 levels each, either winding, with thin lips caught by walking the triangle edges. `ground(x, z, y, reach)` returns the highest level at or below `y + reach`.
+- **Pick and put below the support:** when the object is lower than the rat's support (the colander in the sink), or the spot has no footing at all (the carton on a fridge shelf), the rat reaches from the rim. That is the last point toward the object with its centre and flanks still on its own level.
 - **roster:** `{id, home, idle}`. It has 25 rats, which is every id in the SPEC §18 table. The §18 heading says 26, but the table lists 25. A 26th rat is one roster line plus a task, and the director uses whatever the roster holds (`count` trims it by importance).
 - **objects:** `{id, type, state, at|in, slot}`
 - **tasks:** `{id, after, at, steps}`. The step vocabulary is in the director.js header.

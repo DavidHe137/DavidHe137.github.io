@@ -3109,6 +3109,16 @@
     0.2
    ],
    "note": "§23a no rats on the hob: the grates are kept clear (the range top is flush at 0.92; stands and the back ledge stay usable)"
+  },
+  {
+   "name": "reader_perch",
+   "place": "reader_box",
+   "size": [
+    0.09,
+    0.12,
+    0.09
+   ],
+   "note": "the reader is pinned on its matchbox: walks and the pair carry go round it, not over its head"
   }
  ],
  "ratRadius": 0.034,

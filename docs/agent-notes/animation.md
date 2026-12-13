@@ -68,3 +68,33 @@
 - **ground() from real geometry (§23a / engine check_scene):** a height grid (2 cm cells, up to 3 levels each) is rasterized from the up-facing triangles of every static mesh (kitchen + static props; rats, object holders, col_*, fx and glass excluded) at load, in ~80 ms. A raycast per cell took ~30 s. The surfaces table is now only a fallback. Rats stand exactly on the range deck, crate and board edges, and the sink basin is a hole. `cfg.heightGrid: false` disables it; `{x, z, cell}` sets the region.
 - **Clumps:** homes relax to >= homeGap (0.11 m) apart with seeded facing jitter, and walk targets go through spaceOut() (rings of candidates away from where other rats stand), so arrivals never collapse onto one point. The engine showed 4 rats in a 1-column stack at x 0.326, because every target cleared to the same box edge. ratRadius is 0.034 for the chubby v2.
 - **Branch hygiene:** never commit other tracks' assets. Merge integration (claude/awesome-galileo-81b9aw) to pick them up. A stale rat.glb/rat.js on this branch regressed the engine to the T-posed v1 rat.
+
+## §23a/§23c wrap-up: lessons (lead)
+
+**Bounds and geometry**
+- **Never `Box3.setFromObject` a prop.** The engine parents 2 m FX quads (`fx_boil_bubbles`, `fx_steam`, `fx_flames`) under the pot and wok. Use `solidBox()` (exported from director.js). This bug put the pair-carry porters 2 m apart, and it made the wok's collision box 1.7 m wide.
+- **Height grid levels.** With 3 levels per cell, the hood, shelves and ceiling pushed the range top out of the grid. It now keeps 6. `solidAbove(x,z,y0,y1)` reads the grid for "a raised block here" (the strip beside the range, the hob).
+- **Other tracks move surfaces.** The kitchen made the range top flush at 0.92, but every hand-typed `at` still said 0.955. Places resolved as fallback, ref or offset now snap to the real surface under them. Sockets and stands stay exact. `placeCache` is cleared when the grid is built.
+- **Some props meshes are open.** The tin-can stands have no lid face, so a ray falls inside and reads "float". Props need to cap them.
+
+**Rats on supports**
+- **Runtime support pass (`settleSupports`).** It runs after `separate()` and gathers all visible solid non-rat meshes from the scene, just as check_scene does. It refreshes this list every 0.25 s and skips it during `setTime` warm-up, because a full traversal 150× per seek made the probe 3× slower.
+  - A flat, broad object (at least 10 cm a side and under 4.5 cm tall) under the root is stepped onto.
+  - A small object is stepped out of, along the shortest side.
+  - Small static clutter (the basil pot) is stepped out of as well.
+  - A rat over an edge drops onto what is really underfoot, or moves to the nearest footing.
+- **walk() snaps the target height upward only.** Stand tops (sponges, cans) are dynamic, so they aren't in the static grid, and lowering the target to the grid used to drop rats inside their steps.
+- **`footing()`** moves walk targets and homes that are meant for the static surface to the nearest spot within 15 cm that is on it.
+
+**Schedule**
+- **Idle gaps.** `S.t` can be bumped to a step's start with no segment behind it. `addSeg` now fills the gap from the last segment's end. Before this fix, a rat with a first segment at t=4 sat at the world origin for t<4.
+
+**Clips**
+- **Biped manipulation clips on the quad rig.** pick_up stooped forward from fours and buried its head. The quad-native versions are reared: sit up, fold down with both paws to the counter, sit back up with the object at the chest.
+- **Minimal-arc aims break near 180°.** A head aimed about 170° behind its rest direction rolls upside down (sleep). Keep absolute aims under about 150°, or turn the parent chain first.
+
+**Size**
+- **`anim_resample.py`** (in the build) removes linear keys that their neighbours reproduce within 1e-4, keeps every channel's first and last key, and de-duplicates identical accessors. Keys drop to 34% and the file from 12.6 to 6.3 MB. The exporter's `optimize_animation_size` stays off because it drops constant channels.
+
+**Probe tooling**
+- `tools/web/_probe.mjs` and `_eval.mjs` were scratch copies and are not committed. The gate is the engine's `tools/web/check_scene.mjs`. Every 10 s over 720 s takes about 40 min under swiftshader.

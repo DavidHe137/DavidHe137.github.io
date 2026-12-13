@@ -1,5 +1,5 @@
 {
- "note": "household unit fragment (animation-household, \u00a720b quadruped clips): places/objects/tasks replace or extend content/scene/animation.json by id. Seats eat_<rat> are offsets from eat_center (8 inner at 0.105 from the nearest bowl; 14 outer on an ellipse rx 0.36 rz 0.19). wash/clean/restock run in parallel after eat.",
+ "note": "household unit fragment (animation-household, §20b quadruped clips): places/objects/tasks replace or extend content/scene/animation.json by id. Seats eat_<rat> are offsets from eat_center (8 inner at 0.105 from the nearest bowl; 14 outer on an ellipse rx 0.36 rz 0.19). wash/clean/restock run in parallel after eat.",
  "places": {
   "eat_center": {
    "at": [
@@ -7,7 +7,7 @@
     0.92,
     -0.27
    ],
-   "note": "meal centre (free counter at the household milestone); bowls at \u00b10.12 x from the plate task; every eat_<rat> seat is an offset from here"
+   "note": "meal centre (free counter at the household milestone); bowls at ±0.12 x from the plate task; every eat_<rat> seat is an offset from here"
   },
   "eat_washer": {
    "ref": "eat_center",
@@ -308,11 +308,13 @@
     -0.8
    ],
    "offset": [
-    0,
+    -0.1,
     0,
     -0.05
    ],
-   "yaw": 180
+   "yaw": 180,
+   "y": 1.0,
+   "note": "§23a: on the sill beside the basil (the sill socket sits on the planter rim)"
   },
   "hh_rope_edge": {
    "socket": "socket_rope_anchor",
