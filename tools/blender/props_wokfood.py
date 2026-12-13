@@ -148,10 +148,11 @@ def curd_sheet(rnd, size, th0=0.0065, fold=True, ns=32):
     (+1 top / -1 underside, flipped on the folded flap) for colouring."""
     ex = rnd.uniform(1.05, 1.4)
     ph = [rnd.random() * 6.283 for _ in range(8)]
-    k_r = rnd.choice((3, 4, 5))
-    ruff = size * rnd.uniform(0.07, 0.12)
+    k_r = rnd.choice((4, 5, 6))
+    ruff = size * rnd.uniform(0.09, 0.14)
     dome = th0 * rnd.uniform(0.6, 1.0)
-    crum = Wob(rnd, 4, (1.0 / size, 2.2 / size))
+    crum = Wob(rnd, 3, (2.2 / size, 3.6 / size))
+    crum2 = Wob(rnd, 3, (4.5 / size, 6.5 / size))
     V, rho, side, rf = [], [], [], []
     for p, zf in EGG_PROF:
         ring = [0.0] if p == 0.0 else [2 * math.pi * j / ns for j in range(ns)]
@@ -172,7 +173,7 @@ def curd_sheet(rnd, size, th0=0.0065, fold=True, ns=32):
         d = np.array([math.cos(a), math.sin(a)])
         s = V[:, :2] @ d
         s0 = np.percentile(s, rnd.uniform(45, 62))
-        al = rnd.uniform(1.7, 2.9)
+        al = rnd.uniform(2.4, 3.0)
         rb = th0 * rnd.uniform(0.6, 0.75)
         k = s - s0
         z = V[:, 2]
@@ -188,7 +189,7 @@ def curd_sheet(rnd, size, th0=0.0065, fold=True, ns=32):
         side = np.where(flip, -side, side)
         rf = np.where(sel, np.abs(rf), rf)
     rr = np.hypot(V[:, 0] / ex, V[:, 1]) / size
-    V[:, 2] += dome * np.clip(1 - rr * rr, 0, 1) ** 0.7 + rf + 0.08 * size * crum(V[:, 0], V[:, 1])
+    V[:, 2] += dome * np.clip(1 - rr * rr, 0, 1) ** 0.7 + rf + size * (0.16 * crum(V[:, 0], V[:, 1]) + 0.05 * crum2(V[:, 0], V[:, 1])) * np.clip(rr + 0.3, 0, 1)
     V[:, 2] -= V[:, 2].min()
     ob = mk_mesh("curd", V, F)
     return ob, dict(rho=np.array(rho), side=side)
@@ -213,7 +214,7 @@ def egg_colours(rnd, V, N, rho, side, cool=False):
     return col
 
 
-EGG = dict(y0="#ecbc00", y1="#f8d800", hi="#fff070", white="#fffbe8", brown="#a86a0c", stain="#e85c08")
+EGG = dict(y0="#e2d000", y1="#f2e200", hi="#fff890", white="#fffbe8", brown="#c08410", stain="#e85c08")
 
 
 # ---------------------------------------------------------------- tomato: rounded slumped wedge chunk
@@ -441,7 +442,8 @@ def egg_mat(name):
         h = T.fbm(u, v, 7, 7, 4, seed=5201) + 0.4 * T.fbm(u, v, 16, 16, 3, seed=5202)
         _mcache[key] = L.pbr(name, base=(1, 1, 1), rough=0.32, coat=0.45, coat_rough=0.08, vertex_color=True,
                              normal=T.height_to_normal(h * 0.0005, 0.05 / W, 0.05 / W),
-                             extras=dict(sss=list(T.srgb("#ffb000")), sss_strength=0.35, food_sat=EGG_SAT))
+                             emissive=T.srgb("#ffd000"), emissive_strength=0.06,
+                             extras=dict(sss=list(T.srgb("#ffd000")), sss_strength=0.35, food_sat=EGG_SAT))
     return _mcache[key]
 
 
@@ -483,7 +485,7 @@ def build_contents(cont, oil, t, depth, R, fb):
             if kind == "egg":
                 lo, hi = P["es"]
                 size = lo * (hi / lo) ** (rnd.random() ** 0.6)
-                ob, at = curd_sheet(rnd, size, th0=min(0.0085, 0.0045 + 0.18 * size) * rnd.uniform(0.9, 1.1), fold=(size > 0.012 and rnd.random() < 0.7))
+                ob, at = curd_sheet(rnd, size, th0=min(0.0085, 0.0045 + 0.18 * size) * rnd.uniform(0.9, 1.1), fold=(size > 0.013 and rnd.random() < 0.35))
             else:
                 lo, hi = P["ts"]
                 ob = tomato_wedge(rnd, rnd.uniform(lo, hi), slump=P["slump"] * rnd.uniform(0.9, 1.1))
@@ -512,7 +514,7 @@ def build_contents(cont, oil, t, depth, R, fb):
             V = getV(ob)
             occ = np.clip((pile.at(V[:, 0], V[:, 1]) - V[:, 2] - 0.0015) / 0.006, 0, 1)[:, None]
             cl = get_col(ob)  # tint toward warm brown, not black (darkened yellow reads olive)
-            set_col(ob, cl * (1 - 0.45 * occ) + cl * C("#d07020") * 0.2 * occ)
+            set_col(ob, cl * (1 - 0.45 * occ) + cl * C("#e09000") * 0.25 * occ)
         sauce = None
         if P["sauce"]:
             Rs, base, dome, cling = P["sauce"]
@@ -594,16 +596,17 @@ def build_contents(cont, oil, t, depth, R, fb):
             L.set_mat(j, mk())
 
 
-EGG_SAT = 2.2
+EGG_SAT = 2.0
 
 
 def _calib(g, t):  # TEMP colour calibration swatches
     import os
     if not os.environ.get("WF_CALIB"):
         return
-    R = dict(rough=0.34, coat=0.25, coat_rough=0.16)
-    sw = [("#b8a800", 2.4, R, True), ("#a89800", 2.6, R, True), ("#c8b400", 2.4, R, True), ("#988800", 3.0, R, True),
-          ("#d8c400", 2.2, R, True), ("#b0a400", 3.0, R, False), ("#c0ac00", 2.0, R, False), ("#a09400", 2.0, R, False)]
+    R = dict(rough=0.34, coat=0.3, coat_rough=0.1)
+    E = lambda c, k: dict(R, emissive=C(c), emissive_strength=k)
+    sw = [("#e0dc00", 2.0, R, True), ("#e0dc00", 2.0, E("#ffd000", 0.08), True), ("#e0dc00", 2.0, E("#ffd000", 0.2), True), ("#c8c400", 2.4, E("#ffc800", 0.15), True),
+          ("#f0d800", 1.6, E("#ffd000", 0.12), True), ("#d8d000", 2.0, E("#ffe000", 0.3), False), ("#b0a800", 2.6, E("#ffc800", 0.25), False), ("#eee000", 1.8, E("#ffcc00", 0.15), True)]
     for k, (hx, sat, kw, sss) in enumerate(sw):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=0.009)
         o = bpy.context.active_object
