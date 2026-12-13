@@ -40,6 +40,7 @@ import { DEFAULT_SURFACES, DEFAULT_OBSTACLES, DEFAULT_LAYOUT, DEFAULT_PERSONALIT
 import { along } from "./dance_space.js";
 
 export { PLACEHOLDER_META, DEFAULT_SURFACES, DEFAULT_OBSTACLES, DEFAULT_LAYOUT, DEFAULT_PERSONALITIES, DEFAULT_GROUPS, DEFAULT_PAIRS, LANDMARKS, ROSTER };
+export { propNodesFromGlb, propNodesFromObject, recordPlayerFrom } from "./dance_glb.js";
 
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const wrap = (a) => { a = (a + Math.PI) % (Math.PI * 2); if (a < 0) a += Math.PI * 2; return a - Math.PI; };
@@ -91,26 +92,50 @@ export function normalizeDanceInputs(opts = {}) {
 		const ok = surfaces.some((s) => x >= s.x[0] - 1e-3 && x <= s.x[1] + 1e-3 && z >= s.z[0] - 1e-3 && z <= s.z[1] + 1e-3 && Math.abs(s.top - y) < 0.004);
 		if (!ok) surfaces.push({ id: `perch_${id}`, kind: "perch", x: [x - 0.04, x + 0.04], z: [z - 0.04, z + 0.04], top: y });
 	}
-	const obstacles = (opts.obstacles || dd.obstacles || DEFAULT_OBSTACLES).map((o) => (o.min && o.max ? { id: o.name, kind: "box", x: [o.min[0], o.max[0]], z: [o.min[2], o.max[2]], y: [o.min[1], o.max[1]] } : o));
+	// the record player: the director's own obstacle wins, then the col box read from record_player.glb
+	// (opts.recordPlayer = recordPlayerFrom(propNodesFrom…), see dance_glb.js), then the legacy default
+	const obsIn = (opts.obstacles || dd.obstacles || DEFAULT_OBSTACLES).slice();
+	const rp = opts.recordPlayer || null;
+	const ddRP = obsIn.find((o) => /record_player/.test(o.name || o.id || ""));
+	if (rp?.obstacle && !ddRP) { const i = obsIn.findIndex((o) => o.id === "record_player"); if (i >= 0) obsIn.splice(i, 1); obsIn.push(rp.obstacle); }
+	const obstacles = obsIn.map((o) => (o.min && o.max ? { id: o.name, kind: "box", x: [o.min[0], o.max[0]], z: [o.min[2], o.max[2]], y: [o.min[1], o.max[1]] } : o));
+	const rpBox = ddRP?.min ? ddRP : rp?.obstacle;
+	const landmarks = { ...(rp?.record ? { record: rp.record } : rpBox ? { record: [(rpBox.min[0] + rpBox.max[0]) / 2, rpBox.max[1], (rpBox.min[2] + rpBox.max[2]) / 2] } : {}), ...(opts.landmarks || {}) };
 	// raised perches standing on the floor (crate, matchbox) block floor walkers, not their perchers
 	const floor = surfaces.find((s) => s.kind === "floor");
 	if (floor) for (const p of surfaces) if (p.kind === "perch" && p.top > floor.top + 0.004 && p.top < floor.top + 0.12 && p.x[1] > floor.x[0] && p.x[0] < floor.x[1] && p.z[1] > floor.z[0] && p.z[0] < floor.z[1] && !obstacles.some((o) => o.perchOnly === p.id))
 		obstacles.push({ id: "perch_" + p.id, kind: "box", x: p.x.slice(), z: p.z.slice(), y: [floor.top, p.top], perchOnly: p.id });
-	return { ids, layout, surfaces, obstacles };
+	return { ids, layout, surfaces, obstacles, landmarks };
+}
+
+// Body footprint (oriented capsule, §20b) from the character contract (docs/contracts/character.json):
+// rest nose / rump along +Z from the root, half width, reared nose reach. Missing fields are left out
+// so choreo.json's footprint fills them in.
+export function footprintFromCharacter(c) {
+	if (!c?.rest) return {};
+	const r = c.rest, rd = c.reared || {}, out = { source: `character.json v${c.version ?? "?"}` };
+	if (Number.isFinite(r.nose_z)) out.nose = r.nose_z;
+	if (Number.isFinite(r.rump_z)) out.rump = Math.abs(r.rump_z);
+	if (Number.isFinite(r.half_width)) out.half_width = r.half_width;
+	const rn = Number.isFinite(rd.nose_fwd) ? rd.nose_fwd : Array.isArray(rd.nose) ? rd.nose[2] : undefined;
+	if (Number.isFinite(rn)) out.reared_nose = Math.max(rn, Number.isFinite(rd.paw_fwd) ? rd.paw_fwd : 0);
+	return out;
 }
 
 export function createDance(opts = {}) {
 	// degrade: no beat map → nobody dances (pose returns null; the director keeps its tasks)
 	if (!opts.beatMap?.beats?.length) return { ids: [], plan: null, pose: () => null, driver: () => null, meta: {}, choreo: null, timeline: [], sections: [], beatAt: () => 0, timeAtBeat: () => 0, duration: 0 };
-	const choreo = opts.choreo || null;
+	let choreo = opts.choreo || null;
+	// a character contract passed at runtime wins over the footprint copied into choreo.json
+	if (choreo && opts.character) choreo = { ...choreo, footprint: { ...(choreo.footprint || {}), ...footprintFromCharacter(opts.character) } };
 	const meta = { ...PLACEHOLDER_META, ...(opts.meta || {}) };
-	const { ids, layout, surfaces, obstacles } = normalizeDanceInputs(opts);
+	const { ids, layout, surfaces, obstacles, landmarks } = normalizeDanceInputs(opts);
 	const plan = buildPlan({
 		ids, meta, beatMap: opts.beatMap, layout, surfaces, obstacles, choreo,
 		personalities: { ...(choreo ? {} : DEFAULT_PERSONALITIES), ...(choreo?.personalities || {}), ...(opts.personalities || {}) },
 		groups: opts.groups || choreo?.groups || DEFAULT_GROUPS,
 		pairs: opts.pairs || choreo?.pairs || DEFAULT_PAIRS,
-		landmarks: { ...LANDMARKS, ...(opts.landmarks || {}) },
+		landmarks: { ...LANDMARKS, ...landmarks },
 		seed: opts.seed ?? 7,
 		debug: opts.debug,
 	});

@@ -21,6 +21,7 @@ const DEFAULTS = {
 	},
 };
 
+import { prepareDirectorDance } from "./dance_bridge.js";
 export async function loadBrigade(env) {
 	const { THREE, ctx, scene, renderer, camera, time, updaters, furLod, stats, standins, json, tryGLTF, tryImport, STATIONS, buildRatStandin, runHook } = env;
 	const quality = env.quality, propsRoot = env.propsRoot;
@@ -67,7 +68,8 @@ export async function loadBrigade(env) {
 				};
 				renderer.localClippingEnabled = true; // director contract
 				const pa = ctx.propsApi;
-				const director = await dirMod.createDirector({ scene, anims: animGltf, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: quality.name, seed: 7 });
+				const dh = await prepareDirectorDance(env, animGltf, rigMod); // dance-wiring unit: dance clips + late-bound driver
+				const director = await dirMod.createDirector({ ...dh.opts, scene, anims: dh.anims, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: env.quality.name, seed: 7 });
 				ctx.director = director;
 				stats.rats = director.count ?? ratObjs.length;
 				director.setTime(time.t);
