@@ -191,7 +191,7 @@ def _egg_tex(tint, seed, crack=None):
     pole = T.smoothstep(0.80, 1.0, v) * 0.5 + T.smoothstep(0.12, 0.0, v) * 0.3
     col = T.lerp(col, np.minimum(base * 1.18 + 0.03, 1), pole * 0.5)
     dark = T.smoothstep(0.62, 0.8, spk) * (mott > -0.2)
-    col = T.lerp(col, base * 0.72, dark * 0.35)
+    col = T.lerp(col, base * 0.68, dark * 0.42)
     light = T.smoothstep(0.7, 0.9, spk2)
     col = T.lerp(col, np.minimum(base * 1.2 + 0.04, 1), light * 0.3)
     # pores: tiny pits (height in metres), plus very gentle waviness
@@ -252,7 +252,7 @@ def egg_mat(key="a", crack=False):
     seed = {"a": 3, "b": 7, "c": 13}.get(key, 3)
     col, rough, ao, nrm = _egg_tex(EGG_TINTS[key], seed, crack=dict(u0=0.84, v0=0.53) if crack else None)
     m = L.pbr(f"FOOD_eggshell_{key}{'_cracked' if crack else ''}", base=col, rough=rough, ao=ao if crack else None,
-              normal=nrm, normal_strength=1.0, spec=0.5, sheen=0.12, sheen_tint=(1.0, 0.92, 0.85), sheen_rough=0.45,
+              normal=nrm, normal_strength=1.0, spec=0.5, coat=0.08, coat_rough=0.35,
               extras=dict(sss=list(T.srgb("#e8a070")), sss_strength=0.22))
     _mc[k] = m
     return m
@@ -1197,7 +1197,7 @@ def scramble_mats():
     m = _alive("scr")
     if m:
         return m
-    runny = L.pbr("FOOD_egg_runny", base=T.srgb("#f0b020"), rough=0.12, coat=0.6, coat_rough=0.03, spec=0.6,
+    runny = L.pbr("FOOD_egg_runny", base=T.srgb("#f0b020"), rough=0.2, coat=0.25, coat_rough=0.03, spec=0.6,
                   extras=dict(sss=list(T.srgb("#ffa020")), sss_strength=0.8))
     _mc["scr"] = (curd_material(False), runny)
     return _mc["scr"]
