@@ -1,0 +1,1 @@
+Back-guard ledge (walkable, 66 mm deep at y 1.01; socket_range_ledge) with the punched flue-vent panel.

@@ -74,7 +74,7 @@ const report = await page.evaluate(({ STEP, dance }) => {
 			const a = P[i], b = P[j];
 			if (Math.abs(a.y - b.y) > 0.03) continue;
 			const d = Math.hypot(a.x - b.x, a.z - b.z);
-			if (d < 0.8 * 0.0588) pushOnce(out.ratRat, `${D.rats[i]}/${D.rats[j]}@${Math.round(t / 10)}`, [D.rats[i], D.rats[j], t, +d.toFixed(3)], seen);
+			if (d < 0.052) pushOnce(out.ratRat, `${D.rats[i]}/${D.rats[j]}@${Math.round(t / 10)}`, [D.rats[i], D.rats[j], t, +d.toFixed(3)], seen);
 		}
 		for (const id of D.rats) {
 			const o = D.ratObjects[id], p = o.position, seg = segAt(id, t);

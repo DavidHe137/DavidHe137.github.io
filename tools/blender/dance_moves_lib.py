@@ -20,6 +20,7 @@ What this layer adds:
 """
 
 import math
+import os
 import bpy
 from mathutils import Vector, Quaternion
 
@@ -85,6 +86,170 @@ def set_rig(rest):
     return dict(RIG)
 
 
+CORE = {}  # torso bone -> inner-core capsule radius (m), fitted to the rig's rest mesh
+
+
+def set_body(arm):
+    """Fit the conservative inner-core capsule radius of each torso bone to the rig's rest
+    mesh (0.9 x the nearest distance from the bone segment to the vertices it dominates);
+    the same rule dance_moves_check.py uses. Paw targets are kept outside these."""
+    meshes = [o for o in bpy.data.objects if o.type == "MESH" and o.vertex_groups and len(o.data.vertices) > 2000]
+    CORE.clear()
+    if not meshes:
+        return CORE
+    body = max(meshes, key=lambda m: len(m.data.vertices))
+    Mw = arm.matrix_world
+    gi = {g.index: g.name for g in body.vertex_groups}
+    own = {n: [] for n in ("hips", "spine_01", "spine_02", "chest", "neck", "head")}
+    for v in body.data.vertices:
+        if v.groups:
+            g = max(v.groups, key=lambda g: g.weight)
+            if gi.get(g.group) in own:
+                own[gi[g.group]].append(body.matrix_world @ v.co)
+    for nm, pts in own.items():
+        if not pts or nm not in arm.data.bones:
+            continue
+        bn = arm.data.bones[nm]
+        a, b = Mw @ bn.head_local, Mw @ bn.tail_local
+        CORE[nm] = 0.9 * min(_seg_dist(p, a, b)[0] for p in pts)
+    # ellipsoid proxy of the REAL surface per bone: the axis-aligned (rest armature axes)
+    # extent of the vertices each bone dominates, as an offset from the bone head; rigid
+    # with the bone (D-space: posed point = P[b] + Dc[b] @ offset)
+    ELL.clear()
+    allown = {}
+    for v in body.data.vertices:
+        if v.groups:
+            g = max(v.groups, key=lambda g: g.weight)
+            nm = gi.get(g.group)
+            if nm in ELL_BONES:
+                allown.setdefault(nm, []).append(body.matrix_world @ v.co)
+    # the muzzle and nose are separate mesh objects: they belong to the head's volume
+    for o in bpy.data.objects:
+        if o.type == "MESH" and o.name.split(".")[0] in ("mouth", "nose") and o.vertex_groups:
+            gio = {g.index: g.name for g in o.vertex_groups}
+            for v in o.data.vertices:
+                if v.groups:
+                    nm = gio.get(max(v.groups, key=lambda g: g.weight).group)
+                    if nm in ("head", "jaw", "nose"):
+                        allown.setdefault("jaw" if nm == "jaw" else "head", []).append(o.matrix_world @ v.co)
+    for nm, pts in allown.items():
+        if nm not in arm.data.bones or len(pts) < 8:
+            continue
+        h = Mw @ arm.data.bones[nm].head_local
+        lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+        hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+        c = (lo + hi) * 0.5 - h
+        sax = (hi - lo) * 0.5 * 0.95
+        sax = Vector((max(sax.x, 0.002), max(sax.y, 0.002), max(sax.z, 0.002)))
+        ELL[nm] = (c, sax, lo.z)  # lo.z: rest bottom of this part (may sit at/below the floor)
+    # each part's ellipsoid bottom AT REST (identity D): the floor rule is relative to it, so the
+    # rest pose itself never needs a lift
+    ELL_REST.clear()
+    for nm, (c, sax, _) in ELL.items():
+        h = Mw @ arm.data.bones[nm].head_local
+        ELL_REST[nm] = (h + c).z - 1.15 * sax.z
+    return CORE
+
+
+ELL_REST = {}
+
+
+ELL = {}
+ELL_BONES = ("head", "jaw", "neck", "chest", "spine_02", "spine_01", "hips", "upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R",
+             "thigh.L", "thigh.R", "shin.L", "shin.R")
+# floor-lift parts: torso + upper limbs. The distal limbs (forearm/shin) end at a planted paw;
+# their tilted ellipsoid "bottom" dips below the real wrist and caused constant false lifts.
+ELL_FLOOR = ("head", "jaw", "neck", "chest", "spine_02", "spine_01", "hips", "upper_arm.L", "upper_arm.R", "thigh.L", "thigh.R")
+
+
+def ell_minz(P, Dc, b):
+    c, sx, _ = ELL[b]
+    C = P[b] + Dc[b] @ c
+    M = Dc[b].to_matrix()
+    k = 1.15  # the inscribed AABB ellipsoid misses the box corners once the part rotates
+    return C.z - k * math.sqrt((M[2][0] * sx.x) ** 2 + (M[2][1] * sx.y) ** 2 + (M[2][2] * sx.z) ** 2)
+
+
+def floor_deficit(pose):
+    """How far the body/limb ellipsoids dip below the floor (each part is allowed down to
+    min(0.6 mm, its own rest bottom)). Positive = lift the hips by this much."""
+    if not ELL:
+        return 0.0
+    Dc, P = pose.fk()
+    worst = 0.0
+    for b in ELL_FLOOR:
+        if b in ELL and b in P:
+            allow = min(ELL_REST.get(b, 0.0), 0.0031)  # never lower than at rest, nor than 3.1 mm (safety for the AABB ellipsoid)
+            worst = max(worst, allow - ell_minz(P, Dc, b))
+    return worst
+
+
+def ell_push(p, P, Dc, bones, margin=0.004, xy_only=False):
+    """Push point p out of the ellipsoids of the given bones (+ margin in metres)."""
+    for b in bones:
+        if b not in ELL or b not in P:
+            continue
+        c, sx, _ = ELL[b]
+        R = Dc[b]
+        q = R.inverted() @ (p - P[b]) - c
+        s2 = Vector((sx.x + margin, sx.y + margin, sx.z + margin))
+        e = (q.x / s2.x) ** 2 + (q.y / s2.y) ** 2 + (q.z / s2.z) ** 2
+        if e >= 1.0:
+            continue
+        if xy_only:  # slide along the floor only
+            dvec = Vector((p.x - (P[b] + R @ c).x, p.y - (P[b] + R @ c).y, 0.0))
+            if dvec.length < 1e-6:
+                dvec = Vector((0, -1, 0))
+            dvec.normalize()
+            for _ in range(40):
+                q = R.inverted() @ (p - P[b]) - c
+                if (q.x / s2.x) ** 2 + (q.y / s2.y) ** 2 + (q.z / s2.z) ** 2 >= 1.0:
+                    break
+                p = p + dvec * 0.001
+            continue
+        if q.length < 1e-6:
+            q = Vector((0, -1, 0)) * 1e-3
+        q = q / math.sqrt(max(e, 1e-9))
+        p = P[b] + R @ (c + q)
+    return p
+
+
+def _seg_dist(p, a, b):
+    ab = b - a
+    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-12)))
+    q = a + ab * t
+    return (p - q).length, q
+
+
+def push_out(p, P, Dc, rest, bones=("head", "neck"), margin=0.0045, xy_only=False):
+    """Move point p out of the inner cores of the given torso bones (+ margin)."""
+    for nm in bones:
+        if nm not in CORE:
+            continue
+        b = rest.bones[nm]
+        a = P[nm]
+        e = a + Dc[nm] @ (b["tail"] - b["head"])
+        d, q = _seg_dist(p, a, e)
+        r = CORE[nm] + margin
+        if d < r:
+            n = (p - q)
+            if xy_only:  # planted paws slide out sideways/forward only (never off the floor)
+                n.z = 0.0
+                if n.length < 1e-6:
+                    n = Vector((0, -1, 0))
+                n.normalize()
+                # solve |q + n*s - p|... simply step along n until outside
+                for _ in range(24):
+                    if _seg_dist(p, a, e)[0] >= r:
+                        break
+                    p = p + n * 0.001
+                continue
+            if n.length < 1e-6:
+                n = Vector((0, -1, 0))
+            p = q + n.normalized() * r
+    return p
+
+
 def foot_spin(foot, deg, side, kind="foot"):
     """Limb channel (x,y,z,yaw,...) carried round the body centre by a whole-body turn."""
     foot = tuple(foot) + (0,) * (6 - len(foot))
@@ -117,6 +282,8 @@ class DanceClip(Clip):
 
     def get(self, c, fr, default=None):
         v = super().get(c, fr, default)
+        if c == "hips.loc" and getattr(self, "_lift", 0.0) and v is not None:
+            v = (v[0], v[1], v[2] + self._lift / max(RIG["s_leg"], 1e-6))  # (scaled back up by s_leg below)
         if v is None or (RIG["s_arm"] == 1.0 and RIG["s_leg"] == 1.0):
             return v
         if c == "hips.loc":
@@ -213,7 +380,11 @@ def apply_tail(clip, rest, pose, t):
     tails = [n for n in TAIL if rest.has(n)]
     Dc, P = pose.fk()
     n = len(tails)
-    hips_q = Quaternion().slerp(Dc["hips"], getattr(clip, "tail_follow", 1.0))
+    # tail_follow blends only the hips' pitch/roll; a whole-body spin is inherited in full
+    # (slerping a >180 deg yaw from identity flips the short way: a one-frame tail pop mid-spin)
+    sp = getattr(clip, "spin", None)
+    q_spin = E(0, 0, sp(t)) if sp else Quaternion()
+    hips_q = q_spin @ Quaternion().slerp(q_spin.inverted() @ Dc["hips"], getattr(clip, "tail_follow", 1.0))
     gz = 0.0055  # tail bone tips stay this far above the floor (the tail mesh has thickness)
     lens, dirs = [], []
     for i, tn in enumerate(tails):
@@ -236,7 +407,10 @@ def apply_tail(clip, rest, pose, t):
             dn = (sol[i + 1] - sol[i]).normalized()
             dirs[i] = dirs[i].lerp(dn, min(1.0, w)).normalized()
     head = P[tails[0]].copy()
-    prev_total = hips_q
+    # the FK parent of the first tail bone is the FULL hips (or whatever it hangs off), not the
+    # tail_follow blend used to orient the field: using hips_q here aimed reared tails ~40 deg
+    # into the floor (found by dance_moves_check.py)
+    prev_total = Dc[rest.bones[tails[0]]["parent"]]
     for i, tn in enumerate(tails):
         d = dirs[i]
         b = rest.bones[tn]
@@ -252,6 +426,37 @@ def apply_tail(clip, rest, pose, t):
             d = hor * math.sqrt(max(0.0, 1 - dz * dz)) + Vector((0, 0, dz))
         total = r.rotation_difference(d)
         pose.D[tn] = prev_total.inverted() @ total
+        prev_total = total
+        head = head + d * ln
+    pose._cache = None
+
+
+def floor_clamp_tail(rest, pose, gz=0.0055):
+    """Re-walk the tail chain with FK; any segment whose tip would dip below gz is laid
+    along the floor instead (same rule as apply_tail), keeping the chain's later segments'
+    local rotations."""
+    tails = [n for n in TAIL if rest.has(n)]
+    Dc, P = pose.fk()
+    if all(P[n].z >= gz - 1e-4 for n in tails[1:]) and (P[tails[-1]] + Dc[tails[-1]] @ (rest.bones[tails[-1]]["tail"] - rest.bones[tails[-1]]["head"])).z >= gz - 1e-4:
+        return
+    prev_total = Dc[rest.bones[tails[0]]["parent"]]
+    head = P[tails[0]].copy()
+    for tn in tails:
+        b = rest.bones[tn]
+        r = (b["tail"] - b["head"])
+        ln = r.length
+        total = prev_total @ pose.D[tn]
+        d = (total @ r).normalized()
+        if (head + d * ln).z < gz:
+            dz = max(-1.0, min(1.0, (gz - head.z) / ln))
+            hor = Vector((d.x, d.y, 0.0))
+            if hor.length < 1e-6:
+                hor = Vector((0, 1, 0))
+            hor.normalize()
+            d2 = hor * math.sqrt(max(0.0, 1 - dz * dz)) + Vector((0, 0, dz))
+            total = d.rotation_difference(d2) @ total
+            pose.D[tn] = prev_total.inverted() @ total
+            d = d2
         prev_total = total
         head = head + d * ln
     pose._cache = None
@@ -336,8 +541,21 @@ def solve_front_legs(clip, rest, pose, t):
             cq = Dch @ E(*hv)
             wpos = gw.lerp(cw, w)
             wq = gq.slerp(cq, w)
+            # held paws never sink into the head / neck (chin-held, groom, stir...)
+            wpos = push_out(wpos, P, Dc, rest, ("head", "neck", "chest"), margin=0.0075)
+            wpos = ell_push(wpos, P, Dc, ("head", "jaw", "neck", "chest", "spine_02", "spine_01"), margin=0.011)
         else:
             wpos, wq = gw, gq
+            wpos = push_out(wpos, P, Dc, rest, ("head", "neck"), margin=0.004, xy_only=True)
+        if w < 0.5:  # (mostly) planted paws: slide out from under the chest/neck/head, never lift
+            wpos = ell_push(wpos, P, Dc, ("head", "jaw", "neck", "chest", "spine_02"), margin=0.006, xy_only=True)
+        # the wrist never sinks below its rest height (the paw flat on the floor): blends between
+        # ground and chest targets can otherwise pass under the floor while the body is still low
+        if wpos.z < rest_paw.z:
+            wpos = Vector((wpos.x, wpos.y, rest_paw.z))
+        if w > 1e-4:  # near the floor the paw keeps its flat ground orientation (fingers never dig in)
+            k = max(0.0, min(1.0, (wpos.z - rest_paw.z) / 0.010))
+            wq = gq.slerp(cq, w * k)
         # elbow pole: keyed 'elbow.<s>' (ground default: back) blended by the rear weight toward
         # the held pole -- out/down-back for paws at the chest, out and down-forward as the paw
         # rises past the chin (a backward pole folds a raised arm behind the head)
@@ -353,9 +571,30 @@ def solve_front_legs(clip, rest, pose, t):
     pose._cache = None
 
 
-def solve(clip, rest, t):
+def lift_needed(clip, rest, t):
+    clip._lift = 0.0
     p = L.solve_frame(clip, rest, t)
     solve_front_legs(clip, rest, p, t)
+    return floor_deficit(p)
+
+
+def smooth_lifts(lifts, loop, win=4, blur=3):
+    """Dilate (max over +-win samples) then box-blur (+-blur, twice) the per-sample lift so it
+    eases on and off instead of popping frame to frame; never below the raw need."""
+    n = len(lifts)
+    idx = (lambda i: i % n) if loop else (lambda i: min(max(i, 0), n - 1))
+    d = [max(lifts[idx(i + k)] for k in range(-win, win + 1)) for i in range(n)]
+    for _ in range(2):
+        d = [sum(d[idx(i + k)] for k in range(-blur, blur + 1)) / (2 * blur + 1) for i in range(n)]
+    return [max(a, b) for a, b in zip(d, lifts)]
+
+
+def solve(clip, rest, t, lift=0.0):
+    """Solve one sample; `lift` (m) raises the hips (the bake passes a smoothed floor lift)."""
+    clip._lift = lift
+    p = L.solve_frame(clip, rest, t)
+    solve_front_legs(clip, rest, p, t)
+    clip._lift = 0.0
     apply_tail(clip, rest, p, t)
     return p
 
@@ -385,7 +624,7 @@ def apply_springs(clip, rest, poses, dt):
     sub = 4
     h = dt / sub
     for key, (chains, w, z, maxdeg, inertia) in SPRING_CHAINS.items():
-        amt = clip.springs.get(key, 1.0)
+        amt = clip.springs.get(key, 1.0) * (0.0 if os.environ.get("DM_NOSPRING") == key else 1.0)
         if amt <= 0:
             continue
         for chain in chains:
@@ -491,14 +730,21 @@ def bake(clip, arm_obj):
     else:
         warm = 0
         all_t = list(times)
-    poses = [solve(clip, rest, t) for t in all_t]
+    raw = [lift_needed(clip, rest, t) for t in all_t]
+    lifts = smooth_lifts(raw, clip.loop)
+    clip._lifts = raw
+    poses = [solve(clip, rest, t, l) for t, l in zip(all_t, lifts)]
     apply_springs(clip, rest, poses, dt)
+    for p in poses:  # the springs can dip the tail; keep every tail joint above the floor
+        floor_clamp_tail(rest, p)
     poses = poses[warm * M:]
     if clip.loop:
         poses[-1] = poses[0]
     clip._poses = poses
     clip._rest = rest
     belly = belly_track(clip, all_t, warm * M, M, dt)
+    lf = getattr(clip, "_lifts", [0.0])
+    print("LIFT", clip.name, "max %.1f mm" % (max(lf) * 1000), "frames %d%%" % (100 * sum(1 for x in lf if x > 1e-4) / max(len(lf), 1)))
     print("BELLY", clip.name, "none" if belly is None else (round(min(belly), 2), round(max(belly), 2)))
 
     if arm_obj.animation_data is None:
@@ -521,6 +767,23 @@ def bake(clip, arm_obj):
         for i in range(1, len(qs)):
             if qs[i].dot(qs[i - 1]) < 0:
                 qs[i].negate()
+    # round one-sample snaps of the head ("hit" keys on the beat read as pops at 30 Hz):
+    # 3-tap [1/4, 1/2, 1/4] on head + neck only (legs untouched: plants must not slide)
+    for n in ("neck", "head"):
+        if n not in data:
+            continue
+        qs = data[n]
+        m = len(qs)
+        out = []
+        for i in range(m):
+            a_ = qs[(i - 1) % m if clip.loop else max(i - 1, 0)]
+            c_ = qs[(i + 1) % m if clip.loop else min(i + 1, m - 1)]
+            b_ = qs[i]
+            q = Quaternion((0.25 * a_.w + 0.5 * b_.w + 0.25 * c_.w, 0.25 * a_.x + 0.5 * b_.x + 0.25 * c_.x,
+                            0.25 * a_.y + 0.5 * b_.y + 0.25 * c_.y, 0.25 * a_.z + 0.5 * b_.z + 0.25 * c_.z))
+            q.normalize()
+            out.append(q)
+        data[n] = out
     for n in rest.order:
         pb = arm_obj.pose.bones[n]
         pb.rotation_mode = "QUATERNION"

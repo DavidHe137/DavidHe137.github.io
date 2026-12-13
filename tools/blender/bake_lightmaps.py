@@ -48,6 +48,20 @@ def strip_normal_maps():
                 m.node_tree.links.remove(n.inputs["Normal"].links[0])
 
 
+def neutralize_metal():
+    """Cycles' DIFFUSE light pass is ~0 on metallic surfaces, which left the stainless range/hood with black
+    lightmap texels (and specular occlusion then killed their reflections). Bake irradiance as if dielectric."""
+    for m in bpy.data.materials:
+        if not m.use_nodes:
+            continue
+        for n in m.node_tree.nodes:
+            if n.type == "BSDF_PRINCIPLED":
+                inp = n.inputs["Metallic"]
+                for l in list(inp.links):
+                    m.node_tree.links.remove(l)
+                inp.default_value = 0.0
+
+
 def bake_target(img):
     for m in bpy.data.materials:
         if not m.use_nodes:
@@ -289,6 +303,7 @@ def main():
     C.build_lights(R)
     C.window_portal()
     strip_normal_maps()
+    neutralize_metal()
     manifest_path = os.path.join(C.LM_DIR, "lightmaps.json")
     manifest = json.load(open(manifest_path)) if os.path.exists(manifest_path) else {"lightmaps": {}}
     if "--probe-only" not in argv:

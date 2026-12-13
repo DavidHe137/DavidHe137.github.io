@@ -13,7 +13,7 @@ LIMBS = ("paw.L", "paw.R", "foot.L", "foot.R")
 TROT = {"paw.L": 0.0, "foot.R": 0.0, "paw.R": 0.5, "foot.L": 0.5}  # diagonal pairs
 
 
-def gait(beats, cycle, phase, duty, v, lift, paw):
+def gait(beats, cycle, phase, duty, v, lift, paw, reach=1.0):
     """Keys for one limb. Planted: slides back (+y) at exactly v m/beat so the root's travel
     keeps it still in the world. Swing: lifts, rolls and reaches forward to the next plant."""
     keys = []
@@ -29,14 +29,15 @@ def gait(beats, cycle, phase, duty, v, lift, paw):
             P = lambda y, z, roll: (0, y, z, 0, roll, -roll * 0.4)
         keys += [(t0, P(yl, 0, 0), "lin"), (t0 + tp, P(yo, 0, 0), "lin"),
                  (t0 + tp + sw * 0.3, P(yo * 0.4, lift * 0.85, 26), "fast"),
-                 (t0 + tp + sw * 0.62, P(yl * 0.5, lift, 8), "ease"),
-                 (t0 + cycle - sw * 0.08, P(yl * 1.02, lift * 0.12, -6), "fast")]
+                 (t0 + tp + sw * 0.62, P(yl * (0.5 if reach == 1.0 else reach), lift, 8), "ease"),  # reach > 1: the paw reaches past its landing spot and pulls back in
+                 (t0 + cycle - sw * 0.08, P(yl * 1.02, lift * 0.12, -6 if reach == 1.0 else 2), "fast")]
     return [(t % beats, v_, m) for t, v_, m in keys]
 
 
-def apply_gait(c, beats, cycle, duty, v, lift, phases=TROT):
+def apply_gait(c, beats, cycle, duty, v, lift, phases=TROT, reach=None, lifts=None):
     for ch in LIMBS:
-        c.key(ch, gait(beats, cycle, phases[ch], duty, v, lift, ch.startswith("paw")))
+        r = (reach or {}).get(ch, 1.0)
+        c.key(ch, gait(beats, cycle, phases[ch], duty, v, (lifts or {}).get(ch, lift), ch.startswith("paw"), r))
 
 
 # ---------------------------------------------------------------------------------
@@ -51,16 +52,20 @@ def clip_scurry():
     c = new("scurry", beats, kind="travel")
     Q = quad()
     hold(c, Q)
-    apply_gait(c, beats, cycle, 0.36, v, 0.017, phases={"paw.L": 0.0, "paw.R": 0.06, "foot.L": 0.5, "foot.R": 0.56})
+    apply_gait(c, beats, cycle, 0.34, v, 0.020, phases={"paw.L": 0.0, "paw.R": 0.06, "foot.L": 0.5, "foot.R": 0.56},
+               reach={"paw.L": 1.6, "paw.R": 1.6, "foot.L": 1.0, "foot.R": 1.0},
+               lifts={"foot.L": 0.011, "foot.R": 0.011, "paw.L": 0.016, "paw.R": 0.016})  # hind feet swing low (the belly is right above them)
     HZ, HP, SP, CH, HD = [], [], [], [], []
     n = int(beats / cycle)
     for k in range(n):
         t = k * cycle
-        HZ += [(t, (0, 0, -0.0075), "hit"), (t + cycle * 0.3, (0, 0, 0.003), "ease"), (t + cycle * 0.55, (0, 0, -0.0080), "hit"), (t + cycle * 0.82, (0, 0, 0.012), "ease")]
-        HP += [(t, (10, 0, 0), "hit"), (t + cycle * 0.5, (-9, 0, 0), "auto")]              # rump up on the gather, down on the stretch
-        SP += [(t, (-22, 0, 0), "hit"), (t + cycle * 0.5, (32, 0, 0), "auto")]             # back stretches out / arches
-        CH += [(t, (-4, 0, 0), "hit"), (t + cycle * 0.5, (6, 0, 0), "auto")]
-        HD += [(t, (8, 0, 0), "hit"), (t + cycle * 0.5, (-12, 0, 0), "auto")]              # head steadies against the spine
+        # bound: front-paw landing (t) -> hind feet swing up under the belly (gather, rump UP,
+        # back arched) -> hind push -> FLIGHT (body high, stretched long) -> land
+        HZ += [(t, (0, 0, -0.0070), "ease"), (t + cycle * 0.45, (0, 0, -0.0010), "auto"), (t + cycle * 0.78, (0, 0, 0.016), "ease")]  # one rounded, cushioned arc per stride
+        HP += [(t, (16, 0, 0), "hit"), (t + cycle * 0.5, (-12, 0, 0), "auto")]             # rump up on the gather, down on the stretch
+        SP += [(t, (-30, 0, 0), "hit"), (t + cycle * 0.5, (36, 0, 0), "auto")]             # back arches (gather) / stretches long (flight)
+        CH += [(t, (-6, 0, 0), "hit"), (t + cycle * 0.5, (8, 0, 0), "auto")]
+        HD += [(t, (14, 0, 0), "hit"), (t + cycle * 0.5, (-16, 0, 0), "auto")]             # head bobs down on each landing
     c.key("hips.loc", HZ)
     c.key("hips", HP)
     c.key("spine_02", SP)
@@ -68,8 +73,10 @@ def clip_scurry():
     c.key("head", HD)
     c.lags.update({"head": 0.03})
     c.poses([(0, {"neck": (-2, 0, 0)})])
-    c.key("tail6", [(0, (6, 14, 10, 20, 20, 30), "auto"), (1, (6, -14, 10, -20, 20, -30), "auto"), (2, (6, 14, 10, 20, 20, 30), "auto"), (3, (6, -14, 10, -20, 20, -30), "auto")])
-    c.tail_seg_lag = 0.07
+    # tail streams out behind, lifted off the floor, with a travelling wave
+    c.key("tail6", [(k * 0.25, (16, (12 if k % 2 == 0 else -12), 20, (20 if k % 2 == 0 else -20), 26, (28 if k % 2 == 0 else -28)), "auto") for k in range(16)])
+    c.tail_seg_lag = 0.06
+    c.tail_follow = 0.3
     ears_flop(c, beats, 0.7, every=0.5, at=0.2)
     blink(c, 2.5)
     finish_face(c, nose=[(0, 0.3, "ease"), (1, 0.6, "ease"), (2, 0.3, "ease"), (3, 0.6, "ease")])
@@ -157,7 +164,8 @@ def _boop(name, mirror, partner):
                       "foot.L": (0.001, -0.006 - HOPIN, 0, 8, 22, 0), "foot.R": (-0.001, -0.006 - HOPIN, 0, -8, 22, 0)})
     nuzzle = dict(boop, **{"head": (20, -10 * mirror, -10 * mirror), "hips.loc": (0, -0.004 - HOPIN, -0.0095), "ear_01.L": (6, 10, 0), "ear_01.R": (6, -10, 0)})
     land = dict(Q, **{"hips.loc": (0, 0, -0.0075), "hips": (5, 0, 0), "head": (16, 0, 0), "ear_01.L": (22, 18, 0), "ear_01.R": (22, -18, 0)})
-    dip = dict(sniff, **{"hips.loc": (0, -0.005, -0.010), "head": (24, 8 * mirror, 10 * mirror), "neck": (10, 0, 0), "chest": (6, 0, 0)})
+    dip = dict(sniff, **{"hips.loc": (0, -0.005, -0.008), "head": (12, 8 * mirror, 10 * mirror), "neck": (2, 0, 0), "chest": (4, 0, 0),
+                         "paw.L": (0, -0.012, 0, 0, 0), "paw.R": (0, -0.012, 0, 0, 0)})  # chin dips, paws step forward out from under it
     up = dict(Q, **{"head": (-14, -4 * mirror, -4 * mirror), "neck": (-8, 0, 0), "hips.loc": (0, 0.002, 0.002)})
     a, b = (dip, up) if mirror > 0 else (up, dip)   # A dips on the beat, B on the "and"
     tuck = dict(tuck, **{"hips.loc": (0, 0.001, -0.011), "head": (20, 0, 0), "chest": (6, 0, 0)})
@@ -191,7 +199,7 @@ def _boop(name, mirror, partner):
         p = clip._poses[int(round(4 * 15))]
         Dc, P = p.fk()
         nose = P["nose"] + Dc["nose"] @ (clip._rest.tail("nose") - clip._rest.head("nose"))
-        d = round(2 * (-nose.y) - 0.007, 4)  # Blender -Y is the rat's forward (three.js +Z)
+        d = round(2 * (-nose.y) + 0.002, 4)  # noses just touch (Blender -Y is the rat's forward / three.js +Z)
         clip.meta["partner_offset"] = {"pos": [0.0, d], "yaw": math.pi, "frame": "three.js rat-local, +z forward; partner faces back toward this rat"}
         clip.meta["boop_nose_height"] = round(nose.z, 4)
 
@@ -241,9 +249,8 @@ def clip_watch_cheer():
     HZ = []
     for b in range(8):
         hop = b in (0, 4)
-        HZ += [(b, add(R["hips.loc"], (0, 0, 0.007)), "hit"), (b + 0.5, add(R["hips.loc"], (0, 0, -0.006)), "ease"), (b + 0.78, add(R["hips.loc"], (0, 0, -0.004)), "ease")]
-        if b in (3, 7):
-            HZ += [(b + 0.5, add(R["hips.loc"], (0, 0, -0.004)), "ease"), (b + 0.78, add(R["hips.loc"], (0, 0, 0.009)), "ease")]
+        big = b in (0, 4)
+        HZ += [(b - 0.13, add(R["hips.loc"], (0, 0, -0.003)), "ease"), (b + 0.06, add(R["hips.loc"], (0, 0, 0.010 if big else 0.007)), "ease"), (b + 0.5, add(R["hips.loc"], (0, 0, 0.0)), "ease")]  # dip, pop up over 2-3 frames (bigger on 1 and 5), settle
     c.key("hips.loc", HZ)
     for s_ in ("L", "R"):
         F = R[f"foot.{s_}"]
@@ -293,7 +300,7 @@ def clip_sig_stir():
 
     def paw(t, side):
         a = ph(t)
-        return (0.0035 * side + 0.022 * math.sin(a), -0.040 - 0.014 * math.cos(a), 0.000 - 0.006 * math.cos(a))
+        return (0.0035 * side + 0.022 * math.sin(a), -0.048 - 0.012 * math.cos(a), 0.000 - 0.006 * math.cos(a))
     paws_path(c, lambda t: paw(t, 1), lambda t: paw(t, -1))
     c.poses([(0, {"pawh.L": (-50, 0, -40), "pawh.R": ME((-50, 0, -40)), "curl.L": CURL_HOLD, "curl.R": CURL_HOLD})])
     c.fn("chest", lambda t: add(R["chest"], (8 * math.cos(ph(t)), 12 * math.sin(ph(t)), 16 * math.sin(ph(t)))))
@@ -319,7 +326,7 @@ def clip_sig_chop():
     c = new("sig_chop", 8, kind="signature")
     R = rear()
     hold(c, R)
-    hi, lo = (0.0035, -0.030, 0.030), (0.0035, -0.044, -0.004)
+    hi, lo = (0.0035, -0.040, 0.030), (0.0035, -0.050, -0.004)  # paws well forward of the face/belly
     PL, PH, CH, SP, HZ, HD, TL = [], [], [], [], [], [], []
     for b in range(8):
         PL += [(b, lo, "hit"), (b + 0.12, add(lo, (0, 0, 0.003)), "ease"), (b + 0.6, hi, "ease")]
