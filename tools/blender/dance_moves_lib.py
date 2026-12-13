@@ -113,7 +113,8 @@ def foot_spin(foot, deg, side):
     sx = 0.0175 if side == "L" else -0.0175
     gp = Vector((sx, 0.0105, 0.0))
     r = E(0, 0, deg)
-    p = r @ (gp + Vector(foot[:3]) * 1.0) - gp
+    C = Vector((0.0, 0.006, 0.0))  # spin axis through the hips
+    p = r @ (gp + Vector(foot[:3]) - C) + C - gp
     return (p.x, p.y, foot[2], foot[3] + deg, foot[4], foot[5])
 
 
@@ -135,12 +136,48 @@ class DanceClip(Clip):
             travel=[0.0, 0.0], turn=0.0, space=0.06, personality=[], source="rat", credit="original",
         )
 
+    # key() replaces a channel; poses() merges keys into it (same beat -> later wins)
+    def key(self, channel, keys):
+        self._raw = getattr(self, "_raw", {})
+        self._raw[channel] = list(keys)
+        self._rebuild(channel)
+
+    def _rebuild(self, channel):
+        byf = {}
+        for k in self._raw[channel]:
+            byf[round(k[0], 5)] = k
+        keys = [byf[f] for f in sorted(byf)]
+        if self.loop:
+            keys = [k for k in keys if k[0] < self.length - 1e-6] or keys[:1]
+        cur = Curve(keys, self.length if self.loop else None)
+        if channel.startswith("face."):
+            self.face[channel[5:]] = cur
+        else:
+            self.ch[channel] = cur
+
+    def poses(self, frames_poses):
+        self._raw = getattr(self, "_raw", {})
+        touched = set()
+        for item in frames_poses:
+            fr, pd = item[0], item[1]
+            mode = item[2] if len(item) > 2 else "auto"
+            for c, v in pd.items():
+                if isinstance(v, tuple) and len(v) == 2 and isinstance(v[1], str):
+                    v, m = v
+                else:
+                    m = mode
+                self._raw.setdefault(c, []).append((fr, v, m))
+                touched.add(c)
+        for c in touched:
+            self._rebuild(c)
+
     # tail6 channel -> default tail fn
     def tail_dir(self, t, s):
         if self.tail_fn is not None:
             return self.tail_fn(t, s)
         v = self.get("tail6", t, NEUTRAL_TAIL)
         p0, y0, bp, by, tp, ty = tuple(v) + (0,) * (6 - len(v))
+        p0, bp = p0 + TAIL_ARC[0], bp + TAIL_ARC[1]  # base droops toward the floor, length arcs up
         w = max(0.0, (s - 0.5) / 0.5)
         return (p0 + bp * s + tp * w * w, y0 + by * s + ty * w * w)
 
@@ -153,27 +190,64 @@ def _dir(pv):
 
 
 TAIL = L.TAIL
+TAIL_ARC = (-24.0, 24.0)
+
+
+def _fabrik(pts, lens, target, iters=14):
+    root = pts[0].copy()
+    if (target - root).length >= sum(lens) * 0.999:
+        d = (target - root).normalized()
+        out = [root]
+        for L_ in lens:
+            out.append(out[-1] + d * L_)
+        return out
+    pts = [p.copy() for p in pts]
+    for _ in range(iters):
+        pts[-1] = target.copy()
+        for i in range(len(pts) - 2, -1, -1):
+            pts[i] = pts[i + 1] + (pts[i] - pts[i + 1]).normalized() * lens[i]
+        pts[0] = root.copy()
+        for i in range(1, len(pts)):
+            pts[i] = pts[i - 1] + (pts[i] - pts[i - 1]).normalized() * lens[i - 1]
+    return pts
 
 
 def apply_tail(clip, rest, pose, t):
-    """Write tail D rotations from the clip's direction field (with per-segment lag)."""
+    """Write tail D rotations from the clip's direction field (with per-segment lag).
+    clip.tail_reach(t) -> (weight, k, target_fn(pose) -> Vector) pulls the head of tail bone
+    k+1 (i.e. the end of the first k+1 segments) to a target (e.g. the hands) with FABRIK."""
     tails = [n for n in TAIL if rest.has(n)]
     Dc, P = pose.fk()
     n = len(tails)
     hips_q = Dc["hips"]
     gz = 0.0028
-    head = P[tails[0]].copy()
-    prev_total = hips_q
+    lens, dirs = [], []
     for i, tn in enumerate(tails):
         s = i / (n - 1)
         tt = t - clip.tail_seg_lag * i
         if not clip.loop:
             tt = max(tt, 0.0)
-        d = hips_q @ _dir(clip.tail_dir(tt, s))
+        dirs.append(hips_q @ _dir(clip.tail_dir(tt, s)))
         b = rest.bones[tn]
-        r = (b["tail"] - b["head"])
-        ln = r.length
-        r = r.normalized()
+        lens.append((b["tail"] - b["head"]).length)
+    reach = clip.tail_reach(t) if getattr(clip, "tail_reach", None) else None
+    if reach and reach[0] > 1e-4:
+        w, k, fn = reach
+        target = fn(pose)
+        pts = [P[tails[0]].copy()]
+        for i in range(k + 1):
+            pts.append(pts[-1] + dirs[i] * lens[i])
+        sol = _fabrik(pts, lens[: k + 1], target)
+        for i in range(k + 1):
+            dn = (sol[i + 1] - sol[i]).normalized()
+            dirs[i] = dirs[i].lerp(dn, min(1.0, w)).normalized()
+    head = P[tails[0]].copy()
+    prev_total = hips_q
+    for i, tn in enumerate(tails):
+        d = dirs[i]
+        b = rest.bones[tn]
+        r = (b["tail"] - b["head"]).normalized()
+        ln = lens[i]
         tip = head + d * ln
         if tip.z < gz:  # lie along the ground instead of piercing it
             dz = max(-1.0, min(1.0, (gz - head.z) / ln))
@@ -187,6 +261,30 @@ def apply_tail(clip, rest, pose, t):
         prev_total = total
         head = head + d * ln
     pose._cache = None
+
+
+def apply_spin(c, keys):
+    """Whole-body turn (degrees, + = turn to the rat's left) carried by the hips; the keyed
+    feet are carried around the body centre and yawed with it. Call after keying hips/feet."""
+    sc = Curve(keys, c.length if c.loop else None)
+    hb, fl, fr = c.ch.pop("hips"), c.ch.pop("foot.L"), c.ch.pop("foot.R")
+    c.ch["hips"] = lambda t: add(hb(t), (0, 0, sc(t)))
+    c.ch["foot.L"] = lambda t: foot_spin(fl(t), sc(t), "L")
+    c.ch["foot.R"] = lambda t: foot_spin(fr(t), sc(t), "R")
+    c.spin = sc
+    return sc
+
+
+def hands_mid(pose):
+    Dc, P = pose.fk()
+    return (P["prop.L"] + P["prop.R"]) * 0.5
+
+
+def hand_pt(side):
+    def f(pose):
+        Dc, P = pose.fk()
+        return P[f"prop.{side}"].copy()
+    return f
 
 
 def solve(clip, rest, t):
@@ -278,6 +376,9 @@ def sample_times(clip):
     return [i / SPB for i in range(n + 1)]
 
 
+FACE_BONES = ("eye.", "lid_", "brow.", "jaw", "nose")
+
+
 def bake(clip, arm_obj):
     rest = L.Rest(arm_obj)
     times = sample_times(clip)
@@ -324,6 +425,8 @@ def bake(clip, arm_obj):
             continue
         qs, frs = data[n], frames
         if all(abs(q.w - 1) < 1e-7 for q in qs):
+            if n.startswith(FACE_BONES):
+                continue  # leave the face rig alone (its rest differs between rat.glb versions)
             qs, frs = qs[:1], frames[:1]
         dp = f'pose.bones["{n}"].rotation_quaternion'
         for c in range(4):
@@ -364,6 +467,9 @@ def contacts(clip):
     """Planted beat ranges per foot, from the solved feet: sole flat on the ground
     (heel and ball both within 0.6 mm of y=0) and not sliding (< 0.25 mm per sample)."""
     rest, poses = clip._rest, clip._poses
+    tr = clip.meta.get("travel", [0.0, 0.0])
+    # root travel (three.js x, z-forward) -> expected backward drift of a planted foot per sample
+    drift = Vector((-tr[0], tr[1], 0.0)) / (clip.beats * SPB)
     out = {}
     for s in ("L", "R"):
         if not rest.has(f"toe.{s}"):
@@ -375,7 +481,7 @@ def contacts(clip):
             ank = P[f"foot.{s}"]
             ball = P[f"toe.{s}"]
             ok = ball.z < rest.head(f"toe.{s}").z + 0.0006 and ank.z < rest.head(f"foot.{s}").z + 0.0006
-            if prev is not None and (ball - prev).length > 0.00025:
+            if prev is not None and (ball - prev - drift).length > 0.00025:
                 ok = False
             prev = ball
             flags.append(ok)

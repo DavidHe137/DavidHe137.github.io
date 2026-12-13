@@ -130,13 +130,24 @@ function paintRat(root, furHex = "#7d8694", bellyHex = "#c9c3bb") {
 	});
 }
 
-async function makeRat(furHex, bellyHex) {
+// ?ratjs=/src/characters/rat.js uses the character track's createRat (fur shells, face
+// shape keys driven from meta face curves); otherwise the glb is painted from skin weights.
+const morphSets = [];
+async function makeRat(furHex, bellyHex, variant) {
+	if (q.get("ratjs")) {
+		const R = await import(q.get("ratjs"));
+		const r = await R.createRat(variant, { quality: "high", url: modelUrl });
+		r.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+		scene.add(r.object);
+		morphSets.push(r);
+		return r.object;
+	}
 	const g = await loader.loadAsync(modelUrl);
 	paintRat(g.scene, furHex, bellyHex);
 	scene.add(g.scene);
 	return g.scene;
 }
-const rat = await makeRat(q.get("fur") || "#7c8594", "#cfc8be");
+const rat = await makeRat(q.get("fur") || "#7c8594", "#cfc8be", q.get("variant") || "chef");
 const clip = THREE.AnimationClip.findByName(movesG.animations, clipName);
 if (!clip) throw new Error("no clip " + clipName + " in " + movesG.animations.map((a) => a.name));
 const cm = meta[clipName] || {};
@@ -147,7 +158,7 @@ if (cm.loop === false) { act.setLoop(THREE.LoopOnce); act.clampWhenFinished = tr
 
 let rat2 = null, mixer2 = null;
 if (q.get("partner") === "1" && cm.partner) {
-	rat2 = await makeRat("#9a7a5c", "#e0cdb4");
+	rat2 = await makeRat("#9a7a5c", "#e0cdb4", q.get("variant2") || "porter_b");
 	const c2 = THREE.AnimationClip.findByName(movesG.animations, cm.partner);
 	mixer2 = new THREE.AnimationMixer(rat2);
 	const a2 = mixer2.clipAction(c2); a2.play();
@@ -164,13 +175,25 @@ function poseAt(b) {
 	const loops = b / beats;
 	rat.position.set(travel[0] * loops, 0, travel[1] * loops);
 	if (mixer2) mixer2.setTime(Math.max(0, t));
+	applyFace(morphSets[0], cm, b);
+	if (morphSets[1]) applyFace(morphSets[1], meta[cm.partner] || {}, b);
 	scene.updateMatrixWorld(true);
+}
+
+function applyFace(r, m, b) {
+	if (!r?.morphs || !m.face) return;
+	const spb = m.samples_per_beat || 15;
+	for (const [k, arr] of Object.entries(m.face)) {
+		const f = Math.max(0, Math.min(arr.length - 1, b * spb)), i = Math.floor(f), a = f - i;
+		const v = arr[i] + ((arr[Math.min(i + 1, arr.length - 1)] ?? arr[i]) - arr[i]) * a;
+		try { r.morphs.set(k, v); } catch {}
+	}
 }
 
 // trails (arcs)
 const b0 = Number(q.get("b0") || 0);
 const b1 = Number(q.get("b1") || (cm.loop === false ? beats : beats - beats / n));
-const trailNames = (q.get("trail") || (film ? "head,handL,handR,tail_14" : "")).split(",").filter(Boolean);
+const trailNames = (q.get("trail") || "").split(",").filter(Boolean);
 const trailCols = ["#ff6b9a", "#7fd1ff", "#ffb347", "#b6ff8a", "#e2a0ff"];
 const trails = trailNames.map((nm, k) => {
 	const b = bone(rat, nm);
@@ -201,7 +224,7 @@ function updateMarkers(b) {
 const cam = new THREE.PerspectiveCamera(24, cw / ch, 0.01, 10);
 const dirs = { side: [1, 0.14, 0], other: [-1, 0.14, 0], front: [0, 0.14, 1], back: [0, 0.2, -1], tq: [0.75, 0.3, 0.95], tqb: [-0.8, 0.3, -0.7], top: [0.001, 1, 0.02] };
 function shoot(v, x, y, w, h) {
-	const c = new THREE.Vector3(rat.position.x + (rat2 ? rat2.position.x / 2 : 0), 0.088, rat.position.z + (rat2 ? rat2.position.z / 2 : 0));
+	const c = new THREE.Vector3(rat.position.x + (rat2 ? rat2.position.x / 2 : 0), Number(q.get("cy") || 0.092), rat.position.z + (rat2 ? rat2.position.z / 2 : 0) + (v === "side" || v === "other" ? 0.012 : 0));
 	const d = new THREE.Vector3(...(dirs[v] || dirs.front)).normalize();
 	cam.aspect = w / h; cam.updateProjectionMatrix();
 	cam.position.copy(c).addScaledVector(d, (rat2 ? 0.78 : 0.6) / zoom);
@@ -210,6 +233,7 @@ function shoot(v, x, y, w, h) {
 	rim.target.position.copy(c); rim.position.copy(c).add(new THREE.Vector3(-0.35, 0.28, -0.4));
 	renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h);
 	renderer.setClearColor("#2a241e");
+	for (const r of morphSets) r.update?.(0, cam);
 	renderer.render(scene, cam);
 }
 
