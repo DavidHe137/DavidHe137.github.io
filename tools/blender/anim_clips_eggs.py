@@ -456,7 +456,7 @@ def _wk_effort(f):
     return max(0.0, math.sin(2 * math.pi * u - 0.6)) * (1.0 if i == 4 else 0.45)
 
 
-def _wk_body(B, fr, lag, mirror=1.0, yaw0=14.0):
+def _wk_body(B, fr, lag, mirror=1.0, yaw0=4.0):
     T = _wk_tip(fr - lag)
     e = _wk_effort(fr - lag)
     lat = (T.x - WK_TIPS[0]) / 0.03
@@ -483,7 +483,7 @@ def _wk_tool(fr):
     return Q_tool(T - d * CHOP_TIP, d), (T - A).length
 
 
-def body_fn(c, B, lag, mirror=1.0, yaw0=14.0):
+def body_fn(c, B, lag, mirror=1.0, yaw0=4.0):
     for k in _wk_body(B, 0, lag, mirror, yaw0):
         c.fn(k, (lambda fr, k=k: _wk_body(B, fr, lag, mirror, yaw0)[k]))
     for s, base in (("L", -6), ("R", -8)):
@@ -528,7 +528,7 @@ def whisk_partner():
     c = Clip("whisk_partner", WK_N)
     setup(c, "reared")
     c.poses([(0, paws(B.R, (-0.006, -0.030, 0.080), (0.006, -0.030, 0.080), hand_R=(-30, 0, 70), hand_L=(-30, 0, -70)))])
-    body_fn(c, B, lag=2.5, mirror=-0.8, yaw0=-16.0)
+    body_fn(c, B, lag=2.5, mirror=-0.8, yaw0=-5.0)
     face_whisk(c)
     return c
 
