@@ -195,6 +195,24 @@ def main():
                 nb = [acc[idx(j + d)] for d in (-3, -2, -1, 1, 2, 3)]
                 if acc[j] > 0.008 and acc[j] > 2.5 * max(nb):
                     hits["pop"].append((round(frames[j][0], 3), nm, round(acc[j] * 1000, 1)))
+        # accent audit: every accent should be a hips-height or tail-tip-elevation extreme
+        # (local min/max within +-2 samples of the tick)
+        hy = [P["hips"][0].z for _, P, _ in frames]
+        te = [math.degrees(math.atan2((P["tail_14"][1] - P["tail_01"][0]).z, (P["tail_14"][1] - P["tail_01"][0]).to_2d().length)) for _, P, _ in frames]
+        m = len(hy)
+        ix = (lambda j: j % m) if loop else (lambda j: min(max(j, 0), m - 1))
+
+        def extreme(arr, j, w=2):
+            nb = [arr[ix(j + d)] for d in range(-w, w + 1) if d]
+            return arr[j] >= max(nb) or arr[j] <= min(nb)
+        hits.setdefault("accent_miss", [])
+        for acc_b in cm.get("accents", []):
+            j0 = int(round(acc_b * SPB))
+            if not loop and j0 >= m:
+                continue
+            ok = any(extreme(hy, ix(j0 + d)) or extreme(te, ix(j0 + d)) for d in range(-2, 3))
+            if not ok:
+                hits["accent_miss"].append(acc_b)
         # contacts: slide / float
         idx = {round(fb, 4): k for k, (fb, _, _) in enumerate(frames)}
         for limb, pt_name, k in (("foot.L", "toe.L", 0), ("foot.R", "toe.R", 0), ("hand.L", "hand.L", 1), ("hand.R", "hand.R", 1)):
@@ -255,6 +273,8 @@ def mesh_mode(o):
         dom.append(gi[max(v.groups, key=lambda g: g.weight).group] if v.groups else "")
     TORSO_SET = {"head", "jaw", "neck", "chest", "spine_01", "spine_02", "hips", "nose"}
     shell_polys = [list(p.vertices) for p in body.data.polygons if all(dom[i] in TORSO_SET for i in p.vertices)]
+    head_polys = [list(p.vertices) for p in body.data.polygons if all(dom[i] in ("head", "jaw", "nose") for i in p.vertices)]
+    forearm_v = [i for i, d in enumerate(dom) if d.startswith("forearm.")]
     probes = {
         "paw": [i for i, d in enumerate(dom) if d.startswith(("hand.", "finger_"))],
         "foot": [i for i, d in enumerate(dom) if d.startswith("toe.")],
@@ -331,7 +351,7 @@ def mesh_mode(o):
         n = int(round(beats * SPB))
         partner = bpy.data.actions.get(cm.get("partner") or "") if cm.get("partner") else None
         off = cm.get("partner_offset") or {}
-        hits = {"paw_in_body": [], "foot_in_body": [], "tail_in_body": [], "floor": [], "pair": []}
+        hits = {"paw_in_body": [], "foot_in_body": [], "tail_in_body": [], "floor": [], "pair": [], "paw_near_head": [], "forearm_low": []}
         for i in range(0, n + (0 if cm.get("loop", True) else 1), step):
             b = i / SPB
             vs = verts_at(action, b)
@@ -346,8 +366,16 @@ def mesh_mode(o):
                             worst = d
                 if worst > TOL:
                     hits[kind].append((round(b, 3), round(worst * 1000, 1)))
+            # silhouette clearance: paws must stay >= 4 mm off the head/muzzle (contact reads as clipping)
+            hb = BVHTree.FromPolygons(vs, head_polys, all_triangles=False)
+            near = min((hb.find_nearest(vs[vi])[3] for vi in probes["paw"][::2]), default=1.0)
+            if near < 0.004:
+                hits["paw_near_head"].append((round(b, 3), round(near * 1000, 1)))
+            fz = min((vs[vi].z for vi in forearm_v), default=1.0)
+            if fz < 0.0015:  # rest forearms sit at +2.0 mm
+                hits["forearm_low"].append((round(b, 3), round(fz * 1000, 1)))
             zmin = min(range(len(vs)), key=lambda k: vs[k].z)
-            if vs[zmin].z < -TOL:
+            if vs[zmin].z < -0.0010:  # rest soles sit at -0.7 mm
                 hits["floor"].append((round(b, 3), dom[zmin], round(vs[zmin].z * 1000, 1)))
             if partner is not None and off:
                 vb = verts_at(partner, b)
@@ -368,7 +396,7 @@ def mesh_mode(o):
         print(f"MCHECK {name:28s} " + "  ".join(f"{k}={v}" for k, v in summary.items()))
         for k, v in hits.items():
             if v:
-                print(f"      {k}: n={len(v)} worst={max(x[-1] for x in v) if k != 'floor' else min(x[-1] for x in v)} at {v[:4]}")
+                print(f"      {k}: n={len(v)} worst={min(x[-1] for x in v) if k in ('floor', 'paw_near_head', 'forearm_low') else max(x[-1] for x in v)} at {v[:4]}")
     if o["json"]:
         json.dump(report, open(o["json"], "w"), indent=1)
 
