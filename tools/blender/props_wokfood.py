@@ -149,8 +149,8 @@ def curd_sheet(rnd, size, th0=0.0065, fold=True, ns=32):
     ex = rnd.uniform(1.05, 1.4)
     ph = [rnd.random() * 6.283 for _ in range(8)]
     k_r = rnd.choice((5, 6, 7))
-    ruff = size * rnd.uniform(0.11, 0.16)
-    dome = th0 * rnd.uniform(0.6, 1.0)
+    ruff = size * rnd.uniform(0.07, 0.1)  # orchestrator r7: mid-thickness soft folds, rims rounded not lacy
+    dome = th0 * rnd.uniform(0.85, 1.2)
     crum = Wob(rnd, 3, (2.2 / size, 3.6 / size))
     crum2 = Wob(rnd, 3, (4.5 / size, 6.5 / size))
     V, rho, side, rf = [], [], [], []
@@ -159,7 +159,7 @@ def curd_sheet(rnd, size, th0=0.0065, fold=True, ns=32):
         for th in ring:
             Rt = size * (1 + 0.1 * math.sin(2 * th + ph[0]) + 0.08 * math.sin(3 * th + ph[1]) + 0.04 * math.sin(5 * th + ph[2]) + 0.015 * math.sin(9 * th + ph[5]))
             x, y = p * Rt * math.cos(th) * ex, p * Rt * math.sin(th)
-            thick = th0 * (1 - 0.55 * p * p)
+            thick = th0 * (1 - 0.42 * p * p)
             V.append([x, y, 0.5 * zf * thick])
             rho.append(p)
             side.append(zf)
@@ -189,7 +189,7 @@ def curd_sheet(rnd, size, th0=0.0065, fold=True, ns=32):
         side = np.where(flip, -side, side)
         rf = np.where(sel, np.abs(rf), rf)
     rr = np.hypot(V[:, 0] / ex, V[:, 1]) / size
-    V[:, 2] += dome * np.clip(1 - rr * rr, 0, 1) ** 0.7 + rf + size * (0.07 * crum(V[:, 0], V[:, 1]) + 0.03 * crum2(V[:, 0], V[:, 1])) * np.clip(rr + 0.3, 0, 1)
+    V[:, 2] += dome * np.clip(1 - rr * rr, 0, 1) ** 0.7 + rf + size * (0.055 * crum(V[:, 0], V[:, 1]) + 0.02 * crum2(V[:, 0], V[:, 1])) * np.clip(rr + 0.3, 0, 1)
     V[:, 2] -= V[:, 2].min()
     ob = mk_mesh("curd", V, F)
     return ob, dict(rho=np.array(rho), side=side)
@@ -209,12 +209,13 @@ def egg_colours(rnd, V, N, rho, side, cool=False):
     streak = np.clip(1 - np.abs(n2(x, y, z)) / 0.12, 0, 1)[:, None] * (side > -0.3)[:, None]
     col = col * (1 - 0.6 * streak) + C(EGG["white"]) * 0.6 * streak
     spot = np.clip(0.4 + 1.0 * n3(x, y, z), 0, 1)
-    brown = (np.clip(-side, 0, 1) * 0.7 * (0.3 + 0.7 * spot) + np.clip((rho - 0.82) / 0.15, 0, 1) * 0.6 * spot)[:, None]
+    brown = (np.clip(-side, 0, 1) * 0.7 * (0.3 + 0.7 * spot) + np.clip((rho - 0.78) / 0.15, 0, 1) * 0.75 * spot)[:, None]
     col = col * (1 - brown) + C(EGG["brown"]) * brown
     return col
 
 
-EGG = dict(y0="#e2d000", y1="#f2e200", hi="#fff890", white="#fffbe8", brown="#d49c14", stain="#e85c08")
+EGG_GAIN = [0.93, 1.0, 0.9]  # props.js food_gain: pull red/blue down so the yolk stays yellow under the warm kitchen light
+EGG = dict(y0="#e2d000", y1="#f2e200", hi="#fff890", white="#fffbe8", brown="#c88a10", stain="#e85c08")  # browned edges a touch deeper (orchestrator r7)
 
 
 # ---------------------------------------------------------------- tomato: rounded slumped wedge chunk
@@ -443,7 +444,7 @@ def egg_mat(name):
         _mcache[key] = L.pbr(name, base=(1, 1, 1), rough=0.32, coat=0.45, coat_rough=0.08, vertex_color=True,
                              normal=T.height_to_normal(h * 0.0005, 0.05 / W, 0.05 / W),
                              emissive=T.srgb("#ffd000"), emissive_strength=0.06,
-                             extras=dict(sss=list(T.srgb("#ffd000")), sss_strength=0.35, food_sat=EGG_SAT))
+                             extras=dict(sss=list(T.srgb("#ffd000")), sss_strength=0.35, food_sat=EGG_SAT, food_gain=EGG_GAIN))
     return _mcache[key]
 
 
@@ -482,7 +483,7 @@ def build_contents(cont, oil, t, depth, R, fb):
             if kind == "egg":
                 lo, hi = P["es"]
                 size = lo * (hi / lo) ** (rnd.random() ** 0.6)
-                ob, at = curd_sheet(rnd, size, th0=min(0.009, 0.0045 + 0.2 * size) * rnd.uniform(0.9, 1.1), fold=(size > 0.012 and rnd.random() < 0.65))
+                ob, at = curd_sheet(rnd, size, th0=min(0.0115, 0.006 + 0.26 * size) * rnd.uniform(0.9, 1.1), fold=(size > 0.012 and rnd.random() < 0.65))
             else:
                 lo, hi = P["ts"]
                 ob = tomato_wedge(rnd, rnd.uniform(lo, hi), slump=P["slump"] * rnd.uniform(0.9, 1.1))
