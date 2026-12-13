@@ -196,6 +196,8 @@ def main():
         if hasattr(m, "materials"):
             m.materials()
     scene()
+    import kitchen_placeholders
+    kitchen_placeholders.apply(L)
     groups = join_groups()
     import gen_room as GR
     GR.apply_wall_grime(groups["wall"], CEIL, L["hood"])
@@ -207,6 +209,13 @@ def main():
             lightmap_uv(o)
     for e in K.collection("sockets").objects:
         e.parent = root
+    # magnet prints ride on the fridge doors; fridge interior/handle sockets too
+    xm = (L["fridge"]["x0"] + L["fridge"]["x1"]) / 2
+    for e in K.collection("sockets").objects:
+        if e.name.startswith(("socket_fridge_overflow_", "socket_fridge_handle_low_")):
+            # NOT parented: three's GLTFLoader dropped the transform of a mesh node with child empties (door landed at
+            # the origin). The runtime attaches by extras.rides_on instead (contract).
+            e["rides_on"] = "fridge_door_l" if e.location.x < xm else "fridge_door_r"
     os.makedirs(os.path.dirname(OUT_BLEND), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND, compress=True)
     export_glb(OUT_GLB)

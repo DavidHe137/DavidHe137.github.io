@@ -70,6 +70,9 @@ def rig():
     R.append(dict(name="window_fill", type="area", pos=((W["x0"] + W["x1"]) / 2, (W["y0"] + W["y1"]) / 2, W["glass_z"] - 0.05),
                   target=((W["x0"] + W["x1"]) / 2, 1.0, 2.0), size=(W["x1"] - W["x0"], W["y1"] - W["y0"]), power=45.0, kelvin=11000,
                   realtime=True, castShadow=False))   # live: gives rats/props a cool window rim; its direct light is subtracted from the lightmaps
+    # soft bounce from the lit room behind the camera (out of frame): lifts the walnut fronts ~1 stop (critics)
+    R.append(dict(name="room_bounce", type="area", pos=(0.0, 1.7, 2.6), target=(0.0, 0.45, -0.66), size=(3.0, 1.0), power=32.0,
+                  kelvin=2700, realtime=False, hidden=True))
     # a dim warm lamp somewhere down the hallway, so the doorway reads as the rest of the apartment
     dw = L["room"].get("doorway")
     if dw:
@@ -135,7 +138,7 @@ def build_lights(rig_list, only=None, scale=1.0):
             ld.size, ld.size_y = L["size"]
         o = bpy.data.objects.new(L["name"], ld)
         o.location = B(*L["pos"])
-        if t == "AREA" and L["name"] == "window_fill":
+        if t == "AREA" and (L["name"] == "window_fill" or L.get("hidden")):
             ld.cycles.is_caustics_light = False
             o.visible_camera = False
             o.visible_glossy = False
