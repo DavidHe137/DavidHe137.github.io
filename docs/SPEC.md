@@ -278,7 +278,7 @@ Screen-size-driven selection. The animation solver budget is per tier. Rat count
 7. **Plate:** ladle over the noodles and garnish with the greens.
 8. **Eat:** the brigade gathers around the bowls, and the napper wakes up for this. Then the dishes go to the sink to be washed and dried, the sweeper sweeps scraps into the compost bowl, the compost is emptied into the bin, and the porters restock eggs and tomatoes from the fridge and fruit bowl.
 
-### Roster (26)
+### Roster (25)
 | id | Role |
 |---|---|
 | `reader` | head chef. On the matchbox with the recipe card, directing and pointing at each step. |
@@ -369,7 +369,7 @@ Screen-size-driven selection. The animation solver budget is per tier. Rat count
 - No sharp creases on the face, no realistic skull landmarks, no visible bone.
 
 ### Our own palette and variety
-The roster in §18 has 26 rats, all original. Vary them across:
+The roster in §18 has 25 rats, all original. Vary them across:
 - **Coats:** warm brown agouti, cream/fawn, grey-brown, charcoal, hooded (white body with a dark head), ginger, silver-grey, spotted/patched
 - **Accents:** a nose that ranges from pink to dusty rose, and iris colours
 - **Shape:** per-rat head size, belly and ear size
