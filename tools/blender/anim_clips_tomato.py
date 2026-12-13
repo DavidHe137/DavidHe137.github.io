@@ -56,12 +56,17 @@ def _fragment(meta_path, frag_path=None):
     CT = 0.92
     # the score/scoop tomatoes: base fetch slots (score_station + (-0.07/0/0.07, -0.06))
     SS = (0.02, -0.32)
+    RD = 0.955                         # range deck
     for k, dx in ((1, -0.07), (2, 0.0), (3, 0.07)):
         T = (SS[0] + dx, SS[1] - 0.06)
         a = place_for(T, 90, st["score_lead"]["tomato"])
         P[f"score_{k}"] = {"at": r4([a[0], CT, a[1]]), "yaw": 90, "inside": True}
-        b = place_for(T, 180, st["scoop_lead"]["tomato"])
-        P[f"scoop_{k}"] = {"at": r4([b[0], CT, b[1]]), "yaw": 180, "inside": True}
+        # scored tomatoes are pair-carried (scorer + chopper) to a staging row on the range deck
+        # beside the pot, so the spider crew scoops next to the pot (no long spider carries)
+        S_ = (1.22 + 0.07 * (k - 1), -0.40)
+        P[f"stage_{k}"] = {"at": r4([S_[0], RD, S_[1]]), "note": "scored tomato waits here for the spider (range deck, left of the pot)"}
+        b = place_for(S_, 180, st["scoop_lead"]["tomato"])
+        P[f"scoop_{k}"] = {"at": r4([b[0], RD, b[1]]), "yaw": 180, "inside": True}
     # ice bath (world bowl centre fixed by the props) -> the lead's spot, and where the tomato lands
     BOWL = (0.80, -0.40)               # props ice_bath centre (world x, z)
     yi = P["ice_spot"]["yaw"]
@@ -75,7 +80,7 @@ def _fragment(meta_path, frag_path=None):
     P["ice_drop"] = {"at": r4([drop[0], CT, drop[1]])}
     # the two peelers face the dropped tomato from two sides
     pt = st["peel_tug"]["tomato"]
-    for nm, yw in (("peel_a", 180), ("peel_b", 90)):
+    for nm, yw in (("peel_a", 230), ("peel_b", 130)):     # both from the open front: the tumbles land on clear counter
         a = place_for(drop, yw, pt)
         P[nm] = {"at": r4([a[0], CT, a[1]]), "yaw": yw, "inside": True}
     # board: the chopper stands so the tomato sits under the blade's middle; wedges slide +x
@@ -227,7 +232,7 @@ class Body:
 # where the arms can actually be (chest-relative, clamped to the arm length from the shoulders),
 # and the tool hangs off that point with its working end solved to a height (land()). Stations
 # (tomato / pot / bowl distances) are then derived from the contact frames, never assumed.
-REACH_FWD, REACH_DZ, REACH_K = 0.022, -0.004, 0.93   # reared_keys: paws 2.2 cm ahead of the chest
+REACH_FWD, REACH_DZ, REACH_K = 0.034, -0.018, 0.90   # paws at belly height, well ahead of the chest (muzzle clear)
 
 
 def posed(B, kw, names=("chest", "upper_arm.L", "upper_arm.R", "head")):
@@ -249,7 +254,8 @@ def posed(B, kw, names=("chest", "upper_arm.L", "upper_arm.R", "head")):
 
 
 def arm_len(R):
-    return (R.head("hand.L") - R.head("upper_arm.L")).length
+    """upper arm + forearm (the rest pose is bent, so the shoulder->wrist chord under-counts)"""
+    return (R.head("forearm.L") - R.head("upper_arm.L")).length + (R.head("hand.L") - R.head("forearm.L")).length
 
 
 def reach(B, kw, fwd=0.0, dz=0.0, x=0.0):
@@ -612,7 +618,7 @@ def clip_wedge_lead():
         body += [(f - 8, dict(lean=4, curl=-3, head=-12, dy=0.004, tail=dict(lift=0.2)), EASE), (f - 3, dict(lean=0, curl=-4, head=-10, dy=0.006, tail=dict(lift=0.3)), EASE),
                  (f, dict(lean=34, curl=4, head=-24, dz=-0.010, yaw=6), HIT), (f + 6, dict(lean=30, curl=3, head=-22, dz=-0.008, yaw=6), EASE),
                  (f + 12, dict(lean=33, curl=4, head=-24, dz=-0.010, yaw=6), FAST), (f + 18, dict(lean=22, head=-16, dz=-0.004), EASE)]
-        ex.update({f - 8: dict(dz=0.030), f - 3: dict(dz=0.034), f + 6: dict(dz=0.010)})
+        ex.update({f - 8: dict(dz=0.044), f - 3: dict(dz=0.050), f + 6: dict(dz=0.014)})
         fr += [(f - 8, TOP + 0.004, H, 0, EASE), (f - 3, TOP + 0.010, H, 0, EASE), (f, BT + 0.002, H, 0, HIT), (f + 6, BT + 0.002, H, 0, EASE),
                (f + 12, BT + 0.001, H, 0, FAST), (f + 18, BT + 0.006, H, 0, EASE)]
     body += [(106, dict(lean=18, head=-16), EASE), (118, dict(lean=30, yaw=-14, side=-6, head=-18, dz=-0.008), HIT), (130, dict(lean=32, yaw=16, side=6, head=-20, dz=-0.008, tail=dict(sway=0.3)), EASE),
@@ -632,7 +638,7 @@ def clip_wedge_lead():
                   extras=dict(station=dict(tomato=_flat(tom, BT), board=BT, slideTo=_flat(slide, BT))))
     st = c.extras["station"]
     c.extras["scene"] = [dict(kind="board", at=(st["tomato"][0], st["tomato"][1] - 0.06, 0)),
-                         dict(kind="tomato", at=st["tomato"], states=[[0, "peeled"], [78 / FPS, "wedges"]], path=[[124 / FPS, 132 / FPS, "fly", st["tomato"], st["slideTo"], 0.0], [132 / FPS, 99, "at", st["slideTo"]]])]
+                         dict(kind="tomato", at=st["tomato"], states=[[0, "peeled"], [18 / FPS, "halved"], [48 / FPS, "quartered"], [78 / FPS, "wedges"]], path=[[124 / FPS, 132 / FPS, "fly", st["tomato"], st["slideTo"], 0.0], [132 / FPS, 99, "at", st["slideTo"]]])]
     return c
 
 
