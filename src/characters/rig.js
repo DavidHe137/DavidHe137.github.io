@@ -79,6 +79,20 @@ export function retargetClips(clips, srcScene, dstRoot, { force = false } = {}) 
 		return map;
 	};
 	const S = restOf(srcArm), D = restOf(dstArm);
+	// perf: the result depends only on (clips, source rest, destination rest). 25 rats share a handful of
+	// skeleton rests, so cache by a rounded signature of the destination rest (load: ~9 s -> well under 1 s)
+	const r5 = (x) => Math.round(x * 1e5);
+	const sig = (force ? "F|" : "") + Object.keys(D).sort().map((n) => { const { p, q } = D[n]; return `${n}:${r5(p.x)},${r5(p.y)},${r5(p.z)},${r5(q.x)},${r5(q.y)},${r5(q.z)},${r5(q.w)}`; }).join("|");
+	let perClips = _retargetCache.get(clips);
+	if (!perClips) _retargetCache.set(clips, (perClips = new Map()));
+	const hit = perClips.get(sig);
+	if (hit && hit.src === srcScene) return hit.out;
+	const result = retargetUncached(clips, srcScene, srcArm, S, D, names, force);
+	perClips.set(sig, { src: srcScene, out: result });
+	return result;
+}
+const _retargetCache = new WeakMap();
+function retargetUncached(clips, srcScene, srcArm, S, D, names, force) {
 	let same = !force;
 	// raw clips are only safe when every animated bone AND its parent have the same LOCAL rest
 	// (an unanimated root carrying the Y-up correction on one rig but not the other broke this)
