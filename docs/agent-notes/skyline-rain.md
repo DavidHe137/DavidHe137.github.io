@@ -95,3 +95,10 @@ Module: `src/world/rain.js` (see its header for the interface). Preview: `tools/
 - **Square highlight pixels at the default camera** came from pinpoints and glints on 2–5 px drops. → Fade both in over
   3–8 px.
 - **Vertical water-film smears** (two-octave vnoise, 35 %) soften the view in streaks; critics asked for "a faint film".
+
+## Round 11
+- **Orange dot grid at the wide camera:** 2–4 px drops sample a wide, inverted field. The frame copy below the window
+  holds the warmly lit interior wall, so every tiny drop turned orange. → Scale the deviation by
+  `mix(0.15, 1, smoothstep(2.5, 8, rPix))`, and fade the street fill, sky crescent, rim tint and spec on tiny drops.
+- In cityfocus (`dropCoc` > 2) rivulet film no longer takes the glass depth, and its edges and glint spread out, so drops and
+  trails defocus together.
