@@ -79,7 +79,7 @@ const ratFactory = async (id) => {
 	let o;
 	if (createRat) { try { o = (await createRat(id, { quality: q.get("quality") || "low", url: q.get("model"), fur: q.get("fur") === "1" })).object; } catch (e) { o = null; } }
 	if (!o) { o = SkeletonUtils.clone(ratG.scene); }
-	o.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; if (/lowpoly/.test(m.name) && q.get("look") !== "lowpoly") m.visible = false; } });
+	o.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; { const look = q.get("look") || "lowpoly"; if (m.name === "body_lowpoly") m.visible = look === "lowpoly"; else if (m.name === "body") m.visible = look !== "lowpoly"; } /* rat v2.1: low-poly is the chosen look */ } });
 	return o;
 };
 const director = await createDirector({ scene, anims, props: { dyn: dynProps, object: propsObject }, stands, ratFactory, quality: "high", configUrl: q.get("config") || undefined, dance: q.get("dance") ? { start: +q.get("dance").split(",")[0], end: +q.get("dance").split(",")[1] } : undefined, noSecondary: q.get("raw") === "1", disable: (q.get("off") || "").split(",") });
@@ -96,6 +96,7 @@ const cams = {
 	herb: [[-0.10, 1.12, -0.45], [-0.24, 1.07, -0.80], 32],
 	reader: [[0.38, 1.02, -0.18], [0.50, 0.98, -0.46], 30],
 	top: [[-0.2, 2.2, -0.3], [-0.2, 0.92, -0.31], 50],
+	eggs: [[0.38, 1.06, 0.16], [0.36, 0.95, -0.36], 34],
 };
 const [cp, ct, fov] = cams[q.get("cam") || "default"];
 const camera = new THREE.PerspectiveCamera(fov, cw / ch, 0.01, 50);

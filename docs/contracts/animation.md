@@ -36,9 +36,16 @@
 - A release event may carry `at: [x, y, z]`, the object's position in rat-local axes (x left, y up, z forward). The following `move` starts exactly there.
 - PROP_AXES also covers egg, egg_shell and salt_cellar (dyn +Z tip / +Y top → clip +Y / +Z).
 
+### Clip events → FX
+- Every act's meta events (looping clips repeat them) are laid out on the cycle. `director.onEvent(fn)` or `opts.onEvent` receives `{t, rat, clip, name, data, pos}` as recipe time passes them in `update()`; `setTime` warm-up does not fire them. `director.eventsBetween(a, b)` lists them.
+- Names in use: splash, steam, pour, scoop, contact, crack, split, drop, release, sprinkle, chop, lift. Engine/props can key FX (splash, steam puffs, streams, falling greens) off them.
+
 ### Cooperative jobs (§20b)
 - Step: `{crew: [lead, ...partners], do: {lead: clip, partner: clip} | {<rat>: clip}, tool: obj, grips: [g0, g1, ...], for?|loops?, at?, to?, dist?}`.
 - The lead walks to the tool, and its clip drives the tool through the clip's tool frame (`wield`). Partners line up along the tool on alternating sides and act in sync, offset by 0.11 s each. Both of a partner's paws are IK'd onto `socket_grip_<g>` (or `socket_<name>`, e.g. `brace_spine`) of the moving tool, blended in and out over 0.3 s.
+- Partners stand at `meta[leadClip].crew.partnerAt` ([x, y] in the lead's Blender root axes, or one per partner) when the lead clip gives it; `face` on the step applies to the whole crew.
+- `{split: obj, part: partObj, to: partner, on: 'split', key: 'partner'}`: from the event, the part follows `meta.parts[key].frames` (per-frame tool tuples in the lead's root space), then the partner holds it.
+- `{push, rats, to, clip, dist, roll: radius}` rolls the pushed object (an egg).
 - Grip sockets are read from `dyn_<type>` (props @ 0668d7d and later), in the holder frame. Without them, grips are spaced along the tool's +Y.
 - Clip authoring: the LEAD clip carries the tool frame; PARTNER clips are body rhythm only, since their paws are overridden.
 - Preview: `anim_director.html?config=<test json>` loads any recipe file.
