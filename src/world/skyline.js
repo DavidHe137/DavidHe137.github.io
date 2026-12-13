@@ -129,7 +129,8 @@ void main() {
 	vHalo = _lc * inten * b * 0.8 * pxd * pxd * haloAmount(td, wp.y);   // rain/mist halo (skyline_atmo.js)
 	if (uReflect > 0.5 && wp.y < WATER_Y) { vCol = vec3(0.0); vHalo = vec3(0.0); }
 	vPx = pxd;
-	vSpread = haloSpread(td, wp.y);
+	vSpread = min(haloSpread(td, wp.y), 2.5);
+	vHalo /= vSpread * vSpread;          // a wider in-cloud glow spreads the same energy: dimmer, never a moon-sized disc
 	vSz = max(pxd * 4.0, HALO_ANGLE * uPxScale * 16.0 * vSpread);
 	gl_PointSize = vSz;
 	#include <logdepthbuf_vertex>
