@@ -29,15 +29,17 @@
  "encoding": "linear half-float EXR (PIZ), values = Cycles diffuse light pass (irradiance / pi)",
  "realtime_lights_excluded": [
   "burner_glow",
+  "candle",
   "pendant_0",
-  "pendant_1"
+  "pendant_1",
+  "window_fill"
  ],
  "probe": {
   "file": "kitchen_probe.hdr",
   "position": [
-   0.0,
-   1.1,
-   -0.32
+   0.2,
+   1.45,
+   0.1
   ],
   "intensity": 1.0
  },
@@ -50,7 +52,7 @@
   "props"
  ],
  "specularOcclusion": {
-  "reference": 1.0,
+  "reference": 0.5,
   "note": "scale IBL specular by clamp(lum(lightMap*lightMapIntensity)/reference,0,1); see README"
  }
 }
