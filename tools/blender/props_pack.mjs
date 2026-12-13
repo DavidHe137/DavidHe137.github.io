@@ -71,6 +71,17 @@ if (!opt.raw) {
 		return HERO.test(nm) ? 1024 : SMALL.test(nm) ? 256 : 512;  // §23a: stylised look, budget <= 4 MB
 	};
 	const sharpLib = sharp;
+	// average base colour per textured material (linear RGB) -> extras.avg_color: props.js flattens materials on low
+	const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+	for (const mat of root.listMaterials()) {
+		const bt = mat.getBaseColorTexture();
+		if (!bt || !bt.getImage()) continue;
+		try {
+			const st = await sharp(bt.getImage()).stats();
+			const avg = st.channels.slice(0, 3).map((ch) => lin(ch.mean / 255));
+			mat.setExtras({ ...(mat.getExtras() || {}), avg_color: avg.map((v) => +v.toFixed(4)) });
+		} catch (e) { /* unreadable image: skip */ }
+	}
 	for (const tex of root.listTextures()) {
 		const size = tex.getSize();
 		if (!size) continue;

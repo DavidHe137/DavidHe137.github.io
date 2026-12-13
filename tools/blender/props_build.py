@@ -292,6 +292,9 @@ for n in names:
     root = builders[n]()
     if root.name in PL.PROPS and not root.name.startswith("dyn_"):
         PL.place(root, root.name)  # the manifest is authoritative for placement
+        sc = PL.params(root.name).get("scale") if root.name in PL.PROPS else None
+        if sc:
+            root.scale = (sc, sc, sc)
     decimate(root)
     auto_collider(root)
     add_grips(root)
