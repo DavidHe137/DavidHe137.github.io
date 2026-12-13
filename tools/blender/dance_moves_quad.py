@@ -153,23 +153,21 @@ def clip_hop_bounce():
     for b in range(8):
         big = b % 2 == 0
         tw = 0 if b < 4 else (14 if b % 2 == 0 else -14)
-        h = 0.010 if big else 0.006
-        land, push, apex, pre = b, b + 0.42, b + 0.70, b + 0.94
-        # body: squash on the landing, push off, float, reach for the ground
-        HZ += [(land, (0, 0.0, -0.0075 if big else -0.0055), "hit"), (push, (0, 0.0, -0.001), "fast"), (apex, (0, 0.0, h), "ease")]
-        HP += [(land, (4, 0, tw * 0.5), "hit"), (push, (-6, 0, tw), "fast"), (apex, (-4, 0, tw), "ease"), (pre, (5, 0, tw * 0.3), "auto")]
-        SP += [(land, (5, 0, 0), "hit"), (apex, (-4, 0, 0), "ease")]
-        HD += [(land, (16 if big else 10, 0, -tw * 0.4), "hit"), (push, (-8, 0, -tw * 0.6), "fast"), (apex, (-14, 0, -tw * 0.6), "ease")]
+        h = 0.016 if big else 0.008  # half-time: the hops on 1 and 3 fly twice as high
+        land, crouch, push, apex, pre = b, b + 0.3, b + 0.45, b + 0.72, b + 0.94
+        HZ += [(land, (0, 0.0, -0.0085 if big else -0.0065), "hit"), (crouch, (0, 0.0, -0.0075), "ease"), (push, (0, 0.0, -0.0005), "fast"), (apex, (0, 0.0, h), "ease")]
+        HP += [(land, (5, 0, tw * 0.5), "hit"), (push, (-2, 0, tw), "fast"), (apex, (-1, 0, tw), "ease"), (pre, (4, 0, tw * 0.3), "auto")]
+        SP += [(land, (6, 0, 0), "hit"), (apex, (-5, 0, 0), "ease")]
+        HD += [(land, (18 if big else 12, 0, -tw * 0.4), "hit"), (push, (-6, 0, -tw * 0.6), "fast"), (apex, (-14, 0, -tw * 0.6), "ease")]
         NK += [(land, (4, 0, 0), "hit"), (apex, (-8, 0, 0), "ease")]
-        # feet: hind feet leave last and land a hair after the paws
-        lf = h * 0.9
-        for lst, base in ((FL, (0, 0, 0, 0, 0, 0)), (FR, (0, 0, 0, 0, 0, 0))):
-            lst += [(land + 0.03, base, "hit"), (push + 0.06, add(base, (0, 0, 0.0005, 0, 24, 0)), "ease"), (apex + 0.04, add(base, (0, 0, lf, 0, 14, -10)), "ease"),
-                    (pre + 0.02, add(base, (0, 0, 0.0012, 0, -4, 0)), "fast")]
+        lf = h * 1.05
+        for lst in (FL, FR):
+            lst += [(land + 0.03, (0, 0, 0, 0, 0, 0), "hit"), (push + 0.02, (0, 0, 0.0008, 0, 26, 0), "ease"), (apex + 0.02, (0, 0.002, lf, 0, 18, -14), "ease"),
+                    (pre + 0.02, (0, 0, 0.0015, 0, -4, 0), "fast")]
         for lst in (PL, PR):
-            lst += [(land, (0, 0, 0, 0, 0), "hit"), (push - 0.04, (0, 0, 0.0006, 0, 18), "ease"), (apex - 0.04, (0, 0.003, lf * 1.9, 0, 34), "ease"),
-                    (pre - 0.03, (0, -0.002, 0.0015, 0, -6), "fast")]
-        TL += [(land, (-2, -10 * (tw / 14 if tw else 0), 14, -20 * (tw / 14 if tw else 0), 30, 0), "hit"), (apex + 0.1, (24, 10 * (tw / 14 if tw else 0), 30, 20 * (tw / 14 if tw else 0), 46, 0), "ease")]
+            lst += [(land, (0, 0, 0, 0, 0), "hit"), (push, (0, 0, 0.0008, 0, 22), "ease"), (apex - 0.02, (0, 0.004, lf * 1.25, 0, 40), "ease"),
+                    (pre - 0.02, (0, -0.002, 0.0018, 0, -6), "fast")]
+        TL += [(land + 0.12, (-2, -10 * (tw / 14 if tw else 0), 14, -20 * (tw / 14 if tw else 0), 30, 0), "hit"), (apex + 0.2, (26, 10 * (tw / 14 if tw else 0), 30, 20 * (tw / 14 if tw else 0), 50, 0), "ease")]
     c.key("hips.loc", HZ)
     c.key("hips", HP)
     c.key("spine_02", SP)
@@ -182,7 +180,7 @@ def clip_hop_bounce():
     c.key("tail6", TL)
     c.lags.update({"head": 0.08, "neck": 0.05, "spine_02": 0.03})
     c.tail_seg_lag = 0.05
-    ears_flop(c, 8, 1.0, at=0.18)
+    ears_flop(c, 8, 1.3, at=0.2)
     nose = nose_twitches(c, 8, every=2.0, at=0.75)
     blink(c, 3.75)
     finish_face(c, nose=nose)
@@ -243,12 +241,12 @@ def clip_tail_swish():
         sd = 1 if (b // 2) % 2 == 0 else -1
         big = b % 2 == 0
         HZ += [(b, (0.0035 * sd, 0.0, -0.0065 if big else -0.0045), "hit"), (b + 0.55, (0.0042 * sd, 0.0, -0.0005), "ease")]
-        HP += [(b, (3, -8 * sd, 14 * sd), "hit"), (b + 0.55, (0, -6 * sd, 16 * sd), "ease")]
+        HP += [(b, (3, -10 * sd, 18 * sd), "hit"), (b + 0.55, (0, -8 * sd, 20 * sd), "ease")]
         CH += [(b, (2, 5 * sd, -10 * sd), "auto"), (b + 0.6, (0, 4 * sd, -12 * sd), "ease")]
-        HD += [(b, (14 if big else 8, 8 * sd, -8 * sd), "hit"), (b + 0.6, (-10, 6 * sd, -6 * sd), "ease")]
+        HD += [(b, (18 if big else 13, 10 * sd, -10 * sd), "hit"), (b + 0.6, (-12, 6 * sd, -6 * sd), "ease")]
     for b in (0, 2, 4, 6):
         sd = 1 if (b // 2) % 2 == 0 else -1
-        TL += [(b, (4, -26 * sd, 22, -40 * sd, 40, -60 * sd), "auto"), (b + 1, (14, -6 * sd, 26, -6 * sd, 50, 10 * sd), "auto")]
+        TL += [(b, (18, -34 * sd, 24, -40 * sd, 40, -50 * sd), "hit"), (b + 0.35, (20, -32 * sd, 26, -38 * sd, 44, -46 * sd), "ease"), (b + 1, (26, -4 * sd, 28, -4 * sd, 50, 16 * sd), "auto")]
     c.key("hips.loc", HZ)
     c.key("hips", HP)
     c.key("chest", CH)
