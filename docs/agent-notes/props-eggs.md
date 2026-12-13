@@ -29,3 +29,13 @@ lives in the dicts at the top of the module (`PLACE`, `EGG`, `CARTON`, `BOWL`, `
 - props_build or the layout manifest overrides placement and adds colliders for some props (egg_bowl is exported at (0.66, 0.92, −0.20) with `col_box` and mass 0.6, not at the `PLACE` value). Placement truth is `content/scene/props.json`.
 - The linear `level` morph interpolates the radius linearly while the bowl wall is curved, so at intermediate levels there is a hairline gap at the wall.
 - The carton is a `prop_` but gets carried (§18). It has `col_box` and mass, and may need to become a `dyn_` later.
+
+## Critic pass 2 (blind critic: eggs scored 6/10, wok curds 3/10)
+- **Public API for the wok unit:** `curd_pieces(rnd, count, radius, sauced=False)` returns unparented mesh objects. Each object's location is its spot (x, y, 0) within `radius`, the curds rest on z = 0 and are draped over each other, and they use Blender Z-up. `curd_material(sauced=False)` returns `FOOD_scrambled_egg[_sauced]`. Materials are cached in `_mc` but re-validated with `_alive()`, because callers reset the blend file in their own builders.
+- **Curds poked through each other.** → `_curd_pile` drops the curds biggest first. Each curd is lowered to the 60th percentile of (pile − z), then *draped*: wherever the underside would sink into the (spatially smoothed) pile heightmap, the top/bottom vertex pair at that (lat, lon) is lifted together. The lift field is smoothed in 2D (10 passes of max-with-requirement, then 4 relax passes). Per-vertex lift smoothed only around the outline produced crumpled-foil spikes, so smooth in both directions.
+- Curd sizes are mixed 2–5 cm (about 35 % narrow ribbons). Each curd gets a random u offset, so the shared texture's pale streaks and edge browning vary per curd. The runny under-film was dropped because it read as a white plate under the pendant light.
+- **Scramble looked olive.** This comes from the blue window light on pale yellow. → Warmer albedo (`#eca010..#f4c242`), warmer streaks (`#fbe8bc`), SSS 1.4 `#ffa020`, low coat (0.12), roughness about 0.38.
+- Beaten egg: `#f0a830` base, glossy (roughness 0.1, coat 0.5), two tapered ~120° spiral streaks of unmixed white in the texture, plus a geometric foam ring `beaten_foam` (124 tiny domes, its own `level` morph) crowding the wall.
+- Bowl scaled to 15.6 cm (rim r 78 mm, height 68 mm). The profiles are authored for 14 cm and scaled in `_bowl_profiles`. Content uv span `SPAN` = 0.17 m.
+- Shells: 0.32 mm thick, matte papery membrane (roughness 0.8, sheen 0.4, no coat), albumen reduced to a trace (alpha 0.12, mostly on one side).
+- Whole egg: roughness 0.42 with a faint 0.08 coat. Sheen made it pale and plasticky, so it was dropped.

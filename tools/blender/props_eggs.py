@@ -30,7 +30,7 @@ SPAN = 0.17           # planar uv span (m) of bowl contents textures
 CHOP = dict(table=dict(L=0.230, top=0.0065, tip=0.0024, grip=0.075),
             cooking=dict(L=0.360, top=0.0080, tip=0.0030, grip=0.110))
 WOK_R = 0.168          # sphere radius of a 28 cm wok bowl (facts)
-SCRAMBLE = dict(across=0.12, mass=0.19, seed=11, count=20)
+SCRAMBLE = dict(across=0.12, mass=0.19, seed=11, count=17)
 
 TOOL_AXIS = Matrix(((0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))  # Blender +X -> glTF +Z
 _mc = {}
@@ -1166,7 +1166,7 @@ def curd_material(sauced=False):
     n = T.fbm(u, v, 8, 4, 5, seed=121)
     f1 = T.worley(u, v, 48, 24, seed=122)
     lumps = T.smoothstep(0.6, 0.0, f1[0]) * 0.6 + T.fbm(u, v, 32, 16, 3, seed=123) * 0.4
-    col = T.ramp(0.5 + 0.32 * n + 0.18 * lumps, [(0, "#eea820"), (0.55, "#f2b830"), (1, "#f6c852")])
+    col = T.ramp(0.5 + 0.32 * n + 0.18 * lumps, [(0, "#eca010"), (0.55, "#f0b020"), (1, "#f4c242")])
     # pale near-white streaks of barely-mixed white (thin warped bands, mostly on the faces)
     w = T.fbm(u, v, 6, 3, 3, seed=125)
     band = np.abs(np.sin((u * 3 + v * 1.3 + w * 0.6) * 2 * np.pi * 2))
@@ -1197,7 +1197,7 @@ def scramble_mats():
     m = _alive("scr")
     if m:
         return m
-    runny = L.pbr("FOOD_egg_runny", base=T.srgb("#f0b020"), rough=0.2, coat=0.25, coat_rough=0.03, spec=0.6,
+    runny = L.pbr("FOOD_egg_runny", base=T.srgb("#e8a010"), rough=0.4, coat=0.0, coat_rough=0.03, spec=0.6,
                   extras=dict(sss=list(T.srgb("#ffa020")), sss_strength=0.8))
     _mc["scr"] = (curd_material(False), runny)
     return _mc["scr"]
@@ -1278,7 +1278,7 @@ def _curd_specs(rng, count, radius):
     out = []
     for k, (a, b, th) in enumerate(specs):
         big = k < count * 0.55
-        rr = radius * (math.sqrt(rng.uniform(0.25, 1.0)) if big else math.sqrt(rng.random()) * 0.75)
+        rr = radius * (math.sqrt(rng.uniform(0.0, 1.0)) if big else math.sqrt(rng.random()) * 0.75)
         rr = max(0.0, min(rr, radius - a * 0.6))
         ang = rng.uniform(0, 2 * math.pi)
         out.append((rr * math.cos(ang), rr * math.sin(ang), a, b, th))
@@ -1387,30 +1387,11 @@ def build_scrambled_egg():
     ob = _curd_mesh("scrambled_egg", allv, allf, allu, root)
     me = ob.data
     L.set_mat(ob, M)
-    # thin glossy film of just-set egg under and between the curds, following the wok curve
-    seg, rings = 48, 8
-    fv, ff = [(0, 0, wok_z(0) + 0.0007)], []
-    ph = [rng.uniform(0, 6.28) for _ in range(4)]
-    for k in range(1, rings + 1):
-        s = k / rings
-        for j in range(seg):
-            a = 2 * math.pi * j / seg
-            rr = (half - 0.020) * s * (1 + 0.12 * math.sin(3 * a + ph[0]) + 0.07 * math.sin(5 * a + ph[1]))
-            fv.append((rr * math.cos(a), rr * math.sin(a), wok_z(rr) + 0.0007 + 0.0006 * (1 - s)))
-    for j in range(seg):
-        ff.append((0, 1 + j, 1 + (j + 1) % seg))
-    for k in range(1, rings):
-        for j in range(seg):
-            a0 = 1 + (k - 1) * seg + j
-            b0 = 1 + (k - 1) * seg + (j + 1) % seg
-            ff.append((a0, a0 + seg, b0 + seg, b0))
-    film = L.mesh_obj("scrambled_egg_film", fv, ff, None, root)
-    L.set_mat(film, runny)
+    # (a runny under-film was tried and dropped: it read as a white plate under the pendant light)
     # centre of mass at the origin (vertex mean of the curds is a fair proxy for thin sheets)
     co = np.array([v.co for v in me.vertices])
     c = Vector(co.mean(0))
-    for o in (ob, film):
-        o.data.transform(Matrix.Translation(-c))
+    ob.data.transform(Matrix.Translation(-c))
     root["wok_contact_y"] = float(-c.z)       # glTF y of the pile's lowest point (wok bottom centre)
     L.collider(root, "box", (SCRAMBLE["across"], float(np.max(co[:, 2]) - float(co[:, 2].min())), SCRAMBLE["across"] * 0.9),
                offset=(0, float((co[:, 2].max() + co[:, 2].min()) / 2 - c.z), 0), mass=SCRAMBLE["mass"])

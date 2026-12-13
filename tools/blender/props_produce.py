@@ -454,8 +454,8 @@ def build_tomato_states():
     tomato_calyx("tom_blanched", S, g, seed=3, wilt=0.5)
     # peeling: 4 petals peeled back to different heights, curling outward
     g = L.state_group(root, "peeling")
-    th_ = [0.40, 0.33, 0.27, 0.37]
-    sk = tomato_skin_surface("tom_peeling_skin", S, g, t_h=th_, gap=0.003, mode="curl", kap=[70, 85, 60, 78], phimax=[2.0, 2.3, 1.7, 2.1],
+    th_ = [0.40, 0.34, 0.30, 0.37]
+    sk = tomato_skin_surface("tom_peeling_skin", S, g, t_h=th_, gap=0.003, mode="curl", kap=[150, 175, 140, 160], phimax=[2.9, 3.1, 2.6, 3.0],
                              narrow=0.45, seed=3)
     L.set_mat(sk, _skin_tex(S, "peel"))
     inner_skin_layer(sk, g, "tom_peeling_skin_inner")
@@ -514,7 +514,7 @@ def _cut_fields(s, t, face, S, shp=None, cooked=False):
     col = T.lerp(col, C("#f2c4a4", "#d88a58"), core * 0.85)                                      # pale core line
     col = T.lerp(col, C("#ecb488", "#d49060"), colu * T.smoothstep(0.82, 0.96, t) * 0.8)         # core under the stem scar
     col = T.lerp(col, C("#a82410", "#9c200c"), T.smoothstep(0.0010, 0.0, dskin) * 0.6)          # peeled outer face
-    gel = T.lerp(C("#c4582a", "#b4421a"), C("#d48a3a", "#c4642a"), T.smoothstep(0.0, 0.005, edge))
+    gel = T.lerp(C("#b8401c", "#b4421a"), C("#d0682c", "#c4642a"), T.smoothstep(0.0, 0.005, edge))
     col = T.lerp(col, gel, loc)
     h = loc * 0.0006 * T.smoothstep(0.0, 0.004, edge) ** 0.5
     rough = (0.36 if not cooked else 0.3) - (0.24 if not cooked else 0.12) * loc
@@ -1435,8 +1435,8 @@ def _noodle_dry_mats():
     for c0 in (0.25, 0.75):
         text_raster(canvas_t, title, cx=Wv / 2, cy=c0 * Hu + 0.0012 * pxm, height=0.0068 * pxm, max_w=Wv * 0.72)
         text_raster(canvas_s, sub, cx=Wv / 2, cy=c0 * Hu - 0.0052 * pxm, height=0.0026 * pxm, max_w=Wv * 0.6)
-    pap = T.lerp(pap, T.srgb("#c0201a"), canvas_t.T)
-    pap = T.lerp(pap, T.srgb("#24427a"), canvas_s.T)
+    pap = T.lerp(pap, T.srgb("#c0201a"), canvas_t[::-1, :].T)  # u flipped: upright and left-to-right when the bundle lies along +X
+    pap = T.lerp(pap, T.srgb("#24427a"), canvas_s[::-1, :].T)
     band = L.pbr("PAPER_noodle_band", base=pap, rough=0.75, normal=T.height_to_normal(0.000006 * T.fbm(u, v, 60, 16, 3, seed=524), circ / u.shape[1], NOOD["band_w"] / u.shape[0]))
     _mc["ndry"] = (side, endm, band)
     return _mc["ndry"]
