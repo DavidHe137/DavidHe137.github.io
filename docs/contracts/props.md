@@ -80,3 +80,13 @@ Big tools carry `socket_grip_0..3` (child empties, extras.order 0..3) evenly spa
 | `stand_porter_a` | kitchen sponge 9 × 6 × 4 cm | (−1.192, 0.92, −0.11) | y 0.96 |
 | `stand_porter_b` | wooden block 9 × 6 × 4 cm | (−1.192, 0.92, −0.51) | y 0.96 |
 All have `socket_stand_top`; `api.stands` finds stands at any depth (porters sit under `stand_porters_group`).
+Two-rat food grips: `socket_grip_0/1` on `dyn_egg`, `dyn_tomato`, `dyn_tomato_wedge`, `dyn_egg_shell_a/b` at the flanks on the equator (±X, measured on the default state); long items (`dyn_scallion_bunch`, `dyn_noodle_bundle`) get them at ±30% along the long axis on top.
+
+## Household dyn props (animation request)
+| Node | What | Grip frame | Sockets |
+|---|---|---|---|
+| `dyn_sponge` | 9 × 6 × 3 cm sponge, green scrub side +Y | centre | `socket_grip_0/1` (±X) |
+| `dyn_pastry_brush` | wooden pastry brush | origin at the handle end, +Z to the bristle tip (z 0.175) | `socket_grip_0..3` along the handle, `socket_bristle_tip` |
+| `dyn_tea_towel_wad` | bunched blue-striped tea towel, corner trailing +X and down | bunch centre | `socket_grip_0/1`, `socket_corner` |
+| `dyn_fridge_cord` | twine pull cord with a wooden bead | origin = knot on the handle, hangs −Y 0.28 m; parent it to the environment's fridge door at `socket_fridge_handle_low_l` | `socket_grip_0/1` (0.20 and 0.28 down) |
+The compost bin below the counter is the environment's planned `compost_bin` (+ `socket_bin`), so props does not build a second one.

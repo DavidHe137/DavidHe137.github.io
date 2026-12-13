@@ -94,7 +94,7 @@ def build_wok():
     film, _ = L.lathe("wok_oil", [(0.0, t + 0.0004), (fb + 0.012, t + depth * (0.012 / (R - fb)) ** 1.7 + 0.0004)], seg=48, parent=s_empty)
     L.set_mat(film, oil)
     sauce_m = sauce_mat()
-    for st_name, n_tom, n_egg, greens in (("scramble", 0, 22, 0), ("saucy", 16, 0, 0), ("final", 13, 15, 26)):
+    for st_name, n_tom, n_egg, greens in (("scramble", 0, 22, 0), ("saucy", 16, 0, 0), ("final", 12, 18, 26)):
         g = L.state_group(cont, st_name)
         sz = 0.016
         if st_name != "scramble":
@@ -104,45 +104,63 @@ def build_wok():
             sp, _ = L.lathe(f"wok_sauce_{st_name}", [(r_meet + 0.0025, t + 0.0148), (r_meet - 0.002, t + 0.0134), (fb * 0.6, t + 0.0125), (0.0, t + 0.0128)], seg=64, parent=g,
                             radial_fn=lambda th, tt, r, z: (0, 0.0015 * math.sin(th * 4 + r * 200) * (r / 0.09)))
             L.set_mat(sp, sauce_m)
-        rnd = random.Random(hash(st_name) % 1000)
+        rnd = random.Random(sum(map(ord, st_name)))
+        zw2 = lambda r_: t + depth * (max(0.0, r_ - fb) / (R - fb)) ** 1.7
+        try:
+            import props_eggs as EG
+        except Exception:
+            EG = None
+        try:
+            import props_produce as PR
+        except Exception:
+            PR = None
+        own_mats = set()
         parts_t, parts_e, parts_g = [], [], []
         for k in range(n_tom):
             a = rnd.random() * 6.28
-            r = 0.075 * math.sqrt(rnd.random())
-            w = tomato_wedge_soft(rnd)
-            w.rotation_euler = (rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), a)
-            w.location = (r * math.cos(a), r * math.sin(a), t + 0.012 + depth * (max(0, r - fb) / (R - fb)) ** 1.7)
+            r = 0.07 * math.sqrt(rnd.random())
+            w = PR.cooked_wedge(rnd) if PR else tomato_wedge_soft(rnd)
+            w.rotation_euler = (rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35), a)
+            w.location = (r * math.cos(a), r * math.sin(a), zw2(r) + 0.009)
             L.bake_transform(w)
             parts_t.append(w)
-        for k in range(n_egg):
-            a = rnd.random() * 6.28
-            r = 0.07 * math.sqrt(rnd.random())
-            e = curd_piece(rnd)
-            e.rotation_euler = (rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), a)
-            e.location = (r * math.cos(a), r * math.sin(a), t + (0.006 if st_name == "scramble" else 0.016) + depth * (max(0, r - fb) / (R - fb)) ** 1.7)
-            L.bake_transform(e)
-            parts_e.append(e)
+        if n_egg:
+            if EG:
+                curds = EG.curd_pieces(rnd, n_egg, 0.068, sauced=False)
+                for e in curds:
+                    r = math.hypot(e.location.x, e.location.y)
+                    e.location.z += zw2(r) + (0.0 if st_name == "scramble" else 0.011)
+                    L.bake_transform(e)
+                parts_e += curds
+            else:
+                for k in range(n_egg):
+                    a = rnd.random() * 6.28
+                    r = 0.07 * math.sqrt(rnd.random())
+                    e = curd_piece(rnd)
+                    e.location = (r * math.cos(a), r * math.sin(a), zw2(r) + 0.012)
+                    L.bake_transform(e)
+                    parts_e.append(e)
         for k in range(greens):
             a = rnd.random() * 6.28
-            r = 0.07 * math.sqrt(rnd.random())
-            ringp, _ = L.lathe("gr", [(0.0028, -0.0009), (0.0034, -0.0009), (0.0034, 0.0009), (0.0028, 0.0009), (0.0028, -0.0009)], seg=10)
-            ringp.rotation_euler = (rnd.uniform(-1.2, 1.2), rnd.uniform(-1.2, 1.2), a)
             r = 0.055 * math.sqrt(rnd.random())
-            ringp.location = (r * math.cos(a), r * math.sin(a), t + 0.03 + depth * (max(0, r - fb) / (R - fb)) ** 1.7)
+            if PR:
+                ringp = PR.scallion_ring(green=rnd.random() > 0.2)
+            else:
+                ringp, _ = L.lathe("gr", [(0.0028, -0.0009), (0.0034, -0.0009), (0.0034, 0.0009), (0.0028, 0.0009), (0.0028, -0.0009)], seg=10)
+            ringp.rotation_euler = (rnd.uniform(-0.6, 0.6), rnd.uniform(-0.6, 0.6), a)
+            ringp.location = (r * math.cos(a), r * math.sin(a), zw2(r) + 0.024 + rnd.uniform(-0.004, 0.004))
             L.bake_transform(ringp)
             parts_g.append(ringp)
-        if parts_t:
-            j = L.join(parts_t, f"wok_tomato_{st_name}")
+        for parts, nm, fallback in ((parts_t, "tomato", lambda: simple("FOOD_wok_tomato", "#a8200a", 0.3, coat=0.6, coat_rough=0.15, extras=dict(sss=list(T.srgb("#ff4020")), sss_strength=1.1))),
+                                    (parts_e, "egg", lambda: egg_curd_mat("FOOD_wok_egg_sauced" if st_name == "final" else "FOOD_wok_egg")),
+                                    (parts_g, "greens", lambda: simple("FOOD_scallion_green_ring", "#3a7a1e", 0.3, double_sided=True, extras=dict(sss=list(T.srgb("#6aba3a")), sss_strength=0.8)))):
+            if not parts:
+                continue
+            has_mat = all(len(o.data.materials) for o in parts)
+            j = L.join(parts, f"wok_{nm}_{st_name}")
             j.parent = g
-            L.set_mat(j, simple("FOOD_wok_tomato", "#a8200a", 0.3, coat=0.6, coat_rough=0.15, extras=dict(sss=list(T.srgb("#ff4020")), sss_strength=1.1)))
-        if parts_e:
-            j = L.join(parts_e, f"wok_egg_{st_name}")
-            j.parent = g
-            L.set_mat(j, egg_curd_mat("FOOD_wok_egg_sauced" if st_name == "final" else "FOOD_wok_egg"))
-        if parts_g:
-            j = L.join(parts_g, f"wok_greens_{st_name}")
-            j.parent = g
-            L.set_mat(j, simple("FOOD_scallion_green_ring", "#3a7a1e", 0.3, double_sided=True, extras=dict(sss=list(T.srgb("#6aba3a")), sss_strength=0.8)))
+            if not has_mat:
+                L.set_mat(j, fallback())
     root["states"] = "wok_contents: state_empty (oil film), state_scramble, state_saucy, state_final"
     L.empty("socket_wok_center", (0, 0, t + 0.01), root)
     L.empty("socket_wok_rim", (-R - 0.003, 0, depth + 0.002), root)

@@ -30,7 +30,7 @@ if opts["fast"]:
     L.TEX_SCALE = 0.25
 import props_hero
 builders = dict(props_hero.BUILDERS)
-for modname in ("props_station", "props_misc", "props_dress", "props_eggs", "props_produce", "props_cook", "props_stands"):
+for modname in ("props_station", "props_misc", "props_dress", "props_eggs", "props_produce", "props_cook", "props_stands", "props_house"):
     try:
         mod = importlib.import_module(modname)
     except ModuleNotFoundError as e:
@@ -40,7 +40,7 @@ for modname in ("props_station", "props_misc", "props_dress", "props_eggs", "pro
     builders.update(mod.BUILDERS)
 
 # SPEC §18 superseded these (zucchini, cheese, basil plucking, stew); kept as source, not built by default
-SUPERSEDED = {"onions", "zucchini", "slice", "tomato_dyn", "tomatoes", "eggplant", "cheese", "basil_leaf", "board_mess"}
+SUPERSEDED = {"bread", "onions", "zucchini", "slice", "tomato_dyn", "tomatoes", "eggplant", "cheese", "basil_leaf", "board_mess"}
 import props_layout as PL
 MASS = {"prop_board": 2.2, "stand_chef": 0.12, "stand_reader": 0.06, "dyn_recipe_card": 0.002, "prop_kettle": 1.4, "prop_mug": 0.38,
         "prop_candle": 0.25, "prop_oil": 0.75, "prop_wine": 1.3, "prop_crock": 1.1, "prop_pepper": 0.3, "prop_salt": 0.25, "prop_garlic": 0.09,
@@ -91,9 +91,48 @@ GRIPS = {"dyn_knife": (-0.044, -0.004), "dyn_spoon": (-0.03, 0.065), "dyn_ladle"
          "dyn_chopsticks": None, "dyn_chopsticks_long": None}
 
 
+FLANK = {"dyn_egg", "dyn_tomato", "dyn_scallion_bunch", "dyn_noodle_bundle", "dyn_tomato_wedge", "dyn_egg_shell_a", "dyn_egg_shell_b"}
+
+
+def add_flank_grips(root):
+    """Two-rat food carry/crack points (SPEC §20b): socket_grip_0/1 on the flanks at the equator (±X);
+    long items (aspect > 2) get them at ±30% along the long axis instead."""
+    import bpy
+    from mathutils import Vector
+    inv = root.matrix_world.inverted()
+    pts = []
+    whole = [o for o in root.children if o.name.startswith("state_whole")]
+    stack = whole[:1] or [root]  # measure the default state only
+    bpy.context.view_layer.update()
+    while stack:
+        o = stack.pop()
+        stack.extend(o.children)
+        if o.type == "MESH":
+            pts += [inv @ (o.matrix_world @ v.co) for v in o.data.vertices]
+    if not pts:
+        return
+    lo = Vector([min(p[i] for p in pts) for i in range(3)])
+    hi = Vector([max(p[i] for p in pts) for i in range(3)])
+    c = (lo + hi) / 2
+    sx, sy = hi.x - lo.x, hi.y - lo.y
+    if max(sx, sy) > 2 * min(sx, sy):
+        ax = 0 if sx >= sy else 1
+        L_ = (hi - lo)[ax]
+        for i, sgn in enumerate((-1, 1)):
+            q = c.copy(); q[ax] += sgn * 0.3 * L_; q.z = hi.z
+            e = L.empty(f"socket_grip_{i}", q, root, size=0.006); e["order"] = i
+    else:
+        for i, sgn in enumerate((-1, 1)):
+            q = Vector((c.x + sgn * sx / 2, c.y, c.z))
+            e = L.empty(f"socket_grip_{i}", q, root, size=0.006); e["order"] = i
+
+
 def add_grips(root):
     import bpy
     from mathutils import Vector
+    if root.name in FLANK:
+        add_flank_grips(root)
+        return
     if root.name not in GRIPS:
         return
     inv = root.matrix_world.inverted()

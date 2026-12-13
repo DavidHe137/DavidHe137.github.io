@@ -21,7 +21,7 @@ def tin_can(name, radius, height, label_seed=0, label_col="#b8402a"):
     prof += [(r, h - 0.006), (r + 0.0008, h - 0.003), (r, h - 0.0008), (r - 0.0015, h), (r - 0.004, h - 0.0015), (0.0, h - 0.0015)]
     body, _ = L.lathe(name + "_body", prof, seg=56, parent=root)
     u, v = T.grid(L.res(512), L.res(256))
-    n = T.fbm(u, v, 30, 10, 4, seed=4000 + label_seed)
+    n = T.fbm(u, v, 30, 10, 4, seed=4000 + label_seed) * T.smoothstep(0.97, 0.9, v)  # no radial pinch on the closed end
     label = (v > 0.18) & (v < 0.8)
     col = np.where(label[..., None], T.lerp(T.srgb(label_col), T.srgb("#e8dcc0"), (np.abs(v - 0.49) < 0.08) * 0.9), T.ramp(np.clip(0.5 + 0.4 * n, 0, 1), [(0, "#8a8c8e"), (1, "#c4c6c8")]))
     scuff = T.smoothstep(0.6, 0.9, T.fbm(u, v, 12, 8, 4, seed=4010 + label_seed)) * label

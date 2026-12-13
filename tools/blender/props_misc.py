@@ -125,7 +125,7 @@ def fill_pasta(g, ri, fill, rnd):
     mat = L.pbr("FOOD_penne", base=T.srgb("#e6c27a"), rough=0.55, extras=dict(sss=list(T.srgb("#f0c060")), sss_strength=0.6))
     # one penne mesh: ridged tube with diagonal cut ends
     n, seg = 10, 16
-    ln, rad = 0.045, 0.0052
+    ln, rad = 0.032, 0.0046  # mezze penne: fits the 96 mm jar without poking through
     verts, faces = [], []
     for i in range(n + 1):
         s = i / n
@@ -141,19 +141,30 @@ def fill_pasta(g, ri, fill, rnd):
         v.co.z += v.co.x * 0.7
     L.set_mat(proto, mat)
     pieces = []
-    for k in range(170):
-        r = (ri - 0.008) * math.sqrt(rnd.random()) if k > 120 else (ri - 0.0065 - rnd.random() * 0.004)
+    for k in range(420):
+        shell = k < 320
+        r = (ri - 0.0058) if shell else (ri - 0.012) * math.sqrt(rnd.random())
         a = rnd.random() * 2 * math.pi
         z = 0.012 + rnd.random() * (fill - 0.02)
-        p = L.instance_copy(proto, f"penne_{k}", None, loc=(r * math.cos(a), r * math.sin(a), z),
-                            rot=(rnd.uniform(0, 6.28), rnd.uniform(0, 6.28), rnd.uniform(0, 6.28)), share=False)
+        # shell pieces lie tangent to the glass (long axis in the tangent plane), like real packed pasta
+        tilt = rnd.uniform(-1.2, 1.2)
+        if shell:
+            m = Matrix.Translation((r * math.cos(a), r * math.sin(a), z)) @ Matrix.Rotation(a, 4, "Z") @ Matrix.Rotation(math.pi / 2 + tilt, 4, "X") @ Matrix.Rotation(rnd.uniform(0, 6.28), 4, "Z")
+            p = L.instance_copy(proto, f"penne_{k}", None, share=False)
+            p.matrix_basis = m
+        else:
+            p = L.instance_copy(proto, f"penne_{k}", None, loc=(r * math.cos(a), r * math.sin(a), z),
+                                rot=(rnd.uniform(0, 6.28), rnd.uniform(0, 6.28), rnd.uniform(0, 6.28)), share=False)
         L.bake_transform(p)
+        if any(math.hypot(v.co.x, v.co.y) > ri - 0.0002 or v.co.z < 0.0068 for v in p.data.vertices):
+            bpy.data.objects.remove(p)  # would poke through the glass: reject
+            continue
         pieces.append(p)
     bpy.data.objects.remove(proto)
     pm = L.join(pieces, "jar_pasta_penne")
     pm.parent = g
     core, _ = L.lathe("jar_pasta_core", [(0.0, 0.007), (ri - 0.013, 0.007), (ri - 0.013, fill - 0.012), (0.0, fill - 0.006)], seg=24, parent=g)
-    L.set_mat(core, L.pbr("FOOD_penne_shadow", base=T.srgb("#8a6630"), rough=0.9))
+    L.set_mat(core, L.pbr("FOOD_penne_shadow", base=T.srgb("#b8924c"), rough=0.9))
 
 
 def fill_beans(g, ri, fill, rnd):
@@ -172,18 +183,21 @@ def fill_beans(g, ri, fill, rnd):
     for k in range(330):
         shell = k < 250
         a = rnd.random() * 2 * math.pi
-        r = ri - 0.0042 if shell else (ri - 0.005) * math.sqrt(rnd.random())
+        r = ri - 0.0068 if shell else (ri - 0.008) * math.sqrt(rnd.random())
         z = 0.011 + rnd.random() * (fill - 0.014) if shell else fill - 0.004 - rnd.random() * 0.006
         kind = rnd.choices((0, 1, 2), (0.5, 0.3, 0.2))[0]
         p = L.instance_copy(protos[kind], f"bean_{k}", None, loc=(r * math.cos(a), r * math.sin(a), z), rot=(rnd.uniform(0, 6.28), rnd.uniform(0, 6.28), rnd.uniform(0, 6.28)), scale=1.0, share=False)
         L.bake_transform(p)
+        if any(math.hypot(v.co.x, v.co.y) > ri - 0.0008 for v in p.data.vertices):
+            bpy.data.objects.remove(p)
+            continue
         pieces.append(p)
     for b in protos:
         bpy.data.objects.remove(b)
     bm = L.join(pieces, "jar_beans_beans")
     bm.parent = g
     core, _ = L.lathe("jar_beans_core", [(0.0, 0.007), (ri - 0.008, 0.007), (ri - 0.008, fill - 0.006), (0.0, fill - 0.004)], seg=24, parent=g)
-    L.set_mat(core, L.pbr("FOOD_bean_shadow", base=T.srgb("#6a4a38"), rough=0.9))
+    L.set_mat(core, L.pbr("FOOD_bean_shadow", base=T.srgb("#8a6650"), rough=0.9))
 
 
 def bean_tex(seed):
