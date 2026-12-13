@@ -900,8 +900,8 @@ def clip_door_hold_b():
 # =================================================================================
 SLEEP_YAWS = [-80, -38, 12, 66, 124]   # curl: spine segment headings (hips, spine_01, spine_02, chest, neck; deg, left = +)
 SLEEP_HEAD_YAW = 172.0                  # the nose tucks round to the haunch
-SLEEP_TAIL = (0, 0, -4, -150, -2, -60)  # tail curve: wraps round the front of the ball (turning right)
-SLEEP_TAIL_DIR = (0.30, -0.90, -0.30)    # tail root heads forward along the left flank
+SLEEP_TAIL = (0, 0, 0, 120, 0, 50)  # tail curve: wraps round the front of the ball (turning right)
+SLEEP_TAIL_DIR = (0.30, -0.90, -0.12)    # tail root heads forward along the left flank
 
 
 def sleep_pose(R, m, br=0.0, dream=0.0, kick=0.0, uncurl=0.0):
