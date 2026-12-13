@@ -94,12 +94,14 @@ def build_wok():
     film, _ = L.lathe("wok_oil", [(0.0, t + 0.0004), (fb + 0.012, t + depth * (0.012 / (R - fb)) ** 1.7 + 0.0004)], seg=48, parent=s_empty)
     L.set_mat(film, oil)
     sauce_m = sauce_mat()
-    for st_name, n_tom, n_egg, greens in (("scramble", 0, 34, 0), ("saucy", 38, 0, 0), ("final", 32, 26, 60)):
+    for st_name, n_tom, n_egg, greens in (("scramble", 0, 22, 0), ("saucy", 16, 0, 0), ("final", 13, 15, 26)):
         g = L.state_group(cont, st_name)
         sz = 0.016
         if st_name != "scramble":
-            rr_edge = fb + 0.036
-            sp, _ = L.lathe(f"wok_sauce_{st_name}", [(rr_edge, t + depth * ((rr_edge - fb) / (R - fb)) ** 1.7 + 0.0012), (fb + 0.02, t + 0.015), (fb * 0.5, t + 0.016), (0.0, t + 0.0165)], seg=64, parent=g,
+            rr_edge = fb + 0.04
+            zw = lambda r_: t + depth * (max(0.0, r_ - fb) / (R - fb)) ** 1.7
+            r_meet = fb + (R - fb) * (0.013 / depth) ** (1 / 1.7)
+            sp, _ = L.lathe(f"wok_sauce_{st_name}", [(r_meet + 0.0025, t + 0.0148), (r_meet - 0.002, t + 0.0134), (fb * 0.6, t + 0.0125), (0.0, t + 0.0128)], seg=64, parent=g,
                             radial_fn=lambda th, tt, r, z: (0, 0.0015 * math.sin(th * 4 + r * 200) * (r / 0.09)))
             L.set_mat(sp, sauce_m)
         rnd = random.Random(hash(st_name) % 1000)
@@ -107,9 +109,7 @@ def build_wok():
         for k in range(n_tom):
             a = rnd.random() * 6.28
             r = 0.075 * math.sqrt(rnd.random())
-            w = L.box("tw", rnd.uniform(0.018, 0.026), rnd.uniform(0.011, 0.016), rnd.uniform(0.008, 0.012), bevel=0.0035, segs=2)
-            for v_ in w.data.vertices:
-                v_.co.z += 0.0015 * math.sin(v_.co.x * 300)
+            w = tomato_wedge_soft(rnd)
             w.rotation_euler = (rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), a)
             w.location = (r * math.cos(a), r * math.sin(a), t + 0.012 + depth * (max(0, r - fb) / (R - fb)) ** 1.7)
             L.bake_transform(w)
@@ -127,13 +127,14 @@ def build_wok():
             r = 0.07 * math.sqrt(rnd.random())
             ringp, _ = L.lathe("gr", [(0.0028, -0.0009), (0.0034, -0.0009), (0.0034, 0.0009), (0.0028, 0.0009), (0.0028, -0.0009)], seg=10)
             ringp.rotation_euler = (rnd.uniform(-1.2, 1.2), rnd.uniform(-1.2, 1.2), a)
-            ringp.location = (r * math.cos(a), r * math.sin(a), t + 0.02 + depth * (max(0, r - fb) / (R - fb)) ** 1.7)
+            r = 0.055 * math.sqrt(rnd.random())
+            ringp.location = (r * math.cos(a), r * math.sin(a), t + 0.03 + depth * (max(0, r - fb) / (R - fb)) ** 1.7)
             L.bake_transform(ringp)
             parts_g.append(ringp)
         if parts_t:
             j = L.join(parts_t, f"wok_tomato_{st_name}")
             j.parent = g
-            L.set_mat(j, simple("FOOD_wok_tomato", "#8a1606", 0.18, coat=0.8, coat_rough=0.1, extras=dict(sss=list(T.srgb("#e03010")), sss_strength=0.9)))
+            L.set_mat(j, simple("FOOD_wok_tomato", "#a8200a", 0.3, coat=0.6, coat_rough=0.15, extras=dict(sss=list(T.srgb("#ff4020")), sss_strength=1.1)))
         if parts_e:
             j = L.join(parts_e, f"wok_egg_{st_name}")
             j.parent = g
@@ -153,22 +154,45 @@ def build_wok():
 
 
 def curd_piece(rnd):
-    """A soft folded sheet of scrambled egg."""
-    nu, nv = 5, 4
-    w, h = rnd.uniform(0.018, 0.03), rnd.uniform(0.013, 0.02)
-    verts, faces = [], []
+    """A soft, puffy scrambled-egg clump: 2-3 noise-displaced blobs with folds (1.5-3 cm)."""
+    blobs = []
+    nb = rnd.choice((2, 3, 3))
+    for k in range(nb):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=10, radius=1.0)
+        o = bpy.context.active_object
+        sx, sy, sz = rnd.uniform(0.008, 0.013), rnd.uniform(0.007, 0.011), rnd.uniform(0.0045, 0.007)
+        ph = [rnd.random() * 10 for _ in range(4)]
+        for v in o.data.vertices:
+            c = v.co.copy()
+            d = 1 + 0.18 * math.sin(c.x * 3.1 + ph[0]) * math.sin(c.y * 2.7 + ph[1]) + 0.1 * math.sin(c.z * 5 + c.x * 4 + ph[2])
+            fold = 0.12 * max(0.0, math.sin(c.x * 6 + c.y * 3 + ph[3])) ** 3
+            c = c * (d - fold)
+            v.co = (c.x * sx, c.y * sy, c.z * sz)
+        o.location = (rnd.uniform(-0.007, 0.007) * k, rnd.uniform(-0.006, 0.006) * k, sz * 0.6 + 0.002 * k)
+        L.bake_transform(o)
+        blobs.append(o)
+    ob = L.join(blobs, "curd")
+    ob.data.shade_smooth()
+    return ob
+
+
+def tomato_wedge_soft(rnd):
+    """A peeled tomato wedge cooked down: a closed orange-segment shape, slumped and rounded."""
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=10, radius=1.0)
+    ob = bpy.context.active_object
+    R = rnd.uniform(0.024, 0.03)
+    ang = math.radians(rnd.uniform(40, 55))
     ph = rnd.random() * 6
-    for i in range(nu + 1):
-        for j in range(nv + 1):
-            x, y = (i / nu - 0.5) * w, (j / nv - 0.5) * h
-            z = 0.007 * math.sin(i / nu * 3.1 + ph) * math.cos(j / nv * 2.5) + 0.003 * (x / w) ** 2 * 4
-            verts.append((x, y, z))
-    for i in range(nu):
-        for j in range(nv):
-            a = i * (nv + 1) + j
-            faces.append((a, a + nv + 1, a + nv + 2, a + 1))
-    ob = L.mesh_obj("curd", verts, faces, [(0, 0)] * len(verts))
-    L.solidify(ob, 0.0045, 0)
+    for v in ob.data.vertices:
+        x, y, z = v.co
+        phi = math.atan2(y, x)
+        rxy = math.hypot(x, y)
+        phi2 = phi * ang / (2 * math.pi)
+        rr = R * rxy * (1 + 0.06 * math.sin(phi * 3 + ph))
+        zz = z * R * 0.8
+        zz *= 0.55 if zz > 0 else 0.45  # slumped
+        v.co = (rr * math.cos(phi2) - R * 0.5, rr * math.sin(phi2) * 1.6, zz + R * 0.22)
+    ob.data.shade_smooth()
     return ob
 
 
@@ -177,7 +201,9 @@ def egg_curd_mat(name):
     if key not in _mcache:
         u, v = T.grid(L.res(256), L.res(256))
         n = T.fbm(u, v, 10, 10, 4, seed=3121)
-        base = T.ramp(np.clip(0.5 + 0.4 * n, 0, 1), [(0, "#e8b020"), (0.6, "#f4cc40"), (1, "#fae6a0")])
+        base = T.ramp(np.clip(0.55 + 0.25 * n, 0, 1), [(0, "#e89a08"), (0.6, "#f2b414"), (1, "#f6cc40")])
+        base = T.lerp(base, T.srgb("#f8dc70"), T.smoothstep(0.6, 0.95, v) * 0.5)  # pale, barely-set tops
+        base = T.lerp(base, T.srgb("#b8701c"), T.smoothstep(0.25, 0.05, v) * np.clip(0.4 + 0.6 * n, 0, 1) * 0.7)  # browned bottoms
         if "sauced" in name:
             base = T.lerp(base, T.srgb("#d8501a"), T.smoothstep(0.1, 0.6, T.fbm(u, v, 6, 6, 4, seed=3122)) * 0.5)
         _mcache[key] = L.pbr(name, base=base, rough=0.35, coat=0.5, coat_rough=0.2, normal=T.height_to_normal(n * 0.00006, 0.05 / u.shape[1], 0.05 / u.shape[0]),
@@ -195,7 +221,7 @@ def sauce_mat():
         col = T.lerp(col, T.srgb("#c05a10"), oil * 0.4)
         seeds = T.worley(u, v, 60, 60, seed=3133)
         sd = T.smoothstep(0.12, 0.05, seeds[0]) * (seeds[2] > 0.7)
-        col = T.lerp(col, T.srgb("#e0b060"), sd * 0.5)
+        col = T.lerp(col, T.srgb("#c87a40"), sd * 0.25)
         _mcache[key] = L.pbr("LIQUID_tomato_sauce", base=col, rough=np.clip(0.22 - 0.12 * oil, 0.04, 1), normal=T.height_to_normal(n * 0.0003, 0.2 / u.shape[1], 0.2 / u.shape[0], wrap_u=False),
                              extras=dict(sss=list(T.srgb("#e03010")), sss_strength=0.7))
     return _mcache[key]

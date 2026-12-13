@@ -40,7 +40,7 @@ for modname in ("props_station", "props_misc", "props_dress", "props_eggs", "pro
     builders.update(mod.BUILDERS)
 
 # SPEC §18 superseded these (zucchini, cheese, basil plucking, stew); kept as source, not built by default
-SUPERSEDED = {"zucchini", "slice", "tomato_dyn", "tomatoes", "eggplant", "cheese", "basil_leaf", "board_mess"}
+SUPERSEDED = {"onions", "zucchini", "slice", "tomato_dyn", "tomatoes", "eggplant", "cheese", "basil_leaf", "board_mess"}
 import props_layout as PL
 MASS = {"prop_board": 2.2, "stand_chef": 0.12, "stand_reader": 0.06, "dyn_recipe_card": 0.002, "prop_kettle": 1.4, "prop_mug": 0.38,
         "prop_candle": 0.25, "prop_oil": 0.75, "prop_wine": 1.3, "prop_crock": 1.1, "prop_pepper": 0.3, "prop_salt": 0.25, "prop_garlic": 0.09,
