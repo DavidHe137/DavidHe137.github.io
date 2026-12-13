@@ -1,7 +1,7 @@
 {
  "version": 2,
  "note": "Animation-track scene data (SPEC \u00a718, \u00a721). Places resolve through sockets/stands at runtime; 'at' is only a fallback. Station actions not yet authored fall back to the 'work' clip. Units add content/scene/animation/<unit>.json fragments.",
- "cycle": 660,
+ "cycle": 720,
  "counterY": 0.92,
  "fade": 0.3,
  "surfaces": [
@@ -200,11 +200,11 @@
   },
   "porters_start": {
    "at": [
-    -0.85,
+    -0.58,
     0.92,
-    -0.4
+    -0.12
    ],
-   "socket": "socket_porters_start"
+   "note": "porters wait at the front of the counter, clear of the egg station"
   },
   "board": {
    "at": [
@@ -239,10 +239,11 @@
   },
   "score_station": {
    "at": [
-    0.45,
+    0.02,
     0.92,
-    -0.3
-   ]
+    -0.32
+   ],
+   "note": "tomato scoring between garlic and compost; the egg station owns x 0.25-0.65 around prop_egg_bowl"
   },
   "ice_bath": {
    "at": [
@@ -253,16 +254,10 @@
    "node": "prop_ice_bath"
   },
   "peel_station": {
-   "ref": "ice_bath",
    "at": [
-    0.65,
+    0.74,
     0.92,
-    -0.32
-   ],
-   "offset": [
-    -0.14,
-    0,
-    0.08
+    -0.26
    ]
   },
   "compost": {
@@ -469,11 +464,6 @@
   },
   "porters_start_b": {
    "ref": "porters_start",
-   "at": [
-    -0.85,
-    0.92,
-    -0.4
-   ],
    "offset": [
     0.07,
     0,
@@ -2715,133 +2705,133 @@
     {
      "rat": "reader",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "chef",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "taster",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "seasoner",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "cracker_1",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "cracker_2",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "whisker",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "scorer",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "blancher",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "peeler_1",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "peeler_2",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "chopper",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "scallion_wash",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "scallion_cut",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "noodle_cook",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "porter_a",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "porter_b",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "plater",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "washer",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "dryer",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "sweeper",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "napper",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
