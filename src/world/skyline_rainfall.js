@@ -125,7 +125,12 @@ void main() {
 		float hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosT, 1.5) * 0.0796;
 		float ly = -dl.y * inv;                                // >0: drop is below the lamp
 		float shape = lc.w < 0.5 ? 0.08 + 0.92 * smoothstep(-0.1, 0.6, ly) : 0.3 + 0.7 * smoothstep(-0.3, 0.5, ly);
-		L += lc.rgb * uNearK * hg * shape / d2 * (1.0 - smoothstep(rng * 0.5, rng, sqrt(d2)));
+#ifdef LAMP_RAIN
+		float kNear = uNearK;
+#else
+		float kNear = uNearK * 0.2;   // the sparse wide field: lamp light only as a hint (full cones come from rainfall_lamps)
+#endif
+		L += lc.rgb * kNear * hg * shape / d2 * (1.0 - smoothstep(rng * 0.5, rng, sqrt(d2)));
 	}
 	// a drop covers a tiny solid angle: radiance of the streak relative to its backdrop. Faint at distance (sub-pixel
 	// coverage, haze) and fading in the last metres so near drops don't pop at the camera.
