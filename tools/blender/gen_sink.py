@@ -283,7 +283,7 @@ def undermount_sink(s, counter_y, counter_t, G="counter"):
             u = sv + (P if (wrap and k == 0) else 0.0)
             lp[uv].uv = (u / WALL_U_M, 1 - dv / WALL_V_M)
     o = K.obj_from_bm("sink_bowl", bm, ["sink_wall", "sink_floor"], G)
-    _aniso("sink_wall", 0.5)
+    _aniso("sink_wall", 0.35)
     m = o.modifiers.new("gauge", "SOLIDIFY")
     m.thickness = s["gauge"]
     m.offset = -1
@@ -298,12 +298,21 @@ def undermount_sink(s, counter_y, counter_t, G="counter"):
                                                     s["corner"] + s["reveal"] - 0.0006, nc=12)]
     tube("sink_silicone_bead", bead + [bead[0]], 0.0009, "silicone", G, segs=8, caps=False)
     _drain(s, dx, dz, y_lip, r_lip, G)
-    if s.get("water_beads", True):
+    if s.get("water_beads", False):   # off: in the dim night rig refractive beads read as dark pits
         _water_beads(s, cx, cz, hx, hz, yf, dx, dz)
     if s.get("grid"):
         _grid(s, cx, cz, hx, hz, yf, dx, dz, G)
-    grid_top = yf + 0.019 if s.get("grid") else yf
-    K.socket("socket_sink_basin", (cx, grid_top, cz + 0.02), tilt=math.pi / 2, w=W - 0.04, h=D - 0.04,
+    # basin socket sits on whatever is really there: the top of the nearest grid wire, else the pitched bowl floor
+    bz = cz + 0.02
+    if s.get("grid"):
+        gx = hx - (0.016 + s["cove"])
+        wires = [cx - gx + 0.028 + 0.028 * k for k in range(int((2 * gx - 0.04) / 0.028) + 1)]
+        bx = min(wires, key=lambda w: abs(w - cx))
+        by = yf + 0.016 + 0.0015 + 0.0018            # rail height + wire lift + wire radius (see _grid)
+    else:
+        bx = cx
+        by = _floor_y(o, bx, bz, yb)
+    K.socket("socket_sink_basin", (bx, by, bz), tilt=math.pi / 2, w=W - 0.04, h=D - 0.04, grid=bool(s.get("grid")),
              note="bowl floor centre (top of the bottom grid when present); +Z up")
     K.socket("socket_drain", (dx, y_lip + 0.002, dz), tilt=math.pi / 2, r=r_lip, note="basket strainer centre; +Z up")
     return o
@@ -381,6 +390,15 @@ def _wet_bands(s, cx, cz, hx, hz, counter_y, G, x0c=-2.0, z0c=-0.64, step=0.008,
         K.obj_from_bm(f"sink_wet_band_{i}", bm, [f"butcher_wet{i}"], G)
 
 
+def _floor_y(o, x, z, y_from):
+    """Ray-cast straight down onto the built bowl mesh (glTF y of the visible floor surface at x, z)."""
+    from mathutils.bvhtree import BVHTree
+    me = o.data
+    bvh = BVHTree.FromPolygons([v.co for v in me.vertices], [p.vertices for p in me.polygons])
+    hit = bvh.ray_cast(B(x, y_from, z), Vector((0, 0, -1)), 1.0)
+    return hit[0].z if hit[0] is not None else y_from
+
+
 def _drain(s, dx, dz, y, r_lip, G):
     """Basket strainer: domed polished flange in the dimple, dark throat, perforated basket with a centre post."""
     lathe("drain_flange", [(0.0445, y - 0.012), (0.0445, y + 0.0008), (0.047, y + 0.0022), (0.052, y + 0.0024),
@@ -451,9 +469,10 @@ def _grid(s, cx, cz, hx, hz, yf, dx, dz, G):
 
 
 # ------------------------------------------------------------------------------------------ faucet
-def _lathe_x(name, profile, mat, G, at, segs=32):
-    """Lathe about glTF +X (profile [(r, x_offset)]), placed at `at`."""
-    o = lathe(name, profile, mat, G, segs=segs)
+def _lathe_x(name, profile, mat, G, at, segs=32, smooth=22):
+    """Lathe about glTF +X (profile [(r, x_offset)]), placed at `at`. Low smooth angle: machined parts keep crisp
+    chamfers (smooth-shading across a 45° chamfer makes valve/lever stacks read as a melted lump)."""
+    o = lathe(name, profile, mat, G, segs=segs, smooth=smooth)
     o.data.transform(Matrix.Rotation(math.radians(90), 4, "Y"))      # lathe axis (glTF +Y = Blender +Z) → glTF +X
     o.data.transform(Matrix.Translation(B(*at)))
     return o
@@ -476,9 +495,8 @@ def gooseneck_faucet(f, counter_y, G="counter"):
     lathe("faucet_body", body, "brass_patina", G, segs=48, cx=fx, cy=y0, cz=fz, smooth=40)
     # valve boss on the +X side
     yv = y0 + f["valve_y"]
-    _lathe_x("faucet_valve", [(0.0, 0.0), (0.0172, 0.0), (0.0150, 0.0135), (0.0150, 0.0205), (0.0158, 0.0215), (0.0158, 0.0285),
-                              (0.0150, 0.0298), (0.0, 0.030)],
-             "brass_patina", G, (fx + 0.006, yv, fz), segs=40)
+    _lathe_x("faucet_valve", [(0.0, 0.0), (0.0155, 0.0), (0.0155, 0.0262), (0.0149, 0.0268), (0.0, 0.0268)],
+             "brass_patina", G, (fx + 0.0095, yv, fz), segs=48)
     # gooseneck: straight riser, half-circle arc, short drop
     pts = [(fx, y0 + 0.226, fz), (fx, y0 + 0.25, fz), (fx, yarc - 0.02, fz), (fx, yarc, fz)]
     for i in range(1, 37):
@@ -551,9 +569,9 @@ def _lever(f, px, py, pz):
     xl = px + 0.006 + 0.0052
     # straight tapered blade from the hub (6 mm thick, 9 -> 6 mm deep), rounded edges via a squashed tube
     arm = [(xl, py, pz + 0.006 + t * (L - 0.014)) for t in (k / 8 for k in range(9))]
-    o = tube("faucet_lever_arm", arm, lambda t: 0.0047 - 0.0013 * t, "brass_polished", G, segs=24, caps=False, smooth=70)
+    o = tube("faucet_lever_arm", arm, lambda t: 0.0056 - 0.0014 * t, "brass_polished", G, segs=24, caps=False, smooth=70)
     for v in o.data.vertices:
-        v.co.x = xl + (v.co.x - xl) * 0.66
+        v.co.x = xl + (v.co.x - xl) * 0.72
     tipz = arm[-1][2]
     # defined knob at the end
     end = lathe("faucet_lever_end", [(0.0, -0.002), (0.0034, -0.002), (0.0056, 0.0015), (0.0062, 0.0055), (0.0056, 0.0092),

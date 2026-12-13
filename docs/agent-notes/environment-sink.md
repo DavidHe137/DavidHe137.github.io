@@ -63,7 +63,10 @@ Run order: `python3 tools/blender/tex_sink.py` (after kitchen_textures.py) → `
   (h/r 0.28–0.42), only ~16, own node `sink_water` (LIQUID_*), so the engine can fade them.
 - **Lever clusters read as a "blob"** if the cap, hub and arm all have similar radii. → Stack clear steps: valve boss Ø32,
   chamfered cap Ø32 × 6, hub Ø17 × 10, straight blade 6 × 9→6.5 mm, a turned knob Ø12.
-- Critic round scores: R1 4/4 → R2 5/5 → R3 5/5 → R4 (see shots).
+- **Smooth-shading lathes across 45° chamfers melts machined parts.** → `_lathe_x(..., smooth=22)` for valve/cap/hub.
+- **Circular "orbital" floor polish**: one critic asked for it, the next two called it a tangent artefact — pressed sinks are brushed linearly. Keep linear.
+- After merging the lead rig (c3358b6) the bowl went near-black at the sink cam → STEEL 0.63, roughness 0.34 (gathers the pendants).
+- Critic round scores: R1 4/4 → R2 5/5 → R3 5/5 → R4 5/5 → R5 (see shots).
 
 ## Tuned values
 - Bowl: gauge 1.2 mm, reveal 3 mm, corner R16 + cove R16, rim bend R2.5, flange 20 mm, draft 1.5°, floor pitch 6 mm + 3 mm dimple,
@@ -78,3 +81,12 @@ Run order: `python3 tools/blender/tex_sink.py` (after kitchen_textures.py) → `
 ## Perf
 - Unit tris: counter-group sink parts ≈ 17.6k, lever 1.1k, bin 3.9k + lid 2.0k (well under 150k).
 - Cycles 1000×625 @ 40 spp ≈ 60 s; @ 96 spp ≈ 2 min (4 cores).
+
+## Wrap-up (SPEC §23a: correctness over photorealism)
+- **socket_sink_basin floated 23.5 mm** in kitchen_verify: the default bottom grid exists, but the socket's x fell between
+  wires so the down-ray hit the pitched floor. → Snap the socket x to the nearest grid wire and use the wire-top height; with
+  `grid: false` it ray-casts the built bowl mesh (`_floor_y`, BVHTree). Run `tools/blender/kitchen_verify.py` after every build.
+- Checked numerically (not just by eye): tap stream 1.5 mm from the aerator, +Z down; lever tip 0.4 mm from the lever
+  (`rides_on=faucet_lever`); bin socket at the opening centre, +Z up; lid swept 0 → −1.25 rad stays in x −2.451…−2.149,
+  z ≥ −0.456 (end panel −2.0, left wall −2.6, back wall −0.66); lever 0 → −0.6 rad stays above the sill (y ≥ 1.013).
+- Textures: brass sets trimmed to 512² (≈0.25 mm/px at 0.12 m/tile); wall 2048×512, floor 1024×768, strainer 512².
