@@ -776,6 +776,11 @@ def build():
     axle.data.transform(Matrix.Rotation(math.pi / 2, 4, "Y") @ Matrix.Translation((0, 0, -0.0064)))
     axle.location = (0, 0, zl)
     G.set_mat(axle, M["steel_dark"])
+    for sx in (-1, 1):   # visible bearing caps on the yoke so the arm clearly hangs on a pin
+        bc = G.lathe(f"tonearm_bearing_{'L' if sx < 0 else 'R'}", G.fillet([(0, 0.0016), (0.0019, 0.0014), (0.0022, 0.0), (0, 0)], [0, 0.0008, 0, 0], 3), seg=20, parent=rp_tonearm)
+        bc.data.transform(Matrix.Rotation(sx * math.pi / 2, 4, "Y"))
+        bc.location = (sx * 0.0063, 0, zl)
+        G.set_mat(bc, M["chrome"])
     rp_lift = G.empty("rp_tonearm_lift", (0, 0, zl), parent=rp_tonearm)
     # headshell aligned to the groove tangent at mid-record (offset angle)
     psi = YAW_MID
