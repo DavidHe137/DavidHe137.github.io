@@ -38,9 +38,9 @@
    "offset": [
     -0.2,
     0,
-    -0.08
+    -0.16
    ],
-   "note": "eggs come out of the carton here; the crackers roll them to egg_at_bowl"
+   "note": "clear of the carton: a cracker lifts each egg out of the carton and sets it here; then both roll it to egg_at_bowl"
   },
   "egg_at_bowl": {
    "node": "prop_egg_bowl",
@@ -219,12 +219,25 @@
    ],
    "steps": [
     {
+     "rat": "cracker_1",
+     "pick": "egg_1"
+    },
+    {
+     "rat": "cracker_1",
+     "put": "egg_1",
+     "at": "egg_roll_start",
+     "slot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
      "push": "egg_1",
      "rats": [
       "cracker_1",
       "cracker_2"
      ],
-     "from": "egg_roll_start",
      "to": "egg_at_bowl",
      "clip": "egg_roll",
      "dist": 0.108,
@@ -320,12 +333,25 @@
      "dur": 0.45
     },
     {
+     "rat": "cracker_2",
+     "pick": "egg_2"
+    },
+    {
+     "rat": "cracker_2",
+     "put": "egg_2",
+     "at": "egg_roll_start",
+     "slot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
      "push": "egg_2",
      "rats": [
       "cracker_2",
       "cracker_1"
      ],
-     "from": "egg_roll_start",
      "to": "egg_at_bowl",
      "clip": "egg_roll",
      "dist": 0.108,
@@ -421,12 +447,25 @@
      "dur": 0.45
     },
     {
+     "rat": "cracker_1",
+     "pick": "egg_3"
+    },
+    {
+     "rat": "cracker_1",
+     "put": "egg_3",
+     "at": "egg_roll_start",
+     "slot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
      "push": "egg_3",
      "rats": [
       "cracker_1",
       "cracker_2"
      ],
-     "from": "egg_roll_start",
      "to": "egg_at_bowl",
      "clip": "egg_roll",
      "dist": 0.108,
@@ -522,12 +561,25 @@
      "dur": 0.45
     },
     {
+     "rat": "cracker_2",
+     "pick": "egg_4"
+    },
+    {
+     "rat": "cracker_2",
+     "put": "egg_4",
+     "at": "egg_roll_start",
+     "slot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
      "push": "egg_4",
      "rats": [
       "cracker_2",
       "cracker_1"
      ],
-     "from": "egg_roll_start",
      "to": "egg_at_bowl",
      "clip": "egg_roll",
      "dist": 0.108,
