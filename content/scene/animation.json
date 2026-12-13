@@ -643,6 +643,18 @@
     0.92,
     -0.26
    ]
+  },
+  "hh_napper_bed": {
+   "node": "prop_towel",
+   "at": [
+    0.05,
+    0.92,
+    -0.56
+   ],
+   "note": "household fragment refines"
+  },
+  "hh_lookout": {
+   "ref": "lookout_spot"
   }
  },
  "roster": [
@@ -765,13 +777,13 @@
   },
   {
    "id": "lookout",
-   "home": "lookout_spot",
-   "idle": "look_around"
+   "home": "hh_lookout",
+   "idle": "lookout"
   },
   {
    "id": "napper",
-   "home": "towel_bed",
-   "idle": "sit"
+   "home": "hh_napper_bed",
+   "idle": "sleep"
   }
  ],
  "objects": [
