@@ -174,16 +174,16 @@ if (q.get("props") !== "0") {
 	if (clipName === "ladle_pour_lead") { stateObjs = [add(SI("serving_bowl", "noodles"), 0, 0, ex.bowl.fwd), add(SI("serving_bowl", "served"), 0, 0, ex.bowl.fwd)]; stateEv = "pour"; stateAt = ex.bowl.fill ? (ex.bowl.fill[0] + ex.bowl.fill[1]) / 60 : null; }
 	if (clipName === "faucet_ride" && cm.lever) {
 		// the faucet lever: pivot ahead (solved from the authored tip path), rod to the tip; the tap and its stream
-		const T = cm.leverTip, piv = new THREE.Vector3(0, 0.0844, 0.142);
+		const T = cm.leverTip, PV = cm.leverPivot || [0, -0.142, 0.0844], piv = new THREE.Vector3(PV[0], PV[2], -PV[1]);
 		const tip0 = new THREE.Vector3(T[0], T[2], -T[1]);
 		const rod = new THREE.Group(); rod.position.copy(piv); scene.add(rod);
 		const d = tip0.clone().sub(piv), Lr = d.length();
 		const m = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.005, Lr, 10), new THREE.MeshStandardMaterial({ color: "#c9ccd0", metalness: 1, roughness: 0.25 }));
 		m.position.copy(d.clone().multiplyScalar(0.5)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); rod.add(m);
 		const knob = new THREE.Mesh(new THREE.SphereGeometry(0.007, 12, 10), m.material); knob.position.copy(d); rod.add(knob);
-		add(new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.03, 16), m.material), 0, 0.0844, 0.142).rotation.x = Math.PI / 2;
-		add(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.10, 0.03), new THREE.MeshStandardMaterial({ color: "#b0b4b8", metalness: 1, roughness: 0.3 })), 0, 0.05, 0.16);
-		const water = add(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.06, 10), new THREE.MeshStandardMaterial({ color: "#cfe6f5", transparent: true, opacity: 0.6 })), 0, 0.03, 0.19);
+		add(new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.03, 16), m.material), piv.x, piv.y, piv.z).rotation.x = Math.PI / 2;
+		add(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.10, 0.03), new THREE.MeshStandardMaterial({ color: "#b0b4b8", metalness: 1, roughness: 0.3 })), 0, 0.05, piv.z + 0.018);
+		const water = add(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.06, 10), new THREE.MeshStandardMaterial({ color: "#cfe6f5", transparent: true, opacity: 0.6 })), 0, 0.03, piv.z + 0.048);
 		leverRig = { rod, water };
 	}
 	if (/sprinkle/.test(clipName)) { add(SI("serving_bowl", "served"), 0, 0, ex.bowl.fwd); if (ex.dish) add(SI("dish", "greens"), ex.dish[0], 0, -ex.dish[1]); }

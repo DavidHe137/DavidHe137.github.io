@@ -36,6 +36,21 @@
   - The handle then runs only 2–5.7 cm above the board, so the chop is a whole-body drop onto the handle.
   - The bunch sits under the heel, 8.5 cm ahead.
 
+- **Critic round v3r1 (3 blind critics): average ~4.6.** Best clips: drop_in, then rinse, portion and slice. The notes they shared:
+  - paws still read as "at the chin": CHEST lowered to z 0.065;
+  - the body doesn't load: keyed counter-leans were being undone by the reach assist;
+  - metronome cycles;
+  - the tail and ears barely act;
+  - stir chopsticks cross the face in the side view;
+  - faucet staging: the lever tip sat right above the snout.
+- **The reach assist undid my counter-leans.** When the paws must stay on a tool out front, extra forward lean was the only fix it could find. It now also searches a **forward hip slide** (0–1.5 cm), which is the cheapest option. That gives the classic counter-lean (hips under the load, shoulders back) for free.
+- **`secondary()` runs last on every clip:**
+  - the tail trails the body, with lags growing from 0.6 f to 7 f down its length;
+  - a slow travelling sway (one period per loop, or 64 f) rides on top;
+  - two idle ear flicks.
+- **Faucet staging is mine** (faucet_ride_at offset). At 4 cm the lever tip sat 2.6 cm ahead of the rat and 13.8 cm up, right over the snout. At 7 cm the rat leaps forward-up (dy −2.2 cm) to catch it, hangs and lands forward. `SEG_FN` covers the lever rod so the head dodges it.
+- **§23a (binding):** any clipping or nonsense behaviour caps a clip at 5. Every critic prompt carries that line, and the director must print zero warnings for this fragment.
+
 ## v2 (rat v2, reared/crew)
 - **Measurements (rat_v2.glb, reared neutral via Body.rear):**
   - hips at y +0.036, chest (0, 0.028, 0.084), shoulder joint (±0.015, 0.014, 0.086);

@@ -248,7 +248,7 @@ def partner_from(c, B, keys, lag=2.0, mirror=-1.0):
 
 
 REST_PAWS = ((-0.008, -0.010, 0.082), (0.008, -0.010, 0.082))   # the v0.5 reared idle: paws tucked at the chest
-CHEST = Vector((0.0, -0.028, 0.074))                              # a two-paw hold in front of the sternum, ~2.5 cm under the chin
+CHEST = Vector((0.0, -0.032, 0.065))                              # a two-paw hold at the sternum/belly, ~3.5 cm under the chin (critics v3: "paws at the chin")
 GRIP_CURL = (60, 65, 70, 75)
 
 
@@ -330,7 +330,7 @@ def pair(fn, gap=0.007):
 # extras.lever = lever angle (rad) per frame.
 # =================================================================================
 FR_N, FR_CATCH, FR_DOWN, FR_LET = 96, 22, 56, 64
-LEVER_TIP = (0.0, -0.026, 0.138)   # lever tip above/ahead of the root when up (env socket_faucet_lever_tip)
+LEVER_TIP = (0.0, -0.056, 0.138)   # lever tip above/ahead of the root when up (faucet_ride_at stands 7 cm off the lever base)
 FR_REACH = 0.118                   # tip height the reared paws reach flat-footed (shoulder 0.093 + arm)
 
 
@@ -339,9 +339,9 @@ def faucet_ride():
     R = B.R
     c = Clip("faucet_ride", FR_N, loop=False)
     setup(c)
-    lever = Curve([(0, 0.0), (FR_CATCH, 0.0), (FR_CATCH + 3, 0.02, FAST), (32, 0.06, EASE), (40, 0.22), (FR_DOWN, 0.6, EASE), (FR_N, 0.6)], None)
+    lever = Curve([(0, 0.0), (FR_CATCH, 0.0), (FR_CATCH + 3, 0.02, FAST), (34, 0.045, EASE), (46, 0.34), (FR_DOWN, 0.6, EASE), (FR_N, 0.6)], None)
     tip = lambda fr: Vector(LEVER_TIP) + Vector((0, 0.010, -0.075)) * (lever(fr) / 0.6)
-    pre = Curve([(0, (0.0, -0.010, 0.082)), (10, (0.0, -0.012, 0.082), EASE), (17, (0.0, 0.000, 0.062), EASE), (20, (0.0, -0.030, 0.130), FAST), (FR_CATCH, (0.0, -0.028, 0.146))], None)
+    pre = Curve([(0, (0.0, -0.046, 0.004)), (7, (0.0, -0.046, 0.004), EASE), (12, (0.0, -0.014, 0.080), EASE), (17, (0.0, 0.000, 0.062), EASE), (20, (0.0, -0.030, 0.130), FAST), (FR_CATCH, (0.0, -0.028, 0.146))], None)
     post = Curve([(FR_LET, (0.0, 0.0, 0.0)), (FR_LET + 4, (0.0, -0.034, 0.018), FAST), (FR_LET + 14, (0.0, -0.022, 0.006), EASE), (FR_N - 8, (0.0, -0.010, 0.004), EASE), (FR_N, (0.0, 0.0, 0.0), EASE)], None)
 
     def paw(sg):
@@ -349,7 +349,7 @@ def faucet_ride():
             if fr < FR_CATCH:
                 return Vector(pre(fr)) + Vector((sg * (0.008 if fr < 17 else 0.010), 0, 0))
             if fr <= FR_LET:
-                return tip(fr) + Vector((sg * 0.006, 0.002, 0))
+                return tip(fr) + Vector((sg * 0.007, 0.003, 0.003))   # paws wrapped over the bar
             # let go: fling the paws open up and out, then home
             p0 = tip(FR_LET) + Vector((sg * 0.006, 0.002, 0))
             u = min(1.0, (fr - FR_LET) / 4.0)
@@ -369,21 +369,21 @@ def faucet_ride():
              (FR_LET + 16, {"curl.L": (20, 25, 30, 35), "curl.R": (20, 25, 30, 35), "spread.L": 4, "spread.R": 4, "hand.R": (-40, 0, 70), "hand.L": (-40, 0, -70)}, EASE),
              (FR_N, {"curl.L": (30, 35, 40, 45), "curl.R": (30, 35, 40, 45), "spread.L": 0, "spread.R": 0}, EASE)])
     body_keys(c, B, [
-        (0, dict(), EASE),
-        (6, dict(lean=6, head=26, dz=0.002, tail=dict(lift=0.1)), EASE),                    # look up at the lever
-        (12, dict(lean=8, head=28, head_roll=10, dz=0.002, tail=dict(sway=0.2)), EASE),     # sizing it up
+        (0, dict(lean=64, curl=8, pelvis=46, head=30, neck=24, dz=-0.006, tail=dict(lift=0.2)), EASE),      # on all fours, looking up at the lever
+        (7, dict(lean=62, curl=8, pelvis=46, head=38, neck=18, head_roll=10, dz=-0.006, tail=dict(lift=0.3, sway=0.2)), EASE),   # sizing it up
+        (12, dict(lean=6, head=30, dz=0.003, tail=dict(lift=0.1)), EASE),                    # rears up under it
         (17, dict(lean=28, curl=6, head=16, dz=-0.016, tail=dict(lift=0.35, sway=0.1), feet={"L": (0, -8), "R": (0, -8)}), EASE),   # crouch: wind-up
-        (20, dict(lean=-8, curl=-7, head=32, dz=0.004, tail=dict(lift=-0.4)), FAST),         # spring (the hang lifts it the rest)
-        (FR_CATCH, dict(lean=-6, curl=-6, head=32, tail=dict(lift=-0.6, sway=0.3)), FAST),
-        (26, dict(lean=-13, curl=-7, head=28, tail=dict(lift=-0.7, sway=-0.4))),             # pendulum: swing back
-        (30, dict(lean=-1, curl=-4, head=26, tail=dict(lift=-0.7, sway=0.4))),
-        (34, dict(lean=-8, curl=-5, head=24, tail=dict(lift=-0.6, sway=-0.2)), EASE),
-        (37, dict(lean=14, curl=4, head=12, dz=-0.005, tail=dict(lift=0.1, sway=0.3)), HIT),  # feet touch: squash
-        (41, dict(lean=12, curl=2, head=16, dz=-0.004, tail=dict(sway=-0.2)), EASE),          # recover
-        (FR_DOWN, dict(lean=16, curl=6, head=6, dz=-0.016, tail=dict(lift=0.35)), EASE),      # its whole weight on it: hips sink
-        (FR_DOWN + 3, dict(lean=12, curl=4, head=10, dz=-0.010, tail=dict(lift=0.2)), "auto"), # CLUNK bounce
-        (FR_LET, dict(lean=14, curl=5, head=6, dz=-0.013, tail=dict(lift=0.25)), EASE),
-        (FR_LET + 5, dict(lean=0, curl=-6, head=26, dz=0.005, tail=dict(lift=-0.2, sway=0.5)), FAST),     # let go: spring up, look at the water
+        (20, dict(dy=-0.012, lean=-8, curl=-7, head=30, head_yaw=26, head_roll=10, dz=0.004, tail=dict(lift=-0.4)), FAST),         # spring (the hang lifts it the rest)
+        (FR_CATCH, dict(dy=-0.022, lean=-6, curl=-6, head=30, head_yaw=24, head_roll=8, tail=dict(lift=-0.6, sway=0.3)), FAST),
+        (27, dict(dy=-0.026, lean=-14, curl=-7, head=28, tail=dict(lift=-0.8, sway=-0.5))),             # pendulum: swing back
+        (32, dict(dy=-0.024, lean=0, curl=-4, head=26, tail=dict(lift=-0.8, sway=0.5))),
+        (37, dict(dy=-0.026, lean=-9, curl=-5, head=24, tail=dict(lift=-0.7, sway=-0.3)), EASE),
+        (43, dict(dy=-0.022, lean=8, curl=5, head=26, head_yaw=14, dz=-0.008, tail=dict(lift=0.2, sway=0.4)), HIT),  # feet touch: squash
+        (47, dict(dy=-0.018, lean=8, curl=2, head=22, head_yaw=8, dz=-0.003, tail=dict(sway=-0.3)), EASE),          # recover
+        (FR_DOWN, dict(dy=-0.012, lean=16, curl=6, head=6, dz=-0.016, tail=dict(lift=0.35)), EASE),      # its whole weight on it: hips sink
+        (FR_DOWN + 3, dict(dy=-0.01, lean=12, curl=4, head=10, dz=-0.010, tail=dict(lift=0.2)), "auto"), # CLUNK bounce
+        (FR_LET, dict(dy=-0.01, lean=14, curl=5, head=6, dz=-0.013, tail=dict(lift=0.25)), EASE),
+        (FR_LET + 5, dict(dy=-0.004, lean=0, curl=-6, head=26, dz=0.005, tail=dict(lift=-0.2, sway=0.5)), FAST),     # let go: spring up, look at the water
         (FR_LET + 14, dict(lean=3, curl=-4, head=22, head_roll=14, dz=0.002, tail=dict(curl=0.6, sway=-0.4)), EASE),   # pleased
         (FR_LET + 22, dict(lean=6, head=14, head_roll=-6, tail=dict(curl=0.5, sway=0.3)), EASE),
         (FR_N, dict(), EASE),
@@ -392,7 +392,7 @@ def faucet_ride():
     # the hang: from the catch until the feet find the counter, the hips are lifted just enough for the
     # stretched arms to reach the tip (solved per frame on the un-hung body)
     tbl = {}
-    for fr in range(18, 46):
+    for fr in range(18, 52):
         p = L.solve_frame(c, R, fr)
         Dc, P = p.fk()
         want = (tip(fr) if fr >= FR_CATCH else Vector(pre(fr))).z + PAW_PROP
@@ -405,17 +405,18 @@ def faucet_ride():
     c.fn("hips.loc", lambda fr: (lambda v: (v[0], v[1], v[2] + hang(fr)))(hl(fr)))
     for s in ("L", "R"):
         fb = c.ch[f"foot.{s}"]
-        c.fn(f"foot.{s}", (lambda fb: lambda fr: (lambda v, h: (v[0], v[1], v[2] + max(0.0, h - 0.002), v[3], v[4] + 2600.0 * h, v[5] - 600.0 * h))(fb(fr), hang(fr)))(fb))
+        c.fn(f"foot.{s}", (lambda fb: lambda fr: (lambda v, h: (v[0], v[1], v[2] + max(0.0, h - 0.002), v[3], v[4] + 2600.0 * h, v[5] - 600.0 * h))(fb(fr), hang(fr)) if hang(fr) < 0.002 else (lambda v, h: (v[0], v[1] + 0.006, v[2] + h + 0.010 * min(1.0, h / 0.006), v[3], v[4] + 3200.0 * h, v[5] - 800.0 * h))(fb(fr), hang(fr)))(fb))
     c.lags.update({"aim.head": 1.2, "aim.neck": 0.8})
-    ears(c, [(0, (0, 0), (0, 0)), (6, (14, -4), (14, -4)), (17, (-18, 8), (-18, 8)), (FR_CATCH, (-26, 12), (-24, 12), FAST), (28, (8, -2), (6, -2)), (37, (22, -6), (20, -6), HIT), (44, (0, 0), (0, 0)),
+    ears(c, [(0, (0, 0), (0, 0)), (6, (14, -4), (14, -4)), (17, (-18, 8), (-18, 8)), (FR_CATCH, (-26, 12), (-24, 12), FAST), (28, (8, -2), (6, -2)), (43, (22, -6), (20, -6), HIT), (50, (0, 0), (0, 0)),
              (FR_DOWN, (-12, 6), (-12, 6)), (FR_LET + 5, (22, -8), (22, -8), FAST), (FR_LET + 12, (8, 0), (8, 0)), (FR_N, (0, 0), (0, 0), EASE)])
     ear_flicks(c, [FR_LET + 14, FR_LET + 24])
     twitch(c, [8, 12, FR_LET + 8, FR_LET + 20, FR_N - 6])
-    blinks(c, [(0, 0.0, 0.0), (17, 0.3, 0.0), (19, 0.0, 0.3, FAST), (FR_CATCH + 6, 0.0, 0.1), (37, 0.8, 0.2, FAST), (41, 0.0, 0.0), (FR_DOWN, 0.7, 0.2), (FR_LET, 0.6, 0.1), (FR_LET + 5, 0.0, 0.3, FAST),
+    blinks(c, [(0, 0.0, 0.0), (17, 0.3, 0.0), (19, 0.0, 0.3, FAST), (FR_CATCH + 6, 0.0, 0.1), (43, 0.8, 0.2, FAST), (47, 0.0, 0.0), (FR_DOWN, 0.7, 0.2), (FR_LET, 0.6, 0.1), (FR_LET + 5, 0.0, 0.3, FAST),
                (FR_LET + 12, 0.9, 0.2), (FR_LET + 22, 0.9, 0.1), (FR_LET + 26, 0.0, 0.0)])
-    c.events += [(FR_CATCH, "grab", {"what": "lever"}), (37, "contact", {}), (FR_DOWN, "pull", {"what": "lever"}), (FR_LET, "release", {})]
+    c.events += [(FR_CATCH, "grab", {"what": "lever"}), (43, "contact", {}), (FR_DOWN, "pull", {"what": "lever"}), (FR_LET, "release", {})]
     c.extras["lever"] = [round(lever(f), 4) for f in range(FR_N + 1)]
     c.extras["leverTip"] = LEVER_TIP
+    c.extras["leverPivot"] = tuple(FAUCET_PIVOT)
     c.extras["noBlink"] = [[(FR_LET + 10) / L.FPS, (FR_LET + 26) / L.FPS]]
     return c
 
@@ -547,8 +548,9 @@ def rinse_partner():
 # pivot marching 4 mm. The partner leans on the spine (brace) with each down-stroke.
 # =================================================================================
 SL_N = 48
-SL_CH = [3, 15, 27, 39]            # heel down (cut) frames
-SL_UP, SL_DOWN = 26.0, 6.0         # knife pitch (deg, heel up) at the top / the cut
+SL_CH = [8, 32]                    # heel down (cut) frames: a big chop and a smaller follow-up
+SL_UPS = [28.0, 17.0]              # knife pitch (deg, heel up) before each chop
+SL_UP, SL_DOWN = 28.0, 6.0         # top / the cut
 SL_PIVOT = (0.0, -0.152, 0.0)      # the tip-edge contact on the board (root space)
 SL_YAW = 8.0
 KNIFE_TIP = (0.0, -0.010, 0.082)   # dyn: the edge near the tip (the pivot)
@@ -556,8 +558,8 @@ KNIFE_TIP = (0.0, -0.010, 0.082)   # dyn: the edge near the tip (the pivot)
 
 def _slice_angle():
     k = []
-    for f in SL_CH:
-        k += [((f - 4) % SL_N, SL_UP, EASE), (f, SL_DOWN, HIT), (f + 2, SL_DOWN + 0.5, EASE)]
+    for f, up in zip(SL_CH, SL_UPS):
+        k += [((f - 7) % SL_N, up, EASE), ((f - 4) % SL_N, up + 1.0, EASE), (f, SL_DOWN, HIT), (f + 2, SL_DOWN + 0.6, EASE), (f + 9, up * 0.5, "auto")]
     return Curve(sorted(k, key=lambda x: x[0]), SL_N)
 
 
@@ -579,14 +581,18 @@ def slice_lead():
     c.tool_side, c.tool_name = "R", "knife"
     tp = FnTool(c, _slice_tool)
     paws_on(c, R, tp, dyn_pt((-0.006, 0.0, KNIFE_GRIPS[1])), dyn_pt((0.006, 0.0, KNIFE_GRIPS[1])))
-    keys = [(0, dict(lean=14, curl=-2, head=-14, dz=0.002, tail=dict(lift=0.1)), EASE)]
-    for f in SL_CH:
-        keys += [(f - 4, dict(lean=12, curl=-3, head=-12, dz=0.003, yaw=-4, tail=dict(lift=0.0, sway=0.15)), EASE),
-                 (f, dict(lean=40, curl=6, head=-22, dz=0.000, dy=-0.004, yaw=-6, tail=dict(lift=0.45, sway=-0.1), feet={"L": (6, -4), "R": (6, -4)}), HIT),
-                 (f + 2, dict(lean=38, curl=5, head=-24, dz=-0.001, dy=-0.004, yaw=-6, tail=dict(lift=0.35)), EASE)]
+    keys = []
+    for f, up in zip(SL_CH, SL_UPS):
+        k = (up - SL_DOWN) / (SL_UPS[0] - SL_DOWN)        # 1 = the big chop
+        keys += [((f - 7) % SL_N, dict(lean=12, curl=-3, head=-10, dz=0.003, yaw=-4, tail=dict(lift=0.0, sway=0.2)), EASE),     # rise, a hang at the top
+                 ((f - 4) % SL_N, dict(lean=10 - 2 * k, curl=-4, head=-8, dz=0.004 * k, yaw=-4, tail=dict(lift=-0.1, sway=0.25)), EASE),
+                 (f, dict(lean=26 + 14 * k, curl=4 + 2 * k, head=-12, head_yaw=10, dz=-0.004 * k, dy=-0.004, yaw=-6, tail=dict(lift=0.45 * k + 0.1, sway=-0.2)), HIT),   # drop onto the handle
+                 (f + 2, dict(lean=24 + 13 * k, curl=4 + 2 * k, head=-14, head_yaw=10, dz=-0.006 * k, dy=-0.004, yaw=-6, tail=dict(lift=0.35 * k)), EASE),           # squash
+                 (f + 9, dict(lean=18, curl=1, head=-12, head_yaw=4, dz=-0.002, yaw=-5, tail=dict(lift=0.1, sway=0.1)), EASE)]
+    keys.sort(key=lambda x: x[0])
     body_keys(c, B, keys)
     c.lags.update({"aim.head": 1.2, "aim.neck": 0.6})
-    ears(c, [(0, (4, 0), (4, 0))] + [k for f in SL_CH for k in ((f, (-4, 2), (-4, 2), HIT), (f + 3, (18, -4), (14, -4)), (f + 8, (4, 0), (4, 0), EASE))], lag=(1.0, 1.6))
+    ears(c, sorted([k for f in SL_CH for k in ((f - 6, (6, 0), (6, 0)), (f, (-4, 2), (-4, 2), HIT), (f + 3, (20, -4), (16, -4)), (f + 9, (4, 0), (4, 0), EASE))], key=lambda x: x[0]), lag=(1.0, 1.6))
     twitch(c, [10, 34])
     blinks(c, [(0, 0.0, 0.0)] + [k for f in SL_CH for k in ((f - 1, 0.0, 0.1), (f + 1, 0.7, 0.2, FAST), (f + 5, 0.1, 0.0))])
     c.events += [(f, "chop", {}) for f in SL_CH] + [(SL_CH[0], "contact", {})]
@@ -601,7 +607,7 @@ def slice_rock():
     setup(c)
     keys = [(0, dict(lean=22, curl=2, head=-18, dz=-0.004, yaw=14, tail=dict(lift=0.1)), EASE)]
     for f in SL_CH:
-        keys += [(f - 3, dict(lean=18, curl=1, head=-14, dz=-0.001, yaw=14, tail=dict(lift=0.05)), EASE), (f + 1, dict(lean=34, curl=5, head=-22, dz=-0.010, yaw=14, tail=dict(lift=0.35)), HIT), (f + 4, dict(lean=30, curl=4, head=-22, dz=-0.007, yaw=14, tail=dict(lift=0.2)), EASE)]
+        keys += [((f - 3) % SL_N, dict(lean=18, curl=1, head=-14, dz=-0.001, yaw=14, tail=dict(lift=0.05)), EASE), (f + 1, dict(lean=34, curl=5, head=-22, dz=-0.010, yaw=14, tail=dict(lift=0.35)), HIT), (f + 4, dict(lean=30, curl=4, head=-22, dz=-0.007, yaw=14, tail=dict(lift=0.2)), EASE)]
     body_keys(c, B, keys)
     c.poses([(0, paws(B.R, (-0.007, -0.034, 0.060), (0.007, -0.034, 0.060)))])
     ears(c, [(0, (6, 0), (6, 0))] + [(f + 3, (14, -2), (10, 2)) for f in SL_CH], lag=(1.5, 2.5))
@@ -731,7 +737,7 @@ ST_GRIP = CHOP_LONG_GRIPS[2]
 
 def _stir_tip(f):
     ang = [0, 60, 120, 180, 240, 300]
-    pc = Vector((0.050, -STAND_POT[0] - 0.040, WATER - 0.035))
+    pc = Vector((-0.050, -STAND_POT[0] - 0.040, WATER - 0.035))
     keys = [(fr, tuple(pc + Vector((0.026 * math.cos(math.radians(a)), -0.020 * math.sin(math.radians(a)), -0.006 * math.sin(math.radians(a))))), "auto") for fr, a in zip(ST_FR, ang)]
     t0 = keys[0][1]
     keys += [(36, t0, "auto"), (39, tuple(Vector(t0) + Vector((0, 0.002, 0.006))), EASE), (43, tuple(Vector(t0) + Vector((-0.006, 0.004, -0.018))), FAST),
@@ -741,7 +747,7 @@ def _stir_tip(f):
 
 def _stir_hand(f):
     ang = [0, 60, 120, 180, 240, 300]
-    h0 = CHEST + Vector((-0.018, -0.004, 0.004))
+    h0 = CHEST + Vector((0.020, -0.004, 0.006))
     keys = [(fr, tuple(h0 + Vector((-0.005 * math.cos(math.radians(a)), 0.004 * math.sin(math.radians(2 * a)), 0.003 * math.sin(math.radians(a))))), "auto") for fr, a in zip(ST_FR, ang)]
     keys += [(36, keys[0][1], "auto"), (39, tuple(h0 + Vector((0, 0.001, 0.004))), EASE), (43, tuple(h0 + Vector((0, -0.004, -0.006))), FAST), (56, tuple(h0 + Vector((-0.002, 0.008, -0.010)))),
              (61, tuple(h0 + Vector((-0.002, 0.010, -0.011))), EASE), (64, tuple(h0 + Vector((0, 0.0, 0.0))), HIT), (70, keys[0][1], EASE)]
@@ -758,13 +764,13 @@ def _fig8(a):
     return math.sin(math.radians(a + 20)), math.sin(math.radians(2 * (a + 20)))
 
 
-STIR_BODY = [(f, dict(lean=22 + 5 * _fig8(a)[0], curl=3, head=-20, head_yaw=10, yaw=-10 * math.cos(math.radians(a + 20)), side=4 * _fig8(a)[1], pelvis=30 - 4 * _fig8(a)[0],
+STIR_BODY = [(f, dict(lean=22 + 5 * _fig8(a)[0], curl=3, head=-20, head_yaw=-14, yaw=-10 * math.cos(math.radians(a + 20)), side=4 * _fig8(a)[1], pelvis=30 - 4 * _fig8(a)[0],
                       dz=-0.004 - 0.003 * max(0, _fig8(a)[0]), tail=dict(sway=-0.4 * math.cos(math.radians(a + 20)), lift=0.15)), "auto")
              for f, a in zip(ST_FR, [0, 60, 120, 180, 240, 300])]
-STIR_BODY += [(36, STIR_BODY[0][1], "auto"), (39, dict(lean=18, curl=1, head=-16, head_yaw=10, dz=-0.001), EASE), (43, dict(lean=32, curl=5, head=-24, head_yaw=10, dz=-0.010, tail=dict(lift=0.35)), FAST),   # dip, dig
-              (56, dict(lean=-2, curl=-6, head=-8, head_yaw=14, dy=0.010, dz=-0.008, tail=dict(lift=-0.2), feet={"L": (-10, 8), "R": (-10, 8)})),                                   # heavy lift: hips pull back
-              (61, dict(lean=-4, curl=-7, head=-6, head_yaw=16, dy=0.011, dz=-0.008, head_roll=10, feet={"L": (-10, 8), "R": (-10, 8)}), EASE),
-              (64, dict(lean=26, curl=4, head=-18, head_yaw=10, dz=-0.006, tail=dict(lift=0.3)), HIT), (70, STIR_BODY[0][1], EASE)]
+STIR_BODY += [(36, STIR_BODY[0][1], "auto"), (39, dict(lean=18, curl=1, head=-16, head_yaw=-14, dz=-0.001), EASE), (43, dict(lean=32, curl=5, head=-24, head_yaw=-14, dz=-0.010, tail=dict(lift=0.35)), FAST),   # dip, dig
+              (56, dict(lean=-2, curl=-6, head=-8, head_yaw=-16, dy=0.010, dz=-0.008, tail=dict(lift=-0.2), feet={"L": (-10, 8), "R": (-10, 8)})),                                   # heavy lift: hips pull back
+              (61, dict(lean=-4, curl=-7, head=-6, head_yaw=-18, dy=0.011, dz=-0.008, head_roll=10, feet={"L": (-10, 8), "R": (-10, 8)}), EASE),
+              (64, dict(lean=26, curl=4, head=-18, head_yaw=-14, dz=-0.006, tail=dict(lift=0.3)), HIT), (70, STIR_BODY[0][1], EASE)]
 
 
 def noodle_stir_lead():
@@ -875,7 +881,7 @@ def tip_pot(side="a"):
             p = handle_pt(TH(min(fr, 127))) + Vector((sg * 0.0, 0.006, sg * 0.007))
             u = (fr - rg0 - (0 if s == "R" else 2)) / 5.0
             if 0 <= u <= 1:
-                p = p + Vector((0, 0.004, 0.008)) * math.sin(math.pi * u)
+                p = p + Vector((0, 0.006, -0.006)) * math.sin(math.pi * u)
             if fr > 127:
                 p = p.lerp(Vector(REST_PAWS[0 if sg < 0 else 1]), sm(min(1.0, (fr - 127) / 12)))
             return tuple(p + Vector((0, 0.002, PAW_PROP)) - R.head(f"hand.{s}"))
@@ -891,11 +897,11 @@ def tip_pot(side="a"):
     keys = [(k[0], dict(k[1], yaw=k[1].get("yaw", 0) - 12 * tw(k[0]), dx=k[1].get("dx", 0) - 0.008 * tw(k[0])), k[2] if len(k) > 2 else "auto") for k in keys0]
     if side == "b":
         # porter_b: lower hips and more lean in; everything from the heave on runs 3 f late; a hurried regrip at 38
-        keys = [(k[0] + (3 if 30 < k[0] < 110 else 0), dict(k[1], lean=k[1].get("lean", 12) + 5, dz=k[1].get("dz", 0) - (0.003 if 30 < k[0] < 110 else 0.0)), k[2] if len(k) > 2 else "auto") for k in keys]
-        keys.append((40, dict(lean=30, curl=4, head=-18, yaw=-16, head_yaw=-10, dx=-0.012, dz=-0.012, tail=dict(lift=0.3, sway=0.3)), FAST))
+        keys = [(k[0] + (5 if 30 < k[0] < 110 else 0), dict(k[1], lean=k[1].get("lean", 12) + 5, dz=k[1].get("dz", 0) - (0.003 if 30 < k[0] < 110 else 0.0)), k[2] if len(k) > 2 else "auto") for k in keys]
+        keys.append((40, dict(lean=26, curl=4, head=0, yaw=-16, head_yaw=-18, dx=-0.012, dz=-0.012, tail=dict(lift=0.3, sway=0.3)), FAST))
         keys.sort(key=lambda k: k[0])
     body_keys(c, B, keys)
-    strain(c, 46 + (3 if side == "b" else 0), 104, amp=2.2, period=2.4 if side == "a" else 2.9)
+    strain(c, 46 + (5 if side == "b" else 0), 104, amp=2.2, period=2.4 if side == "a" else 2.9)
     c.lags.update({"aim.head": 1.6, "aim.neck": 0.8})
     ears(c, [(0, (0, 0), (0, 0)), (12, (10, 0), (8, 0)), (25, (4, 0), (4, 0)), (34, (-14, 6), (-14, 6)), (44, (12, -4), (12, -4)), (62, (-38, 14), (-34, 14), FAST), (98, (-10, 6), (-10, 6)),
              (122, (18, -4), (18, -4), HIT), (127, (-8, 6), (-8, 6)), (138, (6, -2), (6, -2)), (TP_N, (6, -2), (6, -2))])
@@ -1106,10 +1112,13 @@ def ladle_partner():
     return c
 
 
-LP_BODY = [(0, dict(lean=14, head=-10), EASE), (12, dict(lean=18, head=-16, dz=0.0), EASE), (20, dict(lean=12, curl=-2, head=-12, dz=0.002), EASE),
-           (34, dict(lean=6, curl=-4, head=-18, head_roll=-6, dy=0.004, dz=0.004, tail=dict(lift=-0.1)), EASE), (46, dict(lean=6, curl=-4, head=-20, head_roll=-4, dy=0.004, dz=0.004), EASE),
-           (54, dict(lean=14, head=-16, dz=0.0), EASE), (58, dict(lean=16, head=-18, dz=-0.002)), (61, dict(lean=20, head=-20, dz=-0.004), FAST), (64, dict(lean=16, head=-18, dz=-0.001)), (67, dict(lean=19, head=-20, dz=-0.003), FAST),
-           (72, dict(lean=10, head=-4, dz=0.002, tail=dict(curl=0.3)), EASE), (LP_N, dict(lean=14, head=-10), EASE)]
+LP_BODY = [(0, dict(lean=14, head=-10), EASE), (12, dict(lean=18, head=-16, dz=0.0), EASE), (20, dict(lean=10, curl=-3, head=-10, dz=0.003, tail=dict(lift=-0.1)), EASE),      # settle, a breath
+           (32, dict(lean=22, curl=3, head=-22, head_roll=-8, yaw=-6, side=-3, dy=-0.004, dz=-0.002, tail=dict(lift=0.3, sway=0.4), feet={"L": (12, -4), "R": (12, -4)}), EASE),   # lean in, onto the toes
+           (44, dict(lean=26, curl=4, head=-26, head_roll=-10, yaw=-10, side=-5, dy=-0.005, dz=-0.003, tail=dict(lift=0.35, sway=0.5), feet={"L": (14, -4), "R": (14, -4)}), EASE),
+           (50, dict(lean=24, curl=3, head=-24, head_roll=-6, yaw=-8, side=-4, dy=-0.004, tail=dict(lift=0.3, sway=0.3), feet={"L": (10, -4), "R": (10, -4)}), EASE),
+           (55, dict(lean=12, curl=-2, head=-14, dz=0.002, tail=dict(sway=-0.2)), FAST),                                                                      # roll back
+           (58, dict(lean=16, head=-18, dz=-0.001)), (60, dict(lean=22, head=-28, dz=-0.005), FAST), (63, dict(lean=15, head=-16, dz=0.0)), (65, dict(lean=21, head=-27, dz=-0.004), FAST),   # two tap-nods
+           (72, dict(lean=8, curl=-3, head=0, head_roll=8, dz=0.003, tail=dict(curl=0.4)), EASE), (LP_N, dict(lean=14, head=-10), EASE)]
 
 
 def ladle_pour_lead():
@@ -1123,19 +1132,19 @@ def ladle_pour_lead():
     cup0 = CHEST + Vector((0, 0.002, 0)) - q0 @ dyn_pt((0, y, z)) + q0 @ dyn_pt((0, LADLE_CUP[1], LADLE_CUP[0]))
     ctr = Vector((0.0, -POUR_BOWL, BOWL_RIM + 0.032))
     tf = _ladle_by_cup([(0, tuple(cup0), EASE), (14, tuple(ctr + Vector((0, 0, 0.004))), EASE), (20, tuple(ctr + Vector((0, 0, 0.002))), EASE), (34, tuple(ctr), EASE), (40, tuple(ctr + Vector((0.003, 0, 0)))),
-                        (46, tuple(ctr + Vector((-0.003, 0, 0)))), (52, tuple(ctr + Vector((0, 0, 0.004))), EASE), (58, tuple(ctr + Vector((0, 0, 0.006)))), (61, tuple(ctr + Vector((0, 0, -0.002))), FAST),
-                        (64, tuple(ctr + Vector((0, 0, 0.005)))), (67, tuple(ctr + Vector((0, 0, 0.000))), FAST), (LP_N, tuple(cup0), EASE)],
-                       [(0, (0, LADLE_CARRY, 0), EASE), (14, (0, LADLE_CARRY, 0), EASE), (20, (-4, LADLE_CARRY - 2, -12), EASE), (34, (-15, 12, -60), EASE), (40, (-17, 11, -68)),
-                        (46, (-14, 12, -63)), (52, (-2, LADLE_CARRY, -8), EASE), (58, (0, LADLE_CARRY, -4)), (61, (0, LADLE_CARRY - 2, -6), FAST), (64, (0, LADLE_CARRY, -3)),
-                        (67, (0, LADLE_CARRY - 1, -5), FAST), (LP_N, (0, LADLE_CARRY, 0), EASE)])
+                        (46, tuple(ctr + Vector((-0.003, 0, 0)))), (55, tuple(ctr + Vector((0, 0, 0.006))), FAST), (58, tuple(ctr + Vector((0, 0, 0.006)))), (60, tuple(ctr + Vector((0, 0, -0.004))), FAST),
+                        (63, tuple(ctr + Vector((0, 0, 0.005)))), (65, tuple(ctr + Vector((0, 0, -0.003))), FAST), (LP_N, tuple(cup0), EASE)],
+                       [(0, (0, LADLE_CARRY, 0), EASE), (14, (0, LADLE_CARRY, 0), EASE), (22, (-2, LADLE_CARRY - 1, -6), EASE), (32, (-8, 17, -30)), (40, (-14, 12, -58)), (46, (-17, 11, -68), EASE),
+                        (50, (-15, 12, -64), EASE), (55, (-2, LADLE_CARRY, -6), FAST), (58, (0, LADLE_CARRY, -4)), (60, (0, LADLE_CARRY - 3, -8), FAST), (63, (0, LADLE_CARRY, -3)),
+                        (65, (0, LADLE_CARRY - 2, -7), FAST), (LP_N, (0, LADLE_CARRY, 0), EASE)])
     _ladle_common(c, B, tf, LP_BODY)
     ears(c, [(0, (0, 0), (0, 0)), (20, (8, -2), (8, -2)), (34, (12, -2), (10, -2)), (61, (-6, 2), (-6, 2), FAST), (72, (16, -4), (16, -4)), (LP_N, (0, 0), (0, 0), EASE)])
     ear_flicks(c, [73])
     twitch(c, [10, 70, 74])
     blinks(c, [(0, 0.0, 0.0), (20, 0.3, 0.1), (50, 0.3, 0.1), (56, 0.0, 0.0), (66, 0.5, 0.0), (70, 0.0, 0.0), (73, 0.9, 0.0, FAST), (LP_N, 0.0, 0.0)])
-    c.events += [(28, "pour", {}), (28, "contact", {"what": "pour"}), (61, "flick", {})]
+    c.events += [(32, "pour", {}), (32, "contact", {"what": "pour"}), (60, "flick", {}), (65, "flick", {})]
     c.extras["crew"] = dict(partnerAt=LADLE_PARTNER, grips=[1])
-    c.extras["bowl"] = dict(fwd=POUR_BOWL, rim=BOWL_RIM, fill=[28, 50])
+    c.extras["bowl"] = dict(fwd=POUR_BOWL, rim=BOWL_RIM, fill=[34, 50])
     return c
 
 
@@ -1175,7 +1184,7 @@ def sprinkle():
              (26, pp(up, 0.004, cup_h), EASE), (28, pp(up, 0.004, cup_h)), (31, pp(over, 0.008, flick_h), FAST), (34, pp((over[0], over[1] - 0.004, over[2] - 0.004), 0.013, flick_h), "auto"), (40, pp((0.0, -0.040, 0.080), 0.008), EASE),
              (48, pp((dish[0] - 0.006, dish[1] + 0.002, dish[2] + 0.004), 0.006, scoop_h), EASE), (52, pp((dish[0] - 0.006, dish[1] + 0.002, dish[2] + 0.004), 0.004, scoop_h), FAST),
              (60, pp(up, 0.004, cup_h), EASE), (62, pp(up, 0.004, cup_h)), (65, pp((over[0] + 0.006, over[1], over[2]), 0.008, flick_h), FAST), (68, pp((over[0] + 0.006, over[1] - 0.004, over[2] - 0.004), 0.012, flick_h), "auto"),
-             (76, pp((0.0, -0.020, 0.068), 0.008), EASE), (84, pp((0.0, -0.012, 0.100), 0.014, ((40, 0, 90), (40, 0, -90))), FAST), (98, pp((0.0, -0.012, 0.098), 0.013, ((40, 0, 90), (40, 0, -90))), EASE), (SP_N, paws(R, *REST_PAWS), EASE)])
+             (76, pp((0.0, -0.020, 0.068), 0.008), EASE), (84, pp((0.0, -0.022, 0.074), 0.006, ((-20, 0, 80), (-20, 0, -80))), FAST), (98, pp((0.0, -0.022, 0.073), 0.005, ((-20, 0, 80), (-20, 0, -80))), EASE), (SP_N, paws(R, *REST_PAWS), EASE)])
     c.poses([(0, {"curl.L": (30, 35, 40, 45), "curl.R": (30, 35, 40, 45)}), (14, {"curl.L": (10, 10, 15, 15), "curl.R": (10, 10, 15, 15)}), (18, {"curl.L": (70, 75, 80, 85), "curl.R": (70, 75, 80, 85)}, FAST),
              (31, {"curl.L": (70, 75, 80, 85), "curl.R": (70, 75, 80, 85), "spread.L": 0, "spread.R": 0}), (34, {"curl.L": (0, 0, 0, 5), "curl.R": (0, 0, 0, 5), "spread.L": 18, "spread.R": 18}),
              (48, {"curl.L": (10, 10, 15, 15), "curl.R": (10, 10, 15, 15), "spread.L": 0, "spread.R": 0}), (52, {"curl.L": (70, 75, 80, 85), "curl.R": (70, 75, 80, 85)}, FAST),
@@ -1224,7 +1233,7 @@ def reach_assist(c, step=3):
         return c
     base = {k: c.ch[k] for k, _ in LEAN_CH if k in c.ch}
     hl0, fL0, fR0 = c.ch.get("hips.loc"), c.ch.get("foot.L"), c.ch.get("foot.R")
-    state = {"d": (0.0, 0.0), "fn": None}
+    state = {"d": (0.0, 0.0, 0.0), "fn": None}
 
     def dl(fr):
         return state["d"] if state["fn"] is None else state["fn"](fr)
@@ -1233,7 +1242,9 @@ def reach_assist(c, step=3):
         if k in base:
             c.fn(k, (lambda k, w: lambda fr: tuple(L.E(dl(fr)[0] * w, 0, 0) @ Vector(base[k](fr))))(k, w))
     if hl0 is not None:
-        c.fn("hips.loc", lambda fr: (lambda v, d: (v[0], v[1] - 0.00022 * d[0], v[2] - 0.00010 * d[0] + d[1]))(hl0(fr), dl(fr)))
+        # d = (extra lean, hip lift, hip slide forward): sliding the hips under the load is preferred, which keeps
+        # keyed lean-backs (counter-leans) instead of pitching the spine forward again
+        c.fn("hips.loc", lambda fr: (lambda v, d: (v[0], v[1] - 0.00022 * d[0] - d[2], v[2] - 0.00010 * d[0] + d[1]))(hl0(fr), dl(fr)))
     # rising on the toes: heels come up with the hips
     for k, f0 in (("foot.L", fL0), ("foot.R", fR0)):
         if f0 is not None:
@@ -1259,31 +1270,34 @@ def reach_assist(c, step=3):
         frames.append(last)
     ds = []
     for fr in frames:
-        e0 = err(fr, (0.0, 0.0))
+        e0 = err(fr, (0.0, 0.0, 0.0))
         if e0 < 0.002:
-            ds.append((0.0, 0.0))
+            ds.append((0.0, 0.0, 0.0))
             continue
-        best = (e0, (0.0, 0.0))
-        for lift in (0.0, 0.004, 0.008, 0.012):
-            for d in range(0, int(ASSIST_MAX) + 1, 5):
-                score = err(fr, (float(d), lift)) + d * 0.00004 + lift * 0.15
-                if score < best[0]:
-                    best = (score, (float(d), lift))
+        best = (e0, (0.0, 0.0, 0.0))
+        for slide in (0.0, 0.005, 0.010, 0.015):
+            for lift in (0.0, 0.004, 0.008, 0.012):
+                for d in range(0, int(ASSIST_MAX) + 1, 5):
+                    score = err(fr, (float(d), lift, slide)) + d * 0.00004 + lift * 0.15 + slide * 0.02
+                    if score < best[0]:
+                        best = (score, (float(d), lift, slide))
+                    if score < 0.0015:
+                        break
         ds.append(best[1])
     sm = []
     for i in range(len(ds)):
         w = ds[max(0, i - 1): i + 2]
-        sm.append(tuple(0.5 * max(x[j] for x in w) + 0.5 * sum(x[j] for x in w) / len(w) for j in (0, 1)))
+        sm.append(tuple(0.5 * max(x[j] for x in w) + 0.5 * sum(x[j] for x in w) / len(w) for j in (0, 1, 2)))
     if c.loop:
         state["fn"] = Curve([(f, d, "auto") for f, d in zip(frames, sm) if f < c.length], c.length)
     else:
         state["fn"] = Curve([(f, d, "auto") for f, d in zip(frames, sm)], None)
     c.lags = lag_backup
-    c.extras["reachAssist"] = dict(maxLean=round(max(x[0] for x in sm), 1), maxLift=round(max(x[1] for x in sm), 4))
+    c.extras["reachAssist"] = dict(maxLean=round(max(x[0] for x in sm), 1), maxLift=round(max(x[1] for x in sm), 4), maxSlide=round(max(x[2] for x in sm), 4))
     return c
 
 
-HEAD_MARGIN = 0.006
+HEAD_MARGIN = 0.010
 
 
 def head_clear(c, step=2):
@@ -1352,9 +1366,28 @@ def head_clear(c, step=2):
     return c
 
 
+def secondary(c):
+    """overlap everywhere: the tail trails the body (progressive lag), with a slow travelling sway on top;
+    the ears get a couple of idle flicks. Layered on every clip."""
+    tails = sorted(k for k in c.ch if k.startswith("aim.tail_"))
+    n = max(1, len(tails))
+    P = c.length if c.loop else 64.0
+    for i, k in enumerate(tails):
+        c.lags.setdefault(k, min(7.0, 0.6 * (i + 1)))
+        base = c.ch[k]
+        amp = 7.0 * (i + 1) / n
+
+        def f(fr, base=base, i=i, amp=amp):
+            return tuple(L.E(0, 0, amp * math.sin(2 * math.pi * fr / P - 0.45 * i)) @ Vector(base(fr)))
+        c.fn(k, f)
+    if "ear_01.L" in c.ch:
+        ear_flicks(c, [round(c.length * 0.27), round(c.length * 0.71)], amt=14.0)
+    return c
+
+
 def _assisted(fn):
     def f():
-        return head_clear(reach_assist(fn()))
+        return secondary(head_clear(reach_assist(fn())))
     f.__name__ = fn.__name__
     return f
 
@@ -1396,7 +1429,16 @@ def _loop_seg(c, fr):
     return a, b, 0.006
 
 
-SEG_FN = {"tip_pot_a": _loop_seg, "tip_pot_b": _loop_seg}
+FAUCET_PIVOT = Vector((0.0, -0.172, 0.0844))     # solved from the authored tip path (the sheet draws the same rod)
+
+
+def _lever_seg(c, fr):
+    a = c.extras["lever"][min(len(c.extras["lever"]) - 1, int(round(fr)))]
+    tip = Vector(LEVER_TIP) + Vector((0, 0.010, -0.075)) * (a / 0.6)
+    return FAUCET_PIVOT, tip, 0.006
+
+
+SEG_FN = {"tip_pot_a": _loop_seg, "tip_pot_b": _loop_seg, "faucet_ride": _lever_seg}
 
 
 def tool_seg(c, fr):
