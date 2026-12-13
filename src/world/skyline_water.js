@@ -169,7 +169,7 @@ void main() {
 		refl = mix(refl, texture(tRefl, uv + vec2(jx * 0.5, 0.0)).rgb, slick * 0.12);
 		// broken columns: patches (not full-width bands) where wind chop scatters the column away
 		// broken columns: rain-pocked patches scatter the column away (x-dominant so they never read as bands)
-		refl *= 0.55 + 0.75 * smoothstep(0.25, 0.75, vnoise(vec2(wp.x * 0.12 + tt * 0.2, wp.y * 0.08 / max(pz * 0.25, 1.0) + tt * 0.6)));
+		refl *= 0.3 + 1.0 * smoothstep(0.3, 0.7, vnoise(vec2(wp.x * 0.12 + tt * 0.2, wp.y * 0.08 / max(pz * 0.25, 1.0) + tt * 0.6))) * (0.6 + 0.6 * vnoise(vec2(wp.x * 0.45 - tt * 0.3, tt * 0.9)));
 	} else {
 		refl = skyColor(normalize(vec3(R.x, abs(R.y), R.z)));
 	}

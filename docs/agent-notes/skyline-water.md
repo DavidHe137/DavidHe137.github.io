@@ -111,3 +111,9 @@
 - River: longer, rougher columns (sigY 0.05–0.14), broken by x-dominant rain-pock patches (×0.55–1.3).
 - Grade: the low veil is 65% toward cyan-grey and the glow is pinker (1.0, 0.56, 0.42).
 - The preview now has rain-on-glass. Test far-scene work with `&rain=0`.
+
+## Round 20 (lead's c19 items)
+- **Horizontal streak banding in the sky** was a flat-plane projection artifact: lumps near the horizon stretch by 1/d.y. → Curved-dome projection for the deck texture, `p = cam.xz + d.xz · h / (d.y + 0.1)`, keeping the true distance only for fades. Lumps stay round-ish down to the horizon.
+- The lit undersides of the lumps get a warm GLOW tint scaled by cityAz and fading upward, so they're orange over Manhattan and grey elsewhere. The horizon cool base is ×0.034, slightly crushed.
+- **Window-cam river still read as a mirror:** the breakup needs depth, not just frequency. Patches are now ×0.3–1.3, times a second x-only shimmer octave (wp.x · 0.45).
+- Park air rain: near-lamp gain 800, and the wide field gets 0.1×.

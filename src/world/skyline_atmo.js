@@ -109,7 +109,7 @@ vec3 nightSky(vec3 d) {
 	float e = max(el, 0.0);
 	float lum = dot(GLOW, vec3(0.3, 0.55, 0.15));
 	// cool base: blue-grey, brighter toward the horizon, dark and cold overhead
-	vec3 c = COOL * lum * mix(0.042, 0.006, smoothstep(0.0, 0.7, e));
+	vec3 c = COOL * lum * mix(0.034, 0.005, smoothstep(0.0, 0.7, e));
 	// warm underglow of the deck over the city: orange-pink low over Manhattan only
 	c += GLOW * 0.13 * ca * exp(-e / 0.16) + GLOW * 0.10 * ca * exp(-e / 0.06);   // warm sodium band hugging the skyline
 	// luminous mist band right on the horizon, where the line of sight runs through the most lit wet air
@@ -175,8 +175,9 @@ vec2 deckWind() { return W_WIND * 2.7 * uTime; }      // aloft: ~4.5 m/s drift t
 vec2 deckHit(vec3 d, out float dist) {
 	float cy = WATER_Y + abs(cameraPosition.y - WATER_Y);
 	float h = max(CLOUD_B0 + 40.0 - cy, 30.0);
+	// curved-dome projection (d.y + 0.1): a flat plane stretches lumps near the horizon into horizontal streaks
 	dist = h / max(d.y, 0.012);
-	return cameraPosition.xz + d.xz * dist;
+	return cameraPosition.xz + d.xz * (h / (max(d.y, 0.0) + 0.1));
 }
 float deckLightMap(vec2 q) {
 	// q: metres from the camera on the deck plane. Lower Manhattan core ~1.3 km out, a little left; the two bridges
@@ -216,7 +217,12 @@ float rainCurtain(vec3 d) {
 // anything fogged into it (tower tops) disappears without a seam
 vec3 deckColor(vec3 d) {
 	vec3 c = skyColor(d);
-	if (d.y > 0.01) { float n; vec2 w; c *= mix(1.0, deckLump(d, n, w), smoothstep(0.01, 0.06, d.y)); }
+	if (d.y > 0.01) {
+		float n; vec2 w; float lf = mix(1.0, deckLump(d, n, w), smoothstep(0.01, 0.06, d.y));
+		c *= lf;
+		// the lit undersides of the lumps pick up the city's warm light over Manhattan, fading upward
+		c += GLOW * 0.06 * cityAz(d) * max(lf - 0.95, 0.0) * exp(-d.y / 0.25);
+	}
 	return c * rainCurtain(d);
 }
 vec3 hazeColor(vec3 d) {

@@ -128,7 +128,7 @@ void main() {
 #ifdef LAMP_RAIN
 		float kNear = uNearK;
 #else
-		float kNear = uNearK * 0.2;   // the sparse wide field: lamp light only as a hint (full cones come from rainfall_lamps)
+		float kNear = uNearK * 0.1;   // the sparse wide field: lamp light only as a hint (full cones come from rainfall_lamps)
 #endif
 		L += lc.rgb * kNear * hg * shape / d2 * (1.0 - smoothstep(rng * 0.5, rng, sqrt(d2)));
 	}
@@ -220,7 +220,7 @@ export function createRainfall(ctx) {
 			uRainOn: { value: 1 },
 			uBackK: { value: 6 },
 			uLampK: { value: 10 },
-			uNearK: { value: 1500 },
+			uNearK: { value: 800 },
 		},
 		vertexShader: RAIN_VS,
 		fragmentShader: RAIN_FS,
