@@ -30,7 +30,7 @@ if opts["fast"]:
     L.TEX_SCALE = 0.25
 import props_hero
 builders = dict(props_hero.BUILDERS)
-for modname in ("props_station", "props_misc", "props_dress", "props_eggs", "props_produce", "props_cook", "props_stands"):
+for modname in ("props_station", "props_misc", "props_dress", "props_eggs", "props_produce", "props_cook", "props_stands", "props_house"):
     try:
         mod = importlib.import_module(modname)
     except ModuleNotFoundError as e:
