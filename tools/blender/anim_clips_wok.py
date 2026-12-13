@@ -26,9 +26,8 @@ from mathutils import Vector
 import anim_lib as L
 from anim_lib import Clip, Curve
 from anim_common import FAST, EASE, HIT
-# shared §20b posture helpers authored by the eggs unit (Body, paws, ears, twitch, setup, Q_tool);
-# asked the lead to hoist them into anim_common
-from anim_clips_eggs import Body, paws, ears, twitch, setup, Q_tool
+# shared §20b posture helpers (lead-owned)
+from anim_body import Body, paws, ears, twitch, setup, Q_tool
 
 # ------------------------------------------------------------------ station + props (named, §21)
 WOK = 0.188            # rat root -> wok centre (both crate spots)
@@ -96,12 +95,13 @@ def spoon_frame(bowl, paw):
     return Q_tool(B - d * SPOON_BOWL, d)
 
 
-def vessel_frame(lip, tilt, yaw, R, H):
-    """vessel tool tuple: base frame whose +Y is the vessel's up, tipped `tilt` deg about its front
-    lip (at `lip`), the front turned `yaw` deg left"""
+def vessel_frame(back, tilt, yaw, R, H):
+    """vessel tool tuple: base frame whose +Y is the vessel's up. The rats hold its NEAR (back) rim,
+    at `back`; the vessel reaches out over the wok and tips `tilt` deg forward about that rim, so the
+    far lip goes down and pours (a big vessel can't be lifted from behind: arms reach ~3 cm)."""
     q = L.E(0, 0, yaw) @ L.E(tilt, 0, 0)
     up, front = q @ Vector((0, 0, 1)), q @ Vector((0, -1, 0))
-    base = Vector(lip) - up * H - front * R
+    base = Vector(back) - up * H + front * R
     F = L.frame_from(up, front)
     F0 = L.frame_from(Vector((0, -1, 0)), Vector((0, 0, 1)))
     qq = (F @ F0.transposed()).to_quaternion()
@@ -247,15 +247,15 @@ def _tip(name):
     c = Clip(name, N, loop=False)
     setup(c, "reared")
     c.tool_side, c.tool_name = "R", "dish"
-    lip = Curve([(0, (0.040, 0.0, 0.098), EASE), (10, (0.036, 0.0, 0.102), EASE), (22, (0.064, 0.0, RIM + 0.012), "auto"), (46, (0.066, -0.006, RIM + 0.010), EASE), (52, (0.060, -0.006, RIM + 0.016), FAST), (72, (0.040, 0.0, 0.098), EASE)])
-    tilt = Curve([(0, 0, EASE), (10, -6, EASE), (22, 20, "auto"), (28, 55, EASE), (46, 62, EASE), (51, -10, FAST), (56, 4, "auto"), (62, 0, EASE)])
+    lip = Curve([(0, (0.024, 0.0, 0.088), EASE), (10, (0.020, 0.0, 0.092), EASE), (22, (0.040, 0.0, RIM + 0.022), "auto"), (46, (0.042, -0.004, RIM + 0.024), EASE), (52, (0.038, -0.004, RIM + 0.026), FAST), (72, (0.024, 0.0, 0.088), EASE)])
+    tilt = Curve([(0, 0, EASE), (10, -6, EASE), (22, 14, "auto"), (28, 42, EASE), (46, 50, EASE), (51, -8, FAST), (56, 4, "auto"), (62, 0, EASE)])
     tool = lambda fr: vessel_frame(R3(*lip(fr)), tilt(fr), 0.0, DISH_R, DISH_R * 0.95)
     c.fn("tool", tool)
 
     def pawf(s):
         def f(fr):
             t = tool(fr)
-            pt = vessel_point(t, ((0.012 if s == "L" else -0.012), 0.006, -DISH_R * 0.85))
+            pt = vessel_point(t, ((0.008 if s == "L" else -0.008), DISH_R * 0.9, -DISH_R * 0.98))
             return tuple(pt + Vector((0, 0.002, 0.003)) - R.head(f"hand.{s}"))
         return f
     c.fn("arm.R", pawf("R"))
@@ -300,8 +300,8 @@ def _crew_vessel(name, N, R_, H_, lipk, tiltk, partner, tool_name, events, lean_
         def pawf(s):
             def f(fr):
                 t = tool(fr)
-                a = math.radians(150 if s == "L" else 168)
-                pt = vessel_point(t, (R_ * math.sin(a) - LINE_L * 0.0, H_ * 0.9, R_ * math.cos(a)))
+                a = math.radians(172 if s == "L" else 188)
+                pt = vessel_point(t, (R_ * math.sin(a), H_ * 0.95, R_ * math.cos(a)))
                 return tuple(pt + Vector((0, 0.002, 0.003)) - R.head(f"hand.{s}"))
             return f
         c.fn("arm.R", pawf("R"))
@@ -311,8 +311,9 @@ def _crew_vessel(name, N, R_, H_, lipk, tiltk, partner, tool_name, events, lean_
         c.poses([(0, paw_pair(R, R3(0.030, -LINE_L * 0.5, 0.086)))])
     c.poses([(0, {"hand.R": (-50, 0, 80), "hand.L": (-50, 0, -80), "elbow.R": (-0.6, 0.3, -1), "elbow.L": (0.6, 0.3, -1)})])
     m = -1.0 if partner else 1.0
-    body_fn(c, lambda fr: (lambda e: B.rear(lean=16 + 16 * e * lean_k, curl=2 * e, yaw=8 * m, head=-14 - 12 * e, head_yaw=-6 * m, dz=-0.004 * e, dy=-0.004 * e,
-                                             tail=dict(lift=0.12 * e, sway=0.1 * m), feet={"L": (5 * e, 0), "R": (5 * e, 0)}))(min(1.0, max(0.0, tt(fr - (2 if partner else 0)) / 60.0))))
+    tall = lip_tall = (lambda fr: max(0.0, Curve(lipk)(fr)[2] - 0.088))
+    body_fn(c, lambda fr: (lambda e, h: B.rear(lean=16 + 16 * e * lean_k - 200 * h, curl=2 * e, yaw=8 * m, head=-14 - 12 * e, head_yaw=-6 * m, dz=-0.004 * e + 0.9 * h, dy=-0.004 * e,
+                                             tail=dict(lift=0.12 * e, sway=0.1 * m), feet={"L": (5 * e + 900 * h, -300 * h), "R": (5 * e + 900 * h, -300 * h)}))(min(1.0, max(0.0, tt(fr - (2 if partner else 0)) / 60.0)), tall(fr)))
     ears(c, [(0, (4, 0), (4, 0)), (N // 3, (12, 2), (12, 2)), (2 * N // 3, (-8, 4), (-8, 4)), (N, (4, 0), (4, 0))])
     face_work(c, N, blinks=[N - 10], effort=[N // 3])
     c.events += events
@@ -321,9 +322,9 @@ def _crew_vessel(name, N, R_, H_, lipk, tiltk, partner, tool_name, events, lean_
 
 
 POUR_N = 100
-POUR_LIP = [(0, (0.050, LINE_L, 0.080), EASE), (16, (0.058, LINE_L, RIM + 0.004), EASE), (30, (0.062, LINE_L, RIM + 0.002), EASE), (72, (0.064, LINE_L, RIM + 0.0), EASE),
-            (80, (0.064, LINE_L, RIM + 0.004), FAST), (86, (0.064, LINE_L, RIM + 0.0), FAST), (100, (0.050, LINE_L, 0.080), EASE)]
-POUR_TILT = [(0, 0, EASE), (16, 4, EASE), (30, 22, "auto"), (40, 22, EASE), (72, 48, EASE), (80, 54, FAST), (86, 46, FAST), (92, 54, FAST), (100, 0, EASE)]
+POUR_LIP = [(0, (0.022, LINE_L, 0.100), EASE), (16, (0.026, LINE_L, 0.106), EASE), (30, (0.028, LINE_L, 0.108), EASE), (72, (0.030, LINE_L, 0.110), EASE),
+            (80, (0.030, LINE_L, 0.113), FAST), (86, (0.030, LINE_L, 0.109), FAST), (100, (0.022, LINE_L, 0.100), EASE)]
+POUR_TILT = [(0, 0, EASE), (16, 2, EASE), (30, 16, "auto"), (40, 16, EASE), (72, 34, EASE), (80, 40, FAST), (86, 33, FAST), (92, 40, FAST), (100, 0, EASE)]
 
 
 def pour():
@@ -335,7 +336,7 @@ def pour_help():
 
 
 # plates (crew): tip the scrambled egg back into the wok, and the catch from the slide-out
-PLATE_TIP_LIP = [(0, (0.046, LINE_L, 0.084), EASE), (16, (0.060, LINE_L, RIM + 0.010), EASE), (36, (0.064, LINE_L, RIM + 0.006), "auto"), (44, (0.064, LINE_L, RIM + 0.008), FAST), (64, (0.046, LINE_L, 0.084), EASE)]
+PLATE_TIP_LIP = [(0, (0.030, LINE_L, 0.084), EASE), (16, (0.040, LINE_L, RIM + 0.016), EASE), (36, (0.044, LINE_L, RIM + 0.018), "auto"), (44, (0.044, LINE_L, RIM + 0.020), FAST), (64, (0.030, LINE_L, 0.084), EASE)]
 PLATE_TIP_TILT = [(0, 0, EASE), (16, 2, EASE), (34, 28, "auto"), (40, 36, FAST), (46, 30, FAST), (56, 6, "auto"), (64, 0, EASE)]
 
 
@@ -349,7 +350,7 @@ def plate_tip_partner():
 
 SLIDE_REL = 52
 CATCH = SLIDE_REL + 15
-CATCH_LIP = [(0, (0.050, LINE_L, 0.080), EASE), (CATCH - 8, (0.054, LINE_L, 0.084), EASE), (CATCH, (0.054, LINE_L, 0.084), EASE), (CATCH + 3, (0.052, LINE_L, 0.074), HIT), (CATCH + 10, (0.052, LINE_L, 0.082), "auto"), (96, (0.050, LINE_L, 0.080), EASE)]
+CATCH_LIP = [(0, (0.028, LINE_L, 0.080), EASE), (CATCH - 8, (0.032, LINE_L, 0.084), EASE), (CATCH, (0.034, LINE_L, 0.086), EASE), (CATCH + 3, (0.030, LINE_L, 0.074), HIT), (CATCH + 10, (0.030, LINE_L, 0.082), "auto"), (96, (0.028, LINE_L, 0.080), EASE)]
 CATCH_TILT = [(0, -2, EASE), (CATCH, -2, EASE), (CATCH + 3, 6, HIT), (CATCH + 10, -3, "auto"), (96, -2, EASE)]
 
 
