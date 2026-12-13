@@ -35,7 +35,7 @@ except Exception:  # manifest missing -> defaults below
 TOM = dict(R=0.0325, c=0.0285, cols=40, rows=26, arm=0.013, mass=0.13)  # R: equator radius, c: half height
 BOWL = dict(pos=(-0.70, 0.92, -0.48), R=0.13, H=0.062, wall=0.007)
 DISHES = dict(pos=(-0.62, 0.92, -0.12), R=0.038, H=0.02, gap=0.086, white_rings=80, green_rings=82)
-SCAL = dict(n=6, length=0.32, white=0.075, d=0.0085, band_x=0.055)
+SCAL = dict(n=6, length=0.30, white=0.06, d=0.0085, band_x=0.042, wilted=2)
 NOOD = dict(bundle_len=0.24, bundle_d=0.025, strand_d=0.0012, cooked_d=0.0015, nest_R=0.06, nest_H=0.036, strands=38)
 
 _mc = {}
@@ -151,7 +151,26 @@ def _peel_fold(S, thp, th_, s, rf, tipc, f):
     return Pm + nm * (2 * rf + tipc * q ** 2.0 + 0.0025 * f * f * q + wav)
 
 
-def tomato_skin_surface(name, S, parent, kind="whole", t_h=None, gap=0.0, cols=None, rows=None, seed=0, mode="lift", lift=None, rf=0.0016, tipc=None):
+def _peel_curl(S, thp, th_, s, kap, phimax, f, seed):
+    """Peeled petal lifting off from the base: leaves the hinge toward the pole, curls outward with curvature kap
+    (1/m) up to phimax rad, then runs straight; crumpled by a small two-frequency ripple."""
+    H, d, n = S.frame(np.array(thp), np.array(th_))
+    d = -d
+    s0 = phimax / kap
+    if s <= s0:
+        q = H + d * math.sin(kap * s) / kap + n * (1 - math.cos(kap * s)) / kap
+        ph = kap * s
+    else:
+        q = H + d * math.sin(phimax) / kap + n * (1 - math.cos(phimax)) / kap
+        q = q + (s - s0) * (math.cos(phimax) * d + math.sin(phimax) * n)
+        ph = phimax
+    nl = -math.sin(ph) * d + math.cos(ph) * n
+    crum = 0.0008 * math.sin(310 * s + 7 * f + seed) * math.sin(170 * s - 4.3 * f + 2 * seed) + 0.0006 * math.sin(9 * f + seed) * f
+    return q + nl * crum * min(1.0, s / 0.004)
+
+
+def tomato_skin_surface(name, S, parent, kind="whole", t_h=None, gap=0.0, cols=None, rows=None, seed=0, mode="lift", lift=None, rf=0.0016, tipc=None,
+                        kap=None, phimax=None, narrow=0.0):
     """Skin as 4 strips between the X-cut arms (arms at 45/135/225/315 deg). Attached parts weld into one surface.
     t_h[k]: strip k is free for t < t_h[k]; mode 'lift' (blanched corners lift by lift[k]) or 'fold' (peeled back).
     gap: full slit width (m) at the X (0 for whole/scored)."""
@@ -181,19 +200,49 @@ def tomato_skin_surface(name, S, parent, kind="whole", t_h=None, gap=0.0, cols=N
                     w = gap * 0.5 * (1 - smooth(0.6 * tear[side], tear[side], t)) + 0.00012
                     g = min(math.pi / 4, math.asin(min(1.0, w / rh)))
                 thp = thc + f * (math.pi / 4 - g)
+                if mode == "curl" and t < t_h[k]:  # free petals are narrower than the quarter (torn edges)
+                    s_n = (t_h[k] - t) * S.Lp
+                    thp = thc + (thp - thc) * (1 - narrow * smooth(0, 0.008, s_n))
                 U[i, j] = (thp / (2 * math.pi), t)
                 if t < t_h[k] - 1e-9:
                     s_ = (t_h[k] - t) * S.Lp
                     if mode == "lift":  # blanched: corners at the X lift off the flesh
                         Pp, _, n = S.frame(np.array(thp), np.array(t))
                         P[i, j] = Pp + n * (lift[k] * (1 - t / t_h[k]) ** 1.6 * (0.6 + 0.4 * abs(f)))
-                    else:  # peeling: petal folds back over the hinge and lies up along the skin, tip curling out
+                    elif mode == "curl":  # peeling: petals lift off from the base and curl outward
+                        P[i, j] = _peel_curl(S, thp, t_h[k], s_, kap[k], phimax[k], f, k * 1.7 + seed)
+                    else:  # fold back over the hinge (kept for reference)
                         P[i, j] = _peel_fold(S, thp, t_h[k], s_, rf, tipc[k], f)
                 else:
                     P[i, j] = S.pts(np.array(thp), np.array(t))
         obs.append(grid_obj(f"{name}_s{k}", P, U, parent, weld=False))
     ob = L.join(obs, name)
     L.weld_seam(ob, 2e-6)
+    return ob
+
+
+def _skin_inner_mat():
+    if "skin_in" not in _mc:
+        u, v = T.grid(L.res(256), L.res(256))
+        n = T.fbm(u, v, 8, 8, 4, seed=419)
+        col = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#c8503a"), (1, "#e07a5c")])
+        _mc["skin_in"] = L.pbr("FOOD_tomato_skin_inner", base=col, rough=np.clip(0.62 + 0.1 * n, 0, 1).astype(np.float32),
+                               extras=dict(sss=list(T.srgb("#ff5a30")), sss_strength=1.0))
+    return _mc["skin_in"]
+
+
+def inner_skin_layer(sk, parent, name, off=0.00012):
+    """Matte pale underside of the skin: a flipped copy pushed inward (single-sided skin + this = two-sided petal)."""
+    ob = L.instance_copy(sk, name, parent, share=False)
+    me = ob.data
+    for v in me.vertices:
+        v.co = v.co - v.normal * off
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    L.set_mat(ob, _skin_inner_mat())
     return ob
 
 
@@ -246,7 +295,7 @@ def _skin_tex(S, kind):
     Lp = S.Lp
     rh = np.maximum(S.R * np.sin(np.pi * v), 0.002)
     t_arm = TOM["arm"] / Lp
-    if kind in ("scored", "blanched"):
+    if kind in ("scored", "blanched", "peel"):
         phi = np.mod(th - np.pi / 4, np.pi / 2)
         da = np.minimum(phi, np.pi / 2 - phi)
         rh2 = S.R * np.sin(np.pi * v)
@@ -262,7 +311,7 @@ def _skin_tex(S, kind):
         col = T.lerp(col, col * 1.25, lip * 0.4)
         rough = rough * (1 - slit * 0.6)
         hgt = hgt - 0.00025 * slit + 0.00003 * lip
-    if kind == "blanched":
+    if kind in ("blanched", "peel"):
         # looser, glossier, darker skin; wrinkles parallel to the cut edges near the X, fading outward
         col = col * np.array([0.9, 0.82, 0.8], np.float32)
         near = np.exp(-dp / 0.0028) * T.smoothstep(armlen + 0.006, armlen - 0.002, rho)
@@ -271,11 +320,15 @@ def _skin_tex(S, kind):
         hgt = hgt + 0.00004 * wav + 0.00002 * loose
         rough = 0.17 + 0.04 * n2 + 0.05 * shoulder
         col = T.lerp(col, T.srgb("#c86040"), near * 0.18)
+        if kind == "peel":
+            rough = rough + 0.12 + 0.08 * T.smoothstep(0.45, 0.0, v)
+            col = T.lerp(col, T.srgb("#c8402a"), T.smoothstep(0.45, 0.0, v) * 0.35)  # thin peeled skin glows lighter
+
     C = 2 * np.pi * S.R
     nrm = T.height_to_normal(hgt, C / Wt * np.maximum(np.sin(np.pi * v), 0.05), Lp / Ht)
     m = L.pbr(f"FOOD_tomato_skin_{kind}", base=col, rough=np.clip(rough, 0.08, 0.9).astype(np.float32), normal=nrm,
               double_sided=(kind == "blanched"),
-              extras=dict(sss=list(T.srgb("#ff3a18")), sss_strength=0.55 if kind != "blanched" else 0.7))
+              extras=dict(sss=list(T.srgb("#ff3a18")), sss_strength={"blanched": 0.7, "peel": 1.1}.get(kind, 0.55)))
     _mc[key] = m
     return m
 
@@ -299,11 +352,12 @@ def _flesh_mat(S):
     col = T.lerp(col, T.srgb("#c0482c"), np.clip(sep * 0.1 + vein * 0.1, 0, 1))
     col = T.lerp(col, T.srgb("#c89050"), T.smoothstep(0.965, 0.995, v) * 0.7)  # stem scar / core
     col = T.lerp(col, T.srgb("#e8a070"), T.smoothstep(0.025, 0.0, v) * 0.8)
-    rough = 0.13 + 0.05 * n2 + 0.1 * T.smoothstep(0.93, 0.99, v)
-    hgt = 0.00001 * n2 + 0.000004 * vein
+    rough = 0.32 + 0.07 * n2 + 0.1 * T.smoothstep(0.93, 0.99, v)
+    pits = T.worley(u, v, 220, 100, seed=436)
+    hgt = 0.000014 * n2 + 0.000004 * vein + 0.000004 * T.smoothstep(0.3, 0.0, pits[0])
     C = 2 * np.pi * S.R
     nrm = T.height_to_normal(hgt, C / Wt * np.maximum(np.sin(np.pi * v), 0.05), S.Lp / Ht)
-    m = L.pbr("FOOD_tomato_flesh", base=col, rough=np.clip(rough, 0.06, 0.6).astype(np.float32), normal=nrm, spec=0.6,
+    m = L.pbr("FOOD_tomato_flesh", base=col, rough=np.clip(rough, 0.2, 0.6).astype(np.float32), normal=nrm, spec=0.45,
               extras=dict(sss=list(T.srgb("#ff3a18")), sss_strength=0.75))
     _mc["flesh"] = m
     return m
@@ -400,9 +454,11 @@ def build_tomato_states():
     tomato_calyx("tom_blanched", S, g, seed=3, wilt=0.5)
     # peeling: 4 petals peeled back to different heights, curling outward
     g = L.state_group(root, "peeling")
-    th_ = [0.36, 0.28, 0.21, 0.32]
-    sk = tomato_skin_surface("tom_peeling_skin", S, g, t_h=th_, gap=0.003, mode="fold", rf=0.0014, tipc=[0.011, 0.008, 0.006, 0.013])
-    L.set_mat(sk, _skin_tex(S, "blanched"))
+    th_ = [0.40, 0.33, 0.27, 0.37]
+    sk = tomato_skin_surface("tom_peeling_skin", S, g, t_h=th_, gap=0.003, mode="curl", kap=[70, 85, 60, 78], phimax=[2.0, 2.3, 1.7, 2.1],
+                             narrow=0.45, seed=3)
+    L.set_mat(sk, _skin_tex(S, "peel"))
+    inner_skin_layer(sk, g, "tom_peeling_skin_inner")
     fl = tomato_flesh_surface("tom_peeling_flesh", S, g, t_max=min(1.0, max(th_) + 0.08))
     L.set_mat(fl, _flesh_mat(S))
     tomato_calyx("tom_peeling", S, g, seed=3, wilt=0.5)
@@ -433,89 +489,95 @@ def mesh_centroid(ob):
     return Vector(cen)
 
 
-def _cut_fields(s, t, face, S, shp=None):
+def _cut_fields(s, t, face, S, shp=None, cooked=False):
     """Meridional cut through a peeled tomato. s: 0 axis .. 1 skin, t: 0 bottom .. 1 top. face 0: through a locule,
-    face 1: near a septum. Returns colour (...,3), roughness, height (m)."""
+    face 1: closer to a septum. Returns colour (...,3), roughness, height (m). cooked: softer, darker, saucier."""
     r, z = S.prof(t)
     r = np.maximum(r, 1e-4)
     x = s * r                       # metres from the axis
     dskin = (1 - s) * r             # metres from the outer surface
     per = 0.0062 + 0.0008 * T.fbm(s, t, 2, 3, 2, seed=451 + face) if np.ndim(s) else 0.0062
-    cr = 0.0052 + 0.0012 * np.sin(np.pi * t)
+    cr = 0.0048 + 0.0012 * np.sin(np.pi * t)
     if face == 0:
-        t0, t1, x0, x1 = 0.13, 0.86, cr, r - per
+        t0, t1, x0, x1 = 0.12, 0.87, cr, r - per
     else:
-        t0, t1, x0, x1 = 0.24, 0.74, cr + 0.0035, r - per - 0.0012
+        t0, t1, x0, x1 = 0.2, 0.78, cr + 0.0025, r - per - 0.001
     edge = np.minimum.reduce([x - x0, x1 - x, (t - t0) * S.Lp * 0.8, (t1 - t) * S.Lp * 0.8])
     loc = T.smoothstep(-0.0002, 0.0012, edge)
-    col = T.lerp(T.srgb("#a6200e"), T.srgb("#b83018"), T.smoothstep(0.0, per, dskin))         # pericarp
-    col = T.lerp(col, T.srgb("#c8502c"), T.smoothstep(per * 0.85, per, dskin) * 0.6)           # pale inner wall
+    C = (lambda a, b: T.srgb(b if cooked else a))
+    # outer wall: deep red at the surface grading to a lighter pink-red toward the chamber
+    col = T.lerp(C("#b8301c", "#a8280e"), C("#de6048", "#c4401c"), T.smoothstep(0.0, per, dskin))
+    col = T.lerp(col, C("#e8806a", "#cc5028"), T.smoothstep(per * 0.8, per, dskin) * 0.7)
     colu = T.smoothstep(cr + 0.001, cr - 0.001, x)
-    col = T.lerp(col, T.srgb("#c2482a"), colu * 0.8)                                            # columella
-    col = T.lerp(col, T.srgb("#d09a60"), colu * T.smoothstep(0.8, 0.96, t) * 0.8)                    # core under the stem scar
-    col = T.lerp(col, T.srgb("#b82a14"), T.smoothstep(0.0012, 0.0, dskin) * 0.5)                # peeled outer face
-    gel = T.lerp(T.srgb("#9c2a12"), T.srgb("#b85020"), T.smoothstep(0.0, 0.005, edge))
+    col = T.lerp(col, C("#e2785e", "#c84c26"), colu * 0.85)                                       # columella / septa
+    core = T.smoothstep(0.0013, 0.0004, x) * T.smoothstep(0.08, 0.2, t)
+    col = T.lerp(col, C("#f2c4a4", "#d88a58"), core * 0.85)                                      # pale core line
+    col = T.lerp(col, C("#ecb488", "#d49060"), colu * T.smoothstep(0.82, 0.96, t) * 0.8)         # core under the stem scar
+    col = T.lerp(col, C("#a82410", "#9c200c"), T.smoothstep(0.0010, 0.0, dskin) * 0.6)          # peeled outer face
+    gel = T.lerp(C("#c4582a", "#b4421a"), C("#d48a3a", "#c4642a"), T.smoothstep(0.0, 0.005, edge))
     col = T.lerp(col, gel, loc)
     h = loc * 0.0006 * T.smoothstep(0.0, 0.004, edge) ** 0.5
-    rough = 0.2 - 0.12 * loc
+    rough = (0.36 if not cooked else 0.3) - (0.24 if not cooked else 0.12) * loc
     if np.ndim(s) and shp is not None:
-        # seeds: worley cells in metric (x, z) space; teardrop-ish, cream with a gel halo
-        Hh, Ww = s.shape
-        fx = 1.0 / 0.0032
+        # seeds: worley cells in metric (x, z) space; yellow-green teardrops in a greenish jelly halo
+        fx = 1.0 / 0.0031
         f1, f2, cid, dx, dy = T.worley(x * fx / 64, (z - S.zbot) * fx / 64, 64, 64, seed=455 + face, jitter=0.8)
         ang = cid * 6.283
         ex = (dx * np.cos(ang) + dy * np.sin(ang)) / 0.42
         ey = (-dx * np.sin(ang) + dy * np.cos(ang)) / 0.28
         sd = np.sqrt(ex * ex + ey * ey)
-        near_pl = T.smoothstep(cr + 0.009, cr + 0.002, x)  # seeds cling to the placenta along the columella
-        keep = (cid > 1 - 0.85 * near_pl) * T.smoothstep(0.0008, 0.0025, edge)
-        seed_m = T.smoothstep(1.0, 0.75, sd) * loc * keep
-        halo = T.smoothstep(2.0, 1.0, sd) * loc * keep * (1 - seed_m)
-        col = T.lerp(col, T.srgb("#c07a2a"), halo * 0.6)
-        col = T.lerp(col, T.srgb("#e0cc8a"), seed_m * 0.9)
+        near_pl = T.smoothstep(cr + 0.013, cr + 0.002, x)
+        keep = (cid > 1 - 0.95 * near_pl - 0.15) * T.smoothstep(0.0006, 0.002, edge)
+        seed_m = T.smoothstep(1.0, 0.72, sd) * loc * keep
+        halo = T.smoothstep(2.1, 1.0, sd) * loc * keep * (1 - seed_m)
+        col = T.lerp(col, C("#b8a040", "#b07a2a"), halo * 0.55)
+        col = T.lerp(col, C("#d8d06a", "#c8a85a"), seed_m * 0.95)
+        col = T.lerp(col, C("#8a8a30", "#8a6a28"), seed_m * T.smoothstep(0.6, 1.0, sd) * 0.6)
         h = h + seed_m * 0.00025 * np.sqrt(np.clip(1 - sd * sd, 0, 1))
-        rough = rough + 0.15 * seed_m
+        rough = rough + 0.2 * seed_m
     return col, rough, h
+
+
+def _cut_tex(S, cooked=False):
+    """(colour, rough, height) for the two cut faces side by side: u 0..0.5 face 0, 0.5..1 face 1."""
+    Wt, Ht = L.res(1024), L.res(512)
+    u, v = T.grid(Wt, Ht)
+    out_c = np.zeros((Ht, Wt, 3), np.float32)
+    out_r = np.zeros((Ht, Wt), np.float32)
+    out_h = np.zeros((Ht, Wt), np.float32)
+    for f in (0, 1):
+        sub = slice(0, Wt // 2) if f == 0 else slice(Wt // 2, Wt)
+        c, r, h = _cut_fields(u[:, sub] * 2 - f, v[:, sub], f, S, shp=True, cooked=cooked)
+        out_c[:, sub], out_r[:, sub], out_h[:, sub] = c, r, h
+    n = T.fbm(u, v, 12, 12, 3, seed=459)
+    out_c *= (0.95 + 0.08 * n)[..., None]
+    return out_c, np.clip(out_r + 0.03 * n, 0.06, 0.8).astype(np.float32), out_h
 
 
 def _cut_mat(S):
     if "cut" in _mc:
         return _mc["cut"]
-    Wt, Ht = L.res(1024), L.res(512)
-    u, v = T.grid(Wt, Ht)
-    face = (u >= 0.5).astype(np.int32)
-    s = np.where(face == 0, u * 2, (u - 0.5) * 2)
-    cols, roughs, hs = [], [], []
-    out_c = np.zeros((Ht, Wt, 3), np.float32)
-    out_r = np.zeros((Ht, Wt), np.float32)
-    out_h = np.zeros((Ht, Wt), np.float32)
-    for f in (0, 1):
-        m = face == f
-        sub = slice(0, Wt // 2) if f == 0 else slice(Wt // 2, Wt)
-        c, r, h = _cut_fields(s[:, sub], v[:, sub], f, S, shp=True)
-        out_c[:, sub], out_r[:, sub], out_h[:, sub] = c, r, h
-    n = T.fbm(u, v, 12, 12, 3, seed=459)
-    out_c *= (0.95 + 0.08 * n)[..., None]
-    nrm = T.height_to_normal(out_h, S.R / (Wt / 2), (S.ztop - S.zbot) / Ht, wrap_u=False)
-    m = L.pbr("FOOD_tomato_cut", base=out_c, rough=np.clip(out_r + 0.03 * n, 0.04, 0.8).astype(np.float32), normal=nrm, spec=0.6,
-              extras=dict(sss=list(T.srgb("#ff5a28")), sss_strength=1.0))
+    c, r, h = _cut_tex(S)
+    Wt, Ht = c.shape[1], c.shape[0]
+    nrm = T.height_to_normal(h, S.R / (Wt / 2), (S.ztop - S.zbot) / Ht, wrap_u=False)
+    m = L.pbr("FOOD_tomato_cut", base=c, rough=r, normal=nrm, spec=0.5, extras=dict(sss=list(T.srgb("#ff5a28")), sss_strength=1.0))
     _mc["cut"] = m
     return m
 
 
-def build_tomato_wedge():
-    """One of 8 wedges of a peeled tomato. Tomato frame (axis vertical), origin at the centre of mass."""
-    root = L.empty("dyn_tomato_wedge", (0, 0, 0))
-    S = TomShape(seed=3)
-    th0, th1 = 0.0, math.pi / 4
-    rows, ncol, ns = TOM["rows"], 8, 12
+def wedge_mesh(name, S, parent=None, rows=None, ncol=8, ns=12, atlas=False):
+    """Solid 1/8 wedge of a peeled tomato (tomato frame, axis +Z Blender). Rounded back = the flesh surface,
+    two flat cut faces through the axis. atlas=False: 2 material slots (flesh outer, cut faces).
+    atlas=True: one UV atlas (cut faces in u 0..0.5, outer back in u 0.5..1) for single-material use."""
+    rows = rows or TOM["rows"]
+    th1 = math.pi / 4
     ts = np.array([(i / rows) for i in range(rows + 1)])
-    th = np.linspace(th0, th1, ncol + 1)
+    th = np.linspace(0.0, th1, ncol + 1)
     TH, TT = np.meshgrid(th, ts)
     P, _, n = S.frame(TH, TT)
     P = P - n * 0.0003
-    outer = grid_obj("wedge_outer", P, np.stack([TH / (2 * np.pi), TT], -1), root, weld=False)
-    L.set_mat(outer, _flesh_mat(S))
+    Uo = np.stack([TH / (2 * np.pi), TT], -1) if not atlas else np.stack([0.5 + 0.5 * TH / th1, TT], -1)
+    outer = grid_obj(name + "_outer", P, Uo, parent, weld=False)
     zax = 0.5 * (P[:, 0, 2] + P[:, -1, 2])
     faces = []
     for f, j, nrm in ((0, 0, np.array([0.0, -1.0, 0.0])), (1, ncol, np.array([-math.sin(th1), math.cos(th1), 0.0]))):
@@ -526,31 +588,91 @@ def build_tomato_wedge():
             ax = np.array([0.0, 0.0, zax[i]])
             for k, sv in enumerate(ss):
                 q = ax + sv * (P[i, j] - ax)
-                _, _, hh = _cut_fields(np.array(sv), np.array(ts[i]), f, S)
+                _, _, hh = _cut_fields(np.array(sv), np.array(ts[i]), f if not atlas else 0, S)
                 G[i, k] = q + nrm * float(hh)
-                U[i, k] = (sv * 0.5 + 0.5 * f, ts[i])
+                U[i, k] = (sv * 0.5 + (0.5 * f if not atlas else 0.0), ts[i])
         if f == 1:
-            G, U = G[:, ::-1], U[:, ::-1]  # flip winding so the face points outward
-        ob = grid_obj(f"wedge_cut{f}", G, U, root, weld=False)
-        faces.append(ob)
-    cut = L.join(faces, "wedge_cut")
-    L.set_mat(cut, _cut_mat(S))
-    body = L.join([outer, cut], "tomato_wedge")
+            G, U = G[:, ::-1], U[:, ::-1]  # winding so the face points outward
+        faces.append(grid_obj(f"{name}_cut{f}", G, U, parent, weld=False))
+    if not atlas:
+        for o, idx in [(outer, 0)] + [(fo, 1) for fo in faces]:
+            o.data.materials.clear()
+            o.data.materials.append(_flesh_mat(S))
+            o.data.materials.append(_cut_mat(S))
+            for p_ in o.data.polygons:
+                p_.material_index = idx
+    body = L.join([outer] + faces, name)
     L.weld_seam(body, 2e-6)
-    body.data.materials.clear()
-    body.data.materials.append(_flesh_mat(S))
-    body.data.materials.append(_cut_mat(S))
-    for p in body.data.polygons:
-        c = p.center
-        a = math.atan2(c.y, c.x)
-        # cut faces lie in the two planes; outer faces are on the curved surface
-        p.material_index = 1 if (abs(c.y) < 1e-4 + 0.0008 or abs(-math.sin(th1) * c.x + math.cos(th1) * c.y) < 0.0008) and math.hypot(c.x, c.y) < S.R * 0.98 else 0
     body.data.set_sharp_from_angle(angle=math.radians(40))
     cen = mesh_centroid(body)
     body.data.transform(Matrix.Translation(-cen))
-    root["grip"] = "centre of mass at origin; tomato axis along +Y (stem end up), skin side faces +X/+Z diagonal"
+    return body
+
+
+def build_tomato_wedge():
+    """One of 8 wedges of a peeled tomato. Tomato frame (axis vertical), origin at the centre of mass."""
+    root = L.empty("dyn_tomato_wedge", (0, 0, 0))
+    S = TomShape(seed=3)
+    wedge_mesh("tomato_wedge", S, root)
+    root["grip"] = "centre of mass at origin; tomato axis along +Y (stem end up), rounded back faces +X/-Z diagonal, cut faces in the planes z=0 and x=-z"
     L.collider(root, "box", (0.022, 0.056, 0.022), mass=TOM["mass"] / 8)
     return root
+
+
+# ---------------------------------------------------------------- helpers for other builders (wok, plating)
+def cooked_wedge_material():
+    """Single material for cooked_wedge(): saucy deep red-orange back + softened cut faces with seed cavities."""
+    if "cooked_wedge" in _mc:
+        return _mc["cooked_wedge"]
+    S = TomShape(seed=3)
+    c, r, h = _cut_tex(S, cooked=True)
+    Ht, Wt = r.shape
+    half = Wt // 2
+    u, v = T.grid(Wt - half, Ht)
+    n = T.fbm(u, v, 6, 8, 4, seed=561)
+    back = T.ramp(np.clip(0.5 + 0.5 * n, 0, 1), [(0, "#8c1a08"), (0.6, "#a82a10"), (1, "#c04418")])
+    back = T.lerp(back, T.srgb("#c86a2a"), T.smoothstep(0.6, 1.0, T.fbm(u, v, 14, 14, 3, seed=562)) * 0.3)  # sauce sheen spots
+    c[:, half:] = back
+    r[:, half:] = np.clip(0.24 + 0.08 * n, 0.1, 0.6)
+    h[:, half:] = 0.00002 * T.fbm(u, v, 20, 20, 3, seed=563)
+    nrm = T.height_to_normal(h, S.R / half, (S.ztop - S.zbot) / Ht, wrap_u=False)
+    m = L.pbr("FOOD_tomato_cooked_wedge", base=c, rough=r, normal=nrm, spec=0.55, extras=dict(sss=list(T.srgb("#ff4a20")), sss_strength=0.9))
+    _mc["cooked_wedge"] = m
+    return m
+
+
+def cooked_wedge(rnd=None, name="cooked_wedge", parent=None):
+    """A soft, slightly slumped cooked tomato wedge at the origin (solid, seed cavities on the cut faces).
+    Low-poly (~0.6k tris) for many copies in the wok. rnd: random.Random for per-copy variation.
+    Returns the Blender mesh object (material cooked_wedge_material(), origin at its centre of mass, lying on
+    one cut face: the face's plane is local z=0 side down... use as is and rotate freely)."""
+    rnd = rnd or random.Random(0)
+    S = TomShape(R=TOM["R"] * rnd.uniform(0.9, 1.05), c=TOM["c"] * rnd.uniform(0.9, 1.05), seed=rnd.randint(0, 999))
+    ob = wedge_mesh(name, S, parent, rows=12, ncol=4, ns=5, atlas=True)
+    me = ob.data
+    # soften: a few smoothing passes round the cut edges; then slump (lower, wider toward the bottom) and wobble
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for _ in range(2):
+        bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.45, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bm.to_mesh(me)
+    bm.free()
+    zs = np.array([v.co.z for v in me.vertices])
+    z0, z1 = zs.min(), zs.max()
+    ph = rnd.uniform(0, 6.28)
+    for v in me.vertices:
+        q = (v.co.z - z0) / max(1e-6, z1 - z0)
+        sp = 1.0 + 0.12 * (1 - q)
+        v.co.x *= sp
+        v.co.y *= sp
+        v.co.z = z0 + (v.co.z - z0) * rnd.uniform(0.78, 0.86)
+        v.co += Vector((0.0006 * math.sin(140 * v.co.y + ph), 0.0006 * math.sin(120 * v.co.z + ph), 0.0005 * math.sin(150 * v.co.x + ph)))
+    me.shade_smooth()
+    me.set_sharp_from_angle(angle=math.radians(55))
+    cen = mesh_centroid(ob)
+    me.transform(Matrix.Translation(-cen))
+    L.set_mat(ob, cooked_wedge_material())
+    return ob
 
 
 def build_tomato_skin():
@@ -774,10 +896,12 @@ def _scal_mats(wet=False):
     stri = T.fbm(u, v, 40, 2, 3, seed=481)
     n = T.fbm(u, v, 4, 6, 4, seed=482)
     # stalk: root plate (v~0) tan, white shank, pale green transition, green top
-    stalk = T.ramp(v, [(0.0, "#a89068"), (0.025, "#e4e0cc"), (0.05, "#eeeedc"), (0.5, "#e8ecd2"), (0.66, "#c8d8a0"), (0.82, "#8aac58"), (1.0, "#5e8a34")])
+    stalk = T.ramp(v, [(0.0, "#a89068"), (0.03, "#e6e4cc"), (0.06, "#f0f0e0"), (0.4, "#eaf0d4"), (0.55, "#cce0a0"), (0.75, "#7cb848"), (1.0, "#4c9a26")])
     stalk = stalk * (0.94 + 0.08 * stri + 0.04 * n)[..., None]
-    leaf = T.ramp(v, [(0.0, "#9ab860"), (0.15, "#5e8c32"), (0.55, "#3e6c22"), (0.94, "#41681f"), (0.98, "#7a7a3a"), (1.0, "#8a7a48")])
+    leaf = T.ramp(v, [(0.0, "#8cc84a"), (0.12, "#4c9e26"), (0.5, "#2f821a"), (0.92, "#2c7c18"), (0.97, "#6a8a2c"), (1.0, "#9a8a48")])
     leaf = leaf * (0.92 + 0.1 * stri + 0.06 * n)[..., None]
+    wilt = T.ramp(v, [(0.0, "#8cc84a"), (0.12, "#4c9e26"), (0.5, "#30821a"), (0.7, "#4a8a22"), (0.8, "#9aa040"), (0.9, "#b8a050"), (1.0, "#8a7040")])
+    wilt = wilt * (0.92 + 0.1 * stri + 0.06 * n)[..., None]
     if wet:
         stalk, leaf = stalk * 0.92, leaf * 0.88
     hs = 0.00002 * stri
@@ -788,6 +912,9 @@ def _scal_mats(wet=False):
     ml = L.pbr(f"FOOD_scallion_leaf{'_wet' if wet else ''}", base=leaf, rough=np.clip(r0 + 0.06 * n, 0.05, 1).astype(np.float32),
                normal=T.height_to_normal(hs, 0.02 / u.shape[1], 0.2 / u.shape[0]), coat=0.4 if wet else 0.0, coat_rough=0.1,
                extras=dict(sss=list(T.srgb("#7ab030")), sss_strength=0.55))
+    mw = L.pbr(f"FOOD_scallion_leaf_wilted{'_wet' if wet else ''}", base=wilt, rough=np.clip(r0 + 0.12 + 0.06 * n, 0.05, 1).astype(np.float32),
+               normal=T.height_to_normal(hs * 2, 0.02 / u.shape[1], 0.2 / u.shape[0]), extras=dict(sss=list(T.srgb("#9ab030")), sss_strength=0.5))
+    _mc[("scal_wilt", wet)] = mw
     mr = L.pbr("FOOD_scallion_root", base=T.srgb("#d8ccb0"), rough=0.7, sheen=0.4, sheen_tint=(1, 0.95, 0.85),
                extras=dict(sss=list(T.srgb("#f0e0c0")), sss_strength=0.4))
     _mc[key] = (ms, ml, mr)
@@ -806,9 +933,9 @@ def scallion_bunch_geo(parent, prefix, seed=31):
     leaf_paths = []
     info = []
     for k, (cy, cz) in enumerate(cl):
-        rs = r0 * rnd.uniform(0.88, 1.08)
-        x0 = rnd.uniform(-0.006, 0.006)
-        Lw = rnd.uniform(0.10, 0.125)
+        rs = r0 * rnd.uniform(0.8, 1.12)
+        x0 = rnd.uniform(-0.008, 0.008)
+        Lw = rnd.uniform(0.072, 0.105)
         path = []
         for t in np.linspace(0, 1, 15):
             x = x0 + Lw * t
@@ -816,7 +943,7 @@ def scallion_bunch_geo(parent, prefix, seed=31):
             path.append((x, cy * spl, cz * (1 + 0.1 * t * t)))
 
         def rad(t, rs=rs):
-            return rs * (1.0 + 0.16 * math.sin(math.pi * min(1, t / 0.22)) * (t < 0.22) - 0.12 * t)
+            return rs * (1.0 + 0.2 * math.sin(math.pi * min(1, t / 0.25)) * (t < 0.25) - 0.14 * t)
         st, meta = L.sweep(f"{prefix}_stalk{k}", path, rad, seg=8, parent=parent)
         renorm_v(st, meta["L"])
         stalks.append(st)
@@ -838,8 +965,10 @@ def scallion_bunch_geo(parent, prefix, seed=31):
         # leaves start where the stalk ends
         nl = rnd.choice([2, 3, 3])
         for j in range(nl):
-            leaf_paths.append(dict(k=k, start=Vector(path[-1]), r=rs * rnd.uniform(0.6, 0.74), L=rnd.uniform(0.14, 0.19),
-                                   ang=0, z0=path[-1][2]))
+            leaf_paths.append(dict(k=k, start=Vector(path[-1]), r=rs * rnd.uniform(0.6, 0.74), L=rnd.uniform(0.15, 0.21),
+                                   ang=0, z0=path[-1][2], wilt=False))
+    for li in rnd.sample(range(len(leaf_paths)), SCAL["wilted"]):
+        leaf_paths[li]["wilt"] = True
     # fan angles: spread all leaves; lower stalks first so upper leaves stack on top
     order = sorted(range(len(leaf_paths)), key=lambda i: leaf_paths[i]["z0"])
     angs = np.linspace(-0.26, 0.26, len(leaf_paths))
@@ -850,16 +979,21 @@ def scallion_bunch_geo(parent, prefix, seed=31):
         pts = []
         Ls = lp["L"]
         ns = 18
-        bend = rnd.uniform(-0.25, 0.25)
+        bend = rnd.uniform(-0.35, 0.35)
+        arch = rnd.uniform(0.004, 0.011)
+        wl = lp["wilt"]
+        ksgn = rnd.choice([-1, 1])
         tt = np.linspace(0, 1, ns)
         req = []
-        for t in tt:
-            s_ = Ls * t
-            aa = a * smooth(0, 0.35, t) + bend * t * t
-            x = lp["start"].x + s_ * math.cos(aa * 0.8) - 0.004
-            y = lp["start"].y + s_ * math.sin(aa)
-            rr = lp["r"] * (1 - 0.88 * t ** 2.6)
-            zt = lp["z0"] + (rr * 0.85 - lp["z0"]) * smooth(0.0, 0.5, t)
+        x, y = lp["start"].x - 0.004, lp["start"].y
+        for i_, t in enumerate(tt):
+            aa = a * smooth(0, 0.35, t) + bend * t * t + (ksgn * 1.1 * smooth(0.72, 0.9, t) if wl else 0.0)
+            if i_:
+                ds = Ls / (ns - 1)
+                x += ds * math.cos(aa * 0.8)
+                y += ds * math.sin(aa)
+            rr = lp["r"] * (1 - 0.85 * t ** 1.5)
+            zt = lp["z0"] + (rr * 0.85 - lp["z0"]) * smooth(0.0, 0.6, t) + arch * math.sin(math.pi * min(1.0, t / 0.55))
             zs = hf.sample(x, y, rr * 0.9) + rr * 0.85 if t > 0.08 else 0.0
             pts.append([x, y, zt])
             req.append(max(zs, rr * 0.85))
@@ -872,11 +1006,13 @@ def scallion_bunch_geo(parent, prefix, seed=31):
         for p_, zz in zip(pts, z):
             p_[2] = float(zz)
         for q, t in zip(pts, tt):
-            rr = lp["r"] * (1 - 0.88 * t ** 2.6)
+            rr = lp["r"] * (1 - 0.85 * t ** 1.5)
             hf.stamp(q[0], q[1], rr * 1.05, q[2] + rr * 0.85)
         lf, meta = L.sweep(f"{prefix}_leaf{li}", [tuple(p) for p in pts],
-                           lambda t, r=lp["r"]: (r * (1 - 0.9 * t ** 2.6) * 1.12, r * (1 - 0.9 * t ** 2.6) * 0.86), seg=6, parent=parent)
+                           lambda t, r=lp["r"], wl=wl: (r * (1 - 0.88 * t ** 1.5) * (1.12 + (0.3 * smooth(0.75, 0.9, t) if wl else 0)),
+                                                        r * (1 - 0.88 * t ** 1.5) * (0.86 - (0.55 * smooth(0.75, 0.9, t) if wl else 0))), seg=6, parent=parent)
         renorm_v(lf, meta["L"])
+        lf["wilt"] = wl
         leaves.append(lf)
         lp["pts"] = pts
     # rubber band around the stalk cluster at band_x
@@ -953,15 +1089,18 @@ def build_scallion_bunch():
     ms, ml, mr = _scal_mats(wet=False)
     stalk = L.join(objs["stalks"], "scal_whole_stalks")
     L.set_mat(stalk, ms)
-    leaf = L.join(objs["leaves"], "scal_whole_leaves")
+    wl = [o for o in objs["leaves"] if o.get("wilt")]
+    leaf = L.join([o for o in objs["leaves"] if not o.get("wilt")], "scal_whole_leaves")
     L.set_mat(leaf, ml)
+    wleaf = L.join(wl, "scal_whole_leaves_wilted")
+    L.set_mat(wleaf, _mc[("scal_wilt", False)])
     rootm = L.join(objs["roots"], "scal_whole_roots")
     L.set_mat(rootm, mr)
     L.set_mat(objs["band"], L.pbr("RUBBER_band_blue", base=T.srgb("#2c4c9c"), rough=0.55, spec=0.4))
     states["whole"] = gw
     # rinsed: leaves/roots/band are shared meshes (no extra triangles); wet stalks + water droplets
     gr = L.state_group(root, "rinsed")
-    for o in (leaf, rootm, objs["band"]):
+    for o in (leaf, wleaf, rootm, objs["band"]):
         L.instance_copy(o, o.name.replace("whole", "rinsed"), gr)
     wst = L.instance_copy(stalk, "scal_rinsed_stalks", gr, share=False)
     L.set_mat(wst, _scal_mats(wet=True)[0])
@@ -974,7 +1113,7 @@ def build_scallion_bunch():
         for _ in range(rnd.randint(3, 5) if isleaf else rnd.randint(5, 8)):
             t = rnd.uniform(0.05, 0.8)
             q = pts[int(t * (len(pts) - 1))]
-            rr = lp["r"] * (1 - 0.88 * t ** 2.6) if isleaf else lp["r"]
+            rr = lp["r"] * (1 - 0.85 * t ** 1.5) if isleaf else lp["r"]
             a = rnd.uniform(-1.1, 1.1)  # on the upper side
             rd = rnd.uniform(0.0008, 0.0021) * (0.7 if isleaf else 1.0)
             o = L.instance_copy(src, "drop", gr, loc=(q[0] + rnd.uniform(-0.002, 0.002), q[1] + rr * math.sin(a) * 0.95, q[2] + rr * math.cos(a) * 0.9),
