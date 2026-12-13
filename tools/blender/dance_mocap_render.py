@@ -46,7 +46,7 @@ def setup(scene):
     mat.diffuse_color = (0.85, 0.8, 0.72, 1)
     fl.data.materials.append(mat)
     cams = {}
-    for name, loc in (("front", (0.17, -0.44, 0.15)), ("side", (0.50, 0.03, 0.13))):
+    for name, loc in (("front", (0.17, -0.44, 0.15)), ("side", (0.56, 0.03, 0.13))):
         cd = bpy.data.cameras.new(name)
         cd.lens = 82
         co = bpy.data.objects.new(name, cd)

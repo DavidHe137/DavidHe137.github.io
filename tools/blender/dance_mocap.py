@@ -208,6 +208,8 @@ def main():
     a = ap.parse_args(argv)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=os.path.abspath(a.rat))
+    sc = bpy.context.scene
+    sc.render.fps, sc.render.fps_base = L.FPS, 1.0  # the exporter maps frames -> seconds with this
     arm = [o for o in bpy.data.objects if o.type == "ARMATURE"][0]
     # rest data straight from the imported armature
     restd = {}
@@ -243,7 +245,11 @@ def main():
                               export_anim_single_armature=True, export_reset_pose_bones=True,
                               export_skins=True, export_morph=False, export_apply=False)
     nch = L.prune_glb(raw, os.path.abspath(a.out))  # drop channels that never leave rest
-    print("wrote", a.out, nch, "channels", list(metas))
+    durs = L.glb_durations(os.path.abspath(a.out))
+    for name, m in metas.items():
+        want = m["beats"] * 60.0 / L.BPM
+        assert abs(durs[name] - want) <= 1.0 / L.FPS + 1e-4, f"{name}: {durs[name]:.4f}s != {want:.4f}s"
+    print("wrote", a.out, nch, "channels", list(metas), "durations ok")
 
 
 if __name__ == "__main__":

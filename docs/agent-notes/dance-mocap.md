@@ -56,3 +56,4 @@ those, not per-clip nits.
 
 **Perf:** full rebuild (11 clips, numpy solve, bake, export, prune) ≈ 25 s; Workbench renders
 of 16 half-beats × 2 views × 11 clips ≈ 90 s; glb 0.96 MB (≈41 channels × 148 keys per clip).
+- **Blender's glTF exporter converts frames → seconds with the scene fps (factory default 24).** Clips baked at 30 fps came out 4.875 s instead of 3.902 s (8 beats @ 123). → Set `scene.render.fps = 30; fps_base = 1` before export, and assert every exported clip's duration == beats·60/123 (±1 frame) by reading the glb accessors (`glb_durations`). (Caught by the dance lead's assembler.) → Any Blender clip export.

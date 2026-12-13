@@ -506,8 +506,9 @@ def shift_periodic(x, frames):
 def solve_rat(clip, rest, opt):
     """clip: dict(q,P,T,nf) in source units, in place & looping. Returns dict(D, hips, contacts...)"""
     o = dict(bounce=1.5, sway=1.0, spine=1.25, head_damp=0.35, head_lag=2.0, head_max=0.35, nod=0.16,
-             tail_amp=1.0, tail_lift=1.0, ear_amp=2.5, hip_tilt=0.85, accents=[], leg_lift=1.4,
-             beat_bounce=0.0075, crouch=0.003, reach_max=0.93, push=0.45, wrist_break=0.22,
+             tail_amp=1.6, tail_lift=1.0, ear_amp=2.5, hip_tilt=0.85, accents=[], leg_lift=1.4,
+             beat_bounce=0.010, crouch=0.005, reach_max=0.93, push=0.6, wrist_break=0.22,
+             arm_out=1.35, arm_open=0.12, arm_lift=1.45, arm_raise=0.10, shrug=0.6, head_level=0.75,
              hand_lag=1.5, nbeats=8)
     o.update(opt or {})
     nf = clip["nf"]
@@ -555,6 +556,11 @@ def solve_rat(clip, rest, opt):
     for sd in "LR":
         loc = np.swapaxes(Ds[:, J["chest"]], -1, -2) @ Ds[:, J[f"shoulder.{sd}"]]
         Dt[f"shoulder.{sd}"] = Dt["chest"] @ rot_scale(loc, 0.6)
+        # shrug the clavicle up when the captured hand is high (helps short arms read overhead)
+        hz_rel = (P[:, J[f"hand.{sd}"], 2] - P[:, J[f"upper_arm.{sd}"], 2]) / 0.5
+        lift = np.clip(hz_rel, 0, 1) * o["shrug"]
+        sgn = 1.0 if sd == "L" else -1.0
+        Dt[f"shoulder.{sd}"] = rot_exp(np.outer(lift, [0, -sgn, 0])) @ Dt[f"shoulder.{sd}"]
 
     # --- hips position -------------------------------------------------------------
     ankle_h = np.median(np.minimum(P[:, J["foot.L"], 2], P[:, J["foot.R"], 2]))
@@ -573,9 +579,25 @@ def solve_rat(clip, rest, opt):
     clag = q2m(qslerp(cq, shift_periodic(cq, 3.0), np.full(nf, 0.5)))
     Dt["neck"] = Dt["chest"] @ rot_exp(o["_head_v"] * 0.4)
     Dt["head"] = clag @ rot_exp(o["_head_v"])
+    Hh = Dt["head"]
+    f = Hh @ np.array([0, -1.0, 0])
+    pitch = np.arctan2(f[:, 2], np.linalg.norm(f[:, :2], axis=-1))  # + = looking up
+    side = Hh @ np.array([1.0, 0, 0])
+    roll = np.arcsin(np.clip(side[:, 2], -1, 1))
+    yawv = np.arctan2(f[:, 0], -f[:, 1])
+    lat = np.stack([np.cos(yawv), np.sin(yawv), np.zeros(nf)], 1)  # world left axis of the face
+    fw = np.stack([np.sin(yawv), -np.cos(yawv), np.zeros(nf)], 1)
+    corr = rot_exp(lat * (pitch * o["head_level"])[:, None]) @ rot_exp(fw * (-roll * 0.5 * o["head_level"])[:, None])
+    Dt["head"] = corr @ Hh
+    Dt["neck"] = q2m(qslerp(m2q(Dt["chest"]), m2q(Dt["head"]), np.full(nf, 0.4)))
 
     # --- legs ----------------------------------------------------------------------
     con = contacts(dict(P=P, T=T), FPS)
+    none = ~(con["L"] | con["R"])
+    if none.any():
+        lowL = P[:, J["foot.L"], 2] <= P[:, J["foot.R"], 2]
+        con["L"] = con["L"] | (none & lowL)
+        con["R"] = con["R"] | (none & ~lowL)
     cw = {sd: gauss_smooth(con[sd].astype(float), 1.2, wrap=True) for sd in "LR"}
     foot_z0 = rest.head["foot.L"][2]
     legs = {}
@@ -712,6 +734,10 @@ def _arm_ik(Dt, hips, rest, P, Ds, J, o, nf):
         DcT = np.swapaxes(Ds[:, J["chest"]], -1, -2)
         rel = np.einsum("fij,fj->fi", DcT, Ws - Ss) / Lsrc
         erel = np.einsum("fij,fj->fi", DcT, Es - Ss) / Lsrc
+        # rat arms are short next to a big head: open the gesture up and out
+        rel = rel * np.array([o["arm_out"], 1.0, 1.0])
+        rel[:, 0] = rel[:, 0] + sg * o["arm_open"]
+        rel[:, 2] = rel[:, 2] * o["arm_lift"] + o["arm_raise"]
         # accent push: exaggerate the hand's deviation from its average place on hits
         mean = rel.mean(0)
         rel = mean + (rel - mean) * (1 + o["push"] * pulse)[:, None]
@@ -874,7 +900,7 @@ def _tail(Dt, hips, rest, o, nf):
     hx = hips[:, 0] - hips[:, 0].mean()
     hroll = rot_log(Dt["hips"])[:, 1]
     hyaw = yaw_of(Dt["hips"])
-    drive = -(hx / 0.004) * 0.6 - hroll * 1.5 - hyaw * 0.8
+    drive = -(hx / 0.004) * 0.8 - hroll * 2.0 - hyaw * 1.0
     drive = spring_periodic(drive[:, None], k=0.25, damp=0.35)[:, 0]
     hz = hips[:, 2] - hips[:, 2].mean()
     vz = np.gradient(_tile3(hz))[nf:2 * nf] * FPS
@@ -1026,3 +1052,15 @@ def prune_glb(src, dst, tol=1e-5):
     blob += struct.pack("<II", len(jb), 0x4E4F534A) + jb + struct.pack("<II", len(out), 0x004E4942) + bytes(out)
     open(dst, "wb").write(blob)
     return sum(len(a["channels"]) for a in js.get("animations", []))
+
+
+def glb_durations(path):
+    """{animation name: max input time (s)} straight from the glb JSON + BIN"""
+    import struct
+    data = open(path, "rb").read()
+    ln = struct.unpack_from("<I", data, 12)[0]
+    js = json.loads(data[20:20 + ln].decode())
+    out = {}
+    for an in js.get("animations", []):
+        out[an["name"]] = max(js["accessors"][s_["input"]]["max"][0] for s_ in an["samplers"])
+    return out
