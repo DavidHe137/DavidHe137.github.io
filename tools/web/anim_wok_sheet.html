@@ -157,9 +157,10 @@ if (cm.tool && q.get("props") !== "0") {
 	const dn = pn("dyn_" + ty);
 	if (dn && D.PROP_AXES[ty]) toolObj = D.adoptProp(ty, dn);
 	else if (dn) { toolObj = dn.clone(true); toolObj.visible = true; toolObj.position.set(0, 0, 0); }
-	else if (pn("prop_" + ty)) {
-		// the real station prop (e.g. prop_egg_bowl: origin at the base centre, +Y up), as the director adopts it
-		toolObj = pn("prop_" + ty).clone(true);
+	else if (ty.startsWith("prop_") && pn(ty)) {
+		// &held=prop_egg_bowl:beaten -> the real station prop (origin at the base centre, +Y up), as the director
+		// adopts an object with node: prop_*. Only when named: objects without a node are standIns in the game.
+		toolObj = pn(ty).clone(true);
 		toolObj.position.set(0, 0, 0); toolObj.quaternion.identity();
 		toolObj.traverse((c) => { if (/^state_/.test(c.name)) c.userData.stateOff = c.name.replace(/_\d+$/, "") !== "state_" + (st || ""); });
 	}
