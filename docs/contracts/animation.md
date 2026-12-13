@@ -43,6 +43,7 @@
 ### Cooperative jobs (§20b)
 - Step: `{crew: [lead, ...partners], do: {lead: clip, partner: clip} | {<rat>: clip}, tool: obj, grips: [g0, g1, ...], for?|loops?, at?, to?, dist?}`.
 - The lead walks to the tool, and its clip drives the tool through the clip's tool frame (`wield`). Partners line up along the tool on alternating sides and act in sync, offset by 0.11 s each. Both of a partner's paws are IK'd onto `socket_grip_<g>` (or `socket_<name>`, e.g. `brace_spine`) of the moving tool, blended in and out over 0.3 s.
+- `meta[leadClip].crew.gripLocal`: one entry per partner, `[x,y,z]` (both paws) or `[[L],[R]]` in tool-local coordinates. It overrides the grip sockets, so partner contact is placed by construction.
 - Partners stand at `meta[leadClip].crew.partnerAt` ([x, y] in the lead's Blender root axes, or one per partner) when the lead clip gives it; `face` on the step applies to the whole crew.
 - `{split: obj, part: partObj, to: partner, on: 'split', key: 'partner'}`: from the event, the part follows `meta.parts[key].frames` (per-frame tool tuples in the lead's root space), then the partner holds it.
 - `{push, rats, to, clip, dist, roll: radius}` rolls the pushed object (an egg).
