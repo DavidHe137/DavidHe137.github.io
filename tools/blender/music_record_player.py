@@ -39,7 +39,10 @@ if FAST:
     T.TEX_SCALE = 0.25
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
-# ------------------------------------------------------------------ placement + dimensions (metres)
+# ================================================================== PARAMS (SPEC §21: data over code)
+# Every tunable lives here. Override any of them without touching code:
+#   blender -b -P music_record_player.py -- --out ... --params my.json   ({"WORLD": [-0.6, 1.0, -0.7], "RPM": 33.333})
+# Placement and sizes are recorded with sources in docs/facts/dance_record.json.
 WORLD = (-0.58, 1.00, -0.71)       # glTF world position of the root (sill top, case centre)
 CW, CD, RC = 0.320, 0.200, 0.016   # case width, depth, plan corner radius
 ZB = 0.005                          # case bottom (feet below)
@@ -62,7 +65,7 @@ Z_TURRET = ZD + 0.016
 Z_ARM = 0.114                       # arm tube axis height (world-local z)
 Z_TIP = ZD + Z_MAT + Z_GROOVE       # stylus tip height when playing
 REST_YAW = 0.06
-LIFT = -0.065                       # rp_tonearm_lift rotation.x when lifted (~9 mm at the stylus)
+LIFT = -0.10                        # rp_tonearm_lift rotation.x when lifted (~13 mm at the stylus)
 CUE_UP = -0.42
 RPM = 45.0
 SPEED_KNOB = Vector((-0.128, -0.070))
@@ -72,6 +75,22 @@ LAMP = Vector((0.030, -0.076))
 CUE = Vector((0.137, 0.030))
 MARK = Vector((0.072, -0.022))
 STAGE_WORLD = (-0.80, 1.00, -0.70)
+STAGE_YAW = -60.0                   # deg; rat at the stage faces +Z turned toward the player
+SILL_FRONT_LOCAL_Y = -0.080         # prop-local y of the sill's front edge (contact-shadow decal stops there)
+PALETTE = {"tolex_a": ["#3e0c0c", "#5c1515", "#74201c"], "tolex_b": ["#b9ab8e", "#d2c5a6", "#e2d7bc"]}
+TEX = {"tolex_px_per_m": 2048, "deck": 1024, "vinyl": 1024, "tile": 512, "label": 1024}
+SEG = {"record": 96, "platter": 64, "knob": 48, "rrect_step": 0.012, "rrect_corner": 8, "fillet": 5}
+# ================================================================== end PARAMS
+
+if "--params" in argv:
+    with open(argv[argv.index("--params") + 1]) as fh:
+        for k, v in json.load(fh).items():
+            if k in ("C", "P", "SPEED_KNOB", "VOLUME_KNOB", "LAMP", "CUE", "MARK"):
+                v = Vector(v)
+            globals()[k] = v
+    Z_TURRET = ZD + 0.016
+    Z_TIP = ZD + Z_MAT + Z_GROOVE
+    PLATE_W, PLATE_D = CW - 2 * LIP, CD - 2 * LIP
 
 
 def needle_at(yaw):
@@ -99,7 +118,8 @@ YAW_MID = yaw_for_radius((GROOVE_OUT + GROOVE_IN) / 2)
 
 # ================================================================== textures
 
-def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, thread, seed, px_per_m=4096):
+def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, thread, seed, px_per_m=None):
+    px_per_m = px_per_m or TEX["tolex_px_per_m"]
     """Unique (non-tiling) leatherette texture for a lofted wall strip.
     Ut/Vt: strip size in metres; v_edges: v (m) of rolled edges (wear); u_corners: u (m) of corners."""
     Wd = T.res(int(Ut * px_per_m))
@@ -107,7 +127,7 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
     u, v = T.grid(Wd, Hd)
     um, vm = u * Ut, v * Vt
     # pebble grain (~0.9 mm cells) + fine crinkle
-    f1, f2, cid = T.worley(u, v, Ut / 0.0009, Vt / 0.0009, seed=seed)
+    f1, f2, cid = T.worley(u, v, Ut / 0.0013, Vt / 0.0013, seed=seed)
     peb = np.sqrt(np.clip(1.0 - f1 * 1.15, 0, 1))
     crease = T.smoothstep(0.08, 0.0, f2 - f1)
     mott = T.fbm(u, v, Ut / 0.03, max(1, Vt / 0.03), 5, seed + 1)
@@ -119,11 +139,11 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
     dc = np.full(u.shape, 1.0, np.float32)
     for uc in u_corners:
         dc = np.minimum(dc, np.abs(um - uc))
-    edge = np.exp(-de / 0.0035)
+    edge = np.exp(-de / 0.0055)
     corner = np.exp(-dc / 0.010) * np.exp(-de / 0.02)
     brk = T.fbm(u, v, Ut / 0.012, max(1, Vt / 0.012), 4, seed + 3)
-    wear = np.clip((edge * 0.85 + corner * 0.9) + brk * 0.55 - 0.35, 0, 1)
-    wear = T.smoothstep(0.15, 0.85, wear)
+    wear = np.clip((edge * 0.95 + corner * 1.1) + brk * 0.6 - 0.32, 0, 1)
+    wear = T.smoothstep(0.1, 0.75, wear)
     deep = T.smoothstep(0.75, 1.0, wear + 0.25 * brk)          # backing shows through
     # stitching (saddle stitch ~4 mm pitch) just below each stitch line
     st = np.zeros(u.shape, np.float32)
@@ -151,19 +171,19 @@ def tolex_strip(name, Ut, Vt, stops, wear_stops, v_edges, u_corners, stitch_v, t
     base = T.lerp(base, base * 0.62, np.clip(grime * 0.45 + groove * 0.25, 0, 1))
     base = T.lerp(base, T.ramp(0.5 + 0.3 * brk, thread), st)
     # grime toward the bottom of the walls
-    rough = 0.62 + 0.08 * mott - 0.12 * peb * 0.3 + 0.1 * crease - 0.22 * wear + 0.05 * deep
+    rough = 0.66 + 0.08 * mott - 0.14 * peb + 0.14 * crease - 0.24 * wear + 0.05 * deep
     rough = rough + 0.15 * scuff - 0.12 * rub + 0.08 * grime
     rough = np.where(st > 0.3, 0.7, rough)
-    h = peb * 0.00005 * (1 - 0.75 * wear) + mott * 0.00002 - crease * 0.00002
+    h = peb * 0.00008 * (1 - 0.75 * wear) + mott * 0.00002 - crease * 0.00003
     h = h - groove * 0.00012 + st * 0.00018 - scuff * 0.00002
     nrm = T.height_to_normal(h.astype(np.float32), Ut / Wd, Vt / Hd, wrap=True)
     return T.pbr(name, base=base, rough=np.clip(rough, 0.25, 0.95).astype(np.float32), normal=nrm)
 
 
-def tolex_tile(name, stops, seed, size_m=0.08, n=1024, wear=0.0):
+def tolex_tile(name, stops, seed, size_m=0.08, n=512, wear=0.0):
     N = T.res(n)
     u, v = T.grid(N, N)
-    f1, f2, _ = T.worley(u, v, size_m / 0.0009, size_m / 0.0009, seed=seed)
+    f1, f2, _ = T.worley(u, v, size_m / 0.0013, size_m / 0.0013, seed=seed)
     peb = np.sqrt(np.clip(1.0 - f1 * 1.15, 0, 1))
     crease = T.smoothstep(0.08, 0.0, f2 - f1)
     mott = T.fbm(u, v, 3, 3, 5, seed + 1)
@@ -195,7 +215,7 @@ def metal_tile(name, col, rough0, rough_var, seed, n=512, tarnish=None, brushed=
     return T.pbr(name, base=base, rough=np.clip(rough, 0.04, 1).astype(np.float32), metal=1.0, normal=nrm)
 
 
-def grille_cloth(name, tile_m=0.012, n=512):
+def grille_cloth(name, tile_m=0.016, n=256):
     """Woven speaker cloth: chocolate basket weave with a gold lurex thread every 4th pick."""
     N = T.res(n)
     u, v = T.grid(N, N)
@@ -221,13 +241,13 @@ def grille_cloth(name, tile_m=0.012, n=512):
     col = col * (0.45 + 0.55 * h[..., None])
     rough = np.where(lurex, 0.35, 0.85 - 0.05 * fib).astype(np.float32)
     metal = np.where(lurex, 0.85, 0.0).astype(np.float32)
-    nrm = T.height_to_normal((h * 0.00012 + fiber * 0.000008).astype(np.float32), tile_m / N, tile_m / N)
+    nrm = T.height_to_normal((h * 0.00007 + fiber * 0.000006).astype(np.float32), tile_m / N, tile_m / N)
     return T.pbr(name, base=col, rough=rough, metal=metal, normal=nrm, sheen=0.3, sheen_tint=(1.0, 0.85, 0.6), sheen_rough=0.45)
 
 
 def deck_material(art_dir):
-    Wd = T.res(1400)
-    Hd = T.res(int(1400 * PLATE_D / PLATE_W))
+    Wd = T.res(TEX["deck"])
+    Hd = T.res(int(TEX["deck"] * PLATE_D / PLATE_W))
     u, v = T.grid(Wd, Hd)
     x = (u - 0.5) * PLATE_W
     y = (v - 0.5) * PLATE_D
@@ -238,7 +258,9 @@ def deck_material(art_dir):
     ex = np.minimum(PLATE_W / 2 - np.abs(x), PLATE_D / 2 - np.abs(y))
     edge = np.exp(-ex / 0.006)
     ring = np.exp(-((rc - 0.081) / 0.004) ** 2)
-    base = T.ramp(np.clip(0.55 + 0.35 * f, 0, 1), [(0, "#d9cdb0"), (1, "#ece2c8")])
+    yel = T.smoothstep(-0.3, 0.6, T.fbm(u, v, 3, 2, 3, 56))
+    base = T.ramp(np.clip(0.55 + 0.35 * f, 0, 1), [(0, "#d6c8a6"), (1, "#eadfc2")])
+    base = T.lerp(base, T.srgb("#d2bb8a"), yel * 0.35)
     base = T.lerp(base, T.srgb("#a8957a"), np.clip(edge * 0.45 + ring * 0.25, 0, 1))
     sc = T.scratches(u, v, 140, 53, length=(0.01, 0.08), width_px=1.0)
     sw = T.scratches(u, v, 40, 54, length=(0.05, 0.2), width_px=1.5)
@@ -252,7 +274,7 @@ def deck_material(art_dir):
     for kx, ky, rad in ((SPEED_KNOB.x, SPEED_KNOB.y, 0.03), (VOLUME_KNOB.x, VOLUME_KNOB.y, 0.03), (CUE.x, CUE.y, 0.025), (0.12, -0.06, 0.03)):
         smudge += np.exp(-((x - kx) ** 2 + (y - ky) ** 2) / rad ** 2)
     prints = T.smoothstep(0.1, 0.5, T.fbm(u, v, 60, 36, 3, 55)) * np.clip(smudge, 0, 1)
-    base = T.lerp(base, base * 0.94, prints * 0.5)
+    base = T.lerp(base, base * 0.86, prints * 0.6)
     rough = 0.30 + 0.08 * f + 0.25 * sc + 0.1 * sw + 0.12 * edge + 0.1 * a + 0.22 * prints
     h = peel * 0.0000025 - sc * 0.000006 - sw * 0.000004 + a * 0.000004
     nrm = T.height_to_normal(h.astype(np.float32), PLATE_W / Wd, PLATE_D / Hd, wrap=False)
@@ -266,20 +288,20 @@ def _resize(a, H, W):
 
 
 def vinyl_material():
-    N = T.res(2048)
+    N = T.res(TEX["vinyl"])
     u, v = T.grid(N, N)
     x = (u - 0.5) * 2 * REC_R
     y = (v - 0.5) * 2 * REC_R
     r = np.sqrt(x * x + y * y)
     th = np.arctan2(y, x)
-    pitch = 0.00034
+    pitch = 0.00045
     band = (r > GROOVE_IN) & (r < GROOVE_OUT)
     # programme loudness modulates groove width -> visible light/dark bands
     loud = 0.55 + 0.45 * T.vnoise(np.clip((r - GROOVE_IN) / (GROOVE_OUT - GROOVE_IN), 0, 1), u * 0, 140, 1, 61)
     loud = np.clip(loud, 0.1, 1)
     ph = (r / pitch) % 1.0
     wall = np.abs(ph - 0.5) * 2
-    groove_h = -(T.smoothstep(1.0 - 0.75 * loud, 1.0, 1 - wall)) * 0.00004
+    groove_h = -(T.smoothstep(1.0 - 0.75 * loud, 1.0, 1 - wall)) * 0.00007
     # fine wiggle (the music) as tiny angular wobble of the walls
     wig = 0.00001 * np.sin(th * 900 + r * 40000) * loud
     h = np.where(band, groove_h + wig, 0.0)
@@ -328,12 +350,43 @@ def leather_tile(name):
     return T.pbr(name, base=base, rough=rough, normal=T.height_to_normal(h, 0.04 / N, 0.04 / N), sheen=0.2)
 
 
+def strap_leather(name, shape, length):
+    """Unique handle texture: u around the strap section, v along it. Saddle stitch along both
+    long edges of the front and back faces, darker painted edges."""
+    a_ = [p[0] for p in shape] + [shape[0][0]]
+    b_ = [p[1] for p in shape] + [shape[0][1]]
+    pl = G.arclen(list(zip(a_, b_)))
+    Wd, Hd = T.res(256), T.res(512)
+    u, v = T.grid(Wd, Hd)
+    A = np.interp(u * pl[-1], pl, a_)
+    Bv = np.interp(u * pl[-1], pl, b_)
+    hb = max(abs(x) for x in b_)
+    ha = max(abs(x) for x in a_)
+    f1, f2, _ = T.worley(u, v, pl[-1] / 0.0011, length / 0.0011, seed=91)
+    crease = T.smoothstep(0.1, 0.0, f2 - f1)
+    f = T.fbm(u, v, 3, 6, 5, 92)
+    edge = T.smoothstep(hb - 0.0016, hb - 0.0004, np.abs(Bv))
+    vm = v * length
+    ph = (vm % 0.0028) / 0.0028
+    dash = T.smoothstep(0.0, 0.1, ph) * T.smoothstep(0.75, 0.62, ph)
+    row = np.exp(-((np.abs(Bv) - (hb - 0.0022)) / 0.00035) ** 2) * (np.abs(A) > ha - 0.0008)
+    st = row * dash
+    wearm = T.smoothstep(0.3, 0.8, T.fbm(u, v, 2, 4, 3, 93) + 0.6 * np.exp(-((vm - length / 2) / (length * 0.25)) ** 2))
+    base = T.ramp(np.clip(0.5 + 0.45 * f, 0, 1), [(0, "#3a2012"), (0.6, "#5e361c"), (1, "#7a4a28")]) * (1 - 0.22 * crease[..., None])
+    base = T.lerp(base, T.srgb("#8a5a34"), wearm * 0.35)
+    base = T.lerp(base, T.srgb("#24140c"), edge * 0.8)
+    base = T.lerp(base, T.srgb("#d8c49c"), st)
+    rough = np.clip(0.55 + 0.1 * f + 0.12 * crease - 0.2 * wearm + 0.15 * st, 0.25, 0.9).astype(np.float32)
+    h = (-crease * 0.00003 + f * 0.00002 - row * 0.00008 + st * 0.00012).astype(np.float32)
+    return T.pbr(name, base=base, rough=rough, normal=T.height_to_normal(h, pl[-1] / Wd, length / Hd))
+
+
 # ================================================================== geometry builders
 
 def piping(name, rr, inset, z, r, mat, parent, lid_local=False):
     pts, nrm = rr.ring(inset)
     path = [Vector((p[0], p[1], z)) for p in pts]
-    ob = G.sweep(name, path, G.circle2d(r, 10), parent=parent, cap=False)
+    ob = G.sweep(name, path, G.circle2d(r, 6), parent=parent, cap=False)
     G.uv_transform(ob, 1 / 0.08, 1 / 0.08)
     G.set_mat(ob, mat)
     return ob
@@ -341,13 +394,13 @@ def piping(name, rr, inset, z, r, mat, parent, lid_local=False):
 
 def corner_caps(name, rr, z0, z1, down, mat, parent, rivet_mat):
     """Brass corner caps: an outset shell over the rounded corner, trimmed by a sphere."""
-    fine = G.RRect(CW, CD, RC, corner_seg=24, step=0.0015)
+    fine = G.RRect(CW, CD, RC, corner_seg=8, step=0.005)
     out = []
     o = 0.0009
     for ci, (a, b) in enumerate(fine.corner_ranges()):
-        ext = int(0.030 / 0.0015)
+        ext = int(0.030 / 0.005)
         prof = [(0.0075, z0 - o * down), (-o, z0 - o * down), (-o, z1)]
-        prof = G.fillet(prof, [0, 0.0059, 0], 8)
+        prof = G.fillet(prof, [0, 0.0059, 0], 4)
         if down < 0:
             prof = prof[::-1]
         ob, _, _ = G.loft_rrect(f"{name}_{ci}", fine, prof, parent=parent, idx=(max(0, a - ext), b + ext))
@@ -361,7 +414,7 @@ def corner_caps(name, rr, z0, z1, down, mat, parent, rivet_mat):
         cy = (CD / 2 - RC) * (1 if ci in (1, 2) else -1)
         cxo = cx + RC * 0.7071 * (1 if ci in (0, 1) else -1)
         cyo = cy + RC * 0.7071 * (1 if ci in (1, 2) else -1)
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.0235, segments=64, ring_count=32, location=(cxo, cyo, z0))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.0235, segments=28, ring_count=14, location=(cxo, cyo, z0))
         sph = bpy.context.active_object
         sph.parent = parent  # boolean works in world space: share the cap's parent frame
         G.boolean(ob, sph, "INTERSECT")
@@ -387,13 +440,13 @@ def corner_caps(name, rr, z0, z1, down, mat, parent, rivet_mat):
 
 
 def knob(name, parent, loc, mats, h=0.0105, r=KNOB_R, pointer=True):
-    prof = G.fillet([(0.0, h), (r - 0.0006, h), (r, h - 0.001), (r, 0.0012), (r + 0.0012, 0.0004), (r + 0.0012, 0.0), (0.0, 0.0)], [0, 0.0015, 0.0005, 0.0004, 0.0003, 0, 0], 4)
-    ob = G.lathe(name, prof, seg=96, parent=parent,
-                 radial_fn=lambda th, rr, z: rr + (0.00028 * max(0.0, math.cos(th * 30)) ** 0.5 if 0.0016 < z < h - 0.0013 and rr > r - 1e-4 else 0))
+    prof = G.fillet([(0.0, h), (r - 0.0006, h), (r, h - 0.001), (r, 0.0012), (r + 0.0012, 0.0004), (r + 0.0012, 0.0), (0.0, 0.0)], [0, 0.0015, 0.0005, 0.0004, 0.0003, 0, 0], 3)
+    ob = G.lathe(name, prof, seg=SEG["knob"], parent=parent,
+                 radial_fn=lambda th, rr, z: rr + (0.00028 * max(0.0, math.cos(th * 24)) ** 0.5 if 0.0016 < z < h - 0.0013 and rr > r - 1e-4 else 0))
     ob.location = (loc.x, loc.y, ZD)
     G.uv_transform(ob, 1.0, 1 / 0.02)
     G.set_mat(ob, mats["ivory"])
-    cap = G.lathe(name + "_cap", G.fillet([(0.0, 0.0012), (0.0055, 0.0012), (0.0062, 0.0), (0, 0)], [0, 0.0006, 0, 0], 4), seg=48, parent=ob)
+    cap = G.lathe(name + "_cap", G.fillet([(0.0, 0.0012), (0.0055, 0.0012), (0.0062, 0.0), (0, 0)], [0, 0.0006, 0, 0], 3), seg=32, parent=ob)
     cap.location = (0, 0, h - 0.0002)
     G.set_mat(cap, mats["chrome"])
     if pointer:
@@ -412,44 +465,45 @@ def build():
     root = G.empty("record_player", G.W(*WORLD), size=0.05)
 
     # ---------------- materials
-    red_stops = [(0, "#3e0c0c"), (0.5, "#5c1515"), (1, "#74201c")]
+    red_stops = list(zip((0, 0.5, 1), PALETTE["tolex_a"]))
     red_wear = [(0, "#7a3a30"), (1, "#9a5c48")]
-    cream_stops = [(0, "#b9ab8e"), (0.5, "#d2c5a6"), (1, "#e2d7bc")]
+    cream_stops = list(zip((0, 0.5, 1), PALETTE["tolex_b"]))
     cream_wear = [(0, "#9a8a6c"), (1, "#c2b494")]
     thread_red = [(0, "#d8c8a4"), (1, "#eadcb8")]
     thread_cream = [(0, "#5a1a16"), (1, "#7a2a22")]
     M = {}
     M["red_tile"] = tolex_tile("MAT_tolex_red_tile", red_stops, 11)
     M["cream_tile"] = tolex_tile("MAT_tolex_cream_tile", cream_stops, 12)
-    M["chrome"] = metal_tile("MAT_chrome", "#dde2ea", 0.06, 0.12, 21)
+    M["chrome"] = metal_tile("MAT_chrome", "#e4e6e9", 0.07, 0.14, 21)
     M["alu"] = metal_tile("MAT_alu_platter", "#c4c2be", 0.22, 0.1, 22, brushed=True)
-    M["brass"] = metal_tile("MAT_brass", "#c9a25c", 0.2, 0.16, 23, tarnish="#9a7638")
-    M["steel_dark"] = metal_tile("MAT_steel_dark", "#4a4846", 0.35, 0.1, 24)
+    M["brass"] = metal_tile("MAT_brass", "#c39a52", 0.3, 0.2, 23, tarnish="#8a6a30", brushed=True)
+
     M["ivory"] = bakelite("MAT_bakelite_ivory", ("#d8ccb0", "#e8dec6"), 31)
-    M["black"] = bakelite("MAT_bakelite_black", ("#0e0d0c", "#1a1816"), 32, rough=0.32)
-    M["maroon"] = T.pbr("MAT_paint_maroon", base="#5a1a16", rough=0.4)
-    M["rubber"] = T.pbr("MAT_rubber", base="#121110", rough=0.85)
-    M["rubber_mat"] = T.pbr("MAT_rubber_mat", base="#151413", rough=0.78)
+    M["black"] = bakelite("MAT_black", ("#0e0d0c", "#1a1816"), 32, rough=0.42)
+    M["maroon"] = T.pbr("MAT_red_paint", base="#7a1c14", rough=0.4)
+    M["rubber"] = M["black"]
+    M["rubber_mat"] = M["black"]
+    M["steel_dark"] = M["black"]
     M["grille"] = grille_cloth("MAT_grille_cloth")
-    M["leather"] = leather_tile("MAT_leather_strap")
+    M["leather"] = leather_tile("MAT_leather_tile")
     M["deck"] = deck_material(art_dir)
     M["vinyl"] = vinyl_material()
     M["label"] = label_material(art_dir)
     M["lamp"] = T.pbr("LAMP_pilot", base="#8a1a0a", rough=0.15, emissive="#ff5a1e", emissive_strength=0.0, spec=0.6,
                       extras={"on_strength": 6.0})
-    M["cart"] = T.pbr("MAT_cartridge", base="#151414", rough=0.45)
-    M["stylus_tab"] = T.pbr("MAT_stylus_tab", base="#b0281c", rough=0.4)
+    M["cart"] = M["black"]
+    M["stylus_tab"] = M["maroon"]
 
     # ---------------- case base
-    rr = G.RRect(CW, CD, RC)
-    prof = G.fillet([(0.012, ZB), (0.0, ZB), (0.0, ZT), (LIP, ZT), (LIP, ZD - 0.006)], [0, 0.005, 0.004, 0.0012, 0], 8)
+    rr = G.RRect(CW, CD, RC, corner_seg=SEG["rrect_corner"], step=SEG["rrect_step"])
+    prof = G.fillet([(0.012, ZB), (0.0, ZB), (0.0, ZT), (LIP, ZT), (LIP, ZD - 0.006)], [0, 0.005, 0.004, 0.0012, 0], SEG["fillet"])
     base, Ut, Vt = G.loft_rrect("case_shell", rr, prof, parent=root)
     G.orient_outward(base, Vector((0, 0, ZT * 0.5)))
     vl = G.arclen(prof)
     # v of the bottom and top rolled edges (middle of each fillet)
     zs = [p[1] for p in prof]
     i_top = next(i for i, p in enumerate(prof) if p[1] > ZT - 0.0005)
-    v_top, v_bot = vl[i_top], vl[8 // 2 + 1] if len(vl) > 6 else 0.004
+    v_top, v_bot = vl[i_top], vl[SEG["fillet"] // 2 + 1]
     u_corn = [((a + b) / 2) * 0 for a, b in []]
     outer = rr.ring(0)[0]
     ul = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(outer, axis=0), axis=1))])
@@ -463,7 +517,7 @@ def build():
     piping("case_piping_bot", rr, 0.0011, ZB + 0.0011, 0.0019, M["cream_tile"], root)
     corner_caps("case_cap", rr, ZB, ZB + 0.024, 1, M["brass"], root, M["brass"])
     for i, (sx, sy) in enumerate(((1, 1), (-1, 1), (1, -1), (-1, -1))):
-        f = G.lathe(f"case_foot_{i}", G.fillet([(0.0, ZB), (0.0085, ZB), (0.0085, 0.0008), (0.0075, 0.0), (0.0, 0.0)], [0, 0.0005, 0.0006, 0, 0], 3), seg=32, parent=root)
+        f = G.lathe(f"case_foot_{i}", G.fillet([(0.0, ZB), (0.0085, ZB), (0.0085, 0.0008), (0.0075, 0.0), (0.0, 0.0)], [0, 0.0005, 0.0006, 0, 0], 3), seg=16, parent=root)
         f.location = (sx * (CW / 2 - 0.032), sy * (CD / 2 - 0.030), 0)
         G.set_mat(f, M["rubber"])
 
@@ -486,6 +540,17 @@ def build():
         bt.location = (x, y0 - 0.0030, ZT - 0.0185)
         G.set_mat(bt, M["chrome"])
         del plate
+        for rx, rz in ((-0.0078, -0.0135), (0.0078, -0.0135), (-0.0078, 0.0115), (0.0078, 0.0115)):
+            rv = G.lathe(f"latch_rivet_{i}_{rx}_{rz}", G.fillet([(0, 0.0006), (0.0009, 0.0005), (0.0011, 0), (0, 0)], [0, 0.0004, 0, 0], 3), seg=10, parent=root)
+            rv.data.transform(Matrix.Rotation(math.pi / 2, 4, "X"))
+            rv.location = (x + rx, y0 - 0.0016, ZT - 0.019 + rz)
+            G.set_mat(rv, M["brass"])
+        kh = G.lathe(f"latch_keyhole_{i}", [(0, 0.0002), (0.0011, 0.0002), (0.0011, 0), (0, 0)], seg=12, parent=root)
+        kh.data.transform(Matrix.Rotation(math.pi / 2, 4, "X"))
+        kh.location = (x, y0 - 0.0031, ZT - 0.0255)
+        G.set_mat(kh, M["black"])
+        ks = G.rbox(f"latch_keyslot_{i}", 0.0008, 0.0003, 0.0024, bevel=0.0001, segs=1, parent=root, loc=(x, y0 - 0.00315, ZT - 0.0270))
+        G.set_mat(ks, M["black"])
         hook = G.sweep(f"latch_hook_{i}", [Vector((x - 0.005, -CD / 2 - 0.0035, ZT - 0.009)), Vector((x - 0.005, -CD / 2 - 0.0042, ZT - 0.0045)),
                                            Vector((x, -CD / 2 - 0.0045, ZT - 0.0028)), Vector((x + 0.005, -CD / 2 - 0.0042, ZT - 0.0045)),
                                            Vector((x + 0.005, -CD / 2 - 0.0035, ZT - 0.009))], G.circle2d(0.0008, 8), parent=root)
@@ -513,19 +578,41 @@ def build():
         x = -0.040 + 0.080 * t
         sag = math.sin(math.pi * t)
         strap.append(Vector((x, -CD / 2 - 0.0062 - 0.0030 * sag, 0.049 - 0.016 * sag ** 0.8)))
-    st = G.sweep("handle_strap", strap, G.rrect2d(0.0048, 0.0150, 0.0018), parent=root)
-    G.uv_transform(st, 1 / 0.04, 1 / 0.04)
-    G.set_mat(st, M["leather"])
-
-    # hinges (case leaves + barrels)
+    shape = G.rrect2d(0.0048, 0.0150, 0.0018)
+    st = G.sweep("handle_strap", strap, shape, parent=root)
+    perim = G.arclen(shape + [shape[0]])[-1]
+    slen = sum((b - a).length for a, b in zip(strap, strap[1:]))
+    G.uv_transform(st, 1 / perim, 1 / slen)
+    M["strap"] = strap_leather("MAT_leather_strap", shape, slen)
+    G.set_mat(st, M["strap"])
     for i, sx in enumerate((-1, 1)):
-        x = sx * 0.100
-        lf = G.rbox(f"hinge_leaf_case_{i}", 0.030, 0.0014, 0.014, bevel=0.0005, parent=root, loc=(x, CD / 2 + 0.0007, ZT - 0.0085))
-        G.set_mat(lf, M["brass"])
-        br = G.lathe(f"hinge_barrel_{i}", G.fillet([(0, 0.032), (0.0026, 0.032), (0.0026, 0.0), (0, 0.0)], [0, 0.0006, 0.0006, 0], 3), seg=24, parent=root)
-        br.data.transform(Matrix.Rotation(math.pi / 2, 4, "Y") @ Matrix.Translation((0, 0, -0.016)))
-        br.location = (x, CD / 2 + 0.0025, ZT + 0.0025)
-        G.set_mat(br, M["brass"])
+        kp = G.rbox(f"handle_keeper_{i}", 0.011, 0.0068, 0.0165, bevel=0.0018, segs=3, parent=root, loc=(sx * 0.0405, -CD / 2 - 0.0060, 0.0505))
+        G.uv_transform(kp, 3.0, 3.0, 0.35, 0.5)   # sample the plain leather middle of the strap texture
+        G.set_mat(kp, M["strap"])
+        for sz in (-1, 1):
+            rv = G.lathe(f"handle_keeper_rivet_{i}_{sz}", G.fillet([(0, 0.0007), (0.0011, 0.0006), (0.0013, 0), (0, 0)], [0, 0.0005, 0, 0], 3), seg=12, parent=root)
+            rv.data.transform(Matrix.Rotation(math.pi / 2, 4, "X"))
+            rv.location = (sx * 0.0405, -CD / 2 - 0.0094, 0.0505 + sz * 0.0042)
+            G.set_mat(rv, M["brass"])
+
+    # continuous piano hinge along the back: knuckled barrel + case leaf with screws
+    HL = CW - 2 * RC - 0.012
+    kn = []
+    nk = int(HL / 0.009)
+    for k in range(nk + 1):
+        z = HL * k / nk
+        kn += [(0.00205, z), (0.0023, z + 0.0005)] if 0 < k < nk else [(0.0023, z)]
+    br = G.lathe("hinge_barrel", [(0.0, 0.0)] + kn + [(0.0, HL)], seg=16, parent=root)
+    br.data.transform(Matrix.Rotation(math.pi / 2, 4, "Y") @ Matrix.Translation((0, 0, -HL / 2)))
+    br.location = (0, CD / 2 + 0.0025, ZT + 0.0025)
+    G.set_mat(br, M["brass"])
+    lf = G.rbox("hinge_leaf_case", HL, 0.0010, 0.0105, bevel=0.0003, segs=2, parent=root, loc=(0, CD / 2 + 0.0005, ZT - 0.0035))
+    G.set_mat(lf, M["brass"])
+    for k in range(7):
+        sc = G.lathe(f"hinge_screw_{k}", G.fillet([(0, 0.0005), (0.0009, 0.0005), (0.0011, 0), (0, 0)], [0, 0.0004, 0, 0], 3), seg=10, parent=root)
+        sc.data.transform(Matrix.Rotation(-math.pi / 2, 4, "X"))
+        sc.location = (-HL / 2 + 0.01 + (HL - 0.02) * k / 6, CD / 2 + 0.0010, ZT - 0.0050)
+        G.set_mat(sc, M["chrome"])
 
     # ---------------- deck plate
     dprof = G.fillet([(LIP + 0.0023, ZD), (LIP + 0.0008, ZD - 0.0006), (LIP + 0.0008, ZD - 0.0035)], [0, 0.0006, 0], 4)
@@ -550,23 +637,32 @@ def build():
     boss.location = (C.x, C.y, ZD)
     G.set_mat(boss, M["steel_dark"])
     rp_platter = G.empty("rp_platter", (C.x, C.y, ZD), parent=root)
-    pprof = G.fillet([(0.0, 0.0042), (0.068, 0.0042), (0.0745, 0.0058), (0.0775, 0.0085), (0.0775, 0.0148), (0.0745, 0.0155), (0.0, 0.0155)],
-                     [0, 0.002, 0.0015, 0.0008, 0.0008, 0, 0], 5)
-    plat = G.lathe("platter", pprof, seg=128, parent=rp_platter,
-                   radial_fn=lambda th, r, z: r + (0.00025 if (0.0095 < z < 0.0135 and r > 0.0774 and math.cos(th * 72) > 0.6) else 0))
+    pprof = G.fillet([(0.0, 0.0042), (0.074, 0.0042), (0.0805, 0.0058), (0.0835, 0.0085), (0.0835, 0.0148), (0.0805, 0.0155), (0.0, 0.0155)],
+                     [0, 0.002, 0.0015, 0.0008, 0.0008, 0, 0], 3)
+    plat = G.lathe("platter", pprof, seg=SEG["platter"], parent=rp_platter,
+                   radial_fn=lambda th, r, z: r + (0.00025 if (0.0095 < z < 0.0135 and r > 0.0834 and math.cos(th * 48) > 0.6) else 0))
     G.uv_transform(plat, 1.0, 1 / 0.03)
     G.set_mat(plat, M["alu"])
     mprof = [(0.0055, 0.0155)]
-    for k in range(40):
-        r = 0.0060 + (0.0738 - 0.0060) * k / 39
+    for k in range(12):
+        r = 0.0060 + (0.0798 - 0.0060) * k / 11
         mprof.append((r, Z_MAT - (0.0003 if k % 2 else 0.0)))
-    mprof += [(0.0745, Z_MAT - 0.0005), (0.0745, 0.0155), (0.0055, 0.0155)]
-    mat_ob = G.lathe("platter_mat", mprof, seg=128, parent=rp_platter, smooth=True)
+    mprof += [(0.0805, Z_MAT - 0.0005), (0.0805, 0.0155), (0.0055, 0.0155)]
+    mat_ob = G.lathe("platter_mat", mprof, seg=48, parent=rp_platter, smooth=True)
     G.set_mat(mat_ob, M["rubber_mat"])
-    hub = G.lathe("platter_hub", G.fillet([(0.0, Z_MAT + 0.0062), (0.0150, Z_MAT + 0.0060), (0.0187, Z_MAT + 0.0042), (0.0187, Z_MAT + 0.0002), (0.0200, Z_MAT), (0.0, Z_MAT)],
-                                          [0, 0.004, 0.0012, 0.0003, 0, 0], 6), seg=96, parent=rp_platter)
-    G.set_mat(hub, M["chrome"])
-    nub = G.lathe("platter_hub_nub", G.fillet([(0, Z_MAT + 0.0088), (0.0034, Z_MAT + 0.0084), (0.0036, Z_MAT + 0.0055), (0, Z_MAT + 0.0055)], [0, 0.0015, 0, 0], 4), seg=32, parent=rp_platter)
+    # 45 rpm "spider" adapter: a low red puck that fills the 38 mm hole, three raised spokes,
+    # sitting on the standard 7.2 mm chrome spindle
+    zt = Z_MAT + Z_LABEL + 0.0007
+    hub = G.lathe("platter_hub", G.fillet([(0.0, zt), (0.0172, zt), (0.0186, zt - 0.0009), (0.0187, Z_MAT + 0.0001), (0.0, Z_MAT + 0.0001)],
+                                          [0, 0.0009, 0.0004, 0, 0], 3), seg=64, parent=rp_platter)
+    G.set_mat(hub, M["maroon"])
+    for k in range(3):
+        a = math.radians(90 + 120 * k)
+        sp = G.rbox(f"platter_hub_spoke_{k}", 0.0105, 0.0030, 0.0012, bevel=0.0005, segs=2, parent=rp_platter,
+                    loc=(0.0105 * math.cos(a), 0.0105 * math.sin(a), zt + 0.0004), rot=(0, 0, a))
+        G.set_mat(sp, M["maroon"])
+    nub = G.lathe("platter_hub_nub", G.fillet([(0, zt + 0.0080), (0.0030, zt + 0.0075), (0.0036, zt + 0.0060), (0.0036, zt - 0.001), (0.0, zt - 0.001)],
+                                              [0, 0.0018, 0.0006, 0, 0], 4), seg=24, parent=rp_platter)
     G.set_mat(nub, M["chrome"])
     # record
     rprof = G.fillet([
@@ -574,11 +670,11 @@ def build():
         (0.0480, Z_MAT + Z_LABEL), (0.0496, Z_MAT + Z_GROOVE), (0.0842, Z_MAT + Z_GROOVE + 0.00005),
         (0.0856, Z_MAT + 0.0017), (REC_R, Z_MAT + 0.0011), (REC_R, Z_MAT + 0.0005), (0.0856, Z_MAT),
         (0.0842, Z_MAT + 0.0002), (0.0496, Z_MAT + 0.0003), (0.0480, Z_MAT), (HOLE_R + 0.0004, Z_MAT), (HOLE_R, Z_MAT + 0.0003)],
-        [0, 0, 0.0002, 0, 0.0004, 0, 0.0006, 0.0004, 0.0004, 0.0006, 0, 0.0004, 0, 0.0002, 0], 3)
-    rec = G.lathe("record", rprof, seg=192, parent=rp_platter, uv="planar")
+        [0, 0, 0.0002, 0, 0.0004, 0, 0.0006, 0.0004, 0.0004, 0.0006, 0, 0.0004, 0, 0.0002, 0], 2)
+    rec = G.lathe("record", rprof, seg=SEG["record"], parent=rp_platter, uv="planar")
     G.uv_transform(rec, 1 / (2 * REC_R), 1 / (2 * REC_R), 0.5, 0.5)
     G.set_mat(rec, M["vinyl"])
-    lab = G.lathe("record_label", [(LABEL_R, Z_MAT + Z_LABEL + 0.00004), (HOLE_R + 0.0005, Z_MAT + Z_LABEL + 0.00004)], seg=128, parent=rp_platter, uv="planar")
+    lab = G.lathe("record_label", [(LABEL_R, Z_MAT + Z_LABEL + 0.00004), (HOLE_R + 0.0005, Z_MAT + Z_LABEL + 0.00004)], seg=96, parent=rp_platter, uv="planar")
     G.uv_transform(lab, 1 / (2 * LABEL_R), 1 / (2 * LABEL_R), 0.5, 0.5)
     G.set_mat(lab, M["label"])
     lab.data.shade_flat()
@@ -589,7 +685,7 @@ def build():
 
     # ---------------- tonearm
     tb = G.lathe("tonearm_base", G.fillet([(0, ZD + 0.016), (0.0115, ZD + 0.016), (0.0135, ZD + 0.0145), (0.0135, ZD + 0.0055), (0.0165, ZD + 0.004), (0.0170, ZD), (0, ZD)],
-                                           [0, 0.0012, 0.0008, 0.001, 0.0008, 0, 0], 5), seg=64, parent=root)
+                                           [0, 0.0012, 0.0008, 0.001, 0.0008, 0, 0], 3), seg=40, parent=root)
     tb.location = (P.x, P.y, 0)
     G.set_mat(tb, M["ivory"])
     ring = G.lathe("tonearm_base_ring", G.fillet([(0.0138, ZD + 0.0062), (0.0172, ZD + 0.0050), (0.0175, ZD), (0.0138, ZD), (0.0138, ZD + 0.0062)], [0, 0.0008, 0, 0, 0], 4), seg=64, parent=root)
@@ -676,18 +772,18 @@ def build():
     sock_needle = G.empty("socket_needle", tip, parent=rp_lift, size=0.003)
     # counterweight (knurled), on the tail behind the pivot
     cw_prof = G.fillet([(0.0, 0.0), (0.0076, 0.0), (0.0087, 0.0012), (0.0087, 0.0158), (0.0076, 0.017), (0.0, 0.017)], [0, 0.0006, 0.0006, 0.0006, 0.0006, 0], 4)
-    cwt = G.lathe("tonearm_counterweight", cw_prof, seg=96, parent=rp_lift,
-                  radial_fn=lambda th, r, z: r + (0.0003 * abs(math.sin(th * 36)) if 0.0035 < z < 0.0135 and r > 0.0086 else 0))
+    cwt = G.lathe("tonearm_counterweight", cw_prof, seg=48, parent=rp_lift,
+                  radial_fn=lambda th, r, z: r + (0.0003 * abs(math.sin(th * 12)) if 0.0035 < z < 0.0135 and r > 0.0086 else 0))
     cwt.data.transform(Matrix.Translation((0, 0.0145, 0)) @ Matrix.Rotation(-math.pi / 2, 4, "X"))
     G.set_mat(cwt, M["chrome"])
-    cwr = G.lathe("tonearm_counterweight_band", [(0.0088, 0.0), (0.0089, 0.0), (0.0089, 0.0025), (0.0088, 0.0025), (0.0088, 0.0)], seg=96, parent=rp_lift)
+    cwr = G.lathe("tonearm_counterweight_band", [(0.0088, 0.0), (0.0089, 0.0), (0.0089, 0.0025), (0.0088, 0.0025), (0.0088, 0.0)], seg=48, parent=rp_lift)
     cwr.data.transform(Matrix.Translation((0, 0.0145 + 0.0005, 0)) @ Matrix.Rotation(-math.pi / 2, 4, "X"))
     G.set_mat(cwr, M["black"])
 
     # arm rest + clip (static)
     rest_pt = P + 0.098 * Vector((math.sin(REST_YAW), -math.cos(REST_YAW)))
     post_top = Z_ARM - 0.0032 - 0.0004
-    post = G.lathe("arm_rest_post", G.fillet([(0, post_top - 0.002), (0.0032, post_top - 0.002), (0.0032, ZD + 0.003), (0.0055, ZD + 0.0015), (0.006, ZD), (0, ZD)],
+    post = G.lathe("arm_rest_post", G.fillet([(0, post_top - 0.002), (0.0040, post_top - 0.002), (0.0040, ZD + 0.0035), (0.0065, ZD + 0.0015), (0.007, ZD), (0, ZD)],
                                               [0, 0.0006, 0.002, 0.001, 0, 0], 4), seg=32, parent=root)
     post.location = (rest_pt.x, rest_pt.y, 0)
     G.set_mat(post, M["ivory"])
@@ -727,7 +823,7 @@ def build():
     HG = 0.0025  # hinge axis sits just behind/above the back top edge so the lid swings clear
     rp_lid = G.empty("rp_lid", (0, CD / 2 + HG, ZT + HG), parent=root)
     lid = G.empty("lid_body", (0, -CD / 2 - HG, -HG), parent=rp_lid)
-    lprof = G.fillet([(LIP, 0.007), (LIP, 0.0), (0.0, 0.0), (0.0, LH), (0.014, LH)], [0, 0.0010, 0.0035, 0.006, 0], 8)
+    lprof = G.fillet([(LIP, 0.007), (LIP, 0.0), (0.0, 0.0), (0.0, LH), (0.014, LH)], [0, 0.0010, 0.0035, 0.006, 0], SEG["fillet"])
     lshell, LUt, LVt = G.loft_rrect("lid_shell", rr, lprof, parent=lid)
     G.orient_outward(lshell, Vector((0, 0, LH * 0.5)))
     lvl = G.arclen(lprof)
@@ -742,16 +838,16 @@ def build():
     piping("lid_piping_rim", rr, 0.0011, 0.0011, 0.0019, M["red_tile"], lid)
     piping("lid_piping_top", rr, 0.0011, LH - 0.0011, 0.0019, M["red_tile"], lid)
     corner_caps("lid_cap", rr, LH, LH - 0.024, -1, M["brass"], lid, M["brass"])
-    gr = G.rrect_cap("lid_grille", rr, LIP + 0.0002, 0.0068, parent=lid, up=False, uv_fn=lambda x, y: (x / 0.012, y / 0.012))
+    gr = G.rrect_cap("lid_grille", rr, LIP + 0.0002, 0.0068, parent=lid, up=False, uv_fn=lambda x, y: (x / 0.016, y / 0.016))
     G.set_mat(gr, M["grille"])
     tpts, _ = rr.ring(LIP + 0.0016)
-    trim = G.sweep("lid_grille_trim", [Vector((p[0], p[1], 0.0064)) for p in tpts], G.circle2d(0.0013, 10, 1.0, 0.6), parent=lid, cap=False)
+    trim = G.sweep("lid_grille_trim", [Vector((p[0], p[1], 0.0064)) for p in tpts], G.circle2d(0.0013, 6, 1.0, 0.6), parent=lid, cap=False)
     G.set_mat(trim, M["brass"])
     # badge: original script nameplate on the cloth (reads upright when the lid is open)
     fpath = "/usr/share/fonts/truetype/freefont/FreeSerifBoldItalic.ttf"
     if not os.path.exists(fpath):
         fpath = "/usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf"
-    badge = G.text_mesh("lid_badge", "Water Street", fpath, 0.020, extrude=0.0006, bevel=0.0002, parent=lid)
+    badge = G.text_mesh("lid_badge", "Water Street", fpath, 0.020, extrude=0.0006, bevel=0.0, parent=lid)
     badge.data.transform(Matrix.Rotation(math.pi, 4, "X"))
     badge.location = (0, -0.050, 0.0058)
     G.set_mat(badge, M["brass"])
@@ -762,9 +858,58 @@ def build():
         x = sx * 0.098
         kp = G.rbox(f"lid_latch_keeper_{i}", 0.018, 0.0022, 0.016, bevel=0.0008, parent=lid, loc=(x, -CD / 2 - 0.0011, 0.014))
         G.set_mat(kp, M["brass"])
-        lf = G.rbox(f"hinge_leaf_lid_{i}", 0.030, 0.0014, 0.014, bevel=0.0005, parent=lid, loc=(sx * 0.100, CD / 2 + 0.0007, 0.0085))
-        G.set_mat(lf, M["brass"])
+    lf = G.rbox("hinge_leaf_lid", HL, 0.0010, 0.0105, bevel=0.0003, segs=2, parent=lid, loc=(0, CD / 2 + 0.0005, 0.0035 + HG))
+    G.set_mat(lf, M["brass"])
     rp_lid.rotation_euler = (LID_OPEN, 0, 0)
+    bpy.context.view_layer.update()
+
+    # folding lid stay (left side): bracket inside the case lip -> knee -> bracket on the lid wall
+    to_root = root.matrix_world.inverted()
+    xs = -CW / 2 + LIP + 0.0035
+    A = Vector((xs, 0.050, ZT - 0.002))
+    B = to_root @ (lid.matrix_world @ Vector((xs, CD / 2 - 0.055, 0.0035)))
+    B.x = xs
+    K = (A + B) / 2 + Vector((0, -0.016, 0.004))
+    stay_path = [A + (K - A) * t for t in np.linspace(0, 1, 6)] + [K + (B - K) * t for t in np.linspace(0, 1, 6)[1:]]
+    stay = G.sweep("lid_stay", stay_path, G.rrect2d(0.0011, 0.0040, 0.0004, 2), parent=root)
+    G.set_mat(stay, M["brass"])
+    for k, q in enumerate((A, K, B)):
+        rv = G.lathe(f"lid_stay_rivet_{k}", G.fillet([(0, 0.0016), (0.0018, 0.0016), (0.0020, 0), (0, 0)], [0, 0.0006, 0, 0], 3), seg=12, parent=root)
+        rv.data.transform(Matrix.Rotation(math.pi / 2, 4, "Y") @ Matrix.Translation((0, 0, -0.0008)))
+        rv.location = q
+        G.set_mat(rv, M["brass"])
+    br1 = G.rbox("lid_stay_bracket_case", 0.0012, 0.012, 0.008, bevel=0.0004, segs=2, parent=root, loc=(-CW / 2 + LIP + 0.0006, A.y, A.z - 0.002))
+    G.set_mat(br1, M["brass"])
+
+    # a shop sticker on the case front (story: bought second-hand on Water Street)
+    sw_, sh_ = 0.036, 0.021
+    sverts = [(x, 0, z) for x, z in G.rrect2d(sw_, sh_, 0.0025, 3)]
+    sverts = [(x + (0.0015 if (x > 0 and z > 0) else 0), y, z) for x, y, z in sverts]  # a lifted, worn corner
+    stk = G.mesh_obj("case_sticker", [(0, 0, 0)] + sverts, [(0, i + 1, (i + 1) % len(sverts) + 1) for i in range(len(sverts))],
+                     uvs=[(0.5, 0.5)] + [((x / sw_) + 0.5, (z / sh_) + 0.5) for x, _, z in sverts], parent=root, smooth=False)
+    stk.location = (-0.112, -CD / 2 - 0.00035, 0.026)
+    stk.rotation_euler = (0, math.radians(-4), 0)
+    G.recalc(stk)
+    if sum(p.normal.y for p in stk.data.polygons) > 0:
+        G.flip(stk)
+    stex = T.load_png(os.path.join(art_dir, "sticker.png"))
+    G.set_mat(stk, T.pbr("MAT_paper_sticker", base=T.to_linear(stex[..., :3]), rough=0.75))
+
+    # soft contact shadow under the case (stops at the sill's front edge)
+    Nn = T.res(128)
+    uu, vv = T.grid(Nn, Nn)
+    ex, ey = CW / 2 + 0.03, CD / 2 + 0.03
+    y0s = max(SILL_FRONT_LOCAL_Y, -ey)
+    xx = (uu - 0.5) * 2 * ex
+    yy = y0s + vv * (ey - y0s)
+    dx = np.maximum(np.abs(xx) - (CW / 2 - RC), 0)
+    dy = np.maximum(np.abs(yy) - (CD / 2 - RC), 0)
+    sd = np.sqrt(dx * dx + dy * dy) - RC
+    al = np.clip(0.75 * np.exp(-np.maximum(sd, 0) / 0.007) - 0.02, 0, 0.75) * np.where(sd < 0, 1.0, 1.0)
+    shm = T.pbr("SHADOW_contact", base=np.zeros((Nn, Nn, 3), np.float32), alpha=al.astype(np.float32), rough=1.0, alpha_blend=True, spec=0.0)
+    cs = G.mesh_obj("rp_contact_shadow", [(-ex, y0s, 0.0004), (ex, y0s, 0.0004), (ex, ey, 0.0004), (-ex, ey, 0.0004)], [(0, 1, 2, 3)],
+                    uvs=[(0, 0), (1, 0), (1, 1), (0, 1)], parent=root, smooth=False)
+    G.set_mat(cs, shm)
 
     # ---------------- collision proxy + sockets
     col = G.rbox("col_record_player", CW + 0.004, CD + 0.004, 0.120, bevel=0.0, parent=root, loc=(0, 0, 0.060))

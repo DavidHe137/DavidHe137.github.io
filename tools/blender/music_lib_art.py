@@ -105,7 +105,7 @@ def label(path, R=0.045, hole=0.0191, N=1024, seed=7):
     arc_text(img, "WATER STREET RECORDS", c, c, 0.0410 * px, 0, font("cond", 44), cream, top=True, spacing=1.05)
     arc_text(img, "BROOKLYN  •  HIGH FIDELITY  •  N.Y.", c, c, 0.0410 * px, 180, font("cond", 30), cream, top=False)
     # emblem above the hole
-    emblem(d, c - 8, c - 0.0290 * px, 0.0058 * px, ink, paper)
+    emblem(d, c - 10, c - 0.0272 * px, 0.0068 * px, ink, paper)
     # side / speed either side of the hole
     d.text((c - 0.0288 * px, c - 6), "SIDE", font=font("sans_bold", 26), fill=ink, anchor="mm")
     d.text((c - 0.0288 * px, c + 26), "A", font=font("serif_bold", 44), fill=ink, anchor="mm")
@@ -156,7 +156,7 @@ def deck_print(path, spec, N=1400):
     # speed knob scale
     kx, ky = P(*spec["speed_knob"])
     rk = spec["knob_r"] * px
-    marks = [("16", -70), ("33", -25), ("45", 22), ("78", 68)]
+    marks = [("16", -48), ("33", -16), ("45", 16), ("78", 48)]
     for txt, a in marks:
         ar = math.radians(a)
         x, y = kx + (rk + 0.0105 * px) * math.sin(ar), ky - (rk + 0.0105 * px) * math.cos(ar)
@@ -164,22 +164,22 @@ def deck_print(path, spec, N=1400):
         x0, y0 = kx + (rk + 0.0025 * px) * math.sin(ar), ky - (rk + 0.0025 * px) * math.cos(ar)
         x1, y1 = kx + (rk + 0.0048 * px) * math.sin(ar), ky - (rk + 0.0048 * px) * math.cos(ar)
         d.line([(x0, y0), (x1, y1)], fill=ink, width=3)
-    d.text((kx, ky + rk + 0.0068 * px), "SPEED", font=font("sans_bold", int(0.0036 * px)), fill=ink, anchor="mm")
+    d.text((kx + rk + 0.0105 * px, ky + 0.0045 * px), "RPM", font=font("sans_bold", int(0.0030 * px)), fill=ink, anchor="mm")
     # volume knob: OFF + rising wedge
     vx, vy = P(*spec["volume_knob"])
     d.text((vx - rk - 0.0085 * px, vy + 0.006 * px), "OFF", font=font("sans_bold", int(0.0036 * px)), fill=ink, anchor="mm")
     pts_o, pts_i = [], []
     for k in range(41):
         a = math.radians(-120 + 240 * k / 40)
-        w = 0.0006 + 0.0034 * k / 40
+        w = 0.0004 + 0.0020 * k / 40
         r0 = rk + 0.0028 * px
         pts_i.append((vx + r0 * math.sin(a), vy - r0 * math.cos(a)))
         pts_o.append((vx + (r0 + w * px) * math.sin(a), vy - (r0 + w * px) * math.cos(a)))
     d.polygon(pts_i + pts_o[::-1], fill=ink)
-    d.text((vx, vy + rk + 0.0068 * px), "VOLUME", font=font("sans_bold", int(0.0036 * px)), fill=ink, anchor="mm")
+    d.text((vx, vy - rk - 0.0080 * px), "VOLUME", font=font("sans_bold", int(0.0034 * px)), fill=ink, anchor="mm")
     # pilot lamp bezel ring label
     lx, ly = P(*spec["lamp"])
-    d.text((lx, ly + 0.0075 * px), "ON", font=font("sans_bold", int(0.0032 * px)), fill=ink, anchor="mm")
+    d.text((lx, ly - 0.0072 * px), "ON", font=font("sans_bold", int(0.0030 * px)), fill=ink, anchor="mm")
     # maker's mark, front centre (original)
     mx, my = P(spec["mark"][0], spec["mark"][1])
     d.text((mx, my), "Water Street", font=font("script", int(0.0085 * px)), fill=gold, anchor="mm")
@@ -194,6 +194,28 @@ def deck_print(path, spec, N=1400):
     img.save(path)
 
 
+def sticker(path, W=512, H=300, seed=3):
+    """Second-hand shop price sticker (original)."""
+    rnd = random.Random(seed)
+    img = Image.new("RGB", (W, H), (236, 226, 200))
+    d = ImageDraw.Draw(img)
+    red = (150, 34, 28)
+    d.rounded_rectangle([10, 10, W - 10, H - 10], radius=26, outline=red, width=7)
+    d.text((W / 2, 62), "WATER ST. MUSIC", font=font("cond", 52), fill=red, anchor="mm")
+    d.line([(40, 104), (W - 40, 104)], fill=red, width=3)
+    d.text((W / 2, 160), "$19.95", font=font("serif_bold", 78), fill=(40, 30, 26), anchor="mm")
+    d.text((W / 2, 238), "GUARANTEED  •  BROOKLYN", font=font("sans_bold", 26), fill=red, anchor="mm")
+    # handwritten pencil tick + grime + fading
+    d.line([(400, 150), (415, 172), (452, 122)], fill=(70, 70, 80), width=5)
+    for _ in range(400):
+        x, y = rnd.uniform(0, W), rnd.uniform(0, H)
+        d.point((x, y), fill=(200, 188, 160))
+    img = img.filter(ImageFilter.GaussianBlur(0.7))
+    grime = Image.radial_gradient("L").resize((W, H)).point(lambda v: int(v * 0.35))
+    img = Image.composite(Image.new("RGB", (W, H), (170, 150, 110)), img, grime)
+    img.save(path)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
@@ -203,4 +225,5 @@ if __name__ == "__main__":
     os.makedirs(a.out, exist_ok=True)
     label(os.path.join(a.out, "label.png"), R=spec["label_r"], hole=spec["hole_r"])
     deck_print(os.path.join(a.out, "deck_print.png"), spec)
+    sticker(os.path.join(a.out, "sticker.png"))
     print("art ok", a.out)

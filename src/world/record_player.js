@@ -31,7 +31,7 @@ const easeIn = (x) => { x = clamp01(x); return x * x * x; };
 const backOut = (x, s = 1.2) => { x = clamp01(x) - 1; return 1 + x * x * ((s + 1) * x + s); };
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-export function createRecordPlayer(root, { THREE } = {}) {
+export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 	const object = root.getObjectByName("record_player") || root;
 	let meta = {};
 	try { meta = JSON.parse(object.userData.rp_meta || "{}"); } catch { meta = {}; }
@@ -93,7 +93,28 @@ export function createRecordPlayer(root, { THREE } = {}) {
 			o.material = pm;
 		}
 	});
-	const rest = { yaw: Y.rest, lift: 0 };
+	// sharper grazing-angle texture filtering (grille weave, grooves, tolex grain)
+	const maxAniso = renderer?.capabilities?.getMaxAnisotropy?.() || 0;
+	if (maxAniso) object.traverse((o) => {
+		const m = o.material;
+		if (!m) return;
+		for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap"]) if (m[k]) m[k].anisotropy = Math.min(8, maxAniso);
+	});
+	// SPEC §21: resolve the sill through the scene, never trust baked coordinates blindly.
+	// If the environment's socket_window_sill is present, drop the player onto its height.
+	const sill = scene?.getObjectByName?.("socket_window_sill");
+	if (sill && THREE) {
+		const p = new THREE.Vector3();
+		sill.getWorldPosition(p);
+		const parentInv = object.parent ? object.parent.matrixWorld.clone().invert() : new THREE.Matrix4();
+		const w = object.getWorldPosition(new THREE.Vector3());
+		if (Math.abs(w.y - p.y) > 1e-4 && Math.abs(w.y - p.y) < 0.1) {
+			w.y = p.y;
+			object.position.copy(w.applyMatrix4(parentInv));
+		}
+	} else if (scene && !sill) console.warn("record_player: socket_window_sill not found; using the baked placement");
+	const contact = object.getObjectByName("rp_contact_shadow");
+	if (contact) { contact.castShadow = false; contact.receiveShadow = false; contact.renderOrder = 1; if (contact.material) contact.material.depthWrite = false; }
 
 	// ---- state history (deterministic)
 	let progress = 0;
@@ -198,7 +219,7 @@ export function createRecordPlayer(root, { THREE } = {}) {
 					const up = 0.09, fall = 0.17;
 					const hop = ph < up ? easeOut(ph / up) : ph < up + fall ? 1 - ((ph - up) / fall) ** 2 : 0;
 					const reb = ph >= up + fall ? 0.18 * Math.exp(-(ph - up - fall) * 18) * Math.abs(Math.sin((ph - up - fall) * 40)) : 0;
-					l += LIFT * 0.16 * (hop + reb);
+					l += LIFT * 0.36 * (hop + reb); // ~5 mm hop at the stylus
 					// each hop lands a groove or two off, then the arm drifts back
 					const jump = (hash(k) - 0.35) * 0.010;
 					const drift = Math.exp(-ph * 3.2);
@@ -290,7 +311,7 @@ function tangentialAnisotropyMap(THREE, N = 256) {
 
 // SPEC §11 hook: install(root, ctx) -> { update, dispose, player }
 export async function install(root, ctx = {}) {
-	const player = createRecordPlayer(root, { THREE: ctx.THREE });
+	const player = createRecordPlayer(root, { THREE: ctx.THREE, renderer: ctx.renderer, scene: ctx.scene });
 	root.userData.recordPlayer = player;
 	if (ctx.t != null) player.update(0, ctx.t);
 	return { update: (dt, t) => player.update(dt, t), dispose: () => player.dispose(), player };

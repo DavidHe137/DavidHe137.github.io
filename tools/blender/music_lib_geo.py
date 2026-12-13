@@ -447,7 +447,7 @@ def text_mesh(name, body, font_path, size, extrude=0.0003, bevel=0.0001, parent=
     cu.extrude = extrude
     cu.bevel_depth = bevel
     cu.bevel_resolution = 1
-    cu.resolution_u = 4
+    cu.resolution_u = 2
     cu.align_x = align
     cu.align_y = "CENTER"
     ob = bpy.data.objects.new(name, cu)

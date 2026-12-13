@@ -49,24 +49,29 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color("#0d1420");
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envTex;
-if (q.get("env") === "room") envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+// lab default: neutral room IBL (the kitchen probe is very orange: mean RGB 0.38/0.13/0.05);
+// kitchen=1 (or env=probe) uses the environment track's probe like the engine does.
+const useProbe = q.get("env") === "probe" || (q.get("kitchen") === "1" && q.get("env") !== "room");
+if (!useProbe) envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 else {
 	try { envTex = pmrem.fromEquirectangular(await new HDRLoader().loadAsync("/assets/build/kitchen_probe.hdr")).texture; }
 	catch { envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; }
 }
 scene.environment = envTex;
-scene.environmentIntensity = Number(q.get("envi") || 0.35);
+scene.environmentIntensity = Number(q.get("envi") || (useProbe ? 0.35 : 0.22));
 
 // ---- cozy rainy-night lighting: warm pendant over the sill, cool window spill from behind, warm fill
 const pendant = new THREE.SpotLight("#ffc98a", 7, 3.5, 0.75, 0.6, 1.6);
 pendant.position.set(-0.45, 1.88, -0.32);
 pendant.target.position.set(-0.58, 1.0, -0.72);
 pendant.castShadow = true;
-pendant.shadow.mapSize.set(2048, 2048);
-pendant.shadow.bias = -0.00015;
-pendant.shadow.normalBias = 0.004;
-pendant.shadow.camera.near = 0.3;
-pendant.shadow.radius = 3;
+pendant.shadow.mapSize.set(4096, 4096);
+pendant.shadow.bias = -0.0002;
+pendant.shadow.normalBias = 0.006;
+pendant.shadow.camera.near = 0.4;
+pendant.shadow.camera.far = 2.5;
+pendant.shadow.focus = 0.35; // tight frustum around the sill -> crisp contact shadows
+pendant.shadow.radius = 2;
 scene.add(pendant, pendant.target);
 const win = new THREE.DirectionalLight("#7f9fd0", 0.9);
 win.position.set(-0.9, 1.9, -2.6);
@@ -123,7 +128,17 @@ if (!kitchenLoaded) {
 	}
 }
 
-const rp = createRecordPlayer(gltf.scene, { THREE });
+const rp = createRecordPlayer(gltf.scene, { THREE, renderer, scene });
+// ~0.17 m rat proxy at the player's rat stage (character track's rat.glb, fetched read-only into assets/build/)
+if (q.get("rat") === "1" && rp.sockets.rat_stage) {
+	try {
+		const rat = (await loader.loadAsync("/assets/build/rat.glb")).scene;
+		rat.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+		rp.sockets.rat_stage.updateWorldMatrix(true, false);
+		rp.sockets.rat_stage.matrixWorld.decompose(rat.position, rat.quaternion, new THREE.Vector3());
+		scene.add(rat);
+	} catch (e) { console.warn("rat proxy missing (git show origin/claude/kitchen-engine:assets/models/rat.glb > assets/build/rat.glb)", e); }
+}
 window.rp = rp;
 
 // ---- cameras (world space)
@@ -139,6 +154,11 @@ const cams = {
 	sill: [[-0.05, 1.17, 0.42], [-0.52, 1.07, -0.70], 30],
 	rat: [[-0.52, 1.045, -0.36], [-0.58, 1.085, -0.72], 34],
 	lid: [[-0.50, 1.18, -0.42], [-0.58, 1.17, -0.80], 30],
+	// engine bookmarks (src/engine/camera.js on claude/kitchen-engine)
+	default: [[0.3, 1.42, 1.45], [0.22, 0.98, -0.4], 40],
+	wide: [[0.35, 1.42, 2.55], [0.1, 1.22, -0.5], 38],
+	herb: [[-0.55, 1.13, -0.02], [-0.82, 1.07, -0.58], 30],
+	porters: [[-0.42, 1.05, 0.27], [-0.65, 0.985, -0.48], 30],
 };
 const cam = cams[q.get("cam")] || cams.hero;
 const camera = new THREE.PerspectiveCamera(Number(q.get("fov") || cam[2]), innerWidth / innerHeight, 0.01, 50);
