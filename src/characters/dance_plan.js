@@ -143,9 +143,44 @@ export function buildPlan(opts) {
 	const edist = (a, b) => Math.hypot((a[0] - b[0]) / SEP, (a[1] - b[1]) / SEPZ) * SEP; // = SEP at the ellipse
 	for (const r of list) r.spot = [r.lay.pos[0], r.lay.pos[2]];
 	const roomy = (r) => r.floor || (r.surf.x[1] - r.surf.x[0]) * (r.surf.z[1] - r.surf.z[0]) > 0.04; // shelf, range: spread out there too
+	// floor homes: a staggered grid behind the front strip (home_sep side to side, body + reach front to
+	// back), each with prop clearance and a clear lane forward; rats take the free cell nearest to where
+	// the director left them (greedy by distance). Any spacing between cells holds for any subset.
+	const gridHomes = (choreo?.spacing?.home_layout ?? "force") === "grid"; // opt-in: spreads homes too far on the engine layout
+	if (gridHomes) {
+		const floorR = list.filter((r) => r.floor);
+		const surf = floorR[0]?.surf;
+		if (surf) {
+			const zTop = surf.z[1] - FRONT, zBot = surf.z[0] + BODY;
+			const cells = [];
+			const GX = choreo?.spacing?.home_grid_x ?? 0.15; // side by side, facing camera: 0.15 m leaves a walker's way between
+			for (let row = 0, z = zTop; z >= zBot - 1e-9; row++, z -= SEPZ) for (let x = surf.x[0] + 0.06 + (row % 2) * GX / 2; x <= surf.x[1] - 0.06; x += GX) {
+				const q = [x, z];
+				if (space.clearance(surf, q[0], q[1]) < 0.058 || !space.lineFree(surf, 0.045, q, [q[0], surf.z[1] - FRONT + 0.06])) continue;
+				cells.push(q);
+			}
+			const pairs = [];
+			for (const r of floorR) for (const c of cells) pairs.push([dist2([r.lay.pos[0], r.lay.pos[2]], c), r, c]);
+			pairs.sort((a, b) => a[0] - b[0] || (a[1].id < b[1].id ? -1 : 1));
+			const gotR = new Set(), gotC = new Set();
+			for (const [, r, c] of pairs) {
+				if (gotR.has(r) || gotC.has(c)) continue;
+				const L = [r.lay.pos[0], r.lay.pos[2]], pth = space.findPath(surf, L, c, 0.04);
+				if (!pth || polyline(pth).length > dist2(L, c) * 1.6 + 0.15) continue;
+				gotR.add(r); gotC.add(c); r.spot = c.slice(); r.gridHome = true;
+			}
+			// second pass: anyone left takes the nearest free cell it can reach at all
+			for (const [, r, c] of pairs) {
+				if (gotR.has(r) || gotC.has(c)) continue;
+				if (!space.findPath(surf, [r.lay.pos[0], r.lay.pos[2]], c, 0.03)) continue;
+				gotR.add(r); gotC.add(c); r.spot = c.slice(); r.gridHome = true;
+			}
+			if (opts_.debug) console.log("home grid", cells.length, "cells for", floorR.length, "floor rats; unplaced", floorR.filter((r) => !gotR.has(r)).map((r) => r.id).join(","));
+		}
+	}
 	for (let it = 0; it < 60; it++) {
 		for (const a of list) {
-			if (!roomy(a)) continue;
+			if (!roomy(a) || a.gridHome) continue;
 			let fx = 0, fz = 0;
 			for (const b of list) {
 				if (a === b || Math.abs(a.surf.top - b.surf.top) > 0.12) continue;
@@ -160,16 +195,20 @@ export function buildPlan(opts) {
 			a.spot[1] = Math.max(zMin, Math.min(zMax, a.spot[1]));
 		}
 	}
+	// a floor home needs a clear straight lane forward to the front strip (formations, the conga) and no
+	// big detour from where the director left the rat: no homes in pockets between props
+	const frontLane = (a, q) => space.lineFree(a.surf, 0.045, q, [q[0], a.surf.z[1] - FRONT + 0.06]) && (() => { const L = [a.lay.pos[0], a.lay.pos[2]], pth = space.findPath(a.surf, L, q, 0.04); return !!pth && polyline(pth).length <= dist2(L, q) * 1.5 + 0.12; })();
 	for (const a of list) {
-		if (!a.floor) continue;
+		if (!a.floor || a.gridHome) continue;
 		const zMax = a.surf.z[1] - FRONT;
-		const crowded = list.some((b) => b !== a && Math.abs(b.surf.top - a.surf.top) < 0.12 && edist(b.spot, a.spot) < SEP - 0.005) || space.clearance(a.surf, a.spot[0], a.spot[1]) < 0.058;
+		const crowded = !frontLane(a, a.spot) || list.some((b) => b !== a && Math.abs(b.surf.top - a.surf.top) < 0.12 && edist(b.spot, a.spot) < SEP - 0.005) || space.clearance(a.surf, a.spot[0], a.spot[1]) < 0.058;
 		if (a.spot[1] <= zMax + 0.005 && !crowded) continue;
 		let best = null, bd = 1e9;
 		for (let dx = -0.5; dx <= 0.5; dx += 0.02) for (let z = zMax; z >= a.surf.z[0] + BODY; z -= 0.02) {
 			const q = [a.spot[0] + dx, z];
 			if (space.clearance(a.surf, q[0], q[1]) < 0.058) continue;
 			if (list.some((b) => b !== a && Math.abs(b.surf.top - a.surf.top) < 0.12 && edist(b.spot, q) < SEP)) continue;
+			if (!frontLane(a, q)) continue;
 			const d = dist2(q, a.spot);
 			if (d < bd) { bd = d; best = q; }
 		}
@@ -419,6 +458,9 @@ export function buildPlan(opts) {
 				pb = space.settle(b.surf, mid[0] + ux * 0.062, mid[1] + uz * 0.062, 0.055, [...others, [pa[0], pa[1], 0.112]]);
 				if (dist2(pa, pb) < 0.105) { pa = a.spot; pb = b.spot; }
 			}
+			// partners only meet when their homes are close: the meet-up walks are not group-scheduled, so
+			// long ones through a crowded counter would cut across other rats (SPEC §23a: simpler is better)
+			if (dist2(a.spot, b.spot) > (choreo?.spacing?.partner_reach ?? 0.24)) continue;
 			const path = (r, p) => (dist2(r.spot, p) < 0.005 ? null : space.findPath(r.surf, r.spot, p, 0.05));
 			let A = path(a, pa), B = path(b, pb);
 			if ((pa !== a.spot && !A) || (pb !== b.spot && !B)) { pa = a.spot; pb = b.spot; A = B = null; }
@@ -434,7 +476,7 @@ export function buildPlan(opts) {
 				addMove(r, b0 - w, b0, V.walk[0], { label: "to partner" });
 				hold(r, b0, b1, { mode: "point", p: other }, p);
 				r.rootSegs.push({ type: "walk", b0: b1, b1: b1 + w, pl: polyline(pth.slice().reverse()), face: { mode: "heading" } });
-				addMove(r, b1, b1 + w, V.walk[0], { label: "back home" });
+				addMove(r, b1, b1 + w, V.walk[0], { label: "back home (partner)" });
 			};
 			go(a, pa, A, pb); go(b, pb, B, pa);
 			addMove(a, b0, b1, clipA, { label: "PARTNER " + clipA.name.replace(/^dance_partner_/, "").replace(/_a$/, "") });
@@ -469,20 +511,30 @@ export function buildPlan(opts) {
 	const capSeg = (p, yaw) => { const sx = Math.sin(yaw), sz = Math.cos(yaw); return [[p[0] - sx * RUMPg, p[1] - sz * RUMPg], [p[0] + sx * NOSEg, p[1] + sz * NOSEg]]; };
 	const ptSegG = (q, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, u = L > 1e-12 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / L)) : 0; return Math.hypot(q[0] - a[0] - u * dx, q[1] - a[1] - u * dz); };
 	const capDist = (p, ya, q, yb) => { const [a0, a1] = capSeg(p, ya), [b0, b1] = capSeg(q, yb); return Math.min(ptSegG(a0, b0, b1), ptSegG(a1, b0, b1), ptSegG(b0, a0, a1), ptSegG(b1, a0, a1)); };
+	let DBG = null;
+	const whyRoute = {}; // debug: why a route failed / degraded, per rat
 	function plan2(items, { mode, fixed, until, standIn, statics, approach }) {
 		// mode "in": everyone must be inside by `fixed` (latest departure from outside ≥ until);
 		// mode "out": departures from inside in [fixed, until].
 		for (const p of items) {
 			// with a fill order, only the slots filled before mine (and left after mine) are in the way
-			const avoidIn = items.filter((o) => o !== p && (o.ord === undefined || o.ord < p.ord)).map((o) => [o.at[0], o.at[1], standIn + V.walk[0].space]);
+			// filled slots are bodies (capsules along the slot's yaw): side by side they leave a walker's
+			// width between them, which one big circle per slot would wall off
+			const slotYaw = (o) => (o.q ? o.q[2] : o.yaw ?? 0);
+			const avoidIn = items.filter((o) => o !== p && (o.ord === undefined || o.ord < p.ord)).flatMap((o) => { const R = standIn + HWg + 0.006, [a, c] = capSeg(o.at, slotYaw(o)); return [[o.at[0], o.at[1], R], [a[0], a[1], R], [c[0], c[1], R]]; });
 			const avoidOut = items.filter((o) => o !== p).map((o) => [o.out[0], o.out[1], o.outSpace + 0.042]);
 			const a0 = approach ? approach(p) : null;
 			const start = a0 || p.at;
 			// a standing rat can tuck in ("make way"): if the roomy path fails, plan against tucked radii
 			const PATHC = choreo?.spacing?.path_clearance ?? 0.042;
-			const TK = (V.makeWay?.space ?? 0.036) + V.walk[0].space + 0.006;
+			// tucked-in rats ("make way") need only their tuck reach + a walker's half width (capsules, §20b)
+			const TK = (V.makeWay?.space ?? 0.036) + HWg + 0.002;
 			const tight = (L) => L.map(([x, z, r]) => [x, z, Math.min(r, TK)]);
-			const tighter = (L) => L.map(([x, z, r]) => [x, z, Math.min(r, TK - 0.004)]);
+			const tighter = (L) => L.map(([x, z, r]) => [x, z, Math.min(r, TK - 0.008)]);
+			// a crowded home sits inside its neighbours' circles: shrink any circle that swallows an end point
+			const ends = (L) => L.map(([x, z, r]) => [x, z, Math.min(r, Math.hypot(x - start[0], z - start[1]) - 0.003, Math.hypot(x - p.out[0], z - p.out[1]) - 0.003)]).filter((c) => c[2] > 0.008);
+			const fp = space.findPath;
+			space.findPath = (sf, a, b, cl, L) => fp(sf, a, b, cl, L && ends(L));
 			const tries = [
 				() => space.findPath(counter, start, p.out, PATHC, [...statics, ...avoidIn, ...avoidOut]),
 				() => space.findPath(counter, start, p.out, PATHC, [...tight(statics), ...avoidIn, ...tight(avoidOut)]),
@@ -493,7 +545,10 @@ export function buildPlan(opts) {
 				() => space.findPath(counter, start, p.out, PATHC),
 			];
 			let sub = null, lvl = 0;
-			for (; lvl < tries.length && !sub; lvl++) sub = tries[lvl]();
+			// every accepted path keeps the prop clearance on every segment (some fallbacks do not)
+			const propsOk = (pth) => !!pth && pth.every((q, i) => i === 0 || space.lineFree(counter, Math.min(PATHC, 0.0415), pth[i - 1], q));
+			try { for (; lvl < tries.length && !sub; lvl++) { sub = tries[lvl](); if (sub && !propsOk(sub)) sub = null; } if (!sub) sub = tries[tries.length - 1](); if (opts_.debug && lvl > 4) console.log("why", p.r.id, mode, fixed, "statics", !!space.findPath(counter, start, p.out, PATHC, statics), "slots", !!space.findPath(counter, start, p.out, PATHC, avoidIn), "homes", !!space.findPath(counter, start, p.out, PATHC, avoidOut), "none", !!space.findPath(counter, start, p.out, PATHC), JSON.stringify(start), JSON.stringify(p.out)); } finally { space.findPath = fp; }
+			if (opts_.debug && lvl > 1) (whyRoute[p.r.id] = whyRoute[p.r.id] || []).push(`${mode}@${fixed}: path needed fallback level ${lvl} (${["roomy", "tight statics", "tight all", "tighter", "no slots", "statics only", "props only"][lvl - 1]})`);
 			if (opts_.debug && lvl > 3) console.log("path level", lvl, p.r.id, mode, fixed);
 			if (false) sub = space.findPath(counter, start, p.out, PATHC, [...statics, ...avoidIn, ...avoidOut]) || space.findPath(counter, start, p.out, PATHC, [...tight(statics), ...avoidIn, ...tight(avoidOut)]) || space.findPath(counter, start, p.out, PATHC, [...tight(statics), ...tight(avoidIn), ...tight(avoidOut)]) || space.findPath(counter, start, p.out, 0.037, [...tight(statics), ...tight(avoidIn)]) || space.findPath(counter, start, p.out, 0.034, [...tighter(statics), ...tighter(avoidIn), ...tighter(avoidOut)]) || space.findPath(counter, start, p.out, PATHC);
 			if (!sub) { sub = [start, p.out]; if (opts_.debug) console.log("no path", p.r.id, start, p.out); }
@@ -502,25 +557,37 @@ export function buildPlan(opts) {
 			p.dep = undefined;
 		}
 		const ear = (p) => (mode === "in" ? 0 : fixed), lat = (p) => (mode === "in" ? Math.max(0, fixed - until - p.w) : Math.max(fixed, until - p.w));
+		// yaws for the capsule cost: walkers face along their path, rats standing in a slot face its yaw
+		// (formations face the camera), rats at home face their home yaw
+		const walkYaw = (pl, u) => along(pl, Math.max(0, Math.min(1, smooth(u))) * pl.length)[2];
+		const yawIn = (p) => (p.q ? p.q[2] : p.yaw ?? (mode === "in" || p.r.spot !== p.out ? 0 : p.r.yaw0));
+		const yawOut = (p) => (dist2(p.out, p.r.spot) < 0.01 ? p.r.yaw0 ?? 0 : 0);
 		const cost = (p, h) => {
 			let bad = 0;
 			for (let tt = h - 1; tt <= h + p.w + 2; tt += 0.25) {
 				const me = tt < h ? p.at : tt < h + p.w ? walkPos(p.path, (tt - h) / p.w) : p.out;
-				const ms = tt < h ? (mode === "in" ? standIn : Math.max(standIn, tt > h - 1 ? WS : 0)) : tt < h + p.w - 1 ? WS : tt < h + p.w ? Math.max(WS, mode === "in" ? standIn : p.outSpace) : p.outSpace;
+				const myaw = tt < h ? yawIn(p) : tt < h + p.w ? walkYaw(p.path, (tt - h) / p.w) : yawOut(p);
+				// capsule rule (§20b, as the test measures it): a walker is its body half width; a rat back at
+				// home can tuck in to let it pass (make-way pass), so it counts with its tuck reach
+				const WB = HWg + 0.004, HOME = (sp) => Math.min(sp, TUCK);
+				const ms = tt < h ? (mode === "in" ? standIn : Math.max(standIn, tt > h - 1 ? WB : 0)) : tt < h + p.w - 1 ? WB : tt < h + p.w ? Math.max(WB, mode === "in" ? standIn : HOME(p.outSpace)) : HOME(p.outSpace);
 				for (const o of items) {
 					if (o === p) continue;
-					let op, os;
-					if (o.dep === undefined || tt < o.dep) { op = o.at; os = standIn; }
-					else if (tt < o.dep + o.w) { op = walkPos(o.path, (tt - o.dep) / o.w); os = tt < o.dep + o.w - 1 ? WS : Math.max(WS, o.outSpace); }
-					else { op = o.out; os = o.outSpace; }
-					const d = dist2(me, op), need = ms + os + 0.004;
-					if (d < need) bad += need - d;
+					let op, os, oy;
+					if (o.dep === undefined || tt < o.dep) { op = o.at; os = standIn; oy = yawIn(o); }
+					else if (tt < o.dep + o.w) { op = walkPos(o.path, (tt - o.dep) / o.w); os = tt < o.dep + o.w - 1 ? WB : Math.max(WB, HOME(o.outSpace)); oy = walkYaw(o.path, (tt - o.dep) / o.w); }
+					else { op = o.out; os = HOME(o.outSpace); oy = yawOut(o); }
+					if (Math.abs(me[0] - op[0]) > 0.4 || Math.abs(me[1] - op[1]) > 0.4) continue;
+					// oriented capsules (rump → nose along yaw), as the test measures them
+					const d = capDist(me, myaw, op, oy), need = Math.max(HWg, ms - 0.004) + Math.max(HWg, os - 0.004) + 0.002;
+					if (d < need) { bad += need - d; if (DBG) DBG[o.r.id + (tt < h ? "@pre" : tt < h + p.w ? "@walk" : "@post")] = (DBG[o.r.id + (tt < h ? "@pre" : tt < h + p.w ? "@walk" : "@post")] || 0) + need - d; }
 				}
-				for (const st of statics) { const d = dist2(me, st) - st[2] - (ms - 0.04); if (d < 0) bad -= d; }
+				for (const st of statics) { const d = dist2(me, st) - st[2] - (ms - 0.04); if (d < 0) { bad -= d; if (DBG) DBG.statics = (DBG.statics || 0) - d; } }
 			}
 			return bad;
 		};
 		const WS = V.walk[0].space;
+		const TUCK = (V.makeWay?.space ?? 0.041) + 0.002;
 		if (items.length && items[0].ord !== undefined) {
 			// ordered fill: last-in / first-out slots are scheduled first, departures never decrease
 			items.sort((a, b) => b.ord - a.ord);
@@ -554,7 +621,7 @@ export function buildPlan(opts) {
 			if (total === 0) break;
 		}
 		}
-		if (opts_.debug) for (const p of items) if (p.bad > 0.02) console.log("travel", mode, fixed, p.r.id, "bad", p.bad.toFixed(3));
+		if (opts_.debug) for (const p of items) if (p.bad > 0.02) { DBG = {}; cost(p, p.dep); console.log("travel", mode, fixed, p.r.id, "bad", p.bad.toFixed(3), JSON.stringify(Object.fromEntries(Object.entries(DBG).map(([k, v]) => [k, +v.toFixed(3)])))); DBG = null; }
 		for (const p of items) {
 			if (mode === "in") { p.g1 = fixed - p.dep; p.g0 = p.g1 - p.w; p.inPath = polyline(p.path.pts.slice().reverse()); }
 			else { p.h0 = p.dep; p.h1 = p.dep + p.w; }
@@ -578,19 +645,22 @@ export function buildPlan(opts) {
 	const FS = choreo?.spacing?.formation_space ?? 0.05;
 	FS_ = FS;
 	const SP = 2 * FS + 0.012;
+	const FILL_OUT_IN = (choreo?.spacing?.formation_fill ?? "out_in") === "out_in"; // outer slots first: the row is a wall once filled
 	const SOLO_SP = Math.max(0.05, ...V.solo.map((c) => c.space));
 	// oriented capsule: a rat facing the camera reaches half a body length toward the edge (§20b)
 	const HL = choreo?.footprint?.nose ?? (choreo?.footprint?.length ?? 0.14) / 2; // root → nose (rig contract)
 	const stageSpot = (centre) => [centre, counter.z[1] - Math.max(SOLO_SP, HL) - 0.012]; // downstage, near the lip
 	function formationSlots(n, { centre = CX, stage = false } = {}) {
 		if (!counter) return [];
-		const zA = counter.z[1] - Math.max(FS, HL) - 0.012 - (stage ? Math.max(SOLO_SP, HL) + FS + 0.03 : 0), zB = zA - Math.sqrt(Math.max(0, SP * SP - (SP / 2) ** 2)) - 0.002;
+		// the featured rat takes the centre slot of the front row (a separate stage spot in front of the
+		// row would push the whole line upstage into the props)
+		const zA = counter.z[1] - Math.max(FS, HL) - 0.012, zB = zA - Math.sqrt(Math.max(0, SP * SP - (SP / 2) ** 2)) - 0.002;
 		const stg = stageSpot(centre);
 		const cand = [];
 		for (const [z, off, row] of [[zA, 0, 0]]) { void zB;
 			for (let x = centre - 1.6 + off; x <= centre + 1.6; x += SP) {
 				if (space.clearance(counter, x, z) < FS + 0.002) continue;
-				if (stage && dist2([x, z], stg) < SOLO_SP + FS + 0.008) continue;
+
 				cand.push({ at: [x, z], row, d: Math.abs(x - centre) + row * 0.05 });
 			}
 		}
@@ -599,7 +669,7 @@ export function buildPlan(opts) {
 		const ok = cand.filter((c) => { const pth = space.findPath(counter, c.at, [centre, zA], 0.04); return pth && polyline(pth).length <= Math.abs(c.at[0] - centre) + 0.08; });
 		ok.sort((a, b) => a.d - b.d);
 		const out = ok.slice(0, n);
-		if (stage && space.clearance(counter, stg[0], stg[1]) >= SOLO_SP) out.push({ at: stg, row: 0, stage: true, d: 0 });
+		if (stage && out.length) out[0].stage = true; // nearest the centre
 		return out;
 	}
 	function formation(who, arrive, leave, { label, stage = null, gatherFrom = arrive - 16, leaveUntil = leave + 16, from = null, face = 0, noDisperse = false } = {}) {
@@ -628,12 +698,15 @@ export function buildPlan(opts) {
 		if (opts_.debug) console.log("formation", label, "cand", cand.length, "slots0", all0.length, "members", members.length, "rest", rest.length, all0.map((x) => x.at[0].toFixed(2)).join(","));
 		// assign by greedy nearest pairs (rats already standing near a slot take it → short, uncrossed walks)
 		const src = (r) => (from ? from(r) : outPos(r));
-		const pairsD = [];
-		for (const r of members) for (const sl of rest) pairsD.push([dist2(src(r), sl.at), r, sl]);
-		pairsD.sort((a, b) => a[0] - b[0]);
-		const gotR = new Set(), gotS = new Set(), assign = [];
-		for (const [, r, sl] of pairsD) if (!gotR.has(r) && !gotS.has(sl)) { gotR.add(r); gotS.add(sl); assign.push([r, sl]); }
-		const items = assign.map(([r, sl]) => ({ r, at: sl.at, out: src(r), outSpace: from ? 0.04 : outSp(r), row: sl.row, ord: sl.row * 100 + Math.abs(sl.at[0] - CX) }));
+		// order-preserving assignment along the row (rats by x of where they start, slots by x): no two
+		// walks cross, so nobody has to walk past the whole line
+		const assign = [];
+		{
+			const rs = members.slice().sort((a, b) => src(a)[0] - src(b)[0] || (a.id < b.id ? -1 : 1));
+			const sl = rest.slice().sort((a, b) => a.at[0] - b.at[0]);
+			for (let i = 0; i < Math.min(rs.length, sl.length); i++) assign.push([rs[i], sl[i]]);
+		}
+		const items = assign.map(([r, sl]) => ({ r, at: sl.at, out: src(r), outSpace: from ? 0.04 : outSp(r), row: sl.row, ord: sl.row * 100 + (FILL_OUT_IN ? -Math.abs(sl.at[0] - CX) : Math.abs(sl.at[0] - CX)) }));
 		if (stage && centreSlot && cand.includes(stage)) items.push({ r: stage, at: centreSlot.at, out: from ? from(stage) : outPos(stage), outSpace: from ? 0.04 : outSp(stage), row: 0, ord: -1 });
 		let all = items.map((p) => p.r);
 		let st = staticsFor(all);
@@ -1524,6 +1597,38 @@ export function buildPlan(opts) {
 			const K2 = K.filter(([kb]) => kb < h0).concat([[h0, u0], [h0 + d, u0]], K.filter(([kb]) => kb > h0).map(([kb, u]) => [kb + d, u]));
 			W.warp = K2; W.b1 += d; W.stalled = (W.stalled || 0) + d;
 			for (const m of r.moves) if (/back to the station|back home/.test(m.label) && m.b1 >= W.b1 - d - 1e-6 && m.b0 <= h0) m.b1 += d;
+			bake(r);
+			return true;
+		},
+		// re-time one walk of a pair that would brush: a walk home leaves later (the rat waits in its slot),
+		// a walk out from home leaves earlier (the rat stands in its slot longer); only into free time
+		shiftWalk(r, b, d = 2) {
+			const W = resolver.walkAt(r, b);
+			if (!W || !W.pl || W.side || W.turnOnly || (W.shifted || 0) >= 8) return false;
+			const P0 = W.pl.pts[0], P1 = W.pl.pts[W.pl.pts.length - 1];
+			const atSpot = (q) => Math.hypot(q[0] - r.spot[0], q[1] - r.spot[1]) < 0.01;
+			const hereHold = (g, q) => g.type === "hold" && Math.hypot(g.x - q[0], g.z - q[1]) < 0.01;
+			const others = r.rootSegs.filter((g) => g !== W && g.b0 > -PAD + 1e-6);
+			const mv = (lab) => r.moves.find((m) => m.b0 <= W.b0 + 0.01 && m.b1 >= W.b1 - 0.01 && /walk|step|formation|home|station|line up|downstage|partner|matchbox/.test(m.label))?.label || lab;
+			if (atSpot(P1)) {
+				// going home: later. Nothing may start before the new arrival except holds at home
+				if (others.some((g) => g.b0 > W.b0 && g.b0 < W.b1 + d + 1 && !hereHold(g, r.spot))) return false;
+				const pre = others.filter((g) => hereHold(g, P0) && g.b1 >= W.b0 - 0.01 && g.b0 < W.b0).sort((x, y) => y.b0 - x.b0)[0];
+				if (!pre) return false;
+				const lab = mv("back home");
+				pre.b1 = W.b0 + d; const ob0 = W.b0; W.b0 += d; W.b1 += d; delete W.warp; W.shifted = (W.shifted || 0) + d;
+				addMove(r, ob0, W.b0, V.line[0], { label: "waiting to go home" });
+				addMove(r, W.b0, W.b1, V.walk[0], { label: lab });
+			} else if (atSpot(P0)) {
+				// leaving home: earlier. Nothing may end inside the new departure window except holds at home
+				if (others.some((g) => g.b1 > W.b0 - d - 1 && g.b0 < W.b0 && !hereHold(g, r.spot) && !(g.type === "hop"))) return false;
+				const post = others.filter((g) => hereHold(g, P1) && g.b0 <= W.b1 + 0.01 && g.b1 > W.b1).sort((x, y) => x.b0 - y.b0)[0];
+				if (!post) return false;
+				const lab = mv("into formation");
+				post.b0 = W.b1 - d; const ob1 = W.b1; W.b0 -= d; W.b1 -= d; delete W.warp; W.shifted = (W.shifted || 0) + d;
+				addMove(r, W.b0, W.b1, V.walk[0], { label: lab });
+				addMove(r, W.b1, ob1, V.line[0], { label: "in formation" });
+			} else return false;
 			bake(r);
 			return true;
 		},

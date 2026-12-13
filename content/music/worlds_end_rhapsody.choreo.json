@@ -19,7 +19,7 @@
   "source": "character.json v0.5"
  },
  "spacing": {
-  "home_sep": 0.15,
+  "home_sep": 0.17,
   "front_strip": 0.27,
   "conga_gap": 0.185,
   "conga_speed": 0.05,

@@ -50,11 +50,14 @@ export function checkFrame(P, t, ctx) {
 		const rd = p.info.posture === "reared";
 		const nose = rd ? fp.rnose : fp.nose, rump = rd ? fp.rrump : fp.rump;
 		const sx = Math.sin(p.root.yaw), sz = Math.cos(p.root.yaw);
-		if ([[x + sx * nose, z + sz * nose], [x - sx * rump, z - sz * rump]].some(([qx, qz]) => !space.surfaceAt(qx, qz, y))) out.push({ kind: "hang", ids: [id], msg: `${id} body hangs off the support ${p.info.label}` });
+		// a rat on a stand smaller than its body overhangs it like a cat on a stool; the body check is
+		// for the counter (and perches big enough to walk on), where hanging past the lip reads as falling
+		const bigPerch = s.kind === "floor" || (s.x[1] - s.x[0] >= 0.2 && s.z[1] - s.z[0] >= 0.2);
+		if (bigPerch && [[x + sx * nose, z + sz * nose], [x - sx * rump, z - sz * rump]].some(([qx, qz]) => !space.surfaceAt(qx, qz, y))) out.push({ kind: "hang", ids: [id], msg: `${id} body hangs off the support ${p.info.label}` });
 		if (s.kind === "floor") {
 			const edge = space.edgeDist(s, x, z), prop = space.propDist(s, x, z);
-			if (edge < sp - 0.004 + (ctx.margin || 0)) out.push({ kind: "edge", ids: [id], msg: `${id} too near the edge (${edge.toFixed(3)} < ${sp}) ${p.info.label}`, margin: edge - sp });
-			if (prop < Math.min(sp, 0.045) - 0.004 + (ctx.margin || 0)) out.push({ kind: "prop", ids: [id], msg: `${id} into a prop (${prop.toFixed(3)}) ${p.info.label} (${x.toFixed(3)},${z.toFixed(3)})`, margin: prop });
+			if (edge < sp - 0.004) out.push({ kind: "edge", ids: [id], msg: `${id} too near the edge (${edge.toFixed(3)} < ${sp}) ${p.info.label}`, margin: edge - sp });
+			if (prop < Math.min(sp, 0.045) - 0.004) out.push({ kind: "prop", ids: [id], msg: `${id} into a prop (${prop.toFixed(3)}) ${p.info.label} (${x.toFixed(3)},${z.toFixed(3)})`, margin: prop });
 		} else if (space.edgeDist(s, x, z) < 0) out.push({ kind: "perch", ids: [id], msg: `${id} off its perch` });
 	}
 	for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {

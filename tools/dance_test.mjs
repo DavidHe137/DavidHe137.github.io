@@ -14,8 +14,10 @@ const verbose = process.argv.includes("--verbose");
 const choreo = JSON.parse(fs.readFileSync(path.join(here, "../content/music/worlds_end_rhapsody.choreo.json"), "utf8"));
 const glb = path.join(here, "../assets/models/rat_dances.glb");
 const meta = fs.existsSync(glb) ? readDanceMetaFromGlb(fs.readFileSync(glb)) : null;
-const fixT = process.argv.find((a) => a.startsWith("--fixture="))?.split("=")[1] || "120";
-const danceData = DANCE_DATA[fixT];
+// primary fixture: the engine's real director.danceData() at the drop (tools/dance_test_fixture_engine.json,
+// from claude/kitchen-engine-dance); --fixture=30|120|300 are the older animation-track snapshots
+const fixT = process.argv.find((a) => a.startsWith("--fixture="))?.split("=")[1] || "engine";
+const danceData = fixT === "engine" ? JSON.parse(fs.readFileSync(path.join(here, "dance_test_fixture_engine.json"), "utf8")).danceData : DANCE_DATA[fixT];
 // the record player is read from its glb (SPEC §21), the footprint from choreo.json (synced from
 // docs/contracts/character.json by tools/dance_choreo_footprint.mjs)
 const rpGlb = path.join(here, "../assets/models/record_player.glb");
@@ -75,6 +77,14 @@ for (const e of dance.timeline.filter((e) => e.type === "unison")) {
 	if (p.info.kind === "unison" && Math.abs(p.layers.find((l) => l.weight > 0.5)?.time % (60 / 123)) > 1e-3) accentErr++;
 }
 if (accentErr) fail(`${accentErr} unison accents off-beat`);
+// staging must survive the real input (SPEC §23a, lead 2026-12-13): count rats that really take part
+{
+	const kept = (re) => { const e = dance.timeline.find((x) => re.test(x.type + " " + x.label) && x.who?.length); if (!e) return 0; return e.who.filter((id) => !(dance.plan.rats[id].cancelled || []).some(([a, z]) => a <= e.b1 + 4 && z >= e.b1 - 1)).length; };
+	const need = choreo?.minimums || { conga: 10, peak_a_front_line: 12, apex: 16 };
+	const got = { conga: kept(/^conga /), peak_a_front_line: kept(/formation .*peak A/i), apex: kept(/formation .*apex/i) };
+	console.log(`staging: conga ${got.conga}, peak A front line ${got.peak_a_front_line}, apex ${got.apex}`);
+	for (const k of Object.keys(need)) if (fixT === "engine" && got[k] < need[k]) fail(`${k} has ${got[k]} rats (needs ≥ ${need[k]})`);
+}
 // timeline coverage
 const types = new Set(dance.timeline.map((e) => e.type));
 for (const need of ["unison", "solo", "partner", "ripple", "call", "response", "conga", "wake"]) if (!types.has(need)) fail(`plan lacks ${need}`);

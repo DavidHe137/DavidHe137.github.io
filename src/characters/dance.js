@@ -95,7 +95,17 @@ export function normalizeDanceInputs(opts = {}) {
 	}
 	// the record player: the director's own obstacle wins, then the col box read from record_player.glb
 	// (opts.recordPlayer = recordPlayerFrom(propNodesFrom…), see dance_glb.js), then the legacy default
-	const obsIn = (opts.obstacles || dd.obstacles || DEFAULT_OBSTACLES).slice();
+	// sanity: a collision box wider than any counter prop (a container hull exported as its whole
+	// bounding volume, e.g. a pot or wok spanning the counter) is input damage, not a prop: drop it
+	// and say so (graceful degradation, SPEC §21), rather than let it wall off the whole stage
+	const maxExt = opts.choreo?.spacing?.max_obstacle_extent ?? 0.7;
+	const warnings = [];
+	const obsIn = (opts.obstacles || dd.obstacles || DEFAULT_OBSTACLES).filter((o) => {
+		if (!o.min || !o.max) return true;
+		const ex = o.max[0] - o.min[0], ez = o.max[2] - o.min[2];
+		if (ex > maxExt || ez > maxExt) { warnings.push(`obstacle ${o.name} ignored: footprint ${ex.toFixed(2)} × ${ez.toFixed(2)} m is larger than any prop (max_obstacle_extent ${maxExt})`); return false; }
+		return true;
+	});
 	const rp = opts.recordPlayer || null;
 	const ddRP = obsIn.find((o) => /record_player/.test(o.name || o.id || ""));
 	if (rp?.obstacle && !ddRP) { const i = obsIn.findIndex((o) => o.id === "record_player"); if (i >= 0) obsIn.splice(i, 1); obsIn.push(rp.obstacle); }
@@ -106,7 +116,7 @@ export function normalizeDanceInputs(opts = {}) {
 	const floor = surfaces.find((s) => s.kind === "floor");
 	if (floor) for (const p of surfaces) if (p.kind === "perch" && p.top > floor.top + 0.004 && p.top < floor.top + 0.12 && p.x[1] > floor.x[0] && p.x[0] < floor.x[1] && p.z[1] > floor.z[0] && p.z[0] < floor.z[1] && !obstacles.some((o) => o.perchOnly === p.id))
 		obstacles.push({ id: "perch_" + p.id, kind: "box", x: p.x.slice(), z: p.z.slice(), y: [floor.top, p.top], perchOnly: p.id });
-	return { ids, layout, surfaces, obstacles, landmarks };
+	return { ids, layout, surfaces, obstacles, landmarks, warnings };
 }
 
 // Body footprint (oriented capsule, §20b) from the character contract (docs/contracts/character.json):
@@ -130,7 +140,8 @@ export function createDance(opts = {}) {
 	// a character contract passed at runtime wins over the footprint copied into choreo.json
 	if (choreo && opts.character) choreo = { ...choreo, footprint: { ...(choreo.footprint || {}), ...footprintFromCharacter(opts.character) } };
 	const meta = { ...PLACEHOLDER_META, ...(opts.meta || {}) };
-	const { ids, layout, surfaces, obstacles, landmarks } = normalizeDanceInputs(opts);
+	const { ids, layout, surfaces, obstacles, landmarks, warnings: inputWarnings } = normalizeDanceInputs(opts);
+	if (inputWarnings.length && opts.debug !== false && typeof console !== "undefined") for (const w of inputWarnings) console.warn("dance:", w);
 	const plan = buildPlan({
 		ids, meta, beatMap: opts.beatMap, layout, surfaces, obstacles, choreo,
 		personalities: { ...(choreo ? {} : DEFAULT_PERSONALITIES), ...(choreo?.personalities || {}), ...(opts.personalities || {}) },
@@ -302,7 +313,7 @@ export function createDance(opts = {}) {
 	// Zero visible clipping beats ambition: sample the finished plan with the same checks as the test
 	// (dance_check.js) and simplify wherever anything brushes, clips or hangs off. A rat away from home
 	// gives up that whole trip (it grooves at home instead); a rat at home tucks in. Repeat until clean.
-	const resolveLog = [];
+	const resolveLog = [], cancelWhy = [];
 	if (opts.resolve !== false && plan.resolver) {
 		const R = plan.resolver, space = plan.space;
 		const CTX = { ids, space, surfaces, layout, choreo, duration: opts.beatMap.duration || prep.beats[prep.beats.length - 1], margin: opts.resolveMargin ?? 0.004 };
@@ -311,8 +322,8 @@ export function createDance(opts = {}) {
 		const heroOf = (id) => !!(choreo?.personalities?.[id]?.hero);
 		for (let pass = 0; pass < (opts.resolvePasses ?? 20); pass++) {
 			const acts = new Map(); // id → {replan, cancel, tuck: [beats]}
-			const why = {};
-			const want = (id, kind, b, v) => { const a = acts.get(id) || { replan: [], cancel: [], tuck: [], delay: [], stall: [] }; a[kind].push([b, v.kind]); acts.set(id, a); const key = id + ":" + kind; if (!why[key]) why[key] = v.msg + " @" + b.toFixed(1); };
+			const why = {}, hist = {};
+			const want = (id, kind, b, v) => { const a = acts.get(id) || { replan: [], cancel: [], tuck: [], delay: [], stall: [], shift: [], shift2: [] }; a[kind].push([b, v.kind]); (a.whyOf = a.whyOf || {})[Math.round(b * 4)] = v.msg.slice(0, 120); acts.set(id, a); const key = id + ":" + kind + (kind === "cancel" ? ":" + Math.round(R.trip(rats[id], b)?.[0] ?? b) : ""); if (!why[key]) why[key] = v.msg + " @" + b.toFixed(1); };
 			const canReplan = (id, b) => { const g = R.walkAt(rats[id], b); return !!g && !g.turnOnly && !g.side && !(g.replanned >= 3) && R.moving(rats[id], b); };
 			let prev = null, nViol = 0;
 			for (let k = -2 * HZ; k <= T * HZ; k++) {
@@ -323,6 +334,7 @@ export function createDance(opts = {}) {
 				prev = P;
 				for (const v of V) {
 					nViol++;
+					{ const hk = v.kind + " " + (v.msg.match(/\[(.*)\]/)?.[1] || v.msg.replace(/^\S+ /, "").replace(/[-\d.(),]+/g, "")).slice(0, 60); hist[hk] = (hist[hk] || 0) + 1; }
 					const bs = v.ids.map((id) => P[id].info.beat);
 					if (v.ids.length === 1) {
 						const id = v.ids[0];
@@ -333,6 +345,12 @@ export function createDance(opts = {}) {
 					}
 					// a pair: re-path a walker around the other; else the one away from home gives up its
 					// trip (non-heroes first, shorter trips first); else both tuck in
+					// a walker brushing a rat dancing at home: the one at home tucks in first (cheap, local)
+					const home = v.ids.map((id, j) => ({ id, j })).filter((c) => !R.moving(rats[c.id], bs[c.j]) && !/makes way|PARTNER|SOLO/.test(P[c.id].info.label));
+					if (home.length && home.length < 2) { want(home[0].id, "tuck", bs[home[0].j], v); continue; }
+					// two walkers: re-time one of them (the later starter first)
+					const wk = v.ids.map((id, j) => ({ id, j, g: R.walkAt(rats[id], bs[j]) })).filter((c) => c.g && R.moving(rats[c.id], bs[c.j]) && !c.g.side && !((c.g.shifted || 0) >= 8));
+					if (wk.length === 2) { wk.sort((x, y) => y.g.b0 - x.g.b0 || (x.id < y.id ? -1 : 1)); want(wk[0].id, "shift", bs[wk[0].j], v); continue; }
 					const rp = v.ids.map((id, j) => ({ id, j })).filter((c) => canReplan(c.id, bs[c.j]));
 					if (rp.length) { const c = rp.sort((x, y) => R.walkAt(rats[y.id], bs[y.j]).b0 - R.walkAt(rats[x.id], bs[x.j]).b0)[0]; want(c.id, "replan", bs[c.j], v); continue; }
 					const cand = v.ids.map((id, j) => ({ id, j, tp: R.trip(rats[id], bs[j]) })).filter((c) => c.tp);
@@ -349,12 +367,16 @@ export function createDance(opts = {}) {
 					}
 				}
 			}
-			resolveLog.push({ pass, hz: HZ, violations: nViol, rats: acts.size, why });
+			resolveLog.push({ pass, hz: HZ, violations: nViol, rats: acts.size, why, hist });
 			if (!nViol) { if (HZ >= 30) break; HZ = 30; continue; } // clean at 15 Hz: confirm at the test's 30 Hz
 			HZ = HZ0;
 			for (const [id, a] of [...acts].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
 				const r = rats[id];
 				if (a.delay.length) { const g = R.stationWalk(r); if (g) R.delayWalk(r, g, 2); }
+				// shifts: one per walk per pass; the partner walk only if this one could not move
+				const shifted = new Set();
+				for (const [b] of a.shift) { const g = R.walkAt(r, b); if (!g || shifted.has(g)) continue; shifted.add(g); if (!R.shiftWalk(r, b, 2)) a.replan.push([b, "overlap"]); }
+				for (const [b] of a.shift2) { const g = R.walkAt(r, b); if (!g || shifted.has(g) || a.shift.length) continue; shifted.add(g); if (!R.shiftWalk(r, b, 2)) a.replan.push([b, "overlap"]); }
 				const segs = new Set();
 				for (const [b, kind] of a.replan) {
 					const g = R.walkAt(r, b);
@@ -367,7 +389,7 @@ export function createDance(opts = {}) {
 					}
 				}
 				const done = [];
-				for (const [b] of a.cancel.sort((x, y) => x[0] - y[0])) { if (done.some(([e0, e1]) => b >= e0 && b <= e1)) continue; const tp = R.trip(r, b); if (tp && R.cancelTrip(r, b)) done.push(tp); }
+				for (const [b, kind] of a.cancel.sort((x, y) => x[0] - y[0])) { if (done.some(([e0, e1]) => b >= e0 && b <= e1)) continue; const tp = R.trip(r, b); if (tp && R.cancelTrip(r, b)) { done.push(tp); cancelWhy.push({ pass, id, trip: tp.slice(0, 2).map((x) => +x.toFixed(1)), why: a.whyOf?.[Math.round(b * 4)] || kind }); } }
 				// tucks: merge nearby beats into spans
 				const tb = a.tuck.map((x) => x[0]).filter((b) => !R.moving(r, b)).sort((x, y) => x - y);
 				for (let k = 0; k < tb.length;) { let e = k; while (e + 1 < tb.length && tb[e + 1] - tb[e] < 2) e++; R.tuck(r, Math.floor(tb[k]) - 1.5, Math.ceil(tb[e]) + 1.5); k = e + 1; }
@@ -379,7 +401,7 @@ export function createDance(opts = {}) {
 	}
 
 	return {
-		ids, plan, pose, meta, choreo, resolveLog,
+		ids, plan, pose, meta, choreo, resolveLog, cancelWhy, inputWarnings,
 		/** director adapter: opts.danceDriver = dance.driver */
 		driver: (id, clock) => pose(id, clock),
 		/** Debug: the whole-song plan strip [{ b0, b1, type, label, who }] and section list. */
