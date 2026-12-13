@@ -42,6 +42,7 @@
 //    for?|loops?, at?, to?}   cooperative job (§20b): the lead's clip drives the tool (its tool frame);
 //                             partners line up along it and their paws are IK'd onto socket_grip_<g>
 //                             (or 'brace_spine') of the moving tool
+//   {rat, grab: obj, on: event, hand?, state?}  the object is in the rat's paws from that event of its last act
 //   {rat, do: clip, wield: obj, to?: place}     the object follows the clip's tool frame for the act
 //                                               (full rotation, adopted nodes too), then rests at `to`
 //                                               or where it was. state/move anchor to the rat's last
@@ -715,6 +716,13 @@ export async function createDirector(opts) {
 				const tr = evTime(seg, "release");
 				objPush(st.put, inObj ? { t0: tr, mode: "in", in: inObj, slot } : { t0: tr, mode: "at", p: tgt.clone().add(V3(slot)), yaw: S.yaw });
 				if (S.holding === st.put) S.holding = null;
+			} else if (st.grab && S) {
+				// {rat, grab: obj, on: event, hand?: 'both'}: the object jumps into the paws at an event of the
+				// rat's last act (a skin strip peeled off, a noodle clump lifted) -- no separate pick clip
+				if (!objects[st.grab]) { warn(`grab: unknown object ${st.grab}`); continue; }
+				const tg = lastActOf(rat) ? evTime(S.lastAct, st.on || "grab", st.frac ?? 0.5) : Math.max(S.t, start);
+				objPush(st.grab, { t0: tg, mode: "held", rat, hand: st.hand || "both" });
+				if (st.state) (OST[st.grab] ||= [{ t: 0 }]).push({ t: tg, state: st.state });
 			} else if (st.split) {
 				// {split: obj, part: partObj, to: partner, on: 'split', key: 'partner'}: at the event the part
 				// follows the lead clip's meta.parts[key].frames (lead root space), then the partner holds it
