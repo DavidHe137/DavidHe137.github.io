@@ -10,3 +10,4 @@ c4_window  composed view + water r8 (clean reflection columns, no sky striping);
 c5_window  water r9: deck 300/440 m so One WTC reads (left), in-cloud glow spread, underglow map; near field still pending
 c7_window  bridges r6 composed (MB steel lattice + truss deck right, BB granite arches left), hero-lit One WTC; spire glow too large (fix in flight); near field pending
 c8_window  in-cloud spire glow capped (no moon disc); engine_default_with_current_skyline: engine @78825ef default cam with skyline @ HEAD overlaid
+c9_*  FULL COMPOSED real view: near r1 (Main St Park trees, lamps, wet paths, DUMBO blocks) + facades r10 + bridges r6 + water r13 + waterfront; glb 13.9 MB (near field to be slimmed)
