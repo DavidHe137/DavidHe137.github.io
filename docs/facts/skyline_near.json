@@ -1,0 +1,230 @@
+{
+ "unit": "skyline near field (DUMBO blocks, streets, park, rooftops, water tanks, street lamps)",
+ "notes": "World frame per docs/skyline/BRIEF.md and tools/skyline/geo.json (data unit): anchor 25 Washington St NW corner, -Z bearing 318, street y -12.9, river y -16.14. Building masses come from assets/data/skyline/footprints.json (NYC footprints, near=true); streets, park areas, lamps, trees, rails and the coastline come from OpenStreetMap extracts fetched by gen_dumbo_common.py --fetch into assets/src/skyline_near/ (ODbL, credited in docs/CREDITS.md).",
+ "facts": [
+  {
+   "item": "anchor (history)",
+   "fact": "The near unit's first ray-cast of OSM heights showed that the brief's provisional anchor (Water/Washington) faces the 80.9 m Clocktower 55 m away, and recommended Empire Stores. The data unit independently settled on 25 Washington St (NW corner, 4th floor), which sees open sky from 275 to 355 deg over Plymouth St and Brooklyn Bridge Park (Main Street section). The near field follows geo.json",
+   "value": "40.70380605, -73.98942794",
+   "unit": "lat, lon",
+   "source": "tools/skyline/geo.json; OSM ways 250402641, 250402627",
+   "confidence": "high"
+  },
+  {
+   "item": "near view content",
+   "fact": "In the window cone (bearing 289 to 347) within 400 m: Plymouth St (Belgian block with the Jay St Connecting Railroad rails) directly below, then Brooklyn Bridge Park's Main Street section (lawns, plazas, about 60 trees, park lanterns), the riprap and Pebble Beach edge, and the East River. Jane's Carousel sits at the left edge (about 260 m) and the DUMBO warehouse rooftops lie to the left (the wide camera)",
+   "value": "",
+   "unit": "",
+   "source": "footprints.json near buildings; OSM extract 2026-12-12; gen_dumbo_blocks.py --dump top-down map",
+   "confidence": "high"
+  },
+  {
+   "item": "Empire Stores",
+   "fact": "Romanesque-revival brick coffee warehouses (1869\u20131885): five storeys, segmental-arched window openings with cast-iron shutters, converted to offices and retail in 2017 with a public roof garden",
+   "value": "18.6",
+   "unit": "m roof height",
+   "source": "OSM relation 9710630; NYC LPC Fulton Ferry Historic District designation (1977); https://en.wikipedia.org/wiki/Empire_Stores",
+   "confidence": "high"
+  },
+  {
+   "item": "St. Ann's Warehouse (Tobacco Warehouse)",
+   "fact": "1870s brick tobacco-inspection warehouse shell. St. Ann's Warehouse built a theatre inside the old walls in 2015; low roof below the eye line",
+   "value": "8",
+   "unit": "m",
+   "source": "OSM way 373709849; https://en.wikipedia.org/wiki/Tobacco_Warehouse",
+   "confidence": "high"
+  },
+  {
+   "item": "Jane's Carousel",
+   "fact": "1922 Philadelphia Toboggan Co. carousel in a 72 ft (22 m) square transparent acrylic pavilion by Jean Nouvel (2011). The pavilion and carousel are lit at night and read as a glowing glass box at the water's edge",
+   "value": "7",
+   "unit": "m pavilion height",
+   "source": "OSM way 223183095; https://www.janescarousel.com/ ; https://en.wikipedia.org/wiki/Jane%27s_Carousel",
+   "confidence": "high"
+  },
+  {
+   "item": "Fulton Ferry Fireboat House",
+   "fact": "Former FDNY fireboat house (1926), 2 storeys with a hipped roof and a small cupola",
+   "value": "18.2",
+   "unit": "m (to cupola)",
+   "source": "OSM way 245118653",
+   "confidence": "medium"
+  },
+  {
+   "item": "Clocktower Building",
+   "fact": "Robert Gair Co. reinforced-concrete loft (1914) at 1 Main St, 16 storeys with a clock tower, converted to condominiums c. 1998\u20132000. Painted concrete frame, big steel-sash windows",
+   "value": "80.9",
+   "unit": "m",
+   "source": "OSM way 250402641; https://en.wikipedia.org/wiki/Clock_Tower_Building_(Brooklyn)",
+   "confidence": "high"
+  },
+  {
+   "item": "Sweeney Building",
+   "fact": "30 Main St, 1910 kitchenware (Sweeney Manufacturing) factory, 6 storeys, brick, now loft apartments",
+   "value": "16",
+   "unit": "m",
+   "source": "OSM way 1148000306 (start_date 1910)",
+   "confidence": "high"
+  },
+  {
+   "item": "Eagle Warehouse",
+   "fact": "28 Old Fulton St, 1893 Romanesque-revival brick storage warehouse (Frank Freeman), big arched entrance and a round clock window at the top, now co-op lofts",
+   "value": "36.2",
+   "unit": "m",
+   "source": "OSM relation 3314082; https://en.wikipedia.org/wiki/Eagle_Warehouse",
+   "confidence": "high"
+  },
+  {
+   "item": "DUMBO warehouse typology",
+   "fact": "Building types: 1860s\u20131890s load-bearing brick warehouses with segmental or round-arched openings, iron shutters, granite sills, stepped brick corbel cornices; and 1900s\u20131920s Gair reinforced-concrete lofts with large steel industrial sash (multi-pane, central pivot vents)",
+   "value": "",
+   "unit": "",
+   "source": "NYC LPC DUMBO Historic District Designation Report (2007), https://s-media.nyc.gov/agencies/lpc/lp/2279.pdf",
+   "confidence": "high"
+  },
+  {
+   "item": "storey heights",
+   "fact": "Warehouse storeys run 3.4\u20134.0 m floor to floor; concrete lofts about 3.7\u20134.3 m",
+   "value": "3.4-4.3",
+   "unit": "m",
+   "source": "LPC DUMBO report (above); consistent with OSM height/levels pairs in the extract",
+   "confidence": "medium"
+  },
+  {
+   "item": "brick",
+   "fact": "Common red-brown Hudson River brick, about 8 x 2.25 x 3.75 in, laid in common bond: a header course every 6th course (some American bond, 5\u20137). Rain darkens brick by roughly 30\u201350% in albedo and adds a weak sheen",
+   "value": "0.203 x 0.057",
+   "unit": "m (face, plus about 10 mm mortar)",
+   "source": "LPC DUMBO report; Brick Industry Association Technical Note 10; wet-albedo: Lekner & Dorf 1988, Appl. Opt. 27(7)",
+   "confidence": "medium"
+  },
+  {
+   "item": "Belgian block streets",
+   "fact": "Water, Plymouth, Washington (north of Front), Main, Dock and Old Dock streets are paved in granite Belgian block (setts) with embedded rails of the former Jay Street Connecting Railroad. The stones are about 10 x 5 in on top and about 9 in deep, crowned, with joints 10\u201320 mm; wet setts reflect lamps in short broken highlights",
+   "value": "0.25 x 0.13",
+   "unit": "m",
+   "source": "OSM highway surface=sett on these ways (extract 2026-12-12); OSM railway=abandoned along Water/Plymouth; NYC DOT Street Design Manual \u00a72 'Granite Pavers / Belgian Block'",
+   "confidence": "high"
+  },
+  {
+   "item": "streets: asphalt",
+   "fact": "Other streets are asphalt. Under rain, NYC asphalt shows elongated specular streaks under each lamp, stretched toward the viewer (Fresnel at grazing angles)",
+   "value": "",
+   "unit": "",
+   "source": "NYC DOT Street Design Manual; general wet-road optics (Lekner & Dorf)",
+   "confidence": "high"
+  },
+  {
+   "item": "sidewalks and kerbs",
+   "fact": "Concrete sidewalk flags, roughly 5 x 5 ft scored panels, and 6\u20137 in granite kerbs; some bluestone in the historic districts",
+   "value": "1.5 / 0.17",
+   "unit": "m panel / m kerb reveal",
+   "source": "NYC DOT Street Design Manual (sidewalks, curbs)",
+   "confidence": "high"
+  },
+  {
+   "item": "street lamps: DUMBO",
+   "fact": "The historic districts carry NYC DOT 'Bishop's Crook' cast-iron poles with Teardrop luminaires (about 8\u20139 m). Ordinary streets use octagonal or davit steel poles with cobra-head or LED luminaires",
+   "value": "8.5",
+   "unit": "m mounting height",
+   "source": "NYC DOT Street Design Manual, Ch. 5 Lighting (Bishop's Crook pole, Teardrop luminaire, used in historic districts)",
+   "confidence": "medium"
+  },
+  {
+   "item": "street lamps: colour",
+   "fact": "Since 2013\u20132017 NYC DOT has replaced its 250,000 HPS street lights with LED, mostly 3000 K, after 4000 K drew complaints. A few legacy HPS (about 2050 K, orange) lamps remain in parks and on the bridge approaches",
+   "value": "3000 (LED) / 2050 (HPS)",
+   "unit": "K",
+   "source": "NYC DOT press release 2017 'NYC DOT completes citywide LED streetlight conversion'; https://www.nyc.gov/html/dot/html/infrastructure/streetlights.shtml",
+   "confidence": "medium"
+  },
+  {
+   "item": "street lamps: positions",
+   "fact": "OSM maps 217 highway=street_lamp nodes in the DUMBO and Fulton Ferry extract, about 20 inside the anchor's \u00b175\u00b0 cone within 400 m. Spacing is about 25\u201335 m",
+   "value": "217",
+   "unit": "lamps",
+   "source": "OSM node highway=street_lamp, Overpass extract 2026-12-12",
+   "confidence": "high"
+  },
+  {
+   "item": "park lamps",
+   "fact": "Brooklyn Bridge Park paths have about 4\u20135 m pole-top pedestrian lanterns, warm white. Lawns are dark between the lamp pools",
+   "value": "4.5",
+   "unit": "m",
+   "source": "Brooklyn Bridge Park design (Michael Van Valkenburgh Associates), site photographs; OSM lamp nodes inside the park",
+   "confidence": "low"
+  },
+  {
+   "item": "trees",
+   "fact": "OSM maps 1287 trees in the DUMBO and Fulton Ferry extract, about 300 in the view cone (mostly in the park). On 18 November London planes and honey locusts still hold some yellow-brown leaves, and the canopies are thinning",
+   "value": "309",
+   "unit": "trees in view",
+   "source": "OSM natural=tree, Overpass extract 2026-12-12; NYC Parks street-tree phenology (typical NYC leaf drop early\u2013late Nov)",
+   "confidence": "medium"
+  },
+  {
+   "item": "waterfront edge",
+   "fact": "Brooklyn Bridge Park edges: granite riprap and pebble beaches ('Pebble Beach' at Main St), with timber-pile relieving platforms at the piers. The park grade sits about 2\u20133 m above mean high water",
+   "value": "2-3",
+   "unit": "m",
+   "source": "OSM natural=coastline; Brooklyn Bridge Park site plan (MVVA)",
+   "confidence": "medium"
+  },
+  {
+   "item": "water tanks: construction",
+   "fact": "Wooden rooftop tanks (Rosenwach, Isseks Bros.) are western red cedar or Alaskan yellow cedar staves, 1.5\u20133 in thick and 4\u20136 in wide, held by round steel hoops that sit closer together near the bottom. Conical cedar or shingle roof with a finial and a hatch. They stand on steel dunnage beams and 3\u20135 m steel legs with cross bracing",
+   "value": "",
+   "unit": "",
+   "source": "https://www.rosenwach.com/ ; https://en.wikipedia.org/wiki/Water_tower#New_York_City",
+   "confidence": "high"
+  },
+  {
+   "item": "water tanks: size",
+   "fact": "A typical 10,000 gal tank is about 3.7 m in diameter by 3.7 m tall. The range runs 5,000\u201320,000 gal, 2.7\u20135 m diameter",
+   "value": "3.7 x 3.7",
+   "unit": "m",
+   "source": "Rosenwach tank tables; NYC DOB rooftop tank filings",
+   "confidence": "medium"
+  },
+  {
+   "item": "rooftop features",
+   "fact": "Typical DUMBO and NYC loft roofs: modified-bitumen or EPDM membrane (black or grey), stair and elevator bulkheads (brick or stucco, steel door with a caged bulkhead light), packaged HVAC units, mushroom and gooseneck vents, wired-glass skylights, satellite dishes, guardrails, timber roof decks with planters, and string lights on some decks",
+   "value": "",
+   "unit": "",
+   "source": "NYC Building Code 2022 \u00a71511 (rooftop structures); survey of DUMBO roof decks in public listings and aerials",
+   "confidence": "medium"
+  },
+  {
+   "item": "parapets and cornices",
+   "fact": "Brick parapets 0.6\u20131.2 m with stone or terracotta coping. Warehouse cornices are corbelled brick, with some pressed sheet metal on the later buildings",
+   "value": "0.6-1.2",
+   "unit": "m",
+   "source": "LPC DUMBO report",
+   "confidence": "medium"
+  },
+  {
+   "item": "fire escapes",
+   "fact": "Black-painted wrought-iron balconies 0.9\u20131.2 m deep with zig-zag stairs and a counterweighted drop ladder on the street facade. On the warehouse-to-loft conversions they are mostly on the side streets",
+   "value": "1.1",
+   "unit": "m depth",
+   "source": "NYC Building Code (legacy fire escapes); LPC DUMBO report",
+   "confidence": "medium"
+  },
+  {
+   "item": "lit loft windows",
+   "fact": "On a Wednesday at 19:40 roughly 40\u201360% of residential loft windows are lit: warm 2700 K LED or incandescent, with pendants, bookshelves, plants, and some sheers or roller blinds. Commercial floors are mostly dark or lit by sparse cool office light",
+   "value": "40-60",
+   "unit": "% lit",
+   "source": "estimate from NYC residential occupancy at dinner time; stylisation for coziness (SPEC \u00a712)",
+   "confidence": "low"
+  },
+  {
+   "item": "weather",
+   "fact": "Wed 18 Nov, 19:40 EST, steady light rain (about 1\u20132.5 mm/h), overcast ceiling 300\u2013600 m lit orange-grey by the city, all surfaces wet, puddles in the low spots of setts, gutters and roof membranes",
+   "value": "1-2.5",
+   "unit": "mm/h",
+   "source": "SPEC \u00a713 (scene definition); NWS rain-rate classes",
+   "confidence": "high"
+  }
+ ]
+}
