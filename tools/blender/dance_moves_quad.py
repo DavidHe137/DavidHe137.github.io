@@ -226,13 +226,13 @@ def clip_rear_up_hit():
     pop.update({"hips": (-58, 0, 0), "spine_02": (4, 0, 0), "chest": (20, 0, 0), "head": (20, 0, 0), "neck": (18, 0, 0), "hips.loc": add(R["hips.loc"], (0, -0.001, 0.0015)),  # the hit is the highest point; rump stays low, back curled (a rat sit-up, not a person standing)
                 "pawc.L": PAWC_CHIN, "pawc.R": MX(PAWC_CHIN), "pawh.L": (-100, 0, -20), "pawh.R": ME((-100, 0, -20)),
                 "curl.L": CURL_OPEN, "curl.R": CURL_OPEN, "ear_01.L": (-22, -10, 0), "ear_01.R": (-22, 10, 0), "ear_02.L": (-10, 0, 0), "ear_02.R": (-10, 0, 0),
-                "whiskers.L": (-14, 0, 16), "whiskers.R": (-14, 0, -16), "tail6": (10, 0, 30, 0, 50, 0),
+                "whiskers.L": (-14, 0, 16), "whiskers.R": (-14, 0, -16), "tail6": (18, 30, 36, 50, 50, 80),  # tail whips up and round on the hit
                 "foot.L": (0.001, -0.004, 0, 8, 16, 0), "foot.R": (-0.001, -0.004, 0, -8, 16, 0)})
     settle = dict(R)
     settle.update({"pawc.L": add(PAWC_CHIN, (0, 0, -0.004)), "pawc.R": MX(add(PAWC_CHIN, (0, 0, -0.004))), "pawh.L": (-90, 0, -20), "pawh.R": ME((-90, 0, -20)),
                    "curl.L": (10, 14, 18, 22), "curl.R": (10, 14, 18, 22), "ear_01.L": (-10, -4, 0), "ear_01.R": (-10, 4, 0), "tail6": (0, 0, 20, 0, 40, 0)})
     land = dict(Q)
-    land.update({"hips.loc": (0, -0.002, -0.0100), "hips": (8, 0, 0), "chest": (6, 0, 0), "head": (22, 0, 0), "ear_01.L": (24, 18, 0), "ear_01.R": (24, -18, 0),
+    land.update({"hips.loc": (0, -0.002, -0.0100), "hips": (8, 0, 0), "chest": (8, 0, 0), "head": (28, 0, 0),  # a clear nod-and-squash hit on 4 "ear_01.L": (24, 18, 0), "ear_01.R": (24, -18, 0),
                  "ear_02.L": (20, 6, 0), "ear_02.R": (20, -6, 0), "tail6": (-6, 0, 10, 0, 26, 0)})
     over = dict(pop, **{"hips": (-64, 0, 0), "hips.loc": add(pop["hips.loc"], (0, 0, 0.0025)), "head": (14, 0, 0),
                         "ear_01.L": (-34, -14, 0), "ear_01.R": (-34, 14, 0), "foot.L": (0.001, -0.004, 0, 8, 26, 0), "foot.R": (-0.001, -0.004, 0, -8, 26, 0)})

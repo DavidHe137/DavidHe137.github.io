@@ -4,7 +4,7 @@ groove_to_idle, bow_tableau, solo_spotlight. Keys in beats at 123 BPM (axes: see
 dance_moves_quad.py)."""
 
 import math
-from mathutils import Vector
+from mathutils import Vector, Quaternion
 from anim_lib import Curve
 from dance_moves_lib import MX, ME, MF, add, lerp, apply_spin, _dir, TAIL_ARC
 from dance_moves_quad import (new, hold, quad, rear, blink, finish_face, nose_twitches, ears_flop, meta,
@@ -189,8 +189,8 @@ def clip_spin():
     kb.at(2.2, {"spine_01": ((0, 3, 0), "ease")})
     kb.apply(c)
     apply_spin(c, [(0, 0, "ease"), (0.6, 16, "ease"), (2.0, -366, "ease"), (2.3, -360, "ease"), (4.0, -360)], steps=STEPS)  # wind-up the other way, fast middle, overshoot-stop on 3
-    c.key("tail6", [(0, (-2, 0, 14, 0, 30, 0), "ease"), (0.6, (6, -30, 14, -40, 30, -50), "ease"), (1.4, (14, 50, 20, 80, 30, 100), "ease"), (2.1, (10, 60, 16, 90, 26, 100), "ease"),
-                    (2.8, (8, 40, 14, 70, 24, 80), "ease"), (3.0, (24, 20, 20, 30, 40, 40), "hit"), (3.8, (-2, 0, 14, 0, 30, 0), "ease")])
+    c.key("tail6", [(0, (-2, 0, 14, 0, 30, 0), "ease"), (0.6, (14, -30, 18, -40, 30, -50), "ease"), (1.4, (24, 50, 26, 80, 30, 100), "ease"), (2.1, (22, 60, 24, 90, 28, 100), "ease"),
+                    (2.8, (16, 40, 18, 70, 24, 80), "ease"), (3.0, (24, 20, 20, 30, 40, 40), "hit"), (3.8, (-2, 0, 14, 0, 30, 0), "ease")])
     c.tail_seg_lag = 0.05
     c.tail_follow = 0.9
     c.springs["tail"] = 0.5  # calmer: the authored drag carries the turn
@@ -440,7 +440,7 @@ def clip_shake_off():
         sp.append((t, (0, 44 * sd * a, 8 * sd * a), "fast"))
         hp.append((t, (2, 34 * sd * a, -12 * sd * a), "fast"))
         if i % 2 == 0:  # tail: a few big decaying whips (every other flip), not a sawtooth
-            tl.append((t, (14, 60 * a, 20, 80 * a, 26, 100 * a) if i % 4 == 0 else (14, -60 * a, 20, -80 * a, 26, -100 * a), "auto"))
+            tl.append((t, (24, 60 * a, 26, 80 * a, 28, 100 * a) if i % 4 == 0 else (24, -60 * a, 26, -80 * a, 28, -100 * a), "auto"))
     c.poses([(t, {"head": (v, m)}) for t, v, m in hd] + [(t, {"chest": (v, m)}) for t, v, m in ch] + [(t, {"spine_02": (v, m)}) for t, v, m in sp] + [(t, {"hips": (v, m)}) for t, v, m in hp] + [(t, {"tail6": (v, m)}) for t, v, m in tl])
     c.lags.update({"head": 0.0, "chest": 0.04, "spine_02": 0.08, "hips": 0.12})
     c.springs["whiskers"] = 1.6
@@ -700,18 +700,29 @@ def clip_solo_spotlight():
         a = math.radians(78) * smooth(0, 0.25, u)
         return (A * math.cos(a) + (LEFT * math.cos(p) + e2 * math.sin(p)) * math.sin(a)).normalized()
 
+    def blend(d, e, w):
+        """Rotate direction d toward e by w (a straight lerp of near-opposite directions passes
+        through ~zero and flips: the one-frame tail pops in the lasso)."""
+        if w <= 0:
+            return d
+        q = d.rotation_difference(e)
+        return (Quaternion().slerp(q, min(1.0, w)) @ d).normalized()
+
     def tail_fn(t, s):
         d = rest_dir(s, yaw=40 * math.sin(math.pi * t / 2))
+        w_sp = smooth(3.8, 4.2, t) * (1 - smooth(5.5, 6.0, t)) + smooth(19.8, 20.2, t) * (1 - smooth(21.5, 22.0, t))
+        if w_sp:  # carried off the floor through both spins (no floor-clamp chatter)
+            d = blend(d, _dir((26 + 20 * s, 30 * s)), 0.8 * w_sp)
         w_high = smooth(7.6, 8.0, t) * (1 - smooth(11.6, 12.0, t))
         if w_high:
-            d = d.lerp(_dir((24 + 70 * s * s, 60 * math.sin(math.pi * (t - 8) * 2 - 1.5 * s) * s)), w_high)  # curled flag, tip lags
+            d = blend(d, _dir((24 + 70 * s * s, 60 * math.sin(math.pi * (t - 8) * 2 - 1.5 * s) * s)), w_high)  # curled flag, tip lags
         w_tw = smooth(16.0, 16.4, t) * (1 - smooth(19.6, 20.0, t))
         if w_tw:
-            d = d.lerp(lasso(s, -720 * smooth(16.2, 19.6, t)), w_tw)
+            d = blend(d, lasso(s, -720 * smooth(16.2, 19.6, t)), w_tw)
         w_fr = smooth(27.8, 28.0, t)
         if w_fr:
             over = 1.0 + 0.25 * math.exp(-((t - 28.12) / 0.1) ** 2)  # one overshoot frame on the flick
-            d = d.lerp(_dir((-20 + 110 * over * s * s, 110 * s + 60 * s * s)), w_fr)
+            d = blend(d, _dir((-20 + 110 * over * s * s, 110 * s + 60 * s * s)), w_fr)
         return d.normalized()
 
     c.tail_fn = tail_fn
