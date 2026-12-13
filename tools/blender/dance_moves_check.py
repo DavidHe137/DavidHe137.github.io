@@ -40,7 +40,7 @@ TOL_PAIR = 0.003
 
 def args():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    o = {"rig": "assets/build/rat_quad.glb", "moves": "assets/models/dance_parts/moves.glb", "only": None, "json": None}
+    o = {"rig": "assets/build/rat_quad.glb", "moves": "assets/models/dance_parts/moves.glb", "only": None, "json": None, "mesh": None, "step": None}
     for i in range(0, len(a) - 1, 2):
         o[a[i].lstrip("-")] = a[i + 1]
     return o
@@ -106,6 +106,7 @@ def main():
             m = src["dance_meta"]
             meta = json.loads(m) if isinstance(m, str) else m.to_dict()
     if not meta:
+        print("WARNING: no dance_meta in", o["moves"], "- falling back to assets/build/moves_meta.json")
         meta = json.load(open("assets/build/moves_meta.json"))
     only = set(("dance_" + s if not s.startswith("dance_") else s) for s in o["only"].split(",")) if o["only"] else None
     scene = bpy.context.scene
@@ -205,4 +206,152 @@ def main():
         json.dump(report, open(o["json"], "w"), indent=1)
 
 
-main()
+
+# =====================================================================================
+# MESH mode (--mesh 1): the real skinned surface, not bone cores.
+#   The rig's skinned mesh (body_lowpoly if present: same skin, ~2k verts) is deformed by each
+#   clip; a TORSO SHELL = faces whose vertices are all dominated by head/jaw/neck/chest/spine/
+#   hips. Probes = vertices dominated by hand/finger (paws), toe (feet) and tail_05..14 (tail).
+#   A probe is INSIDE when its nearest shell point's outward normal faces away from it; the
+#   depth is the distance. Floor = any vertex below z = 0. Partner clips: A's head/paw probes
+#   against B's deformed shell.
+# =====================================================================================
+def mesh_mode(o):
+    from mathutils.bvhtree import BVHTree
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=o["rig"], bone_heuristic="BLENDER")
+    rig = next(x for x in bpy.data.objects if x.type == "ARMATURE")
+    meshes = [x for x in bpy.data.objects if x.type == "MESH" and x.vertex_groups]
+    body = max(meshes, key=lambda m: len(m.data.vertices))  # the real surface (the lowpoly LOD is fatter)
+    for x in list(bpy.data.objects):
+        if x.type == "MESH" and x is not body:
+            bpy.data.objects.remove(x, do_unlink=True)
+    gi = {g.index: g.name for g in body.vertex_groups}
+    dom = []
+    for v in body.data.vertices:
+        dom.append(gi[max(v.groups, key=lambda g: g.weight).group] if v.groups else "")
+    TORSO_SET = {"head", "jaw", "neck", "chest", "spine_01", "spine_02", "hips", "nose"}
+    shell_polys = [list(p.vertices) for p in body.data.polygons if all(dom[i] in TORSO_SET for i in p.vertices)]
+    probes = {
+        "paw": [i for i, d in enumerate(dom) if d.startswith(("hand.", "finger_"))],
+        "foot": [i for i, d in enumerate(dom) if d.startswith("toe.")],
+        "tail": [i for i, d in enumerate(dom) if d in {f"tail_{k:02d}" for k in range(5, 15)}],
+        "head": [i for i, d in enumerate(dom) if d in ("head", "jaw", "nose")],
+    }
+    print("MESH", body.name, len(dom), "verts; shell polys", len(shell_polys), {k: len(v) for k, v in probes.items()})
+    # normal-sign sanity: a point far above the rat must read OUTSIDE
+    vs0 = [body.matrix_world @ v.co for v in body.data.vertices]
+    t0 = BVHTree.FromPolygons(vs0, shell_polys, all_triangles=False)
+    sign = 1.0
+    for far in (Vector((0, 0, 0.5)), Vector((0.5, 0, 0.05)), Vector((0, -0.5, 0.05))):
+        loc, nrm, fi, d = t0.find_nearest(far)
+        if (far - loc).dot(nrm) < 0:
+            sign = -1.0
+    print("NORMAL SIGN", sign)
+    # the clips
+    bpy.ops.import_scene.gltf(filepath=o["moves"], bone_heuristic="BLENDER")
+    marm = next(x for x in bpy.data.objects if x.type == "ARMATURE" and x is not rig)
+    meta = {}
+    for src in (marm, marm.data):  # the meta baked INTO moves.glb (never a stale side file)
+        if "dance_meta" in src.keys():
+            m = src["dance_meta"]
+            meta = json.loads(m) if isinstance(m, str) else m.to_dict()
+    if not meta:
+        print("WARNING: no dance_meta in", o["moves"], "- falling back to assets/build/moves_meta.json")
+        meta = json.load(open("assets/build/moves_meta.json"))
+    if rig.animation_data is None:
+        rig.animation_data_create()
+    scene = bpy.context.scene
+    dg = bpy.context.evaluated_depsgraph_get()
+    only = set(("dance_" + s if not s.startswith("dance_") else s) for s in o["only"].split(",")) if o["only"] else None
+    step = int(o.get("step") or 2)  # sample every `step` of the 15/beat samples
+    TOL = 0.0012
+
+    def verts_at(action, beat):
+        rig.animation_data.action = action
+        if action.slots:
+            rig.animation_data.action_slot = action.slots[0]
+        f = beat * 60.0 / BPM * FPS
+        scene.frame_set(int(math.floor(f)), subframe=f - math.floor(f))
+        dg.update()
+        ev = body.evaluated_get(dg)
+        me = ev.to_mesh()
+        Mw = body.matrix_world
+        vs = [Mw @ v.co for v in me.vertices]
+        ev.to_mesh_clear()
+        return vs
+
+    RAYS = [Vector(d).normalized() for d in ((0.31, 0.22, 0.92), (-0.9, 0.12, 0.42), (0.18, -0.95, 0.25), (0.05, 0.97, 0.22), (0.95, 0.1, -0.3))]
+
+    def inside(tree, p):
+        """Ray parity, majority of 5 directions (the torso shell is open at the limb roots,
+        so single rays can leak through a hole)."""
+        odd = 0
+        for d in RAYS:
+            q, k = p.copy(), 0
+            while k < 16:
+                hit, nrm, fi, dist = tree.ray_cast(q, d, 1.0)
+                if hit is None:
+                    break
+                k += 1
+                q = hit + d * 1e-5
+            odd += k % 2
+        return odd >= 3
+
+    report = {}
+    for action in sorted(bpy.data.actions, key=lambda a: a.name):
+        name = action.name
+        if only and name not in only:
+            continue
+        cm = meta.get(name, {})
+        beats = cm.get("beats") or 4
+        n = int(round(beats * SPB))
+        partner = bpy.data.actions.get(cm.get("partner") or "") if cm.get("partner") else None
+        off = cm.get("partner_offset") or {}
+        hits = {"paw_in_body": [], "foot_in_body": [], "tail_in_body": [], "floor": [], "pair": []}
+        for i in range(0, n + (0 if cm.get("loop", True) else 1), step):
+            b = i / SPB
+            vs = verts_at(action, b)
+            bvh = BVHTree.FromPolygons(vs, shell_polys, all_triangles=False)
+            for kind, key in (("paw_in_body", "paw"), ("foot_in_body", "foot"), ("tail_in_body", "tail")):
+                worst = 0.0
+                for vi in probes[key][::(3 if key == "tail" else 1)]:
+                    p = vs[vi]
+                    if inside(bvh, p):
+                        loc, nrm, fi, d = bvh.find_nearest(p)
+                        if d > worst:
+                            worst = d
+                if worst > TOL:
+                    hits[kind].append((round(b, 3), round(worst * 1000, 1)))
+            zmin = min(range(len(vs)), key=lambda k: vs[k].z)
+            if vs[zmin].z < -TOL:
+                hits["floor"].append((round(b, 3), dom[zmin], round(vs[zmin].z * 1000, 1)))
+            if partner is not None and off:
+                vb = verts_at(partner, b)
+                M = Matrix.Translation((off["pos"][0], -off["pos"][1], 0.0)) @ Matrix.Rotation(off.get("yaw", 0.0), 4, "Z")
+                vb = [M @ v for v in vb]
+                bb = BVHTree.FromPolygons(vb, shell_polys, all_triangles=False)
+                worst = 0.0
+                for vi in (probes["head"] + probes["paw"])[::2]:
+                    p = vs[vi]
+                    if inside(bb, p):
+                        loc, nrm, fi, d = bb.find_nearest(p)
+                        if d > worst:
+                            worst = d
+                if worst > 0.002:
+                    hits["pair"].append((round(b, 3), round(worst * 1000, 1)))
+        summary = {k: len(v) for k, v in hits.items()}
+        report[name] = {"counts": summary, "all": {k: v for k, v in hits.items() if v}}
+        print(f"MCHECK {name:28s} " + "  ".join(f"{k}={v}" for k, v in summary.items()))
+        for k, v in hits.items():
+            if v:
+                print(f"      {k}: n={len(v)} worst={max(x[-1] for x in v) if k != 'floor' else min(x[-1] for x in v)} at {v[:4]}")
+    if o["json"]:
+        json.dump(report, open(o["json"], "w"), indent=1)
+
+
+if __name__ == "__main__":
+    if args().get("mesh"):
+        mesh_mode(args())
+    else:
+        main()

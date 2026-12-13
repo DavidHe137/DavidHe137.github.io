@@ -177,7 +177,7 @@ def clip_spin():
         t = 0.8 + i * 0.165
         pair = ("paw.L", "foot.R") if i % 2 == 0 else ("paw.R", "foot.L")
         for ch in pair:
-            z = (0, 0, 0.009, 0, 24) if ch.startswith("paw") else (0, 0, 0.008, 0, 22, 0)
+            z = (0, 0, 0.006, 0, 18) if ch.startswith("paw") else (0, 0, 0.005, 0, 16, 0)
             zero = Z0 if ch.startswith("paw") else F0
             kb.at(t - 0.02, {ch: (zero, "ease")})
             kb.at(t + 0.08, {ch: (z, "fast")})
@@ -286,7 +286,7 @@ def clip_rear_paw_roll():
     R = rear()
     hold(c, R)
     reared_bounce(c, 8, depth=0.003, sway=0.005)
-    centre = Curve([(0, (0.0, -0.047, 0.012), "auto"), (4, (0.0, -0.047, 0.012), "auto"), (5, (0.008, -0.050, 0.018), "auto"), (6, (-0.008, -0.050, 0.018), "auto"), (7, (0.0, -0.047, 0.014), "auto")], 8)
+    centre = Curve([(0, (0.0, -0.052, 0.012), "auto"), (4, (0.0, -0.052, 0.012), "auto"), (5, (0.008, -0.054, 0.018), "auto"), (6, (-0.008, -0.054, 0.018), "auto"), (7, (0.0, -0.052, 0.014), "auto")], 8)
 
     def roll(t, side, off):
         cx, cy, cz = centre(t)
@@ -581,7 +581,7 @@ def clip_solo_spotlight():
     for b, h in ((0, 0.014), (1, 0.020), (2, 0.026)):
         hop(kb, b, h)
         landing(kb, b + 1, -0.0075)
-    kb.at(3.6, {"hips.loc": ((0, 0, -0.0085), "ease"), "hips": ((6, 0, 14), "ease"), "head": ((14, 0, 18), "ease")})
+    kb.at(3.6, {"hips.loc": ((0, 0, -0.0060), "ease"), "hips": ((6, 0, 14), "ease"), "head": ((14, 0, 18), "ease")})
     # bar 2 (4-8): the spin (4.0 -> 5.4), land 5.5, shake 6, wait 7
     kb.at(5.5, {"hips.loc": ((0, 0, -0.008), "hit"), "hips": ((4, 0, 0), "hit"), "head": ((18, 0, 0), "hit")})
     kb.at(6.0, {"hips.loc": ((0, 0, -0.002), "ease"), "head": ((-10, 0, 0), "ease")})
@@ -590,7 +590,7 @@ def clip_solo_spotlight():
         t = 4.05 + i * 0.17
         pair = ("paw.L", "foot.R") if i % 2 == 0 else ("paw.R", "foot.L")
         for ch in pair:
-            z = (0, 0, 0.009, 0, 24) if ch.startswith("paw") else (0, 0, 0.008, 0, 22, 0)
+            z = (0, 0, 0.006, 0, 18) if ch.startswith("paw") else (0, 0, 0.005, 0, 16, 0)
             zero = Z0 if ch.startswith("paw") else F0
             kb.at(t - 0.02, {ch: (zero, "ease")})
             kb.at(t + 0.08, {ch: (z, "fast")})
@@ -602,7 +602,7 @@ def clip_solo_spotlight():
         t = 8 + i * 0.5
         sd = 1 if i % 2 == 0 else -1
         beat = i % 2 == 0
-        kb.at(t, {"hips": ((22, 30 * sd, 19 * sd), "hit" if beat else "fast"), "hips.loc": ((0.024 * sd, 0, 0.007 - (0.004 if beat else 0.0025)), "hit" if beat else "fast"),  # rump-led (see butt_wiggle)
+        kb.at(t, {"hips": ((22, 18 * sd, 19 * sd), "hit" if beat else "fast"), "hips.loc": ((0.022 * sd, 0, 0.008 - (0.003 if beat else 0.002)), "hit" if beat else "fast"),  # rump-led (see butt_wiggle)
                   "spine_01": ((6, 0, 0), "ease"), "neck": ((-26, 0, 0), "ease"), "head": (((-14, 0, 0) if t != 11 else (-6, 0, 56)), "ease"),
                   "paw.L": ((0, -0.021, 0, 0, 0), "ease"), "paw.R": ((0, -0.021, 0, 0, 0), "ease")})
     kb.at(12.0, {"spine_01": (Q["spine_01"], "hit")})
@@ -642,7 +642,7 @@ def clip_solo_spotlight():
         t = 20.05 + i * 0.17
         pair = ("paw.R", "foot.L") if i % 2 == 0 else ("paw.L", "foot.R")
         for ch in pair:
-            z = (0, 0, 0.009, 0, 24) if ch.startswith("paw") else (0, 0, 0.008, 0, 22, 0)
+            z = (0, 0, 0.006, 0, 18) if ch.startswith("paw") else (0, 0, 0.005, 0, 16, 0)
             zero = Z0 if ch.startswith("paw") else F0
             kb.at(t - 0.02, {ch: (zero, "ease")})
             kb.at(t + 0.08, {ch: (z, "fast")})

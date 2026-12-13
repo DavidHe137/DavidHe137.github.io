@@ -30,14 +30,14 @@ def gait(beats, cycle, phase, duty, v, lift, paw, reach=1.0):
         keys += [(t0, P(yl, 0, 0), "lin"), (t0 + tp, P(yo, 0, 0), "lin"),
                  (t0 + tp + sw * 0.3, P(yo * 0.4, lift * 0.85, 26), "fast"),
                  (t0 + tp + sw * 0.62, P(yl * (0.5 if reach == 1.0 else reach), lift, 8), "ease"),  # reach > 1: the paw reaches past its landing spot and pulls back in
-                 (t0 + cycle - sw * 0.08, P(yl * 1.02, lift * 0.12, -6), "fast")]
+                 (t0 + cycle - sw * 0.08, P(yl * 1.02, lift * 0.12, -6 if reach == 1.0 else 2), "fast")]
     return [(t % beats, v_, m) for t, v_, m in keys]
 
 
-def apply_gait(c, beats, cycle, duty, v, lift, phases=TROT, reach=None):
+def apply_gait(c, beats, cycle, duty, v, lift, phases=TROT, reach=None, lifts=None):
     for ch in LIMBS:
         r = (reach or {}).get(ch, 1.0)
-        c.key(ch, gait(beats, cycle, phases[ch], duty, v, lift, ch.startswith("paw"), r))
+        c.key(ch, gait(beats, cycle, phases[ch], duty, v, (lifts or {}).get(ch, lift), ch.startswith("paw"), r))
 
 
 # ---------------------------------------------------------------------------------
@@ -53,7 +53,8 @@ def clip_scurry():
     Q = quad()
     hold(c, Q)
     apply_gait(c, beats, cycle, 0.34, v, 0.020, phases={"paw.L": 0.0, "paw.R": 0.06, "foot.L": 0.5, "foot.R": 0.56},
-               reach={"paw.L": 1.9, "paw.R": 1.9, "foot.L": 1.3, "foot.R": 1.3})
+               reach={"paw.L": 1.6, "paw.R": 1.6, "foot.L": 1.0, "foot.R": 1.0},
+               lifts={"foot.L": 0.011, "foot.R": 0.011, "paw.L": 0.016, "paw.R": 0.016})  # hind feet swing low (the belly is right above them)
     HZ, HP, SP, CH, HD = [], [], [], [], []
     n = int(beats / cycle)
     for k in range(n):
@@ -197,7 +198,7 @@ def _boop(name, mirror, partner):
         p = clip._poses[int(round(4 * 15))]
         Dc, P = p.fk()
         nose = P["nose"] + Dc["nose"] @ (clip._rest.tail("nose") - clip._rest.head("nose"))
-        d = round(2 * (-nose.y) - 0.007, 4)  # Blender -Y is the rat's forward (three.js +Z)
+        d = round(2 * (-nose.y) + 0.002, 4)  # noses just touch (Blender -Y is the rat's forward / three.js +Z)
         clip.meta["partner_offset"] = {"pos": [0.0, d], "yaw": math.pi, "frame": "three.js rat-local, +z forward; partner faces back toward this rat"}
         clip.meta["boop_nose_height"] = round(nose.z, 4)
 
@@ -323,7 +324,7 @@ def clip_sig_chop():
     c = new("sig_chop", 8, kind="signature")
     R = rear()
     hold(c, R)
-    hi, lo = (0.0035, -0.030, 0.030), (0.0035, -0.044, -0.004)
+    hi, lo = (0.0035, -0.040, 0.030), (0.0035, -0.050, -0.004)  # paws well forward of the face/belly
     PL, PH, CH, SP, HZ, HD, TL = [], [], [], [], [], [], []
     for b in range(8):
         PL += [(b, lo, "hit"), (b + 0.12, add(lo, (0, 0, 0.003)), "ease"), (b + 0.6, hi, "ease")]

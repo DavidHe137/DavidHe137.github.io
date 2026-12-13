@@ -112,7 +112,86 @@ def set_body(arm):
         bn = arm.data.bones[nm]
         a, b = Mw @ bn.head_local, Mw @ bn.tail_local
         CORE[nm] = 0.9 * min(_seg_dist(p, a, b)[0] for p in pts)
+    # ellipsoid proxy of the REAL surface per bone: the axis-aligned (rest armature axes)
+    # extent of the vertices each bone dominates, as an offset from the bone head; rigid
+    # with the bone (D-space: posed point = P[b] + Dc[b] @ offset)
+    ELL.clear()
+    allown = {}
+    for v in body.data.vertices:
+        if v.groups:
+            g = max(v.groups, key=lambda g: g.weight)
+            nm = gi.get(g.group)
+            if nm in ELL_BONES:
+                allown.setdefault(nm, []).append(body.matrix_world @ v.co)
+    for nm, pts in allown.items():
+        if nm not in arm.data.bones or len(pts) < 8:
+            continue
+        h = Mw @ arm.data.bones[nm].head_local
+        lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+        hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+        c = (lo + hi) * 0.5 - h
+        sax = (hi - lo) * 0.5 * 0.95
+        sax = Vector((max(sax.x, 0.002), max(sax.y, 0.002), max(sax.z, 0.002)))
+        ELL[nm] = (c, sax, lo.z)  # lo.z: rest bottom of this part (may sit at/below the floor)
     return CORE
+
+
+ELL = {}
+ELL_BONES = ("head", "jaw", "neck", "chest", "spine_02", "spine_01", "hips", "upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R",
+             "thigh.L", "thigh.R", "shin.L", "shin.R")
+ELL_FLOOR = ("head", "jaw", "neck", "chest", "spine_02", "spine_01", "hips", "upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "thigh.L", "thigh.R", "shin.L", "shin.R")
+
+
+def ell_minz(P, Dc, b):
+    c, sx, _ = ELL[b]
+    C = P[b] + Dc[b] @ c
+    M = Dc[b].to_matrix()
+    k = 1.15  # the inscribed AABB ellipsoid misses the box corners once the part rotates
+    return C.z - k * math.sqrt((M[2][0] * sx.x) ** 2 + (M[2][1] * sx.y) ** 2 + (M[2][2] * sx.z) ** 2)
+
+
+def floor_deficit(pose):
+    """How far the body/limb ellipsoids dip below the floor (each part is allowed down to
+    min(0.6 mm, its own rest bottom)). Positive = lift the hips by this much."""
+    if not ELL:
+        return 0.0
+    Dc, P = pose.fk()
+    worst = 0.0
+    for b in ELL_FLOOR:
+        if b in ELL and b in P:
+            allow = min(0.0006, ELL[b][2]) + 0.0025  # safety: the AABB ellipsoid under-covers rotated parts
+            worst = max(worst, allow - ell_minz(P, Dc, b))
+    return worst
+
+
+def ell_push(p, P, Dc, bones, margin=0.004, xy_only=False):
+    """Push point p out of the ellipsoids of the given bones (+ margin in metres)."""
+    for b in bones:
+        if b not in ELL or b not in P:
+            continue
+        c, sx, _ = ELL[b]
+        R = Dc[b]
+        q = R.inverted() @ (p - P[b]) - c
+        s2 = Vector((sx.x + margin, sx.y + margin, sx.z + margin))
+        e = (q.x / s2.x) ** 2 + (q.y / s2.y) ** 2 + (q.z / s2.z) ** 2
+        if e >= 1.0:
+            continue
+        if xy_only:  # slide along the floor only
+            dvec = Vector((p.x - (P[b] + R @ c).x, p.y - (P[b] + R @ c).y, 0.0))
+            if dvec.length < 1e-6:
+                dvec = Vector((0, -1, 0))
+            dvec.normalize()
+            for _ in range(40):
+                q = R.inverted() @ (p - P[b]) - c
+                if (q.x / s2.x) ** 2 + (q.y / s2.y) ** 2 + (q.z / s2.z) ** 2 >= 1.0:
+                    break
+                p = p + dvec * 0.001
+            continue
+        if q.length < 1e-6:
+            q = Vector((0, -1, 0)) * 1e-3
+        q = q / math.sqrt(max(e, 1e-9))
+        p = P[b] + R @ (c + q)
+    return p
 
 
 def _seg_dist(p, a, b):
@@ -183,6 +262,8 @@ class DanceClip(Clip):
 
     def get(self, c, fr, default=None):
         v = super().get(c, fr, default)
+        if c == "hips.loc" and getattr(self, "_lift", 0.0) and v is not None:
+            v = (v[0], v[1], v[2] + self._lift / max(RIG["s_leg"], 1e-6))  # (scaled back up by s_leg below)
         if v is None or (RIG["s_arm"] == 1.0 and RIG["s_leg"] == 1.0):
             return v
         if c == "hips.loc":
@@ -438,9 +519,12 @@ def solve_front_legs(clip, rest, pose, t):
             wq = gq.slerp(cq, w)
             # held paws never sink into the head / neck (chin-held, groom, stir...)
             wpos = push_out(wpos, P, Dc, rest, ("head", "neck", "chest"), margin=0.0075)
+            wpos = ell_push(wpos, P, Dc, ("head", "jaw", "neck", "chest", "spine_02", "spine_01"), margin=0.011)
         else:
             wpos, wq = gw, gq
             wpos = push_out(wpos, P, Dc, rest, ("head", "neck"), margin=0.004, xy_only=True)
+        if w < 0.5:  # (mostly) planted paws: slide out from under the chest/neck/head, never lift
+            wpos = ell_push(wpos, P, Dc, ("head", "jaw", "neck", "chest", "spine_02"), margin=0.006, xy_only=True)
         # the wrist never sinks below its rest height (the paw flat on the floor): blends between
         # ground and chest targets can otherwise pass under the floor while the body is still low
         if wpos.z < rest_paw.z:
@@ -464,8 +548,15 @@ def solve_front_legs(clip, rest, pose, t):
 
 
 def solve(clip, rest, t):
+    clip._lift = 0.0
     p = L.solve_frame(clip, rest, t)
     solve_front_legs(clip, rest, p, t)
+    lift = floor_deficit(p)
+    if lift > 1e-4:  # the body/limbs would sink into the floor: raise the hips and re-solve
+        clip._lift = lift
+        p = L.solve_frame(clip, rest, t)
+        solve_front_legs(clip, rest, p, t)
+        clip._lift = 0.0
     apply_tail(clip, rest, p, t)
     return p
 
