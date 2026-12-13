@@ -116,9 +116,9 @@ def split_mouth(bm, lip):
         return d
 
     dc = dist_curve(P)
-    for band in (0.0022, 0.0032, 0.0045):
+    for band in (0.0022, 0.0032, 0.0045, 0.0065):
         cand = set(np.nonzero(dc < band)[0].tolist())
-        if path_exists(bm, cand, curve, P):
+        if len(cand) > 4 and path_exists(bm, cand, curve, P):
             break
     start = min(cand, key=lambda i: np.linalg.norm(P[i] - curve[0]))
     goal = min(cand, key=lambda i: np.linalg.norm(P[i] - curve[-1]))
@@ -765,10 +765,13 @@ def coat_masks(p, n, tail, A):
     hood *= np.maximum(ss(0.018, 0.028, z), ss(0.009, 0.005, ax))   # keep the front legs light (no "stockings")
     stripe = ss(0.0062, 0.0032, ax) * ss(0.2, 0.6, n[..., 2]) * ss(0.07, 0.055, y)
     light = np.clip(muzzle * 0.8 + belly * 0.4, 0, 1)
-    return dict(back=back, light=light, hood=hood, stripe=stripe, skin=skin)
+    eye = np.array(A["eye.L"])
+    de = np.minimum(np.linalg.norm(p - eye, axis=-1), np.linalg.norm(p - eye * np.array([-1, 1, 1]), axis=-1))
+    eyering = ss(0.0058, 0.0040, de)
+    return dict(back=back, light=light, hood=hood, stripe=stripe, skin=skin, eyering=eyering)
 
 
-def build_lowpoly(A, hi_body, W, names, rig, tris=900):
+def build_lowpoly(A, hi_body, W, names, rig, tris=760):
     """Look (c): adaptive collapse-decimation of the skinned hi body (thin limbs keep their detail,
     big round forms become big planes; weights, uv and attributes are interpolated by the modifier).
     Faces are then split for flat shading; every corner keeps its vertex's coat masks and smooth
@@ -816,7 +819,7 @@ def build_lowpoly(A, hi_body, W, names, rig, tris=900):
     nv = len(lp.data.vertices)
     m = coat_masks(P0, N0, T0, A)
     mk = lambda k: m[k][oi]
-    for nm, arr in (("_coata", np.stack([mk("back"), mk("light"), mk("hood")], -1)), ("_coatb", np.stack([mk("stripe"), mk("skin"), np.zeros(nv)], -1)), ("_fc", fc), ("_sn", N0[oi])):
+    for nm, arr in (("_coata", np.stack([mk("back"), mk("light"), mk("hood")], -1)), ("_coatb", np.stack([mk("stripe"), mk("skin"), mk("eyering")], -1)), ("_fc", fc), ("_sn", N0[oi])):
         a_ = lp.data.attributes.new(nm, "FLOAT_VECTOR", "POINT")
         a_.data.foreach_set("vector", arr.astype(np.float32).ravel())
     mod = lp.modifiers.new("rig", "ARMATURE")

@@ -491,9 +491,14 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 				// tiny per-facet value jitter makes the facets deliberate without noise
 				float jit = 1.0;
 				gSkinLP = smoothstep(0.45, 0.55, vCoatB.y);
-				diffuseColor.rgb = mix(mix(cLight, cMain, d) * jit, cSkin * jit, gSkinLP);`)
+				vec3 coat = mix(cLight, cMain, d);
+				// soft lighter ring around the bead eyes so they read on dark coats
+				coat = mix(coat, mix(coat, cLight, 0.16) + 0.015, smoothstep(0.2, 0.8, vCoatB.z) * smoothstep(0.35, 0.7, d));
+				diffuseColor.rgb = mix(coat * jit, cSkin * jit, gSkinLP);`)
 			.replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
-				normal = normalize(mix(normalize(vSmoothN), normal, uFlat));`)
+				// the face reads softer: smoother normals on the head (bind z > ~0.04 is the head), facets on the body
+				float headSoft = smoothstep(0.032, 0.048, vBindP.z);
+				normal = normalize(mix(normalize(vSmoothN), normal, uFlat * (1.0 - 0.55 * headSoft)));`)
 			.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(0.82, 0.5, gSkinLP);")
 			// soft wrap so facets turning away from the key don't go muddy
 			.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>

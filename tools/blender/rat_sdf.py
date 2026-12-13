@@ -193,14 +193,14 @@ def anatomy(v="chef"):
     A["head"] = (0.0, -0.046, 0.050)
     A["head_top"] = (0.0, -0.080, 0.047)  # head bone points forward along the skull
     A["jaw"] = (0.0, -0.060, 0.0395)
-    A["jaw_tip"] = (0.0, -0.0785, 0.0375)
-    A["nose"] = (0.0, -0.0740, 0.0455)
-    A["nose_tip"] = (0.0, -0.0858, 0.0450)
+    A["jaw_tip"] = (0.0, -0.0740, 0.0382)
+    A["nose"] = (0.0, -0.0698, 0.0462)
+    A["nose_tip"] = (0.0, -0.0808, 0.0458)
     A["eye.L"] = (0.0128, -0.0655, 0.0560)
     A["eye_r"] = 0.0023
     A["ear.L"] = (0.0148, -0.0450, 0.0668)
     A["brow.L"] = (0.0110, -0.0640, 0.0600)
-    A["whiskers.L"] = (0.0054, -0.0790, 0.0428)
+    A["whiskers.L"] = (0.0058, -0.0745, 0.0436)
     # front leg (paw), standing
     A["shoulder.L"] = (0.0060, -0.0220, 0.0400)
     A["upper_arm.L"] = (0.0150, -0.0280, 0.0330)
@@ -256,7 +256,7 @@ def snout_offset(sn, droop=0.0):
 def lip_curve(A, sn=1.0, droop=0.0, n=7):
     """Small mouth under the nose: right corner -> centre -> left corner."""
     off = snout_offset(sn, droop)
-    half = [np.array([0.0, -0.0826, 0.0398]), np.array([0.0026, -0.0810, 0.0394]), np.array([0.0046, -0.0785, 0.0391]), np.array([0.0058, -0.0758, 0.0395])]
+    half = [np.array([0.0, -0.0782, 0.0404]), np.array([0.0026, -0.0766, 0.0400]), np.array([0.0046, -0.0742, 0.0397]), np.array([0.0058, -0.0716, 0.0401])]
     pts = [p * np.array([-1, 1, 1]) for p in half[::-1]] + half[1:]
     return np.array([p + off * (1 - abs(p[0]) / 0.0058) for p in pts])
 
@@ -279,14 +279,14 @@ def build_ops(variant="chef", detail=True):
     wz = 1 + 0.12 * c
     # ---------------- body: a soft bean, widest at the rump, no neck
     # v2.1 (user: "a bit too chubby"): ~17% slimmer, slightly longer torso, soft waist between ribcage and rump
-    add(Ell((0, 0.034, 0.0420 - 0.002 * c), (0.0292 * wx, 0.0345 * (1 + 0.06 * c), 0.0305 * wz)), 0.0, "hips")
-    add(Ell((0, 0.006, 0.0420 - 0.002 * c), (0.0222 * (1 + 0.26 * c), 0.0280, 0.0252 * wz)), 0.018, "spine_01")
-    add(Ell((0, -0.020, 0.0410), (0.0190 * (1 + 0.14 * c), 0.0230, 0.0222 * (1 + 0.06 * c))), 0.016, "chest")
+    add(Ell((0, 0.031, 0.0415 - 0.002 * c), (0.0298 * wx, 0.0335 * (1 + 0.06 * c), 0.0335 * wz)), 0.0, "hips")
+    add(Ell((0, 0.004, 0.0385 - 0.002 * c), (0.0226 * (1 + 0.26 * c), 0.0280, 0.0268 * wz)), 0.020, "spine_01")
+    add(Ell((0, -0.020, 0.0385), (0.0185 * (1 + 0.14 * c), 0.0220, 0.0225 * (1 + 0.06 * c))), 0.016, "chest")
     # ---------------- head: rounded cone with a short blunt muzzle
     hs, sn = P["head"], P["snout"]
     hp = HEAD_PIVOT
     hd = lambda q: tuple(hp + (np.asarray(q, float) - hp) * hs)
-    add(Ell(hd((0, -0.0520, 0.0505)), (0.0195 * hs, 0.0215 * hs, 0.0190 * hs), rot=(8, 0, 0)), 0.020, "head")
+    add(Ell(hd((0, -0.0510, 0.0520)), (0.0200 * hs, 0.0205 * hs, 0.0198 * hs), rot=(8, 0, 0)), 0.020, "head")
     nose_c = np.array(hd(A["nose_tip"])) + snout_offset(sn) * hs
     mroot = np.array(hd((0, -0.0600, 0.0465)))
     add(Squash(Cone(mroot, nose_c + np.array([0, 0.0034, -0.0004]), 0.0145 * hs, 0.0072 * hs), mroot, (0.96, 1, 1)), 0.011, "head")

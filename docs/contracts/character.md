@@ -1,4 +1,4 @@
-# Character contract (rat v2.1, SPEC §20b, low-poly look): v0.3
+# Character contract (rat v2.4, SPEC §20b, low-poly look): v0.4
 
 Owner: character track (`claude/kitchen-character`). Consumers: animation, dance, director, engine, props.
 
@@ -20,7 +20,7 @@ Owner: character track (`claude/kitchen-character`). Consumers: animation, dance
 | hip joint height | 0.040 m |
 | eye height | 0.056 m |
 | ear top height | ~0.089 m |
-| body length, nose tip to rump (no tail) | 0.159 m (nose tip z = +0.089, rump z = −0.070) |
+| body length, nose tip to rump (no tail) | ~0.150 m (nose tip z ≈ +0.084, rump z ≈ −0.066) |
 | tail length (along the curve) | 0.138 m: about body length, a gentle S-curve with the tip lifted |
 | reared (`POSES.rear` in rat.js: hips pitched up 62°): top of head/ears | 0.147 m |
 | reared eye height | 0.124 m |
@@ -32,8 +32,8 @@ Joint head positions are given in glTF coordinates (x, y, z):
 - `root` (0,0,0). It is non-deform; the director moves it.
 - `hips` (0, 0.040, −0.030) → `spine_01` (0, 0.044, −0.012) → `spine_02` (0, 0.046, 0.006) → `chest` (0, 0.046, 0.022) → `neck` (0, 0.047, 0.036) → `head` (0, 0.050, 0.046). **The spine chain points forward (+Z)**; the head bone runs along the skull to the snout.
 - Children of `head`:
-  - `jaw` (0, 0.0395, 0.060), with the jaw tip at z 0.0785
-  - `nose` (0, 0.0455, 0.074); this is the nose-twitch bone. The nose tip sits at z = 0.0858; the muzzle was shortened in v2.1
+  - `jaw` (0, 0.0395, 0.060), with the jaw tip at z 0.074
+  - `nose` (0, 0.0462, 0.0698); this is the nose-twitch bone. The nose tip sits at z = 0.0808; the muzzle was shortened in v2.4
   - `eye.L/R` (±0.0128, 0.056, 0.0655)
   - `ear_01.L/R` (±0.0148, 0.0668, 0.045) → `ear_02.L/R`; these are the ear bones, so animate them for expression. In v2.1 the ears sit further back and higher
   - `whiskers.L/R`
@@ -65,4 +65,5 @@ Joint head positions are given in glTF coordinates (x, y, z):
 - Every parameter you don't specify is seeded from the rat's id.
 
 ## Changelog
+- v0.4 (v2.4 sculpt): shorter, rounder head; the nose, jaw tip and whisker bones moved back about 4 mm; a domed back with a lower belly. The skeleton is otherwise unchanged.
 - v0.3 (v2.1 sculpt): body ~17% slimmer and slightly longer, muzzle shorter and blunter, ears moved back and up (ear_01 moved), shorter S-curve tail (tail bones moved), nose smaller. Hips, spine, legs, paws, prop bones and IK targets are **unchanged**. The low-poly look is the default.
