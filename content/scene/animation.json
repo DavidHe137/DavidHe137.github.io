@@ -3038,5 +3038,23 @@
   "prop_rainwear",
   "prop_cookbooks",
   "prop_letterboard"
- ]
+ ],
+ "obstacles": [
+  {
+   "name": "sink_basin",
+   "at": [
+    -1.58,
+    0.875,
+    -0.31
+   ],
+   "size": [
+    0.56,
+    0.15,
+    0.42
+   ],
+   "note": "the undermount sink is a hole: rats walk around it, never over it"
+  }
+ ],
+ "ratRadius": 0.034,
+ "homeGap": 0.11
 }

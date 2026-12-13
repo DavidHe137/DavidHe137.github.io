@@ -278,7 +278,21 @@ export async function createDirector(opts) {
 	}
 	// support height under (x, z). With y, only supports at most `reach` above y count (a rat on the
 	// counter does not stand on the shelf 0.8 m overhead just because its toes are below it).
+	// support height under (x, z). Primary source: a height grid raycast from the real static geometry
+	// (kitchen + static props; built once below), so rats stand exactly on what the renderer shows
+	// (range deck, crate, board edges, sink hole). Fallback: cfg.surfaces boxes.
+	let HF = null; // {x0, z0, cell, nx, nz, levels: Float32Array(nx*nz*HF_L)}
+	const HF_L = 3;
 	function ground(x, z, y = Infinity, reach = 0.05) {
+		if (HF) {
+			const i = Math.floor((x - HF.x0) / HF.cell), j = Math.floor((z - HF.z0) / HF.cell);
+			if (i >= 0 && j >= 0 && i < HF.nx && j < HF.nz) {
+				let best = 0;
+				const o = (j * HF.nx + i) * HF_L;
+				for (let k = 0; k < HF_L; k++) { const v = HF.levels[o + k]; if (v > 0 && v <= y + reach && v > best) best = v; }
+				return best;
+			}
+		}
 		let best = 0;
 		for (const s of surfaces) if (x >= s.x[0] && x <= s.x[1] && z >= s.z[0] && z <= s.z[1] && s.top <= y + reach) best = Math.max(best, s.top);
 		return best;
@@ -367,6 +381,74 @@ export async function createDirector(opts) {
 			const c = o.place ? place(o.place).p : V3(o.at), h = V3(o.size).multiplyScalar(0.5);
 			obstacles.push({ name: o.name || "obstacle", anchor: c, min: h.clone().negate(), max: h });
 		}
+	}
+	// ---------- height grid from the static scene ----------
+	if (cfg.heightGrid !== false) {
+		const t0 = performance.now();
+		const hg = cfg.heightGrid || {};
+		const [x0, x1] = hg.x || [-2.05, 3.05], [z0, z1] = hg.z || [-0.82, 0.12], cell = hg.cell || 0.02;
+		const ratSet = new Set(Object.values(ratObjects));
+		const skip = new Set(Object.values(objects).map((o) => o.holder));
+		const isSkipped = (m) => { for (let n = m; n; n = n.parent) if (ratSet.has(n) || skip.has(n)) return true; return false; };
+		const targets = [];
+		scene.updateMatrixWorld(true);
+		scene.traverse((m) => {
+			if (!m.isMesh || m.isSkinnedMesh || !m.visible || /^col_/.test(m.name) || isSkipped(m)) return;
+			if (/^GLASS|haze|steam|fx|helper|rain|sky/i.test(m.name + (m.material?.name || ""))) return;
+			if (m.material?.transparent && m.material?.depthWrite === false) return;
+			m.geometry?.boundingBox || m.geometry?.computeBoundingBox();
+			const bb = new THREE.Box3().copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);
+			if (bb.max.y < 0.5 || bb.min.y > 1.95 || bb.max.x < x0 || bb.min.x > x1 || bb.max.z < z0 || bb.min.z > z1) return;
+			targets.push(m);
+		});
+		const nx = Math.ceil((x1 - x0) / cell), nz = Math.ceil((z1 - z0) / cell);
+		const levels = new Float32Array(nx * nz * HF_L);
+		// rasterize every upward-facing triangle into the grid (O(triangles + covered cells); a raycast
+		// per cell without a BVH took ~30 s). Each cell keeps up to HF_L distinct levels, highest first.
+		const insert = (o, yv) => {
+			for (let k = 0; k < HF_L; k++) {
+				const v = levels[o + k];
+				if (v > 0 && Math.abs(v - yv) < 0.012) { if (yv > v) levels[o + k] = yv; return; }
+			}
+			// insert sorted descending, dropping the lowest if full
+			let k = 0;
+			while (k < HF_L && levels[o + k] > yv) k++;
+			if (k >= HF_L) return;
+			for (let q = HF_L - 1; q > k; q--) levels[o + q] = levels[o + q - 1];
+			levels[o + k] = yv;
+		};
+		const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+		for (const m of targets) {
+			const g = m.geometry, pos = g.attributes.position, idx = g.index;
+			if (!pos) continue;
+			const n = idx ? idx.count : pos.count;
+			for (let f = 0; f + 2 < n; f += 3) {
+				const ia = idx ? idx.getX(f) : f, ib = idx ? idx.getX(f + 1) : f + 1, ic = idx ? idx.getX(f + 2) : f + 2;
+				A.fromBufferAttribute(pos, ia).applyMatrix4(m.matrixWorld);
+				B.fromBufferAttribute(pos, ib).applyMatrix4(m.matrixWorld);
+				C.fromBufferAttribute(pos, ic).applyMatrix4(m.matrixWorld);
+				e1.subVectors(B, A); e2.subVectors(C, A);
+				const ny = e1.z * e2.x - e1.x * e2.z; // y of (e1 x e2)... sign checked against the area below
+				const area = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z);
+				if (Math.abs(area) < 1e-12) continue;
+				const len = e1.clone().cross(e2).length();
+				if (ny / len < 0.5) continue; // walls, steep faces and undersides (glTF faces wind CCW: up-facing => +y) are not floors
+				// only faces pointing up (either winding): skip undersides by comparing with neighbours is
+				// overkill here; a downward face would sit under an upward one and is merged/out-ranked
+				const i0 = Math.max(0, Math.floor((Math.min(A.x, B.x, C.x) - x0) / cell)), i1 = Math.min(nx - 1, Math.floor((Math.max(A.x, B.x, C.x) - x0) / cell));
+				const j0 = Math.max(0, Math.floor((Math.min(A.z, B.z, C.z) - z0) / cell)), j1 = Math.min(nz - 1, Math.floor((Math.max(A.z, B.z, C.z) - z0) / cell));
+				for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+					const px = x0 + (i + 0.5) * cell, pz = z0 + (j + 0.5) * cell;
+					const w1 = ((B.x - px) * (C.z - pz) - (C.x - px) * (B.z - pz)) / area;
+					const w2 = ((C.x - px) * (A.z - pz) - (A.x - px) * (C.z - pz)) / area;
+					const w3 = 1 - w1 - w2;
+					if (w1 < -1e-6 || w2 < -1e-6 || w3 < -1e-6) continue;
+					insert((j * nx + i) * HF_L, w1 * A.y + w2 * B.y + w3 * C.y);
+				}
+			}
+		}
+		if (targets.length) { HF = { x0, z0, cell, nx, nz, levels }; }
+		console.info(`[director:info] height grid ${nx}x${nz} from ${targets.length} meshes in ${(performance.now() - t0).toFixed(0)} ms`);
 	}
 	const setLevel = (node, v) => {
 		if (opts.propsApi?.setLevel && node.name?.startsWith?.("prop_")) return opts.propsApi.setLevel(node, v);
@@ -470,6 +552,31 @@ export async function createDirector(opts) {
 	}
 	// homes inside a prop's box start at its edge instead (unless the place says inside: true)
 	for (const id of ids) if (!R_[id].pinned && !place(R_[id].home || id).inside) rs[id].p.copy(clearSpot(rs[id].p, 0));
+	// §23a: waiting rats spread out (no herds): relax homes to >= HOME_GAP apart on their support,
+	// out of props; then a little seeded variety in facing so they do not all stare the same way
+	{
+		const HOME_GAP = cfg.homeGap ?? 0.1;
+		const free = ids.filter((id) => !R_[id].pinned && !place(R_[id].home || id).inside);
+		for (let it = 0; it < 40; it++) {
+			let moved = false;
+			for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+				const a = rs[ids[i]].p, b = rs[ids[j]].p;
+				if (Math.abs(a.y - b.y) > 0.03) continue;
+				const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz);
+				if (d >= HOME_GAP) continue;
+				const fi = free.includes(ids[i]), fj = free.includes(ids[j]);
+				if (!fi && !fj) continue;
+				const k = (HOME_GAP - d) / (fi && fj ? 2 : 1) + 0.001, nx = d > 1e-5 ? dx / d : 1, nz = d > 1e-5 ? dz / d : 0;
+				if (fi) { a.x += nx * k; a.z += nz * k; }
+				if (fj) { b.x -= nx * k; b.z -= nz * k; }
+				moved = true;
+			}
+			for (const id of free) { const q = clearSpot(rs[id].p, 0); const g = ground(q.x, q.z, q.y + 0.04); if (g > 0) q.y = g; rs[id].p.copy(q); }
+			if (!moved) break;
+		}
+		const jit = rng(seed * 7 + 3);
+		for (const id of free) if (R_[id].faceYaw == null) rs[id].yaw += (jit() - 0.5) * 0.9;
+	}
 	const objStateAt = (id, t) => { let s = OST[id][0].state; for (const e of OST[id]) if (e.t <= t) s = e.state; return s; };
 	function objPush(id, iv) {
 		const L = OBJ[id];
@@ -510,9 +617,12 @@ export async function createDirector(opts) {
 		p.y = Math.abs(target.y - S.p.y) < 0.03 ? S.p.y : ground(p.x, p.z, Math.max(S.p.y, target.y)) || S.p.y;
 		return { p, yaw: yawTo(p, target) };
 	}
+	let curWalker = null;
 	function walk(id, to, opt = {}) {
 		const S = rs[id];
-		if (!opt.allowInside && !R_[id].pinned && !opt.straight) to = clearSpot(to, Math.max(S.t, opt.start ?? 0));
+		curWalker = id;
+		if (!opt.allowInside && !R_[id].pinned && !opt.straight) to = spaceOut(id, clearSpot(to, Math.max(S.t, opt.start ?? 0)), Math.max(S.t, opt.start ?? 0));
+		{ const g = ground(to.x, to.z, to.y + 0.04); if (g > 0 && Math.abs(g - to.y) > 0.004 && !R_[id].pinned) to = to.clone().setY(g); } // stand ON the support
 		const pts = [S.p.clone(), ...(opt.via || []).map((v) => place(v).p.clone()), to.clone()];
 		for (let i = 1; i < pts.length; i++) {
 			const a = S.p.clone(), b = pts[i];
@@ -569,8 +679,39 @@ export async function createDirector(opts) {
 			const d = Math.hypot(x - p.x, z - p.z) - (z > p.z ? 0.004 : 0); // slight preference for the front
 			if (d < bd) { bd = d; best = [x, z]; }
 		}
-		if (!best) { warn(`no free spot near (${p.x.toFixed(2)}, ${p.z.toFixed(2)})`); return p.clone(); }
+		if (!best) { // nothing free on this support: accept a neighbouring one (a short hop) before giving up
+			for (const [x, z] of cands) {
+				if (inside(x, z)) continue;
+				const g = ground(x, z, p.y + 0.05);
+				if (g <= 0) continue;
+				const d = Math.hypot(x - p.x, z - p.z);
+				if (d < bd) { bd = d; best = [x, z, g]; }
+			}
+			if (!best) { warn(`no free spot near (${p.x.toFixed(2)}, ${p.z.toFixed(2)})${curWalker ? " for " + curWalker : ""}`); return p.clone(); }
+			return new THREE.Vector3(best[0], best[2], best[1]);
+		}
 		return new THREE.Vector3(best[0], p.y, best[1]);
+	}
+	// §23a: a target another rat is standing on (or heading to) moves to the nearest free spot around it
+	// (rings of candidates, same support, out of props), so arrivals never collapse onto one point
+	function spaceOut(id, p, t) {
+		const gap = 2.2 * RAT_R;
+		const others = ids.filter((r) => r !== id && Math.abs(rs[r].p.y - p.y) < 0.03).map((r) => rs[r].p);
+		const free = (x, z) => others.every((q) => Math.hypot(q.x - x, q.z - z) >= gap);
+		if (free(p.x, p.z)) return p;
+		const boxes = blockersAt(t, p.y);
+		const okBox = (x, z) => !boxes.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]);
+		for (let ring = 1; ring <= 6; ring++) {
+			const r = ring * 0.035;
+			for (let k = 0; k < 12; k++) {
+				const a = (k / 12) * Math.PI * 2 + ring * 0.4;
+				const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+				if (!free(x, z) || !okBox(x, z)) continue;
+				if (Math.abs(ground(x, z, p.y + 0.02, 0.03) - p.y) > 0.02) continue;
+				return new THREE.Vector3(x, p.y, z);
+			}
+		}
+		return p;
 	}
 	const inBox = (q, b, e = 0) => q.x > b[0] - e && q.x < b[2] + e && q.z > b[1] - e && q.z < b[3] + e;
 	function segHits(p, q, b) { // slab test, XZ
