@@ -10,6 +10,9 @@ import { prepareDirectorDance } from "./dance_bridge.js";
 //   Screen-size LOD every frame (low-poly): the up-to-heroMax largest rats >= heroPx tall get rat.setLOD("hero"),
 //   rats >= farPx "mid", the rest "far". Only the shadowMax largest on-screen rats cast shadows. The merged
 //   rat mesh has frustumCulled=false (skinning bounds), so rats whose root sphere is off-screen are hidden here.
+//   Support guard (SPEC §23a, no floating rats): a rat with no director support surface under it
+//   (director.ground(x, z) == 0: off the counter in mid-air, inside a wall) is hidden and listed in
+//   __stats.ratsUnsupported. It uses the director's own surface data, so it never disagrees with its feet.
 //   Fur looks (?ratlook=fur|matte, not the §20b default): heroMax rats get the tier's fur, the rest none; the
 //   PERF unit's FurLOD (src/engine/lod.js) scales shells by screen size.
 // Degrades: no director -> STATIONS layout; no rat.js -> generic hook; nothing -> stand-ins.
@@ -105,7 +108,7 @@ export async function loadBrigade(env) {
 		const extra = { gltf: ratGltf, clips, animGltf, props: propsRoot, modules: { rat: ratMod, fur: furMod, rig: rigMod, director: dirMod } };
 		if (ratGltf) charactersReal = await runHook(ratMod, ratGltf.scene, "rat", extra);
 	}
-	if (charactersReal && ratObjs.some((r) => r.setLOD && r.look === "lowpoly")) updaters.push(screenLOD(THREE, camera, renderer, ratObjs, tier, stats));
+	if (charactersReal && ratObjs.some((r) => r.setLOD && r.look === "lowpoly")) updaters.push(screenLOD(THREE, camera, renderer, ratObjs, tier, stats, supportGuard(ctx.director)));
 	if (!charactersReal) {
 		standins.push("characters");
 		const rats = new THREE.Group();
@@ -124,7 +127,7 @@ export async function loadBrigade(env) {
 
 // Screen-size LOD for low-poly rats. Pure function of the camera and the rats' poses (no time state), so
 // ?t= shots are deterministic. A 15% hysteresis band keeps rats from flickering between levels.
-function screenLOD(THREE, camera, renderer, rats, tier, stats) {
+function screenLOD(THREE, camera, renderer, rats, tier, stats, supported = () => true) {
 	const sph = new THREE.Sphere(), fr = new THREE.Frustum(), m = new THREE.Matrix4(), p = new THREE.Vector3(), size = new THREE.Vector2();
 	const items = rats.filter((r) => r.setLOD).map((r) => ({ r, meshes: r.meshes.slice(), casters: r.meshes.filter((o) => o.castShadow), lod: r.lod ?? 0, px: 0, shown: true }));
 	return { update() {
@@ -149,7 +152,7 @@ function screenLOD(THREE, camera, renderer, rats, tier, stats) {
 			if (heroes < tier.heroMax && it.px >= tier.heroPx * up(0)) { lod = 0; heroes++; }
 			else if (it.px >= tier.farPx * up(1)) lod = 1;
 			if (lod !== it.lod) { it.lod = lod; it.r.setLOD(lod); }
-			const shown = it.px > 0;
+			const shown = it.px > 0 && supported(it.r);
 			if (shown !== it.shown) { it.shown = shown; for (const o of it.meshes) o.visible = shown; }
 			const shadow = shown && casters < (tier.shadowMax ?? 99);
 			if (shadow) casters++;
@@ -158,9 +161,27 @@ function screenLOD(THREE, camera, renderer, rats, tier, stats) {
 			n[lod]++; inView++;
 			tris += it.r.stats?.tris || 0;
 		}
+		stats.ratsUnsupported = order.filter((it) => it.px > 0 && !it.shown).map((it) => it.r.id);
 		stats.ratLOD = n; // [hero, mid, far] among on-screen rats
 		stats.ratsInView = inView;
 		stats.ratShadows = casters;
 		stats.ratTris = Math.round(tris);
 	} };
+}
+
+// Rats the director left without support (see header). Walking rats are checked at their root; a 2 cm
+// reach covers hops between surfaces of slightly different heights.
+function supportGuard(director) {
+	if (!director?.ground) return undefined;
+	const warned = new Set();
+	const fn = (r) => {
+		if (director.dancing) return true;
+		const p = r.object.position; // director parents rats to the scene, so local == world
+		const ok = director.ground(p.x, p.z, p.y + 0.02, 0.2) > 0;
+		if (!ok) {
+			if (!warned.has(r.id)) { warned.add(r.id); console.info(`[brigade] ${r.id} has no support at (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}): hidden`); }
+		}
+		return ok;
+	};
+	return fn;
 }
