@@ -172,6 +172,7 @@ float homeWindow(BP p, float bid, vec2 id, float aptW, out vec3 col) {
 	return on * lvl * (1.0 - p.dark * 0.9);
 }
 
+float isWinFrac(BP p) { return p.winW * p.winH; }
 // ---------------------------------------------------------------- main facade shading
 // uv = (u along wall, v above ground) m; hgtTop = building top above ground; refH = crown/reference height above ground
 vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTop, float refH, vec3 amb, float s2) {
@@ -194,8 +195,8 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 	float soft = 0.04 * wet;
 	float wmx = pulse(c.x, p.winW, fw.x + soft), wmy = pulse(c.y - p.sill + 0.5 - p.winH * 0.5, p.winH, fw.y + soft);
 	float wm = wmx * wmy * (1.0 - lobby);
-	float lodX = smoothstep(0.3, 0.9, fw.x);    // bays under a pixel
-	float lodY = smoothstep(0.35, 1.1, fw.y);   // floors under a pixel
+	float lodX = smoothstep(0.2, 0.67, fw.x);   // bays under ~1.5 px
+	float lodY = smoothstep(0.25, 0.8, fw.y);   // floors under ~1.5 px
 	// ---- emitted interior light
 	vec3 emit = vec3(0.0);
 	float occ = 0.0;   // how lit the interior behind this glass is (for the glass transmission split)
@@ -259,7 +260,10 @@ vec3 facadeShade(int ty, float bid, vec2 uv, vec3 W, vec3 N, vec3 V, float hgtTo
 		emit *= mix(step(0.4, fract(uTime / P + tg * 37.)), 1.0, lodX);
 	}
 	float bright = mix(0.7, 1.5, h11(bid * 7.71));     // per-building dimmer / glass tint
-	emit *= bright * FP_EMIT_GAIN;   // lit interiors are hundreds of times brighter than the night sky: let them clip and bloom
+	emit *= bright * FP_EMIT_GAIN;
+	// distant facades: lit floors under ~1.5 px soften and bleed a little into the wall around them (rain on glass, lens)
+	float far_ = max(lodX, lodY);
+	emit = mix(emit, emit * 0.78 + emit / max(isWinFrac(p), 0.05) * 0.05, far_);   // lit interiors are hundreds of times brighter than the night sky: let them clip and bloom
 
 	// ---- glass: reflection of the wet, city-lit overcast sky
 	float g = p.glass;
@@ -548,7 +552,7 @@ void main() {
 		float puddle = smoothstep(0.55, 0.75, n1 * 0.6 + n2 * 0.4) * uWet;
 		vec3 asphalt = vec3(0.006, 0.0058, 0.0055) * (0.7 + 0.6 * n2);
 		col = asphalt + lampC * pool * (0.05 + 0.25 * puddle)
-		    + skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * (0.04 + 0.5 * puddle) * uWet
+		    + skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * (0.012 + 0.16 * puddle) * uWet
 		    + kelvin(3000.) * 0.012 * (0.5 + n1);       // glow spilling from storefronts and lobbies
 		if (N.y < 0.5) {                                 // bulkhead face: wet stone, dark algae band near the water
 			float wl = smoothstep(WATER_Y + 1.3, WATER_Y + 0.2, vW.y);
@@ -595,6 +599,7 @@ void main() {
 	}
 	// atmospheric haze
 	float hz = hazeAmount(vDist, vW.y);
+	if (ty >= 30) col *= 1.0 - 0.35 * hz;      // scattering takes light out of the line of sight before the veil adds its own
 	col = col * (1.0 - hz) + hazeColor(V) * hz;
 	gl_FragColor = vec4(finish(col), 1.0);
 	#include <tonemapping_fragment>
