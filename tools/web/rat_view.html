@@ -28,8 +28,18 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(q.get("bg") || "#2b2420");
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.45;
+const kitchen = q.get("light") === "kitchen";
+if (kitchen) {
+	// the environment track's interior probe + a warm pendant key and a cool rainy-window rim
+	const { RGBELoader } = await import("three/addons/loaders/RGBELoader.js");
+	const hdr = await new RGBELoader().loadAsync("/assets/src/kitchen_probe.hdr");
+	hdr.mapping = THREE.EquirectangularReflectionMapping;
+	scene.environment = pmrem.fromEquirectangular(hdr).texture;
+	scene.environmentIntensity = 0.9;
+} else {
+	scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+	scene.environmentIntensity = 0.45;
+}
 
 // warm key, cool rim from behind, soft fill
 const key = new THREE.DirectionalLight("#ffd9b0", 2.6);
@@ -46,35 +56,43 @@ rim.position.set(-0.4, 0.35, -0.5);
 scene.add(rim);
 const fill = new THREE.HemisphereLight("#ffe8d0", "#4a3020", 0.35);
 scene.add(fill);
+if (kitchen) {
+	key.color.set("#ffc68a"); key.intensity = 2.2; key.position.set(0.15, 0.7, 0.25);
+	rim.color.set("#7fa6ff"); rim.intensity = 2.4; rim.position.set(-0.5, 0.25, -0.6);
+	fill.intensity = 0.15;
+	scene.background = new THREE.Color("#1d1814");
+}
 
-const ground = new THREE.Mesh(new THREE.CircleGeometry(0.6, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#7a5434", roughness: 0.55 }));
+const ground = new THREE.Mesh(new THREE.CircleGeometry(0.6, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: kitchen ? "#8a5a32" : "#7a5434", roughness: kitchen ? 0.45 : 0.55 }));
 ground.receiveShadow = true;
 if (q.get("grid") !== "0") scene.add(ground);
 
 const pose = q.get("pose") || "t";
 let rat;
 if (q.get("lineup")) {
-	const ids = ["porter_a", "chopper", "chef", "reader", "porter_b", "herb"];
+	const ids = (q.get("ids") || "porter_a,chopper,chef,reader,porter_b,herb").split(",");
 	const rats = [];
 	for (const [i, id] of ids.entries()) {
-		const r = await createRat(id, { quality: q.get("quality") || "high", fur: q.get("fur") !== "0", url: q.get("model") || undefined });
-		r.object.position.x = (i - 2.5) * 0.105;
+		const r = await createRat(id, { quality: q.get("quality") || "high", fur: q.get("fur") !== "0", url: q.get("model") || undefined, look: q.get("look") || undefined });
+		r.object.position.x = (i - (ids.length - 1) / 2) * 0.11;
 		if (q.get("rot") !== "0") r.object.rotation.y = -0.25 + i * 0.1;
 		scene.add(r.object);
-		applyPose(r, pose.startsWith("[") ? JSON.parse(pose) : pose);
+		const vp = { porter_a: "walk", chopper: "rear", chef: "stand", reader: "rear", porter_b: "nap", herb: "stand" };
+		applyPose(r, q.get("pose") === "acting" ? vp[id] : pose.startsWith("[") ? JSON.parse(pose) : pose);
 		rats.push(r);
 	}
 	const ups = rats.map((r) => r.update);
 	rat = { ...rats[2], update: (t) => ups.forEach((u) => u(t)) };
 	key.shadow.camera.left = key.shadow.camera.bottom = -0.4; key.shadow.camera.right = key.shadow.camera.top = 0.4; key.shadow.camera.updateProjectionMatrix();
 } else {
-	rat = await createRat(q.get("variant") || "chef", { quality: q.get("quality") || "high", fur: q.get("fur") !== "0", url: q.get("model") || undefined });
+	rat = await createRat(q.get("variant") || "chef", { quality: q.get("quality") || "high", fur: q.get("fur") !== "0", url: q.get("model") || undefined, look: q.get("look") || undefined, coat: q.get("coat") || undefined, chub: q.has("chub") ? Number(q.get("chub")) : undefined });
 	scene.add(rat.object);
 	if (q.get("ry")) rat.object.rotation.y = Number(q.get("ry"));
 	applyPose(rat, pose.startsWith("[") ? JSON.parse(pose) : pose);
 }
 if (q.get("morph")) for (const kv of q.get("morph").split(",")) { const [k, v] = kv.split(":"); rat.morphs.set(k, Number(v)); }
 rat.object.updateMatrixWorld(true);
+if (q.get("hidebody")) rat.object.traverse((o) => { if (o.name === "body") o.material.visible = false; });
 if (q.get("weights")) {
 	// debug: colour the body by the skin weight of one bone (sanitised name)
 	const bn = THREE.PropertyBinding.sanitizeNodeName(q.get("weights"));
@@ -98,16 +116,19 @@ const size = box.getSize(new THREE.Vector3());
 const center = box.getCenter(new THREE.Vector3());
 const head = rat.skeleton.getBoneByName("head");
 const hp = new THREE.Vector3(); head.getWorldPosition(hp);
+function handPos() { const p = new THREE.Vector3(); rat.skeleton.getBoneByName("handR").getWorldPosition(p); return p.toArray(); }
+const D = Math.max(size.x, size.y, size.z * 0.6);
+const C = center.toArray();
 const cams = {
-	front: { dir: [0, 0.12, 1], dist: 0.62, look: [center.x, 0.085, 0] },
-	side: { dir: [1, 0.08, 0], dist: 0.62, look: [0, 0.085, 0.05] },
-	tq: { dir: [0.75, 0.25, 1], dist: 0.6, look: [center.x, 0.085, 0.02] },
-	back: { dir: [-0.5, 0.25, -1], dist: 0.6, look: [0, 0.085, -0.03] },
-	face: { dir: [0.35, 0.12, 1], dist: 0.2, look: [hp.x, hp.y + 0.014, hp.z + 0.022] },
-	faceside: { dir: [1, 0.1, 0.25], dist: 0.2, look: [hp.x, hp.y + 0.014, hp.z + 0.02] },
-	hand: { dir: [0.2, 0.7, 1], dist: 0.16, look: [0.06, 0.095, 0] },
-	top: { dir: [0.01, 1, 0.2], dist: 0.7, look: [0, 0.05, -0.05] },
-	lineup: { dir: [0, 0.18, 1], dist: 1.25, look: [0, 0.085, 0] },
+	front: { dir: [0, 0.25, 1], dist: D * 3.2, look: C },
+	side: { dir: [1, 0.15, 0], dist: D * 3.2, look: C },
+	tq: { dir: [0.8, 0.45, 1], dist: D * 3.0, look: C },
+	back: { dir: [-0.6, 0.5, -1], dist: D * 3.0, look: C },
+	face: { dir: [0.45, 0.25, 1], dist: 0.17, look: [hp.x, hp.y + 0.002, hp.z + 0.016] },
+	faceside: { dir: [1, 0.15, 0.3], dist: 0.17, look: [hp.x, hp.y, hp.z + 0.012] },
+	hand: { dir: [-0.3, 0.5, 1], dist: 0.12, look: handPos() },
+	top: { dir: [0.01, 1, 0.2], dist: D * 3.2, look: C },
+	lineup: { dir: [0, 0.35, 1], dist: 0.95, look: [0, 0.05, 0] },
 };
 const c = cams[q.get("cam") || "tq"];
 const camera = new THREE.PerspectiveCamera(Number(q.get("fov") || 30), innerWidth / innerHeight, 0.005, 20);
@@ -118,7 +139,7 @@ controls.target.copy(look);
 controls.update();
 key.target.position.copy(center);
 
-document.getElementById("info").textContent = `${q.get("variant") || "chef"}  pose ${pose}  tris ${rat.stats.tris}  shells ${rat.stats.shells}  h ${size.y.toFixed(3)}m`;
+document.getElementById("info").textContent = `${q.get("variant") || "chef"}  pose ${pose}  tris ${rat.stats.tris}  shells ${rat.stats.shells} furTris ${rat.stats.furTris}  h ${size.y.toFixed(3)}m`;
 if (q.get("info") === "0") document.getElementById("info").style.display = "none";
 const timer = new THREE.Timer();
 const frozen = q.has("t") ? Number(q.get("t")) : null;

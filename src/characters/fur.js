@@ -55,51 +55,71 @@ export async function loadFurMaps(base = BASE + "assets/textures/rat/") {
 
 const COMMON = /* glsl */ `
 uniform sampler2D furA, furB, furFlow, furSkin;
-uniform vec3 cBack, cBelly, cTip, cUnder, cSkin, cLight, cDark;
-uniform float uMarkLight, uMarkDark;
-vec3 furBaseColor(vec2 uv, out vec4 A, out vec4 B) {
+uniform vec3 cMain, cLight, cSkin;
+uniform float uPattern, uSeed;
+float h21(vec2 p) { p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
+vec2 h22(vec2 p) { float a = h21(p); return vec2(a, h21(p + a * 17.0)); }
+float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float vnoise(vec3 p) {
+	vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+// Fancy-rat coat patterns from baked region masks (+ bind-space noise for patches).
+// pattern 0 self/solid, 1 berkshire, 2 hooded, 3 patched, 4 agouti
+float gCoatDark; // 0 = light (white/belly) .. 1 = main colour
+vec3 furBaseColor(vec2 uv, vec3 bp, out vec4 A, out vec4 B) {
 	A = texture2D(furA, uv);
 	B = texture2D(furB, uv);
 	vec4 Sk = texture2D(furSkin, uv);
 	A.a = Sk.r; B.a = Sk.g;
-	vec3 c = mix(cBelly, cBack, smoothstep(0.0, 1.0, B.r));
-	c = mix(c, cLight, B.g * uMarkLight);
-	c = mix(c, cDark, B.b * uMarkDark);
-	return c;
+	float dors = B.r, light = B.g, hood = B.b, stripe = Sk.b;
+	float d;
+	if (uPattern < 0.5) d = mix(0.55, 1.0, smoothstep(0.1, 0.7, dors)) * (1.0 - 0.35 * light);
+	else if (uPattern < 1.5) d = smoothstep(0.40, 0.60, dors) * (1.0 - 0.6 * light);
+	else if (uPattern < 2.5) d = smoothstep(0.35, 0.6, max(hood, stripe * 1.2));
+	else if (uPattern < 3.5) {
+		float n = vnoise(bp * 55.0 + uSeed) * 0.65 + vnoise(bp * 140.0 + uSeed * 1.7) * 0.35;
+		d = max(smoothstep(0.52, 0.58, n) * smoothstep(0.25, 0.55, dors), smoothstep(0.4, 0.65, hood) * 0.95);
+	} else d = mix(0.45, 1.0, smoothstep(0.1, 0.7, dors)) * (1.0 - 0.4 * light);
+	gCoatDark = d;
+	return mix(cLight, cMain, d);
 }
-float h21(vec2 p) { p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
-vec2 h22(vec2 p) { float a = h21(p); return vec2(a, h21(p + a * 17.0)); }
 `;
+
+export function coatUniforms(coat, seed = 0) {
+	return { main: coat.main, light: coat.light, skin: coat.skin, pattern: coat.pattern, seed: (seed % 997) * 0.731 };
+}
 
 function paletteUniforms(maps, pal) {
 	const c = (h) => new THREE.Color(h);
 	return {
 		furA: { value: maps.a }, furB: { value: maps.b }, furFlow: { value: maps.flow }, furSkin: { value: maps.skin },
-		cBack: { value: c(pal.back) }, cBelly: { value: c(pal.belly) }, cTip: { value: c(pal.tip) }, cUnder: { value: c(pal.under) },
-		cSkin: { value: c(pal.skin) }, cLight: { value: c(pal.light || pal.belly) }, cDark: { value: c(pal.dark || pal.under) },
-		uMarkLight: { value: pal.markLight ?? 0.6 }, uMarkDark: { value: pal.markDark ?? 0.5 },
+		cMain: { value: c(pal.main) }, cLight: { value: c(pal.light) }, cSkin: { value: c(pal.skin) },
+		uPattern: { value: pal.pattern ?? 0 }, uSeed: { value: pal.seed ?? 0 },
 	};
 }
 
 // --------------------------------------------------------------------------------- base (skin) layer
 
 export function makeFurBaseMaterial(maps, pal, opts = {}) {
-	const m = new THREE.MeshPhysicalMaterial({ roughness: 0.75, sheen: 0.6, sheenRoughness: 0.6, sheenColor: new THREE.Color(pal.tip), specularIntensity: 0.4 });
+	const m = new THREE.MeshPhysicalMaterial({ roughness: 0.75, sheen: opts.matte ? 1.0 : 0.6, sheenRoughness: 0.55, sheenColor: new THREE.Color(pal.light).lerp(new THREE.Color(pal.main), 0.3), specularIntensity: 0.4, flatShading: !!opts.flat });
 	if (opts.normalMap) { m.normalMap = opts.normalMap; m.normalScale.set(1, 1); }
 	const U = paletteUniforms(maps, pal);
 	m.userData.uniforms = U;
 	m.onBeforeCompile = (sh) => {
 		Object.assign(sh.uniforms, U);
-		sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vFurUv;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvFurUv = uv;");
+		sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vFurUv; varying vec3 vBindPos;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvFurUv = uv; vBindPos = position;");
 		sh.fragmentShader = sh.fragmentShader
-			.replace("#include <common>", "#include <common>\nvarying vec2 vFurUv;\n" + COMMON + "\nfloat gSkin; float gAO;")
+			.replace("#include <common>", "#include <common>\nvarying vec2 vFurUv; varying vec3 vBindPos;\n" + COMMON + "\nfloat gSkin; float gAO;")
 			.replace("#include <map_fragment>", /* glsl */ `
 				vec4 FA, FB;
-				vec3 fc = furBaseColor(vFurUv, FA, FB);
+				vec3 fc = furBaseColor(vFurUv, vBindPos, FA, FB);
 				gSkin = smoothstep(0.15, 0.85, FA.a);
 				gAO = FB.a;
-				// under the fur the base reads as dense underfur: darker, desaturated
-				vec3 under = mix(cUnder, fc, 0.6) * mix(0.6, 0.85, FA.g);
+				// under the shells the base reads as dense underfur (slightly darker); the matte and
+				// low-poly looks show the coat colour itself
+				vec3 under = fc * (FUR_UNDER);
 				// skin: pink with faint mottling and a warmer tone in creases
 				float mott = 0.92 + 0.08 * h21(floor(vFurUv * 900.0));
 				vec3 skin = cSkin * mott * mix(vec3(0.82, 0.7, 0.7), vec3(1.0), gAO);
@@ -123,20 +143,22 @@ export function makeFurBaseMaterial(maps, pal, opts = {}) {
 				#endif`);
 		sh.fragmentShader = sh.fragmentShader.replace("uniform float sheen;", "uniform float sheen;");
 	};
-	m.customProgramCacheKey = () => "ratFurBase";
+	m.defines = { ...m.defines, FUR_UNDER: opts.matte || opts.flat ? "1.0" : "0.78" };
+	m.customProgramCacheKey = () => "ratFurBase" + (opts.matte ? "M" : "") + (opts.flat ? "F" : "");
 	return m;
 }
 
 // ------------------------------------------------------------------------------------------- shells
 
 export function makeShellMaterial(maps, pal, opts) {
-	const m = new THREE.MeshPhysicalMaterial({ roughness: 0.8, sheen: 0.3, sheenRoughness: 0.5, sheenColor: new THREE.Color(pal.tip), specularIntensity: 0.2, side: THREE.FrontSide });
+	const m = new THREE.MeshPhysicalMaterial({ roughness: 0.8, sheen: 0.3, sheenRoughness: 0.5, sheenColor: new THREE.Color(pal.light), specularIntensity: 0.2, side: THREE.FrontSide });
 	const U = {
 		...paletteUniforms(maps, pal),
 		uShells: { value: opts.shells },
 		uLen: { value: opts.length ?? 0.0048 },
 		uStrandSize: { value: opts.strandSpacing ?? 0.00024 },
 		uClumpSize: { value: opts.clumpSpacing ?? 0.0016 },
+		uClumpScale: { value: opts.clumpScale ?? 1.0 },
 		uGravity: { value: opts.gravity ?? 0.35 },
 		uComb: { value: opts.comb ?? 1.1 },
 		uTime: { value: 0 },
@@ -163,8 +185,9 @@ export function makeShellMaterial(maps, pal, opts) {
 				varying float vLen;
 				varying vec3 vStrandDir;
 				varying vec3 vBindPos;
-				varying vec3 vBindNrm;`)
-			.replace("#include <uv_vertex>", "#include <uv_vertex>\nvFurUv = uv; vBindPos = position; vBindNrm = normal;")
+				varying vec3 vBindNrm;
+				varying vec3 vBindFlow;`)
+			.replace("#include <uv_vertex>", "#include <uv_vertex>\nvFurUv = uv; vBindPos = position; vBindNrm = normal;\n#ifdef FUR_CONST\nvBindFlow = vec3(0.0);\n#else\nvBindFlow = flow;\n#endif")
 			.replace("#include <skinning_vertex>", /* glsl */ `#include <skinning_vertex>
 				{
 					float h = (float(gl_InstanceID) + 1.0) / uShells;
@@ -212,7 +235,8 @@ export function makeShellMaterial(maps, pal, opts) {
 				varying vec3 vStrandDir;
 				varying vec3 vBindPos;
 				varying vec3 vBindNrm;
-				uniform float uStrandSize, uClumpSize, uShells;
+				varying vec3 vBindFlow;
+				uniform float uStrandSize, uClumpSize, uShells, uClumpScale;
 				vec3 hash3(vec3 p) {
 					uvec3 v = uvec3(ivec3(p) + 32768);
 					v = v * 1664525u + 1013904223u;
@@ -227,18 +251,20 @@ export function makeShellMaterial(maps, pal, opts) {
 				vec4 FA, FB;
 				#ifdef FUR_CONST
 				FA = vec4(vLen, 1.0, 0.55, 0.0); FB = vec4(0.0, 0.0, 0.0, 1.0);
-				vec3 baseCol = mix(cBack, cUnder, 0.15);
+				vec3 baseCol = cMain;
 				#ifdef FUR_EAR
-				baseCol = mix(cBack, cSkin, 0.35);
+				baseCol = mix(cMain, cSkin, 0.35);
 				#endif
 				#else
-				vec3 baseCol = furBaseColor(vFurUv, FA, FB);
+				vec3 baseCol = furBaseColor(vFurUv, vBindPos, FA, FB);
 				#endif
 				float h = vH;
 				if (FA.r < 0.03 || FA.a > 0.6) discard;
 				// Strands and clumps are jittered points in 3D bind space, sampled in a thin slab around the
 				// surface: uniform density with no dependence on UV islands (no seams).
 				vec3 P = vBindPos, Nb = normalize(vBindNrm);
+				vec3 Fb = vBindFlow - Nb * dot(vBindFlow, Nb);
+				Fb = dot(Fb, Fb) > 1e-6 ? normalize(Fb) : vec3(0.0);
 				// clumps
 				vec3 cp = P / uClumpSize;
 				vec3 cc = floor(cp);
@@ -251,11 +277,14 @@ export function makeShellMaterial(maps, pal, opts) {
 					float dn = dot(dq, Nb);
 					if (abs(dn) > uClumpSize * 0.5) continue;
 					vec3 t = dq - Nb * dn;
-					float d = dot(t, t);
+					// clumps are elongated along the comb direction: combed tufts, not round cells
+					float al = dot(t, Fb);
+					vec3 pp = t - Fb * al;
+					float d = dot(pp, pp) + al * al * 0.3;
 					if (d < bd) { bd2 = bd; bd = d; best = P + t; cRnd = r.z; } else if (d < bd2) bd2 = d;
 				}
-				float cl = FA.b;
-				float k = clamp(cl * 0.9 * pow(h, 0.7), 0.0, 0.9);
+				float cl = FA.b * uClumpScale;
+				float k = clamp(cl * 0.85 * pow(h, 0.7), 0.0, 0.88);
 				vec3 root = (P - best * k) / (1.0 - k);   // invert the pull toward the clump centre
 				float edge = clamp(sqrt(bd) / max(0.5 * (sqrt(bd) + sqrt(bd2)), 1e-7), 0.0, 1.0);
 				// strands
@@ -272,18 +301,29 @@ export function makeShellMaterial(maps, pal, opts) {
 					if (d < sd) { sd = d; srnd = r.x; }
 				}
 				// tufts: strands at the clump border are shorter -> rounded clump tips, dark gaps between clumps
-				float slen = mix(0.7, 1.0, fract(srnd * 7.31)) * mix(0.8, 1.0, FA.g) * mix(1.0, 0.55, edge * edge * cl) * mix(0.85, 1.08, cRnd);
-				float rad = 0.62 * pow(1.0 - smoothstep(0.0, slen, h), 0.7) * mix(0.75, 1.1, FA.g);
+				float slen = mix(0.7, 1.0, fract(srnd * 7.31)) * mix(0.8, 1.0, FA.g) * mix(1.0, 0.7, edge * edge * cl) * mix(0.8, 1.1, cRnd);
+				float rad = 0.78 * pow(1.0 - smoothstep(0.0, slen, h), 0.6) * mix(0.8, 1.1, FA.g);
 				if (h > slen || sd > rad) discard;
+				#ifdef FUR_FUZZ
+				// matte look: the coat is the base surface; shells only add a soft fuzz on the silhouette
+				{ vec3 Vf = normalize(vViewPosition); float ndv = abs(dot(normalize(vStrandDir), Vf));
+				  if (fract(srnd * 91.7) > smoothstep(0.75, 0.15, ndv)) discard; }
+				#endif
 				gClumpEdge = edge; gClumpRnd = cRnd;
 				gH = h / slen; gStrandRnd = srnd; gAO = FB.a;`)
 			.replace("#include <map_fragment>", /* glsl */ `
 				// colour along the strand: dark underfur root -> body colour -> agouti tip
-				vec3 col = mix(cUnder, baseCol, smoothstep(0.05, 0.6, gH));
-				col = mix(col, cTip, smoothstep(0.8, 1.0, gH) * 0.32 * (0.4 + 0.6 * FB.r));
-				col *= (0.88 + 0.24 * fract(gStrandRnd * 13.7)) * (0.9 + 0.2 * gClumpRnd);
+				vec3 col = mix(baseCol * 0.62, baseCol, smoothstep(0.05, 0.6, gH));
+				vec3 tipC = mix(baseCol, vec3(1.0), 0.18);
+				if (uPattern > 3.5) {
+					// agouti ticking: pale ochre band below a dark tip
+					col = mix(col, vec3(0.78, 0.6, 0.36), smoothstep(0.5, 0.62, gH) * (1.0 - smoothstep(0.78, 0.86, gH)) * gCoatDark * 0.8);
+					tipC = baseCol * 0.55;
+				}
+				col = mix(col, tipC, smoothstep(0.84, 1.0, gH) * 0.5);
+				col *= (0.95 + 0.1 * fract(gStrandRnd * 13.7)) * (0.86 + 0.28 * gClumpRnd);
 				// root occlusion + darker gaps between clumps (self-shadowing inside the coat)
-				col *= mix(0.25, 1.0, pow(vH, 0.55)) * mix(0.55, 1.0, gAO) * mix(1.0, 0.72, gClumpEdge * (1.0 - vH));
+				col *= mix(0.5, 1.0, pow(vH, 0.5)) * mix(0.55, 1.0, gAO) * mix(1.0, 0.85, gClumpEdge * gClumpEdge);
 				diffuseColor.rgb = col;`)
 			.replace("#include <normal_fragment_maps>", /* glsl */ `#include <normal_fragment_maps>
 				// bend the shading normal toward the strand for a softer, hair-like terminator
@@ -326,11 +366,13 @@ export function makeShellMaterial(maps, pal, opts) {
 					spec *= 0.0; rimL *= 0.3;
 					#endif
 					reflectedLight.directSpecular += spec * mix(vec3(1.0), diffuseColor.rgb * 2.0, 0.4) * pow(vH, 1.5);
-					reflectedLight.directDiffuse += rimL * mix(diffuseColor.rgb, cTip, 0.5) * 0.9 * vH;
+					reflectedLight.directDiffuse += rimL * mix(diffuseColor.rgb, cLight, 0.35) * 0.9 * vH;
 				}`);
 	};
-	if (opts.constant) { m.defines = opts.ear ? { FUR_CONST: "", FUR_EAR: "" } : { FUR_CONST: "" }; m.sheen = 0; m.specularIntensity = 0.05; }
-	m.customProgramCacheKey = () => "ratFurShell" + (opts.constant ? "C" : "") + (opts.ear ? "E" : "");
+	m.defines = { ...m.defines };
+	if (opts.fuzz) m.defines.FUR_FUZZ = "";
+	if (opts.constant) { Object.assign(m.defines, opts.ear ? { FUR_CONST: "", FUR_EAR: "" } : { FUR_CONST: "" }); m.sheen = 0; m.specularIntensity = 0.05; }
+	m.customProgramCacheKey = () => "ratFurShell" + (opts.constant ? "C" : "") + (opts.ear ? "E" : "") + (opts.fuzz ? "Z" : "");
 	return m;
 }
 
@@ -380,7 +422,7 @@ export function createFurShells(body, maps, pal, opts = {}) {
 	mesh.receiveShadow = true;
 	mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); mesh.scale.copy(body.scale);
 	return {
-		mesh, material: mat, tris: (keep.length / 3) * shells,
+		mesh, material: mat, tris: (keep.length / 3) * shells, shells,
 		update(t) { mat.userData.uniforms.uTime.value = t; },
 	};
 }

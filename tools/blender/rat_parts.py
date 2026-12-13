@@ -156,9 +156,9 @@ def make_lid(A, er, side, upper=True, nchi=36, npsi=16):
     c, F, U, X = eye_frame(A, side)
     ri, ro = er + 0.00036, er + 0.00074
     if upper:
-        psi_back, psi_edge = -70.0, 50.0
+        psi_back, psi_edge = -70.0, 45.0
     else:
-        psi_back, psi_edge = 250.0, 140.0
+        psi_back, psi_edge = 250.0, 139.0
     tilt = 7.0 * side  # outer corner droop
     th = ro - ri
     V = []
@@ -182,6 +182,12 @@ def make_lid(A, er, side, upper=True, nchi=36, npsi=16):
     for chi in chis:
         # lid edge follows a tilt: psi offset varies across chi
         dpsi = tilt * math.cos(chi) * (1 if upper else -0.6)
+        # almond opening: toward the eye corners (~58 deg from the gaze) the lid edges run to the
+        # equator and past it, so both lids overlap and cover the exposed side of the eyeball
+        off = abs(math.degrees(chi) - 90.0)
+        f = min(1.0, max(0.0, (off - 22.0) / (58.0 - 22.0)))
+        f = f * f * (3 - 2 * f)
+        dpsi += ((96.0 if upper else 84.0) - psi_edge) * f
         for (psi, rad) in prof:
             p = math.radians(psi + (dpsi if abs(psi - psi_back) > 1e-6 else 0) * min(1, abs(psi - psi_back) / max(abs(span), 1)))
             d = math.cos(chi) * X + math.sin(chi) * (math.cos(p) * U + math.sin(p) * F)
@@ -205,7 +211,7 @@ def make_lid(A, er, side, upper=True, nchi=36, npsi=16):
                 fl.append(0.0)
     part.furlen = np.array(fl)
     # blink shape key: rotate about eye X axis so edges meet slightly below centre
-    ang = math.radians(46.0 if upper else -43.0)
+    ang = math.radians(50.0 if upper else -42.0)
     part.shape_keys["blink" + ("_L" if side > 0 else "_R")] = rotate_about(V, c, X, ang)
     # expression helpers
     if upper:
@@ -227,8 +233,12 @@ def rotate_about(V, c, axis, ang):
 # ------------------------------------------------------------------ nose (small SDF sculpt)
 
 
-def nose_sdf(nc):
+def nose_sdf(nc, scale=1.0):
     E, Cn, smin, smax = rat_sdf.Ell, rat_sdf.Cone, rat_sdf.smin, rat_sdf.smax
+    k = scale
+    E0, Cn0 = E, Cn
+    E = lambda c, r, rot=None: E0(nc + (np.asarray(c) - nc) * k, np.asarray(r) * k, rot)
+    Cn = lambda a, b, ra, rb: Cn0(nc + (np.asarray(a) - nc) * k, nc + (np.asarray(b) - nc) * k, ra * k, rb * k)
     bulb = E(nc, (0.0064, 0.0058, 0.0052), rot=(-12, 0, 0))
     top = E(nc + np.array([0, 0.0022, 0.0012]), (0.0052, 0.0050, 0.0044), rot=(-12, 0, 0))
     nostrils = []
@@ -255,8 +265,8 @@ def nose_sdf(nc):
 def make_ear(A, side, scale=0.9, nr=14, nphi=40):
     S = ".L" if side > 0 else ".R"
     base = np.array(A["ear.L"]) * np.array([side, 1, 1])
-    up = _norm((side * 0.42, 0.18, 0.89))
-    nrm = _norm((side * 0.55, -0.80, 0.10))  # concave side faces forward/out
+    up = _norm((side * 0.45, 0.25, 0.86))
+    nrm = _norm((side * 0.60, -0.78, 0.05))  # concave side faces forward/out
     nrm = _norm(nrm - up * (nrm @ up))
     lat = np.cross(up, nrm)
     H = 0.0150 * scale  # half height
@@ -271,7 +281,7 @@ def make_ear(A, side, scale=0.9, nr=14, nphi=40):
         # slightly wider/rounder top, pinched base
         if y < 0:
             x *= 1 - 0.35 * (-y / H) ** 1.5
-        cup = -0.0042 * (1 - rho ** 2) * scale  # concave towards nrm
+        cup = -0.0062 * (1 - rho ** 2) * scale + 0.0006 * math.exp(-((rho - 0.62) / 0.12) ** 2) * max(0.0, -math.sin(ph) * 0.6 + 0.4)  # bowl + antihelix ridge
         fold = 0.0012 * max(0, -math.sin(ph)) * rho  # base folds forward a bit
         th = (0.00042 + 0.00045 * (1 - rho ** 2)) * scale
         p = cen + lat * x + up * y + nrm * (cup + fold) + nrm * th * sgn * 0.5
@@ -348,12 +358,12 @@ def make_whiskers(A, side, n=8, seed=5):
     for k in range(n):
         row = k % 3
         col = k // 3
-        root = pad + np.array([side * (0.0012 + 0.0006 * col), -0.0026 + 0.0022 * col + 0.0006 * row, 0.0016 - 0.0014 * row])
-        L = rng.uniform(0.034, 0.050) * (1.0 - 0.10 * row)
+        root = pad + 0.7 * np.array([side * (0.0012 + 0.0006 * col), -0.0026 + 0.0022 * col + 0.0006 * row, 0.0016 - 0.0014 * row])
+        L = rng.uniform(0.024, 0.034) * (1.0 - 0.10 * row)
         elev = math.radians(18 - 16 * row + rng.uniform(-4, 4))
         swing = math.radians(-12 + 24 * col / 2 + rng.uniform(-6, 6))
         d = _norm((side * math.cos(elev) * math.cos(swing), math.sin(swing) * 1.0 + 0.15, math.sin(elev)))
-        r0 = 0.00017
+        r0 = 0.00012
         pts = []
         for i in range(seg + 1):
             t = i / seg
