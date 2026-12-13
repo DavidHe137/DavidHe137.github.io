@@ -63,3 +63,13 @@ Module: `src/world/rain.js` (see its header for the interface). Preview: `tools/
 - One full-screen-ish glass pass: 2 rivulet layers, 1 big + 2 bead layers (each a 2×2 cell search; each bead calls
   `clearAt()` = 2 rivulet evaluations), plus 2 mist layers when close. `quality=low` uses a single cell and 10 bokeh taps.
   Measure on real tiers with `tools/perf.mjs`.
+
+## Round 7
+- **Problem:** night drops read as "grey beads". Every critic asked for tiny sharp copies of the city lights inside each drop,
+  but the mip-averaged lens smears point lights into the drop's mean colour. Point taps at a low LOD almost never hit a 2 px
+  light. → **Gather and re-concentrate:** N taps per drop (10 high, 6 medium, 3 low) in the inverted field, at LOD +3.5,
+  where a light's energy is spread over a 16 px block. The excess over the drop's field average (LOD 6.5) is drawn as a
+  pinpoint at the tap's q position, ×40 clamped to 3 HDR. Taps are evaluated from the drop CENTRE's screen position
+  (`uvC = uv − J·(p − c)`), so every pixel of a drop agrees. → Any small lens or bokeh where point sources must stay points.
+- The vertical density gradient (more and bigger drops low on the pane) read as a hard "mask band" once it coincided with
+  the horizon. → Softened to ±15 % / ±10 %.
