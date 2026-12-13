@@ -63,7 +63,10 @@ Run order: `python3 tools/blender/tex_sink.py` (after kitchen_textures.py) → `
   (h/r 0.28–0.42), only ~16, own node `sink_water` (LIQUID_*), so the engine can fade them.
 - **Lever clusters read as a "blob"** if the cap, hub and arm all have similar radii. → Stack clear steps: valve boss Ø32,
   chamfered cap Ø32 × 6, hub Ø17 × 10, straight blade 6 × 9→6.5 mm, a turned knob Ø12.
-- Critic round scores: R1 4/4 → R2 5/5 → R3 5/5 → R4 (see shots).
+- **Smooth-shading lathes across 45° chamfers melts machined parts.** → `_lathe_x(..., smooth=22)` for valve/cap/hub.
+- **Circular "orbital" floor polish**: one critic asked for it, the next two called it a tangent artefact — pressed sinks are brushed linearly. Keep linear.
+- After merging the lead rig (c3358b6) the bowl went near-black at the sink cam → STEEL 0.63, roughness 0.34 (gathers the pendants).
+- Critic round scores: R1 4/4 → R2 5/5 → R3 5/5 → R4 5/5 → R5 (see shots).
 
 ## Tuned values
 - Bowl: gauge 1.2 mm, reveal 3 mm, corner R16 + cove R16, rim bend R2.5, flange 20 mm, draft 1.5°, floor pitch 6 mm + 3 mm dimple,

@@ -283,7 +283,7 @@ def undermount_sink(s, counter_y, counter_t, G="counter"):
             u = sv + (P if (wrap and k == 0) else 0.0)
             lp[uv].uv = (u / WALL_U_M, 1 - dv / WALL_V_M)
     o = K.obj_from_bm("sink_bowl", bm, ["sink_wall", "sink_floor"], G)
-    _aniso("sink_wall", 0.5)
+    _aniso("sink_wall", 0.35)
     m = o.modifiers.new("gauge", "SOLIDIFY")
     m.thickness = s["gauge"]
     m.offset = -1
@@ -298,7 +298,7 @@ def undermount_sink(s, counter_y, counter_t, G="counter"):
                                                     s["corner"] + s["reveal"] - 0.0006, nc=12)]
     tube("sink_silicone_bead", bead + [bead[0]], 0.0009, "silicone", G, segs=8, caps=False)
     _drain(s, dx, dz, y_lip, r_lip, G)
-    if s.get("water_beads", True):
+    if s.get("water_beads", False):   # off: in the dim night rig refractive beads read as dark pits
         _water_beads(s, cx, cz, hx, hz, yf, dx, dz)
     if s.get("grid"):
         _grid(s, cx, cz, hx, hz, yf, dx, dz, G)
@@ -451,9 +451,10 @@ def _grid(s, cx, cz, hx, hz, yf, dx, dz, G):
 
 
 # ------------------------------------------------------------------------------------------ faucet
-def _lathe_x(name, profile, mat, G, at, segs=32):
-    """Lathe about glTF +X (profile [(r, x_offset)]), placed at `at`."""
-    o = lathe(name, profile, mat, G, segs=segs)
+def _lathe_x(name, profile, mat, G, at, segs=32, smooth=22):
+    """Lathe about glTF +X (profile [(r, x_offset)]), placed at `at`. Low smooth angle: machined parts keep crisp
+    chamfers (smooth-shading across a 45° chamfer makes valve/lever stacks read as a melted lump)."""
+    o = lathe(name, profile, mat, G, segs=segs, smooth=smooth)
     o.data.transform(Matrix.Rotation(math.radians(90), 4, "Y"))      # lathe axis (glTF +Y = Blender +Z) → glTF +X
     o.data.transform(Matrix.Translation(B(*at)))
     return o
@@ -476,9 +477,8 @@ def gooseneck_faucet(f, counter_y, G="counter"):
     lathe("faucet_body", body, "brass_patina", G, segs=48, cx=fx, cy=y0, cz=fz, smooth=40)
     # valve boss on the +X side
     yv = y0 + f["valve_y"]
-    _lathe_x("faucet_valve", [(0.0, 0.0), (0.0172, 0.0), (0.0150, 0.0135), (0.0150, 0.0205), (0.0158, 0.0215), (0.0158, 0.0285),
-                              (0.0150, 0.0298), (0.0, 0.030)],
-             "brass_patina", G, (fx + 0.006, yv, fz), segs=40)
+    _lathe_x("faucet_valve", [(0.0, 0.0), (0.0155, 0.0), (0.0155, 0.0262), (0.0149, 0.0268), (0.0, 0.0268)],
+             "brass_patina", G, (fx + 0.0095, yv, fz), segs=48)
     # gooseneck: straight riser, half-circle arc, short drop
     pts = [(fx, y0 + 0.226, fz), (fx, y0 + 0.25, fz), (fx, yarc - 0.02, fz), (fx, yarc, fz)]
     for i in range(1, 37):
@@ -551,9 +551,9 @@ def _lever(f, px, py, pz):
     xl = px + 0.006 + 0.0052
     # straight tapered blade from the hub (6 mm thick, 9 -> 6 mm deep), rounded edges via a squashed tube
     arm = [(xl, py, pz + 0.006 + t * (L - 0.014)) for t in (k / 8 for k in range(9))]
-    o = tube("faucet_lever_arm", arm, lambda t: 0.0047 - 0.0013 * t, "brass_polished", G, segs=24, caps=False, smooth=70)
+    o = tube("faucet_lever_arm", arm, lambda t: 0.0056 - 0.0014 * t, "brass_polished", G, segs=24, caps=False, smooth=70)
     for v in o.data.vertices:
-        v.co.x = xl + (v.co.x - xl) * 0.66
+        v.co.x = xl + (v.co.x - xl) * 0.72
     tipz = arm[-1][2]
     # defined knob at the end
     end = lathe("faucet_lever_end", [(0.0, -0.002), (0.0034, -0.002), (0.0056, 0.0015), (0.0062, 0.0055), (0.0056, 0.0092),
