@@ -13,3 +13,4 @@ case "$2" in
   mid) blender -b assets/build/kitchen.blend -P tools/blender/bake_lightmaps.py -- --mid ;;
   full) blender -b assets/build/kitchen.blend -P tools/blender/bake_lightmaps.py -- ;;
 esac
+blender -b assets/build/kitchen.blend -P tools/blender/bake_window_reflection.py

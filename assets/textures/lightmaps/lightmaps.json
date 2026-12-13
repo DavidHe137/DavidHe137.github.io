@@ -54,5 +54,26 @@
  "specularOcclusion": {
   "reference": 0.5,
   "note": "scale IBL specular by clamp(lum(lightMap*lightMapIntensity)/reference,0,1); see README"
+ },
+ "windowReflection": {
+  "file": "kitchen_window_reflection.hdr",
+  "capture": [
+   -0.6,
+   1.4,
+   1.0
+  ],
+  "box_min": [
+   -2.6,
+   0.0,
+   -0.87
+  ],
+  "box_max": [
+   3.05,
+   3.0,
+   4.0
+  ],
+  "intensity": 1.0,
+  "surfaces": 2,
+  "f0": 0.04
  }
 }
