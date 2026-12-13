@@ -30,15 +30,16 @@ const MODEL_URL = BASE + "assets/models/rat.glb";
 // 2 hooded (white with dark hood + dorsal stripe), 3 patched/variegated, 4 agouti (ticked brown)
 export const COATS = {
 	hooded_black: { pattern: 2, main: "#2b2724", light: "#f1ece4", skin: "#eea7a4" },
-	hooded_fawn: { pattern: 2, main: "#a8714a", light: "#f3ede4", skin: "#f0aaa6" },
+	hooded_fawn: { pattern: 2, main: "#bd7a45", light: "#f3ede4", skin: "#f0aaa6" },
 	berkshire_black: { pattern: 1, main: "#2e2a28", light: "#efe9df", skin: "#eaa3a0" },
-	berkshire_cinnamon: { pattern: 1, main: "#8c5a3c", light: "#f1e9dc", skin: "#eda8a2" },
+	berkshire_cinnamon: { pattern: 1, main: "#683d27", light: "#f1e9dc", skin: "#eda8a2" },
 	grey: { pattern: 0, main: "#6f6d6b", light: "#bdb9b4", skin: "#eaa5a3" },
 	agouti: { pattern: 4, main: "#654631", light: "#bfa588", skin: "#e8a09a" },
 	cream: { pattern: 0, main: "#dcb788", light: "#f3e6cf", skin: "#f2aca8" },
 	black: { pattern: 0, main: "#262321", light: "#4a4441", skin: "#d99894" },
 	silver: { pattern: 0, main: "#a9abb0", light: "#e6e6e6", skin: "#efaaa8" },
 	patched: { pattern: 3, main: "#3d3530", light: "#f2ede6", skin: "#eea8a5" },
+	patched_grey: { pattern: 3, main: "#55565b", light: "#f4f2ee", skin: "#eea8a5" },
 	patched_ginger: { pattern: 3, main: "#b26b3a", light: "#f4ece2", skin: "#f0aaa4" },
 };
 
@@ -289,10 +290,10 @@ export async function createRat(id = "chef", opts = {}) {
 		if (!o.isMesh) return;
 		if (o.morphTargetDictionary) bakeVariantMorphs(o, morphW);
 		if (/^ear[LR]/.test(o.name) && P.ear && P.ear !== 1) {
-			// per-rat ear size, scaled about the ear root in bind space (contract: ear_01 at ±0.0148, 0.0668, 0.045)
+			// per-rat ear size, scaled about the ear mesh root in bind space (5 mm forward / 2 mm up of ear_01)
 			o.geometry = o.geometry.clone();
 			const pos = o.geometry.attributes.position = toFloat(o.geometry.attributes.position);
-			const bx = o.name.startsWith("earL") ? 0.0148 : -0.0148, by = 0.0668, bz = 0.045;
+			const bx = o.name.startsWith("earL") ? 0.0148 : -0.0148, by = 0.0688, bz = 0.050;
 			for (let i = 0; i < pos.count; i++) pos.setXYZ(i, bx + (pos.getX(i) - bx) * P.ear, by + (pos.getY(i) - by) * P.ear, bz + (pos.getZ(i) - bz) * P.ear);
 			o.geometry.computeBoundingSphere();
 		}

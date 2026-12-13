@@ -516,7 +516,9 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 				gSkinLP = smoothstep(0.45, 0.55, vCoatB.y);
 				vec3 coat = mix(cLight, cMain, d);
 				// soft lighter ring around the bead eyes so they read on dark coats
-				coat = mix(coat, mix(coat, cLight, 0.16) + 0.015, smoothstep(0.2, 0.8, vCoatB.z) * smoothstep(0.35, 0.7, d));
+				// (stronger on dark coats so black/chocolate rats keep a readable face at gameplay distance)
+				float darkC = 1.0 - smoothstep(0.02, 0.25, dot(cMain, vec3(0.2126, 0.7152, 0.0722)));
+				coat = mix(coat, mix(coat, cLight, 0.16 + 0.16 * darkC) + 0.015, smoothstep(0.2, 0.8, vCoatB.z) * smoothstep(0.35, 0.7, d));
 				diffuseColor.rgb = mix(coat, cSkin, gSkinLP);
 				#ifdef RAT_MERGED
 				if (pid > 0.5) {
