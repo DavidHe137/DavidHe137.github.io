@@ -51,6 +51,22 @@
 - **Faucet staging is mine** (faucet_ride_at offset). At 4 cm the lever tip sat 2.6 cm ahead of the rat and 13.8 cm up, right over the snout. At 7 cm the rat leaps forward-up (dy −2.2 cm) to catch it, hangs and lands forward. `SEG_FN` covers the lever rod so the head dodges it.
 - **§23a (binding):** any clipping or nonsense behaviour caps a clip at 5. Every critic prompt carries that line, and the director must print zero warnings for this fragment.
 
+- **Critic rounds v3r2 to v3r4: about 4.7, 5.0, then 5.0–5.5.** Caps vary a lot between critics: the lenient one capped one clip, the strict ones capped 5–7. Every round repeated three notes:
+  - eyes off the task;
+  - tools touching the face or chest;
+  - heavy loads lifted with the arms only.
+- **`look_at()`** runs after the reach assist and before `head_clear`. `LOOK[clip]` gives a world target per frame, or None for "keyed", and it is blended about 70% over the keyed head aim. Watch two things:
+  - It also overrides acting the keys want: rinse's wet-dog shake was invisible until the look-at returned None during the shake.
+  - It can aim at the wrong thing: the pour first looked at the cup, which sits at head height, so the head read as "looking at the ceiling". It now looks at the bowl.
+- **`head_clear` candidate order matters.** Pitch costs 1.5, a sideways turn 0.8, and chin-down is allowed. When pitch was cheapest it always chose a skyward chin, which the critics hated.
+- **`TORSO_SPHERES`** (chest and spine_02, r 2.0–2.4 cm) are now in the checker next to the head spheres. Handle butts ran into the chest because the paws held a grip with handle behind it. Fix it at the source by holding tools at their very END: knife grip_0, the ladle 7 mm past grip_0 for the pour, the scallion at its root.
+- **The faucet hang needs staging, not just poses.** The lever rod runs forward-down from the tip through exactly where a forward-facing head goes. Fixes:
+  - The rat stands 3 cm aside (`faucet_ride_at` offset [−0.03, 0, 0.07]), so the rod passes its right cheek.
+  - It hangs at near-full stretch (the hang table uses a 3.4 cm reach).
+  - The legs tuck (feet +1.4 cm) so it reads as airborne under a low bar.
+  - The lever dips and bounces on the catch.
+- **Wet-dog shake:** for a reared rat the spine aims are near-vertical, so rotating them about Z does nothing. Tilt them about Y instead (gain 1.05), sway the hips ±5 mm, and turn the head (horizontal aim) about Z.
+
 ## v2 (rat v2, reared/crew)
 - **Measurements (rat_v2.glb, reared neutral via Body.rear):**
   - hips at y +0.036, chest (0, 0.028, 0.084), shoulder joint (±0.015, 0.014, 0.086);
