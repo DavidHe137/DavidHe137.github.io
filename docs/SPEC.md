@@ -179,7 +179,7 @@ Each track works on its own branch, cut from `claude/awesome-galileo-81b9aw`, an
 ## 13. Data first: place, sources and generators (binding)
 
 ### The place and moment
-- **A 4th-floor apartment on Water Street, DUMBO, Brooklyn.** It's a converted 1900s warehouse with exposed brick, timber beams and big steel windows. The window looks **north-west across the East River**. The Manhattan Bridge dominates the right of the view, and Lower Manhattan's towers and the Brooklyn Bridge sit to the left. The eye height is about 14 m above street level.
+- **A 4th-floor apartment at 25 Washington St (NW corner, near Water St), DUMBO, Brooklyn.** The anchor was ray-tested by the skyline data unit; the window faces −Z at a bearing of 318°, and the river sits at y −16.14 at the 19:40 tide. It's a converted 1900s warehouse with exposed brick, timber beams and big steel windows. The window looks **north-west across the East River**. The Manhattan Bridge dominates the right of the view, and Lower Manhattan's towers and the Brooklyn Bridge sit to the left. The eye height is about 14 m above street level.
 - **Wednesday 18 November, 19:40, steady light rain.** The sky has long been dark, with low cloud lit orange and grey from below by the city. Some tower tops are lost in the cloud.
 - The skyline is built from **real data**: NYC Open Data building footprints with heights, or OpenStreetMap `building` plus `height`/`building:levels`, inside the window's view frustum, projected from the real camera geolocation. Building masses must match the data. Facades come from our generators, using material, era and height class. Skip any logos or signage trademarks. Keep landmark massing.
 
@@ -256,3 +256,162 @@ The user wants **at least 20 rats**. The feeling to aim for is reference 7 (the 
 Screen-size-driven selection. The animation solver budget is per tier. Rat counts by tier: **high 24, medium 16, low 10**, with the most visible rats kept first.
 
 **Behaviour (animation).** The goal-driven director scales to N rats. Jobs are goals at stations, and rats cooperate: hand-offs between the brigade, the pantry and the porters, the rope team's coordinated hauling, and the taster and chef exchange. They glance at each other, react to stumbles, and the napper wakes up if poked.
+
+## 18. The dish: tomato and egg over noodles, with object permanence (user direction, binding; supersedes the §4 and §17 jobs)
+
+### Rule 0: object permanence
+**Nothing appears from nowhere and nothing vanishes.** Every ingredient, tool and scrap has a continuous existence and a visible path.
+- Ingredients come **from storage** (the fridge, the fruit bowl, the pantry jars or the shelf) and are carried in.
+- Food changes state **visibly and progressively**. A whole tomato is scored with an X, blanched, shocked in ice, peeled and cut into wedges. Each state has its own mesh or blend shape, and the transitions happen at the moment of the action.
+- Waste goes somewhere: shells and peels land in a **compost bowl**, which fills up. Water goes down the sink. Steam rises and dissipates.
+- Liquid levels change: beaten egg in its bowl, water in the pot, oil in the wok.
+- **The loop closes in-world.** Prep, cook, plate, **eat together** (the brigade gathers around the bowls, which is cozy), wash and dry the dishes, empty the compost into the bin, restock from the fridge and pantry, and start again. One cycle runs about 10–12 minutes. There is no reset, cut or teleport.
+- **Determinism:** the recipe runs as a state machine over the cycle, with checkpoint snapshots, so `?t=` jumps straight to any moment.
+
+### The recipe (as the reader rat's recipe card reads)
+1. Fill the copper pot with water at the sink tap (two rats tip the faucet lever) and bring it to a boil on the back-right burner.
+2. **Eggs:** fetch the egg carton from the fridge. Two rats pull the door open together, with the fridge light spilling out. Crack 4 eggs into a bowl (shells to compost). Beat with chopsticks and a pinch of salt.
+3. **Tomatoes:** from the fruit bowl. Score an X on the bottom with a paring knife. Lower them into the boiling pot on a spider strainer for 30 s, then into an ice bath. Peel (skins to compost), core, and cut into wedges on the board.
+4. **Green onions:** rinse at the sink, slice on the small board, and keep the whites and greens in separate little dishes.
+5. **Noodles:** carry the dried bundle from the pantry jar and drop it in the same boiling pot (the blanching water gets reused). Stir with long chopsticks. Two rats tip the heavy pot into a colander in the sink, with a big steam burst. Portion into bowls.
+6. **Wok** on the front-left burner: oil. Scramble the eggs until just set and slide them onto a plate. Sizzle the scallion whites, add the tomato wedges and cook down until saucy, with a pinch of sugar from the jar the rope team lowered from the shelf plus salt. Return the eggs and fold them in. The taster tastes and the chef adjusts.
+7. **Plate:** ladle over the noodles and garnish with the greens.
+8. **Eat:** the brigade gathers around the bowls, and the napper wakes up for this. Then the dishes go to the sink to be washed and dried, the sweeper sweeps scraps into the compost bowl, the compost is emptied into the bin, and the porters restock eggs and tomatoes from the fridge and fruit bowl.
+
+### Roster (26)
+| id | Role |
+|---|---|
+| `reader` | head chef. On the matchbox with the recipe card, directing and pointing at each step. |
+| `chef` | the wok |
+| `taster` | the chef's assistant with the tasting spoon and bowl |
+| `seasoner` | salt cellar and sugar pinches |
+| `cracker_1..2` | crack the eggs |
+| `whisker` | beats the eggs with chopsticks |
+| `scorer` | scores the X on the tomatoes |
+| `blancher` | the spider strainer: tomatoes into the pot, then into the ice bath |
+| `peeler_1..2` | peel the tomatoes |
+| `chopper` | cuts the tomato wedges |
+| `scallion_wash` | rinses the green onions at the sink |
+| `scallion_cut` | slices the green onions |
+| `noodle_cook` | the noodles and the long chopsticks |
+| `porter_a`, `porter_b` | fetch from the fridge, pantry and fruit bowl; co-tip the pot into the colander |
+| `plater` | portions and garnishes |
+| `washer`, `dryer` | the sink |
+| `rope_1..2` | lower the sugar jar from the shelf and haul it back up |
+| `lookout` | at the rainy window |
+| `napper` | asleep in the dish towel; wakes for the meal |
+| `sweeper` | sweeps scraps to the compost bowl |
+
+**Superseded by this section:** the zucchini, cheese, basil-plucking and stew. The copper pot now boils water.
+
+**New hero props:**
+- the egg carton and eggs (whole, cracked and shell-halves states), the beaten-egg bowl, and chopsticks
+- tomatoes (whole, scored, blanched, peeling with a curling skin, peeled, and wedges)
+- the ice-bath bowl, a spider strainer and a paring knife
+- a green-onion bunch with white and green slices, and the little dishes
+- a dried noodle bundle and cooked noodles
+- a colander
+- a carbon-steel wok with scrambled egg and a saucy tomato-egg state
+- serving bowls, a ladle, the compost bowl and the sugar jar
+
+**Environment additions:** an openable fridge door (a hinged node with an interior light and shelves holding the egg carton) and a sink faucet lever the rats can actuate.
+
+## 19. Record player and the dance break (user direction; next phase, built in parallel now)
+- **The record player:** a small vintage portable turntable on the window sill at about (−0.55, 1.00, −0.75), facing +Z. It is clickable. Clicking it lifts the tonearm, drops the needle, spins the platter, and the song plays. Clicking again lifts the needle and the song stops.
+- **The song** is Nujabes, "World's End Rhapsody". **The audio is never hosted in this repo** (it's copyrighted). It plays through a hidden YouTube IFrame player using the official upload (its id is still to be found; it should match the 341.1 s analysis). The dancing syncs to `player.getCurrentTime()` using the precomputed beat map `content/music/worlds_end_rhapsody.beats.json`: 123 BPM with a half-time groove, plus beats, downbeats, per-beat energy and section starts. That file is derived timing data only.
+- **The dance break:** when the needle drops, every rat **safely drops what it's doing**, with object permanence. Knives and tools are set down, the chef turns the burner to low, and nothing is left floating. Then they dance on the beat grid: individual grooves, unison moves on downbeats or high-energy sections, call-and-response, a solo spotlight or two, and the napper wakes up and joins in. When the needle lifts, they shake it off and **resume exactly where they left off** in the recipe.
+- **Dance sources:** licensed motion only, never ripped game assets (no Fortnite or other game emotes). Use CMU Graphics Lab mocap (free to use), the Bandai Namco Research motion dataset (CC BY-NC 4.0, credited), AIST++ (CC BY 4.0, credited), plus our own stylised rat dances authored in Blender. Retarget human mocap to the rat rig, then time-warp each move so its accents land on beats and downbeats.
+- **Ownership:** a dedicated **dance** track (`claude/kitchen-dance`) owns `tools/blender/dance_*.py`, `tools/blender/music_*.py`, `assets/models/rat_dances.glb`, `assets/models/record_player.glb`, `src/characters/dance.js`, `src/world/music.js` and `content/music/`. The director exposes `enterDance(beatClock)` and `exitDance()` and owns the safe drop and resume of tasks.
+
+## 20. Appeal pass: the rat redesign (cuteness first)
+
+**User feedback on rat v0:** the face proportions are off, and the rats read as uncanny rather than cute. The design gets far more effort.
+
+**References.** `.refs/rat_ref_*.png/webp` are stills of a well-known animated rat. A Remy fan model on Sketchfab exists, but we **do not download, trace, or use it**; it is a fan copy of a copyrighted character. All references are **appeal studies only**.
+
+**Hard rule: our rats are original characters.** Never copy that character's exact face, colouring (the slate blue-grey with a pink nose as a set), costume, or any one silhouette. The test is **identification, not style**. Sharing the stylised-cute design language is the goal. A fail is only when a critic would *name* the design as that specific famous rat, rather than merely "Pixar-like".
+
+### The appeal principles we extract (generic stylised-rodent design language)
+
+**Head**
+- Head ≈ 40–45% of standing height, counting from the top of the head to the chin and including the ears. The body is a soft pear or bean shape that is widest at the hips, the belly is round, and there is almost no neck.
+- Cranium dominant: a big rounded forehead and back of the head. The muzzle is **short and soft**, about 0.35–0.45 × head length, tapering to a **large round nose ball** (about 0.18–0.22 × head width) that sits on the face rather than on a long snout. Avoid a realistic long rat snout. That is the biggest cause of the uncanny look.
+
+**Eyes**
+- **Large, set forward and close together** with binocular framing: the gap between the eyes is about 0.3–0.5 × eye width.
+- Big white sclera visible around a large iris. The iris is warm amber, hazel or brown and varies per rat, and has a big pupil plus 1–2 catchlights.
+- A soft, fur-covered upper lid carries the emotion. Eye spheres are about 0.30–0.35 × head width each, with real corneal bulge and refraction.
+- Avoid: tiny black beady eyes, eyes on the sides of the head, a flat painted look, visible eye-socket geometry, and lid-less stares.
+
+**Brows, mouth, cheeks and whiskers**
+- Brows are expressive fur masses above the eyes and are the primary emotion driver. Add brow_up, brow_down, brow_sad, brow_angry shape keys.
+- Mouth: a wide, soft smile line under the nose with puffy cheeks/whisker pads. The teeth are 2 small incisors, shown sparingly. The open-mouth smile shows a pink interior and tongue. No skull-like jaw.
+- Whiskers are fine, few (about 6–8 per side) and slightly curved, and catch the light.
+
+**Ears**
+- Big, round, thin, translucent pink-skinned interior, using subsurface scattering with backlight glow.
+- Set high and wide (attached behind the eyes, top-side of the head). Each ear is about 0.35–0.45 × head height.
+
+**Hands and feet**
+- Pink, slender, human-like expressive fingers (4 plus a thumb nub) for acting and gesture. They sit large on short arms.
+- Feet are pink, long and plantigrade, with visible toes.
+
+**Tail**
+- Long, pink, slightly segmented and smooth. Thick at the base and very thin at the tip.
+
+**Fur**
+- Soft and clumpy, with a lighter belly/muzzle gradient and a few stray guard hairs.
+- The silhouette is softened by fur but the shape stays readable.
+- Fur is slightly longer on the cheeks, chest and back of the head, and short on the face so the eyes read clearly.
+
+**Shapes**
+- Every form is built from soft spheres and ellipsoids with S-curve contours.
+- No sharp creases on the face, no realistic skull landmarks, no visible bone.
+
+### Our own palette and variety
+The roster in §18 has 26 rats, all original. Vary them across:
+- **Coats:** warm brown agouti, cream/fawn, grey-brown, charcoal, hooded (white body with a dark head), ginger, silver-grey, spotted/patched
+- **Accents:** a nose that ranges from pink to dusty rose, and iris colours
+- **Shape:** per-rat head size, belly and ear size
+- **Age:** a chubby elder with spectacles, a lanky teen, tiny young ones
+
+Accessories come from the props and the role (aprons, a bandana, a paper hat, a pencil behind the ear). **No white toque on a slate-blue rat.**
+
+### Process (character track)
+1. **Design first, then 3D.** Work out proportions with 2D-style orthographic turnarounds, made as Blender grease pencil or SDF blockouts at 3–4 head-to-body ratio variants. Score them with blind critics on "cute / appealing / Pixar-grade stylised" *and* "not a clone of any famous character".
+2. **Face rig and expressions** come before fur:
+   - neutral, smile, big smile, surprised, worried, determined, sniff, blink, squint
+   - lip-sync visemes A/E/O/M are optional
+3. A **cuteness gate** before LOD work: 3 independent critic agents score **≥ 8/10 on appeal**, using an expression sheet plus a full-body turnaround under neutral studio light *and* in the kitchen lighting.
+4. Keep the §9 rig/bone names stable so animation and dance aren't broken. If proportions change bone lengths, publish the new measurements (shoulder height, arm reach, eye height) to animation and props via the orchestrator.
+
+### §19 amendments (approved after the dance lead's milestone 0)
+- The official audio is YouTube `0XJFSTYryv4`, on the artist's channel, 5:42 long. It is recorded in `content/music/worlds_end_rhapsody.beats.json`.
+- The dance track also owns `src/world/record_player.js`, which animates the turntable's states, and the intermediate files `assets/models/dance_parts/{mocap,moves}.glb`, which get merged into `rat_dances.glb`.
+- `music.js` may read wall-clock time, passed in as `now` by the engine, to stay in sync with the audio. All animation still reads only the beat clock. Setting `?song=<t>` gives deterministic shots of the dance.
+
+## 21. Design for change (applies to every track, binding)
+
+The user's direction changes as the project evolves: the dish, the rat count, the vantage point, the rat design and the dance break have all shifted. Treat this as the normal state, and build so that a change is cheap and stays local to one place.
+
+- **Data over code.** Anything the user might change goes in a config or data file (`content/**/*.json`, `content/scene/<track>.json`, `docs/facts/*.json`), not in constants buried in code. That covers counts, rosters, positions, colours, the recipe steps, timings, the camera, the song and the papers. A change should be a one-line data edit plus re-running a generator.
+- **Generators, not hand edits.** Every asset is rebuilt from a script (`tools/blender/*.py`, `tools/*.mjs`) with parameters at the top. Never hand-edit a generated `.glb`. Nothing should be impossible to regenerate.
+- **Resolve positions through the scene, never hard-code them.** Everything locates other tracks' objects through sockets, stands, named nodes and the module API (§11): `props.stands`, `socket_*`, `director.rats`, and so on. Hard-coded coordinates from another track's file are a bug, because they break silently the next time that layout moves.
+- **Stable, versioned contracts.** Rig bone names, socket names, clip names, the module API and the beat-clock shape change only through the orchestrator. Add before you remove. Keep old names as aliases for one milestone.
+- **Degrade gracefully.** Every module must run when its dependencies are missing or old. Use a stand-in plus a console warning, and never crash. The engine must render with any subset of tracks present.
+- **Small, swappable modules.** One module per object or system. Keep the size of a feature's change proportional to the feature: adding a paper, a rat or a recipe step should touch one data file.
+- **Write each contract down where it lives**: a short header in each module, plus `docs/contracts/<track>.md` listing what you expose (names, units, coordinates) and what you consume.
+
+## 22. Knowledge capture (applies to every track, binding)
+
+Future agents will pick up this work cold. Every session, sub-sessions included, writes down what it learned:
+- **`docs/agent-notes/<track>[-<unit>].md`**: roadblocks and workarounds (Problem → Workaround → Where it applies), *plus* important learnings:
+  - techniques that worked or failed, and why
+  - tuned parameter values with the reasoning behind them
+  - the gotchas of three.js, Blender and glTF
+  - the critic prompts that produced useful feedback
+  - performance numbers
+- **`docs/contracts/<track>.md`**: the interface you expose and consume (§21).
+- **Update these files as you go**, at least with every milestone commit, not at the end.
+- **Pass §21 and §22 into every sub-session brief.**
+- The orchestrator periodically merges the most broadly useful entries into `docs/AGENT_NOTES.md`.

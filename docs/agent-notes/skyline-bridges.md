@@ -1,0 +1,44 @@
+# Skyline bridges unit: notes (Problem → Workaround → Where it applies), learnings
+
+## Workarounds
+- **overpass-api.de refuses this container** (ban message; other mirrors return an empty DB error) → fetch raw OSM with
+  `https://api.openstreetmap.org/api/0.6/map?bbox=W,S,E,N` (small bboxes, ~5 MB each) and parse the XML with ElementTree.
+  Applies to any unit that needs OSM ways (bridge:support=pylon/abutment gave both bridges' tower and anchorage footprints).
+- **geo.json lives on the data branch** → `git show origin/claude/kitchen-skyline-data:tools/skyline/geo.{json,py} > tools/skyline/...`
+  and add `tools/skyline/` to `.git/info/exclude` so it is never committed from this branch. gen_bridge_common.py imports geo.py when
+  present and falls back to the brief's provisional frame with a printed warning.
+- **frange() with b < a** silently produced one segment (n = round(negative) → max(1, ..)), so every reversed traffic lane became one
+  1.8 km `_TDIR` and cars flew through the river. Use abs(b - a). Symptom: headlight pairs "floating" at water level far away.
+  Debug: parse the glb (JSON chunk + accessors) and look for `|_TDIR| > segment length`.
+- **Previewing my shader without touching the lead's files** → a local, uncommitted patch to skyline.js (import BRIDGE_FS,
+  BRIDGE_LINE_GLSL, createTrains), skyline_common.js (WATER_Y to geo's river y), and skyline_preview.html (extra cams, `hide=name,..`
+  to hide objects by name, `cam=bdbg&px..&tx..&fov` free camera). Only commit with explicit paths.
+
+## Techniques
+- Bridge-local frame (s along the axis from the Brooklyn tower, o lateral, + = right walking to Manhattan) built from the two OSM
+  tower centroids; every member is placed with `ax.pt(s, o, y)`. Changing geo.json's bearing/anchor costs nothing.
+- Dimensions live in docs/facts/skyline_bridges.json records carrying `param`/`num` (e.g. `mb.o_out` 14.6 m); `facts_params("mb")`
+  overrides the in-code fallbacks.
+- Towers: transverse outlines with holes (arches) filled by a Blender 2D curve and extruded along the axis (`axis_outline`).
+  A `seed_fn` tags faces (front 0.2 / sides 0.6 / arch reveals 0.95) in `_INFO2.z` so the BB floodlight skips the arch insides.
+- Trusses: a shader-cut lattice on planes aliased into a halftone "dot" moiré at 300+ m (both critics flagged it). Real beams
+  (vertical + diagonal per panel, ~50k tris for both bridges) read far better with MSAA.
+- Deck lighting without light lists: `_INFO.z` carries the local deck height per triangle; the shader adds lamp light as a Gaussian
+  in height above the deck times a ~30 m noise pool.
+- Lines: per-vertex lamp exposure baked into `_LW.z` (`rope()` helper) so suspenders glow near the deck and fade upward.
+- Trains: track polylines resampled every 6 m → RGBA32F texture (row = track); a vertex shader moves every vertex of a train
+  (track-space mesh) along its track with texelFetch, clamped into the portals.
+
+## Tuned values (why)
+- BB granite albedo (0.56, 0.49, 0.41) with a 3000 K + warm-white flood at 0.95 × falloff: lower values read as "muddy brown"
+  to the critics; the 2024 LED tower lighting makes the towers glow honey-beige.
+- MB paint (0.30, 0.42, 0.52) linear, from OSM colour #8eb4d2 darkened by rain; charcoal values were called wrong by both critics.
+- Aviation beacons 16-18 intensity, 0.3 m: at 55/0.55 they read as "Christmas lights".
+
+## Critic prompts that worked
+- Two blind critics, the JPEGs plus "Manhattan Bridge and Brooklyn Bridge seen from DUMBO on a rainy night", told to judge only the
+  bridges (sky/water/city are placeholders of other units), score per image and overall, ranked flaws with concrete fixes, < 500 words.
+  Round r2: 4/10 and 4/10.
+
+## Perf
+- r4: bridge ~160k tris, 4.7k line segments, 868 lights, 867 cars, 12 trains (1.7k tris); glb 20 MB before meshopt. Build 3 s.

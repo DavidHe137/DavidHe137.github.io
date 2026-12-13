@@ -1,0 +1,75 @@
+# Skyline water/sky unit: roadblocks and workarounds (Problem → Workaround → Where it applies)
+
+- **Instanced screen-space ribbons (rain streaks) rendered nothing.** The quad was extruded along (normal, direction) in screen space, a mirrored basis, so every triangle was back-facing and culled. → `side: THREE.DoubleSide` (or swap the winding). → Any quad expanded in clip space from a 2D basis built as `nrm = vec2(-dir.y, dir.x)`.
+- **A point light's halo was clipped into a ring by the light's own roof or mast** (the sprite sits at the light's depth, so the tower in front occludes its lower half). → Keep the screen position, but pull the sprite's depth toward the camera by `min(60 m, 8% of distance)`, with `cp.z = cz.z / cz.w * cp.w`. → Halo or bloom sprites on lights mounted on geometry.
+- **Faded tower tops read as uniform "ghost boxes"** against a textured cloud deck. hazeColor was the smooth mean, but the dome multiplies in lumps. → Share one deck-texture function (`deckLump`) between the sky dome and `hazeColor`, so anything fogged into the deck takes on the same lumps. → Any fog colour that must match a textured sky.
+- **The rain veil lifted the far bank's blacks to the brightness of the horizon glow, so the far bank looked milky.** → Darken hazeColor at low elevations (×0.62 below about 2°, back to 1 by about 6°) and below the horizon (×0.55). → Aerial perspective toward a bright horizon.
+- **Lights deep in the cloud deck became saturated floating orbs.** → Halo share × `exp(-0.45 · max(tau − 1, 0))`: single scatter, then the halo itself is extinguished. → Beacons, planes and crowns inside fog.
+- **Rain streaks lit only by `I/d²` lamp terms covered the whole frame.** → Add a downward emission lobe, a hard 40 m reach, and a backdrop term that excludes the plain sky radiance (a drop against the sky has no contrast). → Particle lighting without a scene-colour lookup.
+- **Debugging my modules needed skyline.js wiring I don't own.** → Keep an uncommitted local copy (`src/world/_skyline_wip.js` plus `tools/web/_water_preview.html`, listed in `.git/info/exclude`) and send the lead the diff. → Any sub-unit whose module is wired by another owner.
+
+## Round 4 (weather as data, SPEC §21)
+- **Weather is uniforms, declared inside ATMO** (which is injected into COMMON, so every skyline shader sees them): `uWRain, uWCover, uWSky, uWVis, uWMist, uWHalo, uWBlue, uWCloud (vec2), uWGlow (vec3), uWWind (vec2)`. JS helpers in skyline_atmo.js: `WEATHER_DEFAULTS`, `WEATHER_PRESETS` (rain-night, heavy-rain, drizzle-fog, dry-overcast, blue-hour), `resolveWeather`, `weatherUniforms(THREE, w)` and `applyWeather(uniforms, w)`. **Gotcha:** a ShaderMaterial uniform that is declared but missing from `uniforms` silently reads 0, and visibility 0 means division by zero, giving a black or NaN scene. The weather uniforms must be merged into the shared uniforms object *before* any material is built.
+- **Tuned values and why:**
+  - visibility 9750 m (extinction 3.9/vis = 1/2500 m). This leaves Lower Manhattan at ~1.5 km about 50% veiled, which the critics asked for. 2100 m was milky, 2700 m too clear.
+  - River mist e-fold 3000 m with a 45 m scale height, plus a 12 m "skin".
+  - Cloud deck: ramp 230→360 m above the river, opaque at 1/28 m.
+  - Halo: exponential, e-fold 0.0065 rad, with a 20% skirt 4× wider. Halo share falls off as exp(−0.45·(tau−1)) deep in cloud.
+  - Glow colour (1.0, 0.66, 0.50): sodium plus LED, a touch magenta, which the critics asked for.
+- **Low veil vs bright horizon:** hazeColor ×0.62 below ~2° elevation. Otherwise the far bank's blacks rise to the horizon glow and read as milk.
+- **Rain curtains for free:** a 2-octave vertical-streak vnoise in hazeColor (±10% × rain) gives distant rain texture to everything veiled, with no particles.
+- **Critic prompt that worked:** "blind visual critic for a film/VFX matte… judge ATMOSPHERE, SKY/CLOUDS, RIVER and RAIN only; ignore placeholders… score 1–10 per category… 6 flaws with specific fixes, under 400 words". Pass ONLY the JPEG paths. Scores so far: 4, 4, 4. The critics consistently ask for darker water with long soft columns, lit-only rain and a brighter underglow.
+
+## Round 5
+- **"Ghost columns" above fogged towers** (critic 4) were caused by hazeColor ≠ dome colour. The low-veil darkening and rain curtains were in hazeColor only, and the dome had ±12% fine detail. → One `deckColor(d)` (skyColor × deckLump × rainCurtain) used by both. The low-veil factor moved into skyColor itself. The dome's own extra detail is kept to ±6%. Rule: **whatever a fog blends toward must be exactly what the sky draws behind it.**
+- **Unset uniforms read 0.** The shared branch broke before the lead had wired weatherUniforms. → A sentinel `uWSet` with `W_*` macros that fall back to WEATHER_DEFAULTS when it is 0. Verified: an "unset" render is pixel-identical to the explicit defaults.
+- **Stair-stepped reflection columns:** 14 Gaussian taps over ±0.11 uv leave ~8 px gaps, so a point light repeats as a dotted column. → 3 sub-taps per quality tap (42 on high), with a golden-ratio sideways spread. Mipmapped reflRT + textureLod would be cheaper (asked the lead).
+
+## Round 6
+- **Mipmapped reflRT plus textureLod** (the lead enabled generateMipmaps and LinearMipmapLinearFilter): pick the lod so that one mip texel covers about 0.7× the tap spacing, `lod = log2(2·sigY/N · rtHeight · 0.7)`. Then q.streak taps (14) overlap into one continuous column. This replaced the 42-tap stepped version, with fewer fetches and no stair-steps. The side effect is some horizontal widening, which reads correctly as rain roughness.
+- **A weather JSON that lists every field overrides the preset and the code defaults.** Tuning WEATHER_DEFAULTS then does nothing. → Keep the shipped JSON to `{ "preset": ..., <only intentional overrides> }`. Test locally with a preset-only JSON (don't commit someone else's file).
+- **Depth cues for rain:** near drops (<40 m) are defocused because focus is on the city. Width = 0.0035 · pxScale / dist with the energy conserved, so they're soft and faint. Far drops are dimmed to 45% by 150 m, and there are no drops under 5 m. Lamp reach is 28 m and lamp gain 16.
+- **Critics conflict on the sky**: some want a brighter, warmer band above the skyline, others (facades round) want a darker frame with a black point. A compromise that works: deck saturated orange-magenta (glow 1.0/0.60/0.48), horizon ×0.13, a low veil ×0.62 that is 25% desaturated, and visibility 13 km.
+
+## Round 7
+- **Rain read as "sprite strokes"** in six critic rounds in a row (score 3). What finally changed the read: **more, fainter, softer streaks.** 44k instances (up from 26k) at less than half the amplitude. A Gaussian cross-profile, energy-normalized, replacing the hard AA edge. Long soft ends (35% taper on each side). A 1/20 s shutter with ±40% per-drop length, and lamp gain down to 10. Rule: **perceived rain is a texture, not individual lines.**
+- **River banding:** a full-width brightness modulation keyed on world z (`wp.y` in xz) reads as scanlines. → Key it on (x, z) with x-frequency ≥ z-frequency so the breaks are patches.
+
+## Round 8 (composed real-data build)
+- **Iterate against the composed build**, not the legacy glb: `blender -b -P tools/blender/skyline_build.py -- --final` (about 6 s). The river was barely visible in the legacy view, so its artifacts only showed up in the composed one.
+- **Horizontal scanlines on near water:** the chop octave at 0.9 cycles/m along z aliases where a pixel spans more than 1 m along the view (pz = pxm / cosI at grazing). → Fade each noise octave by footprint: `1 − smoothstep(0.25, 0.8, pz · freq)`.
+- **Checker or zig-zag inside reflection columns:** this came from a per-tap sideways offset (the golden-ratio kx). With textureLod widening already, drop the sideways offsets entirely. Use two tap sets half a step apart, with lod = log2(half-step px) capped at 3, so low mips never show as blocks.
+- **Vertical pixel stripes in the sky:** the rain-curtain noise at az·260 is finer than a pixel at wide FOVs. → Use only broad, slow sheets (az·9, ±5%). Never put noise above about 1 cycle per 10 px in a direction-space function.
+- **Hard-coded preview flags:** pass `&weather=rain-night` so tests ignore whatever skyline_weather.json overrides.
+
+## Round 9
+- **Cloud deck lead decision: 300/440 m** (r6's 200/330 erased One WTC from about 200 m and made the skyline unrecognisable). Blind critics keep asking for a lower deck. The brief and recognisability win, so the critic brief now says only the tallest spires dissolve.
+- **Lights inside cloud:** don't extinguish the halo. Clouds scatter and hardly absorb, so keep about 90% of the energy (exp(−0.06·(tau−1))) and spread it: `haloSpread = clamp(1 + 0.5·(tau−1), 1, 4)` multiplies the halo radius and the sprite size, so peak brightness falls as 1/spread².
+- **Venetian-blind columns:** any modulation keyed on world z gets compressed by grazing incidence to a few px per cycle. → Column wobble now depends on (x, t) only, and z-keyed breaks are frequency-divided by the footprint `max(pz/4, 1)`.
+- **Uniform deck lighting:** `deckLightMap(q)` is a camera-relative map of what lights the deck from below (downtown core blob, a Midtown blob, a band along the bridges, a darker strip over the river), multiplied inside deckLump so haze and sky stay identical.
+
+## Round 10
+- Critic 9 scored 4.5, the first move off 4 (sky 5, river 5). The higher deck plus the light map helped.
+- **Scud band without xz:** to soften roofs just under the deck through `hazeAmount(dist, y)` (no position), integrate a second ramp from b0−70 to b0−10 m, cut off at b0, at 1/900 m⁻¹. It's analytic with the same cloudG antiderivative.
+- **Fog hangs low:** visibility 16 km with mist e-fold 1800 m (H = 45 m) plus a 25 m skin, so the far shore loses contrast at its base while the upper air stays clearer.
+- **Near columns fade**, ×0.35 at 120 m up to ×1 at 600 m: steeper view, rougher water. This stops building reflections running to the bottom of frame.
+
+## Round 11
+- **A beacon in cloud became a "moon"** once facades lit the One WTC spire. → Cap haloSpread at 2.5 and divide the halo energy by spread², so the peak falls as 1/spread⁴. A lit spire in cloud should read as a modest smeared patch.
+- **Hard horizontal cuts and ghost copies in the river** had two causes:
+  - Taps beyond the reflection image clamp to its edge row. → Weight each tap by an inside-the-image mask and fade the result by (kept weight / total weight).
+  - The lod depended on the slick-modulated spread, so it jumped at current lines. → Compute the lod from the un-slicked spread.
+- **Gotcha:** after raising the blur, the "only the lights survive" threshold `smoothstep(0.04, 0.3, lum)` killed nearly every column. Blurring lowers peak radiance, so re-tune the threshold together with any lod or kernel change (now 0.012–0.12).
+- **Near fade must respect the real distances:** the river runs 150–800 m from the window, so a fade over 150–800 m erased it. Now 0.4 → 1 over 100–500 m.
+- GLSL `smoothstep(e0, e1, x)` with e0 > e1 is undefined by spec, though SwiftShader and ANGLE compute it "reversed" fine. New code uses `1.0 - smoothstep(...)`; the old reversed ones work but are worth a sweep before a GPU QA pass.
+
+## Round 12
+- **Coloured lamps inside cloud read as a blue "ghost disc."** Multiple scattering in cloud washes out a lamp's hue. → `haloTint(lc, dist, y)` mixes the lamp colour toward the deck's GLOW colour (keeping its peak) as tau goes 1→6, and the in-cloud energy now falls as 1/spread³.
+- **The shoreline grey "seam" in tele** was my 25 m water-skin mist: a near-horizontal ray at the far shore runs entirely inside it. → Skin weight 0.25. Height layers thinner than the eye height above water read as a solid band at the waterline.
+- Visibility 12 km (critics want far ridge ≈50% contrast). Deck lumps fade with distance over 3 km, so the stretched far deck doesn't stripe.
+
+## Round 13 (holding point)
+- Critic 12 scored **5** overall (sky 5, fog 5, river 5, halos 5, rain 4), the best so far. Critic trend: 4, 4, 4, 4, 4, 4, 4, 4, 4.5, 4, 4, 5.
+- Far water is darker (haze ×0.6 on the river, deck Fresnel ×0.55 beyond 1 km), and high-source reflections landing on the near water (MB beacons) are dimmed ×0.35 under 90 m.
+- Recurring critic asks that are outside this unit: crisp, full-bright distant windows (facades), bloom size and consistency (engine/lead), a lower cloud deck (the lead's decision is 300 m), and the pale Manhattan bulkhead strip at the waterline (the lead's geometry).
+- Critic asks that are mine but hard in this renderer: "streak brightness ∝ background luminance" needs a scene-colour lookup the far scene doesn't have. A copy of the opaque pass as a texture for the rain material would enable it, at the cost of one extra copy per frame.
