@@ -43,6 +43,9 @@ import { WATER_Y, COMMON, REMAP } from "./skyline_common.js";
 import { FACADE, CITY_FS } from "./skyline_facade.js";
 import { NEAR_FS } from "./skyline_near.js";
 import { SKY_VS, SKY_FS, WATER_VS, WATER_FS } from "./skyline_water.js";
+import { createRainfall } from "./skyline_rainfall.js";
+import { weatherUniforms, applyWeather } from "./skyline_atmo.js";
+import { BRIDGE_FS, BRIDGE_LINE_GLSL, createTrains } from "./skyline_bridge.js";
 export { WATER_Y };
 const QUALITY = {
 	high: { refl: 0.5, streak: 14, clouds: 5 },
@@ -94,7 +97,10 @@ attribute vec3 _lc;
 attribute vec3 _lp;
 attribute vec3 _lq;
 varying vec3 vCol;
+varying vec3 vHalo;
 varying float vPx;
+varying float vSz;
+varying float vSpread;
 #include <common>
 #include <logdepthbuf_pars_vertex>
 void main() {
@@ -102,6 +108,11 @@ void main() {
 	float td;
 	vec3 rp = skyRemap(wp.xyz, td);
 	vec4 cp = projectionMatrix * viewMatrix * vec4(rp, 1.0);
+	// keep the sprite's screen position but pull its depth toward the camera, so the light's own roof doesn't clip the halo
+	float tdz;
+	vec3 rpz = skyRemap(wp.xyz - normalize(wp.xyz - cameraPosition) * min(60.0, td * 0.08), tdz);
+	vec4 cz = projectionMatrix * viewMatrix * vec4(rpz, 1.0);
+	cp.z = cz.z / cz.w * cp.w;
 	gl_Position = cp;
 	float px = _lp.y / td * uPxScale;
 	float pxd = max(px, 1.6);
@@ -115,26 +126,33 @@ void main() {
 	else if (mode == 4) b = 0.4 + 0.6 * smoothstep(0.0, 0.3, abs(s - 0.5) * 2.0);                // slow flashing amber (barge)
 	float hz = hazeAmount(td, wp.y);
 	vCol = _lc * inten * b * (1.0 - hz);
-	if (uReflect > 0.5 && wp.y < WATER_Y) vCol = vec3(0.0);
+	vHalo = _lc * inten * b * 0.8 * pxd * pxd * haloAmount(td, wp.y);   // rain/mist halo (skyline_atmo.js)
+	if (uReflect > 0.5 && wp.y < WATER_Y) { vCol = vec3(0.0); vHalo = vec3(0.0); }
 	vPx = pxd;
-	gl_PointSize = pxd * 4.0;
+	vSpread = min(haloSpread(td, wp.y), 2.5);
+	vHalo /= vSpread * vSpread;          // a wider in-cloud glow spreads the same energy: dimmer, never a moon-sized disc
+	vSz = max(pxd * 4.0, HALO_ANGLE * uPxScale * 16.0 * vSpread);
+	gl_PointSize = vSz;
 	#include <logdepthbuf_vertex>
 }
 `;
 const LIGHTS_FS = /* glsl */ `
 ${COMMON}
 varying vec3 vCol;
+varying vec3 vHalo;
 varying float vPx;
+varying float vSz;
+varying float vSpread;
 #include <common>
 #include <logdepthbuf_pars_fragment>
 void main() {
 	#include <logdepthbuf_fragment>
-	float r = length(gl_PointCoord - 0.5) * 4.0 * vPx;     // distance from centre in px
+	float r = length(gl_PointCoord - 0.5) * vSz;           // distance from centre in px
 	float core = exp(-pow(r / (0.55 * vPx), 2.0));
 	float halo = 0.045 * exp(-r / (0.9 * vPx));
-	float a = core + halo;
-	if (a < 0.002) discard;
-	gl_FragColor = vec4(finish(vCol * a), 1.0);
+	vec3 c = vCol * (core + halo) + vHalo * haloProfile(r, uPxScale, vSpread) * smoothstep(0.5, 0.4, r / vSz);
+	if (max(c.r, max(c.g, c.b)) < 5e-4) discard;
+	gl_FragColor = vec4(finish(c), 1.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }
@@ -241,6 +259,7 @@ void main() {
 `;
 const LINES_FS = /* glsl */ `
 ${COMMON}
+${BRIDGE_LINE_GLSL}
 varying float vAlpha;
 varying float vSide;
 varying vec3 vW;
@@ -258,6 +277,7 @@ void main() {
 	int kind = int(vLW.x + 0.5);
 	vec3 col;
 	if (kind == 1) col = vec3(0.30, 0.24, 0.18) * 0.55 + vec3(1.0, 0.75, 0.5) * 0.25;     // main cable, lit by its necklace
+	else if (kind >= 3) col = bridgeLineColor(kind, vLW.y);
 	else if (kind == 2) col = vec3(1.0, 0.68, 0.40) * (0.04 + 0.5 * exp(-max(vW.y - 21.0, 0.0) / 14.0)); // suspenders, lamp-lit near the deck
 	else col = vec3(0.012, 0.012, 0.014);
 	vec3 V = normalize(vW - cameraPosition);
@@ -310,7 +330,7 @@ export async function install(root, ctx) {
 	return { update: (dt, t) => sky.update(t), dispose: () => { sky.object.removeFromParent(); sky.dispose(); }, skyline: sky };
 }
 
-export async function createSkyline({ quality = "high", url = "/assets/models/skyline.glb", loader, exposure = 1, reflections = true, root = null } = {}) {
+export async function createSkyline({ quality = "high", url = "/assets/models/skyline.glb", loader, exposure = 1, reflections = true, root = null, weather = null, weatherUrl = "/content/scene/skyline_weather.json" } = {}) {
 	const q = QUALITY[quality] || QUALITY.high;
 	if (!root) {
 		loader = loader || new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -327,7 +347,17 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		uPxScale: { value: 1000 },
 		uViewport: { value: new THREE.Vector2(1600, 1000) },
 		uDebug: { value: 0 },
+		uWet: { value: 1 },        // 0 dry .. 1 soaked (weather, content/scene/skyline_weather.json)
+		uRain: { value: 1 },       // rain intensity 0..2
 	};
+	// weather is data (SPEC §21): content/scene/skyline_weather.json, or opts.weather; defaults if missing
+	if (!weather) {
+		try { weather = (await (await fetch(weatherUrl)).json()).weather; }
+		catch (e) { console.warn("[skyline] weather json missing, using defaults", e?.message); weather = {}; }
+	}
+	Object.assign(uniforms, weatherUniforms(THREE, weather || {}));
+	if (weather && weather.wet !== undefined) uniforms.uWet.value = weather.wet;
+	if (weather && weather.rain !== undefined) uniforms.uRain.value = weather.rain;
 	const mk = (vs, fs, extra = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, fog: false, ...extra });
 	const matCity = mk(SURF_VS, CITY_FS);
 	const matNear = mk(SURF_VS, NEAR_FS);
@@ -365,12 +395,19 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		return m;
 	};
 	take("city", matCity, 100);
-	take("bridge", matCity, 100);
+	// bridges: the bridges unit's shader handles types 70-89; the legacy bridge (types 7/9) stays on the city shader
+	{
+		const b = src.getObjectByName("bridge");
+		const inf = b?.geometry?.attributes?._info;
+		let real = false;
+		if (inf) for (let i = 0; i < inf.count; i += 97) if (inf.getY(i) >= 70) { real = true; break; }
+		take("bridge", real ? mk(SURF_VS, BRIDGE_FS) : matCity, 100);
+	}
 	take("near", matNear, 100, false);
-	take("lights", matLights, 102);
+	const lightsObj = take("lights", matLights, 102);
 	take("traffic", matTraffic, 103);
 	const linesSrc = src.getObjectByName("lines");
-	if (linesSrc) {
+	if (linesSrc && linesSrc.geometry?.attributes?._lw) {
 		const m = new THREE.Mesh(ribbonGeometry(linesSrc.geometry), matLines);
 		m.position.copy(linesSrc.position); m.quaternion.copy(linesSrc.quaternion); m.scale.copy(linesSrc.scale);
 		m.name = "lines"; m.renderOrder = 101.5; m.frustumCulled = false;
@@ -393,6 +430,14 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		c.traverse((n) => { if (n.isMesh || n.isPoints) addRefl(n); });
 		boats.push({ g, ...path });
 	}
+	// subway trains on the Manhattan Bridge (bridges unit)
+	const trains = createTrains({ src, uniforms });
+	if (trains) { trains.renderOrder = 100; trains.frustumCulled = false; object.add(trains); addRefl(trains); }
+
+	// rain streaks in the far scene (skyline_rainfall.js)
+	const rain = createRainfall({ THREE, uniforms, lights: lightsObj, quality });
+	object.add(rain.object);
+
 	// sky dome
 	const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), matSky);
 	sky.name = "sky"; sky.renderOrder = 101; sky.frustumCulled = false;
@@ -431,8 +476,8 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 	// water
 	const W = 16000;
 	const wg = new THREE.PlaneGeometry(W, W, 64, 64).rotateX(-Math.PI / 2);
-	wg.translate(0, WATER_Y, -W / 2 - 230);
-	const reflRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: true });
+	wg.translate(0, WATER_Y, -W / 2 - 20);   // starts near the window; Brooklyn ground occludes the land part
+	const reflRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 	const waterUniforms = { ...uniforms, tRefl: { value: reflRT.texture }, uReflMat: { value: new THREE.Matrix4() }, uHasRefl: { value: reflections ? 1 : 0 } };
 	const matWater = new THREE.ShaderMaterial({ uniforms: waterUniforms, vertexShader: WATER_VS, fragmentShader: WATER_FS(q), fog: false });
 	const water = new THREE.Mesh(wg, matWater);
@@ -513,10 +558,12 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		object,
 		update,
 		setExposure(x) { uniforms.uExposure.value = x; },
+		setWeather(w) { applyWeather(uniforms, w); if (w.wet !== undefined) uniforms.uWet.value = w.wet; if (w.rain !== undefined) uniforms.uRain.value = w.rain; },
 		uniforms,
 		_debug: { reflRT, reflCam, reflScene },
 		dispose() {
 			reflRT.dispose();
+			rain.dispose();
 			object.traverse((o) => { o.geometry?.dispose(); });
 			[matCity, matNear, matLights, matTraffic, matLines, matSky, matWater].forEach((m) => m.dispose());
 		},

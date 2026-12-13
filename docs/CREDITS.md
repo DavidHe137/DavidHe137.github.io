@@ -4,3 +4,20 @@ Every external asset used in the diorama: name, source URL, author, licence. Tra
 
 | Asset | Source | Author | Licence |
 |---|---|---|---|
+| Props track: all prop geometry and textures | procedural, `tools/blender/props_*.py` (Blender 5.3 + numpy) | original (props track) | CC0 (project-owned) |
+| Props track: printed/handwritten artwork (recipe card, labels, spines, postcards, photos) | rendered by `tools/blender/props_text.mjs` with system fonts DejaVu (Bitstream Vera licence), Bitstream Charter, Caladea (Apache 2.0) | original artwork | CC0 (project-owned) |
+| wood_floor (texture, env) | https://polyhaven.com/a/wood_floor | Dimitrios Savva | CC0 |
+| walnut_veneer (texture, env) | https://polyhaven.com/a/walnut_veneer | Jenelle van Heerden | CC0 |
+| oak_veneer_01 (texture, env) | https://polyhaven.com/a/oak_veneer_01 | Jenelle van Heerden | CC0 |
+| white_oak_veneer (texture, env) | https://polyhaven.com/a/white_oak_veneer | Jenelle van Heerden | CC0 |
+| white_maple_veneer (texture, env) | https://polyhaven.com/a/white_maple_veneer | Jenelle van Heerden | CC0 |
+| whitewashed_brick (texture, env) | https://polyhaven.com/a/whitewashed_brick | Charlotte Baglioni | CC0 |
+| painted_plaster_wall (texture, env) | https://polyhaven.com/a/painted_plaster_wall | Amal Kumar | CC0 |
+| long_white_tiles (texture, env) | https://polyhaven.com/a/long_white_tiles | Jenelle van Heerden, Sergej Majboroda | CC0 |
+| Metal012 (texture, env) | https://ambientcg.com/view?id=Metal012 | ambientCG (Lennart Demes) | CC0 |
+| Fingerprints002 (texture, env) | https://ambientcg.com/view?id=Fingerprints002 | ambientCG (Lennart Demes) | CC0 |
+| Skyline data: building footprints + heights (assets/data/skyline/footprints.json) | https://data.cityofnewyork.us/resource/5zhs-2jue | NYC Office of Technology and Innovation (NYC Open Data) | NYC Open Data terms of use (public, free reuse) |
+| Skyline data: MapPLUTO lot attributes | https://data.cityofnewyork.us/resource/64uk-42ks | NYC Department of City Planning | NYC Open Data terms of use |
+| Skyline data: planimetric shoreline, hydrography, hydrography structures; CSCL centerline (FDR) | https://data.cityofnewyork.us (59xk-wagz, pjs3-c3z5, 6hbv-tek4, inkn-q76z) | NYC OTI / DCP / DOT | NYC Open Data terms of use |
+| Skyline data: building:part setback tiers, New Jersey buildings, bridge tower positions | https://www.openstreetmap.org (API 0.6) | © OpenStreetMap contributors | ODbL 1.0 |
+| Skyline data: tide predictions + datums, station 8518750 The Battery | https://tidesandcurrents.noaa.gov | NOAA CO-OPS | US Government work (public domain) |

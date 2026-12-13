@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Animation contact sheet</title>
+<style>html,body{margin:0;background:#1c1916;overflow:hidden}canvas{display:block}#lab{position:fixed;inset:0;pointer-events:none;font:13px/1.2 monospace;color:#e8dccb}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="lab"></div>
+<script type="module">
+// Animation-track contact sheet (review tool, not shipped).
+//   ?clip=chop  n=12  views=side,front  model=/assets/models/rat_proxy.glb  anims=/assets/models/rat_anims.glb
+//   trail=handR,noseTip  t0=0 t1=<len>  travel=1 (move root by the clip's rootSpeed: grid shows foot plants)
+//   rig=1 (apply src/characters/rig.js runtime layer, simulated from t=0 at 60 Hz)  cell=260x330  zoom=1
+//   props=1 (attach stand-in props as director would)  stand=<y> raise the ground
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const q = new URLSearchParams(location.search);
+const clipName = q.get("clip") || "idle";
+const n = Number(q.get("n") || 12);
+const views = (q.get("views") || "side,front").split(",");
+const [cw, ch] = (q.get("cell") || "260x330").split("x").map(Number);
+const W = cw * n, H = ch * views.length + 28;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.setScissorTest(true);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.5;
+const key = new THREE.DirectionalLight("#ffe6c8", 2.6);
+key.position.set(0.25, 0.5, 0.35);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = key.shadow.camera.bottom = -0.4;
+key.shadow.camera.right = key.shadow.camera.top = 0.4;
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.002;
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight("#a8c8ff", 1.4);
+rim.position.set(-0.3, 0.3, -0.4);
+scene.add(rim);
+
+// ground: butcher-block colour with a 1 cm grid so foot plants / slides read
+const gc = Object.assign(document.createElement("canvas"), { width: 1024, height: 1024 });
+{
+	const g = gc.getContext("2d");
+	g.fillStyle = "#8a6440"; g.fillRect(0, 0, 1024, 1024);
+	for (let i = 0; i <= 100; i++) {
+		g.strokeStyle = i % 10 === 0 ? "rgba(30,15,5,0.55)" : "rgba(30,15,5,0.22)";
+		g.lineWidth = i % 10 === 0 ? 3 : 1.5;
+		const p = (i / 100) * 1024;
+		g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 1024); g.stroke();
+		g.beginPath(); g.moveTo(0, p); g.lineTo(1024, p); g.stroke();
+	}
+}
+const gt = new THREE.CanvasTexture(gc); gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = 8;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.7 }));
+ground.receiveShadow = true;
+ground.position.y = Number(q.get("stand") || 0);
+scene.add(ground);
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const [model, anims] = await Promise.all([
+	loader.loadAsync(q.get("model") || "/assets/models/rat_proxy.glb"),
+	loader.loadAsync(q.get("anims") || "/assets/models/rat_anims.glb"),
+]);
+let rat = model.scene;
+if (q.get("ratjs")) { const { createRat } = await import(q.get("ratjs")); rat = (await createRat(q.get("variant") || "chef", { quality: "high", url: q.get("model") })).object; }
+scene.add(rat);
+rat.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+let meta = {};
+anims.scene.traverse((o) => { if (o.userData?.anim_meta) meta = JSON.parse(o.userData.anim_meta); });
+const RIG = await import("/src/characters/rig.js");
+const allClips = RIG.retargetClips(anims.animations, anims.scene, rat);
+const propCorr = RIG.propCorrection(anims.scene, rat, cm0().tool?.side || "R");
+function cm0() { let m = {}; anims.scene.traverse((o) => { if (o.userData?.anim_meta) m = JSON.parse(o.userData.anim_meta); }); return m[clipName] || {}; }
+const clip = THREE.AnimationClip.findByName(allClips, clipName);
+const cm = meta[clipName] || {};
+const len = clip.duration;
+const t0 = Number(q.get("t0") || 0), t1 = Number(q.get("t1") || (cm.loop === false ? len : len - len / n));
+
+let rig = null;
+const mixer = new THREE.AnimationMixer(rat);
+const action = mixer.clipAction(clip);
+action.play();
+if (q.get("rig") === "1") {
+	const R = await import("/src/characters/rig.js");
+	rig = R.createRig(rat, { clips: allClips, meta, quality: "high", ground: () => ground.position.y });
+}
+const D = await import("/src/characters/director.js");
+const standins = D.makeStandIns();
+let toolObj = null;
+if (cm.tool && q.get("props") !== "0") {
+	toolObj = standins[cm.tool.name] || standins.knife;
+	toolObj.matrixAutoUpdate = false;
+	scene.add(toolObj);
+}
+if (clipName === "chop" && q.get("props") !== "0") {
+	const bt = cm.board || 0.018;
+	standins.board.position.set(0.0, bt / 2, 0.12);
+	standins.zucchini.position.set(0.095, bt + 0.018, 0.125);
+	scene.add(standins.board, standins.zucchini);
+}
+if (cm.pot && q.get("props") !== "0") {
+	standins.pot.position.set(cm.pot.center[0], 0, -cm.pot.center[1]);
+	scene.add(standins.pot);
+}
+const bone = (name) => rat.getObjectByName(name.replace(/\./g, "")) || rat.getObjectByName(name);
+const speed = cm.rootSpeed || (cm.rootSpeedCurve ? 1 : 0);
+const travel = q.get("travel") === "1" && speed > 0;
+// root distance travelled at time t (integrates a per-frame speed curve when present)
+function dist(t) {
+	if (!cm.rootSpeedCurve) return (cm.rootSpeed || 0) * t;
+	const c = cm.rootSpeedCurve, f = t * 30;
+	let d = 0;
+	for (let i = 0; i < Math.floor(f); i++) d += (c[i] + c[Math.min(i + 1, c.length - 1)]) / 2 / 30;
+	const i = Math.floor(f), a = f - i, v0 = c[Math.min(i, c.length - 1)], v1 = c[Math.min(i + 1, c.length - 1)];
+	return d + ((v0 + (v0 + (v1 - v0) * a)) / 2) * (a / 30);
+}
+const root = bone("root") || rat;
+
+function placeTool(t) {
+	if (!toolObj) return;
+	const pb = bone("prop" + cm.tool.side);
+	rat.updateMatrixWorld(true);
+	toolObj.matrix.multiplyMatrices(pb.matrixWorld, propCorr).multiply(D.sampleTool(cm.tool, t, 30, cm.loop !== false));
+	toolObj.matrixWorldNeedsUpdate = true;
+}
+function poseAt(t) {
+	mixer.setTime(Math.min(t, len - 1e-4));
+	root.position.z = travel ? dist(t) : 0;
+	rat.updateMatrixWorld(true);
+	placeTool(t);
+}
+
+// trails (arcs): sampled world positions of chosen bones over the clip
+const trailNames = (q.get("trail") || "handR,handL,head,toeL").split(",");
+const trailCols = ["#ffb347", "#7fd1ff", "#ff6b9a", "#9dff7a", "#e2a0ff"];
+const tmp = new THREE.Vector3();
+const samples = 90;
+const trails = trailNames.map((nm, k) => {
+	const b = bone(nm);
+	if (!b) return null;
+	const pts = [];
+	const tEnd = cm.loop === false ? t1 : Math.max(t1, len);
+	for (let i = 0; i <= samples; i++) { poseAt(t0 + ((tEnd - t0) * i) / samples); pts.push(b.getWorldPosition(new THREE.Vector3())); }
+	const geo = new THREE.BufferGeometry().setFromPoints(pts);
+	const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: trailCols[k % 5], depthTest: false, transparent: true, opacity: 0.85 }));
+	line.renderOrder = 10;
+	const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0018, 10, 8), new THREE.MeshBasicMaterial({ color: trailCols[k % 5], depthTest: false }));
+	dot.renderOrder = 11;
+	scene.add(line, dot);
+	return { b, line, dot };
+}).filter(Boolean);
+if (q.get("trails") === "0") trails.forEach((t) => (t.line.visible = t.dot.visible = false));
+
+// foot-slide metric: world xz drift while a foot is in contact (sole below 3 mm)
+function slideMetric() {
+	const res = {};
+	for (const s of ["L", "R"]) {
+		const toe = bone("toe" + s), foot = bone("foot" + s);
+		if (!toe) continue;
+		let prev = null, maxStep = 0, total = 0, contactFrames = 0;
+		const steps = Math.round(len * 60);
+		for (let i = 0; i <= steps; i++) {
+			const t = (i / steps) * len;
+			poseAt(t);
+			if (!travel) root.position.z = dist(t);
+			rat.updateMatrixWorld(true);
+			const pt = toe.getWorldPosition(new THREE.Vector3());
+			const pf = foot.getWorldPosition(new THREE.Vector3());
+			const contact = pt.y - ground.position.y < 0.0035 && pf.y - ground.position.y < 0.0185;
+			if (contact && prev) { const d = Math.hypot(pt.x - prev.x, pt.z - prev.z); maxStep = Math.max(maxStep, d); total += d; contactFrames++; }
+			prev = contact ? pt : null;
+		}
+		res[s] = { maxStepMM: +(maxStep * 1000).toFixed(2), slideMMperContactSec: +((total / Math.max(contactFrames, 1)) * 60 * 1000).toFixed(2), contactFrames };
+	}
+	return res;
+}
+const metrics = { clip: clipName, len: +len.toFixed(3), speed, slide: slideMetric() };
+
+const cam = new THREE.PerspectiveCamera(24, cw / ch, 0.01, 10);
+const dirs = { side: [1, 0.12, 0], front: [0, 0.12, 1], back: [0, 0.2, -1], tq: [0.75, 0.28, 0.9], top: [0.001, 1, 0.02], other: [-1, 0.12, 0] };
+const zoom = Number(q.get("zoom") || 1);
+const lab = document.getElementById("lab");
+let html = `<div style="position:absolute;left:8px;top:6px">${clipName}  ${len.toFixed(2)}s  ${meta[clipName]?.loop === false ? "one-shot" : "loop"}  slide ${JSON.stringify(metrics.slide)}</div>`;
+// simulate rig from 0 so springs are warmed up deterministically
+let simT = 0;
+function stepRigTo(t) {
+	if (!rig) return;
+	const dt = 1 / 60;
+	while (simT + dt <= t + 1e-6) { simT += dt; root.position.z = travel ? dist(simT) : 0; rig.update(dt); }
+}
+if (rig) {
+	action.stop();
+	rig.play(clipName, { fade: 0, once: cm.loop === false });
+	if (q.get("look")) rig.lookAt(new THREE.Vector3(...q.get("look").split(",").map(Number)));
+	const warm = cm.loop === false ? 0 : 2 * len;
+	stepRigTo(warm);
+}
+const warmOff = rig && cm.loop !== false ? 2 * len : 0;
+for (let i = 0; i < n; i++) {
+	const t = t0 + ((t1 - t0) * i) / Math.max(n - 1, 1);
+	if (rig) stepRigTo(warmOff + t); else poseAt(t);
+	if (rig) { root.position.z = travel ? dist(warmOff + t) : 0; rat.updateMatrixWorld(true); }
+	if (rig) placeTool(t);
+	for (const tr of trails) tr.dot.position.copy(tr.b.getWorldPosition(tmp));
+	views.forEach((v, r) => {
+		const c = new THREE.Vector3(0, 0.085 + ground.position.y, root.position.z);
+		const d = new THREE.Vector3(...(dirs[v] || dirs.side)).normalize();
+		cam.position.copy(c).addScaledVector(d, 0.62 / zoom);
+		cam.lookAt(c);
+		key.target.position.copy(c); key.position.copy(c).add(new THREE.Vector3(0.25, 0.5, 0.35));
+		const x = i * cw, y = H - 28 - (r + 1) * ch;
+		renderer.setViewport(x, y, cw, ch);
+		renderer.setScissor(x, y, cw, ch);
+		renderer.setClearColor(r % 2 ? "#26211c" : "#2b251f");
+		renderer.render(scene, cam);
+	});
+	html += `<div style="position:absolute;left:${i * cw + 6}px;top:${32}px;color:#ffd9a0">f${Math.round(t * 30)}  ${t.toFixed(2)}s</div>`;
+}
+lab.innerHTML = html;
+window.__stats = metrics;
+window.__ready = true;
+</script>
+</body>
+</html>
