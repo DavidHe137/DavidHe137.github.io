@@ -124,7 +124,7 @@ class DanceClip(Clip):
         if c in ("foot.L", "foot.R"):
             v = tuple(v)
             return tuple(x * RIG["s_leg"] for x in v[:3]) + v[3:]
-        if c in ("paw.L", "paw.R", "pawc.L", "pawc.R"):
+        if c in ("paw.L", "paw.R"):  # chest-held paw targets (pawc) are authored for the character rig's reach
             v = tuple(v)
             return tuple(x * RIG["s_arm"] for x in v[:3]) + v[3:]
         return v
@@ -172,7 +172,7 @@ class DanceClip(Clip):
         p0, y0, bp, by, tp, ty = tuple(v) + (0,) * (6 - len(v))
         p0, bp = p0 + TAIL_ARC[0], bp + TAIL_ARC[1]  # base droops toward the floor, length arcs up
         w = max(0.0, (s - 0.5) / 0.5)
-        return (p0 + bp * s + tp * w * w, y0 + by * s + ty * w * w)
+        return (p0 + bp * s + tp * TAIL_TIP * w * w, y0 + by * s + ty * w * w)
 
 
 def _dir(pv):
@@ -183,7 +183,8 @@ def _dir(pv):
 
 
 TAIL = L.TAIL
-TAIL_ARC = (-24.0, 24.0)
+TAIL_ARC = (-24.0, 12.0)
+TAIL_TIP = 0.6  # tip curl gain: the character rig's long thin tail turns into a pole at full curl
 
 
 def _fabrik(pts, lens, target, iters=14):
@@ -213,7 +214,7 @@ def apply_tail(clip, rest, pose, t):
     Dc, P = pose.fk()
     n = len(tails)
     hips_q = Quaternion().slerp(Dc["hips"], getattr(clip, "tail_follow", 1.0))
-    gz = 0.0028
+    gz = 0.0055  # tail bone tips stay this far above the floor (the tail mesh has thickness)
     lens, dirs = [], []
     for i, tn in enumerate(tails):
         s = i / (n - 1)
@@ -595,6 +596,9 @@ def face_curves(clip):
     for k, cur in clip.face.items():
         g = FACE_GAIN.get(k, 1.0)
         out[k] = [round(max(0.0, min(1.0, cur(t) * g)), 3) for t in times]
+    if "blink" in out:  # the rig has per-eye keys; drive both from a plain blink
+        out.setdefault("blink_L", out["blink"])
+        out.setdefault("blink_R", out["blink"])
     return out
 
 
@@ -608,11 +612,7 @@ def build_meta(clip):
     k = RIG["s_leg"]
     m["travel"] = [round(x * k, 5) for x in m.get("travel", [0, 0])]
     m["space"] = round(m.get("space", 0.06) * k, 5)
-    for key in ("line_spacing",):
-        if key in m:
-            m[key] = round(m[key] * k, 5)
-    if "partner_offset" in m:
-        m["partner_offset"] = dict(m["partner_offset"], pos=[round(x * k, 5) for x in m["partner_offset"]["pos"]])
+    # line_spacing / partner_offset are measured on the baked rig (meta_fn): already in rig metres
     m["rig_scale"] = {"arm": round(RIG["s_arm"], 4), "leg": round(RIG["s_leg"], 4)}
     m.setdefault("contacts", None)
     if not m.get("contacts"):
