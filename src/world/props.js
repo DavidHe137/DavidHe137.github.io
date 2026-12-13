@@ -20,7 +20,8 @@
 //   props.makeShaft({ from, to, radius0, radius1, color, intensity }) -> THREE.Mesh  (soft additive light shaft)
 //   props.setState(node, "scored")        // show sibling state_<name> under node (food/wok state chains, §18)
 //   props.setLevel(node, 0..1)            // drive every `level` morph under node (water, beaten egg, compost, sugar...)
-//   props.setBurner("prop_wok" | "prop_pot", 0..1)   // flame size/light for the burner under that vessel
+//   props.setBurner("prop_wok" | "prop_pot", 0..1)   // flame size/light for the burner under that vessel (notifies onBurner listeners)
+//   props.getBurner(vessel) / props.onBurner((vessel, level) => ...)  // e.g. fx.js ties wok steam to the wok burner
 //   props.setBoil(0..1)                   // copper-pot water: 0 still, 0.3 simmer, 1 rolling boil (+ steam)
 //   props.burstSteam(nodeOrPosition, s, t0) // one-shot steam burst (draining the pot into the colander), s seconds from t0 (event time; default: last update t)
 //   props.spawnSlice() -> clone of dyn_slice if present (legacy)
@@ -89,6 +90,7 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 	const mergeStats = mergeStatic(object, quality);
 
 	const disposables = [];
+	const burnerListeners = new Set();
 	if (effects) {
 		const pot = object.getObjectByName("prop_pot");
 		const stew = object.getObjectByName("prop_stew");
@@ -154,7 +156,9 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 			node = typeof node === "string" ? object.getObjectByName(node) : node;
 			node?.traverse((o) => { const i = o.morphTargetDictionary?.level; if (i !== undefined) o.morphTargetInfluences[i] = THREE.MathUtils.clamp(v, 0, 1); });
 		},
-		setBurner(vessel, v) { const b = shared.burners[vessel]; if (b) b.level = THREE.MathUtils.clamp(v, 0, 1); },
+		setBurner(vessel, v) { const b = shared.burners[vessel]; const lv = THREE.MathUtils.clamp(v, 0, 1); if (b) b.level = lv; for (const fn of burnerListeners) fn(vessel, lv); },
+		getBurner(vessel) { return shared.burners[vessel]?.level ?? 0; },
+		onBurner(fn) { burnerListeners.add(fn); return () => burnerListeners.delete(fn); }, // fx.js: wok heat follows the wok burner
 		setBoil(v) { shared.boil = THREE.MathUtils.clamp(v, 0, 1); },
 		setWokSteam(v) { shared.wokSteam = THREE.MathUtils.clamp(v, 0, 1); },
 		burstSteam(_where, seconds = 3, t0) { shared.burstEnd = seconds; shared.burstStart = t0 ?? shared.lastT ?? 0; }, // pass t0 (event time) for exact determinism
