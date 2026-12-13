@@ -144,6 +144,11 @@ def set_body(arm):
         ELL[nm] = (c, sax, lo.z)  # lo.z: rest bottom of this part (may sit at/below the floor)
     # each part's ellipsoid bottom AT REST (identity D): the floor rule is relative to it, so the
     # rest pose itself never needs a lift
+    global ELBOW_R
+    if "forearm.L" in arm.data.bones and "forearm.L" in allown:
+        e = Mw @ arm.data.bones["forearm.L"].head_local
+        near = [p for p in allown["forearm.L"] if (p - e).length < 0.008]
+        ELBOW_R = (e.z - min(p.z for p in near)) if near else 0.0
     ELL_REST.clear()
     for nm, (c, sax, _) in ELL.items():
         h = Mw @ arm.data.bones[nm].head_local
@@ -181,7 +186,15 @@ def floor_deficit(pose):
         if b in ELL and b in P:
             allow = min(ELL_REST.get(b, 0.0), 0.0031)  # never lower than at rest, nor than 3.1 mm (safety for the AABB ellipsoid)
             worst = max(worst, allow - ell_minz(P, Dc, b))
+    # elbows: the forearm's lowest skin sits ELBOW_R below the elbow joint; keep it >= 1.5 mm up
+    for s in ("L", "R"):
+        nm = f"forearm.{s}"
+        if nm in P and ELBOW_R:
+            worst = max(worst, 0.0015 - (P[nm].z - ELBOW_R))
     return worst
+
+
+ELBOW_R = 0.0
 
 
 def ell_push(p, P, Dc, bones, margin=0.004, xy_only=False):
@@ -530,6 +543,8 @@ def solve_front_legs(clip, rest, pose, t):
         sg = 1 if s == "L" else -1
         w = max(0.0, min(1.0, clip.get(f"pawr.{s}", t, 0.0) or 0.0))
         g = tuple(clip.get(f"paw.{s}", t, (0, 0, 0, 0, 0))) + (0,) * 5
+        if g[2] < 0.003 and g[4] < 0:  # a paw at/near the floor never rolls its fingers down into it
+            g = g[:4] + (g[4] * max(0.0, g[2] / 0.003),) + g[5:]
         rest_paw = rest.head(f"hand.{s}")
         gw = rest_paw + Vector(g[:3])
         gq = E(0, 0, g[3]) @ E(g[4], 0, 0)
@@ -559,6 +574,17 @@ def solve_front_legs(clip, rest, pose, t):
         # elbow pole: keyed 'elbow.<s>' (ground default: back) blended by the rear weight toward
         # the held pole -- out/down-back for paws at the chest, out and down-forward as the paw
         # rises past the chin (a backward pole folds a raised arm behind the head)
+        # out-of-reach targets: the IK would stop on the shoulder->target line, which for a far,
+        # low target ends UNDER the floor; keep the target's height, pull it in horizontally
+        sh = P[f"upper_arm.{s}"]
+        ua, fa = rest.bones[f"upper_arm.{s}"], rest.bones[f"forearm.{s}"]
+        reach = 0.95 * ((ua["tail"] - ua["head"]).length + (fa["tail"] - fa["head"]).length)  # stay out of the IK's soft zone
+        dv = wpos - sh
+        if w < 0.5 and dv.length > reach and abs(dv.z) < reach:
+            hz = Vector((dv.x, dv.y, 0.0))
+            hl = math.sqrt(max(reach * reach - dv.z * dv.z, 0.0))
+            if hz.length > 1e-6:
+                wpos = Vector((sh.x, sh.y, wpos.z)) + hz.normalized() * hl
         pole = Vector(tuple(clip.get(f"elbow.{s}", t, (0.3 * sg, 1.0, 0.1)))[:3])
         if w > 1e-4:
             up = min(1.0, max(0.0, (cv.z - 0.010) / 0.014))
@@ -572,10 +598,19 @@ def solve_front_legs(clip, rest, pose, t):
 
 
 def lift_needed(clip, rest, t):
+    """Hips lift that clears the floor; iterated, because with planted paws/feet a raised hip
+    raises the elbows/knees by less than the lift itself."""
+    lift = 0.0
+    for _ in range(4):
+        clip._lift = lift
+        p = L.solve_frame(clip, rest, t)
+        solve_front_legs(clip, rest, p, t)
+        d = floor_deficit(p)
+        if d < 2e-4:
+            break
+        lift += d * 1.2
     clip._lift = 0.0
-    p = L.solve_frame(clip, rest, t)
-    solve_front_legs(clip, rest, p, t)
-    return floor_deficit(p)
+    return lift
 
 
 def smooth_lifts(lifts, loop, win=4, blur=3):

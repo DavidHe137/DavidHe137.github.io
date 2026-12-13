@@ -193,6 +193,7 @@ def clip_spin():
                     (2.8, (8, 40, 14, 70, 24, 80), "ease"), (3.0, (24, 20, 20, 30, 40, 40), "hit"), (3.8, (-2, 0, 14, 0, 30, 0), "ease")])
     c.tail_seg_lag = 0.05
     c.tail_follow = 0.9
+    c.springs["tail"] = 0.5  # calmer: the authored drag carries the turn
     c.lags.update({"head": 0.05})
     ears_flop(c, 4, 0.8)
     c.springs["ears"] = 1.3
@@ -591,7 +592,7 @@ def clip_solo_spotlight():
         t = 4.05 + i * 0.17
         pair = ("paw.L", "foot.R") if i % 2 == 0 else ("paw.R", "foot.L")
         for ch in pair:
-            z = (0, 0, 0.006, 0, 18) if ch.startswith("paw") else (0, 0, 0.005, 0, 16, 0)
+            z = (0, 0, 0.0035, 0, 10) if ch.startswith("paw") else (0, 0, 0.004, 0, 14, 0)
             zero = Z0 if ch.startswith("paw") else F0
             kb.at(t - 0.02, {ch: (zero, "ease")})
             kb.at(t + 0.08, {ch: (z, "fast")})
@@ -615,7 +616,7 @@ def clip_solo_spotlight():
     kb.at(12.6, {"pawr.L": (0.0, "ease"), "pawr.R": (0.0, "ease")})
     kb.at(12.55, {"foot.L": ((0.0005, -0.003, 0.006, 4, 10, 0), "fast"), "foot.R": ((-0.0005, -0.003, 0.006, -4, 10, 0), "fast")})  # the hind feet hop under the body (no slide)
     kb.at(13.0, {"pawr.L": (1.0, "fast"), "pawr.R": (1.0, "fast")})
-    chin = PAWC_CHIN
+    chin = add(PAWC_CHIN, (0, -0.005, -0.002))  # in front of the chin, clear of the muzzle
     for o in (13, 15):  # paired paw paddles at the chin, swaying on the 8ths; body leans against
         kb.at(o, {"pawc.L": (chin, "hit"), "pawc.R": (MX(chin), "hit"), "curl.L": (CURL_OPEN, "hit"), "curl.R": (CURL_OPEN, "hit"),
                   "pawh.L": ((-100, 0, -10), "hit"), "pawh.R": (ME((-100, 0, -10)), "hit"), "head": (add(R["head"], (-12, 0, 0)), "hit")})
@@ -627,6 +628,8 @@ def clip_solo_spotlight():
                         "pawh.L": (PAWH_L, "ease"), "pawh.R": (ME(PAWH_L), "ease"), "chest": (R["chest"], "ease"), "head": (R["head"], "ease")})
     kb.at(15.55, {"foot.L": (rr["foot.L"], "ease"), "foot.R": (rr["foot.R"], "ease"), "hips.loc": (rr["hips.loc"], "ease")})  # hold the reared feet (no glide)
     kb.at(15.8, {"foot.L": ((0.0005, -0.003, 0.006, 4, 10, 0), "fast"), "foot.R": ((-0.0005, -0.003, 0.006, -4, 10, 0), "fast")})  # and hop them back under on the drop
+    kb.at(14.3, {"head": (add(R["head"], (-6, 14, 12)), "ease"), "ear_01.L": ((-26, -10, 0), "ease"), "ear_01.R": ((2, 6, 0), "ease"), "hips.loc": (add(R["hips.loc"], (0, 0, 0.0025)), "ease")})  # moving hold: a curious tilt
+    kb.at(14.75, {"head": (R["head"], "ease"), "ear_01.L": ((-10, -4, 0), "ease"), "ear_01.R": ((-10, 4, 0), "ease"), "hips.loc": (R["hips.loc"], "ease")})
     kb.at(15.6, {"pawr.L": (1.0, "ease"), "pawr.R": (1.0, "ease"), "hips": (R["hips"], "ease")})
     kb.at(15.85, {"hips": ((-44, 0, 0), "fast"), "pawr.L": (0.0, "fast"), "pawr.R": (0.0, "fast")})
     for k in ("spine_01", "spine_02", "neck", "head", "foot.L", "foot.R", "knee.L", "knee.R", "elbow.L", "elbow.R", "curl.L", "curl.R"):
@@ -643,7 +646,7 @@ def clip_solo_spotlight():
         t = 20.05 + i * 0.17
         pair = ("paw.R", "foot.L") if i % 2 == 0 else ("paw.L", "foot.R")
         for ch in pair:
-            z = (0, 0, 0.006, 0, 18) if ch.startswith("paw") else (0, 0, 0.005, 0, 16, 0)
+            z = (0, 0, 0.0035, 0, 10) if ch.startswith("paw") else (0, 0, 0.004, 0, 14, 0)
             zero = Z0 if ch.startswith("paw") else F0
             kb.at(t - 0.02, {ch: (zero, "ease")})
             kb.at(t + 0.08, {ch: (z, "fast")})
@@ -667,14 +670,18 @@ def clip_solo_spotlight():
         kb.at(o + 1.0, {"hips.loc": ((0, 0, -0.0075), "hit"), "hips": ((4, 0, 0), "hit"), "paw.L": (Z0, "hit"), "paw.R": (Z0, "hit")})
     kb.at(27.6, {"hips.loc": ((0, 0, -0.009), "ease"), "hips": ((8, 0, 0), "ease"), "head": ((16, 0, 0), "ease"), "pawr.L": (0.0, "ease"), "pawr.R": (0.0, "ease")})
     # bar 8: FREEZE on 28
-    fr = {"hips.loc": (0.002, 0.006, 0.004), "hips": (-68, 4, 10), "spine_01": (-2, 2, 4), "spine_02": (6, 2, 4), "chest": (10, 0, 0), "neck": (14, 4, 4), "head": (-4, 22, 14),
+    fr = {"hips.loc": add(R["hips.loc"], (0.002, 0.0, 0.002)), "hips": (-68, 4, 10), "spine_01": (-2, 2, 4), "spine_02": (6, 2, 4), "chest": (10, 0, 0), "neck": (14, 4, 4), "head": (-4, 22, 14),
           "foot.L": (0.002, -0.004, 0, 10, 0, 0), "foot.R": (-0.004, 0.002, 0, -20, 0, 0), "knee.L": (0.5, -1, 0.2), "knee.R": (-0.5, -1, 0.2),
           "pawr.L": 1.0, "pawr.R": 1.0, "pawc.L": add(PAWC_CHIN, (0.004, -0.004, 0.006)), "pawc.R": MX(add(PAWC_CHIN, (0.004, -0.004, 0.006))), "pawh.L": (-100, 0, -20), "pawh.R": ME((-100, 0, -20)),
           "curl.L": (30, 34, 38, 42), "curl.R": (30, 34, 38, 42), "elbow.L": (1, 0.2, -0.6), "elbow.R": (-1, 0.2, -0.6), "ear_01.L": (-30, -12, 0), "ear_01.R": (-24, 14, 0)}
     kb.at(28, {k: (v, "hit") for k, v in fr.items()})
-    kb.at(28.15, {"hips": ((-74, 4, 10), "ease"), "head": ((-10, 24, 16), "ease"), "hips.loc": ((0.002, 0.006, 0.0065), "ease")})  # overshoot
-    kb.at(28.45, {"hips": ((-68, 4, 10), "ease"), "head": ((-4, 22, 14), "ease"), "hips.loc": ((0.002, 0.006, 0.004), "ease")})
-    kb.at(30, {"hips.loc": ((0.002, 0.006, 0.0045), "ease"), "head": ((-2, 18, 10), "ease")})
+    kb.at(28.15, {"hips": ((-74, 4, 10), "ease"), "head": ((-10, 24, 16), "ease"), "hips.loc": (add(R["hips.loc"], (0.002, 0.0, 0.0045)), "ease")})  # overshoot
+    kb.at(28.45, {"hips": ((-68, 4, 10), "ease"), "head": ((-4, 22, 14), "ease"), "hips.loc": (add(R["hips.loc"], (0.002, 0.0, 0.002)), "ease")})
+    # a MOVING hold to the end: breathing bob on each beat, head tilts side to side, ears flick
+    for k, b in enumerate((29, 30, 31)):
+        sd = 1 if k % 2 == 0 else -1
+        kb.at(b, {"hips.loc": (add(R["hips.loc"], (0.002, 0.0, 0.0035)), "ease"), "head": ((-6, 22 * sd, 14 * sd), "ease"), "ear_01.L": ((-30, -12, 0), "ease"), "ear_01.R": ((-24, 14, 0), "ease")})
+        kb.at(b + 0.5, {"hips.loc": (add(R["hips.loc"], (0.002, 0.0, 0.0015)), "ease"), "ear_01.L": ((-14, -6, 0) if sd > 0 else (-30, -12, 0), "ease"), "ear_01.R": ((-24, 14, 0) if sd > 0 else (-10, 6, 0), "ease")})
     kb.at(32, {k: (v, "ease") for k, v in fr.items()})
     kb.apply(c)
     apply_spin(c, [(0, 0), (4.0, 0, "ease"), (5.4, -360, "ease"), (20.0, -360, "ease"), (21.4, 0, "ease"), (32, 0)], steps=STEPS)
