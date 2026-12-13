@@ -58,3 +58,4 @@
 - A prop without col_* proxies now falls back to its visual bounds (≤ 0.6 m), so newly added props block walks immediately. Big dressing props go in `obstacleIgnore`.
 - Check: `inside_test.mjs` samples every 10 s for rats inside unexpanded prop boxes. After the fix only intended contacts remain (napper/towel, chef/crate by the wok), plus transient straight-line carry crossings.
 - rat v2.1 (character 45a407d, contract v0.3): low-poly `body_lowpoly` is the chosen look. Previews now show it by default (`look=fur|matte` shows `body`). Gotcha: a `//` comment pasted mid-line swallowed the closing `});` (Unexpected reserved word, blank sheet).
+- **GLTFLoader renames duplicate node names**: props' repeated `socket_grip_0` loads as `socket_grip_0_2` (and Blender .001 copies). Use `findSocket(root, base)` (exported from director.js) for every socket lookup; findNode falls back to it. Symptom: 'socket_grip_0 missing' although the glb has it.

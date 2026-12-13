@@ -68,7 +68,7 @@ let dynProps = {}, stands = {}, propsObject = null;
 if (q.get("propsglb")) {
 	const pg = await loader.loadAsync(q.get("propsglb"));
 	pg.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
-	pg.scene.traverse((o) => { if (o.name.startsWith("dyn_")) dynProps[o.name.slice(4)] = o; if (o.name.startsWith("stand_")) { stands[o.name.slice(6)] = o; o.userData.top = o.getObjectByName("socket_stand_top"); } });
+	pg.scene.traverse((o) => { if (o.name.startsWith("dyn_") && !dynProps[o.name.slice(4)]) dynProps[o.name.slice(4)] = o; /* outermost node: a same-named mesh child has no sockets */ if (o.name.startsWith("stand_")) { stands[o.name.slice(6)] = o; o.userData.top = o.getObjectByName("socket_stand_top"); } });
 	for (const o of Object.values(dynProps)) o.removeFromParent();
 	scene.add(pg.scene);
 	propsObject = pg.scene;
