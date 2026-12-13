@@ -80,3 +80,4 @@ Big tools carry `socket_grip_0..3` (child empties, extras.order 0..3) evenly spa
 | `stand_porter_a` | kitchen sponge 9 × 6 × 4 cm | (−1.192, 0.92, −0.11) | y 0.96 |
 | `stand_porter_b` | wooden block 9 × 6 × 4 cm | (−1.192, 0.92, −0.51) | y 0.96 |
 All have `socket_stand_top`; `api.stands` finds stands at any depth (porters sit under `stand_porters_group`).
+Two-rat food grips: `socket_grip_0/1` on `dyn_egg`, `dyn_tomato`, `dyn_tomato_wedge`, `dyn_egg_shell_a/b` at the flanks on the equator (±X, measured on the default state); long items (`dyn_scallion_bunch`, `dyn_noodle_bundle`) get them at ±30% along the long axis on top.

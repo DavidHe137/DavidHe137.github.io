@@ -1166,14 +1166,14 @@ def curd_material(sauced=False):
     n = T.fbm(u, v, 8, 4, 5, seed=121)
     f1 = T.worley(u, v, 48, 24, seed=122)
     lumps = T.smoothstep(0.6, 0.0, f1[0]) * 0.6 + T.fbm(u, v, 32, 16, 3, seed=123) * 0.4
-    col = T.ramp(0.5 + 0.32 * n + 0.18 * lumps, [(0, "#f0bc28"), (0.55, "#f4c836"), (1, "#f8d65e")])
+    col = T.ramp(0.5 + 0.32 * n + 0.18 * lumps, [(0, "#eea820"), (0.55, "#f2b830"), (1, "#f6c852")])
     # pale near-white streaks of barely-mixed white (thin warped bands, mostly on the faces)
     w = T.fbm(u, v, 6, 3, 3, seed=125)
     band = np.abs(np.sin((u * 3 + v * 1.3 + w * 0.6) * 2 * np.pi * 2))
     streak = T.smoothstep(0.06, 0.0, 1 - band) * T.smoothstep(0.2, 0.5, T.fbm(u, v, 5, 3, 3, seed=126))
-    col = T.lerp(col, T.srgb("#fbf2d4"), np.clip(streak, 0, 1) * 0.85)
+    col = T.lerp(col, T.srgb("#fbe8bc"), np.clip(streak, 0, 1) * 0.8)
     edge = np.exp(-((v - 0.5) / 0.09) ** 2)
-    col = T.lerp(col, T.srgb("#f9df86"), edge * 0.45)                          # softer, paler rims
+    col = T.lerp(col, T.srgb("#f8d27a"), edge * 0.4)                          # softer, paler rims
     # slight browning on a few edges (u-periodic patches; random per-curd u offset varies it)
     brown = edge * T.smoothstep(0.35, 0.65, T.fbm(u, v, 4, 2, 3, seed=127)) * T.smoothstep(0.2, 0.6, T.fbm(u, v, 24, 12, 3, seed=128) + 0.4)
     col = T.lerp(col, T.srgb("#c78a34"), np.clip(brown, 0, 1) * 0.55)
@@ -1188,7 +1188,7 @@ def curd_material(sauced=False):
     m = L.pbr("FOOD_scrambled_egg_sauced" if sauced else "FOOD_scrambled_egg", base=col, rough=rough,
               normal=T.height_to_normal(hgt, 0.07 / Wt, 0.035 / Ht), coat=0.12 if not sauced else 0.45,
               coat_rough=0.12, spec=0.45,
-              extras=dict(sss=list(T.srgb("#ffb428" if not sauced else "#ff7a30")), sss_strength=1.1))
+              extras=dict(sss=list(T.srgb("#ffa020" if not sauced else "#ff7a30")), sss_strength=1.4))
     _mc[key] = m
     return m
 
