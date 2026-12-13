@@ -290,7 +290,7 @@ class Track:
         return q, P, T
 
 
-def snap_phase(f, snap, hold=0.12, power=1.7):
+def snap_phase(f, snap, hold=0.18, power=2.0):
     """pose-to-pose accent: hold the beat pose briefly, then accelerate into the next beat"""
     if snap <= 0:
         return f
@@ -507,8 +507,8 @@ def solve_rat(clip, rest, opt):
     """clip: dict(q,P,T,nf) in source units, in place & looping. Returns dict(D, hips, contacts...)"""
     o = dict(bounce=1.5, sway=1.0, spine=1.25, head_damp=0.35, head_lag=2.0, head_max=0.35, nod=0.16,
              tail_amp=1.6, tail_lift=1.0, ear_amp=2.5, hip_tilt=0.85, accents=[], leg_lift=1.4,
-             beat_bounce=0.010, crouch=0.005, reach_max=0.93, push=0.6, wrist_break=0.22,
-             arm_out=1.35, arm_open=0.12, arm_lift=1.45, arm_raise=0.10, shrug=0.6, head_level=0.75,
+             beat_bounce=0.013, crouch=0.006, reach_max=0.93, push=0.6, wrist_break=0.22,
+             arm_out=1.4, arm_open=0.18, arm_lift=1.7, arm_raise=0.15, shrug=0.6, head_level=0.75,
              hand_lag=1.5, nbeats=8)
     o.update(opt or {})
     nf = clip["nf"]
@@ -550,7 +550,7 @@ def solve_rat(clip, rest, opt):
     nv = np.linalg.norm(v, axis=-1, keepdims=True)
     v = v / np.maximum(nv, 1e-9) * (o["head_max"] * np.tanh(nv / o["head_max"]))
     v = spring_periodic(shift_periodic(v, o["head_lag"]), k=0.45, damp=0.55)
-    v[:, 0] += o["nod"] * shift_periodic(dip, 2.0)
+    v[:, 0] += o["nod"] * shift_periodic(dip, 2.0) + 0.12 * shift_periodic(pulse, -1.0)
     o["_head_v"] = v
     # shoulders (clavicles): damped shrugs; arms are solved by IK after the legs
     for sd in "LR":
@@ -570,7 +570,7 @@ def solve_rat(clip, rest, opt):
     hips[:, 2] += s * (hz - h0) * o["bounce"]
     hips[:, :2] += s * P[:, 0, :2] * o["sway"]
     hips[:, 2] -= o["beat_bounce"] * (dip + 0.4 * np.maximum(pulse, 0)) + o["crouch"]
-    sq = rot_exp(np.outer(dip * 0.12 + 0.08 * pulse, [1, 0, 0]))  # chest bows forward on the down
+    sq = rot_exp(np.outer(dip * 0.20 + 0.14 * pulse, [1, 0, 0]))  # chest bows forward on the down
     for n in list(Dt):
         if n not in ("hips", "spine_01"):
             Dt[n] = sq @ Dt[n]  # rotates the whole upper body about spine_02
@@ -766,7 +766,7 @@ def _arm_ik(Dt, hips, rest, P, Ds, J, o, nf):
                 for spheres, bone, mul in ((HEAD_SPHERES, "head", 1.0), (BODY_SPHERES, "chest", 1.0)):
                     for c, r in spheres:
                         cw_ = H[bone][f] + Dt[bone][f] @ (np.array(c) - rest.head[bone])
-                        rr = r + ARM_R + (HEAD_MARGIN if bone == "head" else 0.002)
+                        rr = r + ARM_R + (HEAD_MARGIN if bone == "head" else 0.005)
                         for pt, kind in ((W[f], "w"), (0.5 * (W[f] + K), "w"), (K, "k")):
                             dv = pt - cw_
                             dd = np.linalg.norm(dv)
@@ -816,7 +816,7 @@ def _ik_knee(Hj, A, pole, a, b):
 
 
 HEAD_SPHERES = [((0.0, -0.005, 0.134), 0.029), ((0.0, -0.038, 0.132), 0.022), ((0.0, -0.062, 0.129), 0.014)]
-BODY_SPHERES = [((0.0, 0.004, 0.045), 0.030), ((0.0, 0.0, 0.070), 0.026), ((0.0, 0.0, 0.088), 0.020)]
+BODY_SPHERES = [((0.0, 0.002, 0.045), 0.034), ((0.0, -0.002, 0.070), 0.031), ((0.0, -0.002, 0.090), 0.025)]
 ARM_R = 0.006
 HEAD_MARGIN = 0.011
 
@@ -910,19 +910,20 @@ def _tail(Dt, hips, rest, o, nf):
         acc_pulse[f] += 1.0
     lift_drive = spring_periodic((-vz / 0.05)[:, None] * 0.25 + acc_pulse[:, None] * 1.6, k=0.25, damp=0.35)[:, 0]
     base_pitch = [14, 8, 6, 5, 3, 1, 0, -1, -2, -3, -3, -3, -2, -1]  # degrees, local, + lifts
-    prev = Dt["hips"]
+    YAW, PIT = [], []
+    tb = np.arange(nf) / FPS / BEAT
     for i, n in enumerate(names):
         t = i / 13.0
         delay = 1.9 * i
-        tb = np.arange(nf) / FPS / BEAT
         wave = np.sin(np.pi * tb - 0.55 * i) * math.radians(2.0 + 5.0 * t)  # always-on lazy S-wave (2 beats)
-        yaw = (shift_periodic(drive, delay) * math.radians(3.5 + 5.0 * t) + wave) * o["tail_amp"]
+        YAW.append((shift_periodic(drive, delay) * math.radians(3.5 + 5.0 * t) + wave) * o["tail_amp"])
         pitch = math.radians(base_pitch[i] * o["tail_lift"]) + shift_periodic(lift_drive, 0.9 * i) * math.radians(2.0 + 3.0 * t) * o["tail_amp"]
-        pitch = pitch + shift_periodic(o["_dip"], 1.2 * i + 1) * math.radians(1.0 + 4.0 * t) * o["tail_amp"]
-        # local rotation in the bone's own rest frame axes (x = side, z = rest up-ish)
-        Rr = rest.R[n]
-        loc_bone = rz_axis(Rr, yaw, pitch)
-        Dt[n] = prev @ loc_bone
+        PIT.append(pitch + shift_periodic(o["_dip"], 1.2 * i + 1) * math.radians(1.0 + 4.0 * t) * o["tail_amp"])
+    YAW = gauss_smooth(np.array(YAW), 1.2, axis=0)  # smooth along the chain: no kinks
+    PIT = gauss_smooth(np.array(PIT), 1.0, axis=0)
+    prev = Dt["hips"]
+    for i, n in enumerate(names):
+        Dt[n] = prev @ rz_axis(rest.R[n], YAW[i], PIT[i])
         prev = Dt[n]
 
 
@@ -951,8 +952,8 @@ def _ears(Dt, rest, o, nf):
         flop = np.stack([-x[:, 0] * 0.6 - x[:, 3] * 0.5, sg * (x[:, 3] * 0.6) + x[:, 1] * 0.5, x[:, 2] * 0.3], 1)
         dl = shift_periodic(o["_dip"], 2.5)
         flop = flop * o["ear_amp"]
-        flop[:, 1] += sg * 0.30 * dl  # ears droop outward on the down-beat, recover late
-        flop[:, 0] -= 0.18 * dl
+        flop[:, 1] += sg * 0.50 * dl  # ears droop outward on the down-beat, recover late
+        flop[:, 0] -= 0.28 * dl
         flop = np.clip(flop, -0.8, 0.8)
         e1 = Dt["head"] @ rot_exp(flop * 0.6)
         e2x = shift_periodic(flop, 1.5)

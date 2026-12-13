@@ -62,9 +62,9 @@ CLIPS = [
          meta=dict(energy="high", kind="accent", personality=["wild", "bold"])),
     dict(name="dance_la_stomp", src="aist/motions/gLH_sBM_cAll_d18_mLH4_ch06.pkl", beats=8,
          meta=dict(energy="high", kind="groove", personality=["wild", "bold"])),
-    dict(name="dance_freestyle_sway", src="bandai/dataset-1_dance-long_normal_001.bvh", beats=8,
-         bpm=(95, 135), window=(20.0, 150.0),
-         meta=dict(energy="low", kind="groove", personality=["shy", "sleepy", "polite"])),
+    dict(name="dance_freestyle_bop", src="bandai/dataset-1_dance-short_normal_001.bvh", beats=8,
+         bpm=(120, 140), window=(30.0, 60.0),
+         meta=dict(energy="mid", kind="groove", personality=["shy", "sleepy", "polite"])),
 ]
 
 KEY_SKIP = ("jaw", "eye.", "lid_", "brow.", "whiskers.", "nose", "prop.")
@@ -104,7 +104,7 @@ def analyse(cfg, rest, src_root):
         k0 = cfg["k0"]
         score = L.loop_score(trk, beats, k0, n)
     print(f"{cfg['name']}: bpm {bpm:.1f} (fit {sc:.2f}), {len(beats)} beats, k0={k0} at {beats[k0]:.2f}s, loop {score:.3f}")
-    clip = L.build_clip(c, beats, k0, n, snap=cfg.get("snap", 0.35))
+    clip = L.build_clip(c, beats, k0, n, snap=cfg.get("snap", 0.5))
     ip = L.make_in_place(clip)
     acc, _ = L.accents(clip, nbeats=n)
     opt = dict(src_leg=L.leg_length(c), accents=acc)
