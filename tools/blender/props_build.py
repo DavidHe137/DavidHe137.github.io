@@ -30,7 +30,7 @@ if opts["fast"]:
     L.TEX_SCALE = 0.25
 import props_hero
 builders = dict(props_hero.BUILDERS)
-for modname in ("props_station", "props_misc", "props_dress"):
+for modname in ("props_station", "props_misc", "props_dress", "props_eggs", "props_produce", "props_cook"):
     try:
         mod = importlib.import_module(modname)
     except ModuleNotFoundError as e:
@@ -39,12 +39,17 @@ for modname in ("props_station", "props_misc", "props_dress"):
         continue
     builders.update(mod.BUILDERS)
 
-names = opts["only"] or list(builders)
+# SPEC §18 superseded these (zucchini, cheese, basil plucking, stew); kept as source, not built by default
+SUPERSEDED = {"zucchini", "slice", "tomato_dyn", "tomatoes", "eggplant", "cheese", "basil_leaf", "board_mess"}
+import props_layout as PL
+names = opts["only"] or [n for n in builders if n not in SUPERSEDED]
 for n in names:
     t0 = time.time()
     L.reset()
     props_hero._mcache.clear()
     root = builders[n]()
+    if root.name in PL.PROPS and not root.name.startswith("dyn_"):
+        PL.place(root, root.name)  # the manifest is authoritative for placement
     path = os.path.abspath(os.path.join(opts["out"], f"{n}.glb"))
     L.export_glb(root, path)
     print(f"[props] {n}: {time.time() - t0:.1f}s -> {path}", flush=True)

@@ -31,22 +31,22 @@ def endgrain_top(w, h, seed=5):
     table = rng.uniform(0, 1, (64, 4))
     idx = ((col.astype(int) * 31 + row.astype(int) * 17) % 64)
     rnd = table[idx]
-    pattern = np.array([0, 0, 2, 0, 1, 0, 0, 2, 0, 1])
-    species = (pattern[(col.astype(int) + 3 * (row.astype(int) % 2)) % 10] + 0.5) / 3.0 * 0.999
+    pattern = np.array([0, 0, 0, 2, 0, 0, 1, 0, 0, 2, 0, 0])
+    species = (pattern[(col.astype(int) * 5 + row.astype(int) * 7) % 12] + 0.5) / 3.0 * 0.999
     # ring centre per block, off-block
     ang = rnd[..., 1] * 2 * np.pi
     dist = 0.03 + 0.07 * rnd[..., 2]
     cx, cz = np.cos(ang) * dist, np.sin(ang) * dist
     warp = T.fbm(u, v, 16, 12, 4, seed=seed + 1) * 0.0012
     d = np.sqrt((lx - cx) ** 2 + (lz - cz) ** 2) + warp
-    spacing = 0.0016 + 0.0014 * rnd[..., 3]
+    spacing = 0.0022 + 0.0022 * rnd[..., 3]
     ph = d / spacing
     ringv = 0.5 + 0.5 * np.sin(2 * np.pi * ph)
-    late = T.smoothstep(0.45, 0.95, ringv)
+    late = T.smoothstep(0.55, 0.98, ringv) ** 0.7
     # palette per species: maple, walnut, cherry
-    maple = (T.srgb("#d6b688"), T.srgb("#a9875a"))
-    walnut = (T.srgb("#6e4a32"), T.srgb("#3a2518"))
-    cherry = (T.srgb("#a26a46"), T.srgb("#6e4030"))
+    maple = (T.srgb("#d4b386"), T.srgb("#9c7a50"))
+    walnut = (T.srgb("#7a5a40"), T.srgb("#3e2a1c"))
+    cherry = (T.srgb("#b07a54"), T.srgb("#7a4c34"))
     sp = np.floor(species * 3).astype(int)
     lo = np.select([sp == 0, sp == 1, sp == 2], [maple[0], walnut[0], cherry[0]]) if False else None
     base0 = np.zeros(u.shape + (3,), np.float32)
@@ -55,7 +55,9 @@ def endgrain_top(w, h, seed=5):
         m = (sp == k)[..., None]
         base0 = np.where(m, a, base0)
         base1 = np.where(m, b, base1)
-    tone = 0.85 + 0.3 * rnd[..., 1:2]
+    tone = 0.88 + 0.22 * rnd[..., 1:2]
+    # heartwood/sapwood gradient inside each block
+    tone = tone * (1.0 - 0.12 * np.clip(d / 0.09, 0, 1))[..., None]
     colr = T.lerp(base0, base1, late) * tone
     # rays: thin radial streaks
     theta = np.arctan2(lz - cz, lx - cx)
@@ -104,31 +106,30 @@ def endgrain_top(w, h, seed=5):
 
 def endgrain_side(w, h, seed=9):
     """Board side: columns of long-grain sticks, grain vertical. u horiz metres / 0.3, v vertical / 0.3."""
+    from props_hero import wood_grain
     S = 0.30
     u, v = T.grid(w, h)
     U, V = u * S, v * S
-    colw = 0.036
+    colw = 0.032
     col = np.floor(U / colw)
-    rng = np.random.default_rng(seed)
-    tab = rng.uniform(0, 1, (16, 3))
-    r = tab[col.astype(int) % 16]
-    sp = np.where(r[..., 0] < 0.55, 0, np.where(r[..., 0] < 0.85, 1, 2))
-    pal = [(T.srgb("#d0b080"), T.srgb("#a8865a")), (T.srgb("#694632"), T.srgb("#3c2619")), (T.srgb("#9c6644"), T.srgb("#6e4232"))]
-    c0 = np.zeros(u.shape + (3,), np.float32)
-    c1 = np.zeros(u.shape + (3,), np.float32)
-    for k, (a, b) in enumerate(pal):
-        m = (sp == k)[..., None]
-        c0 = np.where(m, a, c0)
-        c1 = np.where(m, b, c1)
-    g = T.fbm(u, v, 6, 2, 3, seed=seed + 1)
-    stripe = 0.5 + 0.5 * np.sin(2 * np.pi * (U / (0.0018 + 0.001 * r[..., 1]) + 3 * g + r[..., 2] * 10))
-    late = T.smoothstep(0.55, 0.95, stripe)
-    colr = T.lerp(c0, c1, late * 0.8)
+    pattern = np.array([0, 0, 0, 2, 0, 0, 1, 0, 0, 2])
+    sp = pattern[col.astype(int) % 10]
+    pal = [("#d0b080", "#a07e54"), ("#76563e", "#3e2a1c"), ("#ad7752", "#7a4c34")]
+    colr = np.zeros(u.shape + (3,), np.float32)
+    hgt = np.zeros(u.shape, np.float32)
+    lateA = np.zeros(u.shape, np.float32)
+    for k, tone in enumerate(pal):
+        c, hh, late = wood_grain(U + k * 0.37, V, S, S, seed=seed + k, ring_m=0.0018 + 0.0006 * k, tone=tone, warp=0.7, along="v")
+        m = sp == k
+        colr = np.where(m[..., None], c, colr)
+        hgt = np.where(m, hh, hgt)
+        lateA = np.where(m, late, lateA)
     lu = U - col * colw
     glue = T.smoothstep(0.0005, 0.0, np.minimum(lu, colw - lu))
-    colr = T.lerp(colr, colr * 0.5, glue)
-    hgt = late * 0.00002 - glue * 0.00004
-    rough = 0.6 + 0.1 * late
+    colr = T.lerp(colr, colr * 0.6, glue)
+    colr *= (0.92 + 0.16 * ((col * 0.618) % 1.0))[..., None]
+    hgt = hgt - glue * 0.00004
+    rough = 0.55 + 0.1 * lateA
     return colr, hgt, rough
 
 
@@ -183,7 +184,8 @@ def build_board():
 # ======================================================================== KNIFE
 def build_knife():
     root = L.empty("dyn_knife", (0, 0, 0))
-    bl, hh = 0.135, 0.030  # blade length, heel height
+    bl, hh = 0.13, 0.040  # blade length, heel height (pre-scale; whole knife is scaled by KS)
+    KS = 0.62  # paring-knife scale: blade 81 mm, handle 48 mm, edge 18 mm below the grip axis
     nu = 90
     rings, vs = [], []
     side_n = 10
@@ -229,7 +231,7 @@ def build_knife():
     bol.scale = (1.55, 0.55, 1.0)
     L.bake_transform(bol)
     # handle: loft of rounded-rect sections
-    hl = 0.095
+    hl = 0.078
     hr = []
     hv = []
     for i in range(41):
@@ -255,7 +257,7 @@ def build_knife():
     handle, _ = L.loft("knife_handle", hr, root, uv_v=hv, cap_end=True)
     # rivets (both sides)
     rivs = []
-    for xr in (-0.025, -0.055, -0.083):
+    for xr in (-0.022, -0.045, -0.068):
         for side in (1, -1):
             rv, _ = L.lathe("rivet", L.fillet([(0.0, 0.0003), (0.0022, 0.0002), (0.0024, -0.0006)], [0, 0.0004, 0], 3), seg=20)
             rv.rotation_euler = (-side * math.pi / 2, 0, 0)
@@ -273,14 +275,16 @@ def build_knife():
     hm = handle_wood_mat()
     L.set_mat(handle, hm)
     # orient: Blender +X (tip) -> glTF +Z; grip at the handle middle
-    grip = Vector((-0.055, 0, hh - 0.012))
+    grip = Vector((-0.008, 0, hh - 0.0105))
     for o in (blade, bol, handle, rv):
         o.parent = root
-        o.matrix_basis = TOOL_AXIS @ Matrix.Translation(-grip)
+        o.matrix_basis = TOOL_AXIS @ Matrix.Scale(KS, 4) @ Matrix.Translation(-grip)
         L.bake_transform(o)
-    root["grip"] = "right hand at origin (handle middle); +Z toward tip; spine +Y; edge -Y; second hand on spine at socket_hand_L"
-    L.empty("socket_hand_L", W(0, 0.022, 0.075), root)
-    L.empty("socket_tip", W(0, 0.009, 0.055 + bl), root)
+    root["grip"] = "right hand at origin (front of the handle, at the bolster); handle runs to z=-0.048; +Z toward tip; spine +Y; edge at y=-0.018; second hand at socket_hand_L"
+    L.empty("socket_hand_L", W(0, 0, -0.032), root)
+    L.empty("socket_tip", W(0, (0.019 - (hh - 0.0105)) * KS, (bl + 0.008) * KS), root)
+    L.empty("socket_edge", W(0, -(hh - 0.0105) * KS, 0.03), root)
+    L.collider(root, "box", (0.012, 0.03, 0.13), offset=(0, -0.006, 0.017), mass=0.045)
     return root
 
 
@@ -303,7 +307,7 @@ def knife_steel_mat(bl):
 
 def handle_wood_mat():
     from props_hero import wood_mat
-    return wood_mat("WOOD_knife_handle", L.res(256), L.res(1024), 0.06, 0.1, ("#5a3a26", "#2e1a10"), 211, ring=0.0012, rough=(0.3, 0.45), along="u", coat=0.3)
+    return wood_mat("WOOD_knife_handle", L.res(256), L.res(1024), 0.06, 0.1, ("#6e4630", "#4a2c1c"), 211, ring=0.0016, rough=(0.3, 0.42), along="u", coat=0.3)
 
 
 # ======================================================================== ZUCCHINI + SLICE
@@ -387,8 +391,9 @@ def build_zucchini():
         t = i / n  # 0 = cut end (blossom side), 1 = stem end
         z = t * ZLEN
         r = ZR * (1.0 - 0.10 * t ** 2.2) * (1 + 0.025 * math.sin(math.pi * t))
-        if t > 0.9:
-            r *= math.sqrt(max(0.0, 1 - ((t - 0.9) / 0.1) ** 2)) * 0.7 + 0.3 * (1 - (t - 0.9) / 0.1)
+        if t > 0.93:
+            k = (t - 0.93) / 0.07
+            r *= math.sqrt(max(0.0, 1 - k ** 2)) * 0.75 + 0.25 * (1 - k)
         prof.append((r, z))
     prof[-1] = (0.0028, ZLEN + 0.001)
     # body (open at the cut end)
@@ -568,17 +573,50 @@ def build_eggplant():
                  extras=dict(sss=list(T.srgb("#3a0a40")), sss_strength=0.3))
     L.set_mat(body, skin)
     # calyx: lobed cap draping over the top + stem
-    cap_prof = [(0.0001, Lg + 0.006), (0.01, Lg + 0.003), (0.018, Lg - 0.006), (0.022, Lg - 0.02), (0.0235, Lg - 0.034)]
-    cap_prof = L.resample(cap_prof, 0.0015)
+    # calyx: five pointed sepals conforming to the body near the stem end
+    zs = [p[1] for p in prof]
+    rs = [p[0] for p in prof]
+    top_i = len(prof) - 1
 
-    def lobe(th, t, r, z):
-        k = 0.5 + 0.5 * math.cos(5 * th)
-        cut = T.smoothstep(0.35, 1.0, t)
-        return (0.0015 + 0.002 * t, (1 - k) * cut * 0.018)
-    cap, _ = L.lathe("eggplant_cap", cap_prof, seg=80, parent=root, radial_fn=lobe)
-    L.solidify(cap, 0.0012, 1)
-    stem, _ = L.sweep("eggplant_stem", L.resample([(0, 0, Lg), (0.001, 0, Lg + 0.02), (0.006, 0, Lg + 0.038)], 0.002), lambda t: 0.0052 - 0.0018 * t, seg=10, parent=root)
-    cm = L.pbr("FOOD_eggplant_calyx", base=T.srgb("#56662e"), rough=0.75, sheen=0.6, sheen_tint=(0.8, 0.9, 0.7), double_sided=True, extras=dict(sss=list(T.srgb("#7a8a3a")), sss_strength=0.4))
+    def z_on_body(rho):
+        for i in range(top_i, 0, -1):
+            if rs[i - 1] >= rho >= rs[i] or rs[i - 1] <= rho <= rs[i]:
+                a_, b_ = rs[i], rs[i - 1]
+                f = 0 if abs(b_ - a_) < 1e-9 else (rho - a_) / (b_ - a_)
+                return zs[i] + (zs[i - 1] - zs[i]) * f
+        return zs[0]
+    nr, ns = 14, 120
+    zs_arr = np.array(zs)
+    rs_arr = np.array(rs)
+
+    def r_at(z):
+        return float(np.interp(z, zs_arr, rs_arr))
+    verts, uvs, faces = [], [], []
+    for i in range(nr + 1):
+        t = i / nr
+        for j in range(ns):
+            th = 2 * math.pi * j / ns
+            lob = (0.5 + 0.5 * math.cos(5 * th)) ** 2.0
+            Ls = 0.008 + 0.034 * lob
+            z = Lg - 0.002 - Ls * t
+            curl = 0.0025 * T.smoothstep(0.7, 1.0, t) * lob
+            rho = max(r_at(z), 0.0062) + 0.0007 + curl
+            verts.append((rho * math.cos(th), rho * math.sin(th), z))
+            uvs.append((j / ns, t))
+    for i in range(nr):
+        for j in range(ns):
+            a_ = i * ns + j
+            b_ = i * ns + (j + 1) % ns
+            faces.append((a_, b_, b_ + ns, a_ + ns))
+    cap = L.mesh_obj("eggplant_cap", verts, faces, uvs, root)
+    L.solidify(cap, 0.0010, 1)
+    sp_ = [(0, 0, Lg - 0.004), (0.0008, 0, Lg + 0.012), (0.003, 0, Lg + 0.026), (0.008, 0, Lg + 0.036)]
+    stem, _ = L.sweep("eggplant_stem", L.resample(sp_, 0.0015), lambda t: 0.0062 - 0.0022 * t + 0.0025 * (1 - t) ** 6, seg=12, parent=root, shape=lambda th, t: 1 + 0.08 * math.cos(6 * th))
+    u, v = T.grid(L.res(256), L.res(128))
+    n = T.fbm(u, v, 30, 8, 4, seed=511)
+    ccol = T.ramp(np.clip(0.5 + 0.4 * n + 0.25 * v, 0, 1), [(0, "#3e4a1e"), (0.5, "#5a6a2c"), (1, "#8a8a4a")])
+    cm = L.pbr("FOOD_eggplant_calyx", base=ccol, rough=0.8, sheen=0.7, sheen_rough=0.4, sheen_tint=(0.8, 0.9, 0.7), double_sided=True,
+               normal=T.height_to_normal(n * 0.00006, 0.2 / u.shape[1], 0.04 / u.shape[0]), extras=dict(sss=list(T.srgb("#7a8a3a")), sss_strength=0.4))
     L.set_mat(cap, cm)
     L.set_mat(stem, cm)
     # lie on its side: long axis horizontal, resting on the counter

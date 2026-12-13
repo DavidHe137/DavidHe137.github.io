@@ -37,7 +37,7 @@ main.addChild(top);
 const buf = root.listBuffers()[0];
 for (const a of root.listAccessors()) a.setBuffer(buf);
 for (const b of root.listBuffers()) if (b !== buf) b.dispose();
-main.setName("props");
+main.setName("props_scene");
 root.setDefaultScene(main);
 
 await doc.transform(dedup(), prune({ keepLeaves: true, keepAttributes: true }));
