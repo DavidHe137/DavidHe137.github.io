@@ -28,3 +28,12 @@ Owner of `src/engine/fx.js`, `src/engine/lighting.js`, `src/engine/camera.js`, a
 
 ## Lighting (cont.)
 - **The rat rim is a shader term, not a light** (`createLightingFX`): `fresnel^2.2 × clamp(N·towardWindow·0.75 + 0.25)` in view space, tinted with window_fill's 11000 K colour, strength 1.1. It touches only `rat_*` materials, so the lightmapped statics don't get the window twice, and it costs nothing compared with a RectAreaLight on fur. Strength 0.55 didn't read at the default framing.
+
+## Grade A/B/C for egg yellow (03:40 UTC, single round per wrap-up)
+- **Method:** test grades in-page without touching files. Post-process `post.m.final.uniforms.tLut.value.image.data` (keep a copy of the original) for LUT tweaks. For AgX punch, string-replace `c = l + 1.12 * (c - l);` in `post.m.final.fragmentShader` and set `needsUpdate`. The multishot tool takes an `eval` per shot. Shots: `docs/shots/engine-fx/grade_{default,wok}_ABC.jpg` (A current, B LUT vibrance, C punch 1.25), t = 405, medium.
+- **Result:**
+  - The egg was NOT in the wok at t = 405, so judge the egg from props' swatch numbers.
+  - Mean frame RGB: A (115.6, 84.0, 70.5), B (115.7, 83.9, 70.4), so B leaves the room unchanged. C gives (117.4, 82.4, 66.9): it warms the whole room and pale coats with it. Reject C.
+  - B as rendered (hue bump 49° ± 16, k 0.5, sat gate 0.42–0.6) is too weak for the lit egg (211, 178, 97 → 211, 174, 84), because the egg sits at hue ~43°, sat ~0.54.
+  - Stronger (bump 44° ± 18, k 0.8, sat gate 0.30–0.45) gives the egg (211, 159, 31): saturated but orange, because HSV-saturation boosting keeps the hue.
+- **Recommendation:** B with k ≈ 0.6, centred ~44°, sat gate 0.30–0.45, plus a +5–6° hue rotation toward 50° inside the same mask, so the egg goes sunny yellow rather than orange. Pale coats (sat ~0.18), the walls (~0.17) and cream (~0.31) are untouched by the gate. The butcher block (hue 28°) is outside the bump. Implement it as a `hueVibrance: {center, width, amount, satGate:[a,b], hueShift}` grade param in grade.js (engine lead's file). Props' FOOD_ saturation lift (1.35) is upstream; check that the two don't stack past orange on the saucy tomato.
