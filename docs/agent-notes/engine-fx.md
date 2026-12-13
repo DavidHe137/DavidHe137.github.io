@@ -3,6 +3,7 @@
 Owner of `src/engine/fx.js`, `src/engine/lighting.js`, `src/engine/camera.js`, and the `bookmarks` / `bookmarkTargets` / `film` (+ proposed `fx`) sections of `content/scene/engine.json`.
 
 ## FX layer (src/engine/fx.js)
+- **Scope change (02:14 UTC):** FX moved to PROPS (`src/world/fx.js`, `install(root, ctx)`). `engine/fx.js` is now a bridge that installs it if present. The notes below describe the reference implementation at commit b48f159, kept for props.
 - **Deterministic event FX without per-frame state.** → Every frame, re-derive all live particles from `director.eventsBetween(rt - window, rt)` (wrapping the cycle) plus seeded hashes of (event time, particle index). The CPU writes origin / velocity / age per particle into instanced attributes, and the vertex shader integrates the motion in closed form (ballistic with exponential drag, landing time solved analytically for flecks). Nothing is spawned or remembered, so `?t=` and `__seek` are exact and dance pauses freeze FX in recipe time. *Applies to:* any event-keyed effect.
 - **Event positions.** `onEvent` gives `pos` (the rat's live position) but `eventsBetween` doesn't. → Look the act segment up in `director.schedule.segments[rat]` (`t0 <= t < t1`, `p`, `yaw` which may be a function of t), and use `p + forward*0.055 + up*0.085` as the hands. Vessels are `director.objects[id].holder` (props' adopted `prop_*` nodes), whose Box3 top gives the water/oil surface.
 - **The tap has no driven lever yet** (the director only drives `fridge_door_l`). → On-intervals are derived once from the schedule: a `faucet_ride|haul` act within 0.2 m of `socket_faucet_lever_tip` turns it on at its `pull` event, and any sink-zone act (within 0.22 m of `socket_tap_stream`, not idle/look) starting before it would close chains it on. Head falls `v0·a + g·a²/2` after on, tail after off. When the lever gets a `drive`, switch to reading the node's rotation.
@@ -15,3 +16,9 @@ Owner of `src/engine/fx.js`, `src/engine/lighting.js`, `src/engine/camera.js`, a
 
 ## Tooling
 - **Multi-pose shoots in one page load:** `CameraRig.active` is the live rig. In-page, `const cam = await import("/src/engine/camera.js"); cam.CameraRig.active.set(pose); await window.__seek(t, 8)`. The page load costs ~2.5 min in SwiftShader at low and each extra pose ~1 min, so batch poses.
+
+## Framing
+- **Measure framing numerically before rendering.** SwiftShader costs ~40 s per pose at low with 25 rats, plus a 2.5 min page load. → `/tmp` style search script: project the probe's rat positions (`.shots/*/probes.json` from the multishot tool), the must-see points (wok, pot, posters, board) and ray-cast the window rect (z −0.87) and the cabinet-front plane (z 0, y < 0.92). Then render only the top 3. The window fraction it reports is ~0.7× what a person counts, because the person also counts the frames.
+- **The crews move over the 720 s cycle;** judge every candidate at t = 30, 200 and 420 (fill/carry, prep, wok) at least.
+- **At t = 30 the 25 rats cluster in x ∈ [−0.25, 0.75]** (board to the pier), the chef and blancher sit at the range (1.0–1.5), the napper at the far-left towel (−1.8, 1.0), and the rope team on the shelf (y 1.72). A frontal camera at the old default shows 19 of them, but at 2–3 px eyes.
+- **Black blobs** (screen-space, a few dozen px) appear near steam at the window top and by the shelf, already in shots taken before this unit's changes. Probably a NaN through bloom/TAA. Reported to the engine lead.
