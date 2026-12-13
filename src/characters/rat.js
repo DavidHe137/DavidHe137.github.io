@@ -298,6 +298,13 @@ export async function createRat(id = "chef", opts = {}) {
 			o.geometry.computeBoundingSphere();
 		}
 		for (const k of Object.keys(o.geometry.attributes)) if (k.startsWith("_")) o.geometry.setAttribute(k.slice(1), o.geometry.attributes[k]);
+		// the glTF exporter writes custom attributes raw (Blender axes); the smooth normal must be in glTF axes
+		if (o.geometry.attributes.sn && !o.geometry.userData.snGltf) {
+			const a = toFloat(o.geometry.attributes.sn).clone();
+			for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i); a.setY(i, z); a.setZ(i, -y); }
+			o.geometry.setAttribute("sn", a);
+			o.geometry.userData.snGltf = true;
+		}
 		if (o.isSkinnedMesh) skeleton = o.skeleton;
 		o.castShadow = o.receiveShadow = !/whisker/.test(o.name);
 		o.frustumCulled = false;
