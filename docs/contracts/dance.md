@@ -78,3 +78,20 @@ Changes go through the orchestrator. We add before we remove, and old names stay
   - `director.place(name)`
 - Dance window: `cfg.dance = {start, end}` in master time, so `?t=` shots work (song t = t − start).
 - The director owns the safe drop (tools to the nearest surface socket, `setBurner(low)`) and the resume at the exact segment checkpoint. Clips go through `retargetClips()`.
+
+## Record player (record unit @ 791bf15)
+
+- **Asset:** `assets/models/record_player.glb` (1.44 MB, 37k tris). Root `record_player`, baked at world (−0.58, 1.00, −0.71), front +Z. Case 0.32 × 0.20 × 0.088 m; lid open −92°.
+- **Animatable nodes** (glTF local radians): `rp_platter` (rotation.y = −ω·t, 45 rpm), `rp_tonearm` (rotation.y = yaw), `rp_tonearm_lift` (rotation.x; negative = stylus up), `rp_cue_lever`, `rp_lid` (open pose baked).
+- **Sockets:** `socket_needle` (moves with the arm), `socket_record_center`, `socket_tonearm_rest`, `socket_tonearm_lead_in`, `socket_tonearm_run_out`, `socket_rat_stage` (extras.yaw −60°).
+- **Collider:** `col_record_player`.
+- **Root extras `rp_meta` (JSON):** rpm, platter_dir, yaw{rest, lead_in, run_out, mid}, lift_rad, cue_up_rad, lid_open_rad, arm_length, groove_r, record_r, pivot_local, record_center_local.
+- **Runtime materials:** `VINYL_record` (anisotropic physical), `LAMP_pilot` (emissive by state), `SHADOW_contact` (alpha decal).
+- **`src/world/record_player.js`:**
+  - `install(root, ctx)` → `{update, dispose, player}` (also `root.userData.recordPlayer`).
+  - `createRecordPlayer(root, {THREE, renderer?, scene?})` → `{object, hitMeshes, collider, sockets, meta, state, progress, setState(s, t?), setProgress(p), update(dt, t), poseAt(t), click(), onClick(cb), dispose()}`.
+  - States: `off | cueing` (1.6 s) `| playing | stopping` (about 2.6 s, then `off`) `| skipping` (a 5 mm hop every 0.8 s, platter at 32%).
+  - Deterministic in t and the setState history.
+  - If present, snaps y to the kitchen's `socket_window_sill`.
+- **Engine wiring:** raycast `hitMeshes`, then call `music.toggle()` + `player.click()` inside the handler. Map music state to player state: loading→cueing, playing→playing, paused/off→stopping, skipping→skipping. Call `setProgress(clock.t/clock.duration)` each frame.
+- **Builder:** `blender -b -P tools/blender/music_record_player.py -- --out assets/build/record_player.glb [--params x.json]`, with a PARAMS block at the top.
