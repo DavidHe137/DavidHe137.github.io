@@ -177,6 +177,7 @@ async function loadConfig(opts) {
 			const frag = await (await fetch(base + f)).json();
 			Object.assign((cfg.places ||= {}), frag.places || {});
 			if (frag.surfaces) (cfg.surfaces ||= []).push(...frag.surfaces); // appended (e.g. a crate top)
+			for (const k of ["ropes", "obstacles"]) if (frag[k]) (cfg[k] ||= []).push(...frag[k]);
 			(cfg.roster ||= []).push(...(frag.roster || []).filter((r) => !cfg.roster.some((q) => q.id === r.id)));
 			for (const o of frag.objects || []) if (!(cfg.objects ||= []).some((x) => x.id === o.id)) cfg.objects.push(o);
 			for (const t of frag.tasks || []) {
