@@ -453,8 +453,8 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 	m.onBeforeCompile = (sh) => {
 		Object.assign(sh.uniforms, U);
 		sh.vertexShader = sh.vertexShader
-			.replace("#include <common>", "#include <common>\nattribute vec3 coata, coatb, fc, sn; varying vec3 vCoatA, vCoatB, vFc; varying vec3 vSmoothN;")
-			.replace("#include <begin_vertex>", "#include <begin_vertex>\nvCoatA = coata; vCoatB = coatb; vFc = fc;")
+			.replace("#include <common>", "#include <common>\nattribute vec3 coata, coatb, fc, sn; varying vec3 vCoatA, vCoatB, vFc, vBindP; varying vec3 vSmoothN;")
+			.replace("#include <begin_vertex>", "#include <begin_vertex>\nvCoatA = coata; vCoatB = coatb; vFc = fc; vBindP = position;")
 			// smooth normal goes through the same skinning as the facet normal
 			.replace("#include <defaultnormal_vertex>", `#include <defaultnormal_vertex>
 				{
@@ -466,7 +466,7 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 				}`);
 		sh.fragmentShader = sh.fragmentShader
 			.replace("#include <common>", `#include <common>
-				varying vec3 vCoatA, vCoatB, vFc; varying vec3 vSmoothN;
+				varying vec3 vCoatA, vCoatB, vFc, vBindP; varying vec3 vSmoothN;
 				uniform vec3 cMain, cLight, cSkin; uniform float uPattern, uSeed, uFlat;
 				float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 				float vnoise(vec3 p) {
@@ -479,15 +479,17 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 				float dors = vCoatA.x, light = vCoatA.y, hood = vCoatA.z, stripe = vCoatB.x;
 				float d;
 				if (uPattern < 0.5) d = mix(0.55, 1.0, smoothstep(0.1, 0.7, dors)) * (1.0 - 0.35 * light);
-				else if (uPattern < 1.5) d = step(0.5, dors) * (1.0 - step(0.6, light));
-				else if (uPattern < 2.5) d = step(0.5, max(hood, stripe * 1.2));
-				else if (uPattern < 3.5) {
-					float n = vnoise(vFc * 55.0 + uSeed) * 0.65 + vnoise(vFc * 140.0 + uSeed * 1.7) * 0.35;
-					d = max(step(0.55, n) * step(0.4, dors), step(0.5, hood));
+				// markings: smooth per-vertex masks thresholded per pixel -> clean bold edges across facets
+				float aa = 0.04;
+				if (uPattern < 1.5 && uPattern > 0.5) d = smoothstep(0.5 - aa, 0.5 + aa, dors) * (1.0 - smoothstep(0.6 - aa, 0.6 + aa, light));
+				else if (uPattern < 2.5 && uPattern > 1.5) d = smoothstep(0.5 - aa, 0.5 + aa, max(hood, stripe * 1.2));
+				else if (uPattern < 3.5 && uPattern > 2.5) {
+					float n = vnoise(vBindP * 48.0 + uSeed) * 0.7 + vnoise(vBindP * 110.0 + uSeed * 1.7) * 0.3;
+					d = max(smoothstep(0.54, 0.58, n) * smoothstep(0.35, 0.45, dors), smoothstep(0.45, 0.55, hood));
 				} else d = mix(0.45, 1.0, smoothstep(0.1, 0.7, dors)) * (1.0 - 0.4 * light);
 				// tiny per-facet value jitter makes the facets deliberate without noise
-				float jit = 0.985 + 0.03 * h31(floor(vFc * 4000.0));
-				gSkinLP = step(0.5, vCoatB.y);
+				float jit = 1.0;
+				gSkinLP = smoothstep(0.45, 0.55, vCoatB.y);
 				diffuseColor.rgb = mix(mix(cLight, cMain, d) * jit, cSkin * jit, gSkinLP);`)
 			.replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
 				normal = normalize(mix(normalize(vSmoothN), normal, uFlat));`)
@@ -505,7 +507,14 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 					#pragma unroll_loop_end
 					reflectedLight.directDiffuse += wrapL * diffuseColor.rgb * mix(vec3(1.0), vec3(1.0, 0.6, 0.55), gSkinLP);
 				}
-				#endif`);
+				#endif
+				{
+					// gentle tonal steps: neighbouring facets with similar orientation share one value
+					vec3 dd = reflectedLight.directDiffuse;
+					float lum = dot(dd, vec3(0.2126, 0.7152, 0.0722)) / max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+					float q = (floor(lum * 5.0 + 0.5) / 5.0);
+					reflectedLight.directDiffuse = mix(dd, dd * (q / max(lum, 1e-3)), 0.55);
+				}`);
 	};
 	m.customProgramCacheKey = () => "ratLowpoly";
 	return m;

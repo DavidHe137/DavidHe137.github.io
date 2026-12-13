@@ -26,7 +26,7 @@ renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = Number(q.get("exposure") || 1.0);
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(q.get("bg") || "#2b2420");
+scene.background = new THREE.Color(q.get("bg") || "#4a4038");
 const pmrem = new THREE.PMREMGenerator(renderer);
 const kitchen = q.get("light") === "kitchen";
 if (kitchen) {
@@ -51,7 +51,7 @@ key.shadow.camera.right = key.shadow.camera.top = 0.25;
 key.shadow.camera.near = 0.05; key.shadow.camera.far = 2;
 key.shadow.bias = -0.0003; key.shadow.normalBias = 0.002;
 scene.add(key, key.target);
-const rim = new THREE.DirectionalLight("#a8c8ff", 3.2);
+const rim = new THREE.DirectionalLight("#dfe6ff", 2.0);
 rim.position.set(-0.4, 0.35, -0.5);
 scene.add(rim);
 const fill = new THREE.HemisphereLight("#ffe8d0", "#4a3020", 0.35);
@@ -63,7 +63,7 @@ if (kitchen) {
 	scene.background = new THREE.Color("#1d1814");
 }
 
-const ground = new THREE.Mesh(new THREE.CircleGeometry(0.6, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: kitchen ? "#8a5a32" : "#7a5434", roughness: kitchen ? 0.45 : 0.55 }));
+const ground = new THREE.Mesh(new THREE.CircleGeometry(0.6, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: kitchen ? "#8a5a32" : "#9a8676", roughness: kitchen ? 0.45 : 0.7 }));
 ground.receiveShadow = true;
 if (q.get("grid") !== "0") scene.add(ground);
 

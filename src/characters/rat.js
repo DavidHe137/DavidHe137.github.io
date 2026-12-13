@@ -146,7 +146,7 @@ function earMaterial(pal, flat) {
 				float inner = smoothstep(0.3, 0.7, vInner);
 				vec2 q = vEarUv - vec2(0.25, 0.5);
 				rr = length(q) * 4.0;
-				vec3 innerC = cSkin * mix(vec3(0.78, 0.62, 0.62), vec3(1.05), smoothstep(0.1, 0.85, rr));
+				vec3 innerC = cSkin * mix(1.0, 0.82, smoothstep(0.82, 0.92, rr));
 				diffuseColor.rgb = mix(mix(cBack, cSkin, 0.25), innerC, inner);`)
 			.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
 				#if NUM_DIR_LIGHTS > 0
@@ -159,7 +159,7 @@ function earMaterial(pal, flat) {
 						tr += directionalLights[i].color * bl * (0.35 + 0.65 * pow(max(dot(-Vv, directionalLights[i].direction), 0.0), 2.0));
 					} }
 					#pragma unroll_loop_end
-					reflectedLight.directDiffuse += tr * cGlow * cSkin * (0.6 + 1.0 * smoothstep(0.4, 1.0, rr));
+					reflectedLight.directDiffuse += tr * cGlow * cSkin * 0.8;
 				}
 				#endif`);
 	};
@@ -277,10 +277,10 @@ export const POSES = {
 		[L("upper_arm"), [1, 0, 0], -50], [R("upper_arm"), [1, 0, 0], -50], [L("upper_arm"), [0, 1, 0], 34], [R("upper_arm"), [0, 1, 0], -34], [L("forearm"), [1, 0, 0], -80], [R("forearm"), [1, 0, 0], -80], [L("forearm"), [0, 1, 0], 20], [R("forearm"), [0, 1, 0], -20], [L("hand"), [1, 0, 0], -40], [R("hand"), [1, 0, 0], -40],
 		["tail_01", [1, 0, 0], 58], ["tail_04", [0, 1, 0], 14], ["tail_07", [0, 1, 0], 18], ["tail_10", [0, 1, 0], 16], ["@morph", "nose_twitch", 0.6]],
 	// curled up asleep in a tight C: spine bends round, nose tucked toward the hip, tail wrapped, eyes shut
-	nap: [["hips", [0, 1, 0], 26], ["spine_01", [0, 1, 0], 34], ["spine_02", [0, 1, 0], 36], ["chest", [0, 1, 0], 36], ["neck", [0, 1, 0], 34], ["head", [0, 1, 0], 30], ["head", [1, 0, 0], 26], ["head", [0, 0, 1], -18],
+	nap: [["hips", [0, 1, 0], -26], ["spine_01", [0, 1, 0], -34], ["spine_02", [0, 1, 0], -36], ["chest", [0, 1, 0], -36], ["neck", [0, 1, 0], -34], ["head", [0, 1, 0], -30], ["head", [1, 0, 0], 26], ["head", [0, 0, 1], 22],
 		["chest", [1, 0, 0], 12], ["hips", [1, 0, 0], 6], [L("upper_arm"), [1, 0, 0], -45], [R("upper_arm"), [1, 0, 0], -45], [L("forearm"), [1, 0, 0], -80], [R("forearm"), [1, 0, 0], -80],
 		[L("thigh"), [1, 0, 0], -40], [R("thigh"), [1, 0, 0], -40], [L("shin"), [1, 0, 0], 50], [R("shin"), [1, 0, 0], 50], ["ear_01.L", [1, 0, 0], 30], ["ear_01.R", [1, 0, 0], 30],
-		["tail_01", [0, 1, 0], 30], ...tailCurl(22, 2, 12), ["@morph", "blink_L", 1], ["@morph", "blink_R", 1]],
+		["tail_01", [0, 1, 0], -30], ...tailCurl(-22, 2, 12), ["@morph", "blink_L", 1], ["@morph", "blink_R", 1]],
 };
 
 const _q = new THREE.Quaternion(), _ax = new THREE.Vector3();

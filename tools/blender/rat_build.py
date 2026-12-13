@@ -693,12 +693,12 @@ def build_parts(rig, A, ex):
     for side in (1, -1):
         S = ".L" if side > 0 else ".R"
         c = np.array(A["eye.L"]) * np.array([side, 1, 1])
-        V, F, pol = rat_parts.lathe([(er * math.sin(t), er * math.cos(t)) for t in np.linspace(0.001, math.pi - 0.001, 14)], 20, c, (side * 0.55, -0.83, 0.1), (0, 0, 1))
+        V, F, pol = rat_parts.lathe([(er * math.sin(t), er * math.cos(t)) for t in np.linspace(0.001, math.pi - 0.001, 9)], 14, c, (side * 0.55, -0.83, 0.1), (0, 0, 1))
         eye = rat_parts.Part("eye" + S, V, F, np.zeros((len(V), 2)), bone="eye" + S, material="EYE_bead")
         sq = c + (V - c) * np.array([1.08, 1.08, 0.12])  # blink: quick vertical squash of the bead
         eye.shape_keys["blink" + ("_L" if side > 0 else "_R")] = sq
         objs.append(part_object(eye, rig, m_eye))
-        ear = rat_parts.make_ear(A, side, scale=0.78, nr=4, nphi=12)
+        ear = rat_parts.make_ear(A, side, scale=0.68, nr=3, nphi=10)
         ob = part_object(ear, rig, m_ear)
         a_ = ob.data.attributes.new("_ear_inner", "FLOAT", "POINT")
         a_.data.foreach_set("value", ear.inner.astype(np.float32))
@@ -706,7 +706,7 @@ def build_parts(rig, A, ex):
         objs.append(part_object(rat_parts.make_whiskers(A, side, n=4), rig, m_wh))
     nc = ex["nose_c"]
     nf = rat_parts.nose_sdf(nc, scale=0.44)
-    V, Fc = sdf_part("nose", nf, nc - 0.006, nc + 0.006, 0.00007, 1600)
+    V, Fc = sdf_part("nose", nf, nc - 0.006, nc + 0.006, 0.00007, 420)
     nose = rat_parts.Part("nose", V, Fc, None, bone="nose", material="SKIN_nose")
     nose.shape_keys["nose_twitch"] = nc + (V - nc) * np.array([1.05, 1.0, 1.03]) + np.array([0, 0.0002, 0.0007])
     nose.shape_keys["sniff"] = nc + (V - nc) * np.array([1.08, 1.0, 1.05]) + np.array([0, 0.0003, 0.0004])
@@ -767,64 +767,63 @@ def coat_masks(p, n, tail, A):
     return dict(back=back, light=light, hood=hood, stripe=stripe, skin=skin)
 
 
-def build_lowpoly(A, hi_body, W, names, rig, faces=560):
-    """Look (c): deliberate, even facets. A low-count QuadriFlow body + 6-sided tail, skin weights
-    transferred from the hi mesh, faces split so every facet carries its own coat value
-    (patterns follow facet edges crisply) and keeps the smooth normal for gentle flat shading."""
-    lp = build_body("chef", target_faces=faces, n_around=6, ring_step=(0.004, 0.009), mouth=False, name="body_lowpoly")
-    Phi = rat_mesh.verts_np(hi_body)
-    Plo = rat_mesh.verts_np(lp)
-    wd = nn_weights(hi_body, W, names, Phi, Plo, k=3)
+def build_lowpoly(A, hi_body, W, names, rig, tris=1500):
+    """Look (c): adaptive collapse-decimation of the skinned hi body (thin limbs keep their detail,
+    big round forms become big planes; weights, uv and attributes are interpolated by the modifier).
+    Faces are then split for flat shading; every corner keeps its vertex's coat masks and smooth
+    normal, so the shader can threshold the interpolated masks into clean marking edges."""
+    lp = hi_body.copy()
+    lp.data = hi_body.data.copy()
+    lp.name = lp.data.name = "body_lowpoly"
+    bpy.context.scene.collection.objects.link(lp)
     activate(lp)
+    if lp.data.shape_keys:
+        bpy.ops.object.shape_key_remove(all=True)
+    for m in list(lp.modifiers):
+        lp.modifiers.remove(m)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.quads_convert_to_tris()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    mod = lp.modifiers.new("dec", "DECIMATE")
+    mod.decimate_type = "COLLAPSE"
+    mod.ratio = tris / len(lp.data.polygons)
+    mod.use_symmetry = True
+    mod.symmetry_axis = "X"
+    bpy.ops.object.modifier_apply(modifier="dec")
     bm = bmesh.new()
     bm.from_mesh(lp.data)
     bm.normal_update()
-    sm = {v.index: np.array(v.normal) for v in bm.verts}
+    P0 = np.array([v.co for v in bm.verts])
+    N0 = np.array([v.normal for v in bm.verts])
     tail_l = bm.verts.layers.float.get("tail_tube")
-    tv = {v.index: (v[tail_l] if tail_l else 0.0) for v in bm.verts}
-    # per-corner data before the split
+    T0 = np.array([v[tail_l] if tail_l else 0.0 for v in bm.verts])
     orig = bm.verts.layers.int.new("orig")
     for v in bm.verts:
         v[orig] = v.index
     bmesh.ops.split_edges(bm, edges=bm.edges[:])
     bm.verts.ensure_lookup_table()
-    bm.faces.ensure_lookup_table()
-    nv = len(bm.verts)
-    fc = np.zeros((nv, 3))
-    fn = np.zeros((nv, 3))
-    snrm = np.zeros((nv, 3))
-    tl = np.zeros(nv)
-    oi = np.zeros(nv, int)
+    oi = np.array([v[orig] for v in bm.verts])
+    fc = np.zeros((len(bm.verts), 3))
     for f in bm.faces:
         c = np.array(f.calc_center_median())
-        nrm = np.array(f.normal)
         for v in f.verts:
             fc[v.index] = c
-            fn[v.index] = nrm
-            snrm[v.index] = sm[v[orig]]
-            tl[v.index] = tv[v[orig]]
-            oi[v.index] = v[orig]
     bm.verts.layers.int.remove(orig)
     bm.to_mesh(lp.data)
     bm.free()
-    m = coat_masks(fc, fn, tl, A)
-    for nm, arr in (("_coata", np.stack([m["back"], m["light"], m["hood"]], -1)), ("_coatb", np.stack([m["stripe"], m["skin"], np.zeros(nv)], -1)), ("_fc", fc), ("_sn", snrm)):
+    nv = len(lp.data.vertices)
+    m = coat_masks(P0, N0, T0, A)
+    mk = lambda k: m[k][oi]
+    for nm, arr in (("_coata", np.stack([mk("back"), mk("light"), mk("hood")], -1)), ("_coatb", np.stack([mk("stripe"), mk("skin"), np.zeros(nv)], -1)), ("_fc", fc), ("_sn", N0[oi])):
         a_ = lp.data.attributes.new(nm, "FLOAT_VECTOR", "POINT")
         a_.data.foreach_set("vector", arr.astype(np.float32).ravel())
-    t_ = lp.data.attributes.get("tail_tube") or lp.data.attributes.new("tail_tube", "FLOAT", "POINT")
-    t_.data.foreach_set("value", tl.astype(np.float32))
-    lp.vertex_groups.clear()
-    for bn, w in wd.items():
-        vg = lp.vertex_groups.new(name=bn)
-        w2 = w[oi]
-        for i in np.nonzero(w2 > 0)[0]:
-            vg.add([int(i)], float(w2[i]), "REPLACE")
     mod = lp.modifiers.new("rig", "ARMATURE")
     mod.object = rig
-    lp.parent = rig
     lp.data.polygons.foreach_set("use_smooth", np.zeros(len(lp.data.polygons), bool))
+    lp.data.materials.clear()
     lp.data.materials.append(material("FUR_lowpoly", (0.36, 0.40, 0.44, 1), rough=0.8))
-    log("lowpoly faces", len(lp.data.polygons), "verts", nv)
+    log("lowpoly tris", len(lp.data.polygons), "verts", nv)
     return lp
 
 
@@ -1425,11 +1424,13 @@ def main():
         body.data.attributes["flow"].data.foreach_get("vector", fl)
         a = body.data.attributes.new("_flow", "FLOAT_VECTOR", "POINT")
         a.data.foreach_set("vector", fl)
-    for k in ("tail_tube", "lip_upper", "lip_lower", "tuck_upper", "tuck_lower", "flow"):
-        if body.data.attributes.get(k):
-            body.data.attributes.remove(body.data.attributes[k])
+
     body.data.materials.append(material("FUR_body", (0.36, 0.40, 0.44, 1), rough=0.8))
     lp = build_lowpoly(A, body, W, names, rig)
+    for ob_ in (body, lp):
+        for k in ("lip_upper", "lip_lower", "tuck_upper", "tuck_lower", "flow"):
+            if ob_.data.attributes.get(k):
+                ob_.data.attributes.remove(ob_.data.attributes[k])
     for k, V in expression_keys(lp, A, ex, lowpoly_weights(lp, names), names).items():
         add_key(lp, k, V)
     parts.append(lp)
@@ -1437,6 +1438,9 @@ def main():
     deselect()
     for o in [body, rig] + parts:
         o.select_set(True)
+    for ob_ in (body, lp):
+        if ob_.data.attributes.get("tail_tube"):
+            ob_.data.attributes.remove(ob_.data.attributes["tail_tube"])
     out = arg("--out", os.path.join(BUILD, "rat.glb"))
     bpy.ops.export_scene.gltf(filepath=out, use_selection=True, export_skins=True, export_morph=True, export_tangents=True, export_attributes=True, export_morph_normal=True, export_extras=True)
     if arg("--pack", "1") == "1" and out.endswith("rat.glb"):
