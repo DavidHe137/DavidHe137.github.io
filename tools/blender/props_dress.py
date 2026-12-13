@@ -16,7 +16,7 @@ KETTLE_XZ = (1.62, -0.47)            # back-right burner
 OVEN_HANDLE = dict(y=0.71, z=0.07, x0=1.105, x1=1.745, r=0.011)
 SHELF_Y, SHELF_Z0, SHELF_Z1 = 1.72, -0.66, -0.40
 SHELVES = [  # (x0, x1, y top surface, z front)
-    (0.27, 0.98, SHELF_Y, SHELF_Z1),
+    (0.21, 1.0, SHELF_Y, SHELF_Z1),
     (1.86, 2.00, SHELF_Y, SHELF_Z1),
 ]
 FRIDGE = dict(x0=2.05, x1=2.95, z=0.08, y0=0.9, y1=1.78)
@@ -365,21 +365,11 @@ def build_crock():
     for k in range(8):
         a = k / 8 * math.pi
         pts = []
-        for s in np.linspace(0, 1, 30):
-            th = math.pi * s
-            rr = 0.026 * math.sin(th)
-            h = 0.075 * (1 - math.cos(th) * 0.0) * (s if s < 0.5 else 1 - s) * 2
-            x = rr * math.cos(a) * math.cos(th * 0 + 0)
-            pts.append(hx @ Vector((rr * math.cos(a) * (1 if s < 0.5 else -1) * 0 + rr * math.cos(a) * math.cos(math.pi * s * 0), rr * math.sin(a), 0.2 + 0.12 * math.sin(th) * 0 + 0.12 * (1 - abs(2 * s - 1)) ** 0.5)))
-        # simpler: loop in the plane at angle a
-        pts = []
-        for s in np.linspace(0, 1, 36):
-            th = math.pi * s
-            x = 0.025 * math.sin(th)
-            z = 0.2 + 0.125 * math.sin(th * 0.5) ** 0.7 if s <= 0.5 else 0.2 + 0.125 * math.sin((1 - s) * math.pi * 0.5) ** 0.7
-            z = 0.2 + 0.12 * (1 - (2 * s - 1) ** 2) ** 0.5 * 0 + 0.0
-            pts.append(hx @ Vector((x * math.cos(a), x * math.sin(a), 0.2 + 0.13 * math.sin(th) ** 0.25 * (1 if True else 0) - 0.0)))
-        w_, _ = L.sweep(f"whisk_wire{k}", pts, 0.0009, seg=6)
+        for phi in np.linspace(0, 2 * math.pi, 48):
+            x = 0.026 * math.sin(phi) * ((1 - math.cos(phi)) / 2) ** 0.3
+            z = 0.2 + 0.13 * (1 - math.cos(phi)) / 2
+            pts.append(hx @ Vector((x * math.cos(a), x * math.sin(a), z)))
+        w_, _ = L.sweep(f"whisk_wire{k}", pts, 0.0009, seg=6, cap=False)
         wires.append(w_)
     hnd, _ = L.sweep("whisk_handle", [hx @ Vector((0, 0, 0.03)), hx @ Vector((0, 0, 0.2))], lambda t: 0.0085 - 0.002 * t, seg=20)
     wires.append(hnd)
@@ -394,7 +384,7 @@ def build_towel():
     cx = (OVEN_HANDLE["x0"] + OVEN_HANDLE["x1"]) / 2 - 0.12
     root = L.empty("prop_towel", W(cx, OVEN_HANDLE["y"], OVEN_HANDLE["z"]))
     wdt, front_len, back_len = 0.20, 0.30, 0.26
-    nu, nv = 40, 90
+    nu, nv = 28, 64
     hr = OVEN_HANDLE["r"]  # handle radius
     verts, uvs, faces = [], [], []
     rnd = random.Random(23)
@@ -841,7 +831,7 @@ def build_shelf_dressing():
     root = L.empty("prop_shelf_dressing", (0, 0, 0))
     x0, x1, y, zf = SHELVES[0]
     zc = (SHELF_Z0 + SHELF_Z1) / 2
-    pothos(root, W(x0 + 0.07, y, zc), seed=7, n_vines=5, drop=0.32)
+    pothos(root, W(0.28, y, zc), seed=7, n_vines=5, drop=0.32)
     bowl_stack(root, W(x0 + 0.24, y, zc + 0.01), 3)
     photo_frame(root, W(x0 + 0.40, y, zc - 0.03), rot_z=math.radians(-6), tile=0)
     guitar(root, W(x0 + 0.52, y, zc - 0.02), rot_z=math.radians(8))
@@ -926,9 +916,10 @@ def build_board_mess():
     fall = T.smoothstep(0.5, 0.15, np.sqrt(dx * dx + dy * dy))
     alpha = np.clip(blobs * fall * (0.5 + 0.5 * n2) * 0.65, 0, 1)
     # one mesh per dust patch, lying flat on the counter (alpha blended)
-    for k, (x, y, s) in enumerate(((0.21, -0.02, 0.16), (-0.19, 0.08, 0.12))):
+    fm = L.pbr("PAINT_flour_dust", base=np.full((S, S, 3), 0.85, np.float32), alpha=alpha, rough=0.95)
+    for k, (x, y, s) in enumerate(((0.235, -0.02, 0.16), (-0.215, 0.09, 0.12))):
         pl = L.mesh_obj(f"flour_dust_{k}", [(x - s / 2, y - s / 2, 0.0004), (x + s / 2, y - s / 2, 0.0004), (x + s / 2, y + s / 2, 0.0004), (x - s / 2, y + s / 2, 0.0004)], [(0, 1, 2, 3)], [(0, 0), (1, 0), (1, 1), (0, 1)], root)
-        L.set_mat(pl, L.pbr("PAINT_flour_dust", base=np.full((S, S, 3), 0.92, np.float32), alpha=alpha, rough=0.95))
+        L.set_mat(pl, fm)
     crumbs(root, 14, 0.2, 0.0, seed=71, spread=(0.08, 0.1))
     # zucchini trimmings: the cut-off blossom end
     import props_station as PS

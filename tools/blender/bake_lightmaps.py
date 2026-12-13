@@ -33,7 +33,9 @@ SAMPLES = 48 if QUICK else 128 if MID else 384
 if QUICK or MID:
     SIZES = {k: v // (4 if QUICK else 2) for k, v in SIZES.items()}
 GROUPS = argv[argv.index("--groups") + 1].split(",") if "--groups" in argv else list(SIZES)
-PROBE_POS = (0.0, 1.10, -0.32)  # content/scene/kitchen.json -> probe.position
+PROBE_KNEE = 2.0
+from kitchen_build import L as _L  # noqa: E402
+PROBE_POS = tuple(_L["probe"]["position"])  # content/scene/kitchen.json -> probe.position
 
 
 def strip_normal_maps():
@@ -228,7 +230,7 @@ def bake_probe(size=1024):
     # three.js equirect convention: image centre = +X, +Z to the right (u = atan2(z, x) / 2pi + 0.5).
     # Blender's equirect centre is the camera's view axis with camera +X to the right -> look along +X, up +Y.
     from mathutils import Vector
-    o.rotation_euler = Vector((1, 0, 0)).to_track_quat("-Z", "Z").to_euler()
+    o.rotation_euler = Vector((1, 0, 0)).to_track_quat("-Z", "Y").to_euler()
     s.collection.objects.link(o)
     s.camera = o
     s.render.resolution_x, s.render.resolution_y = size, size // 2
@@ -242,13 +244,32 @@ def bake_probe(size=1024):
     out = os.path.join(C.HDRI_DIR, "kitchen_probe.hdr")
     s.render.image_settings.file_format = "HDR"
     s.render.filepath = out
+    # props are hidden: at probe distance they'd fill the reflection; the probe is the room-scale IBL
+    pc = bpy.data.collections.get("props")
+    if pc:
+        pc.hide_render = True
     prev = []
     for ob in bpy.data.objects:
         if ob.name == "kitchen_emissive":
             prev.append((ob, ob.visible_camera))
             ob.visible_camera = True
     bpy.ops.render.render(write_still=True)
-    print("probe ->", out)
+    # Soft-clamp the hot spots (bulbs, LED tape): the engine draws the realtime pendants' own highlights, and
+    # unclamped bulbs dominate the probe's mean so every rough metal reads copper. Hue is preserved.
+    img = bpy.data.images.load(out)
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)
+    lum = px[..., :3] @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    knee = PROBE_KNEE
+    scale = np.where(lum > knee, (knee + np.log1p(lum - knee)) / np.maximum(lum, 1e-6), 1.0)
+    px[..., :3] *= scale[..., None]
+    img.pixels.foreach_set(px.ravel())
+    img.filepath_raw = out
+    img.file_format = "HDR"
+    img.save()
+    print("probe ->", out, "mean", px[..., :3].reshape(-1, 3).mean(0, dtype=np.float64))
     return os.path.basename(out)
 
 
@@ -262,7 +283,7 @@ def main():
     neigh = C.import_neighbours()
     C.prepare_objects(bake=True)
     C.build_world()
-    R = C.rig()
+    R = C.rig() + C.neighbour_lights()
     global RT
     RT = {L["name"] for L in R if L["realtime"]}
     C.build_lights(R)
@@ -307,6 +328,7 @@ def main():
         probe=dict(file=probe, position=list(PROBE_POS), intensity=1.0),
         exposure=dict(agx_exposure_stops=1.0, toneMappingExposure=2.0),
         neighbours=[n for n, _ in neigh],
+        specularOcclusion=dict(reference=0.5, note="scale IBL specular by clamp(lum(lightMap*lightMapIntensity)/reference,0,1); see README"),
     )
     with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=1)

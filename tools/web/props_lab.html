@@ -22,6 +22,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { createProps } from "../../src/world/props.js";
 
 const q = new URLSearchParams(location.search);
@@ -68,8 +69,22 @@ const fill = new THREE.HemisphereLight("#ffd9b0", "#3a2a20", 0.25);
 scene.add(fill);
 const shelf = new THREE.RectAreaLight("#ffb070", 3, 1.4, 0.04);
 
-// ---- stand-in counter / wall
-if (q.get("stage") !== "0") {
+// ---- environment: the environment track's kitchen.glb (copied read-only to assets/build/env) or stand-ins
+let kitchen = null;
+if (q.get("kitchen") === "1") {
+	const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+	const { MeshoptDecoder } = await import("three/addons/libs/meshopt_decoder.module.js");
+	const { HDRLoader } = await import("three/addons/loaders/HDRLoader.js").catch(() => import("three/addons/loaders/RGBELoader.js").then((m) => ({ HDRLoader: m.RGBELoader })));
+	const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync("/assets/build/env/kitchen.glb");
+	kitchen = g.scene;
+	kitchen.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = !/GLASS|glass/.test(o.material?.name || ""); } if (o.isLight) o.intensity *= Number(q.get("klights") || 1); });
+	scene.add(kitchen);
+	for (const l of [pend, pend2, win, fill]) l.visible = false;
+	kitchen.traverse((o) => { if (o.isSpotLight || o.isDirectionalLight) { o.castShadow = true; o.shadow.mapSize.set(2048, 2048); o.shadow.bias = -0.0001; o.shadow.normalBias = 0.003; } });
+	try { const hdr = await new HDRLoader().loadAsync("/assets/build/env/kitchen_probe.hdr"); hdr.mapping = THREE.EquirectangularReflectionMapping; scene.environment = pmrem.fromEquirectangular(hdr).texture; scene.environmentIntensity = Number(q.get("env") || 1.0); } catch (e) { console.warn(e); }
+	scene.background = new THREE.Color("#0b1220");
+}
+if (q.get("stage") !== "0" && !kitchen) {
 	const cv = document.createElement("canvas");
 	cv.width = 1024; cv.height = 256;
 	const g = cv.getContext("2d");
@@ -103,7 +118,7 @@ if (q.get("stage") !== "0") {
 	const sill = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.035, 0.25), new THREE.MeshStandardMaterial({ color: "#5a3a26", roughness: 0.5 }));
 	sill.position.set(-0.875, 0.9825, -0.755);
 	const shelfM = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.045, 0.26), new THREE.MeshStandardMaterial({ color: "#4a2e1e", roughness: 0.5 }));
-	shelfM.position.set(1.125, 1.6975, -0.53); shelfM.receiveShadow = true; shelfM.castShadow = true; scene.add(shelfM);
+	shelfM.position.set(1.125, 1.6975, -0.53); shelfM.receiveShadow = true; scene.add(shelfM);
 	const ledge = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.02, 0.05), new THREE.MeshStandardMaterial({ color: "#4a2e1e", roughness: 0.5 }));
 	ledge.position.set(0.625, 1.04, -0.625); scene.add(ledge);
 	const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.8, 0.7), new THREE.MeshStandardMaterial({ color: "#b8bcbe", roughness: 0.35, metalness: 0.8 }));
@@ -134,6 +149,49 @@ const t0 = performance.now();
 const frozen = q.has("t") ? Number(q.get("t")) : null;
 const props = await createProps({ quality: q.get("quality") || "high", url: q.get("model") || undefined, effects: q.get("fx") !== "0", renderer });
 let root = props.object;
+window.__props = props;
+if (q.get("stage") === "hero" || q.get("staged") === "1") {
+	// approximate the director's staging so hero shots read like the final scene
+	const place = (dynName, sockName, off = [0, 0, 0], rot = [0, 0, 0]) => {
+		const d = props.dyn[dynName], s = props.sockets[sockName];
+		if (!d || !s) return;
+		s.updateWorldMatrix(true, false);
+		const p = new THREE.Vector3().setFromMatrixPosition(s.matrixWorld);
+		d.position.copy(p).add(new THREE.Vector3(...off));
+		d.rotation.set(...rot);
+	};
+	const at = (dynName, sock, off = [0, 0, 0], rot = [0, 0, 0]) => place(dynName, sock, off, rot);
+	at("knife", "socket_rest_knife", [0, 0, 0], [0, -1.35, Math.PI / 2]);
+	at("spider", "socket_rest_spider", [0, 0.0075, 0], [0, 1.9, Math.PI / 2]);
+	at("ladle", "socket_rest_ladle", [0, 0.03, 0], [0.3, 2.6, Math.PI / 2]);
+	at("spoon", "socket_rest_spoon", [0, 0.006, 0], [0, 0.8, Math.PI / 2]);
+	const rc = props.dyn.recipe_card; if (rc) { rc.position.set(0.44, 0.921, -0.33); rc.rotation.set(-0.22, 0.25, 0); }
+	const put = (n, x, y, z, ry = 0, rx = 0, rz = 0) => { const d = props.dyn[n]; if (d) { d.position.set(x, y, z); d.rotation.set(rx, ry, rz); } return d; };
+	put("tomato", -0.30, 0.958 + 0.029, -0.33, 0.4);
+	if (q.get("tomato")) props.setState(props.dyn.tomato, q.get("tomato"));
+	const w0 = put("tomato_wedge", -0.40, 0.975, -0.27, 0.3, 0, Math.PI / 2);
+	if (w0) for (let i = 1; i < 5; i++) { const c = w0.clone(); c.position.x += 0.022 * i; c.rotation.y += i * 0.5; root.add(c); }
+	put("tomato_skin", -0.47, 0.962, -0.35, 1.2);
+	put("scallion_bunch", -0.62, 0.935, -0.25, 0.3);
+	put("noodle_bundle", -0.85, 0.933, -0.33, 0.6);
+	put("egg", 0.60, 0.92 + 0.029, -0.30, 0);
+	put("egg_shell_a", 0.55, 0.928, -0.15, 0.4);
+	put("egg_shell_b", 0.58, 0.928, -0.12, 1.4);
+	put("chopsticks", 0.72, 0.926, -0.12, 1.0, 0, Math.PI / 2);
+	put("chopsticks_long", 0.70, 0.93, -0.08, 1.5, 0, Math.PI / 2);
+	put("scrambled_egg", 1.88, 0.94, -0.28, 0);
+	if (q.get("eggbowl")) props.setState("prop_egg_bowl", q.get("eggbowl"));
+	props.setLevel("prop_egg_bowl", 1);
+	props.setLevel("prop_scallion_dishes", 0.8);
+	const nc = props.dyn.noodles_cooked; if (nc) { const b = props.object.getObjectByName("bowl_3"); if (b) { b.updateWorldMatrix(true, false); nc.position.setFromMatrixPosition(b.matrixWorld).add(new THREE.Vector3(0, 0.018, 0)); } }
+	if (q.get("wok")) props.setState("prop_wok", q.get("wok"));
+	props.setLevel("prop_pot", Number(q.get("water") ?? 0.85));
+	props.setLevel("prop_compost", Number(q.get("compost") ?? 0.35));
+	props.setLevel("prop_sugar_jar", 0.7);
+	if (q.get("boil")) props.setBoil(Number(q.get("boil")));
+	if (q.get("wokburner")) props.setBurner("prop_wok", Number(q.get("wokburner")));
+
+}
 let isolate = null;
 if (q.get("node")) {
 	const n = root.getObjectByName(q.get("node"));
@@ -152,6 +210,7 @@ if (isolate) {
 		const b = new THREE.Box3();
 		isolate.traverse((o) => { if (o.isMesh && !o.name.startsWith("fx_")) { o.geometry.computeBoundingBox(); b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
 		isolate.position.y += 0.92 - b.min.y;
+		isolate.updateMatrixWorld(true);
 	}
 }
 let tris = 0;
@@ -161,6 +220,10 @@ const cams = {
 	default: [0.3, 1.06, 0.66, 0.3, 1.0, -0.35, 30],
 	wide: [0.2, 1.35, 2.2, 0.2, 1.15, -0.4, 45],
 	chef: [0.82, 1.12, 0.3, 1.14, 1.03, -0.2, 32],
+	wok: [1.0, 1.25, 0.12, 1.23, 0.98, -0.17, 36],
+	pot: [1.45, 1.3, -0.12, 1.62, 1.05, -0.47, 36],
+	sink: [-1.3, 1.2, 0.4, -1.58, 0.85, -0.31, 38],
+	prep: [0.5, 1.12, 0.35, 0.55, 0.96, -0.35, 40],
 	range: [1.35, 1.2, 0.55, 1.4, 1.0, -0.35, 34],
 	shelf: [0.62, 1.55, 0.6, 0.62, 1.62, -0.5, 34],
 	fridge: [2.0, 1.4, 1.6, 2.45, 1.3, 0.05, 34],
@@ -200,6 +263,12 @@ controls.update();
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
+if (q.get("ao") !== "0") {
+	const ao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+	ao.updateGtaoMaterial({ radius: 0.06, distanceExponent: 1.5, thickness: 0.05, scale: 1.0, samples: 16 });
+	ao.blendIntensity = 0.85;
+	composer.addPass(ao);
+}
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.12, 0.4, 0.95);
 composer.addPass(bloom);
 if (q.get("dof") === "1") composer.addPass(new BokehPass(scene, camera, { focus: focusDist, aperture: 0.004, maxblur: 0.006 }));

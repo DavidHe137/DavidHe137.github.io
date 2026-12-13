@@ -1,0 +1,7 @@
+{
+  "_doc": "Weather and time-of-day for the skyline (owner: skyline lead). Pick a preset, then add ONLY intentional overrides; every field and preset is defined in src/world/skyline_atmo.js (WEATHER_DEFAULTS / WEATHER_PRESETS): rain, cloudBase, cloudFull, cover, glow, skyLevel, visibility, mist, halo, blueHour, wind, wet. Presets: rain-night | heavy-rain | drizzle-fog | dry-overcast | blue-hour. The moment (date, time, tide) lives in tools/skyline/geo.json.",
+  "weather": {
+    "preset": "rain-night",
+    "wet": 1.0
+  }
+}

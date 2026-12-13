@@ -78,10 +78,11 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 			patchMaterial(o, shared);
 		}
 	});
-	for (const c of [...object.children]) {
-		if (c.name.startsWith("dyn_")) dyn[c.name.slice(4)] = c;
-		if (c.name.startsWith("stand_")) { stands[c.name.slice(6)] = c; c.userData.top = c.getObjectByName("socket_stand_top"); }
-	}
+	for (const c of [...object.children]) if (c.name.startsWith("dyn_")) dyn[c.name.slice(4)] = c;
+	object.traverse((c) => {
+		const m = /^stand_([a-z0-9_]+?)(_\d+)?$/.exec(c.name);
+		if (m && !c.name.endsWith("_group") && !stands[m[1]]) { stands[m[1]] = c; c.userData.top = c.children.find((k) => k.name.startsWith("socket_stand_top")); }
+	});
 	object.updateMatrixWorld(true);
 
 	const disposables = [];
@@ -326,7 +327,7 @@ function makeWater(water, tier, shared, disposables) {
 	const R = water.userData.radius || 0.105, z0 = water.userData.z_low ?? 0.03, z1 = water.userData.z_full ?? 0.125;
 	if (surf) {
 		const m = surf.material;
-		m.transmission = 1; m.thickness = 0.05; m.ior = 1.33; m.roughness = 0.03;
+		m.transmission = 0.92; m.thickness = 0.02; m.ior = 1.33; m.roughness = 0.03; m.color.set("#f2f6f6"); m.envMapIntensity = 1.6; m.specularIntensity = 1;
 		m.attenuationColor = new THREE.Color(0.9, 0.95, 0.94); m.attenuationDistance = 1.5;
 		m.onBeforeCompile = (sh) => {
 			sh.uniforms.uTime = shared.time;
@@ -337,19 +338,19 @@ function makeWater(water, tier, shared, disposables) {
 	transformed.y += edge * uBoil * (0.0012 * sin(position.x * 140.0 + uTime * 9.0) * sin(position.z * 120.0 - uTime * 8.0) + 0.0008 * sin((position.x + position.z) * 260.0 + uTime * 17.0));`);
 			sh.fragmentShader = "uniform float uTime; uniform float uBoil; varying vec3 vObjP;\n" + NOISE + sh.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 	{
-		vec3 q = vec3(vObjP.xz * 45.0, uTime * (1.2 + 3.0 * uBoil));
+		vec3 q = vec3(vObjP.xz * 22.0, uTime * (1.0 + 2.5 * uBoil));
 		float e = 0.05;
 		float n0 = fbm3(q), nx = fbm3(q + vec3(e, 0.0, 0.0)), nz = fbm3(q + vec3(0.0, e, 0.0));
-		vec3 bump = vec3(nx - n0, 0.0, nz - n0) / e * (0.03 + 0.25 * uBoil);
+		vec3 bump = vec3(nx - n0, 0.0, nz - n0) / e * (0.02 + 0.12 * uBoil);
 		normal = normalize(normal - (viewMatrix * vec4(bump.x, 0.0, bump.z, 0.0)).xyz);
 	}`);
 		};
 		m.customProgramCacheKey = () => "boil_water";
 	}
 	// boil bubbles: small bright domes that pop quickly
-	const nb = tier.bubbles * 3;
+	const nb = tier.bubbles * 5;
 	const geo = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-	const mat = new THREE.MeshPhysicalMaterial({ color: "#e8f0f0", roughness: 0.02, transmission: 1, thickness: 0.002, ior: 1.33, transparent: true, opacity: 0.85 });
+	const mat = new THREE.MeshPhysicalMaterial({ color: "#f4f8f8", roughness: 0.03, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.55, envMapIntensity: 2.0 });
 	const bubbles = new THREE.InstancedMesh(geo, mat, nb);
 	bubbles.name = "fx_boil_bubbles";
 	bubbles.frustumCulled = false;
@@ -369,7 +370,7 @@ function makeWater(water, tier, shared, disposables) {
 				const ph = ((t + hash(i) * period) % period) / period;
 				const a = hash(cyc * 5.1 + i) * Math.PI * 2, r = Math.sqrt(hash(cyc * 2.9 + i * 1.3)) * R * 0.85;
 				const on = hash(i * 9.7) < boil;
-				const rad = on ? (0.0015 + 0.003 * hash(cyc + i)) * Math.sin(Math.PI * Math.min(1, ph * 1.2)) : 0;
+				const rad = on ? (0.002 + 0.0035 * hash(cyc + i)) * Math.sin(Math.PI * Math.min(1, ph * 1.2)) : 0;
 				m4.compose(p.set(Math.cos(a) * r, y - rad * 0.3, Math.sin(a) * r), q, sc.set(rad, rad * 0.8, rad));
 				bubbles.setMatrixAt(i, m4);
 			}

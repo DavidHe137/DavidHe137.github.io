@@ -80,7 +80,14 @@ export function retargetClips(clips, srcScene, dstRoot, { force = false } = {}) 
 	};
 	const S = restOf(srcArm), D = restOf(dstArm);
 	let same = !force;
-	for (const n of names) { if (!S[n] || !D[n] || S[n].q.angleTo(D[n].q) > 1e-3 || S[n].p.distanceTo(D[n].p) > 1e-4) { same = false; break; } }
+	// raw clips are only safe when every animated bone AND its parent have the same LOCAL rest
+	// (an unanimated root carrying the Y-up correction on one rig but not the other broke this)
+	const localSame = (a, b) => a && b && a.quaternion.angleTo(b.quaternion) < 1e-3 && a.position.distanceTo(b.position) < 1e-4;
+	for (const n of names) {
+		if (!S[n] || !D[n] || S[n].q.angleTo(D[n].q) > 1e-3 || S[n].p.distanceTo(D[n].p) > 1e-4) { same = false; break; }
+		const ps = S[n].o.parent, pd = D[n].o.parent;
+		if (!localSame(S[n].o, D[n].o) || (ps !== srcArm && !localSame(ps, pd))) { same = false; break; }
+	}
 	if (same) return clips;
 	const hipScale = D.hips && S.hips ? D.hips.p.y / S.hips.p.y : 1;
 	// order bones parent-first
@@ -410,7 +417,7 @@ export function createRig(root, opts = {}) {
 				const hToe = (tp.y - rootY) / scaleY, hFoot = (fp.y - rootY) / scaleY;
 				const contact = hToe < 0.0035 && hFoot < 0.019;
 				const F = feet[s];
-				const gy = ground(tp.x, tp.z);
+				const gy = ground(tp.x, tp.z, rootY);
 				const lift = gy - rootY; // surface vs. the plane the clip assumes
 				const target = fp.clone();
 				target.y += lift;
@@ -519,6 +526,8 @@ export function createRig(root, opts = {}) {
 			if (w < 1e-3 || !meta[n]?.face) continue;
 			for (const k of FACE_KEYS) { const v = faceValue(n, k); if (v != null) face[k] += v * w; }
 		}
+		// external face (e.g. a dance pose): blended in by weight; unknown keys are ignored silently
+		if (faceOverride && faceOverride.w > 0) for (const k of FACE_KEYS) if (faceOverride.v[k] != null) face[k] += (faceOverride.v[k] - face[k]) * faceOverride.w;
 		face.blink_L = Math.min(1, Math.max(face.blink_L, bl));
 		face.blink_R = Math.min(1, Math.max(face.blink_R, bl * 0.97));
 		for (const k of FACE_KEYS) setMorph(k, face[k]);
@@ -604,7 +613,7 @@ export function createRig(root, opts = {}) {
 			// ground collision with friction (the tail drags on the counter)
 			for (let i = 1; i < m; i++) {
 				const p = tail.p[i];
-				const gy = ground(p.x, p.z) + r * (1 - i / m * 0.6);
+				const gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
 				if (p.y < gy) {
 					p.y = gy;
 					const pp = tail.pp[i];
@@ -624,6 +633,7 @@ export function createRig(root, opts = {}) {
 		}
 	}
 
+	var faceOverride = null;
 	return {
 		mixer, play, setLayer, setClips, update, reset,
 		get current() { return current; },
@@ -632,6 +642,7 @@ export function createRig(root, opts = {}) {
 		lookAt(p) { look.target = p ? (look.target || V()).copy(p) : null; },
 		setHandTarget(side, p, w = 1) { handTargets[side] = p ? { p: p.clone(), w } : null; },
 		setPlanting(on) { plantEnabled = on; },
+		setFace(v, w = 1) { faceOverride = v ? { v, w } : null; },
 		bone,
 		state: S,
 		meta,

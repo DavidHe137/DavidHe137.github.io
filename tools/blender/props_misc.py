@@ -125,7 +125,7 @@ def fill_pasta(g, ri, fill, rnd):
     mat = L.pbr("FOOD_penne", base=T.srgb("#e6c27a"), rough=0.55, extras=dict(sss=list(T.srgb("#f0c060")), sss_strength=0.6))
     # one penne mesh: ridged tube with diagonal cut ends
     n, seg = 10, 16
-    ln, rad = 0.045, 0.0052
+    ln, rad = 0.032, 0.0046  # mezze penne: fits the 96 mm jar without poking through
     verts, faces = [], []
     for i in range(n + 1):
         s = i / n
@@ -134,27 +134,37 @@ def fill_pasta(g, ri, fill, rnd):
             for rr, inner in ((rad * (1 + 0.04 * math.cos(a * 8)), 0), (rad - 0.0009, 1)):
                 pass
     # build as solidified ridged tube via lathe then shear ends
-    prof = [(rad - 0.0009, -ln / 2), (rad, -ln / 2), (rad, ln / 2), (rad - 0.0009, ln / 2)]
-    prof = L.resample(prof, 0.004)
-    proto, _ = L.lathe("penne_proto", [(rad - 0.0009, ln / 2), (rad - 0.0009, -ln / 2)] if False else prof + [(rad - 0.0009, -ln / 2 + 0.0001)], seg=16, radial_fn=lambda th, t, r, z: (0.00025 * math.cos(th * 10) * (r >= rad - 1e-5), 0))
+    prof = [(rad - 0.0009, -ln / 2), (rad, -ln / 2), (rad, -ln / 6), (rad, ln / 6), (rad, ln / 2), (rad - 0.0009, ln / 2), (rad - 0.0009, -ln / 2 + 0.0001)]
+    proto, _ = L.lathe("penne_proto", prof, seg=12, radial_fn=lambda th, t, r, z: (0.00025 * math.cos(th * 6) * (r >= rad - 1e-5), 0))
     # diagonal cut: shear z by x
     for v in proto.data.vertices:
         v.co.z += v.co.x * 0.7
     L.set_mat(proto, mat)
     pieces = []
-    for k in range(300):
-        r = (ri - 0.008) * math.sqrt(rnd.random()) if k > 200 else (ri - 0.0065 - rnd.random() * 0.004)
+    for k in range(420):
+        shell = k < 320
+        r = (ri - 0.0058) if shell else (ri - 0.012) * math.sqrt(rnd.random())
         a = rnd.random() * 2 * math.pi
         z = 0.012 + rnd.random() * (fill - 0.02)
-        p = L.instance_copy(proto, f"penne_{k}", None, loc=(r * math.cos(a), r * math.sin(a), z),
-                            rot=(rnd.uniform(0, 6.28), rnd.uniform(0, 6.28), rnd.uniform(0, 6.28)), share=False)
+        # shell pieces lie tangent to the glass (long axis in the tangent plane), like real packed pasta
+        tilt = rnd.uniform(-1.2, 1.2)
+        if shell:
+            m = Matrix.Translation((r * math.cos(a), r * math.sin(a), z)) @ Matrix.Rotation(a, 4, "Z") @ Matrix.Rotation(math.pi / 2 + tilt, 4, "X") @ Matrix.Rotation(rnd.uniform(0, 6.28), 4, "Z")
+            p = L.instance_copy(proto, f"penne_{k}", None, share=False)
+            p.matrix_basis = m
+        else:
+            p = L.instance_copy(proto, f"penne_{k}", None, loc=(r * math.cos(a), r * math.sin(a), z),
+                                rot=(rnd.uniform(0, 6.28), rnd.uniform(0, 6.28), rnd.uniform(0, 6.28)), share=False)
         L.bake_transform(p)
+        if any(math.hypot(v.co.x, v.co.y) > ri - 0.0002 or v.co.z < 0.0068 for v in p.data.vertices):
+            bpy.data.objects.remove(p)  # would poke through the glass: reject
+            continue
         pieces.append(p)
     bpy.data.objects.remove(proto)
     pm = L.join(pieces, "jar_pasta_penne")
     pm.parent = g
     core, _ = L.lathe("jar_pasta_core", [(0.0, 0.007), (ri - 0.013, 0.007), (ri - 0.013, fill - 0.012), (0.0, fill - 0.006)], seg=24, parent=g)
-    L.set_mat(core, L.pbr("FOOD_penne_shadow", base=T.srgb("#8a6630"), rough=0.9))
+    L.set_mat(core, L.pbr("FOOD_penne_shadow", base=T.srgb("#b8924c"), rough=0.9))
 
 
 def fill_beans(g, ri, fill, rnd):
@@ -163,28 +173,31 @@ def fill_beans(g, ri, fill, rnd):
             L.pbr("FOOD_bean_black", base=T.srgb("#141010"), rough=0.25, coat=0.5)]
     protos = []
     for k in range(3):
-        b, _ = L.lathe(f"bean_proto{k}", [(0.0, -0.0042), (0.003, -0.0036), (0.0042, 0.0), (0.003, 0.0036), (0.0, 0.0042)], seg=12)
+        b, _ = L.lathe(f"bean_proto{k}", [(0.0, -0.0042), (0.0032, -0.0032), (0.0042, 0.0), (0.0032, 0.0032), (0.0, 0.0042)], seg=10)
         b.scale = (1.0, 0.75, 1.55 if k == 0 else 1.35)
         b.data.transform(Matrix.Diagonal((1.0, 0.75, 1.5, 1)))
         uvl = b.data.uv_layers[0]
         L.set_mat(b, mats[k])
         protos.append(b)
     pieces = []
-    for k in range(520):
-        shell = k < 380
+    for k in range(330):
+        shell = k < 250
         a = rnd.random() * 2 * math.pi
-        r = ri - 0.0042 if shell else (ri - 0.005) * math.sqrt(rnd.random())
+        r = ri - 0.0068 if shell else (ri - 0.008) * math.sqrt(rnd.random())
         z = 0.011 + rnd.random() * (fill - 0.014) if shell else fill - 0.004 - rnd.random() * 0.006
         kind = rnd.choices((0, 1, 2), (0.5, 0.3, 0.2))[0]
         p = L.instance_copy(protos[kind], f"bean_{k}", None, loc=(r * math.cos(a), r * math.sin(a), z), rot=(rnd.uniform(0, 6.28), rnd.uniform(0, 6.28), rnd.uniform(0, 6.28)), scale=1.0, share=False)
         L.bake_transform(p)
+        if any(math.hypot(v.co.x, v.co.y) > ri - 0.0008 for v in p.data.vertices):
+            bpy.data.objects.remove(p)
+            continue
         pieces.append(p)
     for b in protos:
         bpy.data.objects.remove(b)
     bm = L.join(pieces, "jar_beans_beans")
     bm.parent = g
     core, _ = L.lathe("jar_beans_core", [(0.0, 0.007), (ri - 0.008, 0.007), (ri - 0.008, fill - 0.006), (0.0, fill - 0.004)], seg=24, parent=g)
-    L.set_mat(core, L.pbr("FOOD_bean_shadow", base=T.srgb("#6a4a38"), rough=0.9))
+    L.set_mat(core, L.pbr("FOOD_bean_shadow", base=T.srgb("#8a6650"), rough=0.9))
 
 
 def bean_tex(seed):
@@ -218,7 +231,7 @@ def fill_flour(g, ri, fill):
 
 
 # ======================================================================== BASIL
-def leaf_geo(name, parent=None, length=0.045, width=0.026, cup=0.006, curl=0.004, seed=0, nu=14, nv=10):
+def leaf_geo(name, parent=None, length=0.045, width=0.026, cup=0.006, curl=0.004, seed=0, nu=8, nv=6):
     """Basil leaf along +X from petiole (origin) to tip, upper face +Z. UV: u along, v across."""
     rnd = random.Random(seed)
     verts, uvs, faces = [], [], []
@@ -570,7 +583,7 @@ def build_letterboard():
         L.bake_transform(p)
     fr = L.join(parts, "letterboard_frame")
     fr.parent = g
-    L.set_mat(fr, wood_mat("WOOD_letterboard_oak", L.res(512), L.res(512), 0.32, 0.32, ("#c9a06a", "#a27a48"), 1201, ring=0.003, rough=(0.45, 0.6), along="u"))
+    L.set_mat(fr, wood_mat("WOOD_letterboard_oak", L.res(512), L.res(512), 0.32, 0.32, ("#c9a06a", "#a88050"), 1201, ring=0.0011, rough=(0.45, 0.6), along="u"))
     iw, ih = fw - 2 * border, fh - 2 * border
     felt = L.box("letterboard_felt", iw + 0.001, 0.004, ih + 0.001, bevel=0.0, segs=1, loc=(0, 0.002, fh / 2), parent=g)
     L.bake_transform(felt)

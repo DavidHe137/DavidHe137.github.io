@@ -82,10 +82,11 @@ def make_eye(A, er, side):
         th = ti + (math.pi * 0.97 - ti) * (k / 22.0) ** 1.15
         prof.append((er * math.sin(th), er * math.cos(th)))
     V, Fc, pol = lathe(prof, 40, c, F, U)
-    uv = np.stack([0.5 + 0.5 * pol[:, 0] / er * np.cos(pol[:, 1]), 0.5 + 0.5 * pol[:, 0] / er * np.sin(pol[:, 1])], -1)
-    # back hemisphere: push uv to a sclera corner so it never samples the iris
-    back = np.array([((V[i] - c) @ F) < 0 for i in range(len(V))])
-    uv[back] = (0.02, 0.02)
+    # uv radius grows monotonically from the front pole (sin(theta) on the front half, then past 1 on
+    # the back half) so no face ever interpolates back through the iris
+    th = np.array([math.atan2(pol[i, 0], (V[i] - c) @ F) for i in range(len(V))])
+    ruv = np.where(th < math.pi / 2, np.sin(th), 1 + (th - math.pi / 2) / (math.pi / 2) * 0.4)
+    uv = np.stack([0.5 + 0.5 * ruv * np.cos(pol[:, 1]), 0.5 + 0.5 * ruv * np.sin(pol[:, 1])], -1)
     eye = Part("eye" + S, V, Fc, uv, bone="eye" + S, material="EYE_eye")
     # cornea: transparent bulged cap
     prof = []
@@ -155,9 +156,9 @@ def make_lid(A, er, side, upper=True, nchi=36, npsi=16):
     c, F, U, X = eye_frame(A, side)
     ri, ro = er + 0.00036, er + 0.00074
     if upper:
-        psi_back, psi_edge = -70.0, 50.0
+        psi_back, psi_edge = -70.0, 45.0
     else:
-        psi_back, psi_edge = 250.0, 140.0
+        psi_back, psi_edge = 250.0, 139.0
     tilt = 7.0 * side  # outer corner droop
     th = ro - ri
     V = []
@@ -181,6 +182,12 @@ def make_lid(A, er, side, upper=True, nchi=36, npsi=16):
     for chi in chis:
         # lid edge follows a tilt: psi offset varies across chi
         dpsi = tilt * math.cos(chi) * (1 if upper else -0.6)
+        # almond opening: toward the eye corners (~58 deg from the gaze) the lid edges run to the
+        # equator and past it, so both lids overlap and cover the exposed side of the eyeball
+        off = abs(math.degrees(chi) - 90.0)
+        f = min(1.0, max(0.0, (off - 22.0) / (58.0 - 22.0)))
+        f = f * f * (3 - 2 * f)
+        dpsi += ((96.0 if upper else 84.0) - psi_edge) * f
         for (psi, rad) in prof:
             p = math.radians(psi + (dpsi if abs(psi - psi_back) > 1e-6 else 0) * min(1, abs(psi - psi_back) / max(abs(span), 1)))
             d = math.cos(chi) * X + math.sin(chi) * (math.cos(p) * U + math.sin(p) * F)
@@ -204,7 +211,7 @@ def make_lid(A, er, side, upper=True, nchi=36, npsi=16):
                 fl.append(0.0)
     part.furlen = np.array(fl)
     # blink shape key: rotate about eye X axis so edges meet slightly below centre
-    ang = math.radians(46.0 if upper else -43.0)
+    ang = math.radians(50.0 if upper else -42.0)
     part.shape_keys["blink" + ("_L" if side > 0 else "_R")] = rotate_about(V, c, X, ang)
     # expression helpers
     if upper:
@@ -226,8 +233,12 @@ def rotate_about(V, c, axis, ang):
 # ------------------------------------------------------------------ nose (small SDF sculpt)
 
 
-def nose_sdf(nc):
+def nose_sdf(nc, scale=1.0):
     E, Cn, smin, smax = rat_sdf.Ell, rat_sdf.Cone, rat_sdf.smin, rat_sdf.smax
+    k = scale
+    E0, Cn0 = E, Cn
+    E = lambda c, r, rot=None: E0(nc + (np.asarray(c) - nc) * k, np.asarray(r) * k, rot)
+    Cn = lambda a, b, ra, rb: Cn0(nc + (np.asarray(a) - nc) * k, nc + (np.asarray(b) - nc) * k, ra * k, rb * k)
     bulb = E(nc, (0.0064, 0.0058, 0.0052), rot=(-12, 0, 0))
     top = E(nc + np.array([0, 0.0022, 0.0012]), (0.0052, 0.0050, 0.0044), rot=(-12, 0, 0))
     nostrils = []
@@ -254,8 +265,8 @@ def nose_sdf(nc):
 def make_ear(A, side, scale=0.9, nr=14, nphi=40):
     S = ".L" if side > 0 else ".R"
     base = np.array(A["ear.L"]) * np.array([side, 1, 1])
-    up = _norm((side * 0.42, 0.18, 0.89))
-    nrm = _norm((side * 0.55, -0.80, 0.10))  # concave side faces forward/out
+    up = _norm((side * 0.45, 0.25, 0.86))
+    nrm = _norm((side * 0.60, -0.78, 0.05))  # concave side faces forward/out
     nrm = _norm(nrm - up * (nrm @ up))
     lat = np.cross(up, nrm)
     H = 0.0150 * scale  # half height
@@ -270,7 +281,7 @@ def make_ear(A, side, scale=0.9, nr=14, nphi=40):
         # slightly wider/rounder top, pinched base
         if y < 0:
             x *= 1 - 0.35 * (-y / H) ** 1.5
-        cup = -0.0042 * (1 - rho ** 2) * scale  # concave towards nrm
+        cup = -0.0062 * (1 - rho ** 2) * scale + 0.0006 * math.exp(-((rho - 0.62) / 0.12) ** 2) * max(0.0, -math.sin(ph) * 0.6 + 0.4)  # bowl + antihelix ridge
         fold = 0.0012 * max(0, -math.sin(ph)) * rho  # base folds forward a bit
         th = (0.00042 + 0.00045 * (1 - rho ** 2)) * scale
         p = cen + lat * x + up * y + nrm * (cup + fold) + nrm * th * sgn * 0.5
@@ -313,7 +324,7 @@ def make_ear(A, side, scale=0.9, nr=14, nphi=40):
     p = Part("ear" + S, V, Fc, np.array(UV), weights={"ear_01" + S: 1 - w2, "ear_02" + S: w2}, material="SKIN_ear")
     # back sheet: short velvety fur, thinning toward the rim
     rho_all = np.array([((i / (nr - 1)) ** 0.85) for s_ in (0, 1) for i in range(nr) for j in range(nphi)] + [1.0] * nphi)
-    p.furlen = np.where(side_mask < 0.5, np.clip((0.92 - rho_all) / 0.4, 0, 1), 0.0)
+    p.furlen = np.zeros(len(V))  # ear backs: velvet shading only (shells read as glitter at this scale)
     p.furlen[-nphi:] = 0
     p.inner = side_mask
     p.frame = (cen, up, nrm, lat, H, Wd)
@@ -347,12 +358,12 @@ def make_whiskers(A, side, n=8, seed=5):
     for k in range(n):
         row = k % 3
         col = k // 3
-        root = pad + np.array([side * (0.0012 + 0.0006 * col), -0.0026 + 0.0022 * col + 0.0006 * row, 0.0016 - 0.0014 * row])
-        L = rng.uniform(0.034, 0.050) * (1.0 - 0.10 * row)
+        root = pad + 0.7 * np.array([side * (0.0012 + 0.0006 * col), -0.0026 + 0.0022 * col + 0.0006 * row, 0.0016 - 0.0014 * row])
+        L = rng.uniform(0.024, 0.034) * (1.0 - 0.10 * row)
         elev = math.radians(18 - 16 * row + rng.uniform(-4, 4))
         swing = math.radians(-12 + 24 * col / 2 + rng.uniform(-6, 6))
         d = _norm((side * math.cos(elev) * math.cos(swing), math.sin(swing) * 1.0 + 0.15, math.sin(elev)))
-        r0 = 0.00017
+        r0 = 0.00012
         pts = []
         for i in range(seg + 1):
             t = i / seg
@@ -376,3 +387,88 @@ def make_whiskers(A, side, n=8, seed=5):
     uv = np.zeros((len(V), 2))
     p = Part("whiskers" + S, V, Fc, uv, bone="whiskers" + S, material="SKIN_whisker")
     return p
+
+
+# ------------------------------------------------------------------ accessories
+
+
+def surface_radius(f, o, d, tmax=0.06):
+    """Distance along ray o + t d (starting inside) to the SDF zero crossing."""
+    lo, hi = 0.0, tmax
+    for _ in range(40):
+        m = (lo + hi) / 2
+        if f(np.array([o + d * m]))[0] < 0:
+            lo = m
+        else:
+            hi = m
+    return (lo + hi) / 2
+
+
+def band(f, centre, normal, up_dir, width, clearance, n=72, rows=5, thickness=0.00045, width_fn=None):
+    """A cloth band hugging the surface f around an axis: closed loop of `rows` rows, two-sided."""
+    normal = _norm(normal)
+    e1 = _norm(np.asarray(up_dir) - normal * (np.asarray(up_dir) @ normal))
+    e2 = np.cross(normal, e1)
+    V = []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        d = math.cos(a) * e1 + math.sin(a) * e2
+        w = width if width_fn is None else width_fn(a)
+        for r in range(rows):
+            off = (r / (rows - 1) - 0.5) * w
+            o = centre + normal * off
+            t = surface_radius(f, o, d)
+            V.append(o + d * (t + clearance))
+    V = np.array(V)
+    return V, rows
+
+
+def shell_from_grid(V, nu, nv, wrap_u, thickness, outward):
+    """Thicken a (nu x nv) grid surface into a closed-edge slab. outward: (N,3) directions."""
+    Vo = V + outward * thickness * 0.5
+    Vi = V - outward * thickness * 0.5
+    allV = np.vstack([Vo, Vi])
+    F = list(grid_faces(nu, nv, wrap_u=wrap_u))
+    F += [f[::-1] for f in grid_faces(nu, nv, wrap_u=wrap_u, offset=nu * nv)]
+    off = nu * nv
+    # side walls along the v edges
+    for j in (0, nv - 1):
+        for i in range(nu - (0 if wrap_u else 1)):
+            a, b = i * nv + j, ((i + 1) % nu) * nv + j
+            q = (a, b, b + off, a + off)
+            F.append(q if j == 0 else q[::-1])
+    if not wrap_u:
+        for i in (0, nu - 1):
+            for j in range(nv - 1):
+                a, b = i * nv + j, i * nv + j + 1
+                q = (a, b, b + off, a + off)
+                F.append(q[::-1] if i == 0 else q)
+    return allV, F
+
+
+def torus(c, axis, R, r, nu=40, nv=8):
+    axis = _norm(axis)
+    e1 = _norm(np.cross(axis, [0, 0, 1.0]) if abs(axis[2]) < 0.9 else np.cross(axis, [1.0, 0, 0]))
+    e2 = np.cross(axis, e1)
+    V = []
+    for i in range(nu):
+        a = 2 * math.pi * i / nu
+        ra = math.cos(a) * e1 + math.sin(a) * e2
+        for j in range(nv):
+            b = 2 * math.pi * j / nv
+            V.append(c + ra * (R + r * math.cos(b)) + axis * r * math.sin(b))
+    return np.array(V), list(grid_faces(nu, nv, wrap_u=True, wrap_v=True))
+
+
+def tube(pts, r, nv=8):
+    pts = np.asarray(pts, float)
+    T = np.gradient(pts, axis=0)
+    T /= np.linalg.norm(T, axis=1, keepdims=True)
+    V = []
+    for i, p in enumerate(pts):
+        n1 = _norm(np.cross(T[i], [0, 0, 1.0]) if abs(T[i][2]) < 0.95 else np.cross(T[i], [1.0, 0, 0]))
+        n2 = np.cross(T[i], n1)
+        for j in range(nv):
+            b = 2 * math.pi * j / nv
+            V.append(p + r * (math.cos(b) * n1 + math.sin(b) * n2))
+    return np.array(V), list(grid_faces(len(pts), nv, wrap_v=True))

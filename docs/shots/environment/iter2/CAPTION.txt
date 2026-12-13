@@ -1,0 +1,1 @@
+Iteration 2 (claude/kitchen-environment @ 8d92aba, 1K bake): cycles_* = Cycles reference (AgX +1 stop), webgl_* = tools/web/kitchen_preview.html with lightmaps + probe + realtime pendants. Placeholder props/skyline from other tracks.

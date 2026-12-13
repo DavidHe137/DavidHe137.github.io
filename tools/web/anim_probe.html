@@ -1,20 +1,19 @@
 <!DOCTYPE html><html><head><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script></head><body><script type="module">
+// Animation-track probe: prints sockets / dyn_* / stand_* transforms of a glb (?model=)
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-const L = new GLTFLoader();
-const [m, a] = await Promise.all([L.loadAsync("/assets/models/rat_proxy.glb"), L.loadAsync("/assets/models/rat_anims.glb")]);
-const v = (o) => o.getWorldPosition(new THREE.Vector3()).toArray().map((x) => x.toFixed(4)).join(",");
-m.scene.updateMatrixWorld(true);
-console.log("rest", ["hips","thighL","shinL","footL","toeL"].map((n) => n + ":" + v(m.scene.getObjectByName(n))).join(" "));
-a.scene.updateMatrixWorld(true);
-console.log("animrest", ["hips","thighL","shinL","footL","toeL"].map((n) => n + ":" + v(a.scene.getObjectByName(n))).join(" "));
-const mx = new THREE.AnimationMixer(m.scene); mx.clipAction(THREE.AnimationClip.findByName(a.animations, "walk")).play(); mx.setTime(0); m.scene.updateMatrixWorld(true);
-console.log("walk0", ["hips","thighL","shinL","footL","toeL"].map((n) => n + ":" + v(m.scene.getObjectByName(n))).join(" "));
-const sk = []; m.scene.traverse(o=>{if(o.isSkinnedMesh) sk.push(o.name+" bones "+o.skeleton.bones.length)}); console.log(sk.join());
-m.scene.updateMatrixWorld(true);
-const mx2 = new THREE.AnimationMixer(m.scene); mx2.stopAllAction();
-const fresh = await L.loadAsync("/assets/models/rat_proxy.glb"); fresh.scene.updateMatrixWorld(true);
-for (const nm of ["propR","handR","footL","head"]) { const o = fresh.scene.getObjectByName(nm); const qw = o.getWorldQuaternion(new THREE.Quaternion());
- const ax = (v)=>new THREE.Vector3(...v).applyQuaternion(qw).toArray().map(x=>x.toFixed(2)).join(","); console.log(nm, "X:",ax([1,0,0]),"Y:",ax([0,1,0]),"Z:",ax([0,0,1])); }
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+const q = new URLSearchParams(location.search);
+const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(q.get("model"));
+g.scene.updateMatrixWorld(true);
+const f = (v) => v.toArray().map((x) => x.toFixed(3)).join(",");
+g.scene.traverse((o) => {
+	if (!/^(socket_|dyn_|stand_|prop_)/.test(o.name)) return;
+	const p = o.getWorldPosition(new THREE.Vector3()), qq = o.getWorldQuaternion(new THREE.Quaternion());
+	const e = new THREE.Euler().setFromQuaternion(qq);
+	let bb = "";
+	if (/^(dyn_|stand_|prop_)/.test(o.name)) { const b = new THREE.Box3().setFromObject(o); bb = ` bbox[${f(b.min)} .. ${f(b.max)}]`; }
+	console.log(`${o.name} parent=${o.parent?.name} pos(${f(p)}) rot(${[e.x, e.y, e.z].map((x) => (x * 57.3).toFixed(0)).join(",")})${bb}`);
+});
 window.__done = true;
 </script></body></html>

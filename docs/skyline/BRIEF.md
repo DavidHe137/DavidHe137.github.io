@@ -78,6 +78,15 @@ Each unit may append rows to `docs/CREDITS.md`. `docs/facts/skyline.json` is the
 Read `docs/AGENT_NOTES.md` and `docs/agent-notes/skyline.md`. Whenever you hit a roadblock and find a workaround, append it to
 `docs/agent-notes/skyline-<unit>.md` (your own file) as **Problem → Workaround → Where it applies**. Pass this rule into any sub-sessions you start.
 
+## Design for change and knowledge capture (SPEC §21, §22: binding)
+- **Data over code:** anything the user might change (vantage, weather, time, counts, colours) lives in `content/scene/skyline.json`,
+  `tools/skyline/geo.json` or `docs/facts/*.json`, never in buried constants.
+- **Generators, not hand edits.** Never hard-code another unit's coordinates: read geo.json and the footprints.
+- **Degrade gracefully** when inputs are missing: a stand-in plus a console warning, never a crash.
+- **Document your interface** in a short module header, and send the lead the lines to add to `docs/contracts/skyline.md`.
+- **At every milestone**, record learnings in `docs/agent-notes/skyline-<unit>.md`: techniques that worked or failed and why, tuned values
+  with their reasoning, gotchas, the critic prompts that worked, and perf numbers. Record more than just workarounds.
+
 ## Process
 1. **Facts first** (§13): sourced records `{item, fact, value, unit, source, confidence}` before modelling.
 2. Iterate build → shoot → compare against the facts and against real rainy-night photos of DUMBO and Lower Manhattan → fix.

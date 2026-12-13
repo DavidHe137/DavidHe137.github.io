@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Record player lab</title>
+<style>
+html,body{margin:0;height:100%;background:#120f0d;overflow:hidden;font:12px/1.4 system-ui,sans-serif;color:#d8cbb4}
+canvas{display:block}
+#ui{position:fixed;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#ui button{background:#2a221c;color:#e8dcc4;border:1px solid #5a4a3a;border-radius:4px;padding:4px 9px;cursor:pointer}
+#ui button.on{background:#6a3a22}
+#info{position:fixed;left:10px;bottom:8px;font:11px monospace;white-space:pre;opacity:.8}
+body.shot #ui,body.shot #info{display:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="ui"></div>
+<div id="info"></div>
+<script type="module">
+// Record player lab (dance track, record unit). Query params:
+//   model=/assets/models/record_player.glb   (default)
+//   state=off|cueing|playing|stopping|skipping   started at t=0 (from off)
+//   seq=cueing@0,playing@1.6,stopping@8      explicit setState history (state@t)
+//   t=<s>        freeze time (deterministic shot)        progress=<0..1>  song progress while playing
+//   cam=hero|close|label|tonearm|front|side|back|top|sill|rat|lid   campos=x,y,z&camtarget=x,y,z  fov=
+//   kitchen=1    load the environment's kitchen.glb for context (assets/build/kitchen.glb, fetched read-only)
+//   env=probe|room   shot=1 hides UI   exposure=   hover=1 (preview of the engine's hover lift)
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createRecordPlayer } from "/src/world/record_player.js";
+
+const q = new URLSearchParams(location.search);
+if (q.get("shot") === "1") document.body.classList.add("shot");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = Number(q.get("exposure") || 1.0);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#0d1420");
+const pmrem = new THREE.PMREMGenerator(renderer);
+let envTex;
+// lab default: neutral room IBL (the kitchen probe is very orange: mean RGB 0.38/0.13/0.05);
+// kitchen=1 (or env=probe) uses the environment track's probe like the engine does.
+const useProbe = q.get("env") === "probe" || (q.get("kitchen") === "1" && q.get("env") !== "room");
+if (!useProbe) envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+else {
+	try { envTex = pmrem.fromEquirectangular(await new HDRLoader().loadAsync("/assets/build/kitchen_probe.hdr")).texture; }
+	catch { envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; }
+}
+scene.environment = envTex;
+scene.environmentIntensity = Number(q.get("envi") || (useProbe ? 0.35 : 0.22));
+
+// ---- cozy rainy-night lighting: warm pendant over the sill, cool window spill from behind, warm fill
+const pendant = new THREE.SpotLight("#ffc98a", 7, 3.5, 0.75, 0.6, 1.6);
+pendant.position.set(-0.45, 1.88, -0.32);
+pendant.target.position.set(-0.58, 1.0, -0.72);
+pendant.castShadow = true;
+pendant.shadow.mapSize.set(4096, 4096);
+pendant.shadow.bias = -0.0002;
+pendant.shadow.normalBias = 0.006;
+pendant.shadow.camera.near = 0.4;
+pendant.shadow.camera.far = 2.5;
+pendant.shadow.focus = 0.35; // tight frustum around the sill -> crisp contact shadows
+pendant.shadow.radius = 2;
+scene.add(pendant, pendant.target);
+const win = new THREE.DirectionalLight("#7f9fd0", 0.9);
+win.position.set(-0.9, 1.9, -2.6);
+win.target.position.set(-0.58, 1.05, -0.7);
+scene.add(win, win.target);
+const fill = new THREE.PointLight("#ff9a5a", 0.25, 2.5, 2);
+fill.position.set(0.2, 1.25, 0.3);
+scene.add(fill);
+const lampGlow = new THREE.PointLight("#ff6a2a", 0, 0.25, 2);
+scene.add(lampGlow);
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const gltf = await loader.loadAsync(q.get("model") || "/assets/models/record_player.glb");
+scene.add(gltf.scene);
+gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+
+let kitchenLoaded = false;
+if (q.get("kitchen") === "1") {
+	try {
+		const k = await loader.loadAsync("/assets/build/kitchen.glb");
+		k.scene.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = !/glass/i.test(o.name); if (/glass/i.test(o.name)) { o.material.transparent = true; o.material.opacity = 0.12; o.material.depthWrite = false; } } });
+		scene.add(k.scene);
+		kitchenLoaded = true;
+	} catch (e) { console.warn("kitchen.glb not found (fetch it from origin/claude/kitchen-environment into assets/build/)", e); }
+}
+if (!kitchenLoaded) {
+	// stand-in sill (walnut), wall return and a night window with a hint of city bokeh
+	const walnut = new THREE.MeshStandardMaterial({ color: "#4a2e1c", roughness: 0.42 });
+	const sill = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.035, 0.2), walnut);
+	sill.position.set(-0.58, 1.0 - 0.0175, -0.73);
+	sill.receiveShadow = true;
+	scene.add(sill);
+	const counter = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.04, 0.64), new THREE.MeshStandardMaterial({ color: "#a8743e", roughness: 0.55 }));
+	counter.position.set(-0.4, 0.9, -0.32);
+	counter.receiveShadow = true;
+	scene.add(counter);
+	const rail = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.055, 0.04), new THREE.MeshStandardMaterial({ color: "#151515", roughness: 0.5, metalness: 0.4 }));
+	rail.position.set(-0.58, 1.0275, -0.85);
+	scene.add(rail);
+	const cv = document.createElement("canvas"); cv.width = 1024; cv.height = 512;
+	const g = cv.getContext("2d");
+	const grd = g.createLinearGradient(0, 0, 0, 512); grd.addColorStop(0, "#0a1020"); grd.addColorStop(0.6, "#1b2235"); grd.addColorStop(1, "#2a2030");
+	g.fillStyle = grd; g.fillRect(0, 0, 1024, 512);
+	let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+	for (let i = 0; i < 260; i++) { const x = rnd() * 1024, y = 180 + rnd() * 320, r = 3 + rnd() * 16; const c = rnd() < 0.7 ? "255,190,120" : "170,200,255"; const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, `rgba(${c},${0.35 + rnd() * 0.4})`); rg.addColorStop(1, `rgba(${c},0)`); g.fillStyle = rg; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+	const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+	const back = new THREE.Mesh(new THREE.PlaneGeometry(4, 2), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+	back.position.set(-0.58, 1.9, -1.6);
+	scene.add(back);
+	for (const x of [-0.88, -0.36]) {
+		const m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.85, 0.07), new THREE.MeshStandardMaterial({ color: "#111", roughness: 0.45, metalness: 0.5 }));
+		m.position.set(x, 1.95, -0.83);
+		scene.add(m);
+	}
+}
+
+const rp = createRecordPlayer(gltf.scene, { THREE, renderer, scene });
+// ~0.17 m rat proxy at the player's rat stage (character track's rat.glb, fetched read-only into assets/build/)
+if (q.get("rat") === "1" && rp.sockets.rat_stage) {
+	try {
+		const rat = (await loader.loadAsync("/assets/build/rat.glb")).scene;
+		rat.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+		rp.sockets.rat_stage.updateWorldMatrix(true, false);
+		rp.sockets.rat_stage.matrixWorld.decompose(rat.position, rat.quaternion, new THREE.Vector3());
+		scene.add(rat);
+	} catch (e) { console.warn("rat proxy missing (git show origin/claude/kitchen-engine:assets/models/rat.glb > assets/build/rat.glb)", e); }
+}
+window.rp = rp;
+
+// ---- cameras (world space)
+const cams = {
+	hero: [[-0.70, 1.28, -0.29], [-0.57, 1.075, -0.712], 34],
+	hero_r: [[-0.33, 1.235, -0.33], [-0.585, 1.075, -0.715], 30],
+	close: [[-0.47, 1.165, -0.56], [-0.565, 1.10, -0.705], 30],
+	label: [[-0.60, 1.25, -0.60], [-0.63, 1.10, -0.71], 26],
+	tonearm: [[-0.36, 1.165, -0.60], [-0.49, 1.105, -0.755], 34],
+	front: [[-0.58, 1.13, -0.08], [-0.58, 1.09, -0.72], 30],
+	side: [[-0.05, 1.12, -0.70], [-0.58, 1.09, -0.70], 30],
+	back: [[-0.75, 1.35, -0.95], [-0.58, 1.10, -0.71], 40],
+	top: [[-0.58, 1.62, -0.66], [-0.58, 1.0, -0.71], 30],
+	sill: [[-0.05, 1.17, 0.42], [-0.52, 1.07, -0.70], 30],
+	rat: [[-0.52, 1.045, -0.36], [-0.58, 1.085, -0.72], 34],
+	lid: [[-0.50, 1.18, -0.42], [-0.58, 1.17, -0.80], 30],
+	// engine bookmarks (src/engine/camera.js on claude/kitchen-engine)
+	default: [[0.3, 1.42, 1.45], [0.22, 0.98, -0.4], 40],
+	wide: [[0.35, 1.42, 2.55], [0.1, 1.22, -0.5], 38],
+	herb: [[-0.55, 1.13, -0.02], [-0.82, 1.07, -0.58], 30],
+	porters: [[-0.42, 1.05, 0.27], [-0.65, 0.985, -0.48], 30],
+};
+const cam = cams[q.get("cam")] || cams.hero;
+const camera = new THREE.PerspectiveCamera(Number(q.get("fov") || cam[2]), innerWidth / innerHeight, 0.01, 50);
+camera.position.fromArray(q.get("campos") ? q.get("campos").split(",").map(Number) : cam[0]);
+const target = new THREE.Vector3().fromArray(q.get("camtarget") ? q.get("camtarget").split(",").map(Number) : cam[1]);
+camera.lookAt(target);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(target);
+controls.update();
+
+// ---- deterministic state history
+const frozen = q.has("t") ? Number(q.get("t")) : null;
+rp.setProgress(Number(q.get("progress") || 0));
+const seq = q.get("seq") ? q.get("seq").split(",").map((s) => { const [st, at] = s.split("@"); return [st, Number(at || 0)]; }) : q.get("state") && q.get("state") !== "off" ? [[q.get("state"), 0]] : [];
+seq.sort((a, b) => a[1] - b[1]);
+let seqI = 0;
+function runSeq(t) { while (seqI < seq.length && seq[seqI][1] <= t) { rp.setState(seq[seqI][0], seq[seqI][1]); seqI++; } }
+
+// ---- UI
+let t = frozen ?? 0;
+const ui = document.getElementById("ui");
+for (const st of ["off", "cueing", "playing", "stopping", "skipping"]) {
+	const b = document.createElement("button"); b.textContent = st; b.onclick = () => rp.setState(st, t); ui.appendChild(b);
+}
+const prog = document.createElement("input"); prog.type = "range"; prog.min = 0; prog.max = 1; prog.step = 0.001; prog.value = rp.progress;
+prog.oninput = () => rp.setProgress(Number(prog.value)); ui.appendChild(prog);
+rp.onClick(({ state }) => rp.setState(state === "playing" || state === "cueing" || state === "skipping" ? "stopping" : "cueing", t));
+const ray = new THREE.Raycaster(); const ptr = new THREE.Vector2();
+renderer.domElement.addEventListener("click", (e) => {
+	ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+	ray.setFromCamera(ptr, camera);
+	if (ray.intersectObjects(rp.hitMeshes, false).length) rp.click();
+});
+// auto-advance cueing -> playing in the interactive lab (music.js does this for real)
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+let tris = 0;
+gltf.scene.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+const timer = new THREE.Timer();
+let frames = 0;
+const lampPos = new THREE.Vector3();
+const jewel = gltf.scene.getObjectByName("pilot_jewel");
+renderer.setAnimationLoop(() => {
+	let dt = 0;
+	if (frozen === null) { timer.update(); dt = Math.min(0.05, timer.getDelta()); t += dt; }
+	runSeq(t);
+	if (frozen === null && rp.state === "cueing" && seq.length === 0) {
+		// lab convenience only
+	}
+	rp.update(dt, t);
+	if (jewel) { jewel.getWorldPosition(lampPos); lampGlow.position.copy(lampPos).add(new THREE.Vector3(0, 0.01, 0)); }
+	const lm = jewel?.material; lampGlow.intensity = lm ? lm.emissiveIntensity * 0.012 : 0;
+	controls.update();
+	renderer.render(scene, camera);
+	document.getElementById("info").textContent = `state ${rp.state}  t ${t.toFixed(2)}  progress ${rp.progress.toFixed(2)}  tris ${Math.round(tris)}  calls ${renderer.info.render.calls}`;
+	if (++frames === 3) { window.__stats = { tris: Math.round(tris), calls: renderer.info.render.calls, state: rp.state }; window.__ready = true; }
+});
+</script>
+</body>
+</html>

@@ -161,6 +161,17 @@ def floor():
     save("floor_orm.jpg", orm(0.35 + 0.65 * ao, rgh, 0))
 
 
+def ceiling():
+    """Underside of the old warehouse floor decking: the oak plank scan, darker and greyer, aged."""
+    col, rough = ph("wood_floor", "diff"), ph("wood_floor", "rough")
+    rng = np.random.default_rng(19)
+    h, w = rough.shape
+    lin = srgb2lin(grade(col, (0.085, 0.060, 0.042), sat=0.5, contrast=1.3))
+    lin *= (0.85 + 0.3 * noise(w, h, 4, rng, 4))[..., None]
+    save("ceiling_col.jpg", lin2srgb(lin))
+    save("ceiling_orm.jpg", orm(1, np.clip(0.8 + 0.2 * (rough - rough.mean(dtype=np.float64)), 0.6, 0.95), 0))
+
+
 def walnut():
     col, nrm, rough = ph("walnut_veneer", "diff"), ph("walnut_veneer", "nor_gl"), ph("walnut_veneer", "rough")
     rng = np.random.default_rng(12)
@@ -176,21 +187,33 @@ def walnut():
 
 
 def brick():
+    """Repainted warehouse brick: warm-white limewash-like paint, darker recessed mortar, paint worn through to red
+    brick in chips along arrises and a few scuffed patches, faint efflorescence/grime variation."""
     col, nrm, rough, ao = (ph("whitewashed_brick", m) for m in ("diff", "nor_gl", "rough", "ao"))
     rng = np.random.default_rng(13)
     h, w = rough.shape
     lin = srgb2lin(col)
     l = lum(lin)
-    # repainted brick: warm white paint over everything, a little of the old brick tone ghosting through
-    paint = np.array([0.80, 0.76, 0.68], np.float32)
-    shade = np.clip(0.80 + 0.45 * (l - l.mean()) / l.std() * 0.18, 0.6, 1.05)
+    paint = np.array([0.74, 0.715, 0.665], np.float32)
+    shade = np.clip(1.0 + 0.10 * (l - l.mean(dtype=np.float64)) / l.std(dtype=np.float64), 0.8, 1.15)
     ghost = lin / np.maximum(l, 1e-3)[..., None]
-    ghost = 1 + (ghost - 1) * 0.18
-    out = paint * shade[..., None] * ghost * (0.55 + 0.45 * ao[..., None])
-    out *= (0.95 + 0.08 * noise(w, h, 4, rng, 4))[..., None]
+    ghost = 1 + (ghost - 1) * 0.22
+    mortar = np.clip((0.62 - ao) * 5, 0, 1)
+    out = paint * shade[..., None] * ghost
+    out = out * (1 - mortar[..., None]) + np.array([0.42, 0.40, 0.37], np.float32) * shade[..., None] * mortar[..., None]
+    out *= (0.6 + 0.4 * ao[..., None])
+    # paint chips: near brick arrises (where AO starts falling off) and random scuffs, revealing old red brick
+    edge = np.clip((0.82 - ao) * 6, 0, 1) * (1 - mortar)
+    chips = (noise(w, h, 96, rng, 3) * 0.7 + noise(w, h, 12, rng, 3) * 0.3)
+    chip = np.clip((chips - 0.62) * 9, 0, 1) * np.clip(edge * 1.5 + 0.12, 0, 1)
+    red = np.array([0.26, 0.085, 0.05], np.float32) * (0.7 + 0.6 * noise(w, h, 40, rng, 3))[..., None]
+    out = out * (1 - chip[..., None]) + red * chip[..., None]
+    out *= (0.94 + 0.10 * noise(w, h, 5, rng, 4))[..., None]
+    n = dec(nrm)
+    n = blend_normals(n, normal_from_height(-chip * 0.6, 2.0))
     save("brick_col.jpg", lin2srgb(out))
-    save("brick_nrm.jpg", nrm)
-    save("brick_orm.jpg", orm(0.3 + 0.7 * ao, np.clip(0.78 + 0.25 * (rough - rough.mean()), 0.6, 0.95), 0))
+    save("brick_nrm.jpg", enc(n))
+    save("brick_orm.jpg", orm(0.3 + 0.7 * ao, np.clip(0.80 + 0.2 * (rough - rough.mean(dtype=np.float64)) + 0.08 * chip, 0.6, 0.97), 0))
 
 
 def plaster():
@@ -199,7 +222,7 @@ def plaster():
     h, w = rough.shape
     l = lum(srgb2lin(col))
     detail = 1 + (l / l.mean() - 1) * 0.35
-    out = np.array([0.78, 0.74, 0.67], np.float32) * detail[..., None]
+    out = np.array([0.76, 0.735, 0.69], np.float32) * detail[..., None]
     out *= (0.97 + 0.05 * noise(w, h, 6, rng, 4))[..., None]
     n = dec(nrm)
     n[..., :2] *= 0.5
@@ -224,22 +247,25 @@ def tile():
 
 
 def steel():
-    """Brushed stainless with fingerprint smudges (fridge, range, hood, sink)."""
-    col = load("ambientcg/Metal012/Metal012_2K-JPG_Color.jpg")
-    rough = load("ambientcg/Metal012/Metal012_2K-JPG_Roughness.jpg", "L")
-    nrm = load("ambientcg/Metal012/Metal012_2K-JPG_NormalGL.jpg")
+    """Brushed #4 stainless: fine streaks along U (the brushing direction; UVs orient it per part), uniform base,
+    faint fingerprint smudges only in patches. Fingerprints from ambientCG Fingerprints002."""
     fp = load("ambientcg/Fingerprints002/Fingerprints002_2K-JPG_Opacity.jpg", "L")
     rng = np.random.default_rng(15)
-    h, w = rough.shape
-    # clean, well-kept stainless: smudges only in patches (handles, edges), subtle
-    smudge = np.clip(fp * 0.8, 0, 1) * np.clip(noise(w, h, 3, rng, 3) * 1.6 - 0.5, 0, 1)
-    brush = (rough - rough.mean(dtype=np.float64)) / (rough.std(dtype=np.float64) + 1e-6)
-    l = lum(srgb2lin(col))
-    base = np.full((h, w, 3), 0.60, np.float32) * (1 + 0.04 * ((l - l.mean(dtype=np.float64)) / (l.std(dtype=np.float64) + 1e-6)))[..., None]
-    base *= np.array([1.0, 1.0, 1.02], np.float32)
-    rgh = np.clip(0.22 + 0.035 * brush + 0.12 * smudge, 0.14, 0.45)
-    save("steel_col.jpg", lin2srgb(base * (1 - 0.05 * smudge[..., None])))
-    save("steel_nrm.jpg", nrm)
+    h, w = fp.shape
+    # streaks: 1-D noise across V, stretched along U, a few octaves; plus sparse longer scratches
+    streak = np.zeros((h, w), np.float32)
+    for cells, amp in ((2048, 0.5), (512, 0.3), (128, 0.2)):
+        col = rng.random((h if cells >= h else cells, 1)).astype(np.float32)
+        col = resize(col, 1, h)
+        along = resize(rng.random((h if cells >= h else cells, 8)).astype(np.float32), w, h)
+        streak += amp * (col * 0.8 + along * 0.2)
+    streak = (streak - streak.mean(dtype=np.float64)) / (streak.std(dtype=np.float64) + 1e-6)
+    smudge = np.clip(fp * 0.6, 0, 1) * np.clip(noise(w, h, 3, rng, 3) * 1.6 - 0.7, 0, 1)
+    base = np.full((h, w, 3), 0.58, np.float32) * (1 + 0.015 * streak)[..., None] * np.array([1.0, 1.0, 1.015], np.float32)
+    rgh = np.clip(0.26 + 0.035 * streak + 0.07 * smudge, 0.16, 0.42)
+    hgt = streak * 0.3
+    save("steel_col.jpg", lin2srgb(base * (1 - 0.04 * smudge[..., None])))
+    save("steel_nrm.jpg", enc(normal_from_height(blur(hgt, 0.5), 0.6)))
     save("steel_orm.jpg", orm(1, rgh, 1))
 
 
@@ -254,7 +280,7 @@ def paint_grunge():
     save("grunge_orm.jpg", orm(1, np.clip(0.35 + 0.3 * n1 + 0.15 * n2, 0, 1), 0))
     n3 = noise(s, s, 16, rng, 5)
     # satin black steel paint: mostly 0.35-0.5 with rubbed glossy patches
-    save("black_orm.jpg", orm(1, np.clip(0.48 - 0.18 * n1 + 0.08 * n2, 0.2, 0.7), 0))
+    save("black_orm.jpg", orm(1, np.clip(0.36 - 0.14 * n1 + 0.06 * n2, 0.16, 0.6), 0))
     # unlacquered brass: patina zones rougher, handled zones polished
     save("brass_orm.jpg", orm(1, np.clip(0.22 + 0.25 * n3 + 0.1 * n2, 0.12, 0.6), 1))
     # seasoned cast iron
@@ -367,6 +393,9 @@ def butcher():
         d.ellipse([px - rr, py - rv, px + rr, py + rv], outline=int(rng.uniform(40, 110)), width=max(1, int(0.002 * pxm_u)))
     stains = blur(np.asarray(img, np.float32) / 255, 1.5)
     lin *= (1 - 0.35 * stains[..., None])
+    # darker, oil-soaked/wet zone around the sink (x -1.86..-1.30 -> atlas), sheen comes from lower roughness below
+    wet = np.exp(-(((uu + 1.58) / 0.42) ** 2 + ((vv - 0.33) / 0.30) ** 2)) * (0.6 + 0.4 * noise(W, H, 30, rng, 3))
+    lin *= (1 - 0.22 * wet[..., None])
     scorch = np.exp(-(((uu - 0.98) / 0.10) ** 2 + ((vv - 0.42) / 0.06) ** 2)) * 0.5
     lin *= (1 - 0.55 * scorch[..., None] * noise(W, H, 40, rng, 3)[..., None])
 
@@ -378,27 +407,27 @@ def butcher():
         # sample position with density ~ use
         for _try in range(8):
             cx, cz = rng.uniform(-2.0, 1.05), rng.uniform(0.02, 0.62)
-            if rng.random() < 0.12 + 0.88 * np.exp(-(((cx + 0.35) / 0.5) ** 2 + ((cz - 0.34) / 0.2) ** 2)):
+            if cz > 0.08 and rng.random() < 0.03 + 0.97 * np.exp(-(((cx + 0.35) / 0.5) ** 2 + ((cz - 0.34) / 0.2) ** 2)):
                 break
         ang = rng.normal(np.pi / 2, 0.5) if rng.random() < 0.7 else rng.uniform(0, np.pi)
-        ln = rng.uniform(0.008, 0.05)
+        ln = rng.uniform(0.005, 0.028)
         x0, y0 = (cx + 2) * pxm_u, cz * pxm_v
         x1, y1 = x0 + np.cos(ang) * ln * pxm_u, y0 + np.sin(ang) * ln * pxm_v
-        d.line([x0, y0, x1, y1], fill=int(rng.uniform(70, 255)), width=1)
+        d.line([x0, y0, x1, y1], fill=int(rng.uniform(40, 170)), width=1)
     cut = np.asarray(cuts, np.float32) / 255
     cut[int((STRIP_DEPTH - 0.012) * pxm_v):] = 0  # no knife marks over the rounded nosing / front face
     cut_soft = blur(cut, 0.7)
-    lin = lin * (1 + 0.25 * cut_soft[..., None])  # fresh fibre is lighter
+    lin = lin * (1 + 0.12 * cut_soft[..., None])  # fresh fibre is lighter
 
     # glue lines darken a touch, joints tiny groove
     glue_s = blur(glue, 0.6)
     lin *= (1 - 0.35 * glue_s[..., None])
 
     # roughness: oiled 0.35-0.5, dry / scrubbed up to 0.72, cuts catch light differently (rougher)
-    r = 0.33 + 0.16 * (1 - oil) + 0.14 * use + 0.1 * (rgh - rgh.mean()) + 0.25 * cut_soft + 0.15 * stains
+    r = 0.33 + 0.16 * (1 - oil) + 0.10 * use - 0.12 * wet + 0.1 * (rgh - rgh.mean()) + 0.25 * cut_soft + 0.15 * stains
     r = np.clip(r, 0.25, 0.85)
     # normal: board grain + cut grooves + glue grooves + subtle cupping per strip
-    hgt = -cut_soft * 1.0 - glue_s * 0.6
+    hgt = -cut_soft * 0.5 - glue_s * 0.6
     cup = np.zeros((H, W), np.float32)
     for i in range(len(edges) - 2):
         y0, y1 = vpx[i], vpx[i + 1]
@@ -483,7 +512,7 @@ def rug():
     save("rug_orm.jpg", orm(0.6 + 0.4 * hgt, np.full((H, W), 0.92, np.float32), 0))
 
 
-JOBS = {"rug": rug, "beam": beam, "floor": floor, "walnut": walnut, "brick": brick, "plaster": plaster, "tile": tile, "steel": steel, "grunge": paint_grunge, "butcher": butcher}
+JOBS = {"ceiling": ceiling, "rug": rug, "beam": beam, "floor": floor, "walnut": walnut, "brick": brick, "plaster": plaster, "tile": tile, "steel": steel, "grunge": paint_grunge, "butcher": butcher}
 
 if __name__ == "__main__":
     only = None

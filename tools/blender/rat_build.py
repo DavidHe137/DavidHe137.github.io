@@ -8,8 +8,11 @@ edited.
 """
 import os
 import sys
+
+sys.dont_write_bytecode = True
 import time
 import math
+import json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -78,6 +81,22 @@ def frames(pts):
     return T, N, B
 
 
+def path_exists(bm, cand, curve, P):
+    start = min(cand, key=lambda i: np.linalg.norm(P[i] - curve[0]))
+    goal = min(cand, key=lambda i: np.linalg.norm(P[i] - curve[-1]))
+    seen, st = {start}, [start]
+    while st:
+        i = st.pop()
+        if i == goal:
+            return True
+        for e in bm.verts[i].link_edges:
+            j = e.other_vert(bm.verts[i]).index
+            if j in cand and j not in seen:
+                seen.add(j)
+                st.append(j)
+    return False
+
+
 def split_mouth(bm, lip):
     """Cut the closed head surface along the lip line and tuck both lips inward.
     Returns (upper chain, lower chain, upper tuck verts, lower tuck verts)."""
@@ -97,7 +116,10 @@ def split_mouth(bm, lip):
         return d
 
     dc = dist_curve(P)
-    cand = set(np.nonzero(dc < 0.0022)[0].tolist())
+    for band in (0.0022, 0.0032, 0.0045):
+        cand = set(np.nonzero(dc < band)[0].tolist())
+        if path_exists(bm, cand, curve, P):
+            break
     start = min(cand, key=lambda i: np.linalg.norm(P[i] - curve[0]))
     goal = min(cand, key=lambda i: np.linalg.norm(P[i] - curve[-1]))
     # Dijkstra hugging the curve
@@ -185,7 +207,7 @@ def split_mouth(bm, lip):
     return upper, lower, ut, lt
 
 
-def build_body(variant="chef", target_faces=22000):
+def build_body(variant="chef", target_faces=15000, n_around=16, ring_step=(0.0005, 0.0016), mouth=True, name="body"):
     f, ops, ex = rat_sdf.sdf(variant, detail=False)
     A = rat_sdf.anatomy(variant)
     body_ops = [o for o in ops if o["bone"] != "tail_01"]
@@ -199,8 +221,8 @@ def build_body(variant="chef", target_faces=22000):
     tail_op = [o for o in ops if o["bone"] == "tail_01"][0]
     stub_ops = body_ops + [dict(tail_op, prim=stub)]
     fs = lambda p, cull=None: rat_sdf.eval_ops(stub_ops, p, None, cull)
-    v, q = rat_mesh.mesh_sdf(fs, (-0.09, -0.08, -0.002), (0.09, 0.12, 0.19), 0.0004, log=log)
-    ob = rat_mesh.bl_mesh("body", v * 100, q)
+    v, q = rat_mesh.mesh_sdf(fs, (-0.07, -0.105, -0.002), (0.07, 0.10, 0.095), 0.00035, log=log)
+    ob = rat_mesh.bl_mesh(name, v * 100, q)
     activate(ob)
     ob.data.remesh_voxel_size = 0.04
     bpy.ops.object.voxel_remesh()
@@ -229,11 +251,10 @@ def build_body(variant="chef", target_faces=22000):
     bound = [e for e in bm.edges if e.is_boundary]
     log("cut boundary edges", len(bound))
     # tube rings
-    n_around = 16
     ring_s = [s_cut + 0.0012]
     while ring_s[-1] < tarc[-1] - 1e-6:
         r_here = np.interp(ring_s[-1], tarc, trad)
-        ring_s.append(min(tarc[-1], ring_s[-1] + float(np.clip(r_here * 0.5, 0.0005, 0.0016))))
+        ring_s.append(min(tarc[-1], ring_s[-1] + float(np.clip(r_here * 0.5 * ring_step[1] / 0.0016, ring_step[0], ring_step[1]))))
     ring_s = np.array(ring_s)
     C = np.stack([np.interp(ring_s, tarc, tpts[:, i]) for i in range(3)], -1)
     R = np.interp(ring_s, tarc, trad)
@@ -262,11 +283,11 @@ def build_body(variant="chef", target_faces=22000):
     log("bridged faces", len(out["faces"]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     tube_set = set(v for r in rings for v in r) | {tip}
-    upper, lower, utuck, ltuck = split_mouth(bm, ex["lip"])
+    upper, lower, utuck, ltuck = split_mouth(bm, ex["lip"]) if mouth else ([], [], [], [])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.verts.index_update()
     tags = {"tail_tube": tube_set, "lip_upper": set(upper), "lip_lower": set(lower), "tuck_upper": set(utuck), "tuck_lower": set(ltuck)}
-    tag_idx = {k: np.array([v.index for v in vs]) for k, vs in tags.items()}
+    tag_idx = {k: np.array([v.index for v in vs], dtype=int) for k, vs in tags.items()}
     bm.to_mesh(ob.data)
     bm.free()
     ob.data.update()
@@ -330,6 +351,18 @@ def bone_table(A):
     tp, tr, ts = rat_sdf.tail_curve(A, 15)
     for i in range(14):
         B["tail_%02d" % (i + 1)] = (tp[i], tp[i + 1], "hips" if i == 0 else "tail_%02d" % i, True)
+    # quadruped IK targets (non-deform, children of root) at the rest contacts
+    for s, S in ((1, ".L"), (-1, ".R")):
+        M = lambda p: V((s * p[0], p[1], p[2]))
+        hp = M(A["hand.L"]) * V((1, 1, 0)) + V((0, 0, 0.0005))
+        B["ik_hand" + S] = (hp, hp + V((0, -0.01, 0)), "root", False)
+        fp = M(A["foot.L"]) * V((1, 1, 0)) + V((0, 0, 0.0005))
+        B["ik_foot" + S] = (fp, fp + V((0, -0.01, 0)), "root", False)
+    # v1 face bones kept as non-deform aliases for one milestone (SPEC §21)
+    for n in list(B):
+        if n.startswith(("lid_upper", "lid_lower", "brow")):
+            h, t, par, _ = B[n]
+            B[n] = (h, t, par, False)
     return B
 
 
@@ -476,7 +509,7 @@ def skin_body(body, rig, A):
         seg_d[m] = d[m]
         arc[m] = darc[i] + t[m] * np.linalg.norm(ba)
     tail_r = np.interp(arc, darc, dr)
-    in_tail = (seg_d < tail_r * 1.6 + 0.0015) & (P[:, 1] > 0.02)
+    in_tail = (seg_d < tail_r * 1.6 + 0.0015) & (P[:, 1] > 0.05)
     # blend weight between body and tail near the root
     root_blend = smoothstep(0.004, 0.016, arc) * in_tail
     tw = np.zeros((nv, 14))
@@ -511,30 +544,28 @@ def skin_body(body, rig, A):
     hp = rat_sdf.HEAD_PIVOT
     jaw_h = np.array(A["jaw"])
     jaw_t = np.array(A["jaw_tip"])
-    hplane = P[:, 2] - (0.1045 + 0.42 * (P[:, 1] + 0.010))
-    head_mask = smoothstep(-0.0045, 0.0035, hplane) * (np.abs(P[:, 0]) < 0.04)
+    hplane = -(P[:, 1] + 0.041) - 0.15 * (P[:, 2] - 0.045)
+    head_mask = smoothstep(-0.0045, 0.0035, hplane)
     # jaw: everything below the lip line in front of the hinge, hard split at the lips
     lip = rat_sdf.catmull(rat_sdf.build_ops("chef")[1]["lip"], 120)
     k = np.argmin(np.linalg.norm(P[:, None, :2] - lip[None, :, :2], axis=2), axis=1)
     side = P[:, 2] - lip[k, 2]
     below = smoothstep(0.0006, -0.0016, side)
-    front = smoothstep(jaw_h[1] + 0.006, jaw_h[1] - 0.006, P[:, 1])
-    jaw_w = below * front * head_mask * smoothstep(0.019, 0.013, np.abs(P[:, 0]))
+    front = smoothstep(jaw_h[1] + 0.004, jaw_h[1] - 0.006, P[:, 1])
+    jaw_w = below * front * head_mask * smoothstep(0.012, 0.008, np.abs(P[:, 0]))
     att = lambda n: attr_np(body, n) > 0.5
     fixed = att("lip_upper") | att("tuck_upper") | att("lip_lower") | att("tuck_lower")
     jaw_w[att("lip_upper") | att("tuck_upper")] = 0
     jaw_w[att("lip_lower") | att("tuck_lower")] = 1
     jaw_w = laplace_smooth(body, jaw_w, 6, fixed)
     nose_tip = np.array(A["nose_tip"])
-    nose_w = np.exp(-(np.linalg.norm(P - nose_tip, axis=1) / 0.0075) ** 2) * (1 - jaw_w)
+    nose_w = np.exp(-(np.linalg.norm(P - nose_tip, axis=1) / 0.0055) ** 2) * (1 - jaw_w)
     face = {}
     face["jaw"] = jaw_w
     face["nose"] = nose_w * 0.8
     for s, S in ((1, ".L"), (-1, ".R")):
         wpos = np.array(A["whiskers.L"]) * np.array([s, 1, 1])
-        face["whiskers" + S] = np.exp(-(np.linalg.norm(P - wpos, axis=1) / 0.0045) ** 2) * 0.7 * (1 - jaw_w)
-        bpos = np.array(A["brow.L"]) * np.array([s, 1, 1])
-        face["brow" + S] = np.exp(-(np.linalg.norm((P - bpos) * np.array([0.8, 1.0, 1.4]), axis=1) / 0.0055) ** 2) * 0.85
+        face["whiskers" + S] = np.exp(-(np.linalg.norm(P - wpos, axis=1) / 0.0035) ** 2) * 0.6 * (1 - jaw_w)
     # head weight = head_mask minus face bones; neck keeps the rest
     headw = W[:, col["head"]] + W[:, col["neck"]] * head_mask
     tot_face = sum(face.values())
@@ -651,111 +682,150 @@ def sdf_part(name, f, lo, hi, voxel, faces, bone=None, weights_fn=None):
 
 
 def build_parts(rig, A, ex):
+    """v2 parts: bead eyes, ears, nose, whiskers, small mouth bag."""
     er = ex["eye_r"]
     objs = []
-    # ---- eye texture (masks) + composite for the glb fallback
-    img = rat_parts.iris_texture(512)
-    save_png(img, os.path.join(TEX, "eye_mask.png"))
-    comp = np.zeros_like(img)
-    iris_col = np.array([0.42, 0.24, 0.11])
-    base = np.array([0.93, 0.91, 0.88])
-    lum = img[..., 0:1]
-    c = base * (1 - img[..., 3:4] * np.array([0.0, 0.25, 0.25]))
-    c = c * (1 - img[..., 1:2]) + img[..., 1:2] * iris_col * (0.4 + 1.2 * lum)
-    c = c * (1 - img[..., 2:3]) + img[..., 2:3] * 0.02
-    comp[..., :3] = np.clip(c, 0, 1)
-    comp[..., 3] = 1
-    eimg = bpy.data.images.new("eye_color", 512, 512, alpha=True)
-    eimg.pixels.foreach_set(comp[::-1].astype(np.float32).ravel())
-    eimg.pack()
-    m_eye = material("EYE_eye", rough=0.25, image=eimg, coat=1.0)
-    m_cornea = material("EYE_cornea", (1, 1, 1, 1), rough=0.02, alpha=0.08)
-    m_lid = material("FUR_lid", (0.35, 0.38, 0.42, 1), rough=0.75)
+    m_eye = material("EYE_bead", (0.01, 0.01, 0.012, 1), rough=0.08, coat=1.0)
     m_nose = material("SKIN_nose", (0.85, 0.45, 0.43, 1), rough=0.3, coat=0.6)
     m_ear = material("SKIN_ear", (0.85, 0.55, 0.55, 1), rough=0.55)
-    m_teeth = material("SKIN_teeth", (0.92, 0.86, 0.70, 1), rough=0.3, coat=0.5)
     m_mouth = material("SKIN_mouth", (0.30, 0.06, 0.07, 1), rough=0.5)
-    m_tongue = material("SKIN_tongue", (0.75, 0.32, 0.34, 1), rough=0.4)
     m_wh = material("SKIN_whisker", (0.85, 0.85, 0.85, 1), rough=0.35)
-    m_nail = material("SKIN_nail", (0.90, 0.80, 0.72, 1), rough=0.35, coat=0.3)
     for side in (1, -1):
-        eye, cornea = rat_parts.make_eye(A, er, side)
+        S = ".L" if side > 0 else ".R"
+        c = np.array(A["eye.L"]) * np.array([side, 1, 1])
+        V, F, pol = rat_parts.lathe([(er * math.sin(t), er * math.cos(t)) for t in np.linspace(0.001, math.pi - 0.001, 14)], 20, c, (side * 0.55, -0.83, 0.1), (0, 0, 1))
+        eye = rat_parts.Part("eye" + S, V, F, np.zeros((len(V), 2)), bone="eye" + S, material="EYE_bead")
+        sq = c + (V - c) * np.array([1.08, 1.08, 0.12])  # blink: quick vertical squash of the bead
+        eye.shape_keys["blink" + ("_L" if side > 0 else "_R")] = sq
         objs.append(part_object(eye, rig, m_eye))
-        objs.append(part_object(cornea, rig, m_cornea))
-        for up in (True, False):
-            objs.append(part_object(rat_parts.make_lid(A, er, side, up), rig, m_lid))
-        ear = rat_parts.make_ear(A, side)
+        ear = rat_parts.make_ear(A, side, scale=0.78, nr=4, nphi=12)
         ob = part_object(ear, rig, m_ear)
-        a = ob.data.attributes.new("_ear_inner", "FLOAT", "POINT")
-        a.data.foreach_set("value", ear.inner.astype(np.float32))
+        a_ = ob.data.attributes.new("_ear_inner", "FLOAT", "POINT")
+        a_.data.foreach_set("value", ear.inner.astype(np.float32))
         objs.append(ob)
-        objs.append(part_object(rat_parts.make_whiskers(A, side), rig, m_wh))
-    # ---- nose
+        objs.append(part_object(rat_parts.make_whiskers(A, side, n=4), rig, m_wh))
     nc = ex["nose_c"]
-    nf = rat_parts.nose_sdf(nc)
-    V, Fc = sdf_part("nose", nf, nc - 0.009, nc + 0.009, 0.00010, 2400)
+    nf = rat_parts.nose_sdf(nc, scale=0.44)
+    V, Fc = sdf_part("nose", nf, nc - 0.006, nc + 0.006, 0.00007, 1600)
     nose = rat_parts.Part("nose", V, Fc, None, bone="nose", material="SKIN_nose")
-    sniff = V.copy()
-    q = V - nc
-    sniff = nc + q * np.array([1.06, 1.0, 1.04]) + np.array([0, 0.0004, 0.0009])
-    nose.shape_keys["sniff"] = sniff
+    nose.shape_keys["nose_twitch"] = nc + (V - nc) * np.array([1.05, 1.0, 1.03]) + np.array([0, 0.0002, 0.0007])
+    nose.shape_keys["sniff"] = nc + (V - nc) * np.array([1.08, 1.0, 1.05]) + np.array([0, 0.0003, 0.0004])
     objs.append(part_object(nose, rig, m_nose))
-    # ---- teeth
     lip = ex["lip"]
     lc = lip[len(lip) // 2]
-    tf = []
-    for s in (1, -1):
-        tf.append(rat_parts.round_box(lc + np.array([s * 0.00088, 0.0011, 0.0004]), (0.00078, 0.00045, 0.0021), 0.00032, rat_sdf.rot_matrix(14, 0, 0)))
-    up_f = lambda p, cull=None: np.minimum(tf[0](p), tf[1](p))
-    V, Fc = sdf_part("teeth_upper", up_f, lc - 0.006, lc + 0.006, 0.00006, 700)
-    objs.append(part_object(rat_parts.Part("teeth_upper", V, Fc, None, bone="head"), rig, m_teeth))
-    tl = []
-    for s in (1, -1):
-        tl.append(rat_parts.round_box(lc + np.array([s * 0.00068, 0.0022, -0.0012]), (0.00058, 0.00038, 0.0015), 0.00026, rat_sdf.rot_matrix(-18, 0, 0)))
-    lo_f = lambda p, cull=None: np.minimum(tl[0](p), tl[1](p))
-    V, Fc = sdf_part("teeth_lower", lo_f, lc - 0.006, lc + 0.006, 0.00006, 600)
-    objs.append(part_object(rat_parts.Part("teeth_lower", V, Fc, None, bone="jaw"), rig, m_teeth))
-    # ---- mouth bag and tongue, kept inside the head
     body_f, _, _ = rat_sdf.sdf("chef", detail=False)
-    bc = lc + np.array([0, 0.0105, -0.0002])
-    bag = rat_sdf.Ell(bc, (0.0068, 0.0125, 0.0046))
-    V, Fc = sdf_part("mouth", lambda p, cull=None: bag(p), bc - 0.015, bc + 0.015, 0.0003, 900)
+    bc = lc + np.array([0, 0.0055, 0.0])
+    bag = rat_sdf.Ell(bc, (0.0040, 0.0065, 0.0026))
+    V, Fc = sdf_part("mouth", lambda p, cull=None: bag(p), bc - 0.01, bc + 0.01, 0.0002, 600)
     for _ in range(6):
         d = body_f(V)
-        out = d > -0.0005
-        V[out] = bc + (V[out] - bc) * 0.93
-    jaw_side = np.clip((bc[2] + 0.0008 - V[:, 2]) / 0.0016, 0, 1)
-    bagp = rat_parts.Part("mouth", V, Fc, None, weights={"head": 1 - jaw_side, "jaw": jaw_side})
-    objs.append(part_object(bagp, rig, m_mouth))
-    tc = lc + np.array([0, 0.0085, -0.0021])
-    tong = rat_sdf.Ell(tc, (0.0040, 0.0072, 0.0015))
-    V, Fc = sdf_part("tongue", lambda p, cull=None: tong(p), tc - 0.01, tc + 0.01, 0.00015, 700)
-    objs.append(part_object(rat_parts.Part("tongue", V, Fc, None, bone="jaw"), rig, m_tongue))
-    # ---- nails: small glossy caps on finger and toe tips
-    nails_V, nails_F, nails_W = [], [], {}
-    for side, S in ((1, ".L"), (-1, ".R")):
-        for i in range(1, 5):
-            b, m_, t = A["fingers.L"][i]
-            t = np.array(t) * np.array([side, 1, 1])
-            m_ = np.array(m_) * np.array([side, 1, 1])
-            d = rat_parts._norm(t - m_)
-            nails_append(nails_V, nails_F, nails_W, t + d * 0.0006 + np.array([0, 0, 0.0009]), d, 0.0011, "finger_%d_02%s" % (i, S))
-        for j, (ang, ln) in enumerate([(-30, 0.0068), (-12, 0.0102), (0, 0.0112), (12, 0.0102), (26, 0.0080)]):
-            d = np.array([math.sin(math.radians(ang)) * side, -math.cos(math.radians(ang)), 0.0])
-            base = np.array((side * 0.0183, -0.0150, 0.0028)) + np.array([side * (j - 2) * 0.0019, 0, 0])
-            tip = base + d * ln + np.array([0, 0, -0.0012])
-            nails_append(nails_V, nails_F, nails_W, tip + d * 0.0004 + np.array([0, 0, 0.0007]), d, 0.0009, "toe" + S)
-    nV = np.array(nails_V)
-    W = {k: np.array(v) for k, v in nails_W.items()}
-    objs.append(part_object(rat_parts.Part("nails", nV, nails_F, None, weights=W), rig, m_nail))
+        out = d > -0.0004
+        V[out] = bc + (V[out] - bc) * 0.92
+    jaw_side = np.clip((bc[2] + 0.0006 - V[:, 2]) / 0.0012, 0, 1)
+    objs.append(part_object(rat_parts.Part("mouth", V, Fc, None, weights={"head": 1 - jaw_side, "jaw": jaw_side}), rig, m_mouth))
     for ob in objs:
         activate(ob)
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.select_all(action="SELECT")
-        if ob.name.startswith(("ear", "lid_upper", "lid_lower")) or ob.name in ("nose", "teeth_upper", "teeth_lower", "tongue", "nails"):
+        if not ob.name.startswith(("mouth", "whisk")):
             bpy.ops.mesh.normals_make_consistent(inside=False)
         bpy.ops.object.mode_set(mode="OBJECT")
     return objs
+
+
+def lowpoly_weights(ob, names):
+    W = np.zeros((len(ob.data.vertices), len(names)))
+    col = {n: i for i, n in enumerate(names)}
+    gi = {vg.index: col.get(vg.name) for vg in ob.vertex_groups}
+    for v in ob.data.vertices:
+        for g in v.groups:
+            j = gi.get(g.group)
+            if j is not None:
+                W[v.index, j] = g.weight
+    return W
+
+
+def coat_masks(p, n, tail, A):
+    """Coat-region masks (same rules as the baked fur maps) for arbitrary points/normals (N,3)."""
+    ss = smoothstep
+    x, y, z = p[..., 0], p[..., 1], p[..., 2]
+    ax = np.abs(x)
+    paw = ss(0.0105, 0.0070, z) * (y < -0.012) * (ax > 0.007)
+    foot = ss(0.0090, 0.0060, z) * (y > -0.005) * (ax > 0.008)
+    skin = np.clip(np.maximum.reduce([paw, foot, ss(0.2, 0.8, tail)]), 0, 1)
+    nose_tip = np.array(A["nose_tip"])
+    dn = np.linalg.norm(p - nose_tip, axis=-1)
+    muzzle = ss(0.018, 0.007, dn)
+    dors = np.clip(0.5 + 0.9 * n[..., 2] + 0.25 * ss(0.030, 0.050, z), 0, 1)
+    belly = np.clip(ss(0.1, -0.5, n[..., 2]) + ss(0.022, 0.012, z) * 0.5, 0, 1)
+    back = np.clip(dors * (1 - belly), 0, 1)
+    edge_y = -0.012 + 0.010 * ss(0.02, 0.07, z) - 0.006 * belly + 0.0012 * np.sin(x * 260 + 1.3) * np.sin(z * 210)
+    hood = ss(edge_y + 0.002, edge_y - 0.004, y)
+    hood *= np.maximum(ss(0.018, 0.028, z), ss(0.009, 0.005, ax))   # keep the front legs light (no "stockings")
+    stripe = ss(0.0062, 0.0032, ax) * ss(0.2, 0.6, n[..., 2]) * ss(0.07, 0.055, y)
+    light = np.clip(muzzle * 0.8 + belly * 0.4, 0, 1)
+    return dict(back=back, light=light, hood=hood, stripe=stripe, skin=skin)
+
+
+def build_lowpoly(A, hi_body, W, names, rig, faces=560):
+    """Look (c): deliberate, even facets. A low-count QuadriFlow body + 6-sided tail, skin weights
+    transferred from the hi mesh, faces split so every facet carries its own coat value
+    (patterns follow facet edges crisply) and keeps the smooth normal for gentle flat shading."""
+    lp = build_body("chef", target_faces=faces, n_around=6, ring_step=(0.004, 0.009), mouth=False, name="body_lowpoly")
+    Phi = rat_mesh.verts_np(hi_body)
+    Plo = rat_mesh.verts_np(lp)
+    wd = nn_weights(hi_body, W, names, Phi, Plo, k=3)
+    activate(lp)
+    bm = bmesh.new()
+    bm.from_mesh(lp.data)
+    bm.normal_update()
+    sm = {v.index: np.array(v.normal) for v in bm.verts}
+    tail_l = bm.verts.layers.float.get("tail_tube")
+    tv = {v.index: (v[tail_l] if tail_l else 0.0) for v in bm.verts}
+    # per-corner data before the split
+    orig = bm.verts.layers.int.new("orig")
+    for v in bm.verts:
+        v[orig] = v.index
+    bmesh.ops.split_edges(bm, edges=bm.edges[:])
+    bm.verts.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+    nv = len(bm.verts)
+    fc = np.zeros((nv, 3))
+    fn = np.zeros((nv, 3))
+    snrm = np.zeros((nv, 3))
+    tl = np.zeros(nv)
+    oi = np.zeros(nv, int)
+    for f in bm.faces:
+        c = np.array(f.calc_center_median())
+        nrm = np.array(f.normal)
+        for v in f.verts:
+            fc[v.index] = c
+            fn[v.index] = nrm
+            snrm[v.index] = sm[v[orig]]
+            tl[v.index] = tv[v[orig]]
+            oi[v.index] = v[orig]
+    bm.verts.layers.int.remove(orig)
+    bm.to_mesh(lp.data)
+    bm.free()
+    m = coat_masks(fc, fn, tl, A)
+    for nm, arr in (("_coata", np.stack([m["back"], m["light"], m["hood"]], -1)), ("_coatb", np.stack([m["stripe"], m["skin"], np.zeros(nv)], -1)), ("_fc", fc), ("_sn", snrm)):
+        a_ = lp.data.attributes.new(nm, "FLOAT_VECTOR", "POINT")
+        a_.data.foreach_set("vector", arr.astype(np.float32).ravel())
+    t_ = lp.data.attributes.get("tail_tube") or lp.data.attributes.new("tail_tube", "FLOAT", "POINT")
+    t_.data.foreach_set("value", tl.astype(np.float32))
+    lp.vertex_groups.clear()
+    for bn, w in wd.items():
+        vg = lp.vertex_groups.new(name=bn)
+        w2 = w[oi]
+        for i in np.nonzero(w2 > 0)[0]:
+            vg.add([int(i)], float(w2[i]), "REPLACE")
+    mod = lp.modifiers.new("rig", "ARMATURE")
+    mod.object = rig
+    lp.parent = rig
+    lp.data.polygons.foreach_set("use_smooth", np.zeros(len(lp.data.polygons), bool))
+    lp.data.materials.append(material("FUR_lowpoly", (0.36, 0.40, 0.44, 1), rough=0.8))
+    log("lowpoly faces", len(lp.data.polygons), "verts", nv)
+    return lp
 
 
 def nails_append(V, F, W, c, d, size, bone):
@@ -858,27 +928,22 @@ def flow_field(body, A, W, names):
     for n in names:
         h, t = np.asarray(B[n][0]), np.asarray(B[n][1])
         d = (t - h) / (np.linalg.norm(t - h) + 1e-9)
-        if n in ("hips", "spine_01", "spine_02"):
-            d = np.array([0, 0.55, -1.0])
-        elif n in ("chest", "neck"):
-            d = np.array([0, 0.35, -1.0])
+        if n in ("hips", "spine_01", "spine_02", "chest", "neck"):
+            d = np.array([0, 1.0, -0.25])
         elif n in ("head",):
-            d = np.array([0, 1.0, 0.10])
+            d = np.array([0, 1.0, 0.05])
         elif n in ("jaw",):
-            d = np.array([0, 0.8, -0.5])
-        elif n.startswith(("thigh", "shin", "foot")):
-            d = np.array([0, 0.25, -1.0])
-        elif n.startswith("shoulder"):
-            d = np.array([np.sign(h[0] + t[0]) * 0.3, 0.25, -1.0])
-        elif n.startswith(("upper_arm", "forearm", "hand")):
-            d = d + np.array([0, 0.25, -0.25])
-        elif n.startswith(("brow", "whiskers", "nose")):
-            d = np.array([np.sign(h[0] + 1e-9) * 0.6 if n != "nose" else 0, 1.0, 0.15])
+            d = np.array([0, 1.0, -0.3])
+        elif n.startswith(("thigh", "shin", "foot", "upper_arm", "forearm", "hand", "shoulder")):
+            d = np.array([0, 0.3, -1.0])
+        elif n.startswith(("whiskers", "nose")):
+            d = np.array([0, 1.0, 0.1])
         dirs[n] = d / np.linalg.norm(d)
     D = np.zeros_like(P)
     for j, n in enumerate(names):
         D += W[:, j:j + 1] * dirs.get(n, np.array([0, 0, -1.0]))
-    # cheeks / face sides sweep back-and-down from the muzzle
+    side = np.clip(np.abs(N[:, 0]) - 0.3, 0, 1)[:, None]
+    D = D + side * np.array([0, 0.2, -0.8])
     D -= N * np.einsum("ij,ij->i", D, N)[:, None]
     D /= np.linalg.norm(D, axis=1, keepdims=True) + 1e-9
     return D
@@ -917,52 +982,46 @@ def compute_maps(body, A, W, names, size=2048):
     x, y, z = p[..., 0], p[..., 1], p[..., 2]
     ax = np.abs(x)
     ss = smoothstep
-    # ---- skin (bare) mask
-    wrist = A["hand.L"][0] - 0.002
-    hand = ss(wrist - 0.003, wrist + 0.002, ax) * (z > 0.07)
-    foot = ss(0.0125, 0.0075, z) * (ax > 0.008)
+    # ---- skin (bare) mask: paws, feet, tail, lips
+    paw = ss(0.0105, 0.0070, z) * (y < -0.012) * (ax > 0.007)
+    foot = ss(0.0090, 0.0060, z) * (y > -0.005) * (ax > 0.008)
     tail = ss(0.2, 0.8, att["tail_tube"])
     lips = np.maximum(att["tuck_upper"], att["tuck_lower"])
-    skin = np.clip(np.maximum.reduce([hand, foot, tail, lips]), 0, 1)
-    # ---- regions
-    head = ss(-0.004, 0.004, z - (0.1045 + 0.42 * (y + 0.010)))
+    skin = np.clip(np.maximum.reduce([paw, foot, tail, lips]), 0, 1)
+    # ---- regions for coats
+    head = ss(-0.004, 0.004, -(y + 0.041) - 0.15 * (z - 0.045))
     nose_tip = np.array(A["nose_tip"])
     dn = np.linalg.norm(p - nose_tip, axis=-1)
-    muzzle = ss(0.026, 0.012, dn) * head
+    muzzle = ss(0.020, 0.008, dn)
+    dors = np.clip(0.5 + 0.9 * n[..., 2] + 0.25 * ss(0.030, 0.050, z), 0, 1)   # top vs belly
+    belly = np.clip(ss(0.1, -0.5, n[..., 2]) + ss(0.022, 0.012, z) * 0.5, 0, 1)
+    back = np.clip(dors * (1 - belly), 0, 1)
+    # hood: head, neck and shoulders; the edge sweeps back over the shoulders and is a little ragged
+    edge_y = -0.012 + 0.010 * ss(0.02, 0.07, z) - 0.006 * belly + 0.0012 * np.sin(x * 260 + 1.3) * np.sin(z * 210) + 0.0006 * np.sin(x * 610 + z * 420)
+    hood = ss(edge_y + 0.002, edge_y - 0.004, y)
+    hood *= np.maximum(ss(0.018, 0.028, z), ss(0.009, 0.005, ax))
+    stripe = ss(0.0062 + 0.001 * np.sin(y * 400), 0.0032, ax) * ss(0.2, 0.6, n[..., 2]) * ss(0.07, 0.055, y)
+    limb = (z < 0.022) & (ax > 0.010)
+    # ---- fur length (0..1 of FUR_MAX): short, clean coat; short face so the beads read
+    length = np.full(x.shape, 0.9) + 0.1 * back
+    length = np.where(head > 0.5, 0.6 + 0.2 * ss(0.025, 0.045, dn), length)
+    length *= 1 - 0.75 * muzzle
     eye = np.array(A["eye.L"])
     de = np.minimum(np.linalg.norm(p - eye, axis=-1), np.linalg.norm(p - eye * np.array([-1, 1, 1]), axis=-1))
-    eyering = ss(0.0165, 0.0115, de) * head
-    # dorsal (back/top) vs ventral (belly/chest/throat/chin)
-    dors = np.clip(0.5 + 0.75 * (n[..., 1] * 0.75 + n[..., 2] * 0.45), 0, 1)
-    belly_patch = ss(0.75, 0.1, np.sqrt((x / 0.020) ** 2 + ((z - 0.072) / 0.042) ** 2)) * ss(0.0, -0.4, n[..., 1])
-    throat = ss(0.012, 0.0, -(z - (0.112 + 0.42 * (y + 0.01)))) * ss(0.2, -0.5, n[..., 2]) * (z > 0.095)
-    ventral = np.clip(np.maximum(belly_patch, throat * 0.9) + (1 - dors) * 0.25, 0, 1)
-    back = np.clip(dors * (1 - ventral), 0, 1)
-    limb = (ax > 0.03) & (z > 0.07)
-    # ---- fur length (0..1 of FUR_MAX)
-    length = np.full(x.shape, 0.85)
-    length = length + 0.15 * back
-    length = np.where(head > 0.5, 0.55 + 0.25 * ss(0.03, 0.05, dn), length)
-    length *= 1 - 0.8 * muzzle
-    length *= 1 - 0.45 * eyering
-    cheek = np.exp(-((ax - 0.0175) ** 2 / 0.006 ** 2 + (y + 0.017) ** 2 / 0.010 ** 2 + (z - 0.121) ** 2 / 0.008 ** 2))
-    length = length + 0.55 * cheek  # fluffy cheek tufts
-    scruff = np.exp(-((y - 0.012) ** 2 / 0.010 ** 2 + (z - 0.115) ** 2 / 0.012 ** 2)) * (ax < 0.02)
-    length = length + 0.35 * scruff
-    length = np.where(limb, length * (0.75 - 0.4 * ss(0.040, 0.054, ax)), length)
+    length *= ss(0.0030, 0.0065, de)
+    length = np.where(limb, length * 0.55, length)
     length *= 1 - ss(0.0, 0.6, skin)
-    length *= 1 - 0.6 * ss(0.016, 0.008, z)  # short at the ankles
-    density = np.clip(0.75 + 0.25 * back - 0.25 * muzzle, 0, 1)
-    clump = np.clip(0.55 + 0.35 * back + 0.4 * cheek + 0.3 * scruff - 0.4 * muzzle, 0, 1)
-    lift = np.clip(0.15 + 0.6 * cheek + 0.4 * scruff, 0, 1)
-    mark_light = np.clip(muzzle * 0.9 + cheek * 0.3, 0, 1)
-    mark_dark = np.clip(eyering * 0.6 + ss(0.4, 0.95, n[..., 1]) * ss(0.06, 0.09, z) * (ax < 0.012) * 0.5, 0, 1)
+    density = np.clip(0.8 + 0.2 * back - 0.25 * muzzle, 0, 1)
+    clump = np.clip(0.35 + 0.25 * back - 0.3 * muzzle, 0, 1)
+    lift = np.clip(0.1 + 0.2 * head * (1 - muzzle), 0, 1)
+    mark_light = np.clip(muzzle * 0.8 + belly * 0.4, 0, 1)
+    mark_dark = np.clip(hood, 0, 1)
     aoc = np.clip(ao, 0, 1)
     # RGB only: browsers premultiply PNG alpha, which would destroy data stored under A=0
     fa = np.stack([length, density, clump], -1)
     fb = np.stack([back, mark_light, mark_dark], -1)
     fc = np.stack([0.5 + 0.5 * fx, 0.5 + 0.5 * fy, lift], -1)
-    fd = np.stack([skin, aoc, np.zeros_like(x)], -1)
+    fd = np.stack([skin, aoc, stripe], -1)
     for arr in (fa, fb, fc, fd):
         arr[~valid] = 0
     fd[~valid, 0] = 1
@@ -971,6 +1030,356 @@ def compute_maps(body, A, W, names, size=2048):
     save_png(np.clip(fc, 0, 1), os.path.join(TEX, "fur_flow.png"))
     save_png(np.clip(fd, 0, 1), os.path.join(TEX, "fur_skin.png"))
     log("maps baked")
+
+
+# =========================================================================== shape keys + variants
+
+
+def gauss(P, c, r):
+    return np.exp(-np.sum((P - np.asarray(c)) ** 2, axis=1) / (r * r))
+
+
+def rotate_pts(P, c, axis, ang):
+    axis = np.asarray(axis, float) / np.linalg.norm(axis)
+    q = P - c
+    cs, sn = math.cos(ang), math.sin(ang)
+    return c + q * cs + np.cross(axis, q) * sn + np.outer(q @ axis, axis) * (1 - cs)
+
+
+def expression_keys(body, A, ex, W, names):
+    """v2: expression lives in body language; the face keeps only small keys."""
+    P = rat_mesh.verts_np(body)
+    col = {n: i for i, n in enumerate(names)}
+    nc = ex["nose_c"]
+    K = {}
+    jw = W[:, col["jaw"]]
+    opened = rotate_pts(P, np.array(A["jaw"]), (1, 0, 0), math.radians(-14))
+    K["mouth_open"] = P + (opened - P) * jw[:, None]
+    tw = gauss(P, nc, 0.0060)[:, None]
+    K["nose_twitch"] = P + tw * np.array([0, 0.0002, 0.0007])
+    d = gauss(P, nc, 0.0070)[:, None] * np.array([0, 0.0004, 0.0006])
+    for s_ in (1, -1):
+        d += gauss(P, np.array(A["whiskers.L"]) * np.array([s_, 1, 1]), 0.0035)[:, None] * np.array([s_ * 0.0002, -0.0003, 0.0005])
+    K["sniff"] = P + d
+    return K
+
+
+def snout_warp(P, variant):
+    """Smooth space warp carrying the muzzle (and everything on it) with the variant's snout offset."""
+    prm = rat_sdf.params(variant)
+    off = rat_sdf.snout_offset(prm.get("snout", 1.0), prm.get("snout_droop", 0.0))
+    nose = np.array(rat_sdf.anatomy("chef")["nose_tip"])
+    t = smoothstep(-0.060, nose[1], P[:, 1]) * smoothstep(0.024, 0.016, np.abs(P[:, 0]))
+    return P + t[:, None] * off
+
+
+def variant_deltas(body, variant):
+    """Warp the base body by the snout change, then project onto the variant's sculpt."""
+    P0 = rat_mesh.verts_np(body)
+    P = snout_warp(P0, variant)
+    f, ops, ex = rat_sdf.sdf(variant, detail=False)
+    tube = attr_np(body, "tail_tube") > 0.5
+    tuck = (attr_np(body, "tuck_upper") > 0.5) | (attr_np(body, "tuck_lower") > 0.5)
+    surf = ~(tube | tuck)
+    Q = P.copy()
+    Q[surf] = rat_mesh.project_to_sdf(P[surf], f, iters=8, step_max=0.006)
+    D = Q - P
+    # tucked lips follow their nearest surface vertex
+    from mathutils import kdtree
+    kd = kdtree.KDTree(int(surf.sum()))
+    idx = np.nonzero(surf)[0]
+    for k, i in enumerate(idx):
+        kd.insert(P[i], k)
+    kd.balance()
+    for i in np.nonzero(tuck)[0]:
+        _, k, _ = kd.find(P[i])
+        D[i] = D[idx[k]]
+    D = np.stack([laplace_smooth(body, D[:, c], 2) for c in range(3)], -1)
+    D[tube] = 0
+    return D + (P - P0), ex
+
+
+def transfer_deltas(body_P, body_D, pts, k=6):
+    from mathutils import kdtree
+    kd = kdtree.KDTree(len(body_P))
+    for i, p in enumerate(body_P):
+        kd.insert(p, i)
+    kd.balance()
+    out = np.zeros_like(pts)
+    for j, p in enumerate(pts):
+        nn = kd.find_n(p, k)
+        w = np.array([1.0 / (d + 1e-5) for (_, _, d) in nn])
+        out[j] = sum(wi * body_D[i] for wi, (_, i, _) in zip(w, nn)) / w.sum()
+    return out
+
+
+def add_key(ob, name, V):
+    if ob.data.shape_keys is None:
+        ob.shape_key_add(name="Basis")
+    sk = ob.shape_key_add(name=name)
+    sk.data.foreach_set("co", np.asarray(V, np.float32).ravel())
+
+
+def build_variants(body, parts, A, rig=None, W=None, names=None):
+    P = rat_mesh.verts_np(body)
+    acc = build_accessories(rig, body, W, names, A, "chef", np.zeros_like(P)) if rig else []
+    base_ex = rat_sdf.build_ops("chef")[1]
+    er0 = base_ex["eye_r"]
+    for v in rat_sdf.VARIANTS:
+        if v == "chef":
+            continue
+        D, ex = variant_deltas(body, v)
+        prm = rat_sdf.params(v)
+        add_key(body, "var_" + v, P + D)
+        for ob in parts:
+            V = rat_mesh.verts_np(ob)
+            n = ob.name
+            if n.startswith(("eye", "cornea", "lid_")):
+                s = 1 if n.endswith(".L") else -1
+                c = np.array(A["eye.L"]) * np.array([s, 1, 1])
+                dc = transfer_deltas(P, D, c[None], 10)[0]
+                V2 = c + dc + (V - c) * prm.get("eye", 1.0)
+            elif n.startswith("ear"):
+                s = 1 if n.endswith(".L") else -1
+                c = np.array(A["ear.L"]) * np.array([s, 1, 1])
+                dc = transfer_deltas(P, D, c[None], 10)[0]
+                V2 = c + dc + (V - c) * prm.get("ear", 1.0)
+            elif n.startswith("whiskers"):
+                sgn = 1 if n.endswith(".L") else -1
+                pad = np.array(A["whiskers.L"]) * np.array([sgn, 1, 1])
+                V2 = V + (snout_warp(pad[None], v)[0] - pad) + transfer_deltas(P, D, pad[None], 8)[0] * 0.5
+            elif n in ("nose", "teeth_upper", "teeth_lower", "mouth", "tongue"):
+                V2 = snout_warp(V, v)
+                if n == "nose":
+                    V2 = V + (ex["nose_c"] - base_ex["nose_c"])
+            elif n.startswith("acc_"):
+                continue
+            elif n == "body_lowpoly":
+                Dl, _ = variant_deltas(ob, v)
+                V2 = V + Dl
+            else:
+                V2 = V + transfer_deltas(P, D, V)
+            add_key(ob, "var_" + v, V2)
+        log("variant", v, "max delta %.4f" % np.abs(D).max())
+        if rig:
+            acc += build_accessories(rig, body, W, names, A, v, D)
+    return acc
+
+
+# =========================================================================== accessories
+
+
+def nn_weights(body, W, names, Pv, pts, k=4):
+    """Skin weights for accessory verts copied from the nearest body verts (variant space)."""
+    from mathutils import kdtree
+    kd = kdtree.KDTree(len(Pv))
+    for i, p in enumerate(Pv):
+        kd.insert(p, i)
+    kd.balance()
+    out = np.zeros((len(pts), W.shape[1]))
+    for j, p in enumerate(pts):
+        nn = kd.find_n(p, k)
+        w = np.array([1.0 / (d + 1e-4) for (_, _, d) in nn])
+        out[j] = sum(wi * W[i] for wi, (_, i, _) in zip(w, nn)) / w.sum()
+    out[out < 0.02] = 0
+    out /= out.sum(1, keepdims=True)
+    return {names[c]: out[:, c] for c in range(W.shape[1]) if out[:, c].max() > 0}
+
+
+def to_gltf(p):
+    return [float(p[0]), float(p[2]), float(-p[1])]
+
+
+def build_accessories(rig, body, W, names, A, variant, D):
+    if True:  # v2 (SPEC §20b): accessories are optional and minimal; rebuilt after the look is picked
+        return []
+    f, ops, ex = rat_sdf.sdf(variant, detail=False)
+    Pv = rat_mesh.verts_np(body) + D
+    objs = []
+    rp = rat_parts
+    if variant == "chef":
+        # tiny linen neckerchief: band around the neck + a flap on the chest + knot
+        c = np.array([0, 0.0010, 0.1035])
+        nrm = rp._norm((0, -0.42, 1))
+        nb = 72
+        e1 = rp._norm(np.array([0, -1.0, 0]) - nrm * (np.array([0, -1.0, 0]) @ nrm))
+        e2 = np.cross(nrm, e1)
+        rows = 4
+        R = np.zeros((nb, rows))
+        for i in range(nb):
+            a = 2 * math.pi * i / nb
+            d = math.cos(a) * e1 + math.sin(a) * e2
+            for r in range(rows):
+                o = c + nrm * ((r / (rows - 1) - 0.5) * 0.0058)
+                R[i, r] = min(rp.surface_radius(f, o, d, 0.03), 0.0215)
+        for _ in range(6):
+            R = 0.5 * R + 0.25 * (np.roll(R, 1, 0) + np.roll(R, -1, 0))
+        V, OUT = [], []
+        for i in range(nb):
+            a = 2 * math.pi * i / nb
+            d = math.cos(a) * e1 + math.sin(a) * e2
+            for r in range(rows):
+                o = c + nrm * ((r / (rows - 1) - 0.5) * 0.0058)
+                ripple = 0.00025 * math.sin(a * 9 + r)
+                V.append(o + d * (R[i, r] + 0.0010 + ripple))
+                OUT.append(d)
+        V, OUT = np.array(V), np.array(OUT)
+        bandV, bandF = rp.shell_from_grid(V, nb, rows, True, 0.0004, OUT)
+        uvb = np.array([(i / nb, r / (rows - 1)) for i in range(nb) for r in range(rows)] * 2) * np.array([4.0, 0.35])
+        # flap: a soft triangle down the chest, following the body
+        top = c + e1 * (R[0, 0] + 0.001) - nrm * 0.0029
+        fv, fo, fuv = [], [], []
+        nu, nv = 11, 9
+        for j in range(nv):
+            t = j / (nv - 1)
+            wdt = 0.0085 * (1 - t) ** 0.9 + 0.0004
+            z = top[2] - t * 0.0130
+            for i in range(nu):
+                u = i / (nu - 1) * 2 - 1
+                x = u * wdt
+                o = np.array([x, 0.004, z])
+                d = np.array([0, -1.0, 0.0])
+                tt = rp.surface_radius(f, o, d, 0.05)
+                drape = 0.0006 * math.sin(u * 3.1 + t * 2) * t
+                fv.append(o + d * (tt + 0.0011 + 0.0006 * t + drape))
+                fo.append(d)
+                fuv.append((u * 0.6, t * 0.8))
+        flapV, flapF = rp.shell_from_grid(np.array(fv), nv, nu, False, 0.0004, np.array(fo))
+        knotc = top + np.array([0.0050, -0.0012, 0.0004])
+        kf = lambda p, cull=None: rat_sdf.Ell(knotc, (0.0032, 0.0019, 0.0024))(p) + 0.00006 * np.sin(p[:, 0] * 4000) * np.sin(p[:, 2] * 3000)
+        kV, kF = sdf_part("knot", kf, knotc - 0.006, knotc + 0.006, 0.00012, 500)
+        allV = np.vstack([bandV, flapV, kV])
+        n1, n2 = len(bandV), len(flapV)
+        allF = [tuple(x) for x in bandF] + [tuple(i + n1 for i in x) for x in flapF] + [tuple(i + n1 + n2 for i in x) for x in kF]
+        uv = np.vstack([uvb, np.array(fuv * 2) + np.array([0, 0.5]), np.zeros((len(kV), 2)) + 0.5])
+        part = rat_parts.Part("acc_chef_neckerchief", allV, allF, uv, weights=nn_weights(body, W, names, Pv, allV))
+        ob = part_object(part, rig, material("CLOTH_linen", (0.86, 0.82, 0.74, 1), rough=0.9))
+        cut = [[*to_gltf(c), 0.030, 0.012, 0.030], [*to_gltf(top + np.array([0, 0, -0.010])), 0.014, 0.014, 0.010]]
+        ob["fur_cutters"] = json.dumps(cut)
+        ob["variant"] = "chef"
+        objs.append(ob)
+    if variant == "chopper":
+        # red bandana tied round the crown, knot and tails at the back
+        c = np.array([0, -0.0010, 0.1440])
+        nrm = rp._norm((0, 0.40, 1))
+        e1 = rp._norm(np.array([0, -1.0, 0]) - nrm * (np.array([0, -1.0, 0]) @ nrm))
+        e2 = np.cross(nrm, e1)
+        nb, rows = 80, 5
+        V, OUT, UV = [], [], []
+        for i in range(nb):
+            a = 2 * math.pi * i / nb
+            d = math.cos(a) * e1 + math.sin(a) * e2
+            front = max(0.0, math.cos(a))
+            wdt = 0.0068 + 0.0030 * front
+            for r in range(rows):
+                o = c + nrm * ((r / (rows - 1) - 0.5) * wdt + 0.0022 * front)
+                t = rp.surface_radius(f, o, d, 0.05)
+                V.append(o + d * (t + 0.0014))
+                OUT.append(d)
+                UV.append((i / nb * 6.0, r / (rows - 1) * 0.5))
+        bV, bF = rp.shell_from_grid(np.array(V), nb, rows, True, 0.00045, np.array(OUT))
+        back = c - e1 * (rp.surface_radius(f, c, -e1, 0.05) + 0.0012)
+        kf = lambda p, cull=None: rat_sdf.smin(rat_sdf.Ell(back + np.array([0, 0.0012, 0]), (0.0034, 0.0022, 0.0026))(p), rat_sdf.Ell(back + np.array([0, 0.0018, 0]), (0.0020, 0.0016, 0.0035))(p), 0.001)
+        kV, kF = sdf_part("bknot", kf, back - 0.007, back + 0.007, 0.00012, 600)
+        tails = []
+        for s in (1, -1):
+            pts = [back + np.array([s * 0.0015, 0.0025, -0.001]) + np.array([s * 0.0018 * t, 0.0035 * t, -0.012 * t - 0.002 * t * t]) for t in np.linspace(0, 1, 8)]
+            tv, tf, tuv = [], [], []
+            for k, p0 in enumerate(pts):
+                w = 0.0028 * (1 - 0.4 * k / 7)
+                for side in (-1, 1):
+                    tv.append(p0 + np.array([side * w * 0.5, 0.0, 0.0]))
+            nt = len(pts)
+            tV = np.array(tv)
+            sV, sF = rp.shell_from_grid(tV, nt, 2, False, 0.0004, np.tile([0, 1.0, 0], (len(tV), 1)))
+            tails.append((sV, sF))
+        allV, allF, offs = [bV, kV], [list(map(tuple, bF)), list(map(tuple, kF))], [0, len(bV)]
+        o = len(bV) + len(kV)
+        for sV, sF in tails:
+            allV.append(sV)
+            allF.append([tuple(i + o for i in x) for x in sF])
+            o += len(sV)
+        allF[1] = [tuple(i + len(bV) for i in x) for x in allF[1]]
+        VV = np.vstack(allV)
+        FF = [x for fs in allF for x in fs]
+        uv = np.zeros((len(VV), 2))
+        uv[: len(UV) * 2] = np.array(UV * 2)
+        part = rat_parts.Part("acc_chopper_bandana", VV, FF, uv, weights={"head": np.ones(len(VV))})
+        ob = part_object(part, rig, material("CLOTH_bandana", (0.62, 0.06, 0.05, 1), rough=0.85))
+        ob["fur_cutters"] = json.dumps([[*to_gltf(c), 0.036, 0.013, 0.036]])
+        ob["variant"] = "chopper"
+        objs.append(ob)
+    if variant == "reader":
+        er = ex["eye_r"]
+        rings, lens = [], []
+        pts_all, faces_all = [], []
+
+        def add(Vx, Fx):
+            o = sum(len(v) for v in pts_all)
+            pts_all.append(Vx)
+            faces_all.extend(tuple(i + o for i in fc) for fc in Fx)
+
+        inner, outer = {}, {}
+        for s in (1, -1):
+            e, F, U, X = rat_parts.eye_frame(A, s)
+            cc = e + F * (er + 0.0030) + np.array([0, 0, -0.0016])
+            Rr = 0.0054
+            tV, tF = rp.torus(cc, F, Rr, 0.00024, 48, 8)
+            add(tV, tF)
+            side = rp._norm(np.cross(F, [0, 0, 1.0])) * -s
+            inner[s] = cc - side * Rr * s * -1
+            outer[s] = cc + side * Rr * s * -1
+            lens.append((cc, F, Rr))
+        # bridge over the muzzle
+        a, b = inner[1], inner[-1]
+        brid = []
+        for t in np.linspace(0, 1, 12):
+            p = a * (1 - t) + b * t
+            o = np.array([0, p[1], p[2] - 0.004])
+            h = rp.surface_radius(f, o, np.array([0, 0, 1.0]), 0.03)
+            z = max(p[2], o[2] + h + 0.0010) + 0.0008 * math.sin(math.pi * t)
+            brid.append(np.array([p[0], p[1], z]))
+        tV, tF = rp.tube(brid, 0.00022, 6)
+        add(tV, tF)
+        # temples back along the head to the ears
+        for s in (1, -1):
+            ear = np.array(A["ear.L"]) * np.array([s, 1, 1]) + np.array([0, -0.002, -0.003])
+            path = []
+            for t in np.linspace(0, 1, 14):
+                p = outer[s] * (1 - t) + ear * t
+                cen = np.array([0, p[1], p[2]])
+                d = rp._norm(p - cen)
+                h = rp.surface_radius(f, cen, d, 0.05)
+                path.append(cen + d * max(np.linalg.norm(p - cen), h + 0.0011))
+            tV, tF = rp.tube(path, 0.00022, 6)
+            add(tV, tF)
+        VV = np.vstack(pts_all)
+        part = rat_parts.Part("acc_reader_glasses", VV, faces_all, np.zeros((len(VV), 2)), weights={"head": np.ones(len(VV))})
+        ob = part_object(part, rig, material("METAL_wire", (0.75, 0.6, 0.35, 1), rough=0.3, metal=1.0))
+        ob["variant"] = "reader"
+        objs.append(ob)
+        LV, LF = [], []
+        for (cc, F, Rr) in lens:
+            o = len(LV)
+            U = rp._norm(np.array([0, 0, 1.0]) - F * F[2])
+            Xx = np.cross(U, F)
+            LV.append(cc + F * 0.0003)
+            for k in range(32):
+                a = 2 * math.pi * k / 32
+                LV.append(cc + (Xx * math.cos(a) + U * math.sin(a)) * Rr * 0.98)
+            for k in range(32):
+                LF.append((o, o + 1 + k, o + 1 + (k + 1) % 32))
+        part = rat_parts.Part("acc_reader_lenses", np.array(LV), LF, np.zeros((len(LV), 2)), weights={"head": np.ones(len(LV))})
+        ob = part_object(part, rig, material("GLASS_lens", (0.95, 0.97, 1.0, 1), rough=0.02, alpha=0.15))
+        ob["variant"] = "reader"
+        objs.append(ob)
+    for ob in objs:
+        activate(ob)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.normals_make_consistent(inside=False)
+        bpy.ops.object.mode_set(mode="OBJECT")
+    return objs
 
 
 def save_png(img, path):
@@ -1007,6 +1416,10 @@ def main():
     if arg("--maps", "1") == "1":
         compute_maps(body, A, W, names)
     parts = build_parts(rig, A, ex)
+    for k, V in expression_keys(body, A, ex, W, names).items():
+        add_key(body, k, V)
+    if arg("--variants", "1") == "1":
+        parts = parts + build_variants(body, parts, A, rig, W, names)
     if body.data.attributes.get("flow"):
         fl = np.zeros(len(body.data.vertices) * 3, np.float32)
         body.data.attributes["flow"].data.foreach_get("vector", fl)
@@ -1016,11 +1429,37 @@ def main():
         if body.data.attributes.get(k):
             body.data.attributes.remove(body.data.attributes[k])
     body.data.materials.append(material("FUR_body", (0.36, 0.40, 0.44, 1), rough=0.8))
+    lp = build_lowpoly(A, body, W, names, rig)
+    for k, V in expression_keys(lp, A, ex, lowpoly_weights(lp, names), names).items():
+        add_key(lp, k, V)
+    parts.append(lp)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BUILD, "rat_rig.blend"))
     deselect()
     for o in [body, rig] + parts:
         o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=arg("--out", os.path.join(BUILD, "rat_rig.glb")), use_selection=True, export_skins=True, export_morph=True, export_tangents=True, export_attributes=True, export_morph_normal=True)
+    out = arg("--out", os.path.join(BUILD, "rat.glb"))
+    bpy.ops.export_scene.gltf(filepath=out, use_selection=True, export_skins=True, export_morph=True, export_tangents=True, export_attributes=True, export_morph_normal=True, export_extras=True)
+    if arg("--pack", "1") == "1" and out.endswith("rat.glb"):
+        # meshopt-compress into the committed asset (gltf-transform from tools/node_modules)
+        import subprocess
+        dst = os.path.join(ROOT, "assets", "models", "rat.glb")
+        # meshopt compression WITHOUT quantization: fur shaders work in metric bind space and
+        # variant morphs are baked on the CPU, so positions must stay float metres.
+        js = """
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
+import { dedup, prune, reorder, quantize, sparse } from '@gltf-transform/functions';
+import { MeshoptEncoder } from 'meshoptimizer';
+await MeshoptEncoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+const doc = await io.read(process.argv[1]);
+await doc.transform(dedup(), prune({ keepAttributes: true, keepExtras: true }), sparse({ ratio: 1 / 3 }), reorder({ encoder: MeshoptEncoder }),
+  quantize({ pattern: /^(NORMAL|TEXCOORD|JOINTS|WEIGHTS)/, quantizeNormal: 10, quantizeTexcoord: 14 }));
+doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
+await io.write(process.argv[2], doc);
+"""
+        subprocess.run(["node", "--input-type=module", "-e", js, out, dst], cwd=os.path.join(ROOT, "tools"), check=True)
+        log("packed", dst, os.path.getsize(dst))
 
 
 main()

@@ -1,0 +1,59 @@
+# Animation agent notes (§22)
+
+## Roadblocks → workarounds
+- **three's PropertyMixer skips writing unchanged values.** Additive secondary motion then accumulates on held poses (one rat slowly folded in half). → rig.js snapshots the clean clip pose after the mixer and restores it before the next mixer run (`restoreClean`/`saveClean`). Applies to any post-mixer bone edits.
+- **Shared module-level temp quaternions corrupted world rotations.** `rotateWorld(b, _q2...)` was being called while rotateWorld itself used `_q2`. → rotateWorld uses private temps. Never pass a shared temp into a helper that uses temps itself.
+- **GLTFLoader sanitises node names** (`hand.L` → `handL`). → Always look bones up with `boneKey()`/`rig.bone()`.
+- **The Blender glTF importer re-orients bones** (bone_heuristic), so a re-exported skeleton's rest rolls differ from rat.glb. → Clips are authored in delta space (D-space: armature-axis deltas over rest), and rig.js retargets by armature-space deltas, so any roll works. The tool frames are absolute (`TOOL_F0`), and propCorrection maps them onto the model's prop bones.
+- **Clip time offset by one frame.** Blender exports start at the scene frame_start. → Key from frame 0 and set `scene.frame_start = 0`.
+- **Contact-sheet NaN.** The integrated root-speed curve was indexed past its end for looped clips, which put the camera at NaN and gave a blank sheet. → Integrate per loop.
+- **Rats with short arms (reach ≈ 0.044 m, shoulders 0.096 m, muzzle 0.075 m forward).** Overhead carries and the long spoon were impossible: the spoon went through the rim or the face. → The load rides on the heads with the hands at its sides; the spoon grip→bowl must be ≤ 0.11 m; the stand height puts the rim at belly height.
+
+## Techniques that worked
+- **Key poses on a small control rig, solved per frame and baked to quaternions.** The rig has IK legs with heel/ball roll, IK arms in chest or root space, and a tool frame for two-handed grips. Breaking the tangent (`hit`) gives the chop impact: arrive fast, leave from rest.
+- **Footstep generator** (`anim_common.footsteps`): planted feet drift back at v(f), so the director's root motion pins them. A variable speed curve handles the stumble.
+- **Deterministic director:** segments with `tau(t)`; walking clips get their phase from distance (cadence follows speed); crossfades are weights computed from the segment start. `setTime` warms the springs over 2.5 s.
+- **Tail:** verlet. Horizontal stiffness pulls toward the clip pose (the S-curve survives); vertical stiffness is weak, so the tail drapes on the counter, with ground friction.
+- **Blind critics** saw contact sheets (side / three-quarter / front, arcs drawn, 1 cm grid) plus SPEC §1–4. Useful prompt elements: ask for scores per axis (weight, contact, timing, appeal) and for flaws with frame number, view and fix. Show the runtime secondary layer and the real props, or critics flag missing secondary motion and floating spoons that are only sheet artefacts. Hide the foot-slide header (it counted heel-roll pivots as sliding).
+
+## Tuned values
+- Critically damped look-at spring at 1.6 Hz, eyes at 7 Hz, saccades every 0.25–1.65 s, ±0.09 rad.
+- Ears 3.2 Hz with damping 0.32; whiskers 9 Hz with damping 0.25; belly 5.5 Hz with damping 0.22.
+- Tail k_h = 0.10·(1-i/n)^0.8 + 0.02, k_v = 0.05·(1-i/n)^1.5 + 0.003, drag 0.94, 4 constraint iterations.
+- Crossfade 0.3 s, plus a 0.25 s turn-in at walk start.
+- Walk 0.135 m/s (9 cm stride, 20 frames). carry_walk 0.075 m/s. carry_front 0.1 m/s.
+
+## Performance
+- 25 rats at ~0.6 ms each for the rig update on desktop (tail + IK). `setTime` re-simulates 150 steps, so it costs about 0.3 s for 25 rats. Quality tiers drop the tail on the "low" rats (first N by roster order keep it).
+
+## Walk routing and separation (lead core)
+- `walkLeg` routes around the XZ boxes of `col_*` proxies under each `prop_*` node, using a visibility graph over the inflated box corners and Dijkstra at compile time. The walk follows the polyline by arclength. Heading is the chord over ±3 cm, which rounds the corners without any extra pauses.
+- An obstacle is skipped when its box contains the walk's start or end (for example the rat walking up to the pot), when it is flat (top < surface + 1.2 cm) or overhead, and while its object is held or carried.
+- Two-rat carries walk `straight` so the pair stays together.
+- Rat-vs-rat: `separate(t)` pushes walkers out to 2.1 × ratRadius, splitting the push 50/50 when both rats are walking. Standing rats never move. It is stateless, so seeking and scrubbing stay deterministic.
+- Props shipped col_* proxies and many new prop_* nodes at 9206251 (egg_bowl, egg_carton, towel, tool_rests, oil, kettle, ...).
+- **Gotcha:** props v2 `col_*` proxies are EMPTIES, not meshes. A box keeps its size in `extras.dims` (centred on the node); hulls have no dims, so use the bounds of the meshes under the proxy's parent. The first version looked only for `.geometry` and found 0 obstacles. Now there is one box per proxy (27 in props 9206251), and 40 of 156 walks detour.
+- Separation v2: per-rat mobility (walk 1, act/idle 0.35, hop 0, roster `pinned` 0), blended over 0.5 s at segment changes; coincident rats split along a fixed per-pair direction. The check `route_test.mjs` samples every 15 s: no pairs closer than 4.5 cm.
+- A 22-rat meal needs a ring radius of at least 22 × 6 cm / 2π ≈ 0.21 m, or two rows, otherwise separation squashes the ring into a pile (seen at t=600).
+- `ground(x, z, y, reach=0.05)` is height-aware. Without y, a counter rat's toes under the shelf box (z ≤ −0.40, x 0.17–1.0) lifted its feet 0.8 m (reported by tomato). The rig passes rootY for feet and the root's y for the tail.
+- Stand tops (stand_* + socket_stand_top) are added as surfaces automatically from the stand's XZ bounds.
+- Tool stand-ins are built in the dyn convention (+Z tip) and must be wrapped with adoptProp, like real dyn nodes; otherwise they stick straight up out of the fist.
+- A state/move step after a walk used the earlier act's event (in the past), so objects flew. Steps now anchor only to an act that is the latest segment.
+
+## §20b quadruped pivot (lead)
+- `anim_clips_quad.py`: quad_walk (lateral sequence, duty 0.68), quad_trot (diagonal pairs, 0.5), scurry (half-bound, 0.38, spine flex), rear_up, settle, reared_idle, fours_idle. Every length is MEASURED from the baked armature (`anim_lib.CURRENT_REST`, set by anim_build). Posture is written with absolute `aim.<bone>` channels (minimal arc from the rest direction), and the head aim uses the head → nose landmark (`AIM_REF`). So the same clips bake on a T-pose rig and on a rig resting on all fours (checked: rat.glb and the provisional `anim_proxy_quad.py`).
+- Pelvis gotcha: aiming hips also swings the tail and thighs (they hang off it). The tail root is aimed explicitly; the thighs are IK'd.
+- **Retarget bug** (rig.js): retargetClips returned the raw clips when every ANIMATED bone matched in armature space. An unanimated root carrying the Y-up −90° X correction on one rig but not the other then rotated the whole rat upright. The check now compares the local rest of each bone and its parent. Before this, the retarget path had probably never run: rat_anims was always baked on the identical rig.
+- Director QUAD mode switches on when `quad_walk` is in the library. Gait comes from distance (`cfg.gaits`, default walk ≤ 0.25 m, trot ≤ 0.7 m, else scurry). Postures come from clip meta (acts default to reared); `rear_up`/`settle` are inserted automatically and idles follow the posture. Carried loads ride on the back (spine_02 + `cfg.backLoadY`), and small held items go to the mouth while on all fours.
+- rat_anims.glb is NOT yet rebuilt with the quad clips: on the old upright-walking mesh QUAD mode looks wrong. It waits for character's §20b rig.
+- **rat v2 (character af232c7) baked:** rest pose on all fours, +Z forward. The quad clips baked unchanged except for these fixes:
+  - (a) aims are measured joint → child (`AIM_REF`: hips→spine_01 … head→nose, tail_i→tail_i+1), because v2's hips bone points BACKWARD;
+  - (b) aims now apply after the legacy `tail` channel, so it no longer overwrites aim.tail_01 (both reported by the eggs unit);
+  - (c) a `handaim.<s>` channel gives a rest-agnostic paw direction, instead of hand eulers tuned to the T-pose;
+  - (d) the reared pelvis pitches 62° (the character's rear test pose), with the spine taking the rest; 78° tore the rump skin;
+  - (e) reared hips at 0.58 × hind leg and feet 0.15 × leg forward of the hip. A lower 0.42 crushed the thighs into the rump (mesh flaps).
+- rat v2 ships `body` AND `body_lowpoly` (createRat hides one). Raw-glb previews must hide `/lowpoly/` meshes (done in anim_sheet/anim_director).
+- The legacy upright core/station clips still bake on v2 but look wrong; the units are replacing them with reared/cooperative clips.
+- **Rats inside props (engine m5 report):** homes and walk targets often fell inside a prop's footprint (peeler in the ice bath, plater in the bowl stack, the sweeper on the board). `clearSpot()` now moves any walk target and every home to the nearest free spot outside all the inflated boxes on the same support. The first version, "nearest edge of the box hit", ping-ponged between neighbouring boxes; the fix tests candidates against all boxes. Places can say `inside: true` (the napper's towel). Pinned rats are exempt.
+- A prop without col_* proxies now falls back to its visual bounds (≤ 0.6 m), so newly added props block walks immediately. Big dressing props go in `obstacleIgnore`.
+- Check: `inside_test.mjs` samples every 10 s for rats inside unexpanded prop boxes. After the fix only intended contacts remain (napper/towel, chef/crate by the wok), plus transient straight-line carry crossings.

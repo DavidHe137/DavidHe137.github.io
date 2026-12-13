@@ -10,9 +10,13 @@
 //       rain drives drop density and the number of running rivulets; glass.* override any uniform directly.
 //   export function weatherToGlass(weather) -> { density, rivulets, fog, ... }  (the mapping, exported for tools)
 //   export function applyRain(material, { renderer, camera, quality, background, panes, seed, time, weather,
-//                                         density, rivulets, fog, lens, spec, glassRefl, glassBackLod }) -> handle
+//                                         density, rivulets, fog, lens, spec, glassRefl, glassBackLod, dropCoc, lampRefl }) -> handle
+//       dropCoc (px): defocus the drops in-shader, for a pipeline whose DOF ignores the glass depth (setBackground({dropCoc})).
+//       lampRefl: 0 (default) | 1 = mirrored pendant openings on the pane (off: the environment provides the reflection).
 //       Mutates `material` in place (onBeforeCompile replaces its shaders; works on MeshPhysical/Standard/Basic).
 //       handle = { material, uniforms, setBackground(tex), bind(mesh), dispose() }. Call handle.bind(mesh) once.
+//   quality: 'high' (all layers, 10 light-pinpoint taps, 40 bokeh taps) | 'medium' (6 taps, no fine mist) |
+//            'low' (one cell per layer, no small-bead layer, no pinpoint gather, no per-drop lane test: cheap).
 //   export function createRainPane({ width, height, quality, background, panes, seed }) -> { mesh, handle, update(dt, t) }
 //       A stand-alone glass plane (XY plane, normal +Z = the viewer's side) for previews.
 //
@@ -53,7 +57,7 @@ uniform float uTime, uSeed;
 uniform vec3 uOrigin, uAxisU, uAxisV, uNormal;
 uniform vec2 uPaneSize, uPaneDiv;
 uniform sampler2D uBg;
-uniform float uHasBg, uBgCoc, uDepthCut, uFarDepth, uDebug, uGlassBackLod;
+uniform float uHasBg, uBgCoc, uDepthCut, uFarDepth, uDebug, uGlassBackLod, uDropCoc, uLampRefl;
 uniform vec2 uBgSize, uRes;
 uniform float uFovY;
 uniform float uLens, uDensity, uRivulets, uFog, uSpec, uGlassRefl, uBgGain, uDropGain;
@@ -84,8 +88,9 @@ float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a *
 void consider(inout Drop best, vec2 p, vec2 c, float r, vec2 stretch, float wob, float ph, vec3 lobe) {
 	if (r <= 0.) return;
 	vec2 d = p - c;
-	if (abs(d.x) > r * 2.2 || abs(d.y) > r * 2.4) return;
-	float sy = d.y > 0. ? stretch.x : stretch.y;
+	float blurR = uDropCoc * .5 * gPx;                 // optional self-defocus (pipelines whose DOF can't see the glass)
+	if (abs(d.x) > r * 2.2 + blurR || abs(d.y) > r * 2.4 + blurR) return;
+	float sy = mix(stretch.y, stretch.x, smoothstep(-r * .4, r * .4, d.y));   // smooth sag (a hard switch made notched 'hearts')
 	vec2 q = vec2(d.x, d.y / sy) / r;
 	float l = length(q);
 	if (lobe.z > 0.) {
@@ -97,11 +102,12 @@ void consider(inout Drop best, vec2 p, vec2 c, float r, vec2 stretch, float wob,
 		q = mix(q2, q, hh);
 		l = max(lu, 0.);
 	}
-	if (l > 1.3) return;
+	if (l > 1.3 + blurR / r) return;
 	float th = atan(q.y, q.x);
 	l *= 1. + wob * (sin(th * 2. + ph * 6.2831) * .55 + sin(th * 3. + ph * 17.) * .4 + sin(th * 5. + ph * 41.) * .2);
-	float aa = gPx / r;
+	float aa = (gPx + blurR) / r;
 	float m = 1. - smoothstep(1. - aa, 1. + aa * .5, l);
+	m *= r * r / ((r + blurR * .6) * (r + blurR * .6));   // a defocused drop spreads its contrast
 	m *= smoothstep(1., 1.8, r / gPx);           // drops under ~1 px fade into the haze term instead
 	if (m > best.m) { best.c = c; best.q = q * (l / max(length(q), 1e-4)); best.r = r; best.m = m; }
 }
@@ -147,10 +153,10 @@ void rivulets(inout Drop best, vec2 p, float colW, float lseed, bool full, inout
 		float dx = p.x - x0 - pathX(p.y, ps, colW);
 		float age = (p.y - yh) * runFrac * P / max(L, 1e-3) + max(u - runFrac, 0.) * P;
 		float fresh = exp(-age / 25.);
-		float band = 1. - smoothstep(R * 1.2, R * 2.6, abs(dx));
+		float band = 1. - smoothstep(R * 1.6, R * 3.4, abs(dx));
 		clear = max(clear, band * (1. - smoothstep(40., 200., age)) * life);
 		if (!full) return;
-		float w = R * mix(.55, .95, fresh) * life * (.5 + 1. * vnoise(vec2(p.y * 22., id)));
+		float w = R * mix(.55, 1., fresh) * life * (.3 + 1.4 * vnoise(vec2(p.y * 18., id)));
 		w *= 1. - .55 * smoothstep(y0 - R * 4., y0, p.y);
 		dx += R * .25 * (vnoise(vec2(p.y * 140., id + 9.)) - .5);
 		float film = 1. - smoothstep(w * .75, w, abs(dx));
@@ -162,9 +168,9 @@ void rivulets(inout Drop best, vec2 p, float colW, float lseed, bool full, inout
 		float j = floor(p.y / seg);
 		vec3 hb = hash32(vec2(id * 3.1 + j * .173, k + lseed));
 		float by = (j + .5 + (hb.y - .5) * .45) * seg;
-		if (hb.x < .85 && by > yh + R * 1.8 && by < y0) {
+		if (hb.x < .92 && by > yh + R * 1.8 && by < y0) {
 			float bage = (by - yh) * runFrac * P / max(L, 1e-3) + max(u - runFrac, 0.) * P;
-			float br = R * mix(.3, .6, hb.z * hb.z) * mix(.65, 1., exp(-bage / 80.)) * life;
+			float br = R * mix(.3, .7, hb.z * hb.z) * mix(.65, 1., exp(-bage / 80.)) * life;
 			consider(best, p, vec2(x0 + pathX(by, ps, colW) + (hb.y - .5) * R * 1.7, by), br, vec2(.9, 1.12), .06, hb.z, vec3(0.));
 		}
 	}
@@ -187,7 +193,7 @@ vec4 bigDrop(vec2 id, out vec3 lobe, out float ph) {     // -> (centre, radius, 
 	vec4 h = hash42(id + k * vec2(5.13, 2.71) + gSeed);
 	vec2 c = (id + .5 + (h.zw - .5) * .38) * BIG;
 	float cluster = smoothstep(.28, .72, vnoise(c * 2.6 + gSeed) * .6 + vnoise(c * 9. + gSeed) * .4);
-	float alive = step(h.x, .5 * uDensity * gPaneDens * mix(.15, 1.7, cluster) * mix(1.4, .7, clamp(c.y / gWH.y, 0., 1.)));
+	float alive = step(h.x, .62 * uDensity * gPaneDens * mix(.15, 1.7, cluster) * mix(1.15, .85, clamp(c.y / gWH.y, 0., 1.)));
 	float r = mix(.0026, .0062, pow(h.y, 1.6));
 	r *= smoothstep(0., .12, u * period) * (1. - step(.985, u));
 	vec4 h2 = hash42(id * 1.31 + k + gSeed);
@@ -205,8 +211,12 @@ void bigBeads(inout Drop best, vec2 p) {
 		vec3 lobe; float ph;
 		vec4 b = bigDrop(id, lobe, ph);
 		if (b.w < .5 || length(p - b.xy) > b.z * 2.4) continue;
+		vec2 eb = min(b.xy, gWH - b.xy);
+		if (min(eb.x, eb.y) < b.z * 1.6) continue;
+#if RAIN_Q > 0
 		if (hash12(id + 3.3) < clearAt(b.xy) * 1.05) continue;
-		consider(best, p, b.xy, b.z, vec2(.74, 1.22), .07, ph, lobe);
+#endif
+		consider(best, p, b.xy, b.z, vec2(.9, 1.2), .05, ph, lobe);
 	}
 }
 bool nearBig(vec2 c) {
@@ -237,17 +247,21 @@ void beads(inout Drop best, vec2 p, float cell, float rMin, float rMax, float de
 #endif
 		if (length(p - c) > rMax * 1.5) continue;
 		float cluster = smoothstep(.28, .72, vnoise(c * 2.6 + gSeed) * .6 + vnoise(c * 9. - lseed) * .4);
-		if (h.x > dens * uDensity * gPaneDens * mix(.0, 2., cluster)) continue;
-		float r = mix(rMin, rMax, pow(h.y, 3. - cluster * 1.2)) * mix(1.2, .85, clamp(c.y / gWH.y, 0., 1.));
+		if (h.x > dens * uDensity * gPaneDens * mix(.0, 2., cluster) * mix(.65, 1., smoothstep(.1, .5, c.y / gWH.y))) continue;
+		float r = mix(rMin, rMax, pow(h.y, 3. - cluster * 1.2)) * mix(1.1, .92, clamp(c.y / gWH.y, 0., 1.));
 		vec2 e = min(c, gWH - c);
 		if (min(e.x, e.y) < r * 1.2) continue;     // keep off the frame
+#if RAIN_Q == 0
+		float cl = clearPx;                        // low: rivulets clear drops only where the pixel itself is in a lane
+#else
 		float cl = useClear ? clearAt(c) : clearPx;
+#endif
 		if (h0.y < cl * 1.05) continue;
 		if (useClear && nearBig(c)) continue;      // big drops have swallowed their neighbours
 		float born = u * period;
 		r *= smoothstep(0., .12, born) * (1. - step(.985, u));
 		r *= 1. + .25 * exp(-born * 6.);                     // impact: flattens out, then settles
-		consider(best, p, c, r, vec2(.8, 1.14), .02 + .05 * smoothstep(.0012, .004, r), h0.y, vec3(0.));
+		consider(best, p, c, r, vec2(.94, 1.12), .015 + .035 * smoothstep(.0012, .004, r), h0.y, vec3(0.));
 	}
 }
 
@@ -278,8 +292,8 @@ float fogMask(vec2 p) {
 	vec2 e = min(p, gWH - p);
 	float corner = clamp(length(max(vec2(.11 + .07 * n) - e, vec2(0.))) / (.14 + .07 * n), 0., 1.);
 	float side = smoothstep(.02 + .025 * n, 0., min(e.x, e.y));
-	float f = max(max(bottom * bottom * (3. - 2. * bottom), corner * corner), side * .45);
-	return clamp(f * (.6 + .6 * n2), 0., 1.) * uFog;
+	float f = max(max(bottom * bottom * (3. - 2. * bottom), corner * corner), side * .2);
+	return clamp(f * (.8 + .4 * n2), 0., 1.) * uFog;
 }
 
 void main() {
@@ -301,10 +315,12 @@ void main() {
 	rivulets(best, p, .034, gSeed + 1., true, clear, wet);
 	rivulets(best, p, .052, gSeed + 2., true, clear, wet);
 	bigBeads(best, p);
-	beads(best, p, .0105, .0008, .0036, .4, 260., gSeed + 3., true, 0.);
-	beads(best, p, .0058, .00035, .0016, .55, 180., gSeed + 4., true, 0.);
+	beads(best, p, .0105, .0008, .0036, .3, 260., gSeed + 3., true, clear);
+#if RAIN_Q > 0
+	beads(best, p, .0058, .00035, .0016, .4, 180., gSeed + 4., true, clear);
+#endif
 #if RAIN_Q > 1
-	if (gPx < .0009) beads(best, p, .0027, .00015, .00065, .45, 140., gSeed + 5., false, clear);
+	if (gPx < .0009) beads(best, p, .0027, .00015, .00065, .25, 140., gSeed + 5., false, clear);
 	if (gPx < .00035) { float fm = fogMask(p); beads(best, p, .0011, .00006, .00024, .3 + .6 * fm, 90., gSeed + 6., false, clear); }
 #endif
 	// water collected along the bottom rail: a thin horizontal lens (meniscus)
@@ -315,7 +331,7 @@ void main() {
 		if (m > best.m) { best.c = vec2(p.x, wl * .5); best.q = vec2(0., qy); best.r = wl * .5; best.m = m; }
 	}
 	// sub-pixel droplets: an area-weighted haze that softens and dims what is behind
-	float haze = .02 + (1. - smoothstep(1., 1.8, .0009 / gPx)) * .06 + (1. - smoothstep(1., 1.8, .00035 / gPx)) * .06 + (1. - smoothstep(1., 1.8, .002 / gPx)) * .05;
+	float haze = .005 + (1. - smoothstep(1., 1.8, .0009 / gPx)) * .06 + (1. - smoothstep(1., 1.8, .00035 / gPx)) * .06 + (1. - smoothstep(1., 1.8, .002 / gPx)) * .05;
 	haze = clamp(haze * (1. - clear * .85) * uDensity, 0., .35);
 
 	vec2 frag = gl_FragCoord.xy;
@@ -328,10 +344,13 @@ void main() {
 	// pixels that will carry the glass depth (drops, rivulet film) are not defocused by the engine's DOF as
 	// background, so the background showing around/through them must arrive pre-blurred (uGlassBackLod ~ log2 CoC)
 	float rPix = best.r / gPx;
-	bool atGlass = uDepthCut > .5 && ((best.m > .5 && rPix > 1.6) || wet.x > .4);
+	bool atGlass = uDepthCut > .5 && ((best.m > .5 && rPix > 1.6) || (wet.x > .4 && uDropCoc < 2.));
 	if (atGlass) back = bgLod(uv, clamp(lodBase + uGlassBackLod, 0., 9.));
 	vec3 hazeCol = bgLod(uv, clamp(lodBase + 3. + .5 * log2(max(uBgCoc, 1.)), 0., 9.));
 	vec3 col = mix(back, hazeCol * .95, haze);
+	// rain-washed glass: faint vertical smears of water film soften the view in streaks
+	float smear = smoothstep(.55, .85, vnoise(vec2(p.x * 45., p.y * 3.5 + gSeed))) * smoothstep(.3, .7, vnoise(vec2(p.x * 9., p.y * 1.3 - gSeed)));
+	col = mix(col, bgLod(uv + vec2(0., 2.) / uRes, clamp(lodBase + (atGlass ? uGlassBackLod : 2.), 0., 9.)) * 1.03, smear * .2 * min(uDensity, 1.));
 
 	// wet film of a trail: a long, shallow cylindrical lens. Its middle shows the background (blurred like the
 	// rest by the engine's DOF); its two edges are dark menisci and a lamp glint runs along it as a thin line.
@@ -351,9 +370,10 @@ void main() {
 		// inside: a horizontally flipped, magnified, defocused strip of the background (it is a lens)
 		vec2 dirPix = normalize(Jmp * vec2(1., 0.));
 		vec3 inner = bgLod(uv - dirPix * sl * max(gWetW / gPx, 1.) * .8 / uRes, clamp(lodBase + 5., 0., 9.)) * 1.18 + uRoom * .02;
-		col = mix(col, inner, smoothstep(.0, .4, wet.x) * (1. - edge));
-		col = mix(col, bgB * .45 + uRoom * .01, edge * wet.x * .45 * smoothstep(3., 10., gWetW / gPx));
-		col += gl * wet.x * uSpec;
+		float fsoft = 1. / (1. + uDropCoc * .25);              // defocused film: edges and glint spread out
+		col = mix(col, inner, smoothstep(.0, .4, wet.x) * (1. - edge) * mix(.3, 1., fsoft));
+		col = mix(col, bgB * .45 + uRoom * .01, edge * wet.x * .45 * smoothstep(3., 10., gWetW / gPx) * fsoft);
+		col += gl * wet.x * uSpec * fsoft;
 		filmMark = wet.x;
 	}
 
@@ -363,22 +383,44 @@ void main() {
 		float dev = .34 * theta * 1.6 * uLens;                 // (n - 1) * surface tilt, both faces
 		vec2 dirPix = Jmp * best.q;
 		dirPix = dot(dirPix, dirPix) > 1e-12 ? normalize(dirPix) : vec2(0.);
-		vec2 uvS = uv - dirPix * dev * pixPerRad / uRes;      // convex lens: sees the opposite side -> flipped image
+		// convex lens: sees the opposite side -> flipped image. Tiny drops keep their deviation small: their wide view
+		// would pick up the lit interior below the window from the frame copy (orange dot grids at wide framings).
+		vec2 uvS = uv - dirPix * dev * pixPerRad * mix(.15, 1., smoothstep(2.5, 8., rPix)) / uRes;
 		float field = .5 * pixPerRad * uLens;
-		float lod = clamp(log2(max(field / max(rPix, .5), 1.)) + lodBase + mix(-.2, -1.9, smoothstep(3., 25., rPix)), 0., 6.);
+		float lod = clamp(log2(max(field / max(rPix, .5), 1.)) + lodBase + mix(-.2, -1.9, smoothstep(3., 25., rPix)) + log2(1. + uDropCoc / max(rPix, 1.)), 0., 7.);
 		vec3 refr = bgLod(uvS, lod);
 		// the upper half of a drop looks down past the sill at the wet street, which the frame copy cannot see:
 		// fill it with the street glow instead of the dark interior below the window
-		float down = smoothstep(.05, .7, best.q.y) * smoothstep(.08, .35, dev);
+		float down = smoothstep(.05, .7, best.q.y) * smoothstep(.08, .35, dev) * smoothstep(2.5, 7., rPix);   // tiny drops: no warm fill (it made orange dot grids)
 		// inverted street lamps: a few hot specks in that lower view
 		vec2 sp = best.q * 3.2 + hash22(best.c * 517.) * 9.;
 		float speck = smoothstep(.16, .04, length(fract(sp) - .5)) * step(.72, hash12(floor(sp) + best.c * 37.));
 		refr = mix(refr, uBelow * (.5 + .8 * hash12(best.c * 911.)) + refr * .3 + vec3(1., .7, .4) * speck * .5, down * .85);
 		vec3 dropCol = refr * vec3(.96, .98, 1.) * 1.08 * uDropGain * mix(1.35, 1., smoothstep(3., 12., rPix));
+		// point lights in the drop's (inverted) field of view, drawn as crisp pinpoints: a mip-averaged lens would
+		// smear them to grey. Taps are fixed per drop (from its centre's screen position), rotated per drop.
+		{
+			vec2 uvC = uv - (Jmp * (p - best.c)) / uRes;
+			vec3 avgF = bgLod(uvC, 6.5);
+			float la = dot(avgF, vec3(.3, .6, .1));
+			float rot = hash12(best.c * 313.) * 6.2831;
+			float pr = mix(.16, .08, smoothstep(4., 30., rPix));
+			for (int i = 0; i < __PTAPS__; i++) {
+				float fi = float(i) + .5;
+				float rr = sqrt(fi / float(__PTAPS__)) * .82, a = fi * 2.39996 + rot;
+				vec2 qi = vec2(cos(a), sin(a)) * rr;
+				vec2 dq = Jmp * qi; dq = dot(dq, dq) > 1e-12 ? normalize(dq) : vec2(0.);
+				float devi = .34 * asin(rr * .94) * 1.6 * uLens;
+				vec3 si = bgLod(uvC - dq * devi * pixPerRad / uRes, clamp(lodBase + 3.5, 0., 6.));   // a light's energy, gathered
+				float ex = max(dot(si, vec3(.3, .6, .1)) - la * 1.05 - .003, 0.);
+				float dotm = smoothstep(pr, pr * .3, length(best.q - qi));
+				dropCol += si / max(dot(si, vec3(.3, .6, .1)), 1e-3) * min(ex * 40., 3.) * mix(1., .45, step(0., qi.y)) * dotm * smoothstep(3., 8., rPix) / (1. + uDropCoc * .15);   // ...re-concentrated into a pinpoint
+			}
+		}
 		// refracting rim: grazing rays see the dark room/frame, a dark ring (wider on the shadowed underside)
 		float rimIn = mix(.72, .92, smoothstep(-.7, .4, best.q.y));      // dark refracting edge: widest at the bottom
 		float rim = smoothstep(rimIn, .99, lq) * mix(.55, .85, smoothstep(2.5, 9., rPix));
-		dropCol = mix(dropCol, dropCol * .15 + uRoom * .025, rim);
+		dropCol = mix(dropCol, dropCol * .15 + uRoom * .025 * smoothstep(3., 8., rPix), rim);
 		vec3 tang = (uAxisU * best.q.x + uAxisV * best.q.y) * .94;
 		vec3 N3 = normalize(uNormal * sqrt(max(1. - dot(tang, tang), .01)) + tang);
 		float fres = .02 + .98 * pow(1. - max(dot(N3, V), 0.), 5.);
@@ -393,24 +435,30 @@ void main() {
 		vec2 lp = vec2(dot(L0, uAxisU), dot(L0, uAxisV));
 		lp = dot(lp, lp) > 1e-6 ? normalize(lp) : vec2(0., 1.);
 		float hr = hash12(best.c * 1731.);
-		float hs = mix(.2, .12, smoothstep(3., 25., rPix));
+		float hs = mix(.13, .08, smoothstep(3., 25., rPix));
 		float hot = smoothstep(hs, hs * .3, length(best.q - lp * mix(.4, .58, hr) - vec2(hr - .5, 0.) * .2));
 		float cres = smoothstep(.2, .8, dot(best.q, -lp)) * smoothstep(.95, .72, lq);
 		vec3 lampC = uLightCol[0] / max(dot(uLightPos[0] - vWorld, uLightPos[0] - vWorld), .3);
-		dropCol += lampC * (hot * mix(.45, .5, smoothstep(3., 14., rPix)) * mix(step(.55, hr), 1., smoothstep(4., 12., rPix)) * (.4 + .6 * hr) + cres * .09) * uSpec;
-		dropCol += spec * uSpec * mix(.2, 1., smoothstep(2., 12., rPix)) + uRoom * fres * .1;
+		dropCol += refr * .35 * smoothstep(.25, .85, -best.q.y) * smoothstep(.97, .7, lq) * smoothstep(2.5, 7., rPix);   // the bright sky, flipped to the bottom
+		dropCol += lampC * (hot * mix(.18, .3, smoothstep(3., 14., rPix)) * smoothstep(2.5, 6., rPix) / (1. + uDropCoc * .15) * mix(step(.55, hr), 1., smoothstep(4., 12., rPix)) * (.4 + .6 * hr) + cres * .09) * uSpec;
+		dropCol += spec * uSpec * mix(.2, 1., smoothstep(2., 12., rPix)) * smoothstep(2.5, 6., rPix) + uRoom * fres * .1 * smoothstep(3., 8., rPix);
 		col = mix(col, dropCol, best.m);
 	}
 
 	// flat-glass reflection of the lamps (soft, 4 %) and a faint room sheen
 	vec3 Rv = reflect(-V, uNormal);
-	vec3 refl = uRoom * mix(.003, .014, smoothstep(.2, 1., p.y / gWH.y)) * (.8 + .4 * vnoise(p * 3.));
+	vec3 refl = uRoom * mix(.006, .02, smoothstep(.2, 1., p.y / gWH.y)) * (.8 + .4 * vnoise(p * 3.));
 	for (int i = 0; i < ${MAX_LIGHTS}; i++) {
+		// the lamp mirrored in the pane: a small, warm, slightly stretched shade opening (bright below, shade above),
+		// only noticeable against dark parts of the view
 		vec3 L = normalize(uLightPos[i] - vWorld);
-		float c = dot(Rv, L);
-		refl += uLightCol[i] * smoothstep(.9975, .9995, c) * .035;
+		vec3 dl = Rv - L;
+		vec2 e = vec2(dot(dl, uAxisU), dot(dl, uAxisV)) / .032;
+		e.y *= .55;                                             // glass ripple stretches it vertically
+		float disc = smoothstep(1., .55, length(e)) * mix(1., .25, smoothstep(-.2, .5, e.y));
+		refl += uLightCol[i] * disc * .005 * uLampRefl;
 	}
-	col += refl * uGlassRefl;
+	col += refl * uGlassRefl * mix(1., .1, smoothstep(.01, .08, dot(back, vec3(.3, .6, .1))));
 
 	// condensation on the inside: milky, lifts and blurs what is behind, catches the warm interior light;
 	// thinner where water has run down the outside (the cold film), and beside the bigger drops.
@@ -424,7 +472,7 @@ void main() {
 		// up close the fog resolves into micro-droplets
 		float fd = smoothstep(.0009, .0003, gPx);
 		float mic = mix(1., .55 + .9 * smoothstep(.45, .8, vnoise(p * 2600.)) * vnoise(p * 900. + 3.), fd);
-		col = mix(col, fogCol * mix(1., 1.15, fd), clamp(fog * .85 * mic, 0., 1.));
+		col = mix(col, fogCol * mix(1., 1.15, fd), clamp(fog * .9 * mic, 0., 1.));
 	}
 
 	float a = 1.;
@@ -502,7 +550,7 @@ export function applyRain(material, opts = {}) {
 		uSeed: { value: opts.seed ?? 0 },
 		uOrigin: { value: new THREE.Vector3() }, uAxisU: { value: new THREE.Vector3(1, 0, 0) }, uAxisV: { value: new THREE.Vector3(0, 1, 0) }, uNormal: { value: new THREE.Vector3(0, 0, 1) },
 		uPaneSize: { value: new THREE.Vector2(1, 1) }, uPaneDiv: { value: new THREE.Vector2(...(opts.panes || [1, 1])) },
-		uBg: { value: null }, uHasBg: { value: 0 }, uBgCoc: { value: opts.coc ?? 0 }, uDepthCut: { value: opts.depthCut ?? 1 }, uDebug: { value: opts.debug ?? 0 }, uGlassBackLod: { value: opts.glassBackLod ?? 4.5 }, uFarDepth: { value: 1 }, uBgSize: { value: new THREE.Vector2(1024, 512) },
+		uBg: { value: null }, uHasBg: { value: 0 }, uBgCoc: { value: opts.coc ?? 0 }, uDepthCut: { value: opts.depthCut ?? 1 }, uDebug: { value: opts.debug ?? 0 }, uGlassBackLod: { value: opts.glassBackLod ?? 4.5 }, uDropCoc: { value: opts.dropCoc ?? 0 }, uLampRefl: { value: opts.lampRefl ?? 0 }, uFarDepth: { value: 1 }, uBgSize: { value: new THREE.Vector2(1024, 512) },
 		uRes: { value: new THREE.Vector2(1600, 1000) }, uFovY: { value: 0.6 },
 		uLens: { value: opts.lens ?? 0.8 }, uDensity: { value: opts.density ?? 1 }, uRivulets: { value: opts.rivulets ?? 0.24 },
 		uFog: { value: opts.fog ?? 1 }, uSpec: { value: opts.spec ?? 1 }, uGlassRefl: { value: opts.glassRefl ?? 1 },
@@ -510,13 +558,14 @@ export function applyRain(material, opts = {}) {
 		uLightPos: { value: lights.map((l) => new THREE.Vector3(...l.pos)) },
 		uLightCol: { value: lights.map((l) => new THREE.Vector3(...l.col).multiplyScalar(l.power)) },
 		uRoom: { value: new THREE.Vector3(...(opts.room || [0.55, 0.36, 0.22])) },
-		uBelow: { value: new THREE.Vector3(...(opts.below || [0.07, 0.05, 0.035])) },   // street glow below the window (linear HDR)
+		uBelow: { value: new THREE.Vector3(...(opts.below || [0.04, 0.03, 0.022])) },   // street glow below the window (linear HDR)
 	};
 	const taps = q >= 2 ? 40 : q === 1 ? 20 : 10;
+	const ptaps = q >= 2 ? 10 : q === 1 ? 6 : 0;   // low: no light-pinpoint gather
 	material.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, uniforms);
 		shader.vertexShader = VERT;
-		shader.fragmentShader = FRAG.replace("__TAPS__", String(taps));
+		shader.fragmentShader = FRAG.replace("__TAPS__", String(taps)).replace(/__PTAPS__/g, String(ptaps));
 	};
 	material.customProgramCacheKey = () => `rain-glass-v1-${q}`;
 	material.defines = { ...(material.defines || {}), RAIN_Q: q };
@@ -537,6 +586,7 @@ export function applyRain(material, opts = {}) {
 			if (o.width) uniforms.uBgSize.value.set(o.width, o.height);
 			if (o.coc !== undefined) uniforms.uBgCoc.value = o.coc;
 			if (o.glassBackLod !== undefined) uniforms.uGlassBackLod.value = o.glassBackLod;
+			if (o.dropCoc !== undefined) uniforms.uDropCoc.value = o.dropCoc;
 			material.depthWrite = true;   // gl_FragDepth: glass depth under drops, far plane elsewhere (LessEqual passes at the cleared far plane)
 			material.blending = THREE.NormalBlending;
 		},

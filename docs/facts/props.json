@@ -1,0 +1,191 @@
+[
+ {
+  "item": "copper stockpot",
+  "fact": "typical 7-8 qt French copper stockpot (stewpot) outer diameter x height",
+  "value": "22-24 x 16-20",
+  "unit": "cm",
+  "source": "Mauviel M'heritage 150 stewpan/stockpot catalogue dimensions (24 cm dia.)",
+  "confidence": "medium",
+  "used": "pot_body: R 0.108 outer, H 0.165, wall 2.5 mm, tin lining, bronze handles"
+ },
+ {
+  "item": "copper stockpot",
+  "fact": "tinned or stainless lining 0.1-0.2 mm, copper wall 2-2.5 mm",
+  "value": "2-2.5",
+  "unit": "mm",
+  "source": "Mauviel / Falk Culinair product specs (2.5 mm copper)",
+  "confidence": "high",
+  "used": "tw = 0.0025"
+ },
+ {
+  "item": "carbon steel wok",
+  "fact": "common home wok diameter 12-14 in, depth ~3-4 in, flat bottom 5-6 in",
+  "value": "28-35 / 7.5-10 / 13-15",
+  "unit": "cm",
+  "source": "Joyce Chen / Yosukata product listings; Serious Eats wok guide",
+  "confidence": "medium",
+  "used": "D 0.28, depth 0.075, flat bottom radius 0.055"
+ },
+ {
+  "item": "paring knife",
+  "fact": "blade 3-4 in (7.5-10 cm), handle ~4 in",
+  "value": "8 / 4.8",
+  "unit": "cm",
+  "source": "Victorinox paring knife specs (8 cm blade); handle shortened to the rat grip span (animation request)",
+  "confidence": "medium",
+  "used": "dyn_knife scaled 0.62 from a chef's-knife profile: blade 81 mm, handle 48 mm"
+ },
+ {
+  "item": "wooden spoon",
+  "fact": "tasting/stirring spoon 17-30 cm",
+  "value": "17",
+  "unit": "cm",
+  "source": "typical beech spoons 25-30 cm; shortened to 17 cm for the rat rig (animation track measurement: arm reach 0.044 m)",
+  "confidence": "low",
+  "used": "stylised: deliberate departure for rat scale"
+ },
+ {
+  "item": "end-grain cutting board",
+  "fact": "home end-grain boards 12x16 to 16x20 in, 1.5-2 in thick",
+  "value": "30x23x3.8",
+  "unit": "cm",
+  "source": "John Boos / Larch Wood catalogue sizes",
+  "confidence": "high",
+  "used": "BW 0.32, BD 0.23, BT 0.038 + 4 mm rubber feet"
+ },
+ {
+  "item": "kitchen matchbox",
+  "fact": "'kitchen size' strike-on-box matches ~250 count box",
+  "value": "11 x 6 x 3.4",
+  "unit": "cm",
+  "source": "Diamond Strike-on-Box kitchen matches (approx. box dims)",
+  "confidence": "medium",
+  "used": "matchbox 0.112 x 0.062 x 0.034"
+ },
+ {
+  "item": "wooden berry/tea crate",
+  "fact": "small wooden crates 10-15 cm long",
+  "value": "15 x 11 x 4.2",
+  "unit": "cm",
+  "source": "derived: crate top = wok rim - 0.07 (SPEC \u00a716 rule, animation request)",
+  "confidence": "low",
+  "used": "stand_chef height derived from the wok rim, not from a real crate"
+ },
+ {
+  "item": "enamel kettle",
+  "fact": "stovetop enamel kettle 1.5-2.5 qt, base dia. ~20 cm, height ~18 cm (without handle)",
+  "value": "20 / 18",
+  "unit": "cm",
+  "source": "Le Creuset Classic Whistling Kettle 1.7 qt specs",
+  "confidence": "medium",
+  "used": "kettle body radius 0.104, height 0.162 + handle"
+ },
+ {
+  "item": "olive oil bottle",
+  "fact": "500 ml Marasca-style bottle ~28 cm tall, 6 cm square/round",
+  "value": "28 x 6",
+  "unit": "cm",
+  "source": "Marasca 500 ml glass bottle spec sheets",
+  "confidence": "medium",
+  "used": "oil bottle H 0.245 + pour spout, R 0.032"
+ },
+ {
+  "item": "wine bottle",
+  "fact": "750 ml Bordeaux bottle ~30 cm tall, 7.5 cm diameter",
+  "value": "30 x 7.4",
+  "unit": "cm",
+  "source": "standard 750 ml Bordeaux bottle dimensions (glass manufacturers)",
+  "confidence": "high",
+  "used": "R 0.037, H 0.30"
+ },
+ {
+  "item": "stainless colander",
+  "fact": "home colander ~22-25 cm across, 10 cm deep, 4-5 mm holes",
+  "value": "22 / 8.5 / 0.45",
+  "unit": "cm",
+  "source": "common colander listings",
+  "confidence": "medium",
+  "used": "R 0.11, H 0.085, holes on 8 mm pitch"
+ },
+ {
+  "item": "spider strainer",
+  "fact": "home spider 12-14 in long with 5-6 in basket",
+  "value": "33 / 10",
+  "unit": "cm",
+  "source": "Joyce Chen spider strainer",
+  "confidence": "medium",
+  "used": "handle 0.2 m + 0.1 m basket (rat-scaled slightly short)"
+ },
+ {
+  "item": "ladle",
+  "fact": "soup ladle 30 cm, 4-6 oz bowl ~8 cm dia.",
+  "value": "30 / 7.6",
+  "unit": "cm",
+  "source": "common stainless ladles",
+  "confidence": "medium",
+  "used": "cup dia. 0.076, overall ~0.27"
+ },
+ {
+  "item": "noodle bowl",
+  "fact": "ramen/noodle bowl ~15-18 cm dia., 7 cm tall",
+  "value": "15 x 6.5",
+  "unit": "cm",
+  "source": "Japanese donburi/ramen bowl sizes",
+  "confidence": "medium",
+  "used": "R 0.075, H 0.065"
+ },
+ {
+  "item": "ice cube",
+  "fact": "freezer tray cube ~2-2.5 cm",
+  "value": "2.2",
+  "unit": "cm",
+  "source": "standard ice cube tray cavities",
+  "confidence": "medium",
+  "used": "cubes 18-24 mm"
+ },
+ {
+  "item": "mixing bowl (ice bath)",
+  "fact": "small stainless mixing bowl 20 cm",
+  "value": "20 x 7.5",
+  "unit": "cm",
+  "source": "stainless mixing bowl sets (1.5 qt)",
+  "confidence": "medium",
+  "used": "R 0.10, H 0.075"
+ },
+ {
+  "item": "sugar jar",
+  "fact": "small spice/sugar jar 6-7 cm dia., 8-9 cm tall",
+  "value": "6.4 x 8.5",
+  "unit": "cm",
+  "source": "common glass storage jars",
+  "confidence": "low",
+  "used": "R 0.032, H 0.085, wooden lid"
+ },
+ {
+  "item": "tea mug",
+  "fact": "stoneware mug 8-9 cm dia., 9-10 cm tall, 350 ml",
+  "value": "8.2 x 9.5",
+  "unit": "cm",
+  "source": "typical stoneware mug",
+  "confidence": "high",
+  "used": "R 0.041, H 0.094"
+ },
+ {
+  "item": "votive candle holder",
+  "fact": "glass votive 7-8 cm, pillar 6 cm",
+  "value": "8 x 9",
+  "unit": "cm",
+  "source": "typical votive/tea-light holders",
+  "confidence": "medium",
+  "used": "holder R 0.04 H 0.09"
+ },
+ {
+  "item": "masses",
+  "fact": "approximate masses for physics proxies",
+  "value": "see col_* extras",
+  "unit": "kg",
+  "source": "copper 7 qt pot ~3.2 kg empty (Mauviel); carbon wok 28 cm ~1.6 kg; stoneware bowl ~0.35 kg; paring knife ~45 g; wooden spoon ~20 g",
+  "confidence": "medium",
+  "used": "extras.mass on dyn/movable roots"
+ }
+]

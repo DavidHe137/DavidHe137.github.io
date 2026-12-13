@@ -1,7 +1,7 @@
 {
  "version": 2,
  "note": "Animation-track scene data (SPEC \u00a718, \u00a721). Places resolve through sockets/stands at runtime; 'at' is only a fallback. Station actions not yet authored fall back to the 'work' clip. Units add content/scene/animation/<unit>.json fragments.",
- "cycle": 660,
+ "cycle": 720,
  "counterY": 0.92,
  "fade": 0.3,
  "surfaces": [
@@ -94,7 +94,7 @@
     0.92,
     -0.56
    ],
-   "socket": "socket_faucet_lever"
+   "node": "faucet_lever"
   },
   "sink_rinse": {
    "at": [
@@ -167,7 +167,7 @@
     0.95,
     -0.05
    ],
-   "socket": "socket_fridge_eggs"
+   "socket": "socket_egg_carton"
   },
   "fridge_handle": {
    "at": [
@@ -175,7 +175,7 @@
     0.92,
     0.02
    ],
-   "socket": "socket_fridge_handle"
+   "socket": "socket_fridge_handle_low_l"
   },
   "fruit_bowl": {
    "at": [
@@ -183,7 +183,7 @@
     0.92,
     -0.48
    ],
-   "socket": "socket_fruit_bowl"
+   "node": "prop_fruit_bowl"
   },
   "pantry_jars": {
    "at": [
@@ -200,11 +200,11 @@
   },
   "porters_start": {
    "at": [
-    -0.85,
+    -0.58,
     0.92,
-    -0.4
+    -0.12
    ],
-   "socket": "socket_porters_start"
+   "note": "porters wait at the front of the counter, clear of the egg station"
   },
   "board": {
    "at": [
@@ -235,14 +235,15 @@
     0.92,
     -0.22
    ],
-   "socket": "socket_egg_bowl"
+   "node": "prop_egg_bowl"
   },
   "score_station": {
    "at": [
-    0.45,
+    0.02,
     0.92,
-    -0.3
-   ]
+    -0.32
+   ],
+   "note": "tomato scoring between garlic and compost; the egg station owns x 0.25-0.65 around prop_egg_bowl"
   },
   "ice_bath": {
    "at": [
@@ -253,16 +254,10 @@
    "node": "prop_ice_bath"
   },
   "peel_station": {
-   "ref": "ice_bath",
    "at": [
-    0.65,
+    0.74,
     0.92,
-    -0.32
-   ],
-   "offset": [
-    -0.14,
-    0,
-    0.08
+    -0.26
    ]
   },
   "compost": {
@@ -352,7 +347,8 @@
     0.92,
     -0.56
    ],
-   "socket": "socket_napper_towel"
+   "node": "prop_towel",
+   "inside": true
   },
   "reader_box": {
    "at": [
@@ -469,11 +465,6 @@
   },
   "porters_start_b": {
    "ref": "porters_start",
-   "at": [
-    -0.85,
-    0.92,
-    -0.4
-   ],
    "offset": [
     0.07,
     0,
@@ -653,18 +644,51 @@
     0.92,
     -0.26
    ]
+  },
+  "hh_napper_bed": {
+   "node": "prop_towel",
+   "at": [
+    0.05,
+    0.92,
+    -0.56
+   ],
+   "note": "household fragment refines",
+   "inside": true
+  },
+  "hh_lookout": {
+   "ref": "lookout_spot"
+  },
+  "scorer_wait": {
+   "ref": "score_station",
+   "offset": [
+    0.0,
+    0,
+    0.09
+   ],
+   "note": "tomato fragment refines"
+  },
+  "washer_spot": {
+   "ref": "sink_edge",
+   "offset": [
+    0.06,
+    0,
+    0.16
+   ],
+   "note": "the pot is set down at sink_edge; the washer waits in front of it"
   }
  },
  "roster": [
   {
    "id": "reader",
    "home": "reader_box",
-   "idle": "read_point"
+   "idle": "read_point",
+   "pinned": true
   },
   {
    "id": "chef",
    "home": "wok_crate",
-   "idle": "idle_breathe"
+   "idle": "idle_breathe",
+   "pinned": true
   },
   {
    "id": "taster",
@@ -693,7 +717,7 @@
   },
   {
    "id": "scorer",
-   "home": "score_station",
+   "home": "scorer_wait",
    "idle": "idle_breathe"
   },
   {
@@ -748,7 +772,7 @@
   },
   {
    "id": "washer",
-   "home": "sink_edge",
+   "home": "washer_spot",
    "idle": "idle"
   },
   {
@@ -773,13 +797,13 @@
   },
   {
    "id": "lookout",
-   "home": "lookout_spot",
-   "idle": "look_around"
+   "home": "hh_lookout",
+   "idle": "lookout"
   },
   {
    "id": "napper",
-   "home": "towel_bed",
-   "idle": "sit"
+   "home": "hh_napper_bed",
+   "idle": "sleep"
   }
  ],
  "objects": [
@@ -1485,7 +1509,7 @@
      "put": "tomato_1",
      "at": "score_station",
      "slot": [
-      -0.045,
+      -0.07,
       0,
       -0.06
      ]
@@ -1513,7 +1537,7 @@
      "put": "tomato_3",
      "at": "score_station",
      "slot": [
-      0.045,
+      0.07,
       0,
       -0.06
      ]
@@ -2713,133 +2737,133 @@
     {
      "rat": "reader",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "chef",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "taster",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "seasoner",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "cracker_1",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "cracker_2",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "whisker",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "scorer",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "blancher",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "peeler_1",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "peeler_2",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "chopper",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "scallion_wash",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "scallion_cut",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "noodle_cook",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "porter_a",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "porter_b",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "plater",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "washer",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "dryer",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "sweeper",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
      "rat": "napper",
      "do": "eat",
-     "for": 40,
+     "for": 32,
      "face": "eat_center"
     },
     {
@@ -3025,5 +3049,12 @@
   "animation/noodles.json",
   "animation/wok.json",
   "animation/household.json"
+ ],
+ "obstacleIgnore": [
+  "prop_shelf_dressing",
+  "prop_fridge_dressing",
+  "prop_rainwear",
+  "prop_cookbooks",
+  "prop_letterboard"
  ]
 }

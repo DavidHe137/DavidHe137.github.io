@@ -16,7 +16,8 @@
  *   sky.setExposure(x);  // one scalar on every skyline emission/radiance, to balance against the interior
  *   sky.dispose();
  *
- * Options: quality "high" | "medium" | "low" (reflection resolution, sample counts, cloud detail);
+ * Options: quality "high" | "medium" | "low" (reflection resolution, sample counts, cloud detail; "low" uses a
+ *   tiny mirror pass and drops the far rain field and the MB trains, for weak hardware);
  *   url (default "/assets/models/skyline.glb"); loader (a GLTFLoader with MeshoptDecoder set; one is
  *   made if omitted); exposure (default 1); reflections (default true).
  *
@@ -45,12 +46,12 @@ import { NEAR_FS } from "./skyline_near.js";
 import { SKY_VS, SKY_FS, WATER_VS, WATER_FS } from "./skyline_water.js";
 import { createRainfall } from "./skyline_rainfall.js";
 import { weatherUniforms, applyWeather } from "./skyline_atmo.js";
-import { BRIDGE_FS, BRIDGE_LINE_GLSL, createTrains } from "./skyline_bridge.js";
+import { BRIDGE_FS, BRIDGE_LINE_GLSL, createTrains, installBridgeUniforms } from "./skyline_bridge.js";
 export { WATER_Y };
 const QUALITY = {
 	high: { refl: 0.5, streak: 14, clouds: 5 },
 	medium: { refl: 0.35, streak: 10, clouds: 4 },
-	low: { refl: 0.25, streak: 6, clouds: 3 },
+	low: { refl: 0.12, streak: 6, clouds: 3, rain: false, trains: false },   // weak hardware: tiny mirror pass (the river reads pale without it), no rain field, no trains
 };
 
 // ------------------------------------------------------------------------------------- GLSL
@@ -332,6 +333,7 @@ export async function install(root, ctx) {
 
 export async function createSkyline({ quality = "high", url = "/assets/models/skyline.glb", loader, exposure = 1, reflections = true, root = null, weather = null, weatherUrl = "/content/scene/skyline_weather.json" } = {}) {
 	const q = QUALITY[quality] || QUALITY.high;
+	reflections = reflections && q.reflections !== false;
 	if (!root) {
 		loader = loader || new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 		root = (await loader.loadAsync(url)).scene;
@@ -431,12 +433,12 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		boats.push({ g, ...path });
 	}
 	// subway trains on the Manhattan Bridge (bridges unit)
-	const trains = createTrains({ src, uniforms });
+	const trains = q.trains === false ? (installBridgeUniforms(uniforms), null) : createTrains({ src, uniforms });
 	if (trains) { trains.renderOrder = 100; trains.frustumCulled = false; object.add(trains); addRefl(trains); }
 
 	// rain streaks in the far scene (skyline_rainfall.js)
-	const rain = createRainfall({ THREE, uniforms, lights: lightsObj, quality });
-	object.add(rain.object);
+	const rain = q.rain === false ? null : createRainfall({ THREE, uniforms, lights: lightsObj, quality });
+	if (rain) object.add(rain.object);
 
 	// sky dome
 	const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), matSky);
@@ -564,7 +566,7 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		_debug: { reflRT, reflCam, reflScene },
 		dispose() {
 			reflRT.dispose();
-			rain.dispose();
+			rain?.dispose();
 			object.traverse((o) => { o.geometry?.dispose(); });
 			[matCity, matNear, matLights, matTraffic, matLines, matSky, matWater].forEach((m) => m.dispose());
 		},

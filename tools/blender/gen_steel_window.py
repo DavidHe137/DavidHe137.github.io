@@ -41,5 +41,11 @@ def window(w, wall_z, G="wall"):
                 cx=bays[w["latch_bay"] - 1] + 0.03, cz=z1 + 0.006)
     # deep walnut sill
     s = w["sill"]
-    box("sill", x0, x1, y0 - s["thickness"], y0, gz - 0.01, wall_z + s["depth_into_room"], "walnut", "counter", bevel=0.004, segs=3,
+    # window stool: thick walnut board with ears past the reveal and a rounded nosing, apron below it to the counter
+    zs = wall_z + s["depth_into_room"]
+    box("sill", x0 - 0.04, x1 + 0.04, y0 - s["thickness"], y0, wall_z - 0.002, zs, "walnut", "counter", bevel=0.006, segs=4,
         uv=dict(size=1.8, grain="x"), cull="-z")
+    box("sill_in", x0, x1, y0 - s["thickness"], y0, gz - 0.01, wall_z, "walnut", "counter", bevel=0.003, segs=2, uv=dict(size=1.8, grain="x", offset=(0.3, 0.1)), cull="-z")
+    if s.get("apron"):
+        box("sill_apron", x0 - 0.02, x1 + 0.02, 0.92, y0 - s["thickness"], wall_z, wall_z + 0.018, "walnut", "counter", bevel=0.003, segs=2,
+            uv=dict(size=1.8, grain="x", offset=(0.6, 0.2)), cull="-z,-y")

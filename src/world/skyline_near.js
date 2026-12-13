@@ -8,11 +8,11 @@
 import { COMMON } from "./skyline_common.js";
 
 // BEGIN GENERATED LAMPS (gen_dumbo_blocks.write_lamps; do not edit by hand)
-export const NEAR_LAMP_COUNT = 96;
+export const NEAR_LAMP_COUNT = 128;
 export const NEAR_LAMPS = /* glsl */ `
-const int NL = 96;
-const vec4 LP[NL] = vec4[NL](vec4(-9.90,-6.14,1.48,38.0),vec4(14.99,-6.14,2.17,38.0),vec4(-13.39,-6.14,-26.23,38.0),vec4(-83.55,-6.14,7.14,38.0),vec4(-57.81,-6.14,-70.46,38.0),vec4(-36.90,-6.14,18.44,38.0),vec4(-87.01,-6.14,-51.73,38.0),vec4(-78.09,-6.14,-73.07,38.0),vec4(-19.71,-9.42,-6.58,12.0),vec4(-110.67,-6.14,-9.83,38.0),vec4(-15.92,-9.57,-10.95,12.0),vec4(-114.01,-6.14,-34.49,38.0),vec4(33.30,-6.14,40.59,38.0),vec4(-126.90,-6.14,-10.92,38.0),vec4(-25.54,-8.96,-0.95,12.0),vec4(-9.82,-8.72,-48.01,20.0),vec4(47.44,-6.14,34.63,38.0),vec4(-134.88,-6.14,-34.62,38.0),vec4(-39.29,-6.14,51.25,38.0),vec4(12.08,-6.14,64.07,38.0),vec4(-138.75,-9.97,-219.29,26.0),vec4(-153.93,-6.14,6.31,38.0),vec4(-25.13,-9.42,-25.30,12.0),vec4(-151.80,-6.14,-62.40,38.0),vec4(-66.67,-6.14,34.29,38.0),vec4(-16.91,-8.72,-64.51,20.0),vec4(-22.11,-6.14,78.32,38.0),vec4(-64.23,-6.14,56.22,38.0),vec4(23.30,-4.35,-17.40,9.0),vec4(-179.10,-6.14,-78.92,38.0),vec4(-40.51,-9.02,-31.90,12.0),vec4(-25.79,-8.72,-79.76,20.0),vec4(-34.57,-9.57,-33.96,12.0),vec4(93.78,-6.14,22.08,38.0),vec4(-40.38,-9.42,-34.34,12.0),vec4(-40.84,-9.57,-33.43,12.0),vec4(-196.20,-6.14,-105.82,38.0),vec4(-37.50,-8.72,-88.66,20.0),vec4(-4.83,-8.72,-97.51,20.0),vec4(-207.88,-6.14,-116.93,38.0),vec4(-91.27,-6.14,73.14,38.0),vec4(-249.66,-6.14,-48.86,38.0),vec4(-223.32,-6.14,-122.49,38.0),vec4(49.25,-8.72,-92.87,20.0),vec4(-263.62,-6.14,-62.41,38.0),vec4(-49.67,-9.02,-51.78,12.0),vec4(15.15,-5.62,-13.81,6.0),vec4(-68.23,-9.27,5.87,12.0),vec4(-236.20,-6.14,-144.83,38.0),vec4(-70.22,-8.96,6.50,12.0),vec4(-259.41,-6.14,-112.84,38.0),vec4(-249.11,-6.14,-147.93,38.0),vec4(-272.35,-6.14,-100.41,38.0),vec4(28.79,-8.72,-117.84,20.0),vec4(-268.05,-6.14,-166.25,38.0),vec4(-313.65,-6.14,-60.84,38.0),vec4(-317.08,-6.14,-87.84,38.0),vec4(-320.89,-6.14,-73.25,38.0),vec4(-91.47,-9.02,-3.25,12.0),vec4(-85.80,-9.02,-38.51,12.0),vec4(-340.58,-6.14,-47.21,38.0),vec4(19.19,-5.62,-19.70,6.0),vec4(-334.16,-6.14,-91.91,38.0),vec4(-100.49,-8.72,-107.65,20.0),vec4(-291.56,-6.14,-189.25,38.0),vec4(-332.17,-6.14,-107.58,38.0),vec4(-76.75,-9.27,-47.49,12.0),vec4(-338.19,-6.14,-114.07,38.0),vec4(-37.22,-8.96,11.20,12.0),vec4(-300.06,-6.14,-207.16,38.0),vec4(-351.90,-6.14,-106.61,38.0),vec4(-97.07,-9.27,-9.05,12.0),vec4(-29.65,-9.27,28.56,12.0),vec4(-346.70,-6.14,-154.65,38.0),vec4(-315.90,-6.14,-212.33,38.0),vec4(-377.83,-6.14,-59.94,38.0),vec4(26.87,-5.62,-7.38,6.0),vec4(-97.04,-9.27,-26.39,12.0),vec4(-371.68,-6.14,-154.87,38.0),vec4(-338.41,-6.14,-221.21,38.0),vec4(-354.32,-6.14,-200.35,38.0),vec4(-370.97,-6.14,-202.33,38.0),vec4(-421.52,-6.14,-50.99,38.0),vec4(-389.38,-6.14,-183.56,38.0),vec4(-412.96,-6.14,-131.38,38.0),vec4(-129.41,-8.72,-136.64,20.0),vec4(-434.43,-6.14,-74.21,38.0),vec4(-352.83,-6.14,-267.07,38.0),vec4(-383.21,-6.14,-226.10,38.0),vec4(-414.98,-6.14,-171.02,38.0),vec4(-354.09,-6.14,-277.62,38.0),vec4(-424.72,-6.14,-158.76,38.0),vec4(-451.05,-6.14,-106.47,38.0),vec4(-38.93,-9.27,38.21,12.0),vec4(-436.90,-6.14,-188.25,38.0),vec4(-117.51,-10.18,-48.15,12.0));
-const vec4 LC[NL] = vec4[NL](vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,14.280,4.080,0),vec4(34.000,22.780,14.280,0),vec4(10.000,6.700,4.200,1),vec4(34.000,22.780,14.280,0),vec4(9.000,5.400,2.880,1),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(9.000,6.030,3.780,1),vec4(13.000,8.710,5.460,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(140.000,84.000,44.800,2),vec4(34.000,22.780,14.280,0),vec4(10.000,6.700,4.200,1),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(13.000,8.710,5.460,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(7.000,4.200,2.240,1),vec4(34.000,14.280,4.080,0),vec4(10.000,6.000,3.200,1),vec4(13.000,8.710,5.460,0),vec4(9.000,5.400,2.880,1),vec4(34.000,22.780,14.280,0),vec4(10.000,6.000,3.200,1),vec4(9.000,5.400,2.880,1),vec4(34.000,22.780,14.280,0),vec4(13.000,8.710,5.460,0),vec4(13.000,8.710,5.460,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(13.000,8.710,5.460,0),vec4(34.000,22.780,14.280,0),vec4(10.000,6.000,3.200,1),vec4(3.625,2.175,1.160,2),vec4(9.000,5.400,2.880,1),vec4(34.000,22.780,14.280,0),vec4(9.000,5.400,2.880,1),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(13.000,8.710,5.460,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(10.000,6.700,4.200,1),vec4(10.000,6.000,3.200,1),vec4(34.000,22.780,14.280,0),vec4(3.250,1.950,1.040,2),vec4(34.000,22.780,14.280,0),vec4(13.000,8.710,5.460,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(9.000,5.400,2.880,1),vec4(34.000,22.780,14.280,0),vec4(9.000,5.400,2.880,1),vec4(34.000,22.780,14.280,0),vec4(34.000,14.280,4.080,0),vec4(9.000,6.030,3.780,1),vec4(9.000,6.030,3.780,1),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(2.689,1.614,0.861,2),vec4(9.000,6.030,3.780,1),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(13.000,8.710,5.460,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,14.280,4.080,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(34.000,22.780,14.280,0),vec4(9.000,5.400,2.880,1),vec4(34.000,14.280,4.080,0),vec4(9.000,5.400,2.880,1));
+const int NL = 128;
+const vec4 LP[NL] = vec4[NL](vec4(1.17,-6.14,-11.73,40.0),vec4(14.99,-6.14,2.17,40.0),vec4(-27.08,-6.14,-29.68,40.0),vec4(-18.37,-6.14,10.01,40.0),vec4(-44.20,-6.14,-56.91,40.0),vec4(-79.96,-6.14,-58.92,40.0),vec4(-9.82,-8.72,-48.01,22.0),vec4(-78.09,-6.14,-73.07,40.0),vec4(-106.96,-6.14,-41.68,40.0),vec4(-16.91,-8.72,-64.51,22.0),vec4(-138.43,-6.14,-38.29,40.0),vec4(-25.79,-8.72,-79.76,22.0),vec4(-155.39,-6.14,-65.90,40.0),vec4(-37.50,-8.72,-88.66,22.0),vec4(-4.83,-8.72,-97.51,22.0),vec4(-32.89,-8.81,7.13,12.0),vec4(-138.75,-9.97,-219.29,26.0),vec4(-182.69,-6.14,-82.42,40.0),vec4(49.25,-8.72,-92.87,22.0),vec4(-25.16,-9.57,-24.91,12.0),vec4(28.79,-8.72,-117.84,22.0),vec4(-207.88,-6.14,-116.93,40.0),vec4(-226.87,-6.14,-126.01,40.0),vec4(-40.04,-9.42,-32.39,12.0),vec4(-100.49,-8.72,-107.65,22.0),vec4(-236.20,-6.14,-144.83,40.0),vec4(-259.41,-6.14,-112.84,40.0),vec4(-274.62,-6.14,-73.03,40.0),vec4(-249.11,-6.14,-147.93,40.0),vec4(-30.90,9.01,-25.24,9.0),vec4(-313.65,-6.14,-60.84,40.0),vec4(-320.89,-6.14,-73.25,40.0),vec4(-318.39,-6.14,-93.48,40.0),vec4(-69.48,-8.81,5.29,12.0),vec4(-129.41,-8.72,-136.64,22.0),vec4(-334.16,-6.14,-91.91,40.0),vec4(-290.83,-6.14,-188.54,40.0),vec4(-332.17,-6.14,-107.58,40.0),vec4(-338.19,-6.14,-114.07,40.0),vec4(-300.06,-6.14,-207.16,40.0),vec4(-352.21,-6.14,-107.58,40.0),vec4(-346.70,-6.14,-154.65,40.0),vec4(-371.68,-6.14,-154.87,40.0),vec4(-338.41,-6.14,-221.21,40.0),vec4(-354.32,-6.14,-200.35,40.0),vec4(20.66,-5.62,-21.99,6.0),vec4(-90.63,-9.42,-2.45,12.0),vec4(-85.36,-9.57,2.20,12.0),vec4(-65.49,-9.57,-59.21,12.0),vec4(32.74,-5.62,-6.64,6.0),vec4(-169.39,-8.72,-176.20,22.0),vec4(-83.80,-9.57,-40.17,12.0),vec4(-30.71,-9.02,29.23,12.0),vec4(-198.80,-8.72,-178.29,22.0),vec4(-211.52,-8.72,-164.16,22.0),vec4(26.87,-5.62,-7.38,6.0),vec4(-223.88,-8.72,-150.95,22.0),vec4(-164.54,-8.72,-217.82,22.0),vec4(-101.44,-9.57,-21.82,12.0),vec4(-194.73,-8.72,-201.87,22.0),vec4(-160.35,-8.72,-253.03,22.0),vec4(29.20,-5.62,-15.07,6.0),vec4(-54.69,15.25,4.63,6.0),vec4(-267.86,-8.72,-186.02,22.0),vec4(-223.98,-8.72,-238.15,22.0),vec4(-182.52,-8.72,-278.02,22.0),vec4(-115.98,-10.18,-49.70,12.0),vec4(-39.60,-9.02,47.88,12.0),vec4(-69.24,70.32,-5.22,9.0),vec4(-210.86,-8.72,-279.54,22.0),vec4(-131.40,-9.26,-21.80,12.0),vec4(-141.54,-9.11,-11.07,12.0),vec4(9.14,-9.27,59.44,12.0),vec4(3.38,-9.02,65.76,12.0),vec4(-137.95,-9.26,-33.27,12.0),vec4(-143.26,-9.26,-9.75,12.0),vec4(-135.33,-10.18,-51.18,12.0),vec4(-59.43,-8.96,27.14,12.0),vec4(3.87,-9.27,64.82,12.0),vec4(-70.31,-9.42,8.46,12.0),vec4(-17.71,-9.02,69.81,12.0),vec4(-146.34,-9.87,-62.08,12.0),vec4(-72.63,-8.96,9.01,12.0),vec4(-4.35,-9.27,73.22,12.0),vec4(-32.18,-9.02,71.74,12.0),vec4(-47.57,-9.27,57.00,12.0),vec4(-73.34,-8.96,13.76,12.0),vec4(-45.79,16.45,13.43,8.0),vec4(-12.48,-9.27,74.52,12.0),vec4(-45.50,16.49,9.72,8.0),vec4(-35.54,-9.27,68.85,12.0),vec4(-49.62,16.48,9.74,8.0),vec4(-27.81,33.15,39.84,9.0),vec4(-158.59,-9.87,-74.20,12.0),vec4(-167.93,-8.65,-62.79,12.0),vec4(-49.91,16.45,13.45,8.0),vec4(-57.27,69.05,-45.85,6.0),vec4(-9.10,33.15,54.46,9.0),vec4(-130.70,0.55,-63.00,9.0),vec4(-181.69,-9.72,-96.64,12.0),vec4(-175.68,-9.87,-91.12,12.0),vec4(-208.34,-8.50,-45.01,12.0),vec4(-185.22,14.23,-13.46,8.0),vec4(-93.18,-9.27,17.19,12.0),vec4(-203.70,-8.04,-31.92,12.0),vec4(-69.41,69.05,-27.75,6.0),vec4(-206.87,-8.65,-43.99,12.0),vec4(-183.35,14.33,-14.60,8.0),vec4(-164.19,39.13,-27.68,8.0),vec4(-189.40,-9.87,-104.70,12.0),vec4(-186.91,14.50,-11.79,8.0),vec4(-167.94,39.15,-24.67,8.0),vec4(-157.00,39.24,-40.29,9.0),vec4(-61.23,69.05,-21.47,6.0),vec4(-75.41,-9.27,75.91,12.0),vec4(-88.23,-9.27,62.46,12.0),vec4(-76.35,69.05,5.92,6.0),vec4(-60.43,69.05,-25.87,6.0),vec4(-208.04,-9.87,-123.14,12.0),vec4(-48.84,27.85,63.63,9.0),vec4(-83.21,69.05,-20.98,6.0),vec4(-174.92,8.14,-55.91,8.0),vec4(-179.50,8.45,-42.68,9.0),vec4(-224.09,-9.72,-135.06,12.0),vec4(-97.44,-9.27,71.82,12.0),vec4(-198.90,14.55,-25.88,9.0),vec4(-163.48,39.27,-23.63,8.0),vec4(-239.95,-9.11,-154.02,12.0));
+const vec4 LC[NL] = vec4[NL](vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,21.840,6.240,0),vec4(52.000,39.520,29.120,0),vec4(52.000,21.840,6.240,0),vec4(30.000,18.000,9.600,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(30.000,18.000,9.600,0),vec4(52.000,39.520,29.120,0),vec4(30.000,18.000,9.600,0),vec4(52.000,39.520,29.120,0),vec4(30.000,18.000,9.600,0),vec4(30.000,18.000,9.600,0),vec4(10.000,6.000,3.200,1),vec4(140.000,84.000,44.800,2),vec4(52.000,39.520,29.120,0),vec4(30.000,18.000,9.600,0),vec4(9.000,6.840,5.040,1),vec4(30.000,18.000,9.600,0),vec4(52.000,39.520,29.120,0),vec4(52.000,21.840,6.240,0),vec4(10.000,7.600,5.600,1),vec4(30.000,18.000,9.600,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(7.000,5.880,4.760,1),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(10.000,7.600,5.600,1),vec4(30.000,18.000,9.600,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(52.000,39.520,29.120,0),vec4(4.060,2.436,1.299,2),vec4(10.000,6.000,3.200,1),vec4(9.000,5.400,2.880,1),vec4(9.000,6.840,5.040,1),vec4(4.124,2.475,1.320,2),vec4(30.000,18.000,9.600,0),vec4(9.000,6.840,5.040,1),vec4(10.000,7.600,5.600,1),vec4(30.000,18.000,9.600,0),vec4(30.000,18.000,9.600,0),vec4(2.689,1.614,0.861,2),vec4(30.000,18.000,9.600,0),vec4(30.000,18.000,9.600,0),vec4(9.000,6.840,5.040,1),vec4(30.000,18.000,9.600,0),vec4(30.000,18.000,9.600,0),vec4(2.504,1.502,0.801,2),vec4(5.071,3.043,1.623,2),vec4(30.000,18.000,9.600,0),vec4(30.000,18.000,9.600,0),vec4(30.000,18.000,9.600,0),vec4(9.000,5.400,2.880,1),vec4(10.000,6.000,3.200,1),vec4(7.000,4.200,2.240,1),vec4(30.000,18.000,9.600,0),vec4(9.000,6.840,5.040,1),vec4(10.000,7.600,5.600,1),vec4(9.000,5.400,2.880,1),vec4(10.000,6.000,3.200,1),vec4(9.000,6.840,5.040,1),vec4(9.000,6.840,5.040,1),vec4(9.000,5.400,2.880,1),vec4(9.000,5.400,2.880,1),vec4(9.000,5.400,2.880,1),vec4(10.000,6.000,3.200,1),vec4(10.000,7.600,5.600,1),vec4(9.000,5.400,2.880,1),vec4(9.000,5.400,2.880,1),vec4(9.000,5.400,2.880,1),vec4(10.000,7.600,5.600,1),vec4(9.000,5.400,2.880,1),vec4(9.000,6.840,5.040,1),vec4(6.900,3.450,1.380,3),vec4(9.000,5.400,2.880,1),vec4(6.380,3.190,1.276,3),vec4(9.000,6.840,5.040,1),vec4(6.900,3.450,1.380,3),vec4(7.000,4.200,2.240,1),vec4(9.000,5.400,2.880,1),vec4(9.000,5.400,2.880,1),vec4(6.380,3.190,1.276,3),vec4(5.774,3.464,1.848,2),vec4(7.000,4.200,2.240,1),vec4(7.000,5.880,4.760,1),vec4(10.000,6.000,3.200,1),vec4(9.000,5.400,2.880,1),vec4(10.000,6.000,3.200,1),vec4(11.466,5.733,2.293,3),vec4(9.000,5.400,2.880,1),vec4(9.000,5.400,2.880,1),vec4(4.878,2.927,1.561,2),vec4(9.000,5.400,2.880,1),vec4(10.111,5.055,2.022,3),vec4(8.725,4.362,1.745,3),vec4(9.000,6.840,5.040,1),vec4(10.109,5.054,2.022,3),vec4(8.714,4.357,1.743,3),vec4(7.000,4.200,2.240,1),vec4(3.726,2.235,1.192,2),vec4(9.000,5.400,2.880,1),vec4(9.000,5.400,2.880,1),vec4(3.815,2.289,1.221,2),vec4(3.309,1.985,1.059,2),vec4(9.000,6.840,5.040,1),vec4(7.000,5.880,4.760,1),vec4(4.101,2.460,1.312,2),vec4(7.848,3.924,1.570,3),vec4(7.000,5.880,4.760,1),vec4(10.000,7.600,5.600,1),vec4(9.000,6.840,5.040,1),vec4(7.000,4.200,2.240,1),vec4(5.732,2.866,1.146,3),vec4(10.000,7.600,5.600,1));
 `;
 // END GENERATED LAMPS
 
@@ -43,9 +43,10 @@ vec2 nRipples(vec2 p, float t) {
 		float ring = sin((r - ph * 0.45) * 55.0) * exp(-pow((r - ph * 0.45) * 14.0, 2.0)) * (1.0 - ph);
 		acc += d / max(r, 1e-3) * ring;
 	}
-	return acc * 0.12;
+	return acc * 0.04;
 }
 
+float nDbgMax = 0.0, nDbgIdx = -1.0;
 // ---- lamp lighting: diffuse irradiance, GGX specular (wet film) and in-scatter of the wet air along the view ray
 // kind (LC.w): 0 street luminaire (mostly downward), 1 wall/door lamp, 2 interior/skylight/aggregate glow, 3 string lights
 void nLamps(vec3 P, vec3 N, vec3 Vv, float rough, float f0, out vec3 diff, out vec3 spec, out vec3 scat) {
@@ -72,13 +73,30 @@ void nLamps(vec3 P, vec3 N, vec3 Vv, float rough, float f0, out vec3 diff, out v
 		float win = smoothstep(rng * 1.58, rng * 0.6, d);
 		float swin = smoothstep(rng * 2.6, rng * 1.1, d);      // reflections reach further than the light pool
 		float shape = 1.0;
-		if (lc.w < 0.5) shape = 0.25 + 0.75 * smoothstep(0.05, 0.75, L.y);          // street luminaire: mostly downward
+		if (lc.w < 0.5) shape = 0.12 + 1.6 * pow(smoothstep(0.2, 0.95, L.y), 1.5);   // street luminaire: a bright cone below, dim spill
 		else if (lc.w < 1.5) shape = 0.4 + 0.6 * smoothstep(-0.2, 0.6, L.y);        // wall lamps: down + forward
 		float ndl = dot(N, L);
-		vec3 E0 = lc.rgb * shape / (d2 + 0.25);
+		vec3 E0 = lc.rgb * shape * 1.5 / (d2 + 0.25);
 		vec3 E = E0 * win;
 		diff += E * max(ndl, 0.0);
-		if (ndl > 0.0 && f0 > 0.0) {
+		if (f0 > 0.0 && N.y > 0.7) {
+			// wet ground: the lamp's mirror image (lamp reflected in the plane y = P.y) seen from the camera, smeared into a
+			// streak that is narrow in camera azimuth and stretched DOWN toward the viewer (vertical on screen, like a photo)
+			vec3 Lm = vec3(lp.x, 2.0 * P.y - lp.y, lp.z);
+			vec3 dm = normalize(Lm - cameraPosition);
+			vec2 vh = normalize(Vv.xz + 1e-6), mh = normalize(dm.xz + 1e-6);
+			float da = acos(clamp(dot(vh, mh), -1.0, 1.0));
+			float de = asin(clamp(Vv.y, -1.0, 1.0)) - asin(clamp(dm.y, -1.0, 1.0));     // < 0: below the image, toward the viewer
+			float rr = rough + length(vec2(N.x, N.z)) * 2.0;                            // ripples and film widen the streak
+			float sa = 0.0015 + rr * 0.012, sDown = 0.012 + rr * 0.22, sUp = sa * 1.5;
+			float sv = de < 0.0 ? sDown : sUp;
+			float gs = exp(-da * da / (sa * sa) - de * de / (sv * sv));
+			float gb = exp(-da * da / (9.0 * sa * sa + 1e-4) - de * de / (2.5 * sv * sv));
+			float F = nFres(max(dot(N, -Vv), 0.0), f0);
+			vec3 sAdd = lc.rgb * shape * swin * F * (gs * 0.05 + gb * 0.012);
+			spec += sAdd;
+			if (uDebug > 3.5 && dot(sAdd, vec3(1.0)) > nDbgMax) { nDbgMax = dot(sAdd, vec3(1.0)); nDbgIdx = float(i); }
+		} else if (ndl > 0.0 && f0 > 0.0) {
 			vec3 H = normalize(L - Vv);
 			float nh = max(dot(N, H), 0.0);
 			float nv = max(dot(N, -Vv), 1e-3);
@@ -89,7 +107,7 @@ void nLamps(vec3 P, vec3 N, vec3 Vv, float rough, float f0, out vec3 diff, out v
 			float k = a * 0.5;
 			float G = 1.0 / ((nv * (1.0 - k) + k) * (ndl * (1.0 - k) + k));
 			float F = nFres(dot(H, -Vv), f0);
-			spec += E0 * swin * ndl * D * G * F * 0.14;
+			spec += E0 * swin * ndl * min(D, 6000.0) * G * F * 0.12;
 		}
 	}
 }
@@ -99,13 +117,16 @@ void nLamps(vec3 P, vec3 N, vec3 Vv, float rough, float f0, out vec3 diff, out v
 vec3 nRoom(vec2 lp, vec3 rdn, float depthU, float r1, float r2, float r3, float residential) {
 	vec3 ro = vec3(lp, 0.0);
 	vec3 rd = rdn;
+	rd = sign(rd) * max(abs(rd), vec3(1e-4)) + vec3(step(abs(rd), vec3(0.0)) * 1e-4);
 	vec3 t1 = (vec3(1.0, 1.0, depthU) - ro) / rd, t0 = (vec3(0.0) - ro) / rd;
 	vec3 tm = max(t0, t1);
 	float th = min(min(tm.x, tm.y), tm.z);
 	vec3 hp = ro + rd * th;
-	vec3 lamp = mix(vec3(1.0, 0.55, 0.26), vec3(1.0, 0.7, 0.45), r3);
-	if (residential < 0.5) lamp = mix(lamp, vec3(0.85, 0.9, 1.0), step(0.6, r2));
-	vec3 wallC = mix(vec3(0.75, 0.62, 0.48), vec3(0.55, 0.32, 0.22), step(0.55, r2));   // plaster or exposed brick
+	float kv = fract(r1 * 7.31 + r2 * 3.17);
+	vec3 lamp = kv < 0.55 ? mix(vec3(1.0, 0.52, 0.24), vec3(1.0, 0.68, 0.42), r3) : kv < 0.85 ? vec3(1.0, 0.82, 0.66) : vec3(0.78, 0.88, 1.0);
+	if (residential < 0.5) lamp = mix(lamp, vec3(0.85, 0.92, 1.0), step(0.5, r2));
+	float wk = fract(r3 * 5.7 + r1);
+	vec3 wallC = wk < 0.35 ? vec3(0.78, 0.7, 0.58) : wk < 0.6 ? vec3(0.52, 0.3, 0.2) : wk < 0.8 ? vec3(0.45, 0.52, 0.5) : vec3(0.7, 0.55, 0.42);
 	vec3 c;
 	float zf = hp.z / depthU;
 	if (th == tm.z) {   // back wall: art, bookshelf or brick, lit by a lamp near one corner
@@ -133,7 +154,7 @@ vec3 nRoom(vec2 lp, vec3 rdn, float depthU, float r1, float r2, float r3, float 
 		c += lamp * 6.0 * exp(-pow(length(q.xy - pp - vec2(0.0, -0.06)) * 22.0, 2.0)) * step(0.0, tz);
 	}
 	// a plant silhouette on the sill
-	if (r2 > 0.7) {
+	if (fract(r2 * 9.1 + r3) > 0.78) {
 		float pl = smoothstep(0.32, 0.22, length((lp - vec2(0.2 + 0.6 * r3, 0.12)) * vec2(1.6, 1.0)) + 0.06 * sin(lp.x * 70.0 + lp.y * 40.0));
 		c = mix(c, vec3(0.012, 0.016, 0.008), pl * 0.9);
 	}
@@ -148,6 +169,10 @@ vec3 nRoom(vec2 lp, vec3 rdn, float depthU, float r1, float r2, float r3, float 
 		float bl = smoothstep(0.62 - 0.4 * r3, 0.6 - 0.4 * r3, 1.0 - lp.y);
 		c = mix(c, vec3(0.9, 0.7, 0.5) * lamp * 0.42, 1.0 - bl);
 	}
+	// a TV somewhere in the room: cool flicker on the back wall
+	if (fract(r1 * 13.3) > 0.85) c = mix(c, c * vec3(0.55, 0.75, 1.3) * (0.8 + 0.4 * vnoise(vec2(uTime * 3.0, r2 * 50.0))), 0.6);
+	// darker corners, a hot spot where the lamp is
+	c *= 0.55 + 0.9 * exp(-pow(length(lp - vec2(0.3 + 0.4 * r2, 0.45)) * 1.6, 2.0));
 	return c;
 }
 `;
@@ -172,7 +197,7 @@ vec3 nShade(vec3 alb, float wet, float rough, float f0, vec3 P, vec3 N, vec3 Vv,
 	vec3 a = alb * mix(1.0, 0.52, wet);                     // rain darkens porous albedo
 	vec3 R = reflect(Vv, N);
 	float fr = nFres(dot(N, -Vv), f0);
-	vec3 col = a * (amb + dif) + spc + nSky(R) * fr * wet * smoothstep(0.5, 0.02, rough) * 0.8;
+	vec3 col = a * (amb + dif) + spc + nSky(R) * fr * wet * pow(smoothstep(0.35, 0.02, rough), 2.0) * 0.3;
 	return col;
 }
 
@@ -193,7 +218,8 @@ void main() {
 	float t = uTime;
 	// ambient: the low cloud lit orange-grey by the city from above, and bounce from the lamp-lit wet street below
 	vec3 skyUp = skyColor(normalize(vec3(N.x * 0.6, max(N.y, 0.0) + 0.35, N.z * 0.6)));
-	vec3 amb = skyUp * 0.75 + vec3(0.006, 0.0045, 0.0033) * (0.6 + 0.4 * max(-N.y, 0.0)) + vec3(0.012, 0.007, 0.004) * max(N.z, 0.0) * 0.5;
+	// ambient: the water/sky unit's cool overcast + warm city irradiance (skyAmbient), so shadows are cool and city-facing sides warm
+	vec3 amb = skyAmbient(N) * 0.9 + vec3(0.002, 0.0016, 0.0012) * (0.6 + 0.4 * max(-N.y, 0.0)) + vec3(0.012, 0.007, 0.004) * max(N.z, 0.0) * 0.5;
 	vec3 col = vec3(0.0), scat = vec3(0.0), emis = vec3(0.0);
 	float wet = 1.0;
 	bool horiz = N.y > 0.7;
@@ -239,6 +265,7 @@ void main() {
 			rough = 0.3; f0 = 0.04;
 		}
 		vec3 sc;
+		if (ty == 50) alb *= 1.0 - 0.35 * runoff * smoothstep(0.0, 6.0, topY - P.y);
 		col = nShade(alb, 0.85 + 0.15 * runoff, rough, f0, P, N, Vv, amb, sc);
 		scat += sc;
 		// -------- windows: style table (cell w, floor h, opening w, opening h)
@@ -304,7 +331,7 @@ void main() {
 					rdn.y = vt.y / (ws.y * cellM.y);
 					room = nRoom(clamp(lp, 0.0, 1.0), vec3(rdn.x, rdn.y, max(rdn.z, 0.02)), 1.0, r1, r2, r3, resid) * (upper > 0.5 ? 0.42 : 0.6);
 					// storefronts: brighter, cooler shop light
-					if (upper < 0.5) room *= vec3(0.95, 0.95, 1.0) * 1.2;
+					if (upper < 0.5) room *= vec3(1.0, 0.85, 0.7) * 0.55;
 				} else {
 					room = vec3(0.004, 0.0045, 0.006) + vec3(0.008, 0.005, 0.003) * r2;
 				}
@@ -339,7 +366,9 @@ void main() {
 		float n = nFbm(rp * 0.6);
 		float seam = nPulse(rp.x / 0.95 + vnoise(rp * 0.1) * 0.2, 0.03, fwidth(rp.x / 0.95));
 		float patchM = smoothstep(0.62, 0.66, vnoise(rp * 0.3 + bid));
-		vec3 alb = mix(vec3(0.07, 0.068, 0.066), vec3(0.13, 0.125, 0.12), patchM) * (0.75 + 0.5 * n) * (1.0 - seam * 0.3);
+		float gran = vnoise(rp * 25.0) * 0.5 + vnoise(rp * 60.0) * 0.5;
+		vec3 alb = mix(vec3(0.11, 0.105, 0.1), vec3(0.2, 0.19, 0.175), patchM) * (0.7 + 0.5 * n) * (0.85 + 0.3 * gran) * (1.0 - seam * 0.45);
+		alb = mix(alb, vec3(0.05, 0.045, 0.04), smoothstep(0.55, 0.75, vnoise(rp * 0.9 + bid * 3.0)) * 0.5);   // patched/tarred repairs
 		float pond = smoothstep(0.58, 0.64, nFbm(rp * 0.22 + bid * 1.7) + 0.15 * vnoise(rp * 1.3));
 		vec2 rip = nRipples(rp, t) * pond;
 		N = normalize(vec3(rip.x, 1.0, rip.y) + vec3(vnoise(rp * 6.0) - 0.5, 0.0, vnoise(rp * 6.0 + 9.0) - 0.5) * 0.06 * (1.0 - pond));
@@ -363,6 +392,14 @@ void main() {
 			float dent = nPulse(vUv.x / 0.3, 0.5, fwidth(vUv.x / 0.3)) * step(fract((P.y - g) / 0.9), 0.3);
 			alb = vec3(0.05, 0.06, 0.05) * (1.0 - 0.4 * dent) * (0.8 + 0.3 * nPulse((P.y - g) / 0.12, 0.5, fwidth((P.y - g) / 0.12)));
 		}
+		if (kind > 7.5 && kind < 8.5) {   // car paint: black, white, silver, grey, dark blue, red, taxi yellow (rare)
+			float cc = fract(s2);
+			alb = cc < 0.25 ? vec3(0.012) : cc < 0.4 ? vec3(0.36, 0.36, 0.35) : cc < 0.6 ? vec3(0.15, 0.155, 0.16) : cc < 0.72 ? vec3(0.06)
+				: cc < 0.82 ? vec3(0.02, 0.03, 0.07) : cc < 0.93 ? vec3(0.17, 0.02, 0.02) : vec3(0.4, 0.28, 0.03);
+			col = nShade(alb, 1.0, 0.12, 0.05, P, N, Vv, amb, scat);
+		} else if (kind > 8.5) {          // car glass: dark, mirror-like
+			col = nShade(vec3(0.01), 1.0, 0.05, 0.05, P, N, Vv, amb, scat);
+		} else
 		col = nShade(alb, 1.0, 0.28, 0.06, P, N, Vv, amb, scat);
 	} else if (ty == 53) {
 		// ===================== cedar staves (water tank) / tank roof boards =====================
@@ -398,7 +435,9 @@ void main() {
 			N = normalize(N + vec3(h21(mc + 1.0) - 0.5, 0.0, h21(mc + 2.0) - 0.5) * 0.8);
 			rough = 0.3;
 		}
-		col = nShade(alb, 1.0, rough, 0.04, P, N, Vv, amb, scat);
+		float f0s = 0.04;
+		if (abs(s2 - 0.15) < 0.01 || abs(s2 - 0.1) < 0.01) { rough = 0.8; f0s = 0.015; alb *= 0.6; }   // low lawn edging / kerb faces: no grazing glints
+		col = nShade(alb, 1.0, rough, f0s, P, N, Vv, amb, scat);
 	} else if (ty == 56) {
 		// ===================== wired-glass skylights, lit from the loft below (seed = brightness) =====================
 		float wire = nPulse(vUv.x / 0.025, 0.08, fwidth(vUv.x / 0.025)) + nPulse(vUv.y / 0.025, 0.08, fwidth(vUv.y / 0.025));
@@ -429,7 +468,7 @@ void main() {
 			// crowned stones: normal tilts away from the stone centre (fades with distance)
 			vec3 Tu = normalize(vec3(dFdx(P.xz).x, 0.0, 0.0) + vec3(1e-4, 0.0, 0.0));
 			nb = vec3(cr.x * 0.5 + (h21(sid + 3.3) - 0.5) * 0.3, 0.0, cr.y * 0.4 + (h21(sid + 5.1) - 0.5) * 0.3) * (1.0 - filt) * (1.0 - joint);
-			rough = mix(0.16, 0.5, joint);
+			rough = mix(0.11, 0.4, joint);
 			puddle = smoothstep(0.62, 0.7, nFbm(gp * 0.18 + bid) + 0.08 * joint);
 		} else if (ty == 57) {
 			float n = nFbm(gp * 0.4);
@@ -438,39 +477,41 @@ void main() {
 			alb = mix(alb, vec3(0.03), smoothstep(0.66, 0.7, vnoise(gp * 0.25 + 4.0)) * 0.6);
 			float crack = smoothstep(0.03, 0.0, abs(vnoise(gp * 0.7) - 0.5)) * 0.5;
 			alb = mix(alb, vec3(0.015), crack);
-			nb = vec3(vnoise(gp * 3.0) - 0.5, 0.0, vnoise(gp * 3.0 + 4.0) - 0.5) * 0.05;
-			rough = 0.26;
-			puddle = smoothstep(0.6, 0.68, nFbm(gp * 0.12 + 2.0));
+			nb = vec3(0.0);
+			rough = 0.13;
+			puddle = smoothstep(0.7, 0.76, nFbm(gp * 0.35 + 2.0));
 		} else if (ty == 59) {
 			// concrete flags 1.5 m, scored joints, kerb-side darker
 			vec2 fu = gp / 1.52;
 			float jt = 1.0 - nPulse(fu.x, 0.985, fwidth(fu.x)) * nPulse(fu.y, 0.985, fwidth(fu.y));
 			float fj = h21(floor(fu) + 3.0);
-			alb = vec3(0.24, 0.235, 0.225) * (0.8 + 0.2 * fj) * (0.8 + 0.25 * nFbm(gp * 1.5)) * (1.0 - 0.5 * jt);
+			alb = vec3(0.15, 0.147, 0.14) * (0.8 + 0.2 * fj) * (0.8 + 0.25 * nFbm(gp * 1.5)) * (1.0 - 0.5 * jt);
 			// gum spots and stains
 			alb *= 1.0 - 0.35 * smoothstep(0.86, 0.9, vnoise(gp * 5.0 + 11.0));
-			nb = vec3(vnoise(gp * 3.0) - 0.5, 0.0, vnoise(gp * 3.0 + 4.0) - 0.5) * 0.04;
-			rough = 0.32;
-			puddle = smoothstep(0.66, 0.72, nFbm(gp * 0.25 + 7.0));
+			nb = vec3(0.0);
+			rough = 0.17;
+			puddle = smoothstep(0.72, 0.77, nFbm(gp * 0.5 + 7.0));
 		} else {
 			if (s2 > 0.9) {   // timber boardwalk
 				float bd = nPulse(vUv.x / 0.14, 0.9, fwidth(vUv.x / 0.14));
 				alb = vec3(0.12, 0.09, 0.065) * (0.7 + 0.4 * h11(floor(vUv.x / 0.14))) * mix(0.4, 1.0, bd);
-				rough = 0.35;
+				rough = 0.2;
 			} else {        // granite pavers / asphalt paths in the park
 				vec2 pu = gp / vec2(0.6, 0.3);
 				pu.x += 0.5 * mod(floor(pu.y), 2.0);
 				float jt = 1.0 - nPulse(pu.x, 0.95, fwidth(pu.x)) * nPulse(pu.y, 0.9, fwidth(pu.y));
-				alb = vec3(0.2, 0.19, 0.18) * (0.92 + 0.12 * h21(floor(pu))) * (1.0 - 0.35 * jt * (1.0 - smoothstep(0.3, 1.0, fwidth(pu.x)))) * (0.85 + 0.25 * nFbm(gp * 0.35));
-				rough = 0.28;
+				alb = (s2 < 0.3 ? vec3(0.19, 0.18, 0.17) : vec3(0.11, 0.105, 0.1)) * (0.92 + 0.12 * h21(floor(pu))) * (1.0 - 0.35 * jt * (1.0 - smoothstep(0.3, 1.0, fwidth(pu.x)))) * (0.85 + 0.25 * nFbm(gp * 0.35));
+				rough = 0.15;
 			}
-			puddle = smoothstep(0.64, 0.7, nFbm(gp * 0.2 + 5.0));
+			puddle = smoothstep(0.72, 0.77, nFbm(gp * 0.45 + 5.0));
 		}
 		// fallen leaves (mid-November) collect at kerbs and in the park
 		float leaves = smoothstep(0.8, 0.86, vnoise(gp * 6.0 + bid) * 0.7 + vnoise(gp * 0.4) * 0.3 + 0.12) * (ty == 61 ? 1.0 : 0.45);
 		alb = mix(alb, vec3(0.2, 0.11, 0.04) * (0.6 + 0.6 * vnoise(gp * 3.0)), leaves * (1.0 - puddle));
 		vec2 rip = nRipples(gp, t) * puddle;
 		N = normalize(vec3(0.0, 1.0, 0.0) + nb * (1.0 - puddle) + vec3(rip.x, 0.0, rip.y));
+		float film = nFbm(gp * 0.7 + 3.0);                       // uneven water film: glossy patches and drier, rougher ones
+		rough *= mix(0.6, 1.6, smoothstep(0.3, 0.7, film));
 		rough = mix(rough, 0.02, puddle);
 		f0 = mix(f0, 0.02, puddle);
 		alb *= mix(1.0, 0.35, puddle);
@@ -479,7 +520,7 @@ void main() {
 		// ===================== lawn: wet grass, dark between the lamp pools, leaf litter =====================
 		vec2 gp = P.xz;
 		float n = nFbm(gp * 0.5);
-		vec3 alb = mix(vec3(0.03, 0.05, 0.02), vec3(0.06, 0.07, 0.025), n) * (0.8 + 0.4 * vnoise(gp * 20.0));
+		vec3 alb = mix(vec3(0.018, 0.03, 0.01), vec3(0.04, 0.048, 0.016), n) * (0.75 + 0.5 * vnoise(gp * 20.0)) * (0.8 + 0.4 * vnoise(gp * 1.3));
 		alb = mix(alb, vec3(0.16, 0.09, 0.03), smoothstep(0.78, 0.86, vnoise(gp * 5.0 + bid)) * 0.7);
 		N = normalize(vec3(vnoise(gp * 30.0) - 0.5, 2.0, vnoise(gp * 30.0 + 3.0) - 0.5));
 		col = nShade(alb, 0.6, 0.6, 0.02, P, N, Vv, amb, scat);
@@ -492,16 +533,19 @@ void main() {
 	} else if (ty == 65) {
 		// ===================== November tree canopy (sparse, see-through) and bark (seed >= 2) =====================
 		if (s2 >= 2.0) {
-			vec3 alb = vec3(0.045, 0.04, 0.035) * (0.7 + 0.4 * vnoise(P.xz * 7.0 + P.y * 3.0));
-			col = nShade(alb, 1.0, 0.35, 0.04, P, N, Vv, amb, scat);
+			vec3 alb = mix(vec3(0.075, 0.065, 0.055), vec3(0.11, 0.1, 0.09), h11(bid * 1.9)) * (0.7 + 0.4 * vnoise(P.xz * 7.0 + P.y * 3.0));
+			col = nShade(alb, 1.0, 0.22, 0.05, P, N, Vv, amb, scat);
+			vec3 dB, sB, scB; nLamps(P, -N, Vv, 0.5, 0.0, dB, sB, scB);
+			col += vec3(1.0, 0.7, 0.45) * dot(dB, vec3(0.33)) * 0.05 * pow(1.0 - abs(dot(N, -Vv)), 2.0);   // rim where a lamp is behind
 		} else {
 			// leaf clusters ~15-25 cm, in clumps ~1 m: a fine speckle so the canopy reads as leaves, not cut paper
-			vec3 q = P * 5.5;
+			vec3 q = P * 8.0;
 			float clump = vnoise(P.xz * 0.9 + P.y * 0.7 + bid);
 			float leaf = vnoise(q.xz + q.y * 1.3) * 0.55 + vnoise(q.xy * 1.7 + 5.0) * 0.45 + (0.5 - clump) * 0.5;
 			// mid-November: about half the trees are nearly bare (honey locusts), the planes keep a thin brown canopy
-			float density = s2 < 0.45 ? 0.16 : 0.3 + 0.12 * s2;
-			if (leaf > density) discard;
+			float density = 0.42;
+			float dith = h21(gl_FragCoord.xy) * 0.12;            // dithered edge (TAA in the engine resolves it to soft)
+			if (leaf > density + dith) discard;
 			if (dot(Ng, Vv) > 0.0) N = -Ng;
 			// honey locust yellow, plane tan-brown, oak russet; wet leaves, lit from both sides by the lamps
 			float sp = h11(bid * 3.3);
@@ -519,10 +563,16 @@ void main() {
 			col = paint * 0.35 + vec3(1.0, 0.7, 0.35) * bulbs * 3.0 * step(8.5, part);
 			col += paint * vec3(1.0, 0.6, 0.3) * 0.25;
 		} else {
-			vec2 pu = vec2(vUv.x / 1.5, (P.y - g) / 1.2);
-			float grid = nSat(nPulse(pu.x, 0.04, fwidth(pu.x)) + nPulse(pu.y, 0.04, fwidth(pu.y)));
+			vec2 pu = vec2(vUv.x / 1.83, (P.y - g) / 1.83);
+			float grid = nSat(nPulse(pu.x, 0.05, fwidth(pu.x)) + nPulse(pu.y, 0.05, fwidth(pu.y)));
 			float hy = (P.y - g) / max(topY - g, 1.0);
-			vec3 inner = vec3(1.0, 0.62, 0.32) * (0.35 + 0.5 * exp(-pow((hy - 0.45) * 2.5, 2.0))) * (0.8 + 0.2 * vnoise(vUv * 0.5));
+			// look through the acrylic: where the view ray passes the carousel drum (radius 7 m about the box centre)
+			float side = fract(vUv.x / 22.0);                                   // position along each 22 m face
+			float drum = smoothstep(0.5, 0.2, abs(side - 0.5));
+			float band = exp(-pow((hy - 0.5) * 3.0, 2.0));
+			float poles = 0.55 + 0.45 * nPulse(vUv.x / 0.9 + uTime * 0.05, 0.75, fwidth(vUv.x / 0.9));
+			vec3 inner = vec3(1.0, 0.6, 0.3) * (0.12 + 0.9 * drum * band * poles + 0.25 * smoothstep(0.25, 0.0, hy) * drum);
+			inner += vec3(1.0, 0.75, 0.45) * 1.6 * drum * exp(-pow((hy - 0.62) * 18.0, 2.0)) * (0.6 + 0.4 * nPulse(vUv.x / 0.35, 0.3, fwidth(vUv.x / 0.35)));   // the row of bulbs on the rounding board
 			vec3 Rg = reflect(Vv, N);
 			float fres = nFres(dot(N, -Vv), 0.05);
 			vec3 dg, sg; nLamps(P, N, Vv, 0.05, 0.05, dg, sg, scat);
@@ -542,6 +592,7 @@ void main() {
 		float hy = nSat((P.y - g) / max(topY - g, 0.05));
 		vec3 c = vec3(1.0, 0.6, 0.3);
 		col = c * (1.5 + 4.0 * exp(-pow((hy - 0.5) * 3.0, 2.0))) * s2;
+		if (s2 < 0.5) col = vec3(0.9, 0.03, 0.02) * s2 * 3.0 + vec3(0.25, 0.02, 0.02) * 0.02;   // car tail lights
 		vec3 dg, sg; nLamps(P, N, Vv, 0.1, 0.0, dg, sg, scat);
 	} else if (ty == 69) {
 		// ===================== steel door: painted panel, wired-glass lite lit from the stairwell (seed = brightness) =====================
@@ -566,14 +617,17 @@ void main() {
 	// rain veil: the wet air thickens with distance (in addition to the shared haze), plus lamp in-scatter
 	float d = length(P - cameraPosition);
 	float veil = 1.0 - exp(-d / 1400.0);
-	col = mix(col, hazeColor(Vv) * 0.9, veil * 0.5);
+	col = mix(col, hazeColor(Vv) * 0.6, veil * 0.3);
 	col += scat;
 	float hz = hazeAmount(vDist, P.y) * 0.7;
 	col = col * (1.0 - hz) + hazeColor(Vv) * hz;
-	gl_FragColor = vec4(finish(col), 1.0);
+	col = finish(col);
+	if (any(isnan(col)) || any(isinf(col))) col = vec3(0.0);      // never let a NaN reach the bloom
+	gl_FragColor = vec4(min(col, vec3(64.0)), 1.0);
 	if (uDebug > 0.5 && uDebug < 1.5) gl_FragColor = vec4(fract(vUv * 0.5), fract(vInfo.x * 0.137), 1.0);
 	if (uDebug > 1.5 && uDebug < 2.5) gl_FragColor = vec4(h11(float(ty) * 1.7), h11(float(ty) * 3.1), h11(float(ty) * 5.3), 1.0);
 	if (uDebug > 2.5 && uDebug < 3.5) gl_FragColor = vec4(Ng * 0.5 + 0.5, 1.0);
+	if (uDebug > 3.5) gl_FragColor = nDbgMax > 0.02 ? vec4(fract(nDbgIdx / 10.0), floor(nDbgIdx / 10.0) / 10.0, 0.0, 1.0) : vec4(0.0, 0.0, 0.3, 1.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }

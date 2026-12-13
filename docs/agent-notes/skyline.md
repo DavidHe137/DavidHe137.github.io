@@ -8,3 +8,21 @@
 - **Without TAA, per-pixel random sampling in the water (interleaved gradient noise jitter) reads as speckle in SwiftShader shots.** → Use deterministic, evenly spaced taps with a Gaussian weight. → Any multi-tap blur in a shader judged from single frames.
 - **Blender's glTF exporter in 5.3 has no `export_loose_points` or `export_loose_edges`.** → Use `use_mesh_vertices=True, use_mesh_edges=True`, plus `export_attributes=True` for `_*` attributes. A FLOAT_COLOR attribute also emits COLOR_0, so use FLOAT_VECTOR instead. → Points and lines layers.
 - **`renderer.info.render.frame` increments on every `render()` call,** so it can't serve as a "once per frame" guard in multi-pass engines. → Gate on your own flag set in `update(t)`. → The water reflection pass.
+
+## Headless capture timeouts (swiftshader)
+With the full composed view, rain and post, Playwright `page.screenshot` timed out ("waiting for fonts") because the continuous `setAnimationLoop` keeps the software GPU saturated. Workaround: `skyline_preview.html?still=1&t=<sec>` stops the loop after the ready frame (frame 3), so the canvas holds its last image and screenshots return immediately.
+
+## Integration: footprint schema drift (resolved)
+When data moved footprints.json to the long v2 keys (height/ground_y/levels), gen_dumbo_common.py still read the v1 keys and threw KeyError 'h', and skyline_build.unit() silently dropped the whole near field (near~0). For several rounds the lead built with a local, uncommitted sed shim (b.get("h", b.get("height")) etc.); near fixed it in b5dd8c6. Lesson: loaders should accept both schema versions, and the composed build log line `near~N` is the canary. Check it on every rebuild.
+
+## Final state (wrap-up, per user direction: the skyline is background)
+- Final rubric (backdrop for a low-poly diorama): blind critic 7/10 overall (glass-focus 8, window 7, wide 7). The earlier photoreal
+  rubric plateaued at 4–5 across c13–c19. Lesson: set the critic rubric from the product's art direction early, or critics chase photorealism forever.
+- Perf: skyline.glb 9.5 → 5.68 MB. The cause was ~6 MB of unreferenced accessors left by the Blender glTF export, so `gltf-transform prune`
+  now runs before meshopt in `--final`. Simplify did nothing (per-face attributes block merges), and rounding UV/_INFO floats saved only ~4% more.
+- quality 'low': a 0.12-resolution mirror pass (without it the river reads as pale ice), no far rain field, no trains → 18 draw calls, about 700k tris.
+- Preview: `still=1` for headless capture, `cam=glass` (focus on the drops, city as bokeh: the best-scoring framing), and `dropcoc=` passed to
+  rain.js on city-focused cams (5 px window, 4 px wide).
+- Open items for a future pass (from the final critic): foreground park trees are the highest-contrast element (thin them, haze them
+  blue-grey); the bottom-left park lamp blooms hot where the diorama sits; One Manhattan Square at the right edge is geographically right
+  but crowds the MB silhouette in the window cam; Lower Manhattan lacks a strong anchor silhouette at window distance.
