@@ -12,10 +12,10 @@ All values are in glTF space (metres, +Y up, the camera looks −Z, and the orig
 | `kitchen_emissive` | `EMIT_*` bulbs, LED diffusers, downlight lenses (bloom only, no light) |
 | `pendant_shade_*` (meshes merged into `kitchen_room`) | pendant positions also in `lights.json → realtime` |
 | `fridge_door_l`, `fridge_door_r`  | hinged nodes. The origin is on the hinge axis, and rotating about local +Y opens them (left door: negative angle; right door: positive). |
-| `faucet_lever`  | pivoted node at the valve. Rotating about local +X lifts it (0 = off, about 0.6 rad = full flow). |
+| `faucet_lever`  | pivoted node at the valve, `extras.axis` [1,0,0]. **Negative** rotation lifts the lever: 0 = off, `extras.full_flow_rad` = −0.6 = full flow. |
 | `range_knob_0..4` | pivoted brass knobs. Rotating about local +Z turns them; `extras` give knob→burner mapping and angles |
 | `oven_window` | tinted oven-door glass (not lightmapped) |
-| `compost_bin`  | node; the lid may be a child `compost_bin_lid` with its pivot at the hinge |
+| `compost_bin`  | 30 L pedal bin, origin on the floor centre. Node `compost_bin_lid` pivots at the rear hinge: `extras.axis` [1,0,0], `open_rad` −1.25 (negative lifts the front). |
 
 ## Sockets (empties, local +Z out of the surface; sizes in `extras.w/h` in metres)
 | Socket | Where / use |

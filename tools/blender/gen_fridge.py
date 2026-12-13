@@ -16,6 +16,8 @@ Door swing limits (collision-checked against the end panel / side wall): see T["
 """
 import math
 
+import bpy
+
 import bmesh
 from mathutils import Matrix, Vector
 
@@ -48,6 +50,7 @@ T = dict(
     led=dict(w=0.42, d=0.05, z=-0.21, kelvin=5000, watts=18.0),
     spill=dict(watts=22.0, kelvin=5000),   # optional second realtime light: area at the cavity mouth, facing out
     swing_max_deg=dict(l=105, r=90),
+    simple_interior=True,  # SPEC §23b (user): simple cozy lit interior; drop bins, crispers, duct, controls, ledges
     panel_gap=0.016,       # end panel to door edge (lets the left door swing past 100 deg)
 )
 
@@ -387,6 +390,8 @@ def french_door_fridge(fr, wall_z, counter_x1, G="room"):
     box("fridge_panel", counter_x1 + 0.003, px1, 0.0, 2.47, zb, zfc, "walnut", G, bevel=0.003, uv=dict(size=1.8, grain="y"), cull="-z,-y")
     # dark scribe filler where the over-cabinet's underside meets the fridge top
     box("over_fridge_filler", px1, x1 + 0.02, h + 0.024, h + 0.04, zb, zfc - 0.025, "toe_kick", G, bevel=0.0015, segs=1, cull="-z")
+    if T["simple_interior"]:
+        simplify_interior()
 
 
 # ===================================================================================== QA
@@ -415,3 +420,18 @@ def swing_check(step=5):
                 print(f"SWING {nm} {a:+4d} deg: {hits} verts collide")
     print("SWING CHECK", "clear" if ok else "FAILED")
     return ok
+
+
+
+SIMPLE_DROP = ("fridge_duct", "fridge_ledge_", "fridge_crisper", "fridge_led_tower_", "fridge_controls", "fridge_btn",
+               )  # toe grille stays: it is in the lightmapped room atlas
+
+
+def simplify_interior():
+    """§23b: keep liner, 3 shelves, LED, gasket/doors; remove contents that don't help the read (and their tris)."""
+    import re
+    dead = [o for o in K.PARTS if o.name.startswith(SIMPLE_DROP) or re.match(r"fridge_door_[lr]_(bin\d|dairy)", o.name)
+            or re.match(r"fridge_shelf_\d_rail", o.name)]
+    for o in dead:
+        K.PARTS.remove(o)
+        bpy.data.objects.remove(o)
