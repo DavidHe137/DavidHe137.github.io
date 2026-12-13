@@ -550,7 +550,12 @@ export function buildPlan(opts) {
 		}
 		return items;
 	}
-	const staticsFor = (who) => list.filter((o) => o.surf === counter && !who.includes(o)).map((o) => [o.spot[0], o.spot[1], 0.04 + Math.min(0.062, o.free) + 0.004]);
+	// standing rats as oriented capsules (rump, middle, nose circles along their home yaw, §20b)
+	const CAPS_SHRINK = choreo?.spacing?.capsule_static_shrink ?? 0.03;
+	const staticsFor = (who) => list.filter((o) => o.surf === counter && !who.includes(o)).flatMap((o) => {
+		const R = 0.04 + Math.min(0.062, o.free) + 0.004, [a, b] = capSeg(o.spot, o.yaw0 ?? 0), rc = Math.max(0.04 + 0.004, R - (CAPS_SHRINK ?? 0.03));
+		return [[o.spot[0], o.spot[1], R], [a[0], a[1], rc], [b[0], b[1], rc], [(a[0] + o.spot[0]) / 2, (a[1] + o.spot[1]) / 2, rc], [(b[0] + o.spot[0]) / 2, (b[1] + o.spot[1]) / 2, rc]];
+	});
 	// formations centre on the camera's x where the front strip allows
 	const CX = Math.max(counter ? counter.x[0] + 0.5 : 0, Math.min(counter ? counter.x[1] - 0.5 : 0, camera[0]));
 	const reachable = (r, q) => (r.surf === counter || r.hopper) && !!space.findPath(counter, outPos(r), q, 0.04);
@@ -894,10 +899,12 @@ export function buildPlan(opts) {
 		const kickC = rearedOnly("kick")[0] || V.compact("kick", laneSp), spinC = rearedOnly("unison_block")[0] || V.compact("unison_spin", laneSp), lineC = rearedOnly("line_wait")[0] || V.slots("make_way").find((c) => c.posture === "reared") || V.compact("line_wait", laneSp);
 		const gather0 = s.b0 - 40;
 		const sAt = (k) => (((sHead - k * gap) % Lp) + Lp) % Lp;
-		const items = members.map((r, k) => { const q = along(loop, sAt(k)); return { r, k, s0: sAt(k), q, at: [q[0], q[1]], out: outPos(r), outSpace: outSp(r) }; });
+		// a filled lane is a wall (slot gap < body length + a walker's width): the front lane fills
+		// first and empties last (ordered fill), every rat steps in from the upstage side
+		const laneOf = (q) => (rt.z1 === undefined || rt.z2 === undefined ? 0 : Math.abs(q[1] - rt.z1) <= Math.abs(q[1] - rt.z2) ? 0 : 1);
+		const items = members.map((r, k) => { const q = along(loop, sAt(k)); return { r, k, s0: sAt(k), q, at: [q[0], q[1]], out: outPos(r), outSpace: outSp(r), ord: laneOf(q) * 10 + Math.abs(q[0] - (rt.xa + rt.xb) / 2) * 0 }; });
 		const st = staticsFor(members);
-		// step into (out of) the line sideways from the inside of the racetrack
-		const approach = (p) => [p.q[0] + Math.cos(p.q[2]) * 0.045, p.q[1] - Math.sin(p.q[2]) * 0.045];
+		const approach = (p) => { const a = [p.q[0], p.q[1] - 0.045]; return space.clearance(counter, a[0], a[1]) >= 0.046 ? a : null; };
 		plan2(items, { mode: "in", fixed: start - 1, until: gather0 + 2, standIn: 0.036, statics: st, approach });
 		const others = list.filter((r) => !members.includes(r));
 		for (const p of items) {
@@ -945,7 +952,7 @@ export function buildPlan(opts) {
 			hold(p.r, stop + kickBeats, fin + 12, { mode: "yaw", yaw: p.q[2] }, p.at);
 		}
 		mark(fin, fin + 12, "canon", "finale: spin in canon down the line, then everyone rears up");
-		const back = items.map((p) => ({ r: p.r, q: p.q, at: p.at, out: outPos(p.r), outSpace: outSp(p.r) }));
+		const back = items.map((p) => ({ r: p.r, q: p.q, at: p.at, out: outPos(p.r), outSpace: outSp(p.r), ord: p.ord }));
 		plan2(back, { mode: "out", fixed: fin + 12, until: Math.min(s.b1 + 4, fin + 24), standIn: 0.036, statics: st, approach });
 		for (const p of back) {
 			hold(p.r, fin + 12, p.h0, { mode: "yaw", yaw: p.q[2] }, p.at);
@@ -1005,7 +1012,7 @@ export function buildPlan(opts) {
 		// lanes: on all fours the line runs along x, so the lip only needs the side reach; the two lanes
 		// pass body to body (capsules). The kick / finale use reared moves (short nose) so nothing hangs off.
 		const HWl = choreo?.footprint?.half_width ?? 0.03;
-		const z1 = counter.z[1] - cs - 0.006, z2 = z1 - Math.max(2 * HWl + 0.012, cs + HWl + 0.006), zm = (z1 + z2) / 2, rad = (z1 - z2) / 2;
+		const z1 = counter.z[1] - Math.max(cs + 0.006, (choreo?.footprint?.nose ?? 0.084) + 0.004), z2 = z1 - Math.max(2 * HWl + 0.012, cs + HWl + 0.006), zm = (z1 + z2) / 2, rad = (z1 - z2) / 2;
 		const ok = (x) => space.clearance(counter, x, z1) >= cs + 0.004 && space.clearance(counter, x, z2) >= cs && space.clearance(counter, x, zm) >= cs;
 		const runs = [];
 		let a = null;
