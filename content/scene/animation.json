@@ -3007,5 +3007,11 @@
    ]
   }
  ],
- "fragments": []
+ "fragments": [
+  "animation/eggs.json",
+  "animation/tomato.json",
+  "animation/noodles.json",
+  "animation/wok.json",
+  "animation/household.json"
+ ]
 }
