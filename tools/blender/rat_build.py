@@ -693,12 +693,12 @@ def build_parts(rig, A, ex):
     for side in (1, -1):
         S = ".L" if side > 0 else ".R"
         c = np.array(A["eye.L"]) * np.array([side, 1, 1])
-        V, F, pol = rat_parts.lathe([(er * math.sin(t), er * math.cos(t)) for t in np.linspace(0.001, math.pi - 0.001, 9)], 14, c, (side * 0.55, -0.83, 0.1), (0, 0, 1))
+        V, F, pol = rat_parts.lathe([(er * math.sin(t), er * math.cos(t)) for t in np.linspace(0.001, math.pi - 0.001, 9)], 14, c, (side * 0.48, -0.87, 0.09), (0, 0, 1))
         eye = rat_parts.Part("eye" + S, V, F, np.zeros((len(V), 2)), bone="eye" + S, material="EYE_bead")
         sq = c + (V - c) * np.array([1.08, 1.08, 0.12])  # blink: quick vertical squash of the bead
         eye.shape_keys["blink" + ("_L" if side > 0 else "_R")] = sq
         objs.append(part_object(eye, rig, m_eye))
-        ear = rat_parts.make_ear(A, side, scale=0.74, nr=3, nphi=10)
+        ear = rat_parts.make_ear(A, side, scale=0.74, nr=3, nphi=12)
         ob = part_object(ear, rig, m_ear)
         a_ = ob.data.attributes.new("_ear_inner", "FLOAT", "POINT")
         a_.data.foreach_set("value", ear.inner.astype(np.float32))
@@ -764,7 +764,8 @@ def coat_masks(p, n, tail, A):
     hood = ss(edge_y + 0.002, edge_y - 0.004, y)
     hood *= np.maximum(ss(0.018, 0.028, z), ss(0.009, 0.005, ax))   # keep the front legs light (no "stockings")
     stripe = ss(0.0062, 0.0032, ax) * ss(0.2, 0.6, n[..., 2]) * ss(0.07, 0.055, y)
-    light = np.clip(muzzle * 0.8 + belly * 0.4, 0, 1)
+    chin = ss(0.016, 0.008, np.linalg.norm(p - np.array(A["jaw_tip"]), axis=-1)) * ss(0.2, -0.4, n[..., 2])
+    light = np.clip(muzzle * 0.8 + belly * 0.4 + chin, 0, 1)
     eye = np.array(A["eye.L"])
     de = np.minimum(np.linalg.norm(p - eye, axis=-1), np.linalg.norm(p - eye * np.array([-1, 1, 1]), axis=-1))
     eyering = ss(0.0058, 0.0040, de)
@@ -795,6 +796,13 @@ def build_lowpoly(A, hi_body, W, names, rig, tris=760):
     mod.use_symmetry = True
     mod.symmetry_axis = "X"
     bpy.ops.object.modifier_apply(modifier="dec")
+    # snap the decimated vertices back onto the sculpt: facets become chords *inside* the true surface,
+    # so the bead eyes and the nose stand proud instead of being swallowed by bulging facets
+    f_chef, _, _ = rat_sdf.sdf("chef", detail=False)
+    Vd = rat_mesh.verts_np(lp)
+    tube = attr_np(lp, "tail_tube") > 0.5
+    Vd[~tube] = rat_mesh.project_to_sdf(Vd[~tube], f_chef, iters=6)
+    rat_mesh.set_verts(lp, Vd)
     bm = bmesh.new()
     bm.from_mesh(lp.data)
     bm.normal_update()

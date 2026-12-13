@@ -481,7 +481,7 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 				// solid / agouti: one flat colour with a single clean lighter belly + muzzle shape (no smudges)
 				if (uPattern < 0.5 || uPattern > 3.5) d = 1.0 - 0.55 * smoothstep(0.42 - 0.012, 0.42 + 0.012, max(light, 1.0 - dors));
 				// markings: smooth per-vertex masks thresholded per pixel -> clean bold edges across facets
-				float aa = 0.012;
+				float aa = 0.03;
 				if (uPattern < 1.5 && uPattern > 0.5) d = smoothstep(0.5 - aa, 0.5 + aa, dors) * (1.0 - smoothstep(0.6 - aa, 0.6 + aa, light));
 				else if (uPattern < 2.5 && uPattern > 1.5) d = smoothstep(0.5 - aa, 0.5 + aa, max(hood, stripe * 1.2));
 				else if (uPattern < 3.5 && uPattern > 2.5) {

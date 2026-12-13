@@ -1,4 +1,4 @@
-# Character contract (rat v2.4, SPEC §20b, low-poly look): v0.4
+# Character contract (rat v2.5, SPEC §20b, low-poly look): v0.5 (skeleton frozen)
 
 Owner: character track (`claude/kitchen-character`). Consumers: animation, dance, director, engine, props.
 
@@ -16,7 +16,7 @@ Owner: character track (`claude/kitchen-character`). Consumers: animation, dance
 | what | value |
 |---|---|
 | back height on all fours (top of the rump) | 0.073 m (v2.1 slimmed; was 0.078) |
-| shoulder joint height | 0.033 m |
+| shoulder joint (`upper_arm.L`) height | 0.0315 m, at z = 0.032, x = ±0.0168 (v0.5: out and forward of the chest) |
 | hip joint height | 0.040 m |
 | eye height | 0.056 m |
 | ear top height | ~0.089 m |
@@ -24,8 +24,11 @@ Owner: character track (`claude/kitchen-character`). Consumers: animation, dance
 | tail length (along the curve) | 0.138 m: about body length, a gentle S-curve with the tip lifted |
 | reared (`POSES.rear` in rat.js: hips pitched up 62°): top of head/ears | 0.147 m |
 | reared eye height | 0.124 m |
-| reared front paws (`prop.L/R`) | y = 0.100 m, z ≈ +0.003 m (≈ 0.03 m in front of the hips), 0.038 m apart; bring them together with IK to hold a prop with both paws |
-| reared nose tip | y = 0.118, z = +0.029 |
+| reared paws, `POSES.rear` (hold) | `prop.L/R` at (±0.011, 0.094, 0.015): in front of the chest, 0.022 m apart, a prop fits between them |
+| reared paws, `POSES.rear_mouth` | `prop.L/R` at (±0.001, 0.123, 0.025): paws meet at the mouth (nose at y 0.116, z 0.023) |
+| reared paws, `POSES.rear_reach` | `prop.L/R` at (0, 0.090, 0.044): paws meet on the midline 0.037 m in front of the shoulder joint, about one body-width (chest is 0.034 m wide) |
+| reared arm reach, shoulder joint to grip point | ~0.046 m (v0.4 was ~0.031 m) |
+| reared nose tip | y ≈ 0.116, z ≈ +0.023 (head pitched 24–26°) |
 
 ## Skeleton (§9 names, 1 joint = 1 node)
 Joint head positions are given in glTF coordinates (x, y, z):
@@ -38,14 +41,14 @@ Joint head positions are given in glTF coordinates (x, y, z):
   - `ear_01.L/R` (±0.0148, 0.0668, 0.045) → `ear_02.L/R`; these are the ear bones, so animate them for expression. In v2.1 the ears sit further back and higher
   - `whiskers.L/R`
   - `lid_upper.*`, `lid_lower.*` and `brow.*` are **non-deform aliases kept for one milestone**. There are no lids or brows in v2.
-- **Front legs:** `chest` → `shoulder.L` (0.006, 0.040, 0.022) → `upper_arm.L` (0.015, 0.033, 0.028) → `forearm.L` (0.017, 0.0175, 0.0215) → `hand.L` (0.016, 0.0065, 0.030). Here `hand.L` is the paw.
+- **Front legs:** `chest` → `shoulder.L` (0.006, 0.040, 0.024) → `upper_arm.L` (0.0168, 0.0315, 0.032) → `forearm.L` (0.019, 0.016, 0.0225) → `hand.L` (0.0172, 0.0055, 0.0365), paw tip at z 0.0465. Here `hand.L` is the paw.
   - `finger_1..4_01.L` → `finger_1..4_02.L` are the 4 small toes of the paw.
-  - `prop.L` is the non-deform grip point in the paw, at (0.016, 0.0028, 0.0345). When reared, both paws hold one prop together.
+  - `prop.L` is the non-deform grip point in the paw, at (0.0172, 0.0026, 0.041). When reared, both paws hold one prop together.
   - `.R` mirrors all of these in X.
 - **Hind legs:** `hips` → `thigh.L` (0.016, 0.033, −0.030) → `shin.L` (0.0205, 0.020, −0.017) → `foot.L` (heel, 0.0195, 0.006, −0.040) → `toe.L` (0.0195, 0.003, −0.015). The foot is plantigrade.
 - **Tail:** `hips` → `tail_01` … `tail_14`. The base sits at (0, 0.040, −0.062); the tail curves down to the floor and runs back along it with an S-curve.
 - **IK targets** are non-deform children of `root`, placed at the rest contacts:
-  - `ik_hand.L/R` at (±0.016, 0.0005, 0.030)
+  - `ik_hand.L/R` at (±0.0172, 0.0005, 0.0365)
   - `ik_foot.L/R` at (±0.0195, 0.0005, −0.040)
 - Bone rolls: limb bones keep their local Z close to world up or forward, as in v1. Rotate them in local space.
 - three.js drops the `.` from names (`upper_arm.L` becomes `upper_armL`). Use `getBone(skeleton, "upper_arm.L")` from `rat.js`.
@@ -65,5 +68,11 @@ Joint head positions are given in glTF coordinates (x, y, z):
 - Every parameter you don't specify is seeded from the rat's id.
 
 ## Changelog
+- **v0.5 (arm reach; skeleton now frozen):** the front legs were too short and the shoulder was buried in the chest, so reared paws could only reach about 0.031 m. Changes:
+  - the shoulder joint (`upper_arm.L`) moved out and forward to (0.0168, 0.0315, 0.032), clear of the chest;
+  - the upper arm is ~0.017 m and the forearm ~0.016 m (both longer); the paw rests ~6 mm further forward;
+  - `shoulder.L`, `forearm.L`, `hand.L`, the finger bones, `prop.L` and `ik_hand.L` moved to match (values above);
+  - the upper chest and neck are slimmer so the arms can cross in front of it.
+  Every other bone, all morph names and all pose names are unchanged. New reference poses `rear_mouth` and `rear_reach` join `rear`. Reach test: `docs/shots/character/v05_reach_test.jpg`. Retarget any baked arm clips; the leg, spine, head and tail clips carry over. No more bone changes after this one.
 - v0.4 (v2.4 sculpt): shorter, rounder head; the nose, jaw tip and whisker bones moved back about 4 mm; a domed back with a lower belly. The skeleton is otherwise unchanged.
 - v0.3 (v2.1 sculpt): body ~17% slimmer and slightly longer, muzzle shorter and blunter, ears moved back and up (ear_01 moved), shorter S-curve tail (tail bones moved), nose smaller. Hips, spine, legs, paws, prop bones and IK targets are **unchanged**. The low-poly look is the default.
