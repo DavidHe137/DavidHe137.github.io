@@ -121,3 +121,4 @@ human full-body dancing is out. Mocap now drives only the reared upper body:
   the organic asymmetry and timing texture; use these as variants mixed with authored rear moves, not as hero moves.
 - Rerun: `node` decompress rat.glb (see above) → `blender -b -P tools/blender/dance_mocap.py -- --rat assets/build/rat_quad_raw.glb --base assets/build/moves.glb`.
   Then `dance_mocap_render.py` + `dance_mocap_sheet.py`.
+- **Rest drift between parts:** `dance_assemble.mjs` flags nodes whose rest TRS differs between parts. → Always bake against the same `rat.glb` SHA as the moves part. A quick check is to compare the glTF node translation/rotation/scale by name between the two glbs (python, 10 lines). At 73c5183→this bake, mocap is on character bce4940 (v0.5, frozen skeleton). moves.glb acdd0af was still on v2.4 arm rests, which accounts for 20 arm-chain mismatches on their side.
