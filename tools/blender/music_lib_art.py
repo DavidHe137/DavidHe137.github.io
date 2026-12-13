@@ -156,10 +156,10 @@ def deck_print(path, spec, N=1400):
     # speed knob scale
     kx, ky = P(*spec["speed_knob"])
     rk = spec["knob_r"] * px
-    marks = [("16", -48), ("33", -16), ("45", 16), ("78", 48)]
+    marks = [("16", -40), ("33", -13), ("45", 13), ("78", 40)]
     for txt, a in marks:
         ar = math.radians(a)
-        x, y = kx + (rk + 0.0105 * px) * math.sin(ar), ky - (rk + 0.0105 * px) * math.cos(ar)
+        x, y = kx + (rk + 0.0085 * px) * math.sin(ar), ky - (rk + 0.0085 * px) * math.cos(ar)
         d.text((x, y), txt, font=font("sans_bold", int(0.0056 * px)), fill=ink, anchor="mm")
         x0, y0 = kx + (rk + 0.0025 * px) * math.sin(ar), ky - (rk + 0.0025 * px) * math.cos(ar)
         x1, y1 = kx + (rk + 0.0048 * px) * math.sin(ar), ky - (rk + 0.0048 * px) * math.cos(ar)
@@ -182,8 +182,8 @@ def deck_print(path, spec, N=1400):
     d.text((lx, ly - 0.0072 * px), "ON", font=font("sans_bold", int(0.0030 * px)), fill=ink, anchor="mm")
     # maker's mark, front centre (original)
     mx, my = P(spec["mark"][0], spec["mark"][1])
-    d.text((mx, my), "Water Street", font=font("script", int(0.0085 * px)), fill=gold, anchor="mm")
-    d.text((mx, my + 0.0072 * px), "FOUR-SPEED  PORTABLE  ·  MODEL WS-45", font=font("sans_bold", int(0.0026 * px)), fill=ink, anchor="mm")
+    d.text((mx, my), "Water Street", font=font("script", int(0.0068 * px)), fill=gold, anchor="mm")
+    d.text((mx, my + 0.0072 * px), "MODEL WS-45", font=font("sans_bold", int(0.0026 * px)), fill=ink, anchor="mm")
     # arm rest legend + cue arrows
     cx_, cy_ = P(*spec["cue"])
     d.text((cx_ - 0.0002 * px, cy_ - 0.0105 * px), "CUE", font=font("sans_bold", int(0.0028 * px)), fill=ink, anchor="mm")

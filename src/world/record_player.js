@@ -83,7 +83,7 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 			const pm = new THREE.MeshPhysicalMaterial();
 			THREE.MeshStandardMaterial.prototype.copy.call(pm, m);
 			pm.name = m.name;
-			pm.anisotropy = 0.75;
+			pm.anisotropy = 0.45;
 			pm.anisotropyMap = tangentialAnisotropyMap(THREE);
 			pm.clearcoat = 0.2;
 			pm.clearcoatRoughness = 0.12;
@@ -145,13 +145,13 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 	}
 
 	// arm move: lift, swing (with a little overshoot), lower onto `yaw1` with a tiny settle bounce
-	function armMove(from, yaw1, tau, dur = CUE_DUR, landLift = 0) {
+	function armMove(from, yaw1, tau, dur = CUE_DUR, landLift = 0, overshoot = 0.9) {
 		const s = dur / CUE_DUR;
 		const tLift = 0.34 * s, tSwing0 = 0.26 * s, tSwing1 = 1.12 * s, tDrop0 = 1.08 * s, tDrop1 = 1.46 * s;
 		// anticipation: the arm eases a hair the other way before it goes
 		const dirn = Math.sign(yaw1 - from.yaw) || 1;
 		const antic = -dirn * 0.012 * Math.sin(Math.PI * clamp01(tau / (0.3 * s)));
-		const sw = backOut((tau - tSwing0) / (tSwing1 - tSwing0), 0.9);
+		const sw = overshoot > 0 ? backOut((tau - tSwing0) / (tSwing1 - tSwing0), overshoot) : easeInOut((tau - tSwing0) / (tSwing1 - tSwing0));
 		let yaw = lerp(from.yaw, yaw1, sw) + (tau < 0.3 * s ? antic : 0);
 		let l;
 		if (tau < tDrop0) l = lerp(from.lift, LIFT, easeOut(tau / tLift));
@@ -177,7 +177,7 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 			case "off": {
 				// already resting -> hold; otherwise put the arm away like "stopping" (lamp off at once)
 				if (Math.abs(f.yaw - Y.rest) < 1e-3 && Math.abs(f.lift) < 1e-3) { yaw = Y.rest; l = 0; }
-				else { const m = armMove(f, Y.rest, tau, STOP_ARM_DUR, 0); yaw = m.yaw; l = m.lift; }
+				else { const m = armMove(f, Y.rest, tau, STOP_ARM_DUR, 0, 0); yaw = m.yaw; l = m.lift; }
 				lamp = 0;
 				break;
 			}
@@ -233,7 +233,8 @@ export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 			}
 			case "stopping": {
 				// lift first, then back to the rest and down onto it
-				const m = armMove(f, Y.rest, tau, STOP_ARM_DUR, 0);
+				// parks into the fork without overshooting past it (the fork would stop it)
+				const m = armMove(f, Y.rest, tau, STOP_ARM_DUR, 0, 0);
 				yaw = m.yaw; l = m.lift;
 				lamp = 1 - easeInOut(tau / 1.8);
 				break;

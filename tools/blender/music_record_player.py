@@ -65,7 +65,7 @@ Z_TURRET = ZD + 0.016
 Z_ARM = 0.114                       # arm tube axis height (world-local z)
 Z_TIP = ZD + Z_MAT + Z_GROOVE       # stylus tip height when playing
 REST_YAW = -0.25                    # arm rest angle: ~29 deg swing to the lead-in like a real portable
-LIFT = -0.10                        # rp_tonearm_lift rotation.x when lifted (~13 mm at the stylus)
+LIFT = -0.085                       # rp_tonearm_lift rotation.x when lifted (~11 mm at the stylus)
 CUE_UP = -0.42
 RPM = 45.0
 SPEED_KNOB = Vector((-0.128, -0.070))
@@ -240,6 +240,37 @@ def metal_tile(name, col, rough0, rough_var, seed, n=512, tarnish=None, brushed=
     return T.pbr(name, base=base, rough=np.clip(rough, 0.04, 1).astype(np.float32), metal=1.0, normal=nrm)
 
 
+def grille_cloth_v2(name, gw, gd, tile_m=0.014, n=256):
+    """Speaker cloth: untiled base colour (sun fade toward the top of the open lid, a faint water
+    stain, dust in the bulge) + a fine basket-weave normal tiled with KHR_texture_transform."""
+    N = T.res(n)
+    u, v = T.grid(N, N)
+    threads = 12
+    x, y = u * threads, v * threads
+    ix, iy = np.floor(x), np.floor(y)
+    fx, fy = x - ix, y - iy
+    over = ((ix + iy) % 2) == 0
+    warp = np.sin(np.pi * fx) ** 0.6
+    weft = np.sin(np.pi * fy) ** 0.6
+    h = np.maximum(warp * (0.6 + 0.4 * np.where(over, np.sin(np.pi * fy), 0.2)), weft * (0.6 + 0.4 * np.where(~over, np.sin(np.pi * fx), 0.2)))
+    fiber = T.vnoise(u, v, threads * 6, threads * 6, 33)
+    nrm = T.height_to_normal((h * 0.00009 + fiber * 0.000006).astype(np.float32), tile_m / N, tile_m / N)
+    Wb, Hb = T.res(512), T.res(int(512 * gd / gw))
+    ub, vb = T.grid(Wb, Hb)
+    f = T.fbm(ub, vb, 6, 4, 5, 35)
+    fade = T.smoothstep(0.75, 0.0, vb)            # lid-local -y (v small) is the top when open
+    base = T.ramp(np.clip(0.5 + 0.35 * f, 0, 1), [(0, "#6a4a2c"), (1, "#86603a")])
+    base = T.lerp(base, T.srgb("#a88a62"), fade * 0.35)
+    sd = np.sqrt(((ub - 0.72) * gw / gd) ** 2 + (vb - 0.3) ** 2)
+    stain = T.smoothstep(0.16, 0.05, sd + 0.05 * T.fbm(ub, vb, 6, 6, 4, 36))   # soft, irregular tide mark
+    base = T.lerp(base, base * 0.86, stain * 0.5)
+    streak = T.vnoise(ub, vb, 220, 2, 37) * 0.5 + T.vnoise(ub, vb, 2, 140, 38) * 0.5   # warp/weft dye variation
+    base = base * (1 + 0.07 * streak[..., None])
+    rough = np.clip(0.82 + 0.06 * f, 0.5, 0.95).astype(np.float32)
+    return T.pbr(name, base=base, rough=rough, normal=nrm, normal_tile=(gw / tile_m, gd / tile_m), normal_strength=1.5,
+                 sheen=0.35, sheen_tint=(1.0, 0.85, 0.62), sheen_rough=0.45)
+
+
 def grille_cloth(name, tile_m=0.016, n=256):
     """Woven speaker cloth: chocolate basket weave with a gold lurex thread every 4th pick."""
     N = T.res(n)
@@ -286,7 +317,7 @@ def deck_material(art_dir):
     yel = T.smoothstep(-0.3, 0.6, T.fbm(u, v, 3, 2, 3, 56))
     base = T.ramp(np.clip(0.55 + 0.35 * f, 0, 1), [(0, "#d6c8a6"), (1, "#eadfc2")])
     base = T.lerp(base, T.srgb("#d2bb8a"), yel * 0.35)
-    base = T.lerp(base, T.srgb("#a8957a"), np.clip(edge * 0.45 + ring * 0.25, 0, 1))
+    base = T.lerp(base, T.srgb("#9a876a"), np.clip(edge * 0.6 + ring * 0.3, 0, 1))
     sc = T.scratches(u, v, 140, 53, length=(0.01, 0.08), width_px=1.0)
     sw = T.scratches(u, v, 40, 54, length=(0.05, 0.2), width_px=1.5)
     base = T.lerp(base, base * 0.85, sc * 0.5)
@@ -308,7 +339,7 @@ def deck_material(art_dir):
     for kx, ky, rad in ((SPEED_KNOB.x, SPEED_KNOB.y, 0.03), (VOLUME_KNOB.x, VOLUME_KNOB.y, 0.03), (CUE.x, CUE.y, 0.025), (0.12, -0.06, 0.03)):
         smudge += np.exp(-((x - kx) ** 2 + (y - ky) ** 2) / rad ** 2)
     prints = T.smoothstep(0.1, 0.5, T.fbm(u, v, 60, 36, 3, 55)) * np.clip(smudge, 0, 1)
-    base = T.lerp(base, base * 0.86, prints * 0.6)
+    base = T.lerp(base, base * 0.8, prints * 0.75)
     base = T.lerp(base, base * 0.9, arcs * 0.35)
     base = T.lerp(base, T.srgb("#55504a"), chips)
     rough = 0.30 + 0.08 * f + 0.25 * sc + 0.1 * sw + 0.12 * edge + 0.1 * a + 0.22 * prints + 0.2 * arcs - 0.1 * chips
@@ -353,7 +384,7 @@ def vinyl_material():
     dust = T.smoothstep(0.96, 1.0, T.vnoise(u, v, 500, 500, 62) * 0.5 + 0.5)
     sc = T.scratches(u, v, 35, 63, length=(0.02, 0.12), width_px=1.0)
     nrm = T.height_to_normal(h.astype(np.float32), 2 * REC_R / N, 2 * REC_R / N, wrap=False)
-    rough = np.where(band, 0.13 - 0.05 * loud, 0.07) + 0.3 * dust + 0.25 * sc
+    rough = np.where(band, 0.26 - 0.06 * loud, 0.09) + 0.3 * dust + 0.25 * sc
     base = np.broadcast_to(T.srgb("#0c0b0b"), (N, N, 3)).copy()
     base = T.lerp(base, T.srgb("#3a3632"), dust * 0.5 + sc * 0.2)
     return T.pbr("VINYL_record", base=base, rough=np.clip(rough, 0.08, 0.9).astype(np.float32), normal=nrm, spec=0.5,
@@ -519,7 +550,7 @@ def build():
     M["cream_tile"] = tolex_tile("MAT_tolex_cream_tile", cream_stops, 12)
     M["chrome"] = metal_tile("MAT_chrome", "#e4e6e9", 0.07, 0.14, 21)
     M["alu"] = metal_tile("MAT_alu_platter", "#b8b6b2", 0.36, 0.12, 22, brushed=True)
-    M["brass"] = metal_tile("MAT_brass", "#c9a866", 0.24, 0.3, 23, tarnish="#6a5228", brushed=True)
+    M["brass"] = metal_tile("MAT_brass", "#c9a866", 0.34, 0.3, 23, tarnish="#6a5228", brushed=True)
 
     M["ivory"] = bakelite("MAT_bakelite_ivory", ("#d8ccb0", "#e8dec6"), 31)
     M["black"] = bakelite("MAT_black", ("#0e0d0c", "#1a1816"), 32, rough=0.42)
@@ -527,7 +558,7 @@ def build():
     M["rubber"] = M["black"]
     M["rubber_mat"] = M["black"]
     M["steel_dark"] = M["black"]
-    M["grille"] = grille_cloth("MAT_grille_cloth")
+    M["grille"] = grille_cloth_v2("MAT_grille_cloth", CW - 2 * LIP - 0.0016, CD - 2 * LIP - 0.0016)
     M["leather"] = leather_tile("MAT_leather_tile")
     M["deck"] = deck_material(art_dir)
     M["vinyl"] = vinyl_material()
@@ -829,13 +860,13 @@ def build():
     post = G.lathe("arm_rest_post", G.fillet([(0, ptop), (0.0052, ptop), (0.0046, ptop - 0.004), (0.0042, ZD + 0.007), (0.0060, ZD + 0.0035), (0.0082, ZD + 0.0012), (0.0085, ZD), (0, ZD)],
                                               [0, 0.0008, 0.0012, 0.003, 0.0015, 0.0006, 0, 0], 4), seg=32, parent=root)
     post.location = (rest_pt.x, rest_pt.y, 0)
-    G.set_mat(post, M["ivory"])
+    G.set_mat(post, M["chrome"])
     rest_grp = G.empty("arm_rest_frame", (rest_pt.x, rest_pt.y, 0), parent=root, rot=(0, 0, REST_YAW))
     for sx in (-1, 1):   # two ivory prongs either side of the tube
         top = Z_ARM + 0.0052
         pr = G.rbox(f"arm_rest_prong_{'L' if sx < 0 else 'R'}", 0.0022, 0.0062, top - ptop + 0.001, bevel=0.0009, segs=3, parent=rest_grp,
                     loc=(sx * 0.0048, 0, (top + ptop - 0.001) / 2))
-        G.set_mat(pr, M["ivory"])
+        G.set_mat(pr, M["chrome"])
     pad = G.rbox("arm_rest_pad", 0.0074, 0.0062, 0.0016, bevel=0.0006, segs=2, parent=rest_grp, loc=(0, 0, Z_ARM - 0.0032 - 0.0008))
     G.set_mat(pad, M["black"])
 
@@ -888,7 +919,7 @@ def build():
         for i in range(nx_ + 1):
             x, y = -gw / 2 + gw * i / nx_, -gd / 2 + gd * j / ny_
             gv.append((x, y, GZ - bulge(x, y)))
-            guv.append((x / 0.016, y / 0.016))
+            guv.append((x / gw + 0.5, y / gd + 0.5))
     for j in range(ny_):
         for i in range(nx_):
             a0 = j * (nx_ + 1) + i
@@ -960,7 +991,7 @@ def build():
     dx = np.maximum(np.abs(xx) - (CW / 2 - RC), 0)
     dy = np.maximum(np.abs(yy) - (CD / 2 - RC), 0)
     sd = np.sqrt(dx * dx + dy * dy) - RC
-    al = np.clip(0.75 * np.exp(-np.maximum(sd, 0) / 0.007) - 0.02, 0, 0.75) * np.where(sd < 0, 1.0, 1.0)
+    al = np.clip(0.88 * np.exp(-np.maximum(sd, 0) / 0.006) - 0.02, 0, 0.88) * np.where(sd < 0, 1.0, 1.0)
     shm = T.pbr("SHADOW_contact", base=np.zeros((Nn, Nn, 3), np.float32), alpha=al.astype(np.float32), rough=1.0, alpha_blend=True, spec=0.0)
     cs = G.mesh_obj("rp_contact_shadow", [(-ex, y0s, 0.0004), (ex, y0s, 0.0004), (ex, ey, 0.0004), (-ex, ey, 0.0004)], [(0, 1, 2, 3)],
                     uvs=[(0, 0), (1, 0), (1, 1), (0, 1)], parent=root, smooth=False)
