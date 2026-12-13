@@ -21,12 +21,12 @@ from kitchen_lib import box, tube
 STEEL_UV = 0.5   # window_steel_* tile size (m)
 SECTIONS = {
     # name: (flange half-width, web half-width, nose half-width, depth into the room from the glass, nose length)
-    "frame": dict(face=0.032, depth=0.036, rebate=0.045, back=0.040),
-    "mullion": dict(flange=0.022, web=0.005, nose=0.0075, depth=0.058, nose_len=0.012),
-    "transom": dict(flange=0.022, web=0.005, nose=0.0075, depth=0.050, nose_len=0.012),
-    "muntin": dict(flange=0.016, web=0.004, nose=0.006, depth=0.032, nose_len=0.009),
-    "sash": dict(face=0.030, depth=0.030, gap=0.002),
-    "bead": dict(w=0.013, h=0.014, chamfer=0.009),
+    "frame": dict(face=0.046, depth=0.042, rebate=0.058, back=0.040),
+    "mullion": dict(flange=0.026, web=0.007, nose=0.0105, depth=0.068, nose_len=0.014),
+    "transom": dict(flange=0.024, web=0.006, nose=0.009, depth=0.058, nose_len=0.013),
+    "muntin": dict(flange=0.013, web=0.0032, nose=0.005, depth=0.030, nose_len=0.008),
+    "sash": dict(face=0.032, depth=0.054, gap=0.0025),
+    "bead": dict(w=0.011, h=0.013, chamfer=0.008),
 }
 
 
@@ -34,6 +34,8 @@ def materials():
     d = K.define
     d("steel_window", col="window_steel_col.jpg", orm="window_steel_orm.jpg", nrm="window_steel_nrm.jpg", nrm_strength=0.6, ao=False)
     d("bronze_hw", base=(0.36, 0.22, 0.11, 1), orm="brass_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.15, ao=False)
+    d("iron_hw", base=(0.028, 0.026, 0.024, 1), orm="black_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.5, ao=False)
+    d("iron_worn", base=(0.30, 0.29, 0.27, 1), rough=0.28, metal=1.0, orm=None, nrm="grunge_nrm.jpg", nrm_strength=0.3, ao=False)
     d("glazing_putty", base=(0.035, 0.034, 0.032, 1), rough=0.75, orm="grunge_orm.jpg", nrm="grunge_nrm.jpg", nrm_strength=0.4, ao=False)
 
 
@@ -144,30 +146,39 @@ def window(w, wall_z, G="wall"):
     for i, x in enumerate(bays[1:-1]):
         prism(f"win_mull_{i}", t_outline(MU, gz, x), "y", y0 + fb - 0.002, y1 - F["face"] + 0.002, m, G)
     ty, my = w["transom_y"], w["muntin_y"]
-    rows = [(y0 + fb, my), (my, ty), (ty, y1 - F["face"])]
+    tmy = w.get("top_muntin_y", (ty + y1) / 2)
+    across = w.get("lites_across", 2)            # factory sash: each ~0.5 m bay divided into small lites
+    rows = [(y0 + fb, my), (my, ty), (ty, tmy), (tmy, y1 - F["face"])]
+    bars = ["muntin", "transom", "muntin"]        # bar kind between consecutive rows
     cb = w.get("casement_bay", w["latch_bay"] - 1)
-    # transom across every bay; muntins in the fixed bays (the casement carries its own)
     for bi in range(n):
         xa = bays[bi] + (F["face"] if bi == 0 else MU["web"])
         xb = bays[bi + 1] - (F["face"] if bi == n - 1 else MU["web"])
-        prism(f"win_transom_{bi}", t_outline(TR, gz, ty), "x", xa, xb, m, G)
-        if bi != cb:
-            prism(f"win_muntin_{bi}", t_outline(MN, gz, my), "x", xa, xb, m, G)
-    for bi in range(n):
-        xa = bays[bi] + (F["face"] if bi == 0 else MU["web"])
-        xb = bays[bi + 1] - (F["face"] if bi == n - 1 else MU["web"])
+        cas = bi == cb
+        for k, kind in enumerate(bars):
+            if cas and k == 0:
+                continue                          # the casement carries its own muntin
+            yk = rows[k][1]
+            prism(f"win_bar_{bi}_{k}", t_outline(SECTIONS[kind], gz, yk), "x", xa, xb, m, G)
+        cols = [xa + (xb - xa) * j / across for j in range(across + 1)]
+        ylo = ty if cas else y0 + fb
+        for j, xm in enumerate(cols[1:-1]):
+            prism(f"win_vmuntin_{bi}_{j}", t_outline(MN, gz, xm), "y", ylo - 0.002, y1 - F["face"] + 0.002, m, G)
         for ri, (ya, yb) in enumerate(rows):
-            ya2 = ya + (TR["web"] if ri == 2 else MN["web"] if ri == 1 else 0)
-            yb2 = yb - (TR["web"] if ri == 1 else MN["web"] if ri == 0 else 0)
-            if bi == cb and ri < 2:
+            if cas and ri < 2:
                 continue
-            lite(f"glass_{bi}_{ri}", xa, xb, ya2, yb2, gz, G)
-        if bi == cb:
-            casement(f"sash_{bi}", xa, xb, rows[0][0], ty - TR["web"], my, gz, G)
+            ya2 = ya + (SECTIONS[bars[ri - 1]]["web"] if ri > 0 else 0)
+            yb2 = yb - (SECTIONS[bars[ri]]["web"] if ri < len(bars) else 0)
+            for j in range(across):
+                xa2 = cols[j] + (MN["web"] if j > 0 else 0)
+                xb2 = cols[j + 1] - (MN["web"] if j < across - 1 else 0)
+                lite(f"glass_{bi}_{ri}_{j}", xa2, xb2, ya2, yb2, gz, G)
+        if cas:
+            casement(f"sash_{bi}", xa, xb, rows[0][0], ty - TR["web"], my, gz, G, across)
     stool(w, wall_z)
 
 
-def casement(nm, xa, xb, ya, yb, my, gz, G):
+def casement(nm, xa, xb, ya, yb, my, gz, G, across=2):
     """Side-hung outward-opening vent: its own Z-section sash inside the fixed opening, hinged on the left jamb
     (knuckles outside), a bronze cockspur handle on the right stile and a peg stay on the bottom rail."""
     S, MN = SECTIONS["sash"], SECTIONS["muntin"]
@@ -183,34 +194,41 @@ def casement(nm, xa, xb, ya, yb, my, gz, G):
     prism(nm + "_t", out(yb, -1), "x", xa + 0.004, xb - 0.004, m, G)
     ia, ib, ja, jb = xa + f, xb - f, ya + f, yb - f
     prism(nm + "_muntin", t_outline(MN, gz, my), "x", ia, ib, m, G)
-    lite(nm + "_glass_0", ia, ib, ja, my - MN["web"], gz, G, sash=True)
-    lite(nm + "_glass_1", ia, ib, my + MN["web"], jb, gz, G, sash=True)
+    cols = [ia + (ib - ia) * j / across for j in range(across + 1)]
+    for j, xm in enumerate(cols[1:-1]):
+        prism(f"{nm}_vmuntin_{j}", t_outline(MN, gz, xm), "y", ja, jb, m, G)
+    for j in range(across):
+        xa2 = cols[j] + (MN["web"] if j > 0 else 0)
+        xb2 = cols[j + 1] - (MN["web"] if j < across - 1 else 0)
+        lite(f"{nm}_glass_0_{j}", xa2, xb2, ja, my - MN["web"], gz, G, sash=True)
+        lite(f"{nm}_glass_1_{j}", xa2, xb2, my + MN["web"], jb, gz, G, sash=True)
     zf = gz + S["depth"]
-    # --- cockspur handle on the latch (right) stile, at a hand height
+    # --- cast-iron cam latch on the latch (right) stile: backplate, boss, a lever angled down with a worn ball end,
+    # the cam nose engaging a keep on the mullion. Same black as the frame; rubbed to bare iron where hands go.
     hx, hy = xb - f / 2, 1.42
-    box(nm + "_hplate", hx - 0.011, hx + 0.011, hy - 0.04, hy + 0.04, zf, zf + 0.004, "bronze_hw", G, bevel=0.0035, segs=3)
-    K.lathe(nm + "_hboss", [(0.0, 0.0), (0.009, 0.0), (0.0085, 0.006), (0.006, 0.012), (0.0, 0.013)], "bronze_hw", G, segs=20,
-            cx=0, cz=0).data.transform(_place(hx, hy, zf + 0.004, "+z"))
-    # lever: from the boss, down then curling out into a "monkey tail"
-    pts = [(hx, hy, zf + 0.012), (hx - 0.004, hy - 0.02, zf + 0.016), (hx - 0.010, hy - 0.05, zf + 0.022), (hx - 0.012, hy - 0.08, zf + 0.030),
-           (hx - 0.008, hy - 0.10, zf + 0.040), (hx + 0.002, hy - 0.108, zf + 0.046), (hx + 0.008, hy - 0.101, zf + 0.047)]
-    tube(nm + "_lever", pts, lambda t: 0.0055 - 0.0018 * t, "bronze_hw", G, segs=14)
-    K.lathe(nm + "_lever_tip", [(0.0, -0.006), (0.005, -0.004), (0.006, 0.0), (0.005, 0.004), (0.0, 0.006)], "bronze_hw", G, segs=14,
-            cx=hx + 0.008, cy=hy - 0.101, cz=zf + 0.047)
-    # cockspur nose engaging the keep on the mullion
-    box(nm + "_spur", hx + 0.004, hx + 0.03, hy - 0.006, hy + 0.006, zf + 0.004, zf + 0.012, "bronze_hw", G, bevel=0.002)
+    hw = "iron_hw"
+    box(nm + "_hplate", hx - 0.012, hx + 0.012, hy - 0.045, hy + 0.035, zf, zf + 0.005, hw, G, bevel=0.003, segs=3)
+    for dy in (-0.032, 0.024):
+        bolt_head(f"{nm}_hscrew_{dy}", (hx, hy + dy, zf + 0.005), "+z", 0.0035, 0.0018, hw, G, segs=8)
+    K.lathe(nm + "_hboss", [(0.0, 0.0), (0.010, 0.0), (0.0095, 0.007), (0.007, 0.014), (0.0, 0.015)], hw, G, segs=20,
+            cx=0, cz=0).data.transform(_place(hx, hy, zf + 0.005, "+z"))
+    pts = [(hx, hy, zf + 0.016), (hx - 0.012, hy - 0.012, zf + 0.020), (hx - 0.045, hy - 0.04, zf + 0.026), (hx - 0.075, hy - 0.062, zf + 0.030)]
+    tube(nm + "_lever", pts, lambda t: 0.0062 - 0.0022 * t, hw, G, segs=14)
+    K.lathe(nm + "_lever_tip", [(0.0, -0.0085), (0.006, -0.006), (0.0085, 0.0), (0.006, 0.006), (0.0, 0.0085)], "iron_worn", G, segs=16,
+            cx=hx - 0.078, cy=hy - 0.064, cz=zf + 0.031)
+    box(nm + "_spur", hx + 0.004, hx + 0.03, hy - 0.007, hy + 0.007, zf + 0.004, zf + 0.013, hw, G, bevel=0.002)
     kx = xb + 0.004
-    box(nm + "_keep", kx, kx + 0.016, hy - 0.016, hy + 0.016, zf - 0.004, zf + 0.014, "bronze_hw", G, bevel=0.003)
+    box(nm + "_keep", kx, kx + 0.018, hy - 0.018, hy + 0.018, zf - 0.02, zf + 0.014, hw, G, bevel=0.003)
     # --- peg stay on the bottom rail: a flat bar with holes resting on a pin on the frame
     sy = ya + f / 2
     sx0, sx1 = xa + 0.05, xa + 0.29
-    box(nm + "_stay_pivot", sx0 - 0.012, sx0 + 0.012, sy - 0.012, sy + 0.012, zf, zf + 0.004, "bronze_hw", G, bevel=0.003)
-    box(nm + "_stay", sx0, sx1, sy - 0.006, sy + 0.006, zf + 0.004, zf + 0.009, "bronze_hw", G, bevel=0.0018, segs=2)
+    box(nm + "_stay_pivot", sx0 - 0.012, sx0 + 0.012, sy - 0.012, sy + 0.012, zf, zf + 0.004, "iron_hw", G, bevel=0.003)
+    box(nm + "_stay", sx0, sx1, sy - 0.006, sy + 0.006, zf + 0.004, zf + 0.009, "iron_hw", G, bevel=0.0018, segs=2)
     for k in range(4):
         hxk = sx0 + 0.09 + k * 0.045
         K.lathe(f"{nm}_stay_hole_{k}", [(0.0, 0.0), (0.0035, 0.0), (0.0035, 0.0006), (0.0, 0.0006)], "glazing_putty", G, segs=12,
                 cx=0, cz=0).data.transform(_place(hxk, sy, zf + 0.009, "+z"))
-    K.lathe(nm + "_stay_pin", [(0.0, 0.0), (0.004, 0.0), (0.004, 0.012), (0.006, 0.013), (0.006, 0.016), (0.0, 0.017)], "bronze_hw", G,
+    K.lathe(nm + "_stay_pin", [(0.0, 0.0), (0.004, 0.0), (0.004, 0.012), (0.006, 0.013), (0.006, 0.016), (0.0, 0.017)], "iron_worn", G,
             segs=14, cx=0, cz=0).data.transform(_place(sx0 + 0.18, sy, zf - 0.003, "+z"))
     # --- hinge knuckles visible through the glass on the exterior of the left stile
     for hy2 in (ya + 0.12, yb - 0.12):
@@ -232,7 +250,7 @@ def stool(w, wall_z):
     t = s["thickness"]
     zb = gz - SECTIONS["frame"]["back"]
     outline = [(x0, zb), (x1, zb), (x1, wall_z), (x1 + horn, wall_z), (x1 + horn, zs), (x0 - horn, zs), (x0 - horn, wall_z), (x0, wall_z)]
-    o = prism("sill", outline, "y", y0 - t, y0, "walnut", "counter", bevel=0.005, segs=4, uv_size=1.8, grain="x")
+    o = prism("sill", outline, "y", y0 - t, y0, "walnut", "counter", bevel=0.010, segs=5, uv_size=1.8, grain="x")
     K.world_uv(o, size=1.8, grain="x", offset=(0.3, 0.1))
     if s.get("apron"):
         a0 = x0 - horn + 0.015
