@@ -884,7 +884,8 @@ export function buildPlan(opts) {
 		const qHead = along(loop, sHead);
 		let members = floorAll(s.b0 - 24).filter((r) => reachable(r, [qHead[0], qHead[1]]));
 		// rats whose home is on (or next to) the loop must ride, everyone else fills by distance
-		for (const r of members) r.loopNear = Math.min(...rt.pts.map((q) => dist2(q, r.spot)));
+		const loopS = []; for (let u = 0; u < Lp; u += 0.02) loopS.push(along(loop, u));
+		for (const r of members) r.loopNear = Math.min(...loopS.map((q) => dist2(q, r.spot)));
 		members.sort((a, b) => a.loopNear - b.loopNear);
 		members = members.slice(0, cap);
 		members.sort((a, b) => b.spot[0] - a.spot[0] || b.spot[1] - a.spot[1]);
