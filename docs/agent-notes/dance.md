@@ -1,18 +1,18 @@
 # Dance track: contract and agent notes
 
 Lead session: the dance lead (branch `claude/kitchen-dance`). Units report to the lead.
-Read `docs/SPEC.md` (§2, §9, §11, §16–§19) and `docs/AGENT_NOTES.md` first.
+Read `docs/SPEC.md` (§2, §9, §11, §16–§22; §21 design for change and §22 knowledge capture are binding) and `docs/AGENT_NOTES.md` first.
 
 ## 0. Units, branches, file ownership
 
 | Unit | Branch | Owns (only write these) |
 |---|---|---|
-| lead | `claude/kitchen-dance` | `docs/agent-notes/dance.md`, `tools/dance_assemble.mjs`, `assets/models/rat_dances.glb`, `content/music/*`, `docs/shots/dance/*.jpg` (top level) |
+| lead | `claude/kitchen-dance` | `docs/agent-notes/dance.md`, `tools/dance_assemble.mjs`, `assets/models/rat_dances.glb`, `content/music/*` (except unit files below), `content/music/playlist.json`, `docs/contracts/dance.md`, `docs/shots/dance/*.jpg` (top level) |
 | record | `claude/kitchen-dance-record` | `tools/blender/music_record_player.py`, `tools/blender/music_lib_*.py`, `assets/models/record_player.glb`, `assets/textures/record_player/`, `src/world/record_player.js`, `tools/web/dance_record*.html`, `docs/shots/dance/record/`, `docs/agent-notes/dance-record.md` |
 | music | `claude/kitchen-dance-music` | `src/world/music.js`, `tools/music_*.py` / `tools/music_*.mjs`, `content/music/worlds_end_rhapsody.beats.json` (beat map refinement only; lead merges), `tools/web/dance_music*.html`, `docs/shots/dance/music/`, `docs/agent-notes/dance-music.md` |
 | mocap | `claude/kitchen-dance-mocap` | `tools/blender/dance_mocap*.py`, `tools/dance_fetch_mocap.py`, `assets/models/dance_parts/mocap.glb`, `docs/shots/dance/mocap/`, `docs/agent-notes/dance-mocap.md` |
 | moves | `claude/kitchen-dance-moves` | `tools/blender/dance_moves*.py`, `assets/models/dance_parts/moves.glb`, `tools/web/dance_sheet*.html`, `docs/shots/dance/moves/`, `docs/agent-notes/dance-moves.md` |
-| choreo | `claude/kitchen-dance-choreo` | `src/characters/dance.js`, `src/characters/dance_*.js`, `tools/web/dance_choreo*.html`, `tools/dance_test*.mjs`, `tools/dance_choreo*.mjs`, `docs/shots/dance/choreo/`, `docs/agent-notes/dance-choreo.md` |
+| choreo | `claude/kitchen-dance-choreo` | `src/characters/dance.js`, `src/characters/dance_*.js`, `content/music/*.choreo.json`, `tools/web/dance_choreo*.html`, `tools/dance_test*.mjs`, `tools/dance_choreo*.mjs`, `docs/shots/dance/choreo/`, `docs/agent-notes/dance-choreo.md` |
 
 Each unit may append rows to `docs/CREDITS.md` (append only, never reorder).
 Never edit other tracks' or other units' files. No pull requests. Commit + push often.

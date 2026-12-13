@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Beat clock debug</title>
+<style>
+:root{--bg:#17120f;--panel:#221b16;--ink:#f1e6d8;--dim:#a8998a;--line:#3a2f27;--warm:#f0a35a;--hot:#ff6b4a;--cool:#7fc4b8;--ok:#9ccc65;--bad:#e57373}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font:600 16px/1.2 system-ui,sans-serif;margin:0 0 12px;color:var(--dim)}
+.grid{display:grid;grid-template-columns:220px 1fr;gap:16px}
+@media (max-width:640px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+#flash{width:196px;height:196px;border-radius:50%;margin:0 auto;background:var(--warm);opacity:.12;display:flex;align-items:center;justify-content:center;font:700 64px/1 system-ui,sans-serif;color:var(--bg)}
+#dots{display:flex;gap:8px;justify-content:center;margin-top:12px}
+#dots i{width:22px;height:22px;border-radius:50%;background:var(--line)}
+#dots i.on{background:var(--warm)} #dots i.on.d{background:var(--hot)}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:2px 10px}
+.kv b{color:var(--dim);font-weight:400}
+.big{font-size:22px}
+#state{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--line)}
+#state[data-s=playing]{background:#2f4d2a;color:var(--ok)} #state[data-s=blocked],#state[data-s=skipping]{background:#4d2a2a;color:var(--bad)}
+#state[data-s=loading],#state[data-s=paused]{background:#4d432a;color:var(--warm)}
+.meter{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.meter>div{height:100%;width:0;background:linear-gradient(90deg,var(--cool),var(--warm),var(--hot))}
+#timeline{position:relative;height:56px;margin-top:12px;border-radius:8px;overflow:hidden;background:var(--line)}
+#timeline .sec{position:absolute;top:0;height:100%;border-right:1px solid var(--bg);font-size:11px;padding:3px 4px;overflow:hidden;white-space:nowrap;color:var(--bg)}
+#timeline .acc{position:absolute;bottom:0;width:2px;background:var(--ink);opacity:.6}
+#timeline .phr{position:absolute;top:0;width:1px;height:10px;background:var(--bg);opacity:.7}
+#head{position:absolute;top:0;width:2px;height:100%;background:#fff}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+button{font:inherit;color:var(--ink);background:#3a2f27;border:1px solid #5a4a3d;border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover{background:#4a3b30} button.primary{background:var(--warm);color:var(--bg);border-color:var(--warm);font-weight:700}
+input[type=range]{width:220px}
+label{color:var(--dim)}
+small{color:var(--dim)}
+#log{max-height:120px;overflow:auto;font-size:12px;color:var(--dim);white-space:pre-wrap}
+</style>
+</head>
+<body>
+<main>
+<h1>World's End Rhapsody: beat clock debug (music unit)</h1>
+<div class="grid">
+  <div class="panel">
+    <div id="flash" aria-hidden="true">1</div>
+    <div id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="panel">
+    <div class="kv">
+      <b>state</b><span><span id="state" data-s="off">off</span> <small id="mode"></small></span>
+      <b>song t</b><span class="big" id="t">0.000</span>
+      <b>media t</b><span id="media">-</span>
+      <b>beat</b><span id="beat">-</span>
+      <b>bar</b><span class="big" id="bar">-</span>
+      <b>phrase</b><span id="phrase">-</span>
+      <b>section</b><span class="big" id="section">-</span>
+      <b>energy</b><span><div class="meter"><div id="energy"></div></div></span>
+      <b>offset</b><span id="offv">0.000 s</span>
+    </div>
+  </div>
+</div>
+<div class="panel" style="margin-top:16px">
+  <div id="timeline"><div id="head"></div></div>
+  <div class="row">
+    <button id="play" class="primary">▶ Play (YouTube)</button>
+    <button id="sim">Simulate (no audio)</button>
+    <label><input type="checkbox" id="metro" /> metronome click</label>
+    <label><input type="checkbox" id="metroOnly" /> downbeats only</label>
+  </div>
+  <div class="row">
+    <label for="off">calibration offset</label>
+    <input type="range" id="off" min="-0.3" max="0.3" step="0.005" value="0" />
+    <button id="offm">−10 ms</button><button id="offp">+10 ms</button><button id="off0">map value</button>
+  </div>
+  <div class="row">
+    <button id="tap">Tap (Space / T)</button><span id="tapv"><small>while playing, tap Space on every beat (kick/snare) 16 times; you get a line to paste into the JSON</small></span>
+  </div>
+  <p><small>Keys: P play/stop · Space play, then tap while playing · [ ] nudge offset · T tap. URL: <code>?song=103.05</code> freezes song time (no player) · <code>?offset=0.03</code> overrides the calibration · <code>?track=&lt;id&gt;</code> picks a playlist song ·
+  <code>?fake=play|error150|never</code> runs the state machine without YouTube · <code>?video=&lt;id&gt;</code> tries another upload · <code>?apitimeout=ms</code> sets the API timeout. Offset = beat-map time − getCurrentTime();
+  raise it if the clicks come late, lower it if they come early.</small></p>
+  <div id="log"></div>
+</div>
+</main>
+<script type="module">
+import { loadSong, createMusic, musicParams, clockAt, nextBeatTime } from "../../src/world/music.js";
+
+const q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const log = (s) => { $("log").textContent = `${new Date().toISOString().slice(11, 23)} ${s}\n` + $("log").textContent; };
+const P = musicParams(location.search);
+// song chosen by data (playlist.json); falls back to the beat map directly while the playlist doesn't exist
+const map = await loadSong({ playlist: "../../content/music/playlist.json", id: P.track,
+  fallback: "../../content/music/worlds_end_rhapsody.beats.json" });
+const mapOffset = map.audio_source?.calibration_offset_s ?? 0;
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+const savedOff = store.get("dance_music_offset");
+// precedence: ?offset= > this browser's last calibration > the map
+let offset = P.offset ?? (savedOff != null && P.song == null ? Number(savedOff) : mapOffset);
+
+// ---------- timeline
+const colors = { intro: "#7fc4b8", verse: "#c9b28a", build: "#f0a35a", peak: "#ff6b4a", break: "#8fa3c9", outro: "#9a8b7c" };
+const dur = map.duration;
+const tl = $("timeline");
+for (const s of map.sections) {
+  if (s.end - s.start <= 0) continue;
+  const d = document.createElement("div");
+  d.className = "sec"; d.textContent = s.label;
+  d.style.cssText = `left:${(s.start / dur) * 100}%;width:${((s.end - s.start) / dur) * 100}%;background:${colors[s.name] || "#777"}`;
+  tl.appendChild(d);
+}
+for (const p of map.phrases) { const d = document.createElement("div"); d.className = "phr"; d.style.left = (p / dur) * 100 + "%"; tl.appendChild(d); }
+for (const a of map.accents) { const d = document.createElement("div"); d.className = "acc"; d.style.left = (a.t / dur) * 100 + "%"; d.style.height = a.strength * 60 + "%"; tl.appendChild(d); }
+tl.appendChild($("head"));
+
+// ---------- fake YouTube (state machine checks without network)
+function makeFakeYT(kind) {
+  const nowS = () => performance.now() / 1000;
+  class Player {
+    constructor(_el, cfg) { this.cfg = cfg; this.t = 0; this.wall = null; this.st = -1; window.__fakePlayer = this; setTimeout(() => cfg.events.onReady({ target: this }), 50); }
+    playVideo() {
+      if (kind.startsWith("error")) return setTimeout(() => this.cfg.events.onError({ data: Number(kind.slice(5)) || 150 }), 120);
+      if (kind === "never") return;
+      this._s(3); setTimeout(() => { this.wall = nowS() - this.t; this._s(1); }, 300);
+    }
+    pauseVideo() { this.t = this.getCurrentTime(); this.wall = null; this._s(2); }
+    seekTo(s) { this.t = s; if (this.wall != null) this.wall = nowS() - s; }
+    getCurrentTime() { return this.wall != null ? nowS() - this.wall : this.t; }
+    unMute() {} setVolume() {} destroy() {} getIframe() { return null; }
+    _s(s) { this.st = s; this.cfg.events.onStateChange({ data: s }); }
+  }
+  return { Player };
+}
+
+const fake = q.get("fake");
+let music, built = undefined;
+function build(kind) {
+  music && music.dispose();
+  built = kind;
+  const o = { map, offset, videoId: q.get("video") || undefined, host: q.get("ythost") || undefined, song: P.song, apiTimeoutMs: Number(q.get("apitimeout")) || 6000,
+    onState: (s) => log("state → " + s + (music?.lastError ? ` (${music.lastError})` : "")) };
+  if (kind) o.YT = makeFakeYT(kind);
+  music = createMusic(o);
+  $("mode").textContent = music.frozen ? "(frozen ?song=)" : kind ? `(fake: ${kind})` : "(YouTube " + (map.audio_source?.id || "") + ")";
+  window.__music = music;
+}
+build(fake);
+$("sim").onclick = () => { build("play"); music.play(); };
+// Play uses the real player unless the page was opened with ?fake=
+$("play").onclick = () => { if (built !== fake) build(fake); music.toggle(); };
+addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.code === "Space") { e.preventDefault(); if (lastClock && lastClock.playing) tap(); else $("play").click(); }
+  else if (e.key === "p" || e.key === "P") $("play").click();
+  else if (e.key === "[") nudge(-0.01); else if (e.key === "]") nudge(0.01);
+  else if (e.key === "t" || e.key === "T") tap();
+});
+
+// ---------- offset
+function setOffset(v) {
+  offset = Math.round(v * 1000) / 1000;
+  music.setOffset(offset); $("off").value = offset; $("offv").textContent = offset.toFixed(3) + " s" + (offset === mapOffset ? " (map)" : "");
+  if (!music.frozen) store.set("dance_music_offset", String(offset));
+}
+const nudge = (d) => setOffset(offset + d);
+$("off").oninput = (e) => setOffset(Number(e.target.value));
+$("offm").onclick = () => nudge(-0.01); $("offp").onclick = () => nudge(0.01); $("off0").onclick = () => setOffset(mapOffset);
+setOffset(offset);
+
+// ---------- tap-along calibration (human, by ear): tap Space on the beat for 16 beats.
+// Each tap's error vs the clock's nearest beat; a tap late by +x s means the clock runs ahead of
+// the audio you hear, so the offset should drop by x. Median is robust to a couple of fumbles.
+const TAPS = 16, taps = [];
+function tap() {
+  const c = lastClock; if (!c || !c.playing) return;
+  const period = 60 / (map.bpm_measured || map.bpm || 120);
+  taps.push((c.beatPhase < 0.5 ? c.beatPhase : c.beatPhase - 1) * period);
+  if (taps.length < TAPS) { $("tapv").textContent = `${taps.length}/${TAPS} taps…`; return; }
+  const s = taps.splice(0).sort((a, b) => a - b);
+  const med = (s[TAPS / 2 - 1] + s[TAPS / 2]) / 2;
+  const iqr = s[Math.floor(TAPS * 0.75)] - s[Math.floor(TAPS * 0.25)];
+  const next = Math.round((offset - med) * 1000) / 1000;
+  window.__calibration = { median_ms: med * 1000, iqr_ms: iqr * 1000, suggested: next };
+  $("tapv").innerHTML = `median ${(med * 1000).toFixed(0)} ms (spread ${(iqr * 1000).toFixed(0)} ms) → paste into the beat map's audio_source:<br>` +
+    `<code id="paste">"calibration_offset_s": ${next.toFixed(3)}</code> <button id="apply">apply here</button> <button id="copy">copy</button>` +
+    (iqr > 0.06 ? ` <small>(taps were loose; try again)</small>` : "");
+  $("apply").onclick = () => setOffset(next);
+  $("copy").onclick = () => { try { navigator.clipboard.writeText($("paste").textContent); } catch {} };
+}
+$("tap").onclick = tap;
+
+// ---------- metronome (WebAudio generated click; never the song)
+let ac = null, scheduledUpTo = -1;
+$("metro").onchange = () => { if ($("metro").checked && !ac) ac = new (window.AudioContext || window.webkitAudioContext)(); ac && ac.resume(); scheduledUpTo = -1; };
+function click(when, down) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.value = down ? 1760 : 1100; o.type = "square";
+  g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(down ? 0.35 : 0.18, when + 0.001);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + 0.04);
+  o.connect(g).connect(ac.destination); o.start(when); o.stop(when + 0.06);
+}
+function scheduleMetro(c) {
+  if (!ac || !$("metro").checked || !c.playing) { scheduledUpTo = -1; return; }
+  const lat = ac.outputLatency || ac.baseLatency || 0;
+  let tb = scheduledUpTo < 0 ? c.t : scheduledUpTo;
+  for (let k = 0; k < 8; k++) {
+    const nb = nextBeatTime(map, tb); if (!isFinite(nb) || nb > c.t + 0.25) break;
+    const cb = clockAt(map, nb + 1e-6);
+    const down = Math.abs(cb.barPhase) < 0.02 || cb.barPhase > 0.98;
+    if (!$("metroOnly").checked || down) click(Math.max(ac.currentTime, ac.currentTime + (nb - c.t) - lat), down);
+    tb = nb; scheduledUpTo = nb;
+  }
+}
+
+// ---------- render loop
+let lastClock = null, lastBeatInt = null;
+function frame() {
+  const c = music.clock(performance.now() / 1000);
+  lastClock = c; window.__clock = c;
+  scheduleMetro(c);
+  const st = $("state"); st.textContent = c.state; st.dataset.s = c.state;
+  $("t").textContent = c.t.toFixed(3);
+  $("media").textContent = c.playing || music.frozen ? (c.t - offset).toFixed(3) : "-";
+  $("beat").textContent = `${c.beat.toFixed(2)}  (phase ${c.beatPhase.toFixed(2)}, beat ${c.beatInBar + 1} of bar)`;
+  $("bar").textContent = `${Math.floor(c.bar) + 1}  ${c.downbeat ? "● DOWNBEAT" : ""}`;
+  $("phrase").textContent = c.phrase >= 0 ? `${c.phrase + 1} (${(c.phrasePhase * 100).toFixed(0)}%)` : "-";
+  $("section").textContent = `${c.section}: ${c.sectionLabel} (${c.sectionName})`;
+  $("energy").style.width = (c.energy * 100).toFixed(1) + "%";
+  $("head").style.left = (c.t / dur) * 100 + "%";
+  // flash: decays over the beat; full on downbeats
+  const live = c.playing;
+  const decay = Math.pow(1 - c.beatPhase, 3);
+  const f = $("flash");
+  f.style.opacity = live ? (0.15 + 0.85 * decay * (c.beatInBar === 0 ? 1 : 0.6)).toFixed(3) : 0.12;
+  f.style.background = c.beatInBar === 0 ? "var(--hot)" : "var(--warm)";
+  f.textContent = live ? c.beatInBar + 1 : "·";
+  f.style.transform = `scale(${live ? 1 + 0.08 * decay : 1})`;
+  document.querySelectorAll("#dots i").forEach((d, i) => { d.className = live && i === c.beatInBar ? "on" + (i === 0 ? " d" : "") : ""; });
+  $("play").textContent = ["playing", "loading", "skipping", "blocked", "paused"].includes(c.state) ? "■ Stop" : "▶ Play (YouTube)";
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = true; }));
+</script>
+</body>
+</html>
