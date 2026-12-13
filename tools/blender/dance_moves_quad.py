@@ -167,7 +167,7 @@ def clip_hop_bounce():
         for lst in (PL, PR):
             lst += [(land, (0, 0, 0, 0, 0), "hit"), (push, (0, 0, 0.0008, 0, 22), "ease"), (apex - 0.02, (0, 0.004, lf * 1.25, 0, 40), "ease"),
                     (pre - 0.02, (0, -0.002, 0.0018, 0, -6), "fast")]
-        TL += [(land + 0.12, (-2, -10 * (tw / 14 if tw else 0), 14, -20 * (tw / 14 if tw else 0), 30, 0), "hit"), (apex + 0.2, (26, 10 * (tw / 14 if tw else 0), 30, 20 * (tw / 14 if tw else 0), 50, 0), "ease")]
+        TL += [(land + 0.12, (-2, -10 * (tw / 14 if tw else 0), 14, -20 * (tw / 14 if tw else 0), 30, 0), "hit"), (apex + 0.2, (10, 10 * (tw / 14 if tw else 0), 20, 20 * (tw / 14 if tw else 0), 24, 0), "ease")]
     c.key("hips.loc", HZ)
     c.key("hips", HP)
     c.key("spine_02", SP)
