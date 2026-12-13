@@ -165,7 +165,7 @@ if (q.get("stage") === "hero" || q.get("staged") === "1") {
 	at("spider", "socket_rest_spider", [0, 0.0075, 0], [0, 1.9, Math.PI / 2]);
 	at("ladle", "socket_rest_ladle", [0, 0.03, 0], [0.3, 2.6, Math.PI / 2]);
 	at("spoon", "socket_rest_spoon", [0, 0.006, 0], [0, 0.8, Math.PI / 2]);
-	const rc = props.dyn.recipe_card; if (rc) { rc.position.set(0.47, 0.92, -0.37); rc.rotation.set(-0.25, 0.3, 0); }
+	const rc = props.dyn.recipe_card; if (rc) { rc.position.set(0.44, 0.921, -0.33); rc.rotation.set(-0.22, 0.25, 0); }
 	const put = (n, x, y, z, ry = 0, rx = 0, rz = 0) => { const d = props.dyn[n]; if (d) { d.position.set(x, y, z); d.rotation.set(rx, ry, rz); } return d; };
 	put("tomato", -0.30, 0.958 + 0.029, -0.33, 0.4);
 	if (q.get("tomato")) props.setState(props.dyn.tomato, q.get("tomato"));

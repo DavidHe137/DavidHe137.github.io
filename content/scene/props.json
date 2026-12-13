@@ -265,15 +265,6 @@
    ],
    "yaw": 0
   },
-  "prop_bread": {
-   "builder": "bread",
-   "pos": [
-    0.3,
-    0.92,
-    -0.11
-   ],
-   "yaw": 8
-  },
   "prop_pepper": {
    "builder": "pepper",
    "pos": [
