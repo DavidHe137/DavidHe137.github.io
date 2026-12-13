@@ -833,7 +833,16 @@ export async function createDirector(opts) {
 					const rest = st.to ? { mode: "at", p: place(st.to).p.clone().add(V3(st.slot)), yaw: place(st.to).yaw } : { ...before };
 					objPush(tool, { t0: lseg.t0, mode: "held", rat: lead, hand: meta[lc]?.tool?.side || "R", wield: true });
 					objPush(tool, { ...rest, t0: lseg.t1 });
-					partners.forEach((r, i) => CREW.push({ rat: r, t0: lseg.t0 + 0.25, t1: lseg.t1 - 0.2, tool, grip: [].concat(st.grips?.[i + 1] ?? i + 1)[0] }));
+					// the lead clip may give the partners' paw targets itself (meta.crew.gripLocal: per partner
+					// [x,y,z] for both paws or [[L],[R]], tool-local), overriding the sockets
+					const gl = meta[lc]?.crew?.gripLocal;
+					partners.forEach((r, i) => {
+						let paws = null;
+						// format: one entry per partner, each [x,y,z] (both paws) or [[xL,yL,zL],[xR,yR,zR]]
+						const e = gl?.[i];
+						if (e) paws = (Array.isArray(e[0]) ? e : [e, e]).map(V3);
+						CREW.push({ rat: r, t0: lseg.t0 + 0.25, t1: lseg.t1 - 0.2, tool, grip: [].concat(st.grips?.[i + 1] ?? i + 1)[0], paws });
+					});
 				}
 			} else if (st.give) {
 				const A = rs[st.from], B = rs[st.to];
@@ -1066,6 +1075,7 @@ export async function createDirector(opts) {
 			const o = objects[c.tool], rig = rigs[c.rat];
 			if (!o || !rig) continue;
 			const w = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.3), 1 - smooth((tt - c.t1) / 0.3));
+			if (c.paws) { rig.setHandTarget("L", tmpA.copy(c.paws[0]).applyMatrix4(o.holder.matrixWorld), w); rig.setHandTarget("R", tmpA.copy(c.paws[1]).applyMatrix4(o.holder.matrixWorld), w); continue; }
 			const g = gripLocal(o.type, c.grip, o);
 			for (const [hs, dx] of [["L", -0.007], ["R", 0.007]]) rig.setHandTarget(hs, tmpA.set(g.x + dx, g.y, g.z).applyMatrix4(o.holder.matrixWorld), w); // both paws together
 		}
