@@ -380,7 +380,7 @@ def open_shelf(s, wall_z, i, G="cabinets"):
     if s.get("brackets", True):
         inset = s.get("bracket_inset", 0.11)
         for k, bx in enumerate((s["x0"] + inset, s["x1"] - inset)):
-            shelf_bracket(f"shelf{i}_br{k}", bx, s["top"] - t, wall_z, s["depth"] - 0.075, G)
+            shelf_bracket(f"shelf{i}_br{k}", bx, s["top"] - t, wall_z, s["depth"] * 0.75, G)
     if s.get("led"):
         a, b = s["x0"] + 0.02, s["x1"] - 0.02
         y = s["top"] - t

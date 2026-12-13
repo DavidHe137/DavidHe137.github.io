@@ -394,9 +394,9 @@ BB_LEN, BB_DEPTH = 3.05, 0.70     # metres covered by the atlas (u along x, v fr
 STRIP_DEPTH = 0.64                # strips across the top; the last strip continues over the rounded nosing
 BB_X0 = -2.0                      # world x at u = 0 (gen_cabinetry.counter_uv)
 BB = dict(
-    strips=16,
+    strips=24,
     species=(  # (weight, linear tone) oiled hard maple: honey, brown heartwood, pale sapwood
-        (0.70, (0.43, 0.262, 0.102)), (0.15, (0.29, 0.165, 0.062)), (0.10, (0.50, 0.335, 0.150)), (0.05, (0.12, 0.068, 0.036))),  # maple honey / brown heart / pale sap, walnut
+        (0.70, (0.40, 0.270, 0.118)), (0.15, (0.27, 0.168, 0.070)), (0.10, (0.47, 0.345, 0.170)), (0.05, (0.12, 0.068, 0.036))),  # maple honey / brown heart / pale sap, walnut
     stave_len=(0.9, 2.4), finger_pitch=0.006, finger_len=0.008, finger_prob=0.0,
     sink=(-1.86, -1.30, 0.12, 0.54),   # x0, x1, d0, d1 (d = metres from the back edge, z = d - 0.64)
     faucet=(-1.58, 0.055), board=(-0.35, 0.34), range_x=1.05, scorch=(0.80, 0.40, 0.095),
@@ -548,6 +548,8 @@ def butcher():
         while x < BB_LEN:
             bl.append(x)
             x += rng.uniform(*BB["stave_len"])
+        if i == len(edges) - 2:          # the front strip (it wraps the nosing) is one full-length board: no seams on the edge
+            bl = [-0.05]
         b = np.array(bl, np.float32)
         nb = len(b)
         finger = rng.random(nb) < BB["finger_prob"]
@@ -565,7 +567,7 @@ def butcher():
         sl = np.where(finger[idx], fslope, 1.0)[None, :]
         sr = np.where(finger[nxt], fslope, 1.0)[None, :]
         dj = np.minimum(np.abs(dl) / sl, np.abs(dr) / sr)
-        glue[r0:r1] = np.maximum(glue[r0:r1], np.exp(-(dj / 0.00026) ** 2) * 0.9)
+        glue[r0:r1] = np.maximum(glue[r0:r1], np.exp(-(dj / 0.0003) ** 2))
         # per-board parameters
         sp = species[i, :nb] if nb <= 64 else rng.integers(0, len(tones), nb)
         tone = tones[sp] * rng.uniform(0.86, 1.14, (nb, 1)) * np.stack([np.ones(nb), rng.uniform(0.97, 1.03, nb), rng.uniform(0.92, 1.06, nb)], -1)
@@ -627,7 +629,7 @@ def butcher():
     fx, fd = BB["faucet"]
     wet = np.maximum(wet, 0.9 * np.exp(-(((X - fx) / 0.07) ** 2 + ((D - fd) / 0.045) ** 2)))
     bx, bd = BB["board"]
-    use = np.exp(-(((X - bx) / 0.40) ** 2 + ((D - bd) / 0.18) ** 2)) + 0.5 * np.exp(-(((X - 0.45) / 0.35) ** 2 + ((D - 0.38) / 0.2) ** 2))
+    use = np.exp(-(((X - bx) / 0.40) ** 2 + ((D - bd) / 0.18) ** 2)) + 0.8 * np.exp(-(((X - 0.40) / 0.40) ** 2 + ((D - 0.36) / 0.2) ** 2))
     use = np.clip(use * (0.75 + 0.5 * noise(w4, h4, 12, rng, 3)), 0, 1)
     heat = np.exp(-np.maximum(BB["range_x"] - X, 0) / 0.11) * (0.6 + 0.4 * noise(w4, h4, 30, rng, 3))
     front = np.exp(-np.abs(D - 0.648) / 0.022)                                  # nosing: hands, hips, sleeves
@@ -645,8 +647,8 @@ def butcher():
     def E(dr, x, d, rx, ry, **kw):
         px, py = (x - BB_X0) / du, d / dv
         dr.ellipse([px - rx / du, py - ry / dv, px + rx / du, py + ry / dv], **kw)
-    for _ in range(2):
-        x, d, r = rng.uniform(-1.2, 0.9), rng.uniform(0.08, 0.5), rng.uniform(0.035, 0.045)
+    for _ in range(4):
+        x, d, r = rng.uniform(-0.2, 0.9), rng.uniform(0.08, 0.5), rng.uniform(0.035, 0.045)
         E(sd_, x, d, r, r, outline=int(rng.uniform(20, 45)), width=max(1, int(rng.uniform(0.0012, 0.0025) / du)))
     for _ in range(5):
         x, d, r = rng.uniform(sx0 - 0.12, sx1 + 0.15), rng.uniform(0.02, 0.66), rng.uniform(0.02, 0.06)
@@ -679,7 +681,7 @@ def butcher():
     print("  marks done")
     # ---------------------------------------------------------------- compose colour
     lin = col * (0.88 + 0.22 * oil[..., None])                                       # oiled: deeper, richer
-    lin = lin * (1 - 0.30 * glue[..., None])
+    lin = lin * (1 - 0.42 * glue[..., None])
     g = lum(lin)[..., None]
     lin = lin * (1 + 0.02 * use[..., None]) * (1 - 0.12 * use[..., None]) + 0.12 * use[..., None] * g * 1.02   # scrubbed: paler, greyer
     wetc = np.clip(wet, 0, 1)[..., None]
@@ -734,12 +736,12 @@ def butcher_end(edges, strip_tone, rng):
         py = rng.choice([-1, 1]) * rng.uniform(0.08, 0.3) + 0.02
         rad = np.sqrt((zz - px) ** 2 + (hh - py) ** 2)
         ang = np.arctan2(hh - py, zz - px)
-        spacing = rng.uniform(0.0012, 0.003)
+        spacing = rng.uniform(0.0016, 0.0035)
         f = (rad / spacing) % 1
-        late = np.clip((f - 0.5) / 0.45, 0, 1) ** 2 * np.clip((1 - f) / 0.07, 0, 1)
+        late = np.clip((f - 0.4) / 0.5, 0, 1) ** 1.5 * np.clip((1 - f) / 0.1, 0, 1)
         ray = np.clip(np.cos(ang * rng.uniform(900, 1400)) * 3 - 2.6, 0, 1)
         base = np.asarray(strip_tone[i], np.float32) * 0.50 * rng.uniform(0.8, 1.2)
-        c = base[None, None, :] * (1 - 0.35 * late[..., None]) * (1 + 0.15 * ray[..., None])
+        c = base[None, None, :] * (1 - 0.6 * late[..., None]) * (1 + 0.15 * ray[..., None])
         col[m] = c[m]
         hgt[m] = (-late * 0.4 + ray * 0.2)[m]
         gx = int(a * pxm_u)
