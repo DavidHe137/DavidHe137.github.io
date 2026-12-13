@@ -132,7 +132,9 @@ export async function setupDance(env) {
 			const t0 = performance.now();
 			const dance = danceMod.createDance({ danceData: d.danceData?.(), beatMap: map, choreo: choreo || undefined, meta: danceMeta || undefined, character: character || undefined, seed: 7 });
 			st.driver = dance.driver || dance.pose;
-			info.plan = { ms: Math.round(performance.now() - t0), rats: dance.ids?.length ?? 0, duration: dance.duration };
+			st.dance = dance;
+			info.plan = { ms: Math.round(performance.now() - t0), rats: dance.ids?.length ?? 0, roster: d.rats?.length ?? 0, duration: dance.duration, choreo: !!choreo, character: !!character, meta: !!danceMeta };
+			if (info.plan.rats < info.plan.roster) console.warn(`[engine] dance plan covers ${info.plan.rats}/${info.plan.roster} rats`);
 		} catch (e) { console.error("[engine] createDance failed: rats will hold a breathing idle", e); st.driver = null; info.error = "dance"; }
 	}
 
@@ -168,6 +170,17 @@ export async function setupDance(env) {
 		ctx.director?.exitDance?.(); // resumes the recipe at the exact checkpoint after the blend
 		info.dancing = false;
 	}
+	info.timeline = () => (st.dance ? { timeline: st.dance.timeline, sections: st.dance.sections, conga: !!st.dance.plan?.conga } : null);
+	// debug: what the choreography asks of each rat at song time s vs what the rig plays
+	info.debug = (s) => {
+		const d = ctx.director, c = st.clockAt?.(s);
+		if (!d || !st.dance || !c) return null;
+		return d.rats.map((id) => {
+			const p = st.dance.pose(id, c);
+			return { id, label: p?.info?.label ?? null, clip: p?.info?.clip ?? null, root: p?.root ? [p.root.x, p.root.y, p.root.z].map((v) => +v.toFixed(3)) : null,
+				at: d.ratObjects[id].position.toArray().map((v) => +v.toFixed(3)), playing: d.rigs[id]?.current ?? null };
+		});
+	};
 	// test hooks (tools/web/test_dance.mjs): drive a break by hand on a frozen page
 	info.test = {
 		manual: false, // set by enter(): the live music logic in update() stands aside
