@@ -12,7 +12,7 @@ Hind legs: 'foot.<s>' (x, y, z, yaw, roll, toe) from anim_lib (roll > 0 lifts th
 
 import math
 from anim_lib import Curve
-from dance_moves_lib import DanceClip, MX, ME, MF, add, lerp, scl, apply_spin, REAR_TILT
+from dance_moves_lib import DanceClip, MX, ME, MF, add, lerp, scl, apply_spin, REAR_TILT, RIG
 
 HOP = 0.0  # placeholder for readability in key tables
 
@@ -134,9 +134,9 @@ def clip_rear_base():
     blink(c, 3.2)
     finish_face(c, nose=nose)
     meta(c, accents=[], downbeat=[0], energy="low", space=0.05, personality=["polite", "shy", "bold", "wild", "sleepy"],
-         rear_base={"hips_loc": list(R["hips.loc"]), "D": {k: list(R[k]) for k in ("hips", "spine_01", "spine_02", "chest", "neck", "head")},
+         rear_base={"hips_loc": [round(x * RIG["s_leg"], 5) for x in R["hips.loc"]], "D": {k: list(R[k]) for k in ("hips", "spine_01", "spine_02", "chest", "neck", "head")},
                     "feet": {"foot.L": list(R["foot.L"]), "foot.R": list(R["foot.R"])}, "paws": {"pawc.L": list(PAWC_L), "pawh.L": list(PAWH_L)},
-                    "note": "D-space eulers (deg, armature axes, applied on the all-fours rest); see dance_moves_quad.py"})
+                    "note": "D: local D-space eulers (deg, XYZ, armature axes; total = D(parent chain) . D(bone)) on the all-fours rest; hips_loc: armature-space offset of the hips head (Blender axes, already scaled to this rig); feet/paws: authored control values (dance_moves_quad.py)"})
     return c
 
 
