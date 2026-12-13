@@ -146,17 +146,22 @@ export function buildPlan(opts) {
 	// floor homes: a staggered grid behind the front strip (home_sep side to side, body + reach front to
 	// back), each with prop clearance and a clear lane forward; rats take the free cell nearest to where
 	// the director left them (greedy by distance). Any spacing between cells holds for any subset.
-	const gridHomes = (choreo?.spacing?.home_layout ?? "force") === "grid"; // opt-in: spreads homes too far on the engine layout
+	const homeLayout = choreo?.spacing?.home_layout ?? "force";
+	const gridHomes = homeLayout === "grid" || homeLayout === "front";
 	if (gridHomes) {
 		const floorR = list.filter((r) => r.floor);
 		const surf = floorR[0]?.surf;
 		if (surf) {
-			const zTop = surf.z[1] - FRONT, zBot = surf.z[0] + BODY;
+			// "front": homes in the open front strip (first row on the formation line), so the formations
+			// and the conga need only short walks on a crowded counter; "grid": behind the front strip
+			const zTop = homeLayout === "front" ? surf.z[1] - Math.max(choreo?.spacing?.formation_space ?? 0.05, choreo?.footprint?.nose ?? 0.084) - 0.012 : surf.z[1] - FRONT, zBot = surf.z[0] + BODY;
 			const cells = [];
 			const GX = choreo?.spacing?.home_grid_x ?? 0.15; // side by side, facing camera: 0.15 m leaves a walker's way between
-			for (let row = 0, z = zTop; z >= zBot - 1e-9; row++, z -= SEPZ) for (let x = surf.x[0] + 0.06 + (row % 2) * GX / 2; x <= surf.x[1] - 0.06; x += GX) {
+			const win = choreo?.spacing?.stage_window || [surf.x[0], surf.x[1]];
+			const gx0 = Math.max(surf.x[0] + 0.06, win[0]), gx1 = Math.min(surf.x[1] - 0.06, win[1]);
+			for (let row = 0, z = zTop; z >= zBot - 1e-9; row++, z -= SEPZ) for (let x = gx0 + (row % 2) * GX / 2; x <= gx1; x += GX) {
 				const q = [x, z];
-				if (space.clearance(surf, q[0], q[1]) < 0.058 || !space.lineFree(surf, 0.045, q, [q[0], surf.z[1] - FRONT + 0.06])) continue;
+				if (space.clearance(surf, q[0], q[1]) < 0.058 || (homeLayout === "grid" && !space.lineFree(surf, 0.045, q, [q[0], surf.z[1] - FRONT + 0.06]))) continue;
 				cells.push(q);
 			}
 			const pairs = [];
