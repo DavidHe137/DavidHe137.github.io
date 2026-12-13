@@ -187,7 +187,7 @@ vec4 bigDrop(vec2 id, out vec3 lobe, out float ph) {     // -> (centre, radius, 
 	vec4 h = hash42(id + k * vec2(5.13, 2.71) + gSeed);
 	vec2 c = (id + .5 + (h.zw - .5) * .38) * BIG;
 	float cluster = smoothstep(.28, .72, vnoise(c * 2.6 + gSeed) * .6 + vnoise(c * 9. + gSeed) * .4);
-	float alive = step(h.x, .5 * uDensity * gPaneDens * mix(.15, 1.7, cluster) * mix(1.4, .7, clamp(c.y / gWH.y, 0., 1.)));
+	float alive = step(h.x, .5 * uDensity * gPaneDens * mix(.15, 1.7, cluster) * mix(1.15, .85, clamp(c.y / gWH.y, 0., 1.)));
 	float r = mix(.0026, .0062, pow(h.y, 1.6));
 	r *= smoothstep(0., .12, u * period) * (1. - step(.985, u));
 	vec4 h2 = hash42(id * 1.31 + k + gSeed);
@@ -238,7 +238,7 @@ void beads(inout Drop best, vec2 p, float cell, float rMin, float rMax, float de
 		if (length(p - c) > rMax * 1.5) continue;
 		float cluster = smoothstep(.28, .72, vnoise(c * 2.6 + gSeed) * .6 + vnoise(c * 9. - lseed) * .4);
 		if (h.x > dens * uDensity * gPaneDens * mix(.0, 2., cluster)) continue;
-		float r = mix(rMin, rMax, pow(h.y, 3. - cluster * 1.2)) * mix(1.2, .85, clamp(c.y / gWH.y, 0., 1.));
+		float r = mix(rMin, rMax, pow(h.y, 3. - cluster * 1.2)) * mix(1.1, .92, clamp(c.y / gWH.y, 0., 1.));
 		vec2 e = min(c, gWH - c);
 		if (min(e.x, e.y) < r * 1.2) continue;     // keep off the frame
 		float cl = useClear ? clearAt(c) : clearPx;
@@ -315,7 +315,7 @@ void main() {
 		if (m > best.m) { best.c = vec2(p.x, wl * .5); best.q = vec2(0., qy); best.r = wl * .5; best.m = m; }
 	}
 	// sub-pixel droplets: an area-weighted haze that softens and dims what is behind
-	float haze = .02 + (1. - smoothstep(1., 1.8, .0009 / gPx)) * .06 + (1. - smoothstep(1., 1.8, .00035 / gPx)) * .06 + (1. - smoothstep(1., 1.8, .002 / gPx)) * .05;
+	float haze = .005 + (1. - smoothstep(1., 1.8, .0009 / gPx)) * .06 + (1. - smoothstep(1., 1.8, .00035 / gPx)) * .06 + (1. - smoothstep(1., 1.8, .002 / gPx)) * .05;
 	haze = clamp(haze * (1. - clear * .85) * uDensity, 0., .35);
 
 	vec2 frag = gl_FragCoord.xy;
@@ -375,6 +375,26 @@ void main() {
 		float speck = smoothstep(.16, .04, length(fract(sp) - .5)) * step(.72, hash12(floor(sp) + best.c * 37.));
 		refr = mix(refr, uBelow * (.5 + .8 * hash12(best.c * 911.)) + refr * .3 + vec3(1., .7, .4) * speck * .5, down * .85);
 		vec3 dropCol = refr * vec3(.96, .98, 1.) * 1.08 * uDropGain * mix(1.35, 1., smoothstep(3., 12., rPix));
+		// point lights in the drop's (inverted) field of view, drawn as crisp pinpoints: a mip-averaged lens would
+		// smear them to grey. Taps are fixed per drop (from its centre's screen position), rotated per drop.
+		{
+			vec2 uvC = uv - (Jmp * (p - best.c)) / uRes;
+			vec3 avgF = bgLod(uvC, 6.5);
+			float la = dot(avgF, vec3(.3, .6, .1));
+			float rot = hash12(best.c * 313.) * 6.2831;
+			float pr = mix(.16, .08, smoothstep(4., 30., rPix));
+			for (int i = 0; i < __PTAPS__; i++) {
+				float fi = float(i) + .5;
+				float rr = sqrt(fi / float(__PTAPS__)) * .82, a = fi * 2.39996 + rot;
+				vec2 qi = vec2(cos(a), sin(a)) * rr;
+				vec2 dq = Jmp * qi; dq = dot(dq, dq) > 1e-12 ? normalize(dq) : vec2(0.);
+				float devi = .34 * asin(rr * .94) * 1.6 * uLens;
+				vec3 si = bgLod(uvC - dq * devi * pixPerRad / uRes, clamp(lodBase + 3.5, 0., 6.));   // a light's energy, gathered
+				float ex = max(dot(si, vec3(.3, .6, .1)) - la * 1.05 - .003, 0.);
+				float dotm = smoothstep(pr, pr * .3, length(best.q - qi));
+				dropCol += si / max(dot(si, vec3(.3, .6, .1)), 1e-3) * min(ex * 40., 3.) * dotm * smoothstep(1.5, 4., rPix);   // ...re-concentrated into a pinpoint
+			}
+		}
 		// refracting rim: grazing rays see the dark room/frame, a dark ring (wider on the shadowed underside)
 		float rimIn = mix(.72, .92, smoothstep(-.7, .4, best.q.y));      // dark refracting edge: widest at the bottom
 		float rim = smoothstep(rimIn, .99, lq) * mix(.55, .85, smoothstep(2.5, 9., rPix));
@@ -513,10 +533,11 @@ export function applyRain(material, opts = {}) {
 		uBelow: { value: new THREE.Vector3(...(opts.below || [0.07, 0.05, 0.035])) },   // street glow below the window (linear HDR)
 	};
 	const taps = q >= 2 ? 40 : q === 1 ? 20 : 10;
+	const ptaps = q >= 2 ? 10 : q === 1 ? 6 : 3;
 	material.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, uniforms);
 		shader.vertexShader = VERT;
-		shader.fragmentShader = FRAG.replace("__TAPS__", String(taps));
+		shader.fragmentShader = FRAG.replace("__TAPS__", String(taps)).replace(/__PTAPS__/g, String(ptaps));
 	};
 	material.customProgramCacheKey = () => `rain-glass-v1-${q}`;
 	material.defines = { ...(material.defines || {}), RAIN_Q: q };
