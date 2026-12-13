@@ -65,6 +65,9 @@ for (let i = 0; i <= T * HZ; i++) {
 		if (nearStart) continue;
 		const edge = space.edgeDist(s, x, z), prop = space.propDist(s, x, z);
 		// floor rats keep their move's space from edges and props; perchers only stay on their perch
+		// oriented capsule (§20b): nose and rump must stay on the support too
+		const hl = (choreo?.footprint?.length ?? 0.14) / 2 * (p.info.posture === "reared" ? 0.35 : 1), hx = Math.sin(p.root.yaw) * hl, hz = Math.cos(p.root.yaw) * hl;
+		for (const [qx, qz] of [[x + hx, z + hz], [x - hx, z - hz]]) if (!space.surfaceAt(qx, qz, y)) { fail(`${id} body hangs off the support @${t.toFixed(2)} ${p.info.label}`); break; }
 		if (s.kind === "floor") {
 			if (edge < sp - 0.004) fail(`${id} too near the edge (${edge.toFixed(3)} < ${sp}) @${t.toFixed(2)} ${p.info.label}`);
 			if (prop < Math.min(sp, 0.045) - 0.004) fail(`${id} into a prop (${prop.toFixed(3)}) @${t.toFixed(2)} ${p.info.label} (${x.toFixed(3)},${z.toFixed(3)})`);

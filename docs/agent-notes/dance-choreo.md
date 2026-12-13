@@ -58,3 +58,8 @@ Format: **Problem → Workaround → Where it applies.**
 - Fixture t=120 passes except 2 frames.
 - Fixtures t=30 and t=300 still show some walker-walker brushes (0.06 vs 0.068 m) during the conga line-up and peel-off. The greedy scheduler gives up there.
 - Next fix: runtime yield (pause the lower-priority walker), like the director does.
+- **Live end-to-end works.** `tools/web/dance_choreo_live.html` runs the director, `rat.glb`, `rat_dances.glb`, `props.glb` and `dance.js`, with a scripted window (`dance:{start,end}`, `danceClockAt = clockAt(beatMap, songT)`, `danceDriver = dance.driver`). The dance is planned from `director.danceData()` at the needle drop. It needs `src/characters/director.js` on the served tree, so shoot it from an integration checkout or a scratch worktree of the animation branch with the dance files copied in. The first live frames showed a downstage soloist's body hanging past the counter lip.
+  - Fix: front rows, the stage spot and the conga lanes sit `max(space, half body length)` from the edge. Home spots clamp to half a body length from the back edge, and perch spots to the perch's centre band.
+  - The test checks that nose and rump (oriented along yaw, shorter when reared) stay on a support.
+  - Separation is still circle-based.
+- **Critics judge clip names.** With only the v0.1 biped clips in `rat_dances.glb`, real-first slot resolution shows hand_jive and krump_stomp in the labels, and critics score that as "human dance". `?vocab=v02` on the debug page plans with the canonical quadruped names (stand-ins) for review shots. The live page always uses the real clips.

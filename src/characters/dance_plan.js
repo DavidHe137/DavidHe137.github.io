@@ -135,6 +135,7 @@ export function buildPlan(opts) {
 
 	// ---------- home dance spots (spread so moves have room; perchers stay put) ----------
 	const SEP = choreo?.spacing?.home_sep ?? 0.122, FRONT = choreo?.spacing?.front_strip ?? 0.185;
+	const BODY = (choreo?.footprint?.length ?? 0.14) / 2 + 0.006; // half a body length: nose / rump clearance
 	for (const r of list) r.spot = [r.lay.pos[0], r.lay.pos[2]];
 	const roomy = (r) => r.floor || (r.surf.x[1] - r.surf.x[0]) * (r.surf.z[1] - r.surf.z[0]) > 0.04; // shelf, range: spread out there too
 	for (let it = 0; it < 60; it++) {
@@ -148,17 +149,19 @@ export function buildPlan(opts) {
 				else if (d <= 1e-6) { fx += 0.01 * (a.rnd() - 0.5); fz += 0.01; }
 			}
 			// keep the front strip clear for formations / the conga: home spots sit behind it
-			const zMax = a.floor ? a.surf.z[1] - FRONT : a.surf.z[1] - 0.04;
-			a.spot = space.settle(a.surf, a.spot[0] + fx * 0.6, Math.min(zMax, a.spot[1] + fz * 0.6), a.floor ? 0.058 : 0.04);
+			const zMax = a.floor ? a.surf.z[1] - FRONT : a.surf.z[1] - Math.min(BODY, (a.surf.z[1] - a.surf.z[0]) / 2);
+			const zMin = a.floor ? a.surf.z[0] + BODY : a.surf.z[0] + Math.min(BODY, (a.surf.z[1] - a.surf.z[0]) / 2);
+			a.spot = space.settle(a.surf, a.spot[0] + fx * 0.6, Math.max(zMin, Math.min(zMax, a.spot[1] + fz * 0.6)), a.floor ? 0.058 : 0.04);
+			a.spot[1] = Math.max(zMin, Math.min(zMax, a.spot[1]));
 		}
 	}
 	for (const a of list) {
 		if (!a.floor) continue;
 		const zMax = a.surf.z[1] - FRONT;
-		const crowded = list.some((b) => b !== a && Math.abs(b.surf.top - a.surf.top) < 0.12 && dist2(b.spot, a.spot) < SEP - 0.005);
+		const crowded = list.some((b) => b !== a && Math.abs(b.surf.top - a.surf.top) < 0.12 && dist2(b.spot, a.spot) < SEP - 0.005) || space.clearance(a.surf, a.spot[0], a.spot[1]) < 0.058;
 		if (a.spot[1] <= zMax + 0.005 && !crowded) continue;
 		let best = null, bd = 1e9;
-		for (let dx = -0.5; dx <= 0.5; dx += 0.02) for (let z = zMax; z >= a.surf.z[0] + 0.06; z -= 0.02) {
+		for (let dx = -0.5; dx <= 0.5; dx += 0.02) for (let z = zMax; z >= a.surf.z[0] + BODY; z -= 0.02) {
 			const q = [a.spot[0] + dx, z];
 			if (space.clearance(a.surf, q[0], q[1]) < 0.058) continue;
 			if (list.some((b) => b !== a && Math.abs(b.surf.top - a.surf.top) < 0.12 && dist2(b.spot, q) < SEP)) continue;
@@ -547,10 +550,12 @@ export function buildPlan(opts) {
 	FS_ = FS;
 	const SP = 2 * FS + 0.012;
 	const SOLO_SP = Math.max(0.05, ...V.solo.map((c) => c.space));
-	const stageSpot = (centre) => [centre, counter.z[1] - SOLO_SP - 0.006];
+	// oriented capsule: a rat facing the camera reaches half a body length toward the edge (§20b)
+	const HL = (choreo?.footprint?.length ?? 0.14) / 2;
+	const stageSpot = (centre) => [centre, counter.z[1] - Math.max(SOLO_SP, HL) - 0.012]; // downstage, near the lip
 	function formationSlots(n, { centre = CX, stage = false } = {}) {
 		if (!counter) return [];
-		const zA = counter.z[1] - FS - 0.006, zB = zA - Math.sqrt(Math.max(0, SP * SP - (SP / 2) ** 2)) - 0.002;
+		const zA = counter.z[1] - Math.max(FS, HL) - 0.012 - (stage ? Math.max(SOLO_SP, HL) + FS + 0.03 : 0), zB = zA - Math.sqrt(Math.max(0, SP * SP - (SP / 2) ** 2)) - 0.002;
 		const stg = stageSpot(centre);
 		const cand = [];
 		for (const [z, off, row] of [[zA, 0, 0]]) { void zB;
@@ -653,8 +658,8 @@ export function buildPlan(opts) {
 	}
 	const outPos = (r) => (r.hopper ? r.entry : r.spot);
 	const outSp = (r) => (r.hopper ? 0.045 : Math.min(0.062, r.free));
-	const hopDown = (r, b1) => { if (!r.hopper) return; r.rootSegs.push({ type: "hop", b0: b1 - 2, b1, from: r.spot, to: r.entry, y0: r.lay.pos[1], y1: counter.top }); addMove(r, b1 - 2.5, b1 + 1, V.hop, { label: "hop down" }); };
-	const hopUp = (r, b0) => { if (!r.hopper) return b0; r.rootSegs.push({ type: "hop", b0, b1: b0 + 2, from: r.entry, to: r.spot, y0: counter.top, y1: r.lay.pos[1] }); addMove(r, b0 - 0.5, b0 + 3, V.hop, { label: "hop back up" }); hold(r, b0 + 2, b0 + 3, { mode: "yaw", yaw: r.yaw0 }); return b0 + 2; };
+	const hopDown = (r, b1) => { if (!r.hopper) return; r.rootSegs.push({ type: "hop", b0: b1 - 2, b1, from: r.spot, to: r.entry, y0: r.lay.pos[1], y1: counter.top }); addMove(r, b1 - 2.5, b1 + 1, V.hop, { label: "hop down" }); (r.hops = r.hops || []).push([b1 - 2.5, b1 + 1, "hop down"]); };
+	const hopUp = (r, b0) => { if (!r.hopper) return b0; r.rootSegs.push({ type: "hop", b0, b1: b0 + 2, from: r.entry, to: r.spot, y0: counter.top, y1: r.lay.pos[1] }); addMove(r, b0 - 0.5, b0 + 3, V.hop, { label: "hop back up" }); (r.hops = r.hops || []).push([b0 - 0.5, b0 + 3, "hop back up"]); hold(r, b0 + 2, b0 + 3, { mode: "yaw", yaw: r.yaw0 }); return b0 + 2; };
 	const floorRats = () => list.filter((r) => (r.surf === counter || r.hopper) && !r.pers.sleepy);
 	const floorAll = (b) => list.filter((r) => (r.surf === counter || r.hopper) && joinedRats(b).includes(r));
 
@@ -761,7 +766,7 @@ export function buildPlan(opts) {
 		const a = R[rv.a], o = R[rv.b];
 		const r = soloists[soloists.length - 1] === rv.a ? o : a;
 		if (!r || !joinedRats(b).includes(r)) return;
-		addMove(r, b, b + len, V.solo[0], { label: "RIVALRY: " + r.id + " answers, bigger" });
+		addMove(r, b, b + len, V.solo[0], { label: "RIVALRY: " + r.id + " answers, bigger", noFit: true });
 		for (const w of joinedRats(b)) if (w !== r) setLook(w, b, b + len, { rat: r.id });
 		const other = r === a ? o : a;
 		if (other && joinedRats(b).includes(other)) addMove(other, b, b + len, V.sleepy || other.rep.calm, { label: "RIVALRY: " + other.id + " is not impressed" });
@@ -927,7 +932,7 @@ export function buildPlan(opts) {
 		}
 		mark(fin, fin + 12, "canon", "finale: spin in canon down the line, then everyone rears up");
 		const back = items.map((p) => ({ r: p.r, q: p.q, at: p.at, out: outPos(p.r), outSpace: outSp(p.r) }));
-		plan2(back, { mode: "out", fixed: fin + 12, until: Math.min(s.b1 + 4, fin + 40), standIn: 0.036, statics: st, approach });
+		plan2(back, { mode: "out", fixed: fin + 12, until: Math.min(s.b1 + 4, fin + 24), standIn: 0.036, statics: st, approach });
 		for (const p of back) {
 			hold(p.r, fin + 12, p.h0, { mode: "yaw", yaw: 0 }, p.at);
 			if (p.h0 > fin + 12) addMove(p.r, fin + 12, p.h0, V.line[0], { label: "waiting to go home" });
@@ -938,8 +943,7 @@ export function buildPlan(opts) {
 		mark(fin + 12, Math.max(...back.map((p) => p.h1)), "formation", "the line peels off home", members.map((r) => r.id));
 		const homeMid = back.map((p) => p.r.home ?? p.h1).sort((a, b) => a - b)[Math.floor(back.length * 0.6)] ?? fin + 24;
 		const rc = s.b0 + Math.ceil((homeMid + 1 - s.b0) / 4) * 4;
-		const ap = rc;
-		if (ap + 8 <= s.b1 - 4) unison(ap, 16, V.unison[0], "APEX: the whole brigade's biggest unison of the song");
+		void rc;
 		unisonHit(s.b0 + Math.floor((s.b1 - 4 - s.b0) / 4) * 4, "peak out");
 		return true;
 	}
@@ -948,7 +952,7 @@ export function buildPlan(opts) {
 	// Racetrack version: find a two-lane corridor along the counter front, gather the line on the
 	// front lane during the build, run one lap on the peak's downbeat, stop as a kick line, go home.
 	function findRacetrack(counter, cs = 0.04, maxFront = 9) {
-		const z1 = counter.z[1] - cs - 0.006, z2 = z1 - Math.max(0.082, 2 * cs + 0.012), zm = (z1 + z2) / 2, rad = (z1 - z2) / 2;
+		const z1 = counter.z[1] - Math.max(cs, HL) - 0.006, z2 = z1 - Math.max(0.082, 2 * cs + 0.012), zm = (z1 + z2) / 2, rad = (z1 - z2) / 2;
 		const ok = (x) => space.clearance(counter, x, z1) >= cs + 0.004 && space.clearance(counter, x, z2) >= cs && space.clearance(counter, x, zm) >= cs;
 		const runs = [];
 		let a = null;
@@ -958,6 +962,7 @@ export function buildPlan(opts) {
 		}
 		if (a !== null) runs.push([a, counter.x[1]]);
 		runs.sort((p, q) => q[1] - q[0] - (p[1] - p[0]));
+		if (opts_.debug) console.log("racetrack runs", cs, maxFront, z1, z2, runs.slice(0, 4));
 		for (const [ra0, rb0] of runs) {
 			// U-turn semicircles bulge out by `rad` beyond the lane ends; keep the lap to the asked length,
 			// centred on the camera where the run allows
@@ -974,7 +979,7 @@ export function buildPlan(opts) {
 			pts.push([xa, z2]);
 			for (let k = 1; k < N; k++) { const t = -Math.PI / 2 - (k / N) * Math.PI; pts.push([xa + Math.cos(t) * rad, zm + Math.sin(t) * rad]); }
 			pts.push([xa, z1]);
-			if (pts.every((p) => space.clearance(counter, p[0], p[1]) >= 0.038)) return { pts, xa, xb, z1, z2, frontLen: xb - xa };
+			if (pts.every((p) => space.clearance(counter, p[0], p[1]) >= cs - 0.002)) return { pts, xa, xb, z1, z2, frontLen: xb - xa };
 		}
 		return null;
 	}
@@ -1151,6 +1156,9 @@ export function buildPlan(opts) {
 		const moveAt = (r, b) => { let m = null; for (const x of r.moves) { if (x.b0 <= b + 1 && b < x.b1) m = !m || x.space > m.space ? x : m; } return m; };
 		const isTravel = (m) => m && (m.kind === "travel" || /hop/.test(m.label));
 		const hopping = (r, b) => r.moves.some((x) => x.b0 - 1 <= b && b < x.b1 + 1 && /hop/.test(x.label));
+		// re-assert every hop (later events may have painted over them)
+		for (const r of list) for (const [a, z, l] of r.hops || []) addMove(r, a, z, V.hop, { label: l });
+		const hopMoves = list.map((r) => [r, r.moves.filter((x) => /hop/.test(x.label)).map((x) => ({ ...x }))]);
 		const rootAt_ = (r, b) => { const i = Math.max(0, Math.min(nS - 1, Math.round((b + PAD) * RES))); return [r.track[i * 4], r.track[i * 4 + 1], r.track[i * 4 + 3]]; };
 		for (let pass = 0; pass < 3; pass++) {
 			const marks = new Map();
@@ -1183,6 +1191,8 @@ export function buildPlan(opts) {
 			}
 			for (const r of list) for (const m of r.moves) if (m.space === undefined) m.space = V.byName[m.clip]?.space ?? 0.05;
 		}
+		// hops always win over tucks (a rat in the air does not "make way")
+		for (const [r, hs] of hopMoves) for (const h of hs) paint(r.moves, h.b0, h.b1, h);
 	}
 
 	// joined: before drop 0, ramps as scheduled

@@ -253,7 +253,7 @@ export function createDance(opts = {}) {
 		return {
 			root, layers, look: lookAt(r, b, t), face, joined: joinedAt(r, b), feet,
 			style: { amp: r.pers.amp, size: r.pers.size || "mid", age: r.pers.age || "adult" },
-			info: { label: prim?.x.label || "", clip: prim?.x.clip || "", kind: prim?.x.kind || "", space: Math.max(0.03, ...L.filter((l) => l.w > 0.01).map((l) => l.x.space)), section: sec.name, beat: b, bar: barOf(prep, b) },
+			info: { label: prim?.x.label || "", clip: prim?.x.clip || "", kind: prim?.x.kind || "", posture: prim?.x.posture || "fours", space: Math.max(0.03, ...L.filter((l) => l.w > 0.01).map((l) => l.x.space)), section: sec.name, beat: b, bar: barOf(prep, b) },
 		};
 	}
 
