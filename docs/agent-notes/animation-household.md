@@ -86,3 +86,16 @@ hands not on the tip_bin rim, snout through glass on lookout.
   at 0.105 from the nearest bowl, 14 outer on an ellipse rx 0.37 rz 0.20, the front-edge seats
   dropped), and wash/clean/restock as parallel tasks after eat. Loop ends ~475 s (cycle 720).
 - Front-row tails hung over the counter edge with eat_center at z −0.20 → moved to z −0.27.
+
+## Quad round 1 critics → fixes (rig v2.1)
+- Measure before staging (geo check: solve_frame + posed_points). v2.1 reared: chest ~1.5 cm BEHIND the
+  root, paws ~1 cm ahead at z 0.083, nose 2.2 cm ahead at z 0.105. Fours: nose 7.3 cm ahead, z 0.044.
+  → lookout GLASS 0.03 (was 0.05: paws never reached), tip_bin bowl placed from the measured nose at
+  the shove frame (meta.pushDist), scrub restaged reared over the rim (the rat is longer than the bowl).
+- **rig.js foot planting broke the reared tiptoe lookout** (feet lock on contact, then the body pulled
+  apart from f180): `off=feet` in the sheet proved it. → `noPlant` on every reared station clip (the
+  feet never step). Reported to the lead.
+- Negative `dz` on fours clips laid the belly on the counter (legs buried) → keep dz ≥ 0 on fours.
+- Rope "teddy-bear sit": hips dropped and the reared_aims lean summed to ~vertical → hips up, lean0 −28/−32.
+- Ears turned edge-on read as fins → ear turn clamped to ±5°.
+- Sheet: pushload station is in Blender coords (y negative = ahead), like the other stations.
