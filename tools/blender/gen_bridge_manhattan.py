@@ -200,13 +200,14 @@ def build(rng, **kw):
         sa, sb = s_list[i], s_list[i + 1]
         Iud, Idk, Ich = G(Iud0, ylow(sa)), G(Idk0, ylow(sa)), G(Ich0, ylow(sa))
         # floor beam (deep plate girder between the outer trusses, brackets out to the walkways)
-        box_local(BR, ax, sa - 0.2, sa + 0.2, -oo, oo, -2.3, -1.1, Ich, ytop=(ylow(sa), ylow(sa)))
+        box_local(BR, ax, sa - 0.07, sa + 0.07, -oo, oo, -2.25, -1.15, Iud, ytop=(ylow(sa), ylow(sa)), caps=False)     # I-section web
+        box_local(BR, ax, sa - 0.3, sa + 0.3, -oo, oo, -2.33, -2.25, Iud, ytop=(ylow(sa), ylow(sa)))                 # bottom flange
         for sgn in (-1, 1):
             q0, q1 = sorted((sgn * oo, sgn * (w1 - 0.3)))
             beam(BR, ax.pt(sa, sgn * oo, ylow(sa) - 2.2), ax.pt(sa, sgn * (w1 - 0.3), ylow(sa) - 0.9), 0.35, 0.35, Ich)
         # stringers under the tracks and roadway, bottom lateral X bracing between the outer bottom chords
-        for o in (-11.7, -7.9, -3.4, 0.0, 3.4, 7.9, 11.7):
-            box_local(BR, ax, sa, sb, o - 0.18, o + 0.18, -1.75, -1.1, Iud, ytop=(ylow(sa), ylow(sb)), caps=False)
+        for o in (-11.7, -7.9, 0.0, 7.9, 11.7):
+            box_local(BR, ax, sa, sb, o - 0.06, o + 0.06, -1.7, -1.15, Iud, ytop=(ylow(sa), ylow(sb)), caps=False)
         if i % 2 == 0 and i + 2 < len(s_list):
             sc = s_list[i + 2]
             beam(BR, ax.pt(sa, -oo, yb(sa) - 0.2), ax.pt(sc, oo, yb(sc) - 0.2), 0.3, 0.3, Ich)
@@ -304,15 +305,18 @@ def build(rng, **kw):
         prism(BR, ax.quad(se, se + sgn_e * 12, -oo - 1, oo + 1), g, ylow(se) + TD, I(nid(), T_PORTAL, g, ylow(se) + TD))
 
     # ------------------------------------------------ lights
-    roadway = kelvin(3000)       # NYC DOT LED cobra heads on the upper roadways (warm-white retrofit)
+    roadway = kelvin(4000)       # NYC DOT LED cobra heads on the upper roadways
     lower = kelvin(2200)         # lower-level / walkway fixtures: warm, sodium-like
     s_lamps = frange(sA0 - 10, sM0 + 10, 30.5)
     for s in s_lamps:
         for sgn in (-1, 1):
             # upper roadway lamps on short posts at the outer truss, arm over the lanes
             base = ax.pt(s, sgn * (oo + 0.2), yup(s))
-            rope([base, ax.pt(s, sgn * (oo + 0.2), yup(s) + 5.2), ax.pt(s, sgn * (oo - 1.6), yup(s) + 5.5)], 0.14, LK_MB_ROPE, lambda p: 0.6)
-            lamp(ax.pt(s, sgn * (oo - 1.7), yup(s) + 5.35), roadway, 16.0, 0.2)
+            Ipost = G(Ich, yup(s))
+            beam(BR, base, ax.pt(s, sgn * (oo + 0.2), yup(s) + 5.3), 0.2, 0.2, Ipost)
+            beam(BR, ax.pt(s, sgn * (oo + 0.2), yup(s) + 5.2), ax.pt(s, sgn * (oo - 1.9), yup(s) + 5.55), 0.12, 0.14, Ipost)
+            box_local(BR, ax, s - 0.25, s + 0.25, min(sgn * (oo - 2.2), sgn * (oo - 1.3)), max(sgn * (oo - 2.2), sgn * (oo - 1.3)), 5.4, 5.62, Ipost, ytop=(yup(s), yup(s)))
+            lamp(ax.pt(s, sgn * (oo - 1.75), yup(s) + 5.3), roadway, 13.0 * rng.uniform(0.85, 1.1), 0.16)
             # walkway / bikeway lamps on the fence posts
             lamp(ax.pt(s + 15.0, sgn * (w1 - 0.3), ylow(s + 15.0) + 3.4), lower, 12.0, 0.2)
             # lower-level fixtures under the upper deck (track and roadway lighting seen through the truss)

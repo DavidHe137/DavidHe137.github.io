@@ -108,13 +108,14 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 			float pan = pulse(uv.x / 2.4, 0.12, fwidth(uv.x / 2.4)) + pulse(W.y / 3.1, 0.1, fwidth(W.y / 3.1));
 			alb *= 1.0 - 0.25 * clamp(pan, 0.0, 1.0);
 		}
-		vec3 lit = BR_LAMP * 0.030 * lampU * face + BR_LOW * 0.006 * exp(-max(W.y - WATER_Y, 0.0) / 14.0)
+		vec3 lit = BR_LAMP * 0.014 * lampU * face + BR_LOW * 0.006 * exp(-max(W.y - WATER_Y, 0.0) / 14.0)
 		         + BR_LOW * 0.07 * brDeckLight(W, deckY, 4.5, 2.6);         // the lower level's fixtures light the truss from inside
+		         + BR_LOW * 0.035 * exp(-max(W.y - WATER_Y - 6.0, 0.0) / 28.0) * (0.6 + 0.4 * max(-N.y, 0.0));   // park and street lamps below wash the tower legs
 		// the tower top catches the city glow on its Manhattan face, the cornice a little light from the aviation lamps
 		if (ty == 71) lit += BR_CITY * 0.006 * max(-N.z, 0.0) + vec3(1.0, 0.1, 0.05) * 0.004 * smoothstep(info2.x - 8.0, info2.x, W.y);
 		lit += BR_CITY * 0.004 * (0.5 + 0.5 * max(-N.z, 0.0));            // the city's orange cloud glow on the paint
 		col = alb * (amb + lit);
-		col += brWetSpec(N, V, W, 0.35 - 0.25 * str, lampU) * (0.6 + 0.5 * str);
+		col += brWetSpec(N, V, W, 0.45 - 0.25 * str, lampU * 0.5) * (0.45 + 0.4 * str) * smoothstep(-0.6, 0.2, N.y);   // undersides stay dry and dark
 		if (ty == 73) {   // cables: a specular line along the crown from the necklace and the lamps below
 			float crown = smoothstep(0.4, 1.0, N.y);
 			col += vec3(0.9, 0.92, 1.0) * 0.010 * crown + BR_LAMP * 0.03 * lampU * smoothstep(0.2, -0.8, N.y);
@@ -133,15 +134,15 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 	} else if (ty == 77) {               // undersides, track beds, girder webs in shadow
 		float under = smoothstep(0.2, -0.6, N.y);
 		float lamp = brDeckLight(W, deckY, 5.0, 2.2);
-		vec3 alb = vec3(0.045, 0.045, 0.045);
+		vec3 alb = vec3(0.03, 0.034, 0.038);
 		col = alb * (amb * 0.6 + BR_LOW * (0.010 + 0.04 * lamp * under) + BR_LAMP * 0.012 * lamp);
 		col += BR_LOW * 0.0015 * exp(-max(W.y - WATER_Y, 0.0) / 12.0) * under;
 	} else if (ty == 75 || ty == 80) {   // granite: rusticated ashlar (MB piers/anchorages) and the BB towers
 		bool bb = ty == 80;
-		float course = bb ? 0.86 : 1.22;
+		float course = bb ? 0.86 : 1.65;
 		float cy = W.y / course;
 		float row = floor(cy);
-		float bx = uv.x / (bb ? 1.9 : 2.6) + 0.5 * mod(row, 2.0) + h11(row * 1.37 + bid) * 0.3;
+		float bx = uv.x / (bb ? 1.9 : 3.4) + 0.5 * mod(row, 2.0) + h11(row * 1.37 + bid) * 0.3;
 		float fwy = fwidth(cy), fwx = fwidth(bx);
 		float joint = 1.0 - pulse(cy, 0.93, fwy) * pulse(bx, 0.96, fwx);
 		float stone = h21(vec2(floor(bx), row) + bid * 7.0);
@@ -150,7 +151,7 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 		alb *= 1.0 - 0.35 * joint * (1.0 - filt);
 		// rain darkens the stone in wavy runs below the cornices and in the courses' bottoms
 		float wet = 0.6 + 0.4 * brStreaks(vec2(uv.x * 0.5, W.y), seed);
-		alb *= mix(1.0, 0.62, wet);
+		alb *= mix(1.0, bb ? 0.8 : 0.66, wet);
 		float ref = info2.y;          // roadway height at the tower (BB) / deck height (MB)
 		vec3 lit;
 		if (bb) {
@@ -162,7 +163,7 @@ vec3 bridgeShade(int ty, vec2 uv, vec3 info, vec3 info2, vec3 N, vec3 V, vec3 W)
 			float face = 0.55 + 0.45 * abs(dot(N.xz, normalize(V.xz)));
 			float pools = 0.7 + 0.3 * pow(abs(sin(uv.x * 0.42 + 0.6)), 1.5);
 			lit = mix(BR_LAMP, vec3(1.0, 0.78, 0.55), 0.4) * 0.95 * flood * face * pools;
-			if (seed > 0.9) lit *= 0.22;           // arch reveals: the fixtures wash the faces, not the insides
+			if (seed > 0.9) lit *= 0.08;           // arch reveals: the fixtures wash the faces, not the insides
 			else if (seed > 0.5) lit *= 0.7;       // outer side faces
 			lit *= mix(1.0, 0.55, smoothstep(0.6, 0.95, N.y));     // tops of ledges get less of the uplight
 		} else {
@@ -299,7 +300,7 @@ void main() {
 	float tid = vInfo.x;
 	float code = vInfo2.z;
 	vec2 uv = vec2(vUv.x, 1.0 - vUv.y);       // glTF export flips v (v' = 1 - v)
-	vec3 interior = vec3(0.86, 0.92, 1.0);                // ~4000 K LED / fluorescent car lighting
+	vec3 interior = vec3(0.84, 0.95, 0.92);               // ~4000 K fluorescent / LED car lighting, slightly green
 	vec3 R = reflect(V, N);
 	float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0);
 	vec3 steel = vec3(0.05, 0.05, 0.055) * (0.5 + skyColor(normalize(vec3(R.x, abs(R.y), R.z))) * 8.0) + vec3(0.02, 0.012, 0.007) * fres;
@@ -330,12 +331,12 @@ void main() {
 		float lit = 1.0 - 0.25 * step(0.93, code) * (0.5 + 0.5 * sin(uTime * 37.0 + tid));    // the odd flickering car
 		// window band 0.95 .. 1.85 m above the floor, mullions every ~1.3 m, doors at four positions
 		float band = smoothstep(0.92, 0.97, uv.y) * smoothstep(1.88, 1.83, uv.y);
-		float mull = 1.0 - 0.75 * pulse(uv.x / 1.32, 0.12, fwidth(uv.x / 1.32));
+		float mull = 1.0 - 0.92 * pulse(uv.x / 1.32, 0.3, fwidth(uv.x / 1.32));
 		float dx = abs(fract((uv.x - 2.3) / 4.6 + 0.5) - 0.5) * 4.6;
 		float doors = step(dx, 0.64) * step(0.1, uv.y) * step(uv.y, 1.95) * step(0.8, uv.x);
 		float doorWin = step(1.05, uv.y) * step(uv.y, 1.85);
 		float glass = clamp(band * mull + doors * doorWin, 0.0, 1.0);
-		col = mix(steel, interior * 2.4 * lit, glass);
+		col = mix(steel, interior * 1.0 * lit, glass);
 		col *= 1.0 - 0.6 * clamp(doors * (1.0 - doorWin), 0.0, 1.0) * 0.5;   // door panels read a little darker
 		// interior light spilling down the side below the windows (from passengers' windows onto the body)
 		col += interior * 0.03 * smoothstep(0.9, 0.3, uv.y) * step(0.0, uv.y);
