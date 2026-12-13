@@ -111,3 +111,22 @@
 - River: longer, rougher columns (sigY 0.05–0.14), broken by x-dominant rain-pock patches (×0.55–1.3).
 - Grade: the low veil is 65% toward cyan-grey and the glow is pinker (1.0, 0.56, 0.42).
 - The preview now has rain-on-glass. Test far-scene work with `&rain=0`.
+
+## Round 20 (lead's c19 items)
+- **Horizontal streak banding in the sky** was a flat-plane projection artifact: lumps near the horizon stretch by 1/d.y. → Curved-dome projection for the deck texture, `p = cam.xz + d.xz · h / (d.y + 0.1)`, keeping the true distance only for fades. Lumps stay round-ish down to the horizon.
+- The lit undersides of the lumps get a warm GLOW tint scaled by cityAz and fading upward, so they're orange over Manhattan and grey elsewhere. The horizon cool base is ×0.034, slightly crushed.
+- **Window-cam river still read as a mirror:** the breakup needs depth, not just frequency. Patches are now ×0.3–1.3, times a second x-only shimmer octave (wp.x · 0.45).
+- Park air rain: near-lamp gain 800, and the wide field gets 0.1×.
+
+## Round 21 (final, backdrop rubric)
+- New rubric: "cozy, rainy, believable NYC night through the window; soft backdrop for a stylised low-poly diorama". w20 scored 6 against it.
+- Final mood grade:
+  - warm city glow on the deck up to about 1/3 of the sky (GLOW·0.20·ca·exp(−el/0.2), plus the skyline band)
+  - a calm cool top (COOL ×0.011, with soft lumps overhead, not a black void)
+  - a blue-grey waterline veil (80% cool, ×0.68) separating the skyline from the water
+  - a blue-slate river base (0.0035, 0.005, 0.0072) with longer warm columns (sigY 0.065–0.18)
+  - gentler air rain (amp 0.04, backdrop 3)
+- **Final critic (backdrop rubric) on w21:** mood 7, sky 6, river 6, rain 6, overall 6.5, up from 6 on w20. Remaining asks, for whoever picks this up:
+  - a stronger warm sodium band low over Manhattan against a cooler upper sky; the thin cold strip at the horizon reads oddly in tele, so reduce the low-veil cool mix there
+  - calmer, darker distant water with clearer warm streaks; the breakup noise is busy at window-cam scale
+  - a soft mid-distance rain veil, with near streaks lit only around lamps
