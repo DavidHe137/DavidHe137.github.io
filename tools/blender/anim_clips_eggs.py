@@ -81,7 +81,7 @@ CK_N = 96
 CK_GRAB, CK_LIFT, CK_TOP, CK_HIT, CK_SPLIT, CK_DROP, CK_HOME = 12, 30, 36, 44, 58, 63, 86
 EGG_ROT = (0, 0, 90)  # long axis lateral: dyn +Y (blunt) -> the rat's left
 EGG_REST = (EGG_X, -CRACK_EGG, EGG_R)
-HALF_HOME = (0.004, -0.044, 0.068)
+HALF_HOME = (0.004, -0.052, 0.060)  # in the paws, below the chin and clear of the face
 
 
 def _rim_contact():
@@ -308,7 +308,7 @@ WK_BEATS = [(0, 7, 0.022, 0.012), (7, 13, 0.018, 0.010), (13, 20, 0.023, 0.013),
 WK_PARTNER = (0.078, -0.012)   # whisk crew spot: the pair runs up between the two heads
 WK_X = WK_PARTNER[0] * 0.5
 WK_TIPS = (WK_X, -(WHISK_D + 0.005), BOWL_FILL - 0.012)  # the pair runs up between the two rats
-WK_HAND = (WK_X - 0.004, -0.022, 0.082)   # lead paws mean point (reaching to its left)
+WK_HAND = (WK_X - 0.004, -0.016, 0.080)  # pair leans back so its top end clears the ears   # lead paws mean point (reaching to its left)
 WK_GRIP = 0.052        # lead paws on dyn_chopsticks socket_grip_3 (z along the pair); partner on grip_2
 
 
@@ -562,8 +562,19 @@ def egg_roll():
     c.fn("ear_01.L", lambda fr: (-18 + 4 * math.sin(4 * math.pi * fr / N), 0, -10))
     c.fn("ear_01.R", lambda fr: (-18 + 4 * math.sin(4 * math.pi * fr / N + 1), 0, 10))
     c.poses([(0, {"face.blink_L": 0.35, "face.blink_R": 0.35, "face.mouth_open": 0.0}), (12, {"face.blink_L": 0.45, "face.blink_R": 0.45})])
+    # measure where the nose ends up and put the egg just touching it (no snout in the shell)
+    ahead = ROLL_AHEAD
+    try:
+        pose = L.solve_frame(c, R, 0)
+        pose.fk()
+        tip = pose.point("nose", R.tail("nose"))
+        dz = tip.z - EGG_R
+        ahead = -tip.y + math.sqrt(max(EGG_R ** 2 - dz * dz, 0.0)) + 0.003
+    except Exception as e:  # keep the constant if the rig lacks a nose bone
+        print("egg_roll: nose measure failed", e)
     c.extras["rootSpeed"] = ROLL_V
-    c.extras["egg"] = dict(ahead=ROLL_AHEAD, radius=EGG_R, roll=ROLL_V / EGG_R, axis="lateral")
+    c.extras["egg"] = dict(ahead=round(ahead, 4), radius=EGG_R, roll=ROLL_V / EGG_R, axis="lateral")
+    print("egg_roll ahead", round(ahead, 4))
     for s, ph0 in (("L", 0.0), ("R", 0.5)):
         c.events.append((int(round(((-ph0) % 1.0) * N)) % N, "footfall", {"paw": "foot" + s}))
     return c
