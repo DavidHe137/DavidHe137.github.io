@@ -8,3 +8,6 @@
 - **Without TAA, per-pixel random sampling in the water (interleaved gradient noise jitter) reads as speckle in SwiftShader shots.** → Use deterministic, evenly spaced taps with a Gaussian weight. → Any multi-tap blur in a shader judged from single frames.
 - **Blender's glTF exporter in 5.3 has no `export_loose_points` or `export_loose_edges`.** → Use `use_mesh_vertices=True, use_mesh_edges=True`, plus `export_attributes=True` for `_*` attributes. A FLOAT_COLOR attribute also emits COLOR_0, so use FLOAT_VECTOR instead. → Points and lines layers.
 - **`renderer.info.render.frame` increments on every `render()` call,** so it can't serve as a "once per frame" guard in multi-pass engines. → Gate on your own flag set in `update(t)`. → The water reflection pass.
+
+## Headless capture timeouts (swiftshader)
+With the full composed view, rain and post, Playwright `page.screenshot` timed out ("waiting for fonts") because the continuous `setAnimationLoop` keeps the software GPU saturated. Workaround: `skyline_preview.html?still=1&t=<sec>` stops the loop after the ready frame (frame 3), so the canvas holds its last image and screenshots return immediately.

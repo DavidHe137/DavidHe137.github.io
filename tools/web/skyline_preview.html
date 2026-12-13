@@ -168,6 +168,7 @@ renderer.setAnimationLoop(() => {
 	if (++frames === 3) {
 		window.__stats = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, loadMs: Math.round(performance.now() - t0) };
 		window.__ready = true;
+		if (q.get("still") === "1") renderer.setAnimationLoop(null); // stop for headless capture
 		if (q.get("info") !== "0") document.getElementById("info").textContent = `cam ${q.get("cam") || "default"}  coc ${cocInf.toFixed(1)}px  calls ${renderer.info.render.calls}`;
 	}
 });

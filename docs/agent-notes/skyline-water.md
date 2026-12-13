@@ -73,3 +73,28 @@
 - Far water is darker (haze ×0.6 on the river, deck Fresnel ×0.55 beyond 1 km), and high-source reflections landing on the near water (MB beacons) are dimmed ×0.35 under 90 m.
 - Recurring critic asks that are outside this unit: crisp, full-bright distant windows (facades), bloom size and consistency (engine/lead), a lower cloud deck (the lead's decision is 300 m), and the pale Manhattan bulkhead strip at the waterline (the lead's geometry).
 - Critic asks that are mine but hard in this renderer: "streak brightness ∝ background luminance" needs a scene-colour lookup the far scene doesn't have. A copy of the opaque pass as a texture for the rain material would enable it, at the cost of one extra copy per frame.
+
+## Round 14 (near-field rain pass)
+- **The rain lights itself from the near unit's lamp table:** `import { NEAR_LAMPS }` from skyline_near.js and rename its `NL` to `NEAR_NL` when injecting, to avoid clashing with mine. Street luminaires (kind 0) emit downward, wall lamps (kind 1) down and forward, and kind ≥ 2 (interior/skylight glows) is skipped. Reach is `min(LP.w·0.4, 14 m)`, gain 1500. A higher reach or a lower gain gives uniform rain everywhere instead of cones.
+- **There was no rain at lamp level at all:** the wedge's vertical extent bottomed out around y ≈ −7, above the street lamps. → The rain column now runs from WATER_Y + 1 up to anchor + 8 + 0.32·r.
+- **The global wedge is too sparse for cones** (~0.1 drops/m³, so about 10 drops within 3 m of a lamp). → A second instanced mesh, `rainfall_lamps` with 170 drops per lamp in a 4.5 m disc from 2.5 m above the head to 6 m below, shares the same shader via `defines: { LAMP_RAIN: 1 }`. Indexing a GLSL ES 3.0 const array with a per-instance attribute is fine in the vertex shader.
+- **To share uniforms** between two ShaderMaterials, pass the same `uniforms` object. Don't `clone()`: that deep-copies the uniforms and the clone stops seeing uTime.
+- **Debugging invisible particles:** force `vCol = red` under the define first. That separates "not drawn or culled" from "too dim" in one shot.
+- **Distant rain is haze:** line streaks are ×0.15 beyond 150 m, and rainCurtain in the haze carries the rest.
+- **Grade:** glow (1.0, 0.58, 0.38) more sodium. Horizon ×0.19, mid band cooler grey, zenith cold and dark, for a wider colour range.
+
+## Round 15 (warm/cool colour separation, the orchestrator's top note)
+- **The "one sepia hue" came from using a single GLOW colour scaled by brightness everywhere.** Under AgX, low-level orange reads as brown. → The sky is now two sources:
+  - a cool, desaturated blue-grey base, `COOL = (0.60, 0.84, 1.30) × lum(GLOW)`, ×0.05 at the horizon falling to ×0.009 overhead (not near-black)
+  - a warm GLOW lobe only near Manhattan: `cityAz` with σ = 0.75 rad, exp(−el/0.16), plus a horizon band and the core blob
+  The low veil is 45% toward COOL-tinted grey and ×0.55 darker, which also kills the pale far-shore strip.
+- **Water base is cool** (0.0020, 0.0027, 0.0036) and the near sheen is COOL-tinted, so the warm light columns pop.
+- **New API `skyAmbient(n)`:** cool overcast plus warm city ambient irradiance for a surface normal n, for the near and facades units to light shadowed wet surfaces with the same split.
+- **Lamp-cone drops looked like "snow"** (short dots at 20–40 m). → ×2.5 shutter under LAMP_RAIN, so they become long bright strokes.
+
+## Round 16 (holding point 2)
+- The far water's veil is ×0.35 beyond 1.1 km (it was brighter than the near water, a pale slab), and deck lumps fade below about 7° elevation, where the oblique deck plane smears them into horizontal streaks (tele).
+- **Critic noise:** rounds 13–15 scored 5, 4, 4 on visibly different images, and critics contradict each other (zenith brighter vs darker, deck lower vs the lead's 300 m). Diminishing returns: past ~4.5 the blind-critic loop mostly reflects other units' placeholders and the AgX/bloom chain. Use the lead's whole-view critic for direction instead.
+
+## Round 17
+- **The tele "waterline slab" was the far esplanade (flat dark ground about 1.2 km out at grazing) veiled about 63%, mostly by the low river mist** (e-fold 1800 m, H = 45 m: a ray at ground level stays inside it the whole way). → Mist e-fold 4500 m, no water skin, and hazeColor ×0.7 within ±1.5° of eye level. The slab went from 108 to 94 sRGB. The residual is the air veil plus bloom from the lamp row directly above it.

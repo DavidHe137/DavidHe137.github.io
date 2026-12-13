@@ -53,23 +53,25 @@ def build(rng, **kw):
         c = ax.xz(st, 0)
         # battered base from the water to the roadway (caisson top + limestone/granite shaft)
         prism(BR, xf(rect(d0 + 2.0, w0 + 2.0), *c, ax.rot), WY - 1.0, WY + 1.2, Ist)
-        prism(BR, xf(rect(d0, w0), *c, ax.rot), WY + 1.2, yr - 0.5, Ist, top=xf(rect(d1, w1), *c, ax.rot))
+        yo = yr - P["truss_d"] - 1.0          # the openings reach below the roadway so the stiffening trusses pass through
+        prism(BR, xf(rect(d0, w0), *c, ax.rot), WY + 1.2, yo + 0.1, Ist, top=xf(rect(d1, w1), *c, ax.rot))
         # shaft above the roadway with the two pointed arches (extruded through the tower)
         aw = P["arch_w"]
         ai = w1 / 2 - 5.3                                    # outer edge of each arch (outer piers ~5.3 m)
         a0, a1 = ai - aw, ai
         ycorn = WY + P["top"] - 4.2
-        outer = [(-w1 / 2, yr - 0.6), (w1 / 2, yr - 0.6), (w2 / 2, ycorn), (-w2 / 2, ycorn)]
-        holes = [pointed_arch(-a1, -a0, yr - 0.6, yr + P["arch_crown"], spring_frac=P["arch_spring"] / P["arch_crown"], n=12),
-                 pointed_arch(a0, a1, yr - 0.6, yr + P["arch_crown"], spring_frac=P["arch_spring"] / P["arch_crown"], n=12)]
+        outer = [(-w1 / 2, yo), (w1 / 2, yo), (w2 / 2, ycorn), (-w2 / 2, ycorn)]
+        sf = (yr + P["arch_spring"] - yo) / (yr + P["arch_crown"] - yo)
+        holes = [pointed_arch(-a1, -a0, yo - 0.01, yr + P["arch_crown"], spring_frac=sf, n=12),
+                 pointed_arch(a0, a1, yo - 0.01, yr + P["arch_crown"], spring_frac=sf, n=12)]
         # _INFO2.z: 0.2 = river faces (floodlit), 0.6 = outer sides, 0.95 = arch reveals (dark)
         cls = lambda n, v, w1=w1: 0.2 if abs(n.z) > 0.7 else (0.95 if abs(v.x) < w1 / 2 - 1.0 and v.y > yr else 0.6)
         axis_outline(BR, ax, outer, holes, st, (d1 + d2) / 2, Ist, seed_fn=cls)
         # arch surrounds: a raised frame around each opening on both faces
         for sgn in (-1, 1):
             o0, o1 = sorted((sgn * a0, sgn * a1))
-            fr_out = pointed_arch(o0 - 1.0, o1 + 1.0, yr - 0.6, yr + P["arch_crown"] + 1.0, spring_frac=(P["arch_spring"]) / (P["arch_crown"] + 1.0), n=12)
-            fr_in = pointed_arch(o0, o1, yr - 0.6, yr + P["arch_crown"], spring_frac=P["arch_spring"] / P["arch_crown"], n=12)
+            fr_out = pointed_arch(o0 - 1.0, o1 + 1.0, yo, yr + P["arch_crown"] + 1.0, spring_frac=(yr + P["arch_spring"] - yo) / (yr + P["arch_crown"] + 1.0 - yo), n=12)
+            fr_in = pointed_arch(o0, o1, yo, yr + P["arch_crown"], spring_frac=sf, n=12)
             for face in (-1, 1):
                 axis_outline(BR, ax, fr_out, [fr_in], st + face * ((d1 + d2) / 4 + 0.25), 0.5, Ist)
         # buttress strips flanking the arches on the faces, from the base to under the cornice

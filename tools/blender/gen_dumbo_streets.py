@@ -138,7 +138,7 @@ def bishops_crook(rng, L, lines, x, z, gy, bid, toward, col=K3000):
     glass = (bid, N_LAMP, ly - 0.75, ly - 0.16, ly - 0.45, 1.0)
     gen_water_tower._band(L, lx, lz, 0.24, 0.2, ly - 0.16, ly - 0.5, 10, glass)
     gen_water_tower._band(L, lx, lz, 0.2, 0.04, ly - 0.5, ly - 0.75, 10, glass)
-    lamp((lx, ly - 0.42, lz), col, 13.0, 0.3, shade=34.0, rng_range=38.0, kind=0)
+    lamp((lx, ly - 0.42, lz), col, 13.0, 0.3, shade=48.0, rng_range=40.0, kind=0)
     return (lx, ly - 0.42, lz)
 
 def park_lantern(rng, L, lines, x, z, gy, bid, col=K3000):
@@ -150,7 +150,7 @@ def park_lantern(rng, L, lines, x, z, gy, bid, col=K3000):
     gen_water_tower._band(L, x, z, 0.26, 0.26, gy + 4.5, gy + 4.56, 8, iron)
     gen_water_tower._band(L, x, z, 0.26, 0.05, gy + 4.56, gy + 4.75, 8, iron)
     gen_water_tower._disc(L, x, z, 0.26, gy + 4.5, 8, iron, down=True)
-    lamp((x, gy + 4.25, z), col, 8.0, 0.24, shade=13.0, rng_range=20.0, kind=0)
+    lamp((x, gy + 4.25, z), col, 8.0, 0.24, shade=22.0, rng_range=22.0, kind=0)
 
 def bench(rng, L, x, z, gy, rot, bid):
     inf = (bid, N_DECK, gy, gy + 0.9, gy, 0.6)
@@ -160,6 +160,39 @@ def bench(rng, L, x, z, gy, rot, bid):
     box(L, bx, bz, 1.8, 0.05, gy + 0.5, gy + 0.85, inf, rot)
     for e in (-0.8, 0.8):
         box(L, x + e * c, z + e * s_, 0.06, 0.45, gy, gy + 0.42, (bid, N_IRON, gy, gy + 0.9, gy, 0.4), rot)
+
+def frustum_sides(L, p0, p1, y0, y1, inf):
+    """Sloped sides between two CCW polygons with equal vertex counts (p0 at y0, p1 at y1), outward facing."""
+    bid, ty, g, top, crown, s2 = inf
+    n = len(p0)
+    for i in range(n):
+        a0, b0, a1, b1 = p0[i], p0[(i + 1) % n], p1[i], p1[(i + 1) % n]
+        L.poly([(b0[0], y0, b0[1]), (a0[0], y0, a0[1]), (a1[0], y1, a1[1]), (b1[0], y1, b1[1])], [(0, 0), (1, 0), (1, 1), (0, 1)], (bid, float(ty), g), (top, crown, s2))
+
+def parked_car(rng, L, x, z, gy, ang, bid):
+    """Parked car: chamfered body, sloped shoulders, a glass cabin; paint (N_SHEET seed 8.x = colour) and glass (seed 9.x)."""
+    ln = rng.uniform(4.2, 5.0); w = rng.uniform(1.75, 1.9); van = rng.random() > 0.8
+    paint = (bid, N_SHEET, gy, gy + 1.5, gy, 8.0 + rng.random() * 0.999)
+    glass = (bid, N_SHEET, gy, gy + 1.5, gy, 9.0 + rng.random() * 0.5)
+    c, s_ = math.cos(ang), math.sin(ang)
+    def poly(l, ww, ch, off=0.0):
+        loc = [(-l / 2 + ch, -ww / 2), (l / 2 - ch, -ww / 2), (l / 2, -ww / 2 + ch), (l / 2, ww / 2 - ch), (l / 2 - ch, ww / 2), (-l / 2 + ch, ww / 2), (-l / 2, ww / 2 - ch), (-l / 2, -ww / 2 + ch)]
+        return ccw([(x + (u + off) * c - v * s_, z + (u + off) * s_ + v * c) for u, v in loc])
+    y0 = gy + 0.3
+    wall(L, poly(ln - 0.5, w - 0.12, 0.2), gy, y0, (bid, N_IRON, gy, gy + 1, gy, 0.3))            # tyres / shadow band
+    lower = poly(ln, w, 0.35)
+    bh = 1.25 if van else 0.48
+    wall(L, lower, y0, y0 + bh, paint)
+    shoulder = poly(ln - 0.25, w - 0.12, 0.45)
+    frustum_sides(L, lower, shoulder, y0 + bh, y0 + bh + 0.14, paint)
+    yb = y0 + bh + 0.14
+    if van:
+        cap(L, shoulder, yb, paint); return
+    cap(L, shoulder, yb, paint)
+    cl = ln * rng.uniform(0.44, 0.52); off = rng.uniform(-0.35, -0.1)
+    cab0 = poly(cl, w - 0.2, 0.15, off); cab1 = poly(cl - 0.9, w - 0.45, 0.12, off - 0.1)
+    frustum_sides(L, cab0, cab1, yb, yb + 0.5, glass)
+    cap(L, cab1, yb + 0.5, paint)
 
 # ---------------------------------------------------------------- main
 def build(rng, data, sy=None, water_floor=None):
@@ -368,6 +401,23 @@ def build(rng, data, sy=None, water_floor=None):
             if any(inside(p, bb["poly"]) for bb in data.buildings): continue
             bishops_crook(rng, L, lines, p[0], p[1], sy, bid, (-nx, -nz), col=K3000 if rng.random() < 0.85 else K2000)
             placed.append(p)
+    # ---- parked cars on both kerbs of the DUMBO streets (gaps at hydrants, driveways and corners)
+    for r in car:
+        if r["hw"] == "service" or r["w"] < 7.5: continue
+        pts = resample(r["pts"], 0.5)
+        for side in (1, -1):
+            acc = rng.uniform(0, 6)
+            for i in range(len(pts) - 1):
+                acc += math.dist(pts[i], pts[i + 1])
+                if acc < 5.6: continue
+                acc = 0.0
+                if rng.random() < 0.22: acc = -rng.uniform(2, 9); continue
+                a, b = pts[i], pts[i + 1]
+                el = math.dist(a, b) or 1
+                nx, nz = -(b[1] - a[1]) / el * side, (b[0] - a[0]) / el * side
+                p = (a[0] + nx * (r["w"] / 2 - 1.15), a[1] + nz * (r["w"] / 2 - 1.15))
+                if math.hypot(*p) > 330 or math.hypot(*p) < 6 or not on_land(p) or in_park(p) or in_car(p, skip=r, pad=4.0): continue
+                parked_car(rng, L, p[0], p[1], base_y + 0.03, math.atan2(b[1] - a[1], b[0] - a[0]), bid)
     # ---- benches in the park near the camera
     for bn in data.benches:
         x, z = bn["p"]

@@ -38,7 +38,9 @@
 ## Critic prompts that worked
 - Two blind critics, the JPEGs plus "Manhattan Bridge and Brooklyn Bridge seen from DUMBO on a rainy night", told to judge only the
   bridges (sky/water/city are placeholders of other units), score per image and overall, ranked flaws with concrete fixes, < 500 words.
-  Scores: r2 4/4 (blue-hour placeholder sky, bridges only), r5 4/4, r7 5/4 (composed rainy build), r8 pending.
+  Scores: r2 4/4 (blue-hour placeholder sky, bridges only), r5 4/4, r7 5/4 (composed rainy build), r8 5/5.5 (window 6/6.5),
+  r9 5/5 (window 6/5), r10 5 (window 6). Plateau around 5: the window views (the real use) hold at 6; close-ups fail on wet
+  material response, under-deck detail and train bodies.
 - Recurring critic themes and what fixed them:
   - "Halftone dots / moiré on the deck": the shader lattice dither. Fixed with real members.
   - "White zig-zag decal": truss diagonals catching wet env reflection and lamp light. Fixed by reducing lamp gain (0.03 to 0.014) and
@@ -58,3 +60,25 @@
   `vec2 uv = vec2(vUv.x, 1.0 - vUv.y)`. BRIDGE_FS does the same before calling bridgeShade().
 - **From the apartment you look UP at the MB deck (about 9° at 150 m)**, so the trains on the lower level are only seen through the
   outer truss, under the upper deck. Keep the walkway deck thin and the fence as lines, or the trains vanish.
+
+- **BB arch openings must reach below the roadway** (truss_d + 1 m), or the stiffening trusses run into solid masonry at the towers.
+- **Traffic density**: never force at least one car per path segment (`max(1, ...)`); 24 m segments then gave a continuous red band.
+  Use a Bernoulli remainder on seg/dens.
+- **Composed build vs window**: the BB Brooklyn tower (bearing 274.5) is outside cam=window; judge BB legibility on its
+  Manhattan tower at 845 m, where haze is strong, so the flood needs about 2.2x more gain than looks right up close.
+
+## Milestone summary (final, r13)
+- **Wet lighting, two layers.**
+  1. A cheap "nearest lamp on a 30 m world grid" Blinn glint everywhere (`brLampGlint`).
+  2. True GGX glints from the 24 real lamps nearest the MB Brooklyn tower (`brHeroGlints`, uniforms uBrLampP/uBrLampC). The lamps
+     are chosen by station |s| < 140 m in gen_bridge_manhattan.py and written to the generated `src/world/skyline_bridge_lamps.js`
+     (regenerate when geo.json changes). `installBridgeUniforms(uniforms)` adds the uniforms to the shared skyline set. createTrains
+     calls it, so no extra wiring is needed. Rain halo: each hero lamp also gets a large faint point (size 1.8 m, 3.5 % intensity).
+- **Roughness in the rain:** 0.32 on painted steel, 0.16 in the vertical rain runs, 0.06 in road puddles. Fresnel F0 = 0.03 (water film).
+- **Critic trajectory (overall / window):** r2 4, r5 4, r7 4.5, r8 5.3 / 6.3, r9 5 / 5.5, r10 5 / 6, r12 5 / 6.
+  The window views (the product) settled at 6. The remaining critic asks are mostly close-range: train car shells, MB deck depth
+  in side view, under-deck connections, and the MB pier (land from the near unit will hide most of it).
+- **Budget:** bridge ~166k tris, 24-lamp GGX loop only on bridge fragments (loop skips lamps > 300 m away).
+- **Known gaps / ideas for a next round:** the BB Brooklyn tower is outside cam=window, so the BB reads only via its Manhattan
+  tower at 845 m through heavy haze. A per-car shell for the trains (gaps, end doors) is the biggest close-up win. MB anchorage
+  archway detail could be revisited once the near unit's DUMBO streets exist under it.
