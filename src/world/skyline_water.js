@@ -164,7 +164,7 @@ void main() {
 		// near the camera the column is seen at a steeper angle through rougher water: shorter, broken, fading
 		refl *= mix(0.6, 1.0, smoothstep(100.0, 500.0, dist)) * mix(0.45, 1.0, smoothstep(70.0, 220.0, dist));
 		float rl = max(refl.r, max(refl.g, refl.b));
-		refl *= smoothstep(0.02, 0.16, rl);                 // only the lights survive: dark water between the columns stays dark
+		refl *= smoothstep(0.03, 0.2, rl);                 // only the lights survive: dark water between the columns stays dark
 		// a little of the sharp image survives on the slicks; ripple bands break the column gently
 		refl = mix(refl, texture(tRefl, uv + vec2(jx * 0.5, 0.0)).rgb, slick * 0.12);
 		// broken columns: patches (not full-width bands) where wind chop scatters the column away
@@ -177,7 +177,7 @@ void main() {
 	vec3 deep = vec3(0.0020, 0.0027, 0.0036);   // cool: the warm light columns pop against it
 	// faint sheen of the lit deck on the near, steeper-viewed water (rough water scatters it over all angles)
 	vec3 sheen = skyColor(normalize(vec3(V.x, 0.35, V.z))) * COOL * 0.06;
-	vec3 col = deep + sheen + deck * fres * 0.16 * mix(1.0, 0.55, smoothstep(500.0, 1100.0, dist)) + refl * fres * REFL_GAIN;
+	vec3 col = deep + sheen + deck * fres * 0.08 * mix(1.0, 0.55, smoothstep(500.0, 1100.0, dist)) + refl * fres * REFL_GAIN;
 	// rain-pocked surface scatters a little of the city glow even off-specular (foam-free, just micro facets)
 	col += GLOW * 0.0008 * (1.0 - slick * 0.5);
 	// the veil over the far water must not end up brighter than the near water (it read as a pale slab with a hard edge)

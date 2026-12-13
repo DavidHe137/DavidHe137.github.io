@@ -98,3 +98,9 @@
 
 ## Round 17
 - **The tele "waterline slab" was the far esplanade (flat dark ground about 1.2 km out at grazing) veiled about 63%, mostly by the low river mist** (e-fold 1800 m, H = 45 m: a ray at ground level stays inside it the whole way). → Mist e-fold 4500 m, no water skin, and hazeColor ×0.7 within ±1.5° of eye level. The slab went from 108 to 94 sRGB. The residual is the air veil plus bloom from the lamp row directly above it.
+
+## Round 18 (lead's c15 items)
+- Grade: a warm sodium band hugging the skyline (`GLOW·0.10·ca·exp(−el/0.06)`) on top of the broad underglow. The cool base is slightly cyan, (0.55, 0.88, 1.25), and darker: ×0.042 at the horizon to ×0.006 at the zenith, for a lower black level.
+- **Bright streaks over dark trees** came from the near-lamp term lighting the sparse wide field. → The wide field gets 0.2× the near-lamp gain, and the lamp cones (`rainfall_lamps`) keep full gain. Rain is bright only next to lamps.
+- **Milky far river strip:** the deck Fresnel reflection at grazing incidence is about 0.5 × bright horizon deck. → Deck term ×0.08, and the column threshold is raised to 0.03–0.2 so only lights survive.
+- Deck 270/400 m (the lead left this to me) softens One WTC's roof and keeps the shaft recognisable.
