@@ -18,6 +18,8 @@ in vec2 vUv;
 layout(location = 0) out vec4 outColor;
 float luma(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float ign(vec2 p, float f){ p += 5.588238 * f; return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y)); }
+// NaN/Inf guard: one bad pixel from any material otherwise becomes a black DoF/bloom disc, and TAA keeps it forever
+vec3 safe(vec3 c){ return (any(isnan(c)) || any(isinf(c))) ? vec3(0.0) : clamp(c, 0.0, 64.0); }
 `;
 const rt = (w, h, opts = {}) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false, ...opts });
 
@@ -61,7 +63,7 @@ vec3 worldPos(vec2 uv, float d){
 	return (camWorld * v).xyz;
 }
 void main(){
-	vec3 c = texture(tColor, vUv).rgb;
+	vec3 c = safe(texture(tColor, vUv).rgb);
 	float d = texture(tDepth, vUv).r;
 	if (useAO > 0.5) { float ao = texture(tAO, vUv).r; c *= mix(1.0, ao, aoIntensity); }
 	if (contact > 0.0 && d < 0.9999) {
@@ -100,7 +102,7 @@ void main(){
 	}
 	c += inscat * hazeDensity;
 	c = mix(c, hazeColor, 1.0 - exp(-L * hazeDensity * 0.6));
-	outColor = vec4(c, 1.0);
+	outColor = vec4(safe(c), 1.0);
 }`;
 
 const TAA = HEADER + /* glsl */ `
@@ -110,7 +112,7 @@ uniform float blend, reset;
 uniform vec2 texel;
 vec3 toYCoCg(vec3 c){ return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
 vec3 fromYCoCg(vec3 c){ return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
-vec3 tm(vec3 c){ return c / (1.0 + luma(c)); }
+vec3 tm(vec3 c){ c = safe(c); return c / (1.0 + luma(c)); }
 vec3 itm(vec3 c){ return c / max(1.0 - luma(c), 1e-4); }
 // 5-tap Catmull-Rom history fetch (sharper than bilinear)
 vec3 historyCR(vec2 uv){
@@ -124,7 +126,7 @@ vec3 historyCR(vec2 uv){
 		+ texture(tHistory, vec2(tc3.x, tc12.y)).rgb * (w3.x * w12.y)
 		+ texture(tHistory, vec2(tc12.x, tc3.y)).rgb * (w12.x * w3.y);
 	float ws = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
-	return max(r / ws, 0.0);
+	return safe(r / ws);
 }
 void main(){
 	vec3 cur = tm(texture(tCurrent, vUv).rgb);
@@ -312,13 +314,17 @@ void main(){
 	vec2 p = vUv - 0.5;
 	float r2 = dot(p * aspect, p * aspect);
 	// chromatic aberration: radial, grows toward the edges
-	vec2 dir = p * ca * r2;
-	vec3 c = vec3(hdr(vUv - dir).r, hdr(vUv).g, hdr(vUv + dir).b);
-	// light sharpen to recover TAA softness
-	vec3 n = hdr(vUv + vec2(texel.x, 0)) + hdr(vUv - vec2(texel.x, 0)) + hdr(vUv + vec2(0, texel.y)) + hdr(vUv - vec2(0, texel.y));
-	float hp = luma(c) - luma(n) * 0.25;
-	float lumc = max(luma(c), 1e-4);
-	c *= clamp(1.0 + sharpen * hp / (lumc + 0.05), 0.85, 1.15);
+	vec3 c;
+	if (ca > 0.0) { vec2 dir = p * ca * r2; c = vec3(hdr(vUv - dir).r, hdr(vUv).g, hdr(vUv + dir).b); }
+	else c = hdr(vUv);
+	// light sharpen to recover TAA softness (off on medium/low: it costs 4 taps and rings on flat facets)
+	if (sharpen > 0.0) {
+		vec3 n = hdr(vUv + vec2(texel.x, 0)) + hdr(vUv - vec2(texel.x, 0)) + hdr(vUv + vec2(0, texel.y)) + hdr(vUv - vec2(0, texel.y));
+		float hp = luma(c) - luma(n) * 0.25;
+		float lumc = max(luma(c), 1e-4);
+		c *= clamp(1.0 + sharpen * hp / (lumc + 0.05), 0.85, 1.15);
+	}
+	c = safe(c);
 	c *= exposure * wb;
 	c = agx(c);
 	vec3 enc = srgbEncode(c);
@@ -329,9 +335,11 @@ void main(){
 	float v = 1.0 - vignette * smoothstep(0.1, 0.95, r2 * 1.6);
 	enc *= v;
 	// film grain: luminance-weighted, stronger in mids
-	float L = luma(enc);
-	float gn = ign(gl_FragCoord.xy, frame) + ign(gl_FragCoord.yx + 17.0, frame * 1.7) - 1.0;
-	enc += gn * grain * (0.35 + 0.65 * 4.0 * L * (1.0 - L));
+	if (grain > 0.0) {
+		float L = luma(enc);
+		float gn = ign(gl_FragCoord.xy, frame) + ign(gl_FragCoord.yx + 17.0, frame * 1.7) - 1.0;
+		enc += gn * grain * (0.35 + 0.65 * 4.0 * L * (1.0 - L));
+	}
 	// dither
 	enc += (ign(gl_FragCoord.xy + 31.0, frame) - 0.5) / 255.0;
 	outColor = vec4(enc, 1.0);
@@ -486,6 +494,10 @@ export class Post {
 		this.bgRT = rt(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 		this.onRebuild?.(this.bgRT.texture);
 		this.taaRT = [rt(w, h), rt(w, h)];
+		// §23b: the far city renders at skyScale of the internal res (it sits behind rainy glass and DoF), then is
+		// bilinearly upsampled into sceneRT before the interior draws on top
+		const ss = this.q.skyScale ?? 1;
+		this.skyRT = ss < 1 ? rt(Math.max(2, Math.round(w * ss)), Math.max(2, Math.round(h * ss)), { depthBuffer: true }) : null;
 		this.hw = Math.max(1, w >> 1); this.hh = Math.max(1, h >> 1);
 		this.preRT = rt(this.hw, this.hh);
 		this.gatherRT = rt(this.hw, this.hh);
@@ -568,7 +580,13 @@ export class Post {
 			const be = bc.projectionMatrix.elements;
 			be[10] = -(fa + n) / (fa - n); be[14] = (-2 * fa * n) / (fa - n);
 			bc.projectionMatrixInverse.copy(bc.projectionMatrix).invert();
-			renderer.render(this.background.scene, bc);
+			if (this.skyRT) {
+				renderer.setRenderTarget(this.skyRT);
+				renderer.clear();
+				renderer.render(this.background.scene, bc);
+				this.m.copy.uniforms.tSrc.value = this.skyRT.texture;
+				this._pass(this.m.copy, this.sceneRT); // autoClear is off: the upsampled sky lands in the cleared sceneRT
+			} else renderer.render(this.background.scene, bc);
 			renderer.clearDepth();
 		}
 		if (this.glassLayer) {
@@ -709,7 +727,8 @@ export class Post {
 		fu.tBloom.value = bloomTex || current.texture;
 		fu.bloomStrength.value = bloomTex ? P.bloom / this.bloomRT.length : 0;
 		fu.exposure.value = P.exposure;
-		fu.ca.value = P.ca; fu.vignette.value = P.vignette; fu.grain.value = P.grain; fu.sharpen.value = P.enabled.taa ? P.sharpen : 0;
+		const film = this.q.filmLook !== false; // §23b: CA, grain and sharpen are dropped on medium/low
+		fu.ca.value = film ? P.ca : 0; fu.vignette.value = P.vignette; fu.grain.value = film ? P.grain : 0; fu.sharpen.value = film && P.enabled.taa ? P.sharpen : 0;
 		fu.frame.value = f % 64; fu.lutMix.value = P.lutMix;
 		fu.texel.value.set(1 / w, 1 / h);
 		const a = this.cssW / this.cssH;
@@ -718,7 +737,7 @@ export class Post {
 	}
 
 	dispose(keepMaterials) {
-		for (const k of ["sceneRT", "bgRT", "combineRT", "preRT", "gatherRT", "dofRT"]) this[k]?.dispose();
+		for (const k of ["sceneRT", "bgRT", "combineRT", "preRT", "gatherRT", "dofRT", "skyRT"]) this[k]?.dispose();
 		this.sceneRT?.depthTexture?.dispose();
 		this.taaRT?.forEach((r) => r.dispose());
 		this.bloomRT?.forEach((r) => r.dispose());

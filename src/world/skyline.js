@@ -331,7 +331,7 @@ export async function install(root, ctx) {
 	return { update: (dt, t) => sky.update(t), dispose: () => { sky.object.removeFromParent(); sky.dispose(); }, skyline: sky };
 }
 
-export async function createSkyline({ quality = "high", url = "/assets/models/skyline.glb", loader, exposure = 1, reflections = true, root = null, weather = null, weatherUrl = "/content/scene/skyline_weather.json" } = {}) {
+export async function createSkyline({ quality = "high", url = "/assets/models/skyline.glb", loader, exposure = 1, reflections = true, root = null, weather = null, weatherUrl = "/content/scene/skyline_weather.json", near = false } = {}) {
 	const q = QUALITY[quality] || QUALITY.high;
 	reflections = reflections && q.reflections !== false;
 	if (!root) {
@@ -405,7 +405,9 @@ export async function createSkyline({ quality = "high", url = "/assets/models/sk
 		if (inf) for (let i = 0; i < inf.count; i += 97) if (inf.getY(i) >= 70) { real = true; break; }
 		take("bridge", real ? mk(SURF_VS, BRIDGE_FS) : matCity, 100);
 	}
-	take("near", matNear, 100, false);
+	// §23b (user decision): the near group (park trees / lamps under the window) is dropped: it was ~420k tris in
+	// 10 calls and most of the far pass's fragment cost, behind blurred rainy glass. createSkyline({ near: true }) restores it.
+	if (near) take("near", matNear, 100, false);
 	const lightsObj = take("lights", matLights, 102);
 	take("traffic", matTraffic, 103);
 	const linesSrc = src.getObjectByName("lines");
