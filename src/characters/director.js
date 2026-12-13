@@ -738,7 +738,8 @@ export async function createDirector(opts) {
 				const L = dir.length();
 				if (L < 1e-4) continue;
 				dir.divideScalar(L);
-				const side = new THREE.Vector3(dir.z, 0, -dir.x), dist = st.dist ?? 0.05;
+				const pushClip = st.clip || (hasClip("push") ? "push" : null);
+				const side = new THREE.Vector3(dir.z, 0, -dir.x), dist = st.dist ?? meta[pushClip]?.pushDist ?? 0.05;
 				pr.forEach((r, i) => walk(r, op.clone().addScaledVector(dir, -dist).addScaledVector(side, (i - (pr.length - 1) / 2) * 0.045), { start }));
 				const t0 = Math.max(...pr.map((r) => rs[r].t));
 				for (const r of pr) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
