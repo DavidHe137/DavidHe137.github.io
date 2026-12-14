@@ -612,3 +612,22 @@ QA enforces these in the audit.
 - The result is zero runtime raycasts, exact QA on exactly what ships, and no clipping by construction.
 
 **25e. What not to do.** No WebGPU or WASM rewrite of the runtime. The bottlenecks are content and paradigm, not language. WASM only where it already pays: meshopt/basis decoders, and the offline bake.
+
+**25f. Interactivity stays (user, 2026-12-14: "i still want interactivity btw, as in i can interrupt rats or play music etc").**
+
+The baked cycle is the default storyline, not a movie. On top of it the runtime keeps a small reactive layer.
+
+**Requirements:**
+- **Poke or interrupt a rat** (click or tap). It reacts legibly: startle, turn to look at the camera or cursor, squeak or wave, maybe drop a beat. Then it resumes its baked work at the current cycle time.
+- **Safe by construction.** Reactions happen in place: the root stays on its baked spot, and held props stay in the paw. Over ~0.3 s the rig crossfades out of and back into the baked clip. No runtime path-finding is needed, so no new clipping. If a reaction must move the rat, it uses a small shipped navmesh and returns before its next baked handoff.
+- **Variety, and a little memory.** Poke the same rat repeatedly and it gets grumpier or hides. Nearby rats glance over.
+- **Record player music:** everyone drops the plan and dances, then rejoins the baked cycle (existing behaviour, keep it).
+- **Hover affordances,** cursor-follow look-at for idle glances, and the explorable camera from §24e.
+- **Room for more** cheap interactions: click the wok for a flame flare and an egg flip, click an ingredient for the nearest cook to look at it.
+
+**QA:** the audit replays scripted interaction scenarios, such as pokes at random times on random rats and a needle drop mid-recipe, and checks the same zero-clipping gates.
+
+**Ownership:**
+- Director: the reaction and rejoin layer, data-driven in animation.json.
+- Engine: input, picking and hover, without conflicting with camera drags.
+- Assets: keep the reaction clips in the compressed set.
