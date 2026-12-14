@@ -97,6 +97,10 @@ def repack_uv1():
     print("exported", GLB_OUT, flush=True)
 
 
+import re
+METAL_NAME = re.compile(r"steel|stainless|chrome|brass|bronze|copper|iron|alumin|metal|tin\b|zinc|nickel", re.I)
+
+
 def darken_metal():
     """Metals -> dielectric with base colour x METAL_ALBEDO (Cycles' diffuse pass is ~0 on metal)."""
     for m in bpy.data.materials:
@@ -107,7 +111,8 @@ def darken_metal():
             if n.type != "BSDF_PRINCIPLED":
                 continue
             inp = n.inputs["Metallic"]
-            met = 1.0 if inp.is_linked else inp.default_value
+            # a LINKED Metallic is usually an ORM texture on a dielectric (41 of 82 kitchen materials): only names say metal
+            met = (1.0 if METAL_NAME.search(m.name) else 0.0) if inp.is_linked else inp.default_value
             for l in list(inp.links):
                 nt.links.remove(l)
             inp.default_value = 0.0
