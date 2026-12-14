@@ -698,19 +698,27 @@ export async function createDirector(opts) {
 		// the object is down in a hole (colander in the sink): reach from the rim -- the last point on
 		// the line from the rat that keeps the rat (centre and flanks) on its own support level
 		// ...or the spot has no footing at all (the carton on a fridge shelf past the counter's end)
-		// §24c: only when the object is within reach of where the rat stands; a target far away on a lower
-		// surface (the carton going from the fridge shelf to the counter) means walk there (hop down), not
-		// reach 1.8 m from the rim
-		if (L < dist + 0.25 && ((target.y < S.p.y - 0.03 && Math.abs(p.y - S.p.y) > 0.02) || (HF && !onLevel(p.x, p.z, p.y) && Math.abs(ground(p.x, p.z, p.y + 0.01, 0.01) - p.y) > 0.01))) {
-			const from = S.p.clone(), dir = p.clone().sub(from).setY(0), D = dir.length();
-			let best = from.clone();
-			for (let u = 0; u <= D; u += 0.005) {
-				const q = from.clone().addScaledVector(dir, u / D);
-				if (!onLevel(q.x, q.z, S.p.y, RAT_R)) break;
-				best = q;
+		// The object is down in a hole (the colander in the sink), or the spot has no footing (the carton on a
+		// fridge shelf past the counter's end): stand on the rat's own level as close to the object as that
+		// level allows -- the nearest spot around the OBJECT (§24c: this used to search from the rat, so a rat
+		// 3 m away "reached" across the kitchen, or a hole in the range grid became the standing spot)
+		const holey = HF && !onLevel(p.x, p.z, p.y) && Math.abs(ground(p.x, p.z, p.y + 0.01, 0.01) - p.y) > 0.01;
+		const inHole = target.y < counter - 0.03 && Math.abs(p.y - S.p.y) > 0.02; // below the counter: the sink basin
+		const gridHole = Math.abs(p.y - S.p.y) > 0.06 && Math.abs(p.y - target.y) > 0.06; // the range top between grates
+		if (inHole || holey || gridHole) {
+			const lv = gridHole && !inHole && !holey ? ground(target.x, target.z, target.y + 0.01, 0.03) || S.p.y : inHole ? Math.max(S.p.y, counter) : S.p.y;
+			let best = null, bd = Infinity;
+			for (let r = Math.max(0.02, dist - 0.02); r <= dist + 0.3 && !best; r += 0.01) {
+				for (let k = 0; k < 24; k++) {
+					const an = (k / 24) * Math.PI * 2, x = target.x + Math.cos(an) * r, z = target.z + Math.sin(an) * r;
+					if (Math.abs(ground(x, z, lv + 0.01, 0.02) - lv) > 0.015 || !onLevel(x, z, lv, RAT_R)) continue;
+					const dd = Math.hypot(x - S.p.x, z - S.p.z);
+					if (dd < bd) { bd = dd; best = new THREE.Vector3(x, lv, z); }
+				}
+				if (best) break;
 			}
-			best.y = S.p.y;
-			return { p: best, yaw: yawTo(best, target) };
+			if (best) return { p: best, yaw: yawTo(best, target) };
+			return { p: S.p.clone(), yaw: yawTo(S.p, target) };
 		}
 		return { p, yaw: yawTo(p, target) };
 	}
@@ -718,9 +726,25 @@ export async function createDirector(opts) {
 	function walk(id, to, opt = {}) {
 		const S = rs[id];
 		curWalker = id;
+		const req = to.clone();
 		if (!opt.allowInside && !R_[id].pinned && !opt.straight) to = spaceOut(id, clearSpot(to, Math.max(S.t, opt.start ?? 0)), Math.max(S.t, opt.start ?? 0));
 		{ const g = ground(to.x, to.z, to.y + 0.02, 0); if (g > to.y + 0.004 && !R_[id].pinned) to = to.clone().setY(g); } // stand ON the support: a small raise only (places are snapped already; a jar beside the spot is not a step)
+		const wantY = to.y;
 		if (!opt.allowInside && !R_[id].pinned) to = footing(to, Math.max(S.t, opt.start ?? 0)); // never inside a raised strip / over an edge
+		// §24c: clearSpot/footing may land over a hole in the height grid (the range top between grates reads
+		// as the oven rack 21 cm down): stay on the intended level, the nearest spot that has it
+		if (Math.abs(to.y - wantY) > 0.06 && Math.abs(to.y - S.p.y) > 0.06) {
+			let best = null;
+			for (let r = 0; r <= 0.16 && !best; r += 0.01) for (let k = 0; k < (r ? 16 : 1); k++) {
+				const a = (k / 16) * Math.PI * 2, x = to.x + Math.cos(a) * r, z = to.z + Math.sin(a) * r, g = ground(x, z, wantY + 0.02, 0.04);
+				if (Math.abs(g - wantY) < 0.04 && onLevel(x, z, g, RAT_R * 0.7)) { best = new THREE.Vector3(x, g, z); break; }
+			}
+			if (best) to = best;
+		}
+		// §24c: clearSpot/spaceOut/footing are nudges; one that throws the target more than 25 cm (a hand-up
+		// spot on the chef's crate sent the taster 1.2 m away, into the backsplash) is a planning error: keep
+		// the requested spot
+		if (to.distanceTo(req) > 0.25) to = req;
 		const pts = [S.p.clone(), ...(opt.via || []).map((v) => place(v).p.clone()), to.clone()];
 		for (let i = 1; i < pts.length; i++) {
 			const a = S.p.clone(), b = pts[i];
@@ -1756,9 +1780,12 @@ export async function createDirector(opts) {
 							h.position.copy(c); h.quaternion.setFromAxisAngle(_up, y0 + d).multiply(LAY_FLAT);
 							const bx = solidBox(h);
 							if (bx.isEmpty()) { pick ??= { yaw: y0 + d, seat: 0 }; break; }
-							const seat = bx.min.y - c.y, m = 0.004;
+							const m = 0.004, foot = [[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]];
+							const top = Math.max(c.y, ...foot.map(([x, z]) => ground(x, z, c.y, 0.045))); // §24c: the range deck is 3.5 cm above the snapped place height
+							const seat = bx.min.y - top;
 							const ok = [[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]].every(([x, z]) => Math.abs(ground(x, z, c.y + 0.02, 0.03) - g0) < 0.012);
 							if (ok) { pick = { yaw: y0 + d, seat }; break; }
+							void foot;
 							pick ??= { yaw: y0 + d, seat };
 						}
 						h.position.copy(c);
@@ -1780,6 +1807,14 @@ export async function createDirector(opts) {
 							o.seatY[key] = bx.isEmpty() ? 0 : bx.min.y - h.position.y;
 						}
 						h.position.y -= o.seatY[key];
+						if (iv._lift === undefined) { // §24c: on the highest support under its footprint (a tomato on the range deck sank 3 cm)
+							h.updateMatrixWorld(true);
+							const bx = solidBox(vis.isObject3D ? vis : h), y0 = bx.min.y;
+							const m = Math.min(0.01, (bx.max.x - bx.min.x) / 4);
+							const top = bx.isEmpty() ? y0 : Math.max(...[[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]].map(([x, z]) => ground(x, z, y0 + 0.04, 0.05)));
+							iv._lift = top > y0 + 0.002 && top < y0 + 0.045 ? top - y0 : 0;
+						}
+						h.position.y += iv._lift;
 					}
 				}
 			}

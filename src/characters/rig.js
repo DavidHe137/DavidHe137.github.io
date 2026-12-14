@@ -629,6 +629,10 @@ export function createRig(root, opts = {}) {
 			// ground collision with friction (the tail drags on the counter)
 			for (let i = 1; i < m; i++) {
 				const p = tail.p[i];
+				// §24c: past the counter's back edge (the backsplash) the height lookup returns the floor and
+				// the tail used to fall through the wall: a point over a drop of > 6 cm is pulled back toward
+				// its parent until it is over the rat's own support again
+				for (let k = 0; k < 4 && ground(p.x, p.z, root.position.y) < root.position.y - 0.06; k++) { const a = tail.p[i - 1]; p.x = (p.x + a.x) * 0.5; p.z = (p.z + a.z) * 0.5; }
 				const gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
 				if (p.y < gy) {
 					p.y = gy;

@@ -359,17 +359,11 @@
   },
   "season_spot": {
    "at": [
+    0.6,
     0.92,
-    0.92,
-    -0.55
+    -0.46
    ],
-   "node": "prop_salt",
-   "offset": [
-    -0.09,
-    0,
-    0.07
-   ],
-   "note": "§24c: offset -x so the tasting spoon rest (x 1.035) does not cross the seasoner"
+   "note": "§24c: the gap between the ice bath and the sugar/tasting spoon is narrower than a rat; was prop_salt + offset"
   },
   "noodle_spot": {
    "ref": "burner_pot",
@@ -662,13 +656,13 @@
    "note": "in front of the sink, clear of the porters' steps and the pot drop"
   },
   "ladle_rest": {
-   "socket": "socket_rest_ladle",
    "at": [
-    1.975,
-    0.934,
-    -0.4
+    1.9,
+    1.033,
+    -0.3
    ],
-   "note": "§24c: props tool rest on the right counter (the ladle used to lie across the bowl stack)"
+   "yaw": 0,
+   "note": "§24c: the ladle lies across the top of the bowl stack, cup toward the front (socket_rest_ladle put it into the fridge side; the counter beside the stack is too short for it)"
   },
   "rack_right": {
    "at": [
@@ -680,11 +674,11 @@
   },
   "plater_home": {
    "at": [
-    0.68,
+    1.92,
     0.92,
-    -0.56
+    -0.5
    ],
-   "note": "§24c: the plater used to stand inside the bowl stack (home = prop_bowls); the right counter is full (stack, ladle rest, a raised tray at the front)"
+   "note": "§24c: behind the bowl stack, side-on (faceYaw 90) so the tail is not in the backsplash"
   }
  },
  "roster": [
@@ -767,7 +761,8 @@
   {
    "id": "plater",
    "home": "plater_home",
-   "idle": "look_around"
+   "idle": "look_around",
+   "faceYaw": 90
   }
  ],
  "objects": [
@@ -1178,13 +1173,17 @@
     },
     {
      "rat": "noodle_cook",
-     "do": "idle_breathe",
-     "for": 3
+     "home": true
+    },
+    {
+     "rat": "blancher",
+     "home": true
     }
    ],
    "after": [
     "fill_pot"
-   ]
+   ],
+   "note": "§24c: the pot crew steps away from the pot afterwards (the far flank stood against the backsplash for ~180 s)"
   },
   {
    "id": "open_fridge",
