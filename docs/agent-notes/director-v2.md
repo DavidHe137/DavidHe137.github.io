@@ -68,3 +68,8 @@ Branch `claude/kitchen-v2-director`. Owns `content/scene/animation.json` (+ frag
   - **Station-pose allowlist** as schedule selectors: contracts/animation.md.
   - Remember: **places come from the collision file** when it exists, so a place edit only takes effect after `node tools/bake_cycle.mjs`. `tools/web/director_probe.mjs` evaluates a function against the live director, for quick checks.
   - Open: the blancher's scoop spot is inside the kettle's collision box (thigh into the kettle t~124–130; needs the blanch station re-authored). The salt "floats 44 mm" from t=0 at its props position (adopted props node, not seated); props/QA to check.
+- **Blanch station vs the kettle** (not fixed): the stage spots and scoop spots (`stage_1..3`, `scoop_1..3`) and the spider rest (`pot_front`) all sit inside the kettle body (x 1.085–1.375, z -0.615..-0.325, back-left burner). The kettle is a baked prop, so it can't move.
+  - I tried moving the station to the free front-right burner: stage on the grate at z -0.20, scoop from the front deck strip at z -0.02 facing back.
+  - It needs iteration with shots. The rest-pose search still laid the spider across the kettle, the scoop reached past the deck's front edge, and the timeline slipped 24 s. Reverted.
+  - Next time: re-author with `tools/web/anim_tomato_sheet.html` and check every step against the kettle box.
+- **Salt cellar:** the adopted `prop_salt` has 0 of 4 meshes visible under `obj_salt`; sugar jar, egg bowl, compost and pot are visible. The salt the viewer sees is a static copy (engine batch?), so it never moves with the seasoner, and its 44 mm float is that copy's props position. `seat: true` (data) opts an adopted node into lowest-point seating, for when it renders.

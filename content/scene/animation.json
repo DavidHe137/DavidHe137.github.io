@@ -894,7 +894,9 @@
    "id": "salt",
    "type": "salt_cellar",
    "state": "_",
-   "node": "prop_salt"
+   "node": "prop_salt",
+   "seat": true,
+   "note": "§24c: seated on its lowest point (the props node origin left it 44 mm up)"
   },
   {
    "id": "tomato_1",

@@ -1909,7 +1909,7 @@ export async function createDirector(opts) {
 					if (iv.rot) h.quaternion.multiply(_qd.setFromEuler(new THREE.Euler(...iv.rot.map((d) => THREE.MathUtils.degToRad(d)), "YXZ"))); // e.g. a jar laid on its side
 					// seat it on the surface by its lowest point (props food has its origin at the centre
 					// of mass; stand-ins at the bottom). Cached per object and state.
-					if (!o.adopted && o.seat !== false) {
+					if ((!o.adopted || o.seat === true) && o.seat !== false) { // adopted props nodes opt in with seat: true (the salt cellar floated 44 mm)
 						const key = (st || "_") + (iv.rot ? iv.rot.join(",") : "");
 						o.seatY ||= {};
 						if (o.seatY[key] === undefined) {
