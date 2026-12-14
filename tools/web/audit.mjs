@@ -23,7 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { openKitchen, repoRoot } from "./audit_lib.mjs";
 
-const opt = { root: repoRoot, label: "run", step: 2, t0: 0, t1: "auto", workers: 2, shotEvery: 8, cams: "default,counter", flicker: "60,300,600", closeups: 30, phases: "geo,render,budget", quality: "low", extra: "", out: "", w: 480, h: 300 };
+const opt = { root: repoRoot, label: "run", step: 2, t0: 0, t1: "auto", workers: 2, shotEvery: 8, cams: "default,counter", flicker: "60,300,600", closeups: 30, phases: "geo,render,budget,scenarios", quality: "low", extra: "", out: "", w: 480, h: 300 };
 const av = process.argv.slice(2);
 for (let i = 0; i < av.length; i += 2) { const k = av[i].replace(/^--/, ""); opt[k] = isNaN(Number(av[i + 1])) || av[i + 1] === "" ? av[i + 1] : Number(av[i + 1]); }
 opt.root = path.resolve(opt.root);
@@ -165,7 +165,28 @@ const geoP = phases.has("geo") ? (() => {
 	return Promise.all(jobs);
 })() : Promise.resolve([]);
 const renP = phases.has("render") ? renderPhase() : Promise.resolve(null);
-const [geo, ren] = await Promise.all([geoP, renP]);
+// §25f scenarios: a needle drop mid-recipe (?song=0 starts a scripted dance break at T; __seek(T+x) is song
+// time x), sampled through the break with the same gates. Pokes: run when director.poke(id) exists.
+async function scenarioPhase() {
+	const T = Math.round((opt.t1 * 0.45) / 2) * 2;
+	const k = await openKitchen({ root: opt.root, query: `t=${T}&song=0&quality=${opt.quality}&nointro=1&dynres=0&batch=0&post=0${opt.extra}`, w: 400, h: 250 });
+	if (!k.ready) { await k.close(); return { ready: false, log: k.log, samples: [] }; }
+	await k.page.evaluate(async (o) => { window.__A = await import("/__qa/audit_page.mjs"); return window.__A.init(o); }, { allow });
+	const samples = [];
+	for (let x = 0; x <= Number(opt.danceS ?? 60); x += opt.step) {
+		await k.page.evaluate((t) => window.__seek(t, 1), T + x);
+		const s = await k.page.evaluate((t) => window.__A.sample(t), T + x);
+		for (const i of s.issues) i.scenario = `needle@${T}+${x}`;
+		samples.push(s);
+	}
+	const hasPoke = await k.page.evaluate(() => typeof window.__engine?.director?.poke === "function");
+	const res = { ready: true, T, hasPoke, log: k.log, samples };
+	await k.close();
+	return res;
+}
+const scnP = phases.has("scenarios") ? scenarioPhase() : Promise.resolve(null);
+const [geo, ren, scn] = await Promise.all([geoP, renP, scnP]);
+if (scn) geo.push({ ...scn, statics: [] });
 log("phases done");
 
 // ---------------- budget (SPEC §25a): one page at the page's default quality ----------------
@@ -189,14 +210,14 @@ for (const g of geo) { for (const x of g.statics || []) raw.push(x); for (const 
 const SEV = { held_vs_holder: 3, held_vs_surface: 3, rat_prop: 3, prop_prop: 3, rat_rat: 3, rat_stacked: 3, rat_overlap: 2, rat_sunk: 3, rat_float: 3, obj_float: 3, obj_no_support: 3, no_support: 3, outside_set: 3, nan_position: 4, teleport: 3, rat_jump: 2, long_idle: 2, static_prop_prop: 2, zfight_hint: 1, visible_template: 1 };
 const groups = new Map();
 for (const x of raw) {
-	const key = [x.kind, x.a || "", x.b || ""].join("|");
+	const key = [x.kind, x.a || "", x.b || "", x.scenario ? "needle" : ""].join("|");
 	let g = groups.get(key);
-	if (!g) groups.set(key, (g = { kind: x.kind, a: x.a, b: x.b, count: 0, first: x.t, last: x.t, times: [], worst: x, allowed: x.allowed || false }));
+	if (!g) groups.set(key, (g = { kind: x.scenario ? "needle:" + x.kind : x.kind, a: x.a, b: x.b, count: 0, first: x.t, last: x.t, times: [], worst: x, allowed: x.allowed || false }));
 	g.count++; g.first = Math.min(g.first, x.t); g.last = Math.max(g.last, x.t); g.times.push(x.t);
 	if ((x.depth ?? x.gap ?? x.dist ?? x.dur ?? 0) > (g.worst.depth ?? g.worst.gap ?? g.worst.dist ?? g.worst.dur ?? 0)) g.worst = x;
 }
 const ranges = (ts) => { const s = [...new Set(ts)].sort((a, b) => a - b), r = []; for (const t of s) { const l = r[r.length - 1]; if (l && t - l[1] <= opt.step + 1e-6) l[1] = t; else r.push([t, t]); } return r.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(","); };
-for (const g of groups.values()) { g.ranges = ranges(g.times); g.dur = +(g.count * opt.step).toFixed(1); delete g.times; g.sev = SEV[g.kind] ?? 2; g.conf = g.worst.conf || "high"; g.score = (g.conf === "verify" ? -15 : 0) + g.sev * 10 + Math.min(10, (g.worst.depth || g.worst.gap || 0) * 300) + Math.min(5, g.count / 10); }
+for (const g of groups.values()) { g.ranges = ranges(g.times); g.dur = +(g.count * opt.step).toFixed(1); delete g.times; g.sev = SEV[g.kind.replace(/^needle:/, "")] ?? 2; g.conf = g.worst.conf || "high"; g.score = (g.conf === "verify" ? -15 : 0) + g.sev * 10 + Math.min(10, (g.worst.depth || g.worst.gap || 0) * 300) + Math.min(5, g.count / 10); }
 if (ren?.glitches) for (const x of ren.glitches) {
 	const key = [x.kind, x.cam, x.flicker || ""].join("|");
 	let g = groups.get(key);
@@ -260,6 +281,7 @@ const result = {
 	pass: open.length === 0, openGroups: open.length, countsByKind: counts,
 	directorWarnings: [...new Set(geo.flatMap((g) => g.log?.warnings || []).concat(ren?.log?.warnings || []))],
 	pageErrors: [...new Set(geo.flatMap((g) => g.log?.errors || []).concat(ren?.log?.errors || []))].slice(0, 20),
+	scenarios: scn ? { needleAt: scn.T, samples: scn.samples?.length, pokes: scn.hasPoke ? 'TODO: poke API found, scenario not scripted yet' : 'skipped: no director.poke(id) API on this branch' } : null,
 	budget, camInfo: ren?.camInfo, flicker: ren?.flicker, sheets, groups: list, raw,
 };
 if (result.directorWarnings.length || budget?.fails?.length) result.pass = false;
@@ -272,6 +294,7 @@ const md = [
 	`- commit: \`${commit}\`, quality=${opt.quality}, every ${opt.step} s over ${opt.t0}-${opt.t1} s, cams ${opt.cams}; runtime ${result.runtimeS} s`,
 	`- **${result.pass ? "PASS" : "FAIL"}**: ${open.length} open issue groups (${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}); ${list.length - open.length} allowlisted`,
 	`- director warnings: ${result.directorWarnings.length}; page errors: ${result.pageErrors.length}`,
+	...(result.scenarios ? [`- scenarios (§25f): needle drop at t=${result.scenarios.needleAt}, ${result.scenarios.samples} samples through the break (issues tagged scenario); pokes ${result.scenarios.pokes}`] : []),
 	...(budget ? [`- budget (§25a, default quality${budget.quality ? " = " + budget.quality : ""}, 1280x800, default cam): **${budget.mb} MB** transferred (uncompressed local server; limit 5), **${budget.calls}** draw calls (150), **${budget.programs}** programs (30), **${budget.triangles}** triangles (300k)${budget.fails?.length ? " → FAIL: " + budget.fails.join("; ") : " → ok"}`, `  - load: ${budget.loadLine || "?"}`, `  - biggest: ${(budget.top || []).slice(0, 8).map(([u, m]) => `${u.split("/").pop()} ${m}`).join(", ")}`] : []),
 	`- contact sheets: ${sheets.map((s) => `[${s.cam} ${s.t0}-${s.t1}](${s.file})`).join(" · ") || "none"}`, "",
 	"Depth = how far one mesh's vertices sit inside the other (BVH closest point + face normal); resting contacts are < 4 mm. `t` is cycle time (open `/kitchen.html?t=<t>`).", "",
