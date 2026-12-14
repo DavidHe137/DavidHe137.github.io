@@ -19,9 +19,11 @@
 | director 1ecd504 | 783 | 261 | 104 | stand_* support fixed; compost, salt, cracker/peeler overlaps fixed |
 | integration = director 54e3f8b | 777 | 259 | 96 | step-down support pass; 4 authored station poses allowlisted (time-windowed) |
 | integration 59fdaf4 (600 s) | 835 | 263 | 106 | spider in pot, two-rat bowl carries; new: needle-drop parking (knife 48 mm into counter, peeler_2 in bowl_1) |
+| **integration cbcc36d (final)** | 832 | 260 | 98 | step-down floats nearly gone (1 left); needle parking moved; the time-windowed allowlist entries went stale when the cycle was retimed (noodle_cook×pot now at 310-340) |
 Render on all of them: 0 black frames or blocks. One 16 px live-mode block dip at the window-rect edge (t=300), with the window mean flat at 81: motion, not a flash.
 
 - **Visibility via the seam, not the deepest point.** The deepest point is inside a mesh by definition, so an occlusion ray to it always hits the mesh itself. The centre of the surface-crossing curve lies on both surfaces, so it is what a viewer would see.
+- **Time-windowed allowlist entries go stale whenever the director retimes the cycle.** Better: scope by schedule segment (rat + clip/task id from `director.schedule.segments`) instead of seconds.
 - **Allowlist entries can be scoped** with `within` (an object's bounds) and `t: [t0, t1]` (authored windows). Never allowlist a whole pair for the whole cycle.
 
 ## Next time
