@@ -3,13 +3,13 @@
  "hz": 10,
  "frames": 6000,
  "rats": 16,
- "fingerprint": "p35cb4f36",
- "bytes": 90384,
- "runs": 544,
+ "fingerprint": "pfb1499ec",
+ "bytes": 90478,
+ "runs": 550,
  "correctedFramesPct": 14,
  "maxCorrection": 0.1369,
  "overlap": 34,
- "smoothedFrames": 665,
+ "smoothedFrames": 661,
  "smoothedAt": [
   "chef@410",
   "chef@383",
@@ -55,13 +55,12 @@
   "scorer@15",
   "scorer@16",
   "scorer@80",
-  "scorer@87",
   "scorer@91",
   "scorer@93",
   "scorer@94",
   "scorer@101",
-  "scorer@108",
   "scorer@117",
+  "scorer@109",
   "scorer@111",
   "scorer@118",
   "scorer@120",
@@ -70,7 +69,8 @@
   "scorer@92",
   "scorer@114",
   "scorer@115",
-  "blancher@2"
+  "blancher@2",
+  "blancher@3"
  ],
  "overlapSamples": [
   {
