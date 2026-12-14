@@ -3,7 +3,7 @@
 // default camera) rasterised in UV2 space (assets/build/kitchen_uv2.glb from tools/kitchen_uv2.mjs), read it back,
 // dilate and encode it. This matches the CURRENT look exactly (a Cycles look bake disagreed with the engine's
 // lightmap + realtime + IBL mix: brick read orange instead of cream).
-//   node tools/look_bake_three.mjs [--size 2048] [--scale 2.2] [--cam default] [--t 30] [--q 80] [--ss 1]
+//   node tools/look_bake_three.mjs [--size 2048] [--scale 3.0] [--cam default] [--t 30] [--q 80] [--ss 1]
 // Output: assets/build/look/web/look_<g>.webp (sRGB(radiance/scale), dilated), look_web.json {radiance_scale, groups,
 // uv: "TEXCOORD_2"}. Then: node tools/kitchen_diet.mjs --in assets/build/kitchen_uv2.glb --uv TEXCOORD_2
 // Not in the bake (screen-space, engine adds or drops them): GTAO, contact shadows, DOF, bloom, rats, dyn_* props.
@@ -15,7 +15,7 @@ const require = createRequire(new URL("./package.json", import.meta.url).pathnam
 const { chromium } = require("playwright");
 const sharp = require("sharp");
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const opt = { size: 2048, scale: 2.2, cam: "default", t: 30, q: 80, ss: 1, groups: "room,wall,counter,cabinets", timeout: 400000 };
+const opt = { size: 2048, scale: 3.0, cam: "default", t: 30, q: 80, ss: 1, groups: "room,wall,counter,cabinets", timeout: 400000 };
 const a = process.argv.slice(2); for (let i = 0; i < a.length; i += 2) { const k = a[i].replace(/^--/, ""); opt[k] = typeof opt[k] === "number" ? Number(a[i + 1]) : a[i + 1]; }
 const OUT = path.join(root, "assets/build/look/web"); fs.mkdirSync(OUT, { recursive: true });
 
@@ -76,6 +76,7 @@ for (const g of opt.groups.split(",")) {
 		const sc = window.__engine.post?.shadowCache, scOn = sc?.enabled; if (sc) sc.enabled = false; // its cached map held rat shadows
 		camera.layers.set(L);
 		renderer.shadowMap.autoUpdate = true; renderer.shadowMap.needsUpdate = true;
+		for (const l of lights) if (l.shadow) l.shadow.needsUpdate = true; // per-light autoUpdate is off in the engine
 		renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear();
 		renderer.render(scene, camera);
 		const px = new Float32Array(S * S * 4);
