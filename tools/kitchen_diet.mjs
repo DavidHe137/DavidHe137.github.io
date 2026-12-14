@@ -39,7 +39,7 @@ for (const g of Object.keys(web.groups)) {
 	const specP = path.resolve(root, opt.look, `spec_${g}.webp`);
 	const mat = doc.createMaterial(`BAKED_${g}`).setBaseColorTexture(tex).setExtension("KHR_materials_unlit", unlit.createUnlit())
 		.setRoughnessFactor(1).setMetallicFactor(0)
-		.setExtras({ lean: { kind: "baked", radiance_scale: web.radiance_scale, encoding: "sRGB(radiance / radiance_scale)" } });
+		.setExtras({ lean: { kind: "baked", radiance_scale: web.radiance_scale, exposure_ref: JSON.parse(fs.readFileSync(path.resolve(root, "assets/textures/lightmaps/lightmaps.json"), "utf8")).exposure, encoding: "sRGB(radiance / radiance_scale)" } });
 	if (fs.existsSync(specP)) mat.setMetallicRoughnessTexture(doc.createTexture(`spec_${g}`).setImage(new Uint8Array(fs.readFileSync(specP))).setMimeType("image/webp"));
 	const prims = mesh.listPrimitives().filter((p) => p.getMode() === 4);
 	for (const p of prims) {
@@ -53,6 +53,10 @@ for (const g of Object.keys(web.groups)) {
 	for (const p of prims) { mesh.removePrimitive(p); p.dispose(); }
 	mesh.addPrimitive(j);
 }
+// root extras for the engine: radiance scale + the exposure the bake was graded at (lightmaps.json "exposure")
+const lmj = JSON.parse(fs.readFileSync(path.resolve(root, "assets/textures/lightmaps/lightmaps.json"), "utf8"));
+const kroot = R.listNodes().find((n) => n.getName() === "kitchen");
+if (kroot) kroot.setExtras({ ...(kroot.getExtras() || {}), lean: { version: 1, radiance_scale: web.radiance_scale, exposure_ref: lmj.exposure, env: "assets/env/env.json" } });
 for (const m of R.listMaterials()) if (!m.listParents().some((p) => p.propertyType === "Primitive")) m.dispose();
 const tmp = path.resolve(root, "assets/build/kitchen_baked_tmp.glb");
 await io.write(tmp, doc);

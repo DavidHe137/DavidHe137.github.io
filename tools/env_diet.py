@@ -93,4 +93,16 @@ for name, w in (("kitchen_probe", PROBE_W), ("kitchen_window_reflection", REFL_W
     out["probes"][name] = {"src": f"assets/hdri/{name}.hdr", "env": f"assets/env/{name}_{w}.hdr", "size": [small.shape[1], small.shape[0]],
                            "sh9": [[round(c, 5) for c in co] for co in sh9(img)], "mean": [round(float(c), 5) for c in img.reshape(-1, 3).mean(0)]}
     print(name, img.shape, "->", small.shape, os.path.getsize(src), "->", os.path.getsize(dst))
+# probe positions (equirect capture points) and the realtime rig, so the lean path needs no other lighting file
+lm = json.load(open(os.path.join(ROOT, "assets/textures/lightmaps/lightmaps.json")))
+lj = json.load(open(os.path.join(ROOT, "assets/textures/lightmaps/lights.json")))
+out["probes"]["kitchen_probe"]["position"] = lm.get("probe", {}).get("position")
+out["probes"]["kitchen_window_reflection"]["position"] = lm.get("windowReflection", {}).get("capture")
+out["probes"]["kitchen_window_reflection"]["note"] = "also usable as the 'window_side' SH probe (captured at the window side of the room)"
+out["exposure_ref"] = lm.get("exposure")  # the exposure the bake/lightmaps were graded at (toneMappingExposure 2.0 = AgX +1 stop)
+rt = [l for l in lj.get("realtime", []) if l.get("enabled", True)]
+out["key"] = next((l for l in rt if l["name"] == "pendant_0"), None)
+out["key_note"] = "pendant_0 (pendant_1 mirrors it at x=+0.55); spot, three.js units as lights.json 'units'"
+out["realtime"] = rt
+out["light_units"] = lj.get("units")
 json.dump(out, open(os.path.join(ROOT, "assets/env/env.json"), "w"), indent=1)
