@@ -13,6 +13,10 @@ node tools/web/audit.mjs --t0 100 --t1 140 --phases geo       # quick slice, geo
 Options: `--step 2` (s), `--workers 2`, `--shotEvery 8`, `--cams default,counter`, `--flicker 60,300,600`, `--closeups 30`, `--phases geo,render,budget,scenarios`, `--quality low`, `--extra "&foo=1"`, `--t1 auto` (= `director.duration`).
 Output in `docs/shots/qa/<label>/`: `report.md` (start here), `audit.json` (issue groups, budget, flicker series), `audit_raw.json` (every record, git-ignored), `sheet_<cam>_NN.jpg` contact sheets, `issues/NN_*.jpg` close-ups with a magenta ring on the worst point. Exit code 1 if any non-allowlisted issue, director warning or budget breach remains. ~20–25 min on the 720 s cycle in SwiftShader (4 cores).
 
+## Visible episodes (what to act on)
+Every sample record with a position gets `vis`: the viewer cameras (`default`, `counter` bookmarks, 16:10) whose frustum contains the **seam** (centre of the surface-crossing curve) with no static mesh or resting object in front of it. Records are joined into **episodes**: one continuous run (gaps ≤ 2 steps) of one (kind, a, b, scenario). An episode is *visible* if any sample is visible and deeper than 4 mm. Ranked by visible depth (mm) × √(visible seconds). The top `--crops 20` get a crop from that viewer camera at the worst visible sample (`episodes/NN_*.jpg`, magenta ring on the seam). `report.md` lists them first; `audit.json → episodes` has the top 300.
+On integration use `--extra "&render=lean"` (the default render path from §25c).
+
 ## What it checks
 
 Phase **geo** (W pages, `?batch=0&post=0`, every `step` s; in-page half `audit_page.mjs`):
@@ -31,7 +35,9 @@ Phase **geo** (W pages, `?batch=0&post=0`, every `step` s; in-page half `audit_p
 | `static_prop_prop`, `zfight_hint` | once: static props vs props/kitchen; coplanar same-facing faces of different materials (z-fighting) |
 | `visible_template` | a `dyn_*` source node is visible (director should hide its templates) |
 
-Allowed by construction: food/objects inside their container (`in` intervals, transitively), paws on a held object. Everything else goes in `tools/web/audit_allow.json` as `{a, b, kind, reason}` (regexes against entity ids such as `rat:chef`, `obj:wok`, `prop:prop_board`, `kitchen`); entries without a reason are ignored.
+Allowed by construction: food/objects inside their container (`in` intervals, transitively), paws on a held object, rat↔rat contacts where both nearest bones are paw bones (hand-ups, crew grips). Everything else goes in `tools/web/audit_allow.json` as `{a, b, kind, reason}` (regexes against entity ids such as `rat:chef`, `obj:wok`, `prop:prop_board`, `kitchen`); entries without a reason are ignored. `within: <object id>` limits an entry to issue points inside that object's bounds (+2 cm), e.g. pieces piled in the compost bowl.
+
+Geo pages use an overview camera (every rat on screen). The brigade culls off-screen rats and their skeletons go stale, so a culled rat would bake metres away; any rat still off is reported as `audit_stale_skin` and skipped.
 
 `conf: verify` marks pairs where one side is a merged dressing/room mesh (not a closed solid), so "inside" can be a false positive: check the close-up first.
 
