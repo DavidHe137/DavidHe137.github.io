@@ -49,7 +49,7 @@ for (const cam of opt.cams.split(",")) {
 		// lean preview in the CURRENT engine (until ?render=lean exists): BAKED_ materials get their radiance_scale
 		if (phase === "after" && opt.lean) await page.evaluate(async (t) => {
 			const sc = window.__engine?.scene; if (!sc) return;
-			sc.traverse((o) => { const m = o.material; if (m && m.userData?.lean?.kind === "baked" && !m.userData.__scaled) { m.color.setScalar(m.userData.lean.radiance_scale); m.toneMapped = true; m.userData.__scaled = 1; } });
+			sc.traverse((o) => { const m = o.material; if (m && m.userData?.lean?.kind === "baked" && !m.userData.__scaled) { m.color.setScalar(m.userData.lean.radiance_scale); m.toneMapped = true; m.lightMap = null; m.aoMap = null; m.needsUpdate = true; // the current engine attaches lightmaps by node name m.userData.__scaled = 1; } });
 			if (window.__seek) await window.__seek(t, 8);
 		}, opt.t).catch(() => {});
 		if (opt.eval) console.log(phase, JSON.stringify(await page.evaluate(opt.eval).catch((e) => "eval error " + e.message)));
