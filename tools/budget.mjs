@@ -21,8 +21,8 @@ const opt = { wait: 8000, timeout: 240000, top: 25, limit: 5, json: "", w: 1280,
 for (let i = 0; i < args.length; i += 2) { const k = args[i].replace(/^--/, ""); opt[k] = k === "json" ? args[i + 1] : Number(args[i + 1]); }
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif", ".glb": "model/gltf-binary", ".bin": "application/octet-stream", ".hdr": "application/octet-stream", ".ktx2": "image/ktx2", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".txt": "text/plain" };
-// GitHub Pages gzips these (not images / glb / wasm).
-const gz = new Set([".html", ".js", ".mjs", ".json", ".css", ".svg", ".txt"]);
+// GitHub Pages gzips these (checked 2026-12-14 with curl: .glb and .hdr come back content-encoding: gzip; .webp/.png do not).
+const gz = new Set([".html", ".js", ".mjs", ".json", ".css", ".svg", ".txt", ".glb", ".hdr", ".bin", ".wasm"]);
 const server = http.createServer((req, res) => {
 	const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
 	let f = path.join(root, p);
