@@ -705,6 +705,14 @@
     -0.6
    ],
    "note": "the salt cellar goes back where it started (no pop at the wrap)"
+  },
+  "compost_home": {
+   "at": [
+    -0.205,
+    0.92,
+    -0.53
+   ],
+   "note": "§24c: the props position (z -0.642..-0.468) sits 16 mm into the backsplash lip; 2.5 cm forward"
   }
  },
  "roster": [
@@ -958,7 +966,8 @@
     "empty": 0,
     "scraps": 0.5,
     "full": 1
-   }
+   },
+   "at": "compost_home"
   },
   {
    "id": "knife",
