@@ -159,7 +159,27 @@ async function renderPhase() {
 	}
 	const defaultPos = await page.evaluate(() => { const b = window.__CAM?.BOOKMARKS?.default; return b ? b.pos.toArray() : null; });
 	for (const x of await page.evaluate(() => window.__TPL || [])) glitches.push({ ...x, cam: "-" });
-	return { ready: true, defaultPos, k, page, setPose, setCam, camInfo, frames, glitches, flicker, log: k.log, loadMs: k.loadMs };
+	// live playback (no seeking) across a window, e.g. 320-420: exercises the per-frame paths (batched clones,
+	// director update(dt)) that __seek skips. Pixel hook on every frame; page errors are collected by the harness.
+	let live = null;
+	if (opt.live) {
+		const [L0, L1] = String(opt.live).split("-").map(Number);
+		await setCam(cams[0]);
+		const res = await page.evaluate(async ({ L0, L1, wall, speed }) => {
+			const E = window.__engine, T0 = performance.now(), f0 = window.__frames;
+			await window.__seek(L0, 2);
+			E.time.frozen = null; E.time.t = L0; E.time.speed = speed; // dt is capped at 0.1 s/frame; SwiftShader frames are slow
+			window.__A.hookOn(true);
+			const stats = [];
+			await new Promise((r) => { const chk = () => { const s = window.__A.drainFrames(); stats.push(...s.slice(-1)); if (E.time.t >= L1 || performance.now() - T0 > wall) r(); else setTimeout(chk, 500); }; chk(); });
+			const rest = window.__A.hookOn(false);
+			const reached = E.time.t; E.time.frozen = reached; E.time.speed = 1;
+			return { reached: +reached.toFixed(1), frames: window.__frames - f0, wallS: Math.round((performance.now() - T0) / 1000), stats: stats.concat(rest) };
+		}, { L0, L1, wall: Number(opt.liveWallS ?? 420) * 1000, speed: Number(opt.liveSpeed ?? 3) });
+		checkStats(res.stats, { t: L0, cam: cams[0], flicker: "live-run" });
+		live = { from: L0, to: L1, reached: res.reached, frames: res.frames, wallS: res.wallS };
+	}
+	return { ready: true, defaultPos, k, page, setPose, setCam, camInfo, frames, glitches, flicker, live, log: k.log, loadMs: k.loadMs };
 }
 
 // ---------------- run ----------------
@@ -383,7 +403,7 @@ const result = {
 	pageErrors: [...new Set(geo.flatMap((g) => g.log?.errors || []).concat(ren?.log?.errors || []))].slice(0, 20),
 	scenarios: scn ? { needleAt: scn.T, samples: scn.samples?.length, pokes: scn.hasPoke ? (scn.pokePlan || []).map((p) => `${p.rats[0]}x${p.n}@${p.t}`).join(' ') : 'skipped: no director.poke(id) API on this branch' } : null,
 	episodes: { total: EPS.length, visible: visEps.length, hiddenDeep: EPS.filter((e) => e.hiddenDeep).length, list: EPS.slice(0, 300).map(({ worst, visWorst, key, ...e }) => ({ ...e, worst: visWorst || worst })) },
-	budget, camInfo: ren?.camInfo, flicker: ren?.flicker, sheets, groups: list, raw,
+	budget, live: ren?.live, camInfo: ren?.camInfo, flicker: ren?.flicker, sheets, groups: list, raw,
 };
 if (result.directorWarnings.length || budget?.fails?.length) result.pass = false;
 fs.writeFileSync(path.join(out, "audit_raw.json"), JSON.stringify(raw)); // every sample record (git-ignored)
@@ -395,6 +415,7 @@ const md = [
 	`- commit: \`${commit}\`, quality=${opt.quality}, every ${opt.step} s over ${opt.t0}-${opt.t1} s, cams ${opt.cams}; runtime ${result.runtimeS} s`,
 	`- **${result.pass ? "PASS" : "FAIL"}**: ${open.length} open issue groups (${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}); ${list.length - open.length} allowlisted`,
 	`- director warnings: ${result.directorWarnings.length}; page errors: ${result.pageErrors.length}`,
+	...(result.live ? [`- live playback ${result.live.from}-${result.live.to}: reached t=${result.live.reached} in ${result.live.wallS} s wall (${result.live.frames} frames); glitches in that run are tagged live-run; page errors below cover it`] : []),
 	...(result.scenarios ? [`- scenarios (§25f): needle drop at t=${result.scenarios.needleAt}, ${result.scenarios.samples} samples through the break (issues tagged scenario); pokes ${result.scenarios.pokes}`] : []),
 	...(budget ? [`- budget (§25a, default quality${budget.quality ? " = " + budget.quality : ""}, 1280x800, default cam): **${budget.mb} MB** transferred (uncompressed local server; limit 5), **${budget.calls}** draw calls (150), **${budget.programs}** programs (30), **${budget.triangles}** triangles (300k)${budget.fails?.length ? " → FAIL: " + budget.fails.join("; ") : " → ok"}`, `  - load: ${budget.loadLine || "?"}`, `  - biggest: ${(budget.top || []).slice(0, 8).map(([u, m]) => `${u.split("/").pop()} ${m}`).join(", ")}`] : []),
 	`- contact sheets: ${sheets.map((s) => `[${s.cam} ${s.t0}-${s.t1}](${s.file})`).join(" · ") || "none"}`, "",

@@ -207,6 +207,10 @@ function allowed(a, b, kind, at, t) {
 	for (const r of O.allowRx) {
 		if (!(r.K.test(kind) && ((r.A.test(a) && r.B.test(b)) || (r.A.test(b) && r.B.test(a))))) continue;
 		if (r.t && (t == null || t < r.t[0] || t > r.t[1])) continue; // authored window in cycle time
+		if (r.clips) { // authored station pose: some rat of the pair is in one of these clips (survives retimes)
+			const rats = [a, b].filter((e) => /^rat:/.test(e)).map((e) => e.slice(4));
+			if (!rats.some((id) => r.clips.includes(D?.stateOf?.(id, t)?.clip))) continue;
+		}
 		if (r.within) {
 			const o = D?.objects?.[r.within]; if (!o || !at) continue;
 			const bb = new THREE.Box3().setFromObject(o.holder).expandByScalar(0.02);
