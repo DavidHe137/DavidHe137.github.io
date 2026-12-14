@@ -23,7 +23,7 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4
 const _line = new THREE.Line3(), _cp = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
 
 let E, D, THREE_, O = {}, kitchenRoot, ratRoot = new Map(), objHolder = new Map(), propRoot, setBox;
-let templates = [], staticParts = [], ratGen = {}, prev = { t: null, rat: {}, obj: {} }, idleRun = {};
+let viewCams = [], templates = [], staticParts = [], ratGen = {}, prev = { t: null, rat: {}, obj: {} }, idleRun = {};
 
 const worldVisible = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
 function eligible(o) {
@@ -55,6 +55,17 @@ export async function init(opts = {}) {
 	O = { depthTol: 0.004, pawR: 0.014, pawTol: 0.010, sinkTol: 0.012, floatTol: 0.02, objFloatTol: 0.008, ratR: 0.026, maxVerts: 3000, allow: [], ...opts };
 	O.allowRx = (O.allow || []).map((a) => ({ ...a, A: new RegExp(a.a), B: new RegExp(a.b || ".*"), K: new RegExp(a.kind || ".*") }));
 	propRoot = E.propsApi?.object || E.props?.object || null;
+	// viewer cameras for "would anyone see it" (default + counter bookmarks, 16:10)
+	viewCams = [];
+	try {
+		const C = await import("/src/engine/camera.js");
+		for (const name of O.viewCams || ["default", "counter"]) {
+			const b = C.BOOKMARKS?.[name]; if (!b) continue;
+			const cam = new THREE.PerspectiveCamera(b.fov || 40, 1.6, 0.02, 40);
+			cam.position.copy(b.pos); cam.lookAt(b.target); cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
+			viewCams.push({ name, cam });
+		}
+	} catch {}
 	for (const [id, o] of Object.entries(D?.ratObjects || {})) ratRoot.set(o, id);
 	for (const [id, o] of Object.entries(D?.objects || {})) if (o.holder) objHolder.set(o.holder, id);
 	kitchenRoot = null;
@@ -201,6 +212,22 @@ function allowed(a, b, kind, at) {
 	return null;
 }
 
+// is world point `at` on screen (with a margin) and unoccluded for each viewer camera? Occluders: static meshes
+// and resting objects, minus the meshes involved in the issue
+const _frus = new THREE.Frustum(), _pm = new THREE.Matrix4(), _vrc = new THREE.Raycaster();
+function visibility(at, skipMeshes, occluders) {
+	const out = [];
+	const P = new THREE.Vector3(...at);
+	for (const { name, cam } of viewCams) {
+		_v.copy(P).project(cam);
+		if (_v.z > 1 || Math.abs(_v.x) > 0.95 || Math.abs(_v.y) > 0.95) continue;
+		const dir = P.clone().sub(cam.position), dist = dir.length();
+		_vrc.set(cam.position, dir.normalize()); _vrc.far = dist - 0.012; _vrc.firstHitOnly = true;
+		const hit = _vrc.intersectObjects(occluders.filter((m) => !skipMeshes.has(m.name)), false)[0];
+		if (!hit) out.push(name);
+	}
+	return out;
+}
 // ---------------- one sample ----------------
 export function sample(t, { geometry = true } = {}) {
 	const issues = [], T = { start: performance.now() }, mark = (k) => (T[k] = Math.round(performance.now() - T.start));
@@ -368,16 +395,25 @@ export function sample(t, { geometry = true } = {}) {
 			const kind = A.kind === "rat" && B.kind === "rat" ? "rat_rat" : rat ? (other.kind === "obj" && holdersOf(other.key, rt).includes(rat.key) ? "held_vs_holder" : "rat_prop") : (A.kind === "obj" && holdersOf(A.key, rt).length) || (B.kind === "obj" && holdersOf(B.key, rt).length) ? "held_vs_surface" : "prop_prop";
 			const [a, b] = A.ent < B.ent ? [A, B] : [B, A];
 			const key = kind + "|" + a.ent + "|" + b.ent;
-			const rec = { t, kind, a: a.ent, b: b.ent, aMesh: a.label, bMesh: b.label, depth: r3(r.depth), size: r3(r.size), tris: r.tris, at: arr(r.at), mode: rat ? mode : undefined };
+			const rec = { t, kind, a: a.ent, b: b.ent, aMesh: a.label, bMesh: b.label, depth: r3(r.depth), size: r3(r.size), tris: r.tris, at: arr(r.at), seam: arr(r.centre), mode: rat ? mode : undefined };
 			if (rat) rec.bone = nearestBone(rat.key, r.at);
 			rec.conf = lowConf(a) || lowConf(b) ? "verify" : "high";
-			if (A.kind === "rat" && B.kind === "rat") rec.bone = nearestBone(A.key, r.at) + "/" + nearestBone(B.key, r.at);
+			if (A.kind === "rat" && B.kind === "rat") {
+				rec.bone = nearestBone(A.key, r.at) + "/" + nearestBone(B.key, r.at);
+				// authored hand-ups / crew grips: paws meeting paws (or a paw on the partner's forearm)
+				if (rec.bone.split("/").every((b) => /^(hand|finger|forearm)/.test(b || ""))) rec.allowed = "paw-to-paw contact (hand-up / crew grip)";
+			}
 			const w = worst.get(key);
 			if (!w || w.depth < rec.depth) worst.set(key, rec);
 		}
 		for (const rec of worst.values()) push(rec);
 	}
 	mark("pen");
+	if (geometry && viewCams.length) {
+		const occ = staticParts.map((p) => p.mesh).concat(dyn.filter((p) => p.kind === "obj").map((p) => p.mesh));
+		for (const x of issues) if (x.at && !x.allowed) x.vis = visibility(x.seam || x.at, new Set(), occ); // the seam (where the surfaces cross) lies on both surfaces: that is what a viewer would see
+	}
+	mark("vis");
 	return { t, rt: +rt.toFixed(2), issues, ms: T };
 }
 const objPos = {};

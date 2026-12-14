@@ -50,5 +50,5 @@ export async function openKitchen({ root = repoRoot, query = "", w = 800, h = 50
 	let ready = true;
 	try { await page.waitForFunction(() => window.__ready === true, null, { timeout, polling: 500 }); } catch { ready = false; }
 	const shot = async (fmt = "png", quality = 85) => Buffer.from((await cdp.send("Page.captureScreenshot", { format: fmt, ...(fmt === "jpeg" ? { quality } : {}) })).data, "base64");
-	return { server, base, browser, page, log, net, ready, loadMs: Date.now() - t0, shot, async close() { await browser.close(); server.close(); } };
+	return { server, base, browser, page, log, net, cdp, ready, loadMs: Date.now() - t0, shot, async close() { await browser.close(); server.close(); } };
 }

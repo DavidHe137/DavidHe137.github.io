@@ -23,7 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { openKitchen, repoRoot } from "./audit_lib.mjs";
 
-const opt = { root: repoRoot, label: "run", step: 2, t0: 0, t1: "auto", workers: 2, shotEvery: 8, cams: "default,counter", flicker: "60,300,600", closeups: 30, phases: "geo,render,budget,scenarios", quality: "low", extra: "", out: "", w: 480, h: 300 };
+const opt = { root: repoRoot, label: "run", step: 2, t0: 0, t1: "auto", workers: 2, shotEvery: 8, cams: "default,counter", flicker: "60,300,600", closeups: 0, crops: 20, phases: "geo,render,budget,scenarios", quality: "low", extra: "", out: "", w: 480, h: 300 };
 const av = process.argv.slice(2);
 for (let i = 0; i < av.length; i += 2) { const k = av[i].replace(/^--/, ""); opt[k] = isNaN(Number(av[i + 1])) || av[i + 1] === "" ? av[i + 1] : Number(av[i + 1]); }
 opt.root = path.resolve(opt.root);
@@ -265,6 +265,66 @@ if (ren?.glitches) for (const x of ren.glitches) {
 const list = [...groups.values()].sort((a, b) => b.score - a.score);
 const open = list.filter((g) => !g.allowed);
 
+// ---------------- episodes: what a viewer would actually see ----------------
+// one episode = one (kind, a, b, scenario) run of consecutive samples (gaps <= 2 steps). Visible = the seam is on
+// screen and unoccluded in a viewer camera (default/counter) in at least one sample. Rank by depth x visible time.
+const EPS = [];
+{
+	const byKey = new Map();
+	for (const x of raw) {
+		if (x.allowed || x.kind === "visible_template" || x.kind === "zfight_hint" || x.kind === "audit_stale_skin" || x.kind === "long_idle") continue;
+		const scen = x.scenario ? x.scenario.split(/[:@]/)[0] : "";
+		const key = [x.kind, x.a || "", x.b || "", scen].join("|");
+		(byKey.get(key) || byKey.set(key, []).get(key)).push(x);
+	}
+	for (const [key, L] of byKey) {
+		L.sort((p, q) => p.t - q.t);
+		let cur = null;
+		const close = () => { if (cur) EPS.push(cur); cur = null; };
+		for (const x of L) {
+			if (cur && x.t - cur.t1 > 2 * opt.step + 1e-6) close();
+			if (!cur) cur = { key, kind: (x.scenario ? x.scenario.split(/[:@]/)[0] + ":" : "") + x.kind, a: x.a, b: x.b, t0: x.t, t1: x.t, n: 0, nVis: 0, cams: new Set(), depth: 0, visDepth: 0, worst: x, visWorst: null };
+			cur.t1 = x.t; cur.n++;
+			const d = x.depth ?? x.gap ?? 0.02; // non-metric kinds (no_support, outside, teleport) count as 2 cm
+			cur.depth = Math.max(cur.depth, d);
+			if (d >= (cur.worst.depth ?? cur.worst.gap ?? 0)) cur.worst = x;
+			if (x.vis?.length) { cur.nVis++; x.vis.forEach((c) => cur.cams.add(c)); if (d >= cur.visDepth) { cur.visDepth = d; cur.visWorst = x; } }
+		}
+		close();
+	}
+	for (const e of EPS) {
+		e.dur = +((e.t1 - e.t0) + opt.step).toFixed(1);
+		e.visDur = +(e.nVis * opt.step).toFixed(1);
+		e.cams = [...e.cams];
+		e.visible = e.nVis > 0 && e.visDepth >= 0.004;
+		e.score = +(e.visDepth * 1000 * Math.sqrt(e.visDur)).toFixed(1);
+		e.hiddenDeep = !e.visible && e.depth >= 0.01;
+	}
+	EPS.sort((p, q) => q.score - p.score);
+}
+const visEps = EPS.filter((e) => e.visible);
+log(`episodes: ${EPS.length}, visible ${visEps.length}, hidden >=1cm ${EPS.filter((e) => e.hiddenDeep).length}`);
+// crops: the viewer's own camera at the worst visible sample, clipped around the seam, ring drawn
+if (ren?.ready) {
+	await ren.page.setViewportSize({ width: 800, height: 500 });
+	let n = 0;
+	for (const e of visEps.slice(0, Number(opt.crops ?? 20))) {
+		const w = e.visWorst, cam = w.vis[0], P = w.seam || w.at;
+		try {
+			await ren.setCam(cam);
+			await ren.page.evaluate((t) => window.__seek(t, 3), w.t);
+			const [x, y] = await ren.page.evaluate((P) => { const [x, y] = window.__A.project(P); const m = document.createElement("div"); m.id = "__qa_mark"; m.style.cssText = `position:fixed;left:${x - 12}px;top:${y - 12}px;width:20px;height:20px;border:2px solid #f0f;border-radius:50%;z-index:99999;pointer-events:none`; document.body.appendChild(m); return [x, y]; }, P);
+			const cw = 280, ch = 175, cx = Math.max(0, Math.min(800 - cw, x - cw / 2)), cy = Math.max(0, Math.min(500 - ch, y - ch / 2));
+			const shot = await ren.k.cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 85, clip: { x: cx, y: cy, width: cw, height: ch, scale: 2 } });
+			const f = `episodes/${String(++n).padStart(2, "0")}_${e.kind.replace(/[^\w]+/g, "-")}_${(e.a || "").replace(/[^\w]+/g, "-")}_${(e.b || "").replace(/[^\w]+/g, "-")}_t${w.t}.jpg`.slice(0, 120);
+			fs.mkdirSync(path.join(out, "episodes"), { recursive: true });
+			fs.writeFileSync(path.join(out, f), Buffer.from(shot.data, "base64"));
+			await ren.page.evaluate(() => document.getElementById("__qa_mark")?.remove());
+			e.crop = f;
+		} catch (er) { log(`crop failed: ${er.message.split("\n")[0]}`); }
+	}
+}
+
 // ---------------- close-ups of the worst groups (render page) ----------------
 if (ren?.ready) {
 	let n = 0;
@@ -322,6 +382,7 @@ const result = {
 	directorWarnings: [...new Set(geo.flatMap((g) => g.log?.warnings || []).concat(ren?.log?.warnings || []))],
 	pageErrors: [...new Set(geo.flatMap((g) => g.log?.errors || []).concat(ren?.log?.errors || []))].slice(0, 20),
 	scenarios: scn ? { needleAt: scn.T, samples: scn.samples?.length, pokes: scn.hasPoke ? (scn.pokePlan || []).map((p) => `${p.rats[0]}x${p.n}@${p.t}`).join(' ') : 'skipped: no director.poke(id) API on this branch' } : null,
+	episodes: { total: EPS.length, visible: visEps.length, hiddenDeep: EPS.filter((e) => e.hiddenDeep).length, list: EPS.slice(0, 300).map(({ worst, visWorst, key, ...e }) => ({ ...e, worst: visWorst || worst })) },
 	budget, camInfo: ren?.camInfo, flicker: ren?.flicker, sheets, groups: list, raw,
 };
 if (result.directorWarnings.length || budget?.fails?.length) result.pass = false;
@@ -337,6 +398,11 @@ const md = [
 	...(result.scenarios ? [`- scenarios (§25f): needle drop at t=${result.scenarios.needleAt}, ${result.scenarios.samples} samples through the break (issues tagged scenario); pokes ${result.scenarios.pokes}`] : []),
 	...(budget ? [`- budget (§25a, default quality${budget.quality ? " = " + budget.quality : ""}, 1280x800, default cam): **${budget.mb} MB** transferred (uncompressed local server; limit 5), **${budget.calls}** draw calls (150), **${budget.programs}** programs (30), **${budget.triangles}** triangles (300k)${budget.fails?.length ? " → FAIL: " + budget.fails.join("; ") : " → ok"}`, `  - load: ${budget.loadLine || "?"}`, `  - biggest: ${(budget.top || []).slice(0, 8).map(([u, m]) => `${u.split("/").pop()} ${m}`).join(", ")}`] : []),
 	`- contact sheets: ${sheets.map((s) => `[${s.cam} ${s.t0}-${s.t1}](${s.file})`).join(" · ") || "none"}`, "",
+	`## Visible episodes (what a viewer sees at the default/counter camera): ${visEps.length} (plus ${EPS.filter((e) => e.hiddenDeep).length} hidden ones ≥ 1 cm, ${EPS.length} episodes in all)`, "",
+	"An episode is one continuous run of one issue. Score = visible depth (mm) × √(visible seconds). Crop = that camera at the worst visible sample (magenta ring on the seam).", "",
+	"| # | kind | a | b | t | visible s / total s | depth | cams | where (bone) | crop |", "|---|---|---|---|---|---|---|---|---|---|",
+	...visEps.slice(0, 40).map((e, i) => { const w = e.visWorst; return `| ${i + 1} | ${e.kind} | ${e.a || ""} | ${e.b || ""} | ${e.t0}-${e.t1} | ${e.visDur} / ${e.dur} | ${(e.visDepth * 1000).toFixed(0)} mm | ${e.cams.join(",")} | ${w.aMesh || ""}${w.bMesh ? " / " + w.bMesh : ""}${w.bone ? " (" + w.bone + ")" : ""} | ${e.crop ? `[crop](${e.crop})` : ""} |`; }), "",
+	"## All issue groups (by sample)", "",
 	"Depth = how far one mesh's vertices sit inside the other (BVH closest point + face normal); resting contacts are < 4 mm. `t` is cycle time (open `/kitchen.html?t=<t>`).", "",
 	"`conf=verify`: one side is a merged dressing/room mesh (not a closed solid), so check the close-up before acting.", "",
 	"| kind | conf | a | b | meshes (bone) | worst | samples | t ranges | shot |", "|---|---|---|---|---|---|---|---|---|",
