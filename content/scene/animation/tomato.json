@@ -512,11 +512,11 @@
    ]
   },
   {
-   "id": "blanch",
+   "id": "stage_tomatoes",
    "after": [
-    "score",
-    "pot_to_burner"
+    "score"
    ],
+   "note": "\u00a724b: the scored tomatoes are staged behind the wok while the pot is still on its way (was inside blanch, serial)",
    "steps": [
     {
      "carry": "tomato_1",
@@ -526,6 +526,47 @@
      ],
      "to": "stage_1"
     },
+    {
+     "carry": "tomato_2",
+     "rats": [
+      "scorer",
+      "chopper"
+     ],
+     "to": "stage_2"
+    },
+    {
+     "carry": "tomato_3",
+     "rats": [
+      "scorer",
+      "chopper"
+     ],
+     "to": "stage_3"
+    },
+    {
+     "rat": "peeler_1",
+     "walk": "rest_peeler_1"
+    },
+    {
+     "rat": "peeler_2",
+     "walk": "rest_peeler_2"
+    },
+    {
+     "rat": "scorer",
+     "walk": "rest_scorer"
+    },
+    {
+     "rat": "chopper",
+     "walk": "rest_chopper"
+    }
+   ]
+  },
+  {
+   "id": "blanch",
+   "after": [
+    "score",
+    "pot_to_burner"
+   ],
+   "steps": [
     {
      "rat": "peeler_1",
      "walk": "rest_peeler_1"
@@ -728,14 +769,6 @@
      "note": "step back off the board (no idling with a paw in it)"
     },
     {
-     "carry": "tomato_2",
-     "rats": [
-      "scorer",
-      "chopper"
-     ],
-     "to": "stage_2"
-    },
-    {
      "sync": [
       "blancher",
       "scorer"
@@ -927,14 +960,6 @@
      "rat": "peeler_2",
      "walk": "rest_peeler_2",
      "note": "step back off the board (no idling with a paw in it)"
-    },
-    {
-     "carry": "tomato_3",
-     "rats": [
-      "scorer",
-      "chopper"
-     ],
-     "to": "stage_3"
     },
     {
      "rat": "scorer",

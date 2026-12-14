@@ -1,7 +1,7 @@
 {
  "version": 2,
- "note": "Animation-track scene data (SPEC §18, §21). Places resolve through sockets/stands at runtime; 'at' is only a fallback. Station actions not yet authored fall back to the 'work' clip. Units add content/scene/animation/<unit>.json fragments.",
- "cycle": 720,
+ "note": "Animation-track scene data (SPEC §18, §21). Places resolve through sockets/stands at runtime; 'at' is only a fallback. Station actions not yet authored fall back to the 'work' clip. Units add content/scene/animation/<unit>.json fragments. Phase 2 (SPEC §24): cooks only (16 rats); the tomato track starts at t=0 in parallel with the pot; static gaps are filled at plan time (director 'fill').",
+ "cycle": 535,
  "counterY": 0.92,
  "fade": 0.3,
  "surfaces": [
@@ -661,12 +661,6 @@
  },
  "roster": [
   {
-   "id": "reader",
-   "home": "reader_box",
-   "idle": "read_point",
-   "pinned": true
-  },
-  {
    "id": "chef",
    "home": "wok_crate",
    "idle": "idle_breathe",
@@ -691,11 +685,6 @@
    "id": "cracker_2",
    "home": "crack_b",
    "idle": "look_around"
-  },
-  {
-   "id": "whisker",
-   "home": "whisk_spot",
-   "idle": "idle"
   },
   {
    "id": "scorer",
@@ -751,41 +740,6 @@
    "id": "plater",
    "home": "plates",
    "idle": "look_around"
-  },
-  {
-   "id": "washer",
-   "home": "washer_spot",
-   "idle": "idle"
-  },
-  {
-   "id": "dryer",
-   "home": "dish_rack",
-   "idle": "idle_breathe"
-  },
-  {
-   "id": "rope_1",
-   "home": "shelf_edge",
-   "idle": "idle_breathe"
-  },
-  {
-   "id": "rope_2",
-   "home": "shelf_edge_b",
-   "idle": "idle"
-  },
-  {
-   "id": "sweeper",
-   "home": "sweep_a",
-   "idle": "idle_breathe"
-  },
-  {
-   "id": "lookout",
-   "home": "hh_lookout",
-   "idle": "lookout"
-  },
-  {
-   "id": "napper",
-   "home": "hh_napper_bed",
-   "idle": "sleep"
   }
  ],
  "objects": [
@@ -1089,7 +1043,9 @@
    "id": "sugar_jar",
    "type": "sugar_jar",
    "state": "_",
-   "node": "prop_sugar_jar"
+   "node": "prop_sugar_jar",
+   "at": "sugar_landing",
+   "note": "§24a: no rope team; the jar lives on the counter by the seasoner"
   },
   {
    "id": "tasting_spoon",
@@ -1141,33 +1097,34 @@
    "id": "pot_to_tap",
    "steps": [
     {
-     "rat": "porter_a",
+     "rat": "noodle_cook",
      "walk": "sink_edge"
     },
     {
-     "rat": "porter_b",
+     "rat": "blancher",
      "walk": "faucet_lever"
     },
     {
      "sync": [
-      "porter_a",
-      "porter_b"
+      "noodle_cook",
+      "blancher"
      ]
     }
    ],
-   "at": 4
+   "at": 0,
+   "note": "§24b: the pot crew (noodle cook + blancher) fills the pot while the porters open the fridge and the scorer/chopper fetch tomatoes"
   },
   {
    "id": "fill_pot",
    "steps": [
     {
-     "rat": "porter_b",
+     "rat": "blancher",
      "do": "haul",
      "for": 6,
      "face": "faucet_lever"
     },
     {
-     "rat": "porter_a",
+     "rat": "noodle_cook",
      "do": "look_around",
      "for": 6,
      "face": "pot",
@@ -1176,7 +1133,7 @@
     {
      "state": "pot",
      "to": "full",
-     "rat": "porter_b",
+     "rat": "blancher",
      "on": "pull"
     }
    ],
@@ -1190,13 +1147,13 @@
     {
      "carry": "pot",
      "rats": [
-      "porter_a",
-      "porter_b"
+      "noodle_cook",
+      "blancher"
      ],
      "to": "burner_pot"
     },
     {
-     "rat": "porter_a",
+     "rat": "noodle_cook",
      "do": "idle_breathe",
      "for": 3
     }
@@ -1483,11 +1440,11 @@
    "id": "fetch_tomatoes",
    "steps": [
     {
-     "rat": "porter_b",
+     "rat": "scorer",
      "pick": "tomato_1"
     },
     {
-     "rat": "porter_b",
+     "rat": "scorer",
      "put": "tomato_1",
      "at": "score_station",
      "slot": [
@@ -1497,11 +1454,11 @@
      ]
     },
     {
-     "rat": "porter_b",
+     "rat": "chopper",
      "pick": "tomato_2"
     },
     {
-     "rat": "porter_b",
+     "rat": "chopper",
      "put": "tomato_2",
      "at": "score_station",
      "slot": [
@@ -1511,11 +1468,11 @@
      ]
     },
     {
-     "rat": "porter_b",
+     "rat": "scorer",
      "pick": "tomato_3"
     },
     {
-     "rat": "porter_b",
+     "rat": "scorer",
      "put": "tomato_3",
      "at": "score_station",
      "slot": [
@@ -1525,9 +1482,8 @@
      ]
     }
    ],
-   "after": [
-    "fetch_eggs"
-   ]
+   "after": [],
+   "at": 0
   },
   {
    "id": "score",
@@ -2308,32 +2264,6 @@
     "beat_eggs",
     "wedges",
     "scallions"
-   ]
-  },
-  {
-   "id": "sugar",
-   "steps": [
-    {
-     "rat": "rope_1",
-     "do": "haul",
-     "for": 10,
-     "face": "shelf_jar"
-    },
-    {
-     "rat": "rope_2",
-     "do": "haul",
-     "for": 10,
-     "face": "shelf_jar"
-    },
-    {
-     "move": "sugar_jar",
-     "to": "sugar_landing",
-     "rat": "rope_1",
-     "dur": 9
-    }
-   ],
-   "after": [
-    "wedges"
    ]
   },
   {

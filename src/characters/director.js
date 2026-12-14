@@ -930,7 +930,7 @@ export async function createDirector(opts) {
 		}
 		const yaw0 = S.yaw;
 		const off = opt.offset || 0;
-		const seg = { t0, t1: t0 + dur, kind: "act", clip, once, tau: (t) => t - t0 + off, p: S.p.clone(), yaw: (t) => lerpAngle(yaw0, yaw, smooth((t - t0) / 0.35)) };
+		const seg = { t0, t1: t0 + dur, kind: "act", clip, once, tau: (t) => t - t0 + off, p: S.p.clone(), yaw: (t) => lerpAngle(yaw0, yaw, smooth((t - t0) / 0.35)), hold: !!opt.hold };
 		addSeg(id, seg);
 		S.yaw = yaw;
 		S.lastAct = seg;
@@ -1287,7 +1287,80 @@ export async function createDirector(opts) {
 		}
 		return { p, yaw };
 	}
+
+	// ---------- §24b plan-time fill: no rat stands static for long ----------
+	// A run of static segments (idle gaps, waits, syncs, the end-of-cycle rest) longer than cfg.fill.min
+	// becomes a sequence of short legible beats in place: watching the nearest busy rat (rig look-at),
+	// rearing up to look, sniffing, looking around. Same spot, same facing, same posture at both ends,
+	// so nothing new can clip; a rat with something in its paws only turns its head. Zero runtime cost
+	// beyond the LOOK entries (looked up per frame like any other).
+	const FILL = { min: 6, beat: [2.5, 4.5], ...(cfg.fill || {}) };
+	const STATIC_CLIPS = new Set(["fours_idle", "idle", "reared_idle", "idle_breathe"]);
+	const isStatic = (s) => s.kind === "idle" || (s.kind === "act" && STATIC_CLIPS.has(s.clip) && !s.hold);
+	const yawAt = (s, t) => (typeof s.yaw === "function" ? s.yaw(t) : s.yaw ?? 0);
+	const HELD = new Set(["held", "carried", "carried2", "front", "frames"]);
+	const holdsDuring = (id, a, b) => Object.values(OBJ).some((L) => L.some((iv) => HELD.has(iv.mode) && (iv.rat === id || iv.rats?.includes(id)) && iv.t0 < b && (iv.t1 ?? Infinity) > a));
+	const busyAt = (id, t) => { const s = SEG[id][segAt(id, t)]; return s && !isStatic(s) && !s.fill; };
+	function watchTarget(id, p, yaw, t) {
+		let best = null, bd = Infinity;
+		for (const o of ids) {
+			if (o === id || !busyAt(o, t)) continue;
+			const q = ratPose(SEG[o][segAt(o, t)], t).p, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
+			if (d < 0.05 || d > 1.6 || Math.abs(q.y - p.y) > 0.5) continue;
+			const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - yaw), Math.cos(Math.atan2(dx, dz) - yaw)));
+			const score = d * (ang > 1.9 ? 3 : 1 + ang * 0.3); // in front of it first
+			if (score < bd) { bd = score; best = o; }
+		}
+		return best;
+	}
+	let fillCount = 0;
+	if (FILL.min > 0 && QUAD) for (const id of ids) {
+		const L = SEG[id], out = [];
+		const R = rng(seed * 31 + id.length * 977 + id.charCodeAt(0));
+		for (let i = 0; i < L.length;) {
+			if (!isStatic(L[i])) { out.push(L[i++]); continue; }
+			let j = i;
+			while (j + 1 < L.length && isStatic(L[j + 1]) && L[j + 1].p && L[i].p && L[j + 1].p.distanceTo(L[i].p) < 1e-4) j++;
+			const first = L[i], a0 = first.t0, b = L[j].t1;
+			if (b - a0 <= FILL.min || !first.p) { for (let k = i; k <= j; k++) out.push(L[k]); i = j + 1; continue; }
+			// keep the first half second as authored (a turn to face may be easing in), then the beats
+			const a = Math.min(b, a0 + 0.5);
+			out.push({ ...first, t1: a });
+			const p = first.p.clone(), yaw = yawAt(first, a), P0 = postureOf(first.clip) || "fours", paws = holdsDuring(id, a, b);
+			const restClip = P0 === "reared" ? "reared_idle" : "fours_idle";
+			let t = a, lastWatch = true; // the authored half second reads as a watch
+			const lo = FILL.beat[0], hi = FILL.beat[1], up = P0 === "fours";
+			const riseLen = (meta.rear_up?.length || 0.5) + (meta.settle?.length || 0.5);
+			const beat = (clip, dur, look) => {
+				const t0 = t, c = hasClip(clip) ? clip : restClip;
+				out.push({ t0, t1: t0 + dur, kind: "act", clip: c, once: meta[c]?.loop === false, tau: (tt) => tt - t0, p, yaw, fill: true });
+				if (look) { const w = watchTarget(id, p, yaw, t0 + dur * 0.5); if (w) LOOK.push({ id, t0, t1: t0 + dur, at: lookTarget(w) }); }
+				t += dur;
+			};
+			const move = (dur) => { // a move that starts and ends in the run's posture
+				const k = R();
+				const body = up && k < 0.45 ? "reared_idle" : k < (up ? 0.8 : 0.65) || dur - (up ? riseLen : 0) < 5 ? "sniff" : "look_around";
+				if (up) beat("rear_up", meta.rear_up?.length || 0.5, false);
+				beat(body, dur - (up ? riseLen : 0), body !== "look_around");
+				if (up) beat("settle", meta.settle?.length || 0.5, false);
+				lastWatch = false;
+			};
+			while (b - t > 0.05) {
+				const r = b - t, rest = lo + R() * (hi - lo);
+				if (paws) { beat(restClip, Math.min(r, rest), true); continue; } // something in its paws: watch (head only)
+				if (lastWatch && r >= (up ? riseLen + 1.6 : 2.2)) { move(Math.min(r, (up ? riseLen : 0) + 2.2 + R() * 2.8)); continue; }
+				// watch; never leave a remainder too short for the next move
+				const w = r - rest < (up ? riseLen + 1.6 : 2.2) ? r : rest;
+				beat(restClip, w, true);
+				lastWatch = true;
+			}
+			fillCount++;
+			i = j + 1;
+		}
+		SEG[id] = out;
+	}
 	let userLook = null;
+	const LOOK_RAT = cfg.userLookRat || (R_.reader ? "reader" : ids[0]); // who follows the hovered poster (§24a: no head-chef reader)
 	const LOOK_DANCE = {};
 	// ---------- dance breaks (§19) ----------
 	// Master time m always advances; recipe time pauses during a break. A break is a window
@@ -1469,7 +1542,7 @@ export async function createDirector(opts) {
 		if (!warm) settleSupports(tt);
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
 		for (const id in LOOK_DANCE) rigs[id]?.lookAt(LOOK_DANCE[id]);
-		if (userLook && rigs.reader) rigs.reader.lookAt(userLook);
+		if (userLook && rigs[LOOK_RAT]) rigs[LOOK_RAT].lookAt(userLook);
 		for (const id of ids) rigs[id].mixer.update(0);
 		for (const id of ids) ratObjects[id].updateMatrixWorld(true);
 		const crewNow = CREW.filter((c) => tt >= c.t0 - 0.3 && tt < c.t1 + 0.3);
