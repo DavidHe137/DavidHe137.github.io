@@ -21,6 +21,7 @@
 | integration 59fdaf4 (600 s) | 835 | 263 | 106 | spider in pot, two-rat bowl carries; new: needle-drop parking (knife 48 mm into counter, peeler_2 in bowl_1) |
 | **integration cbcc36d (final)** | 832 | 260 | 98 | step-down floats nearly gone (1 left); needle parking moved; the time-windowed allowlist entries went stale when the cycle was retimed (noodle_cook×pot now at 310-340) |
 | **integration a0b489b, default page (lean + gpu_batch)** | 759 | 262 | 91 | clip-scoped station-pose allowlist; budget.mjs 3.995 MB gzip (OK), 92 calls, 30 programs, 190k tris; live 320-420 clean |
+| **integration 65066ac (kettle on fridge; last)** | 745 | 263 | 111 | budget.mjs 3.996 MB gzip OK; 92 calls / 30 programs / 188k tris; live 320-420 clean; back-left drip pan renders cream vs grey elsewhere (kettle/) |
 Render on all of them: 0 black frames or blocks. One 16 px live-mode block dip at the window-rect edge (t=300), with the window mean flat at 81: motion, not a flash.
 
 - **Visibility via the seam, not the deepest point.** The deepest point is inside a mesh by definition, so an occlusion ray to it always hits the mesh itself. The centre of the surface-crossing curve lies on both surfaces, so it is what a viewer would see.
