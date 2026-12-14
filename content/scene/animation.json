@@ -1,7 +1,7 @@
 {
  "version": 2,
  "note": "Animation-track scene data (SPEC §18, §21). Places resolve through sockets/stands at runtime; 'at' is only a fallback. Station actions not yet authored fall back to the 'work' clip. Units add content/scene/animation/<unit>.json fragments. Phase 2 (SPEC §24): cooks only (16 rats); the tomato track starts at t=0 in parallel with the pot; static gaps are filled at plan time (director 'fill').",
- "cycle": 535,
+ "cycle": 560,
  "bake": "/content/scene/animation.bake.bin",
  "counterY": 0.92,
  "fade": 0.3,
@@ -351,23 +351,19 @@
   },
   "taster_spot": {
    "at": [
-    1.0,
+    0.8,
     0.92,
-    -0.36
-   ]
+    -0.41
+   ],
+   "note": "§24c: was (1.0,-0.36), on the oil dish"
   },
   "season_spot": {
    "at": [
-    0.92,
+    0.36,
     0.92,
     -0.55
    ],
-   "node": "prop_salt",
-   "offset": [
-    0.0,
-    0,
-    0.07
-   ]
+   "note": "§24c: clear of the egg crew (0.45..0.6, z -0.33), the fruit bowl and the ice bath; the gap by the salt is narrower than a rat"
   },
   "noodle_spot": {
    "ref": "burner_pot",
@@ -658,6 +654,31 @@
     0.12
    ],
    "note": "in front of the sink, clear of the porters' steps and the pot drop"
+  },
+  "ladle_rest": {
+   "at": [
+    1.9,
+    1.033,
+    -0.3
+   ],
+   "yaw": 0,
+   "note": "§24c: the ladle lies across the top of the bowl stack, cup toward the front (socket_rest_ladle put it into the fridge side; the counter beside the stack is too short for it)"
+  },
+  "rack_right": {
+   "at": [
+    -0.86,
+    0.92,
+    -0.2
+   ],
+   "note": "§24c: carriers set bowls down beside the dish rack, then slide them in"
+  },
+  "plater_home": {
+   "at": [
+    1.92,
+    0.92,
+    -0.5
+   ],
+   "note": "§24c: behind the bowl stack, side-on (faceYaw 90) so the tail is not in the backsplash"
   }
  },
  "roster": [
@@ -739,8 +760,9 @@
   },
   {
    "id": "plater",
-   "home": "plates",
-   "idle": "look_around"
+   "home": "plater_home",
+   "idle": "look_around",
+   "faceYaw": 90
   }
  ],
  "objects": [
@@ -779,9 +801,9 @@
    "state": "whole",
    "in": "carton",
    "slot": [
-    -0.015,
+    -0.022,
     0.02,
-    -0.015
+    -0.029
    ]
   },
   {
@@ -790,9 +812,9 @@
    "state": "whole",
    "in": "carton",
    "slot": [
-    0.015,
+    0.022,
     0.02,
-    -0.015
+    -0.029
    ]
   },
   {
@@ -801,9 +823,9 @@
    "state": "whole",
    "in": "carton",
    "slot": [
-    -0.015,
+    -0.022,
     0.02,
-    0.015
+    0.029
    ]
   },
   {
@@ -812,9 +834,9 @@
    "state": "whole",
    "in": "carton",
    "slot": [
-    0.015,
+    0.022,
     0.02,
-    0.015
+    0.029
    ]
   },
   {
@@ -1000,46 +1022,41 @@
    "id": "bowl_1",
    "type": "serving_bowl",
    "state": "empty",
-   "at": "plates",
+   "at": "hh_dish_rack",
    "slot": [
-    -0.13,
+    -0.065,
     0,
-    0.0
-   ]
+    0
+   ],
+   "note": "§24c: clean bowls start (and end) in the dish rack; the right counter only fits the bowl stack"
   },
   {
    "id": "bowl_2",
    "type": "serving_bowl",
    "state": "empty",
-   "at": "plates",
+   "at": "hh_dish_rack",
    "slot": [
-    0.0,
+    0.065,
     0,
-    0.0
+    0
    ]
   },
   {
    "id": "bowl_3",
    "type": "serving_bowl",
    "state": "empty",
-   "at": "plates",
+   "in": "bowl_2",
    "slot": [
-    0.13,
     0,
-    0.0
+    0.022,
+    0
    ]
   },
   {
    "id": "ladle",
    "type": "ladle",
    "state": "_",
-   "at": "plates",
-   "slot": [
-    0.0,
-    0,
-    -0.02
-   ],
-   "note": "§24c: slot z 0.09 put the ladle bowl 4 cm past the counter edge"
+   "at": "ladle_rest"
   },
   {
    "id": "sugar_jar",
@@ -1156,13 +1173,17 @@
     },
     {
      "rat": "noodle_cook",
-     "do": "idle_breathe",
-     "for": 3
+     "home": true
+    },
+    {
+     "rat": "blancher",
+     "home": true
     }
    ],
    "after": [
     "fill_pot"
-   ]
+   ],
+   "note": "§24c: the pot crew steps away from the pot afterwards (the far flank stood against the backsplash for ~180 s)"
   },
   {
    "id": "open_fridge",
