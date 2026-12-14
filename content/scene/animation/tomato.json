@@ -299,11 +299,11 @@
   },
   "rest_blancher": {
    "at": [
-    1.2,
-    0.955,
-    -0.6
+    1.79,
+    0.92,
+    -0.14
    ],
-   "yaw": 0
+   "note": "\u00a724c: same as blancher_home (the back-deck spot got nudged into the gap between the sugar jar and the oil)"
   },
   "rest_peeler_1": {
    "at": [

@@ -1511,7 +1511,7 @@ export async function createDirector(opts) {
 	function danceClear(p, yaw, tt) {
 		if (dcKey !== tt) {
 			dcKey = tt; dcCirc = []; dcBox = blockersAt(tt, p.y, 0.012);
-			for (const k in objects) { const iv = ivAt(k, tt); if (iv.mode !== "at") continue; const f = footOf(k) || 0.03; const c = objPosAt(k, tt); dcCirc.push([c.x, c.z, f + 0.012, c.y]); }
+			for (const k in objects) { const iv = ivAt(k, tt); if (iv.mode !== "at") continue; const f = footOf(k) || 0.03; const c = objPosAt(k, tt); dcCirc.push([c.x, c.z, f + 0.03, c.y]); }
 			for (const sp of Object.values(dropCache)) dcCirc.push([sp.p.x, sp.p.z, 0.05, sp.p.y]);
 		}
 		const fx = Math.sin(yaw), fz = Math.cos(yaw);
@@ -1673,7 +1673,7 @@ export async function createDirector(opts) {
 					for (const l of layers) list.push({ name: l.name || l.clip, time: l.time, weight: (l.weight ?? 1) * dw });
 				}
 				if (d && !Array.isArray(d)) {
-					if (d.root) { tmpA.set(d.root.x, d.root.y, d.root.z); danceClear(tmpA, d.root.yaw ?? pose.yaw, ((recipeTime(brk.start) % CYCLE) + CYCLE) % CYCLE); pose.p.lerp(tmpA, dw); pose.yaw = lerpAngle(pose.yaw, d.root.yaw ?? pose.yaw, dw); } // dance clearance on the break's frozen state through the exit fade (recomputing from the resuming recipe snapped the root)
+					if (d.root) { tmpA.set(d.root.x, d.root.y, d.root.z); { const g = ground(tmpA.x, tmpA.z, tmpA.y + 0.02, 0.1); if (g > 0 && Math.abs(g - tmpA.y) < 0.1) tmpA.y = g; } danceClear(tmpA, d.root.yaw ?? pose.yaw, ((recipeTime(brk.start) % CYCLE) + CYCLE) % CYCLE); pose.p.lerp(tmpA, dw); pose.yaw = lerpAngle(pose.yaw, d.root.yaw ?? pose.yaw, dw); } // dance clearance on the break's frozen state through the exit fade (recomputing from the resuming recipe snapped the root)
 					if (d.face) rigs[id].setFace(d.face, dw);
 					if (d.feet && dw > 0.5) planting = d.feet.L !== false || d.feet.R !== false;
 					if (d.look && dw > 0.5) LOOK_DANCE[id] = tmpB.fromArray(d.look).clone(); else delete LOOK_DANCE[id];

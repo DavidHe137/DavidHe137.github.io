@@ -84,3 +84,10 @@ Branch `claude/kitchen-v2-director`. Owns `content/scene/animation.json` (+ frag
   - props.js (minimal edit, noted there): `prop_kettle` added to `MOVABLE` and removed from `DRESSING`, or a static copy stays merged on the burner.
   - Rebaked: the collision grid now reads the grate (0.947) at the old spot.
   - Caveat: the full path's lightmap still has the kettle's baked shadow on the back-left burner.
+- Final pass (a0b489b QA top 5):
+  - Dance roots snap onto the real support (the chef floated at crate height over the plate). The clearance circles are +3 cm for flanks and thighs.
+  - The blancher rests on the free right deck strip (was wedged between the sugar jar and the oil).
+  - The empty carton is cleared to (-0.55, -0.45) after cracking.
+  - The used scallion dish stacks into the used egg bowl (it lay inside the crate footprint).
+  - scallion_cut's eat seat is 15 cm from the seasoner.
+  - Twice now, an inline `//` comment swallowed the rest of a one-line statement. Run `node --check` on a copy of director.js before committing.

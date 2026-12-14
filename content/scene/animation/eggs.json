@@ -728,6 +728,16 @@
     },
     {
      "rat": "cracker_2",
+     "pick": "carton"
+    },
+    {
+     "rat": "cracker_2",
+     "put": "carton",
+     "at": "carton_done",
+     "note": "\u00a724c: the empty carton is cleared away"
+    },
+    {
+     "rat": "cracker_2",
      "home": true
     }
    ]

@@ -466,12 +466,15 @@
     {
      "rat": "scallion_cut",
      "put": "dish_whites",
-     "at": "range_left",
-     "slot": [
-      0.0,
-      0,
-      0.1
-     ]
+     "at": {
+      "in": "egg_bowl",
+      "slot": [
+       0,
+       0.03,
+       0
+      ]
+     },
+     "note": "\u00a724c: the used dish stacks into the used egg bowl (it lay inside the crate footprint, under the chef's tail)"
     },
     {
      "rat": "scallion_cut",

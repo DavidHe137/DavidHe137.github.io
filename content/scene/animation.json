@@ -722,6 +722,22 @@
    ],
    "yaw": 0,
    "note": "§24c: the kettle lives on the fridge top. Its props home on the back-left burner (1.23, 0.955, -0.47) overlapped the whole blanch station (stage, scoop spots, spider rest); no spot on the counter or stove is clear of the rats paths for a 29 cm kettle"
+  },
+  "blancher_home": {
+   "at": [
+    1.79,
+    0.92,
+    -0.14
+   ],
+   "note": "§24c: free right deck strip; it idled wedged between the sugar jar and the oil (forearm in the counter edge)"
+  },
+  "carton_done": {
+   "at": [
+    -0.55,
+    0.92,
+    -0.45
+   ],
+   "note": "§24c: the empty carton goes out of the egg/hand-up area (cracker_1 rested against it)"
   }
  },
  "roster": [
@@ -758,7 +774,7 @@
   },
   {
    "id": "blancher",
-   "home": "pot_side",
+   "home": "blancher_home",
    "idle": "look_around"
   },
   {
