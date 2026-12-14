@@ -1445,8 +1445,23 @@ export async function createDirector(opts) {
 	}
 	// where each rat parks its held object for the break (on the support in front of it)
 	function dropSpot(id, tFreeze) {
+		// §24c: a spot on the rat's own support, clear of prop boxes, resting objects and the other rats'
+		// frozen spots: in front first, then the sides, then behind (5-9 cm out)
 		const s = SEG[id][segAt(id, tFreeze)];
 		const pose = ratPose(s, tFreeze);
+		const others = ids.filter((o) => o !== id).map((o) => ratPose(SEG[o][segAt(o, tFreeze)], tFreeze).p);
+		const resting = Object.keys(objects).filter((k) => { const m = ivAt(k, tFreeze).mode; return m === "at"; }).map((k) => objPosAt(k, tFreeze));
+		const boxes = blockersAt(tFreeze, pose.p.y, 0.02);
+		const used = Object.values(dropCache).map((d) => d.p);
+		for (const r of [0.06, 0.08, 0.1]) for (const da of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, Math.PI]) {
+			const a = pose.yaw + da, q = pose.p.clone().add(new THREE.Vector3(Math.sin(a), 0, Math.cos(a)).multiplyScalar(r));
+			const g = ground(q.x, q.z, pose.p.y + 0.01, 0.02);
+			if (Math.abs(g - pose.p.y) > 0.012 || !onLevel(q.x, q.z, g, 0.025)) continue;
+			if (boxes.some((b) => q.x > b[0] && q.x < b[2] && q.z > b[1] && q.z < b[3])) continue;
+			if (others.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.07) || resting.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.06) || used.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.06)) continue;
+			q.y = g;
+			return { p: q, yaw: a };
+		}
 		const p = pose.p.clone().add(new THREE.Vector3(Math.sin(pose.yaw), 0, Math.cos(pose.yaw)).multiplyScalar(0.05));
 		const g = ground(p.x, p.z, pose.p.y, 0.02);
 		p.y = g > 0 ? g : pose.p.y;
@@ -1538,6 +1553,15 @@ export async function createDirector(opts) {
 				opts2.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 				const mv = opts2.find(([dx, dz]) => onLevel(P.x + dx, P.z + dz, P.y)) || opts2[0];
 				P.x += mv[0]; P.z += mv[1];
+			}
+			// §24c: the height grid can hold levels nothing renders (a thin lip, an underside, a piece the lean
+			// kitchen does not have): if the real geometry right under the root is lower, step down onto it
+			// (stand tops excepted: the slatted crate and open tins let a ray through)
+			if (!surfaces.some((sf) => /^stand_/.test(sf.name || "") && Math.abs((sf.top ?? 0) - P.y) < 0.02 && P.x > sf.x[0] && P.x < sf.x[1] && P.z > sf.z[0] && P.z < sf.z[1])) {
+				_rc.set(_o.set(P.x, P.y + 0.015, P.z), _dn);
+				_rc.far = 0.2;
+				const dn = _rc.intersectObjects(targets, false)[0];
+				if (dn && dn.point.y < P.y - 0.025 && P.y - dn.point.y < 0.16) P.y = dn.point.y;
 			}
 			// over an edge with nothing underfoot (root past the range deck's lip): the nearest footing
 			if (!onLevel(P.x, P.z, P.y)) {
@@ -1914,13 +1938,26 @@ export async function createDirector(opts) {
 				h.position.y += Math.sin(Math.PI * u) * (iv.arc ?? 0.03);
 			}
 			// dance break: anything held or carried is parked in front of its holder, then picked back up
-			if (curBreak && curW > 0 && (iv.mode === "held" || iv.mode === "carried")) {
+			if (curBreak && curW > 0 && (iv.mode === "held" || iv.mode === "carried" || iv.mode === "carried2" || iv.mode === "front")) { // §24c: pair carries too (a bowl hung in the air)
 				const holder = iv.rat || iv.rats[0];
-				const key = holder + "@" + curBreak.start;
+				const key = id + "@" + curBreak.start;
 				const spot = (dropCache[key] ||= dropSpot(holder, ((recipeTime(curBreak.start) % CYCLE) + CYCLE) % CYCLE));
+				if (spot.seat === undefined) { // lie it down the way it rests (a tool flat, anything on its lowest point)
+					const pq = h.position.clone(), qq = h.quaternion.clone();
+					h.position.copy(spot.p);
+					const flat = PROP_AXES[o.type] && !o.restUpright;
+					for (const dy of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) { // the whole footprint on the support (a parked knife's blade stuck past the edge)
+						spot.q = new THREE.Quaternion().setFromAxisAngle(_up, spot.yaw + dy); if (flat) spot.q.multiply(LAY_FLAT);
+						h.quaternion.copy(spot.q);
+						const bx = solidBox(h), m = 0.004;
+						spot.seat = bx.isEmpty() ? 0 : bx.min.y - spot.p.y;
+						if (bx.isEmpty() || [[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m]].every(([x, z]) => Math.abs(ground(x, z, spot.p.y + 0.01, 0.02) - spot.p.y) < 0.015)) break;
+					}
+					h.position.copy(pq); h.quaternion.copy(qq);
+				}
 				const k = smooth(Math.min(1, curW / 0.6));
-				h.position.lerp(spot.p, k);
-				h.quaternion.slerp(_qd.setFromAxisAngle(_up, spot.yaw), k);
+				h.position.lerp(_hp.copy(spot.p).setY(spot.p.y - spot.seat + 0.002), k);
+				h.quaternion.slerp(spot.q, k);
 			}
 			h.updateMatrixWorld(true);
 		};

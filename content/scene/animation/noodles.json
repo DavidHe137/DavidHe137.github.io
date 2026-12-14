@@ -576,15 +576,6 @@
      "note": "§24c: two-rat carry (one rat carrying a serving bowl had its head in the bowl)"
     },
     {
-     "rat": "noodle_cook",
-     "pick": "plating_spider"
-    },
-    {
-     "rat": "noodle_cook",
-     "put": "plating_spider",
-     "at": "chopsticks_rest"
-    },
-    {
      "rat": "porter_a",
      "pick": "noodles"
     },
@@ -634,16 +625,8 @@
      "at": "pot_step",
      "face": 180,
      "loops": 10,
-     "to": "chopsticks_rest"
-    },
-    {
-     "rat": "noodle_cook",
-     "pick": "plating_spider"
-    },
-    {
-     "rat": "noodle_cook",
-     "put": "plating_spider",
-     "at": "plating_spider"
+     "to": "plating_spider",
+     "note": "§24c: the spider stays in the pot until the stir and is laid at its plating spot afterwards (the chopsticks rest is where bowl_3 is set down)"
     }
    ]
   },
