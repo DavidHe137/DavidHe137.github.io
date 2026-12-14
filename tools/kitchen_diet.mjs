@@ -1,7 +1,8 @@
 // kitchen.glb -> kitchen_lean.glb: "bake the look" (SPEC §25b). Assets track. Generator; never hand-edit the output.
 //   1. blender -b assets/build/kitchen.blend -P tools/blender/bake_look.py -- [--size 2048 --samples 96]
 //   2. python3 -I tools/blender/look_encode.py [--size 1024 --q 80]
-//   3. node tools/kitchen_diet.mjs [--in assets/build/kitchen.glb] [--out assets/models/kitchen_lean.glb] [--error 0.0008]
+//   (or the engine bake: blender uv_repack.py -> node tools/kitchen_uv2.mjs -> node tools/look_bake_three.mjs)
+//   3. node tools/kitchen_diet.mjs [--in <auto from look_web.json uv>] [--uv TEXCOORD_1|TEXCOORD_2] [--out assets/models/kitchen_lean.glb] [--error 0.0008]
 // The lightmap-group meshes kitchen_<g> (room, wall, counter, cabinets) get ONE material each:
 //   BAKED_<g>: KHR_materials_unlit, baseColorTexture = look_<g>.webp on TEXCOORD_0 (= the old UV1 atlas),
 //   metallicRoughnessTexture = spec_<g>.webp (G roughness, B metal; for an optional env reflection, ignored by unlit),
@@ -20,8 +21,13 @@ const { joinPrimitives, dequantize } = require("@gltf-transform/functions");
 const { MeshoptDecoder, MeshoptEncoder } = require("meshoptimizer");
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const opt = { in: "assets/build/kitchen_look.glb", out: "assets/models/kitchen_lean.glb", look: "assets/build/look/web", error: 0.0008, atlas: 1024, tile: 64, label: 128 };
+const opt = { uv: "", in: "",  out: "assets/models/kitchen_lean.glb", look: "assets/build/look/web", error: 0.0008, atlas: 1024, tile: 64, label: 128 };
 const a = process.argv.slice(2); for (let i = 0; i < a.length; i += 2) opt[a[i].replace(/^--/, "")] = isNaN(Number(a[i + 1])) ? a[i + 1] : Number(a[i + 1]);
+// bake source: look_web.json says which UV the look was baked in (three bake: TEXCOORD_2 of kitchen_uv2.glb; Cycles
+// bake_look.py: TEXCOORD_1 of kitchen_look.glb)
+const webPre = JSON.parse(fs.readFileSync(path.resolve(root, opt.look, "look_web.json"), "utf8"));
+opt.uv ||= webPre.uv || "TEXCOORD_1";
+opt.in ||= opt.uv === "TEXCOORD_2" ? "assets/build/kitchen_uv2.glb" : "assets/build/kitchen_look.glb";
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
 const doc = await io.read(path.resolve(root, opt.in));
@@ -43,10 +49,10 @@ for (const g of Object.keys(web.groups)) {
 	if (fs.existsSync(specP)) mat.setMetallicRoughnessTexture(doc.createTexture(`spec_${g}`).setImage(new Uint8Array(fs.readFileSync(specP))).setMimeType("image/webp"));
 	const prims = mesh.listPrimitives().filter((p) => p.getMode() === 4);
 	for (const p of prims) {
-		const uv1 = p.getAttribute("TEXCOORD_1");
-		if (!uv1) throw new Error(`kitchen_${g}: primitive without TEXCOORD_1`);
+		const uv1 = p.getAttribute(opt.uv);
+		if (!uv1) throw new Error(`kitchen_${g}: primitive without ${opt.uv}`);
 		p.setAttribute("TEXCOORD_0", uv1);
-		for (const k of ["TEXCOORD_1", "NORMAL", "TANGENT", "COLOR_0"]) p.setAttribute(k, null);
+		for (const k of ["TEXCOORD_1", "TEXCOORD_2", "NORMAL", "TANGENT", "COLOR_0"]) p.setAttribute(k, null);
 		p.setMaterial(mat);
 	}
 	const j = joinPrimitives(prims);
