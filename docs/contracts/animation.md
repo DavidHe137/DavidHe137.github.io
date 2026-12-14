@@ -25,16 +25,27 @@
 - `enterDance(beatClock)` and `exitDance()`
 - `duration`, `count`, `rats` (ids), `ratObjects`, `rigs`, `objects`, `schedule`, `place(name)`, `ground(x,z)`, `config`
 - `stateOf(id, t?)` returns `{kind, clip, airborne, inside}`. Checks (check_scene, anim_audit) should exempt `airborne` rats (mid-hop) from float/stacked, and `inside` rats (a deliberate tuck-in such as the napper under its blanket) from sunk.
+- `poke(id, point)` (§25f): the rat reacts in place over the cycle: root untouched, crossfade (`reactions.fade`, 0.3 s) into a reaction clip and back, look at `point`, face. Pokes within `reactions.memory` (8 s) escalate through `reactions.levels` (startle `chef_react` → `look_around` → `sniff` grumpy → face turned away, cheeks puffed); up to 3 neighbours within 0.4 m glance over (head only). If the paws hold something, or a crew job, walk or hop needs the body, only head and face react. Returns `{id, level, glancers}`. `ratOf(object3d)` maps a picked mesh to a rat id; `reacting` lists ids mid-reaction. Live only (not in `?t=` shots).
+- `bake`: `{fingerprint, active, sample(t)}` (§25d, see below).
 - `solidBox(obj)` (export): the bounds of an object's solid geometry, skipping engine FX (`fx_*`, steam, haze), `col_*` proxies and depth-less transparent sheets. Use it instead of `Box3.setFromObject`, because an FX quad parented under the pot is 2 m wide.
 
 `install(root, ctx)` follows §11. The engine must set `renderer.localClippingEnabled = true`.
+
+### Baked cycle (§25d, stage 1)
+- `content/scene/animation.bake.bin` (cfg `bake`), written by `node tools/bake_cycle.mjs` (~75 s, headless). It holds per rat the root correction the runtime passes (separation + support settle) would apply, at 10 Hz, rate-limited to 0.25 m/s (no teleports), sparse int16 runs. Format: `RBK1`, u32 header length, JSON `{v, hz, cycle, fingerprint, q, rats, runs:[[ratIdx, f0, count, offset]]}`, pad to 4, Int16 (dx, dy, dz) × q m.
+- When it loads and its `fingerprint` (hash of the compiled schedule) matches, the director adds it to the compiled pose and **skips separation and the support raycasts** every frame. A stale bake is ignored with a `[director:bake]` info line and the runtime passes run. `?bake=0` forces the runtime path. **Re-bake after any change to animation.json, props/kitchen geometry or the director's compile.**
+- Report: `docs/shots/director/bake_report.json` (bytes, corrected-frame %, smoothed spikes, rat-rat overlaps at 2 Hz).
+
+### Plan-time gap fill (§24b)
+- After compile, every run of static segments (idle gaps, waits, syncs, end-of-cycle rest) longer than `cfg.fill.min` (6 s) becomes in-place beats: watch (idle + look-at at the nearest busy rat), rear_up → reared_idle/sniff → settle, look_around. Same spot, yaw and posture at both ends; paws busy → watch only. Fill segments have `fill: true` in `schedule.segments`. `cfg.fill = {min, beat:[lo, hi]}`; `min: 0` disables.
+- Measure with `node tools/web/busy_table.mjs --md docs/shots/director/busy.md`.
 
 ### Held objects and parts
 - A held object follows its clip's tool frame when `meta.tool.name === object.type` (any hand). When a clip with its own tool frame crossfades in or out, the held transform is blended across the fade.
 - `move` from a held object starts at the releasing hand. It takes an optional `arc` (default 0.03 m).
 - Objects may give `show: {state: childStateName}` to alias adopted `state_*` children (e.g. raw1..raw4 → state_raw, plus `levels`). Non-adopted dyn clones with `state_*` children also toggle them.
 - Clip `extras.parts = {name: {node, bone, from, to, local:[x,y,z,qx,qy,qz,qw], offset:[...]}}`: between the `from` and `to` events the part rides `bone` at `local`; otherwise it follows the object at `offset`.
-- A tool at rest (`at` a place) lies flat: tip along the place yaw, spine sideways, lifted by `restLift` (3 mm). Objects with `restUpright: true` (a utensil in a crock) stay upright.
+- A tool at rest (`at` a place) lies flat: tip along the place yaw, spine sideways, its lowest point on the support plus `restLift` (3 mm). The yaw is turned in 90° steps until the whole laid-flat footprint is on the support. A `put` at a place that declares a `yaw` uses it (not the rat's facing), so the rest pose matches the object's start pose across the cycle wrap. Objects with `restUpright: true` (a utensil in a crock) stay upright.
 - A release event may carry `at: [x, y, z]`, the object's position in rat-local axes (x left, y up, z forward). The following `move` starts exactly there.
 - PROP_AXES also covers egg, egg_shell and salt_cellar (dyn +Z tip / +Y top → clip +Y / +Z).
 
@@ -71,7 +82,8 @@
 - **Footing (plan time):** walk targets and homes meant for the static surface move to the nearest spot within 20 cm that is cleanly on it: off the raised lip beside the range, back from an edge. A spot hanging in the air (more than 15 cm above whatever is below it, such as the fridge handle's height past the counter) drops to the nearest support up to 12 cm lower. Spots on dynamic stands are left alone.
 - **Height grid:** 2 cm cells, up to 16 levels each, either winding, with thin lips caught by walking the triangle edges. `ground(x, z, y, reach)` returns the highest level at or below `y + reach`.
 - **Pick and put below the support:** when the object is lower than the rat's support (the colander in the sink), or the spot has no footing at all (the carton on a fridge shelf), the rat reaches from the rim. That is the last point toward the object with its centre and flanks still on its own level.
-- **roster:** `{id, home, idle}`. It has 25 rats, which is every id in the SPEC §18 table. The §18 heading says 26, but the table lists 25. A 26th rat is one roster line plus a task, and the director uses whatever the roster holds (`count` trims it by importance).
+- **roster:** `{id, home, idle}`. **16 cooks (§24a)**: chef, taster, seasoner, cracker_1/2, scorer, blancher, peeler_1/2, chopper, scallion_wash, scallion_cut, noodle_cook, porter_a/b, plater. A new rat is one roster line plus a task; the director uses whatever the roster holds. `userLookRat` (default: first rat) follows the hovered poster.
+- **cycle:** 535 s (recipe ends ~515 s; three prep tracks start at t = 0). `fill`, `reactions`, `bake` as above.
 - **objects:** `{id, type, state, at|in, slot}`
 - **tasks:** `{id, after, at, steps}`. The step vocabulary is in the director.js header.
 - **surfaces:** support boxes, used for feet, tails and drops

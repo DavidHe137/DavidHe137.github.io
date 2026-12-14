@@ -72,12 +72,13 @@
    "note": "the knife rests here between the scoring crews (clear of the garlic)"
   },
   "spider_rest": {
-   "socket": "socket_rest_spider",
    "at": [
-    0.78,
-    0.92,
-    -0.16
-   ]
+    1.44,
+    0.955,
+    -0.6
+   ],
+   "yaw": 180,
+   "note": "\u00a724c: the spider rests on the range deck behind the wok, where it lies between dips (was socket_rest_spider at the counter edge, basket hanging off). The final put uses the same yaw so the cycle wrap does not pop."
   },
   "spider_wait": {
    "at": [
@@ -306,17 +307,18 @@
   },
   "rest_peeler_1": {
    "at": [
-    0.04,
+    -0.33,
     0.92,
-    -0.06
+    -0.1
    ],
-   "yaw": 0
+   "yaw": 0,
+   "note": "\u00a724c: out of the plating zone (bowls/colander x 0.1..0.55 from ~270 s)"
   },
   "rest_peeler_2": {
    "at": [
-    -0.06,
+    -0.19,
     0.92,
-    -0.05
+    -0.09
    ],
    "yaw": 0
   },
@@ -357,9 +359,10 @@
    "at": [
     -0.02,
     0.92,
-    -0.16
+    -0.17
    ],
-   "yaw": 0
+   "yaw": 0,
+   "note": "\u00a724c: rest spots >= 0.15 m apart and >= 9 cm back from the edge (rats are 15 cm long)"
   }
  },
  "objects": [
@@ -512,11 +515,11 @@
    ]
   },
   {
-   "id": "blanch",
+   "id": "stage_tomatoes",
    "after": [
-    "score",
-    "pot_to_burner"
+    "score"
    ],
+   "note": "\u00a724b: the scored tomatoes are staged behind the wok while the pot is still on its way (was inside blanch, serial)",
    "steps": [
     {
      "carry": "tomato_1",
@@ -526,6 +529,47 @@
      ],
      "to": "stage_1"
     },
+    {
+     "carry": "tomato_2",
+     "rats": [
+      "scorer",
+      "chopper"
+     ],
+     "to": "stage_2"
+    },
+    {
+     "carry": "tomato_3",
+     "rats": [
+      "scorer",
+      "chopper"
+     ],
+     "to": "stage_3"
+    },
+    {
+     "rat": "peeler_1",
+     "walk": "rest_peeler_1"
+    },
+    {
+     "rat": "peeler_2",
+     "walk": "rest_peeler_2"
+    },
+    {
+     "rat": "scorer",
+     "walk": "rest_scorer"
+    },
+    {
+     "rat": "chopper",
+     "walk": "rest_chopper"
+    }
+   ]
+  },
+  {
+   "id": "blanch",
+   "after": [
+    "score",
+    "pot_to_burner"
+   ],
+   "steps": [
     {
      "rat": "peeler_1",
      "walk": "rest_peeler_1"
@@ -728,14 +772,6 @@
      "note": "step back off the board (no idling with a paw in it)"
     },
     {
-     "carry": "tomato_2",
-     "rats": [
-      "scorer",
-      "chopper"
-     ],
-     "to": "stage_2"
-    },
-    {
      "sync": [
       "blancher",
       "scorer"
@@ -927,14 +963,6 @@
      "rat": "peeler_2",
      "walk": "rest_peeler_2",
      "note": "step back off the board (no idling with a paw in it)"
-    },
-    {
-     "carry": "tomato_3",
-     "rats": [
-      "scorer",
-      "chopper"
-     ],
-     "to": "stage_3"
     },
     {
      "rat": "scorer",
@@ -1145,7 +1173,8 @@
     {
      "rat": "blancher",
      "put": "spider",
-     "at": "spider_rest"
+     "at": "spider_rest",
+     "yaw": 180
     },
     {
      "rat": "blancher",

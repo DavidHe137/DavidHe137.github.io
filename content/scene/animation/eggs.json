@@ -780,7 +780,7 @@
     },
     {
      "crew": [
-      "whisker",
+      "cracker_1",
       "seasoner"
      ],
      "do": {
@@ -805,12 +805,12 @@
     {
      "state": "egg_bowl",
      "to": "beaten",
-     "rat": "whisker",
+     "rat": "cracker_1",
      "on": "none",
      "frac": 0.45
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "home": true
     },
     {

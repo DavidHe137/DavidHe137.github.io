@@ -215,18 +215,18 @@
      "at": "oil_spot"
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "pick": "egg_bowl",
      "clip": "wok_pick_high",
      "dist": 0.104
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "walk": "wok_side"
     },
     {
      "give": "egg_bowl",
-     "from": "whisker",
+     "from": "cracker_1",
      "to": "chef",
      "at": "handup"
     },
@@ -271,11 +271,11 @@
     {
      "give": "egg_bowl",
      "from": "chef",
-     "to": "whisker",
+     "to": "cracker_1",
      "at": "handup"
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "put": "egg_bowl",
      "at": "range_left",
      "slot": [
@@ -285,17 +285,17 @@
      ]
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "pick": "wok_spoon",
      "hand": "R"
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "walk": "wok_side"
     },
     {
      "give": "wok_spoon",
-     "from": "whisker",
+     "from": "cracker_1",
      "to": "chef",
      "at": "handup"
     },
@@ -326,13 +326,13 @@
      "on": "contact"
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "pick": "plate_egg",
      "clip": "wok_pick_low",
      "dist": 0.096
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "walk": "wok_side"
     },
     {
@@ -343,7 +343,7 @@
      "sync": [
       "chef",
       "taster",
-      "whisker",
+      "cracker_1",
       "scallion_cut"
      ]
     },
@@ -364,7 +364,7 @@
     },
     {
      "crew": [
-      "whisker",
+      "cracker_1",
       "scallion_cut"
      ],
      "do": {
@@ -406,7 +406,7 @@
      "arc": 0.06
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "put": "plate_egg",
      "at": "plate_egg"
     },
@@ -593,18 +593,18 @@
      "home": true
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "pick": "plate_egg",
      "clip": "wok_pick_low",
      "dist": 0.096
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "walk": "wok_side"
     },
     {
      "give": "plate_egg",
-     "from": "whisker",
+     "from": "cracker_1",
      "to": "taster",
      "at": "handup_t"
     },
@@ -654,11 +654,11 @@
     {
      "give": "plate_egg",
      "from": "taster",
-     "to": "whisker",
+     "to": "cracker_1",
      "at": "handup_t"
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "put": "plate_egg",
      "at": "plate_egg"
     },
@@ -704,17 +704,17 @@
      "face": "wok"
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "walk": "wok_side"
     },
     {
      "give": "wok_spoon",
      "from": "chef",
-     "to": "whisker",
+     "to": "cracker_1",
      "at": "handup"
     },
     {
-     "rat": "whisker",
+     "rat": "cracker_1",
      "put": "wok_spoon",
      "at": "spoon_rest"
     },

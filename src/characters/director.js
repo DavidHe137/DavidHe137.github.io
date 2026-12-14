@@ -930,7 +930,7 @@ export async function createDirector(opts) {
 		}
 		const yaw0 = S.yaw;
 		const off = opt.offset || 0;
-		const seg = { t0, t1: t0 + dur, kind: "act", clip, once, tau: (t) => t - t0 + off, p: S.p.clone(), yaw: (t) => lerpAngle(yaw0, yaw, smooth((t - t0) / 0.35)) };
+		const seg = { t0, t1: t0 + dur, kind: "act", clip, once, tau: (t) => t - t0 + off, p: S.p.clone(), yaw: (t) => lerpAngle(yaw0, yaw, smooth((t - t0) / 0.35)), hold: !!opt.hold };
 		addSeg(id, seg);
 		S.yaw = yaw;
 		S.lastAct = seg;
@@ -994,7 +994,8 @@ export async function createDirector(opts) {
 				walk(rat, standoff(rat, tgt, st.dist ?? 0.07).p, { start, clip: st.walkClip });
 				const seg = act(rat, st.clip || "put_down", { face: tgt });
 				const tr = evTime(seg, "release");
-				objPush(st.put, inObj ? { t0: tr, mode: "in", in: inObj, slot } : { t0: tr, mode: "at", p: tgt.clone().add(V3(slot)), yaw: st.yaw != null ? THREE.MathUtils.degToRad(st.yaw) : S.yaw, rot: st.rot });
+				const pyaw = typeof st.at === "string" && cfg.places?.[st.at]?.yaw != null ? place(st.at).yaw : null; // §24c: a place with a yaw sets the rest pose (not the rat's facing)
+				objPush(st.put, inObj ? { t0: tr, mode: "in", in: inObj, slot } : { t0: tr, mode: "at", p: tgt.clone().add(V3(slot)), yaw: st.yaw != null ? THREE.MathUtils.degToRad(st.yaw) : pyaw ?? S.yaw, rot: st.rot });
 				if (S.holding === st.put) S.holding = null;
 			} else if (st.fill) {
 				// {fill: obj, rat?, from: 1, to: 0, on: 'contact', until: 'drained', dur?}: animate the
@@ -1287,7 +1288,80 @@ export async function createDirector(opts) {
 		}
 		return { p, yaw };
 	}
+
+	// ---------- §24b plan-time fill: no rat stands static for long ----------
+	// A run of static segments (idle gaps, waits, syncs, the end-of-cycle rest) longer than cfg.fill.min
+	// becomes a sequence of short legible beats in place: watching the nearest busy rat (rig look-at),
+	// rearing up to look, sniffing, looking around. Same spot, same facing, same posture at both ends,
+	// so nothing new can clip; a rat with something in its paws only turns its head. Zero runtime cost
+	// beyond the LOOK entries (looked up per frame like any other).
+	const FILL = { min: 6, beat: [2.5, 4.5], ...(cfg.fill || {}) };
+	const STATIC_CLIPS = new Set(["fours_idle", "idle", "reared_idle", "idle_breathe"]);
+	const isStatic = (s) => s.kind === "idle" || (s.kind === "act" && STATIC_CLIPS.has(s.clip) && !s.hold);
+	const yawAt = (s, t) => (typeof s.yaw === "function" ? s.yaw(t) : s.yaw ?? 0);
+	const HELD = new Set(["held", "carried", "carried2", "front", "frames"]);
+	const holdsDuring = (id, a, b) => Object.values(OBJ).some((L) => L.some((iv) => HELD.has(iv.mode) && (iv.rat === id || iv.rats?.includes(id)) && iv.t0 < b && (iv.t1 ?? Infinity) > a));
+	const busyAt = (id, t) => { const s = SEG[id][segAt(id, t)]; return s && !isStatic(s) && !s.fill; };
+	function watchTarget(id, p, yaw, t) {
+		let best = null, bd = Infinity;
+		for (const o of ids) {
+			if (o === id || !busyAt(o, t)) continue;
+			const q = ratPose(SEG[o][segAt(o, t)], t).p, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
+			if (d < 0.05 || d > 1.6 || Math.abs(q.y - p.y) > 0.5) continue;
+			const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - yaw), Math.cos(Math.atan2(dx, dz) - yaw)));
+			const score = d * (ang > 1.9 ? 3 : 1 + ang * 0.3); // in front of it first
+			if (score < bd) { bd = score; best = o; }
+		}
+		return best;
+	}
+	let fillCount = 0;
+	if (FILL.min > 0 && QUAD) for (const id of ids) {
+		const L = SEG[id], out = [];
+		const R = rng(seed * 31 + id.length * 977 + id.charCodeAt(0));
+		for (let i = 0; i < L.length;) {
+			if (!isStatic(L[i])) { out.push(L[i++]); continue; }
+			let j = i;
+			while (j + 1 < L.length && isStatic(L[j + 1]) && L[j + 1].p && L[i].p && L[j + 1].p.distanceTo(L[i].p) < 1e-4) j++;
+			const first = L[i], a0 = first.t0, b = L[j].t1;
+			if (b - a0 <= FILL.min || !first.p) { for (let k = i; k <= j; k++) out.push(L[k]); i = j + 1; continue; }
+			// keep the first half second as authored (a turn to face may be easing in), then the beats
+			const a = Math.min(b, a0 + 0.5);
+			out.push({ ...first, t1: a });
+			const p = first.p.clone(), yaw = yawAt(first, a), P0 = postureOf(first.clip) || "fours", paws = holdsDuring(id, a, b);
+			const restClip = P0 === "reared" ? "reared_idle" : "fours_idle";
+			let t = a, lastWatch = true; // the authored half second reads as a watch
+			const lo = FILL.beat[0], hi = FILL.beat[1], up = P0 === "fours";
+			const riseLen = (meta.rear_up?.length || 0.5) + (meta.settle?.length || 0.5);
+			const beat = (clip, dur, look) => {
+				const t0 = t, c = hasClip(clip) ? clip : restClip;
+				out.push({ t0, t1: t0 + dur, kind: "act", clip: c, once: meta[c]?.loop === false, tau: (tt) => tt - t0, p, yaw, fill: true });
+				if (look) { const w = watchTarget(id, p, yaw, t0 + dur * 0.5); if (w) LOOK.push({ id, t0, t1: t0 + dur, at: lookTarget(w) }); }
+				t += dur;
+			};
+			const move = (dur) => { // a move that starts and ends in the run's posture
+				const k = R();
+				const body = up && k < 0.45 ? "reared_idle" : k < (up ? 0.8 : 0.65) || dur - (up ? riseLen : 0) < 5 ? "sniff" : "look_around";
+				if (up) beat("rear_up", meta.rear_up?.length || 0.5, false);
+				beat(body, dur - (up ? riseLen : 0), body !== "look_around");
+				if (up) beat("settle", meta.settle?.length || 0.5, false);
+				lastWatch = false;
+			};
+			while (b - t > 0.05) {
+				const r = b - t, rest = lo + R() * (hi - lo);
+				if (paws) { beat(restClip, Math.min(r, rest), true); continue; } // something in its paws: watch (head only)
+				if (lastWatch && r >= (up ? riseLen + 1.6 : 2.2)) { move(Math.min(r, (up ? riseLen : 0) + 2.2 + R() * 2.8)); continue; }
+				// watch; never leave a remainder too short for the next move
+				const w = r - rest < (up ? riseLen + 1.6 : 2.2) ? r : rest;
+				beat(restClip, w, true);
+				lastWatch = true;
+			}
+			fillCount++;
+			i = j + 1;
+		}
+		SEG[id] = out;
+	}
 	let userLook = null;
+	const LOOK_RAT = cfg.userLookRat || (R_.reader ? "reader" : ids[0]); // who follows the hovered poster (§24a: no head-chef reader)
 	const LOOK_DANCE = {};
 	// ---------- dance breaks (§19) ----------
 	// Master time m always advances; recipe time pauses during a break. A break is a window
@@ -1439,6 +1513,8 @@ export async function createDirector(opts) {
 				if (p.clip !== s.clip) { list[0].weight = w; list.push({ name: p.clip, time: p.tau ? p.tau(tt) : tt - p.t0, weight: 1 - w }); }
 			}
 			const pose = ratPose(s, tt);
+			if (BAKE) BAKE.add(id, tt, pose.p);
+			else poseP[id] = pose.p;
 			let planting = s.kind !== "hop";
 			rigs[id].setFace(null);
 			if (dw > 0 && opts.danceDriver) {
@@ -1459,17 +1535,31 @@ export async function createDirector(opts) {
 				delete LOOK_DANCE[id];
 				if (dw > 0) { for (const l of list) l.weight *= 1 - dw; list.push({ name: hasClip("idle_breathe") ? "idle_breathe" : "idle", time: m - brk.start, weight: dw }); } // no dance engine: a living hold
 			}
+			const rx = REACT[id];
+			if (rx) {
+				const u = m - rx.t0;
+				if (u > rx.dur) delete REACT[id];
+				else if (u >= 0) {
+					const w = Math.min(smooth(u / REACT_FADE), 1 - smooth((u - rx.dur + REACT_FADE) / REACT_FADE)) * (1 - dw);
+					// in place, root untouched; the clip only when the paws are free and no crew/walk/hop needs the body
+					if (rx.clip && w > 0 && reactSafe(id, s, tt)) { for (const l of list) l.weight *= 1 - w; list.push({ name: rx.clip, time: u, weight: w }); }
+					if (rx.face) rigs[id].setFace(rx.face, w);
+				}
+			}
 			rigs[id].setClips(list);
 			ratObjects[id].position.copy(pose.p);
 			ratObjects[id].rotation.set(0, pose.yaw, 0);
 			rigs[id].setPlanting(planting);
 			rigs[id].lookAt(null);
 		}
-		if (dw < 0.999) separate(tt);
-		if (!warm) settleSupports(tt);
+		if (!BAKE) { // §25d: a baked cycle already holds these (no per-frame raycasts)
+			if (dw < 0.999) separate(tt);
+			if (!warm) settleSupports(tt);
+		}
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
 		for (const id in LOOK_DANCE) rigs[id]?.lookAt(LOOK_DANCE[id]);
-		if (userLook && rigs.reader) rigs.reader.lookAt(userLook);
+		for (const id in REACT) { const rx = REACT[id]; if (rx.look && m >= rx.t0 && m - rx.t0 < rx.dur - 0.2) rigs[id]?.lookAt(typeof rx.look === "function" ? rx.look() : rx.look); }
+		if (userLook && rigs[LOOK_RAT]) rigs[LOOK_RAT].lookAt(userLook);
 		for (const id of ids) rigs[id].mixer.update(0);
 		for (const id of ids) ratObjects[id].updateMatrixWorld(true);
 		const crewNow = CREW.filter((c) => tt >= c.t0 - 0.3 && tt < c.t1 + 0.3);
@@ -1653,14 +1743,24 @@ export async function createDirector(opts) {
 			if (iv.mode === "at") {
 				h.position.copy(iv.p);
 				if (PROP_AXES[o.type] && !o.restUpright) { // a tool at rest lies on its side, tip along the place yaw...
-					if (iv._restYaw === undefined) { // ...turned (90° steps) until both ends lie on the support (no sticks off the edge)
-						if (o.toolLen === undefined) { const bx = solidBox(h); o.toolLen = bx.isEmpty() ? 0.1 : Math.max(bx.max.x - bx.min.x, bx.max.z - bx.min.z, bx.max.y - bx.min.y); }
-						const c = h.position, half = o.toolLen * 0.55, y0 = iv.yaw || 0;
-						const g0 = ground(c.x, c.z, c.y + 0.02, 0.03);
-						const ok = (y) => [1, -1].every((sg) => { const x = c.x + Math.sin(y) * half * sg, z = c.z + Math.cos(y) * half * sg; return Math.abs(ground(x, z, c.y + 0.02, 0.03) - g0) < 0.012; });
-						iv._restYaw = [0, Math.PI / 2, -Math.PI / 2, Math.PI].map((d) => y0 + d).find(ok) ?? y0;
+					if (iv._restYaw === undefined) { // ...turned (90° steps) until its whole footprint lies on the support (no sticks off the edge)
+						// §24c: tools are not centred on their grip (a spider is all basket at one end), so test the real
+						// laid-flat box at each candidate yaw, and seat it on its lowest point (the basket sank 4.5 cm)
+						const c = h.position.clone(), y0 = iv.yaw || 0, g0 = ground(c.x, c.z, c.y + 0.02, 0.03) || c.y;
+						let pick = null;
+						for (const d of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+							h.position.copy(c); h.quaternion.setFromAxisAngle(_up, y0 + d).multiply(LAY_FLAT);
+							const bx = solidBox(h);
+							if (bx.isEmpty()) { pick ??= { yaw: y0 + d, seat: 0 }; break; }
+							const seat = bx.min.y - c.y, m = 0.004;
+							const ok = [[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]].every(([x, z]) => Math.abs(ground(x, z, c.y + 0.02, 0.03) - g0) < 0.012);
+							if (ok) { pick = { yaw: y0 + d, seat }; break; }
+							pick ??= { yaw: y0 + d, seat };
+						}
+						h.position.copy(c);
+						iv._restYaw = pick.yaw; iv._restSeat = pick.seat;
 					}
-					h.quaternion.setFromAxisAngle(_up, iv._restYaw).multiply(LAY_FLAT); h.position.y += o.restLift ?? 0.003;
+					h.quaternion.setFromAxisAngle(_up, iv._restYaw).multiply(LAY_FLAT); h.position.y += (o.restLift ?? 0.003) - (iv._restSeat || 0); // lowest point on the support
 				}
 				else {
 					h.rotation.set(0, iv.yaw || 0, 0);
@@ -1821,12 +1921,109 @@ export async function createDirector(opts) {
 		}
 		return { layout, surfaces: surfaces.map((x) => ({ ...x })), obstacles: obstacles.map((o) => { const c = o.obj ? objPosAt(o.obj, t) : o.anchor; return { name: o.name, min: c.clone().add(o.min).toArray(), max: c.clone().add(o.max).toArray() }; }).concat(parked), rats: ids.slice(), places: Object.fromEntries(Object.keys(cfg.places || {}).map((k) => [k, place(k).p.toArray()])) };
 	}
+
+	// ---------- §25d baked root corrections ----------
+	// tools/bake_cycle.mjs runs this director offline with the runtime passes (separation, support
+	// settle) and records, per rat, how far those passes moved the root away from the compiled pose,
+	// at bake.hz. At runtime the table is added to the compiled pose and the passes are skipped. The
+	// bake carries a fingerprint of the compiled schedule; a stale bake is ignored (runtime passes run).
+	const poseP = {};
+	let BAKE = null;
+	const fingerprint = (() => {
+		let h = 2166136261;
+		const mix = (v) => { h ^= Math.round(v * 1e3) | 0; h = Math.imul(h, 16777619) >>> 0; };
+		mix(CYCLE);
+		for (const id of ids) { for (const c of id) mix(c.charCodeAt(0)); for (const g of SEG[id]) { mix(g.t0); mix(g.t1); const q = g.p || g.from; if (q) { mix(q.x); mix(q.y); mix(q.z); } } }
+		return h.toString(16);
+	})();
+	function parseBake(buf) {
+		const dv = new DataView(buf), n = dv.getUint32(4, true);
+		const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
+		const off = 8 + n + ((4 - ((8 + n) % 4)) % 4);
+		const data = new Int16Array(buf, off, (buf.byteLength - off) >> 1);
+		const runs = {}; // id -> [[f0, count, offset]]
+		for (const [ri, f0, cnt, o] of head.runs) (runs[head.rats[ri]] ||= []).push([f0, cnt, o]);
+		const q = head.q || 1e-4, hz = head.hz;
+		return {
+			head, hz,
+			add(id, t, p) {
+				const R = runs[id];
+				if (!R) return;
+				const f = t * hz, f0 = Math.floor(f), u = f - f0;
+				for (const [a, cnt, o] of R) {
+					if (f0 + 1 < a || f0 >= a + cnt) continue;
+					const at = (k) => (k < a || k >= a + cnt ? 0 : 1);
+					for (let c = 0; c < 3; c++) {
+						const v0 = at(f0) ? data[o + (f0 - a) * 3 + c] : 0, v1 = at(f0 + 1) ? data[o + (f0 + 1 - a) * 3 + c] : 0;
+						const v = (v0 + (v1 - v0) * u) * q;
+						if (c === 0) p.x += v; else if (c === 1) p.y += v; else p.z += v;
+					}
+				}
+			},
+		};
+	}
+	{
+		const flag = typeof location !== "undefined" ? new URLSearchParams(location.search).get("bake") : null;
+		const src = opts.bake ?? (flag === "0" ? null : cfg.bake);
+		if (src) {
+			try {
+				const buf = src instanceof ArrayBuffer ? src : await (await fetch(src)).arrayBuffer();
+				const b = parseBake(buf);
+				if (b.head.fingerprint !== fingerprint || b.head.cycle !== CYCLE) console.info(`[director:bake] stale bake (${b.head.fingerprint} != ${fingerprint}); runtime passes on. Re-run node tools/bake_cycle.mjs`);
+				else BAKE = b;
+			} catch (e) { console.info("[director:bake] no baked cycle, runtime passes on:", e.message); }
+		}
+	}
+	// offline: sample the runtime passes' root corrections at cycle time t (BAKE must be off)
+	function bakeSample(t) {
+		evaluate(t, 0, false);
+		return ids.map((id) => { const a = ratObjects[id].position, b = poseP[id]; return [a.x - b.x, a.y - b.y, a.z - b.z]; });
+	}
+
+	// ---------- §25f reactive layer: poke a rat ----------
+	// director.poke(id, point) -- the engine's picking calls it (director.ratOf(object) maps a hit mesh to
+	// an id). The rat reacts in place over the baked cycle: root untouched, crossfade REACT_FADE in and
+	// out of its scheduled clip, look at the point. Pokes within cfg.reactions.memory seconds escalate
+	// through cfg.reactions.levels; neighbours within cfg.reactions.glance.radius glance over. While the
+	// paws hold something, a crew job, a walk or a hop needs the body, only the head and face react.
+	const RX_CFG = { memory: 8, fade: 0.3, levels: [
+		{ clip: "chef_react", dur: 2.4, face: { brow_up: 0.9, mouth_open: 0.5 }, look: "point" },
+		{ clip: "look_around", dur: 2.6, face: { brow_up: 0.4, smile: 0.3 }, look: "point" },
+		{ clip: "sniff", dur: 2.2, face: { brow_down: 0.7, cheek_puff: 0.6 }, look: "point" },
+		{ clip: "fours_idle", dur: 3.0, face: { brow_angry: 0.9, cheek_puff: 0.8, blink_L: 0.6, blink_R: 0.6 }, look: "away" },
+	], glance: { radius: 0.4, dur: 1.6, max: 3 }, ...(cfg.reactions || {}) };
+	const REACT = {}, POKES = {}, REACT_FADE = RX_CFG.fade;
+	const HELD_MODES = new Set(["held", "carried", "carried2", "front", "frames"]);
+	const holdingAt = (id, t) => { for (const k in OBJ) { const iv = ivAt(k, t); if (HELD_MODES.has(iv.mode) && (iv.rat === id || iv.rats?.includes(id))) return true; } return false; };
+	const crewAt = (id, t) => CREW.some((c) => c.rat === id && t >= c.t0 - 0.3 && t < c.t1 + 0.3);
+	function reactSafe(id, s, t) { return (s.kind === "act" || s.kind === "idle") && !holdingAt(id, t) && !crewAt(id, t); }
+	function poke(id, point = null) {
+		if (!rigs[id]) return null;
+		const hist = (POKES[id] = (POKES[id] || []).filter((x) => time - x < RX_CFG.memory));
+		hist.push(time);
+		const lv = RX_CFG.levels[Math.min(hist.length - 1, RX_CFG.levels.length - 1)];
+		const head = rigs[id].bone("head")?.getWorldPosition(new THREE.Vector3()) || ratObjects[id].position.clone();
+		const pt = point ? new THREE.Vector3(point.x, point.y, point.z) : null;
+		let look = null;
+		if (lv.look === "point" && pt) look = pt;
+		else if (lv.look === "away" && pt) look = head.clone().multiplyScalar(2).sub(pt).setY(head.y - 0.02); // turns its face away
+		REACT[id] = { t0: time, dur: lv.dur, clip: hasClip(lv.clip) ? lv.clip : null, face: lv.face, look };
+		// neighbours glance over (head only)
+		const me = ratObjects[id].position;
+		const near = ids.filter((o) => o !== id && !REACT[o] && ratObjects[o].position.distanceTo(me) < RX_CFG.glance.radius)
+			.sort((a, b) => ratObjects[a].position.distanceTo(me) - ratObjects[b].position.distanceTo(me)).slice(0, RX_CFG.glance.max);
+		for (const o of near) REACT[o] = { t0: time + 0.15, dur: RX_CFG.glance.dur, clip: null, face: { brow_up: 0.5 }, look: () => rigs[id].bone("head").getWorldPosition(new THREE.Vector3()) };
+		return { id, level: Math.min(hist.length, RX_CFG.levels.length), glancers: near };
+	}
+	const ratOf = (obj) => { for (let n = obj; n; n = n.parent) for (const id of ids) if (ratObjects[id] === n) return id; return null; };
 	setTime(opts.t ?? 0);
 
 	return {
 		update, setTime,
 		setLookTarget(p) { userLook = p ? p.clone() : null; },
 		enterDance, exitDance, danceData,
+		poke, ratOf,
+		get reacting() { return Object.keys(REACT); },
 		onEvent(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
 		eventsBetween: (a, b) => CLIP_EVENTS.filter((e) => e.t > a && e.t <= b),
 		get dancing() { return curW > 0; },
@@ -1851,6 +2048,7 @@ export async function createDirector(opts) {
 		ground,
 		place,
 		config: cfg,
+		bake: { fingerprint, get active() { return !!BAKE; }, sample: bakeSample },
 	};
 }
 

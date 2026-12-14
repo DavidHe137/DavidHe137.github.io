@@ -1,0 +1,44 @@
+# Director v2 (phase 2, SPEC §24): notes
+
+Branch `claude/kitchen-v2-director`. Owns `content/scene/animation.json` (+ fragments), `src/characters/director.js`, `rig.js`, `rat.js`, `docs/contracts/animation.md`.
+
+## What changed and why
+- **Roster 25 → 16 (§24a).** Cut: reader, washer, dryer, napper, sweeper, lookout, rope_1, rope_2, and whisker (merged: cracker_1 now leads the beat with the seasoner, and does the wok hand-ups the whisker did).
+  - Their jobs: washing bowl_1 → scallion_wash + peeler_1; compost to bin → peeler_2 + porter_a (crumb sweeping dropped); bowl_3 restock → scallion_cut + blancher.
+  - The sugar jar no longer rides the rope: the object starts at `sugar_landing` on the counter (`objects[].at`), the empty `sugar` task is kept only because `season_taste` lists it in `after`. The `sugar_twine` rope is removed; `fridge_cord` stays.
+  - Hovered-poster look-at (`setLookTarget`) went to the reader; it now goes to `cfg.userLookRat` or the first roster rat.
+- **Parallel mise en place (§24b).** Three tracks start at t = 0: the pot crew (noodle_cook + blancher fill and carry the pot; was the porters), the porters (fridge → eggs, scallions), the scorer + chopper (fetch their own tomatoes from the fruit bowl; was porter_b after the eggs). The tomato carries to the stage moved out of `blanch` into `stage_tomatoes` (after `score`), so the blancher starts as soon as the pot is on.
+  - Effect on the critical path: plate 554 → 460 s, last task 627 → 515 s. Cycle 720 → 535 s.
+- **Plan-time gap fill (director `FILL`, cfg.fill = {min, beat}).** After compile, every run of static segments (idle gaps, waits, syncs, the end-of-cycle rest) longer than `min` (6 s) is rewritten in place into beats: watch (fours/reared idle + rig look-at at the nearest busy rat, front cone first), then a move (rear_up → reared_idle look / sniff → settle, or look_around), alternating. Same position, same yaw, same posture at both ends of the run, so it cannot add clipping; a rat with something in its paws only watches. Fill segments carry `fill: true` in `schedule.segments`.
+  - No runtime cost beyond more LOOK entries and segments (binary-searched).
+
+## Measuring
+- `node tools/web/busy_table.mjs --out docs/shots/director/busy.json --md docs/shots/director/busy.md` (≈1 min, SwiftShader). Static = idle segments or fours_idle/idle/reared_idle/idle_breathe. Work = authored recipe acts and walks; fill = the plan-time beats.
+
+## Gotchas
+- `runTask` warns on an `after` id that no longer exists (startOf filters unknown ids, runTask does not). Keep an empty task rather than deleting an id other fragments depend on.
+- Fragments replace base tasks by id; the household fragment's `open_fridge` overrides the base one (it carries the door drive). Edit the fragment.
+- `postureOf(clip)` defaults to "reared" for clips without meta posture (idle, sniff, look_around) when the library is quadruped. A fill must end in the posture the run started in, or the next authored act's rear_up/settle (inserted at compile time) is wrong.
+- JSON fragments have different formatting (tomato.json is ASCII-escaped, no trailing newline). Round-trip with the same `json.dumps` options to keep diffs small.
+
+## Bake stage 1 (SPEC §25d)
+- **What is baked:** only the root *corrections* from the runtime passes (separation + support settle), not whole roots or clip ids. Clips, times, objects and look-ats are already a pure function of t from the compiled schedule, so baking them would only duplicate data (16 rats × 535 s × 10 Hz of full roots would be ~700 KB; the sparse corrections are ~125 KB).
+- **Rate limit = no teleports.** Sampling the runtime passes showed 1–3 frame shoves of 10–45 cm: a walk path crossing a small object, or the edge-footing search jumping to the nearest footing. Live, those were pops. Offline we look ahead: forward and backward clamp to 0.25 m/s, so a shove becomes a small eased lean-aside. About 550 frames per cycle get smoothed; the list is in the bake report (`smoothedAt`). The real fix is routing around small objects at plan time (next time).
+- **Fingerprint:** FNV over the compiled segments (t0, t1, p) + CYCLE. Props or kitchen moving a socket changes the compiled places, so the bake goes stale automatically and falls back to the runtime path; re-run the bake.
+- Perf (SwiftShader, CPU): director frame 4.03 → 3.11 ms with the bake (no raycasts).
+- Bake time ~75 s: `d.bake.sample(t)` evaluates without warm-up (the passes are stateless), 200 frames per `page.evaluate`.
+
+## Tool rest poses (§24c, found by looking at shots)
+- Tools lay flat at the grip point, so a spider's basket (all at one end, ~5 cm deep) sank 4.5 cm into the counter. The edge test assumed a tool centred on its grip and passed tools whose basket hung past the counter edge. Both are fixed: the director computes the laid-flat solid box per candidate yaw, seats the tool on its lowest point and checks the whole footprint against the height grid. This runs once per rest interval, so it is cheap.
+- `put` used the rat's facing as the rest yaw, so the same tool rested at different angles each time and popped at the cycle wrap. Now a place with `yaw` wins.
+- Socket-resolved rest places (`socket_rest_spider`, z -0.07) sat too close to the edge for a 0.29 m tool; the place now uses explicit coordinates.
+
+## Poke layer (§25f)
+- Built entirely over the playback: a reaction is just one more clip layer with a crossfade weight, plus a face override and look-at. The root is never touched, so no new clipping. Body clips are suppressed while holding, in a crew, walking or hopping (head and face only).
+- The engine's picking should call `director.poke(director.ratOf(hit.object), hit.point)` on a click that wasn't a drag.
+
+## Known / next time
+- Rat-rat "overlaps" in the bake report (~35 samples at 2 Hz) are mostly authored hand-ups: a counter rat hands up to a crate rat 6 cm higher and the roots meet by design. Others are crack/whisk crew partners. Let the mesh-level audit decide.
+- Work share is ~26% per rat; the rest is fill. More real work needs more recipe content (e.g. the noodle cook stirring the water while it heats, the seasoner tasting), which means new clips.
+- Objects reset at the cycle wrap (eggs in the bin back into the carton). This is pre-existing and needs a restock act or a hidden reset moment.
+- `check_scene.mjs` float/sunk flags on stands and on held tomatoes look partly like checker artefacts: its ray hits held objects and open-top stands. Superseded by QA's audit.mjs.
