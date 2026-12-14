@@ -1,6 +1,6 @@
 // Transfer budget audit (SPEC §25a: <= 5 MB for the whole kitchen page, JS included).
 // Usage:
-//   node tools/budget.mjs ["/kitchen.html?render=lean"] [--wait 8000] [--timeout 240000] [--top 25] [--json out.json] [--limit 5]
+//   node tools/budget.mjs ["/kitchen.html?render=lean"] [--swap /assets/a.glb=/assets/b.glb,...] [--wait 8000] [--timeout 240000] [--top 25] [--json out.json] [--limit 5]
 // Serves the repo root (gzip for text types, like GitHub Pages), loads the page in headless Chromium, waits for
 // window.__ready (+ --wait ms so lazy loads land), then sums every response the page received via CDP
 // Network.loadingFinished.encodedDataLength (bytes on the wire, headers included; CDN requests counted too).
@@ -17,14 +17,16 @@ const { chromium } = require("playwright");
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const args = process.argv.slice(2);
 const urlPath = args[0] && !args[0].startsWith("--") ? args.shift() : "/kitchen.html";
-const opt = { wait: 8000, timeout: 240000, top: 25, limit: 5, json: "", w: 1280, h: 800 };
-for (let i = 0; i < args.length; i += 2) { const k = args[i].replace(/^--/, ""); opt[k] = k === "json" ? args[i + 1] : Number(args[i + 1]); }
+const opt = { wait: 8000, timeout: 240000, top: 25, limit: 5, json: "", swap: "", w: 1280, h: 800 };
+for (let i = 0; i < args.length; i += 2) { const k = args[i].replace(/^--/, ""); opt[k] = ["json", "swap"].includes(k) ? args[i + 1] : Number(args[i + 1]); }
+const swaps = Object.fromEntries(opt.swap.split(",").filter(Boolean).map((s) => s.split("=")));
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif", ".glb": "model/gltf-binary", ".bin": "application/octet-stream", ".hdr": "application/octet-stream", ".ktx2": "image/ktx2", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".txt": "text/plain" };
 // GitHub Pages gzips these (checked 2026-12-14 with curl: .glb and .hdr come back content-encoding: gzip; .webp/.png do not).
 const gz = new Set([".html", ".js", ".mjs", ".json", ".css", ".svg", ".txt", ".glb", ".hdr", ".bin", ".wasm"]);
 const server = http.createServer((req, res) => {
-	const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+	let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+	p = swaps[p] || p;
 	let f = path.join(root, p);
 	if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, "index.html");
 	if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); return res.end("404"); }
