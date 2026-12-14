@@ -16,3 +16,6 @@ Format: **Problem → Workaround → Where it applies.**
 - **`batchStatic` only accepted `MeshStandardMaterial`,** so every lean object went unbatched (+60 draw calls). → *Batching now accepts Lambert too.*
 - **SH9 from an equirect HDR on the CPU takes a few ms.** A `CubeCamera` capture instead compiled every full-path material a second time (+70 programs, +13 s in SwiftShader).
 - **Concurrent prefetch + loader requests both hit the network,** because the HTTP cache only helps once the first response completes. → *A `FileLoader.prototype.load` patch hands loaders the prefetch promise (main.js).*
+
+- **Swapping to a parallel asset set:** one URL table applied inside the `FileLoader.prototype.load` patch catches every loader (GLTF, HDR) without touching the track modules. Only `<img>`-loaded files (posters) and the module imports need their own switch.
+- **Retargeting must sample on the union of all tracks' key times.** Track 0 alone was sparse for resampled clips. Play the action LoopOnce + `clampWhenFinished`, or the key at t = duration wraps to frame 0.

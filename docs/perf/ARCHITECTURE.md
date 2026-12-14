@@ -124,3 +124,36 @@ SwiftShader, 1280×800, `t=40`, default roster (side-by-side: `docs/perf/lean_vs
 **Known look gaps:**
 - Metals (stove, brass) have no reflections and get a dark diffuse stand-in; env_spec from the assets track will fix this.
 - The close-up shots are sharper: tilt-shift instead of depth DOF.
+
+## Round 5 (2026-12-14): lean on the assets track's lean files
+
+`?render=lean` now loads the assets track's lean set. One swap table in main.js (`LEAN_SWAP`, applied in the FileLoader patch) maps:
+- `kitchen.glb` → `kitchen_lean.glb`: BAKED_ unlit statics, radiance_scale 3.0, no lightmaps.
+- `props.glb` → `props_lean.glb` and `record_player.glb` → `record_player_lean.glb`: atlas materials.
+- `assets/hdri/*` → `assets/env/*` (small RGBE files).
+- `skyline.js` → `src/engine/backdrop.js`, a copy of tools/skyline/backdrop_ref.js: 6 layers, ~320 KB.
+- Posters `.png` → `.webp`.
+
+Other changes:
+- The lean probe uses env.json's SH9.
+- In lean, the prefetch skips skyline.glb, the lightmaps, the full HDRs and the RectAreaLight LTC tables.
+- lighting.js never loads a lightmap for a `BAKED_` material.
+- props.js: atlas materials stay out of the low-tier flat merge.
+- rig.js `retargetClips` now samples on the union of every track's key times, with LoopOnce + clamp for the end key. Before, it sampled at track 0's times only, so compressed clips played coarse (worst 176° off).
+
+`tools/budget.mjs "/kitchen.html?render=lean"` (gzip as GitHub Pages serves): **4.09 MB total, under the 5 MB limit** (it was 5.53 MB before the WebP posters, and ~16.3 MB for the current path). There are no duplicate fetches of models or textures.
+
+SwiftShader 1280×800, t=40 (`docs/perf/lean_vs_current.jpg`):
+
+| | current | lean |
+|---|---|---|
+| veil lifts (`firstRoomFrame`) | 6.1–6.6 s | **1.8 s** |
+| ready (frozen, 24 frames) | 63–77 s | 29–31 s |
+| draw calls (default / wide / counter) | 350 / 390 / 214 | 277 / 321 / 183 |
+| triangles (default / wide / counter) | 1.09 M / 1.12 M / 0.78 M | **0.39 M / 0.42 M / 0.33 M** |
+| shader programs | ~140 | 54 |
+
+**Still over §25a:**
+- **Draw calls (~280 vs 150):** about half are the rats (16 skinned meshes, each in the main and shadow passes) plus loose props. Instancing the rats (lever 2) is next.
+- **Triangles (~390k vs 300k):** mostly props_lean (127k) and kitchen_lean (95k), plus the rats.
+- **Programs (54 vs 30):** Lambert, depth and FX variants. The remaining full-path shader materials (fx, posters, steam) are the next cut.
