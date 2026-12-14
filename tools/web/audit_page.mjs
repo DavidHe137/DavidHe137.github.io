@@ -23,7 +23,7 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4
 const _line = new THREE.Line3(), _cp = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
 
 let E, D, THREE_, O = {}, kitchenRoot, ratRoot = new Map(), objHolder = new Map(), propRoot, setBox;
-let viewCams = [], templates = [], staticParts = [], ratGen = {}, prev = { t: null, rat: {}, obj: {} }, idleRun = {};
+let standBoxes = [], viewCams = [], templates = [], staticParts = [], ratGen = {}, prev = { t: null, rat: {}, obj: {} }, idleRun = {};
 
 const worldVisible = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
 function eligible(o) {
@@ -72,6 +72,10 @@ export async function init(opts = {}) {
 	E.scene.traverse((o) => { if (!kitchenRoot && /^kitchen_counter/.test(o.name)) { let n = o; while (n.parent && n.parent !== E.scene) n = n.parent; kitchenRoot = n; } });
 	E.scene.updateMatrixWorld(true);
 	setBox = kitchenRoot ? new THREE.Box3().setFromObject(kitchenRoot) : new THREE.Box3(new THREE.Vector3(-3, -0.1, -3), new THREE.Vector3(4, 3, 2));
+	standBoxes = [];
+	{ const seen = new Set(); const add = (n) => { if (!n || seen.has(n)) return; seen.add(n); n.updateWorldMatrix(true, true); const b = new THREE.Box3().setFromObject(n); if (!b.isEmpty()) standBoxes.push(b); };
+		for (const n of Object.values(E.propsApi?.stands || {})) add(n);
+		E.scene.traverse((o) => { if (/^stand_/.test(o.name || "") && !/^stand_.*_\d+$/.test(o.name)) add(o); }); }
 	// static parts: world matrices fixed after load
 	staticParts = []; templates = [];
 	const t0 = performance.now();
@@ -326,7 +330,9 @@ export function sample(t, { geometry = true } = {}) {
 			const hit = rc.intersectObjects(targets, false)[0];
 			if (!hit) { push({ t, kind: "no_support", a: "rat:" + id, at: arr(p) }); continue; }
 			let gy = hit.point.y;
-			for (let n = hit.object; n; n = n.parent) if (/^stand_(noodle_cook|blancher)/.test(n.name || "")) { gy = Math.max(gy, new THREE.Box3().setFromObject(n).max.y); break; }
+			// open-top tins and slatted crates (stand_*): a down-ray falls inside the tin / between the slats. A rat
+			// over a stand's footprint, within 2 cm of its top, stands on it (check_scene's rule, for every stand)
+			for (const sb of standBoxes) if (p.x > sb.min.x - 0.005 && p.x < sb.max.x + 0.005 && p.z > sb.min.z - 0.005 && p.z < sb.max.z + 0.005 && Math.abs(p.y - sb.max.y) < 0.02) gy = Math.max(gy, sb.max.y);
 			if (gy > p.y + O.sinkTol && !st.inside) push({ t, kind: "rat_sunk", a: "rat:" + id, b: entityOf(hit.object).id, bMesh: hit.object.name, depth: r3(gy - p.y), at: arr(p) });
 			else if (gy < p.y - O.floatTol && !st.airborne) push({ t, kind: "rat_float", a: "rat:" + id, b: entityOf(hit.object).id, bMesh: hit.object.name, gap: r3(p.y - gy), at: arr(p) });
 		}
