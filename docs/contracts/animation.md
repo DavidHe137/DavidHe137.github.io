@@ -85,7 +85,7 @@
 - **Height grid:** 2 cm cells, up to 16 levels each, either winding, with thin lips caught by walking the triangle edges. `ground(x, z, y, reach)` returns the highest level at or below `y + reach`.
 - **Pick and put below the support:** when the object is lower than the rat's support (the colander in the sink), or the spot has no footing at all (the carton on a fridge shelf), the rat reaches from the rim. That is the last point toward the object with its centre and flanks still on its own level.
 - **roster:** `{id, home, idle}`. **16 cooks (§24a)**: chef, taster, seasoner, cracker_1/2, scorer, blancher, peeler_1/2, chopper, scallion_wash, scallion_cut, noodle_cook, porter_a/b, plater. A new rat is one roster line plus a task; the director uses whatever the roster holds. `userLookRat` (default: first rat) follows the hovered poster.
-- **cycle:** 535 s (recipe ends ~515 s; three prep tracks start at t = 0). `fill`, `reactions`, `bake` as above.
+- **cycle:** 600 s (recipe ends ~515 s; three prep tracks start at t = 0). `fill`, `reactions`, `bake` as above.
 - **objects:** `{id, type, state, at|in, slot}`
 - **tasks:** `{id, after, at, steps}`. The step vocabulary is in the director.js header.
 - **surfaces:** support boxes, used for feet, tails and drops

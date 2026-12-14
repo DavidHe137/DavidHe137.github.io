@@ -1,7 +1,7 @@
 {
  "version": 2,
  "note": "Animation-track scene data (SPEC §18, §21). Places resolve through sockets/stands at runtime; 'at' is only a fallback. Station actions not yet authored fall back to the 'work' clip. Units add content/scene/animation/<unit>.json fragments. Phase 2 (SPEC §24): cooks only (16 rats); the tomato track starts at t=0 in parallel with the pot; static gaps are filled at plan time (director 'fill').",
- "cycle": 560,
+ "cycle": 600,
  "bake": "/content/scene/animation.bake.bin",
  "collision": "/content/scene/animation.collision.bin",
  "counterY": 0.92,
