@@ -42,3 +42,9 @@ Branch `claude/kitchen-v2-director`. Owns `content/scene/animation.json` (+ frag
 - Work share is ~26% per rat; the rest is fill. More real work needs more recipe content (e.g. the noodle cook stirring the water while it heats, the seasoner tasting), which means new clips.
 - Objects reset at the cycle wrap (eggs in the bin back into the carton). This is pre-existing and needs a restock act or a hidden reset moment.
 - `check_scene.mjs` float/sunk flags on stands and on held tomatoes look partly like checker artefacts: its ray hits held objects and open-top stands. Superseded by QA's audit.mjs.
+
+## QA rounds 1-2 (audit.mjs, geo phase, high-confidence samples)
+- c0e4e48 (QA) 10089 → r1 8926 → r2 7868 (rat_prop 2816 → 1685; rat_rat 425 → 332). Re-run with `node tools/web/audit.mjs --root <checkout> --label x --phases geo` from a QA worktree (~6.5 min).
+- Planning bugs found (all pre-existing, all in standoff/walk): reach-from-rim searched from the rat (carton "reached" 1.8 m, plater 3 m); the range top has grid holes between grates that read as the oven rack (0.71), and the plater hopped in, walked under the range and hopped up inside the fridge; clearSpot/spaceOut could throw a walk target > 1 m (taster from a crate hand-up into the backsplash). Fixed in standoff (approach around the object, on the rat's or counter level) and walk (keep the intended level; ignore nudges > 25 cm).
+- A check worth keeping: scan `schedule.segments` for compiled roots with y < 0.88 or z < -0.6 (under the counter / in the backsplash). It finds these in a second, before any audit.
+- Open: eggs/skins mingling inside the compost bowl and tomatoes in the wok (contents of one vessel; asked QA to allowlist); compost bowl 17 mm into the counter lip; long chopsticks 8 mm into the range trim; knife 8 mm above the board; some hand-up / crew-partner rat_rat proximity.

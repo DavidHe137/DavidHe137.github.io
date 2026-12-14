@@ -359,11 +359,11 @@
   },
   "season_spot": {
    "at": [
-    0.6,
+    0.36,
     0.92,
-    -0.46
+    -0.55
    ],
-   "note": "§24c: the gap between the ice bath and the sugar/tasting spoon is narrower than a rat; was prop_salt + offset"
+   "note": "§24c: clear of the egg crew (0.45..0.6, z -0.33), the fruit bowl and the ice bath; the gap by the salt is narrower than a rat"
   },
   "noodle_spot": {
    "ref": "burner_pot",
