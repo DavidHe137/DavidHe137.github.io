@@ -73,6 +73,7 @@ for (const g of opt.groups.split(",")) {
 		const rt = new THREE.WebGLRenderTarget(S, S, { type: THREE.FloatType, depthBuffer: false });
 		const prevLayers = camera.layers.mask, prevRT = renderer.getRenderTarget(), prevClear = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
 		const prevAuto = renderer.shadowMap.autoUpdate;
+		const sc = window.__engine.post?.shadowCache, scOn = sc?.enabled; if (sc) sc.enabled = false; // its cached map held rat shadows
 		camera.layers.set(L);
 		renderer.shadowMap.autoUpdate = true; renderer.shadowMap.needsUpdate = true;
 		renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear();
@@ -80,7 +81,7 @@ for (const g of opt.groups.split(",")) {
 		const px = new Float32Array(S * S * 4);
 		renderer.readRenderTargetPixels(rt, 0, 0, S, S, px);
 		// restore
-		renderer.setRenderTarget(prevRT); renderer.setClearColor(prevClear, prevAlpha); camera.layers.mask = prevLayers; renderer.shadowMap.autoUpdate = prevAuto;
+		renderer.setRenderTarget(prevRT); renderer.setClearColor(prevClear, prevAlpha); camera.layers.mask = prevLayers; renderer.shadowMap.autoUpdate = prevAuto; if (sc) sc.enabled = scOn;
 		for (const [m, mat, fc] of saved) { m.material = mat; m.frustumCulled = fc; m.layers.disable(L); }
 		for (const l of lights) l.layers.disable(L);
 		for (const o of hidden) o.visible = true;
