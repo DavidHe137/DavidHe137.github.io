@@ -12,5 +12,45 @@
   "kind": "prop_prop",
   "reason": "director: tomato wedges (and egg) overlapping inside the wok (contents of one vessel, 2026-12-14)",
   "within": "wok"
+ },
+ {
+  "a": "^obj:bowl_2$",
+  "b": "^rat:plater$",
+  "kind": "rat_prop|held_vs_holder",
+  "t": [
+   386,
+   398
+  ],
+  "reason": "director: authored station pose, reared over the work (2026-12-14, 54e3f8b); window-scoped: plater portioning into bowl_2"
+ },
+ {
+  "a": "^obj:bowl_3$",
+  "b": "^rat:scallion_cut$",
+  "kind": "rat_prop|held_vs_holder",
+  "t": [
+   444,
+   456
+  ],
+  "reason": "director: authored station pose, reared over the work (2026-12-14, 54e3f8b); window-scoped: scallion_cut sprinkling greens into bowl_3"
+ },
+ {
+  "a": "^obj:pot$",
+  "b": "^rat:noodle_cook$",
+  "kind": "rat_prop|held_vs_holder",
+  "t": [
+   262,
+   294
+  ],
+  "reason": "director: authored station pose, reared over the work (2026-12-14, 54e3f8b); window-scoped: noodle_cook stirring/draining at the pot"
+ },
+ {
+  "a": "^rat:chef$",
+  "b": "^rat:taster$",
+  "kind": "rat_rat",
+  "t": [
+   308,
+   330
+  ],
+  "reason": "director: authored station pose, reared over the work (2026-12-14, 54e3f8b); window-scoped: chef x taster stir/fold crew pair on the crate"
  }
 ]
