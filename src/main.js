@@ -10,7 +10,7 @@ import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
 import { OrbitInput } from "./engine/orbit.js";
 import { LeanPost, leanify, leanLights, addProbe } from "./engine/lean.js";
-import { setupEnvironment, setupLights, tickShadowNoise, installWindowReflection } from "./engine/lighting.js";
+import { setupEnvironment, setupLights, tickShadowNoise, installWindowReflection, initRectAreaLights } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
 import { loadKitchen, prepare } from "./world/kitchen.js";
 import { buildPosters, updatePosters, posterPose, buildLetterboard } from "./world/posters.js";
@@ -36,10 +36,21 @@ try {
 // The loaders take the prefetched bytes (THREE.FileLoader patch below): a loader starting while the prefetch is still in
 // flight used to download the file a second time (assets track: rat_anims.glb, 6.6 MB, twice).
 const prefetched = new Map();
+// §25 lean: the full-path files swap to the assets track's lean set here, in one place, so every loader (kitchen,
+// props, record player, probes) picks them up unchanged (docs/contracts/assets.md).
+const LEAN = new URLSearchParams(location.search).get("render") === "lean";
+const LEAN_SWAP = LEAN ? {
+	"/assets/models/kitchen.glb": "/assets/models/kitchen_lean.glb",
+	"/assets/models/props.glb": "/assets/models/props_lean.glb",
+	"/assets/models/record_player.glb": "/assets/models/record_player_lean.glb",
+	"/assets/hdri/kitchen_probe.hdr": "/assets/env/kitchen_probe_128.hdr",
+	"/assets/hdri/kitchen_window_reflection.hdr": "/assets/env/kitchen_window_reflection_192.hdr",
+} : {};
 {
 	const load = THREE.FileLoader.prototype.load;
 	THREE.FileLoader.prototype.load = function (url, onLoad, onProgress, onError) {
-		const key = new URL((this.path || "") + url, location.href).pathname;
+		let key = new URL((this.path || "") + url, location.href).pathname;
+		if (LEAN_SWAP[key]) { key = LEAN_SWAP[key]; url = key; if (this.path) url = new URL(key, location.href).href; }
 		const p = this.responseType === "arraybuffer" ? prefetched.get(key) : null;
 		if (!p) return load.call(this, url, onLoad, onProgress, onError);
 		prefetched.delete(key);
@@ -54,8 +65,10 @@ const prefetched = new Map();
 }
 if (new URLSearchParams(location.search).get("lofi") !== "1") {
 	const pf = (u, priority = "low") => prefetched.set(u, fetch(u, { credentials: "same-origin", priority }).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
-	pf("/assets/models/kitchen.glb", "high");
-	for (const u of ["/assets/hdri/kitchen_probe.hdr", "/assets/models/skyline.glb", "/assets/hdri/kitchen_window_reflection.hdr", "/assets/models/props.glb", "/assets/models/rat.glb", "/assets/models/rat_anims.glb", "/assets/models/rat_dances.glb", "/assets/models/record_player.glb"]) pf(u);
+	// (lean: no skyline.glb, no lightmaps, no full-size HDRs: the backdrop, the BAKED atlas and env/*.hdr replace them)
+	const sw = (u) => LEAN_SWAP[u] || u;
+	pf(sw("/assets/models/kitchen.glb"), "high");
+	for (const u of ["/assets/hdri/kitchen_probe.hdr", ...(LEAN ? [] : ["/assets/models/skyline.glb"]), "/assets/hdri/kitchen_window_reflection.hdr", "/assets/models/props.glb", "/assets/models/rat.glb", "/assets/models/rat_anims.glb", "/assets/models/rat_dances.glb", "/assets/models/record_player.glb"]) pf(sw(u));
 }
 
 const params = new URLSearchParams(location.search);
@@ -69,6 +82,8 @@ window.__ready = false;
 const [site, papers, engineData] = await Promise.all([json("/content/site.json"), json("/content/papers.json"), json("/content/scene/engine.json").catch(() => ({}))]);
 applyCameraData(engineData);
 renderContent(document.getElementById("content"), site, papers);
+// lean: the assets track's WebP posters (cdgs.png alone is 1.5 MB; the .webp sits next to it)
+if (LEAN) for (const p of papers.papers || papers) if (typeof p?.image === "string") p.image = p.image.replace(/\.png$/, ".webp");
 const loader = new Loader(site.name);
 
 // Graceful floor: no WebGL2 (old/weak devices), ?lofi=1, or any boot failure before __ready -> the clean text page
@@ -128,7 +143,7 @@ orbit.enabled = !film;
 window.__orbit = orbit; // tooling: __orbit.setOrbit({yaw, pitch, dist, target})
 
 // §25c: ?render=lean = baked look, Lambert + SH probe for dynamics, one shadow, MSAA, one uber pass (lean.js)
-const lean = params.get("render") === "lean";
+const lean = LEAN;
 stats.render = lean ? "lean" : "full";
 const post = lean ? new LeanPost(renderer, scene, camera, quality) : new Post(renderer, scene, camera, quality);
 post.applyData(engineData);
@@ -176,6 +191,7 @@ stats.texCap = capTextures(kitchen.root, quality.texMax); // weak tiers: downsca
 scene.add(kitchen.root);
 ctx.sockets = kitchen.sockets;
 if (kitchen.standin) standins.push("kitchen");
+if (!lean) await initRectAreaLights(); // lean hides rect lights (leanLights) and never loads the LTC tables
 const lights = setupLights(scene, quality, kitchen.gltfLights, { pendantPositions: kitchen.pendants, manifest: kitchen.lightsManifest });
 post.spots = lights.spots;
 post.params.exposure = lights.baked ? engineData.exposure?.baked ?? 1.7 : engineData.exposure?.standin ?? 1.0; // bake is graded at AgX +1 stop
@@ -183,11 +199,12 @@ post.points = lights.points;
 if (lean) post.key = leanLights(scene, lights);
 
 // skyline (skyline track: createSkyline() from src/world/skyline.js + assets/models/skyline.glb), far scene
-const skyMod = await tryImport("/src/world/skyline.js");
+// (lean: the assets track's layered backdrop, src/engine/backdrop.js, 6 draws and ~320 KB instead of skyline.glb)
+const skyMod = await tryImport(lean ? "/src/engine/backdrop.js" : "/src/world/skyline.js");
 let skylineOk = false;
-if (skyMod?.createSkyline && (await head("/assets/models/skyline.glb"))) {
+if (skyMod?.createSkyline && (await head(lean ? "/assets/backdrop/backdrop.json" : "/assets/models/skyline.glb"))) {
 	try {
-		const sky = await skyMod.createSkyline({ quality: quality.name, loader: gltfLoader() });
+		const sky = await skyMod.createSkyline({ THREE, quality: quality.name, loader: gltfLoader() });
 		skyScene.add(sky.object);
 		ctx.skyline = sky;
 		updaters.push({ update: (dt, t) => sky.update(t) });
@@ -303,7 +320,9 @@ mark("props");
 // first meaningful frame: compile, render a couple of frames behind the veil, then lift it
 loader.progress(0.6);
 if (lean) {
-	addProbe(scene); // SH9 projected from the room probe HDR (until assets' env.json sh9)
+	// SH9 from assets/env/env.json (the assets track's projection of the room probe); else projected here from the HDR
+	const envJson = await json("/assets/env/env.json").catch(() => null);
+	addProbe(scene, { sh9: envJson?.probes?.kitchen_probe?.sh9 || null, intensity: scene.environmentIntensity ?? 1 });
 	stats.leanMaterials = leanify(scene);
 	mark("lean");
 }
@@ -396,8 +415,9 @@ renderer.domElement.addEventListener("click", (e) => {
 	if (h?.kind === "rp") { dance.toggle(); return; } // inside the user gesture (autoplay policy)
 	if (h?.kind === "rat") {
 		const d = ctx.director;
-		const ok = d?.poke ? d.poke(h.id, { point: h.point, camera: camera.position.clone(), kind: e.pointerType === "touch" ? "tap" : "click", t: time.t }) : false;
-		stats.lastPoke = { id: h.id, ok: !!ok, t: +time.t.toFixed(2) };
+		// director API (docs/contracts/animation.md): poke(id, point) -> { id, level, glancers } | null; the rat looks at point
+		const r = d?.poke ? d.poke(h.id, h.point) : null;
+		stats.lastPoke = { id: h.id, ok: !!r, level: r?.level ?? 0, t: +time.t.toFixed(2) };
 		return;
 	}
 	const it = h?.kind === "poster" ? h.item : openItem ? pick() : null;

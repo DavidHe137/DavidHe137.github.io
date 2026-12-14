@@ -112,10 +112,19 @@ function retargetUncached(clips, srcScene, srcArm, S, D, names, force) {
 	const saved = {};
 	srcArm.traverse((o) => (saved[o.name] = [o.position.clone(), o.quaternion.clone()]));
 	for (const clip of clips) {
-		const times = clip.tracks[0].times;
+		// sample on the UNION of every track's key times (track 0 alone was sparse for most resampled clips: coarse,
+		// up to 176 deg off), and play once + clamp so the key at t = duration is not wrapped to frame 0
+		const all = [];
+		for (const tr of clip.tracks) for (const t of tr.times) all.push(t);
+		all.sort((a, b) => a - b);
+		const times = [];
+		for (const t of all) if (!times.length || t - times[times.length - 1] > 1e-4) times.push(t);
 		const tracks = {};
 		for (const n of order) tracks[n] = { q: [], p: [] };
-		const act = mixer.clipAction(clip).play();
+		const act = mixer.clipAction(clip);
+		act.setLoop(THREE.LoopOnce, 1);
+		act.clampWhenFinished = true;
+		act.play();
 		const inv = Q();
 		for (const t of times) {
 			mixer.setTime(t);

@@ -61,6 +61,8 @@
   - One uber pass: tilt-shift + mip bloom + AgX + LUT + vignette.
   - Rain samples the cached sky RT (`post.bgRT` is the sky in lean).
 - **Data:** `engine.json → lean { bloom, tiltY, tiltBand, tiltMax, vignette }`.
+- **Files:** lean loads the assets track's lean files through `LEAN_SWAP` in main.js: kitchen/props/record_player `_lean.glb`, `assets/env/*.hdr` + env.json SH9, `src/engine/backdrop.js` (the backdrop; re-copy from `tools/skyline/backdrop_ref.js` when it changes), and WebP posters.
+- **Budget:** `tools/budget.mjs` measures lean at 4.09 MB.
 - **Assets contract v0 (with the assets track):**
   - kitchen_lean.glb / props_lean.glb keep every node, socket and extras name.
   - Materials by prefix: `BAKED_*` (KHR_materials_unlit, radiance = srgbToLinear(tex) × `extras.lean.radiance_scale`, not pre-exposed), `PALETTE`, `METAL`, `GLASS_window`, `GLASS`, `EMIT_*`, `LABELS`.
@@ -72,7 +74,7 @@
 - **One pick for every clickable:** posters, the record player, and rats. Each rat is a sphere from its world bounds, never a skinned raycast. The nearest hit wins.
 - **Click vs drag:** a click is a press that moved under 6 px, for mouse and touch alike.
 - **Calls into the director** (each only if the method exists):
-  - `director.poke(id, { point, camera, kind: "click" | "tap", t })` → bool, inside the user gesture;
+  - `director.poke(id, point)` → `{ id, level, glancers }` or null, inside the user gesture (docs/contracts/animation.md);
   - `director.hover(id | null, point)` when the hovered rat changes;
   - `director.lookAt(point | null)`: the pointer ray on the counter plane, at most once per frame;
   - `director.pickables()` → `[{ id, object, radius? }]` (fallback: the `rat_*` roots).

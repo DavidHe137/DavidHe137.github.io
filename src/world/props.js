@@ -708,6 +708,9 @@ function mergeable(o, low = false, rootName = "") {
 	if (NO_MERGE_NAME.test(o.name) && !(relaxed && /lid|cork/i.test(o.name) && !/socket_|state_|col_|fx_/.test(o.name))) return false;
 	const m = o.material;
 	if (!m || Array.isArray(m) || m.transparent || m.transmission > 0 || m.alphaTest > 0) return false;
+	// §25 lean atlas materials (props_lean.glb) have no extras.avg_color, so the low-tier flat colour would turn them
+	// white; props_lean is already merged offline, so leave them alone
+	if (low && m.userData?.lean) return false;
 	if (/^(GLASS_|HELPER_)/.test(m.name || "") || (/^LIQUID_/.test(m.name || "") && !relaxed)) return false;
 	if (m.emissive && m.emissive.getHex() !== 0 && (m.emissiveIntensity ?? 1) > 0) return false;
 	for (let p = o.parent; p; p = p.parent) { if (/^state_/.test(p.name)) return false; if (/^(prop_|stand_|dyn_)/.test(p.name) || p.userData?.rides_on) break; }

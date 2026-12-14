@@ -12,7 +12,11 @@
 //     light_window. If absent the engine uses its own rig below (same positions as SPEC §3).
 //   * Interior probe: /assets/hdri/kitchen_probe.hdr (equirect, captured at ~(0, 1.1, -0.2)).
 import * as THREE from "three";
-import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
+// RectAreaLight LTC tables (75 KB): loaded on demand, not by the lean path (§25), which hides rect lights
+let _rectInit = null;
+export function initRectAreaLights() {
+	return (_rectInit ||= import("three/addons/lights/RectAreaLightUniformsLib.js").then((m) => m.RectAreaLightUniformsLib.init()).catch((e) => console.warn("[lights] RectAreaLight tables", e)));
+}
 import { tryHDR, tryTexture, head } from "./assets.js";
 import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
@@ -81,7 +85,7 @@ function proceduralProbeScene() {
 
 // Real-time rig. Returns { lights, spots, points, update(t) }.
 export function setupLights(scene, quality, gltfLights = [], { pendantPositions = null, manifest = null } = {}) {
-	RectAreaLightUniformsLib.init();
+	// rect lights need `await initRectAreaLights()` before the first render (main.js does it for the full path)
 	const group = new THREE.Group();
 	group.name = "engine_lights";
 	scene.add(group);
@@ -175,7 +179,7 @@ export async function applyLightmaps(root) {
 		const mats = Array.isArray(o.material) ? o.material : [o.material];
 		for (const m of mats) {
 			const ex = { ...(o.userData || {}), ...(m.userData || {}) };
-			if (!ex.lightmap || !o.geometry.attributes.uv1) continue;
+			if (!ex.lightmap || !o.geometry.attributes.uv1 || /^BAKED_/.test(m.name || "")) continue;
 			const url = ex.lightmap.startsWith("/") ? ex.lightmap : `/assets/textures/lightmaps/${ex.lightmap}`;
 			const enc = ex.lightmapEncoding || (/\.(hdr|exr)$/.test(url) ? "hdr" : "sqrt");
 			if (!lmCache.has(url)) lmCache.set(url, tryTexture(url, { srgb: enc === "srgb", flipY: false, channel: 1 }));
@@ -228,7 +232,12 @@ export async function applyLightmapManifest(root) {
 	let manifest;
 	try { manifest = await (await fetch(LM + "lightmaps.json")).json(); } catch { return null; }
 	const maps = {};
-	await Promise.all(Object.entries(manifest.lightmaps || {}).map(async ([node, m]) => {
+	// §25 lean: BAKED_* materials (kitchen_lean.glb, KHR_materials_unlit) already hold the light. Load only the maps
+	// some non-baked mesh under that node will use (kitchen_lean: none, so no lm_*.webp download at all).
+	const isBaked = (mat) => /^BAKED_/.test(mat?.name || "");
+	const wanted = new Set();
+	root.traverse((o) => { if (!o.isMesh || isBaked(o.material)) return; for (let n = o; n; n = n.parent) wanted.add(n.name); });
+	await Promise.all(Object.entries(manifest.lightmaps || {}).filter(([node]) => wanted.has(node)).map(async ([node, m]) => {
 		const url = LM + m.file;
 		let t = null;
 		try {
@@ -243,7 +252,7 @@ export async function applyLightmapManifest(root) {
 		maps[node] = [t, m];
 	}));
 	root.traverse((o) => {
-		if (!o.isMesh) return;
+		if (!o.isMesh || isBaked(o.material)) return;
 		let n = o; while (n && !maps[n.name]) n = n.parent;
 		if (!n) return;
 		const [t, m] = maps[n.name];

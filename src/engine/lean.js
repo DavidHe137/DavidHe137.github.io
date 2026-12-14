@@ -203,12 +203,13 @@ function convert(m, opts) {
 			const sqrt = /sqrt/.test(m.customProgramCacheKey?.() || "");
 			out = copyCommon(new THREE.MeshLambertMaterial({ color: m.color, map: m.map, lightMap: m.lightMap, lightMapIntensity: m.lightMapIntensity ?? 1, emissive: m.emissive || new THREE.Color(0), emissiveMap: m.emissiveMap || null, emissiveIntensity: m.emissiveIntensity ?? 1 }), m);
 			bakedPatch(out, sqrt);
-			if ((m.metalness ?? 0) > 0.5 && m.name !== "BATCH_plain") out.color = m.color.clone().multiplyScalar(0.22 + 0.25 * (m.roughness ?? 0.5)); // metals: no diffuse in PBR
+			if ((m.metalness ?? 0) > 0.5 && m.name !== "BATCH_plain" && !m.metalnessMap) out.color = m.color.clone().multiplyScalar(0.22 + 0.25 * (m.roughness ?? 0.5)); // metals: no diffuse in PBR
 		} else if (m.userData?.gltfExtensions?.KHR_materials_unlit || m.isMeshBasicMaterial) {
 			out = m;
 		} else {
 			// dynamic: Lambert lit by the SH probe + pendants
-			const metal = (m.metalness ?? 0) > 0.5 && m.name !== "BATCH_plain"; // batch metalness is per vertex
+			// (BATCH_plain: metalness is per vertex; atlas materials: metalness is in atlas_orm, the factor is 1)
+			const metal = (m.metalness ?? 0) > 0.5 && m.name !== "BATCH_plain" && !m.metalnessMap;
 			out = copyCommon(new THREE.MeshLambertMaterial({ color: m.color, map: m.map, emissive: m.emissive || new THREE.Color(0), emissiveMap: m.emissiveMap || null, emissiveIntensity: m.emissiveIntensity ?? 1, flatShading: !!m.flatShading }), m);
 			// metals: their look is mostly reflection, which Lambert has none of (assets' env_spec later): a dark diffuse
 			// stand-in instead of a white one
@@ -233,6 +234,11 @@ export function leanify(root, opts = {}) {
 	const replaced = new Set();
 	root?.traverse((o) => {
 		if (!o.material) return;
+		// BAKED_* (kitchen_lean.glb, KHR_materials_unlit): radiance = srgbToLinear(tex) × extras.lean.radiance_scale
+		for (const m of [].concat(o.material)) if (/^BAKED_/.test(m?.name || "") && !m.userData.leanScaled) {
+			m.color.setScalar(m.userData.lean?.radiance_scale ?? opts.radianceScale ?? 3.0);
+			m.userData.leanScaled = true; m.userData.lean = { ...(m.userData.lean || {}), kind: "baked" };
+		}
 		// rats (skinned) keep their own material: one shared program carries their per-variant colours
 		if (o.isSkinnedMesh) return;
 		if (Array.isArray(o.material)) o.material = o.material.map((m) => { const c = convert(m, opts); if (c !== m) { n++; replaced.add(m); } return c; });
