@@ -1558,6 +1558,7 @@ export async function createDirector(opts) {
 		}
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
 		for (const id in LOOK_DANCE) rigs[id]?.lookAt(LOOK_DANCE[id]);
+		applyPointerLooks(tt);
 		for (const id in REACT) { const rx = REACT[id]; if (rx.look && m >= rx.t0 && m - rx.t0 < rx.dur - 0.2) rigs[id]?.lookAt(typeof rx.look === "function" ? rx.look() : rx.look); }
 		if (userLook && rigs[LOOK_RAT]) rigs[LOOK_RAT].lookAt(userLook);
 		for (const id of ids) rigs[id].mixer.update(0);
@@ -1997,8 +1998,10 @@ export async function createDirector(opts) {
 	const holdingAt = (id, t) => { for (const k in OBJ) { const iv = ivAt(k, t); if (HELD_MODES.has(iv.mode) && (iv.rat === id || iv.rats?.includes(id))) return true; } return false; };
 	const crewAt = (id, t) => CREW.some((c) => c.rat === id && t >= c.t0 - 0.3 && t < c.t1 + 0.3);
 	function reactSafe(id, s, t) { return (s.kind === "act" || s.kind === "idle") && !holdingAt(id, t) && !crewAt(id, t); }
-	function poke(id, point = null) {
+	// engine form: poke(id, {point, camera, kind, t}); also poke(id, point)
+	function poke(id, arg = null) {
 		if (!rigs[id]) return null;
+		const point = arg && arg.point ? arg.point : arg && arg.x !== undefined ? arg : arg?.camera || null;
 		const hist = (POKES[id] = (POKES[id] || []).filter((x) => time - x < RX_CFG.memory));
 		hist.push(time);
 		const lv = RX_CFG.levels[Math.min(hist.length - 1, RX_CFG.levels.length - 1)];
@@ -2013,7 +2016,22 @@ export async function createDirector(opts) {
 		const near = ids.filter((o) => o !== id && !REACT[o] && ratObjects[o].position.distanceTo(me) < RX_CFG.glance.radius)
 			.sort((a, b) => ratObjects[a].position.distanceTo(me) - ratObjects[b].position.distanceTo(me)).slice(0, RX_CFG.glance.max);
 		for (const o of near) REACT[o] = { t0: time + 0.15, dur: RX_CFG.glance.dur, clip: null, face: { brow_up: 0.5 }, look: () => rigs[id].bone("head").getWorldPosition(new THREE.Vector3()) };
-		return { id, level: Math.min(hist.length, RX_CFG.levels.length), glancers: near };
+		return { id, level: Math.min(hist.length, RX_CFG.levels.length), glancers: near, reacted: true };
+	}
+	// hover: the hovered rat glances at the pointer (head only); cursor: idle-watching rats near the
+	// pointer look at it instead of their watch target (engine calls at most once per frame)
+	let hoverRat = null, hoverPt = null, cursorPt = null, cursorT = -1;
+	function hover(id, point) { hoverRat = id && rigs[id] ? id : null; hoverPt = point ? new THREE.Vector3(point.x, point.y, point.z) : null; }
+	function cursorLook(point) { cursorPt = point ? (cursorPt || new THREE.Vector3()).set(point.x, point.y, point.z) : null; cursorT = time; }
+	function applyPointerLooks(tt) {
+		if (hoverRat && hoverPt && !REACT[hoverRat]) rigs[hoverRat].lookAt(hoverPt);
+		if (!cursorPt || time - cursorT > 2) return;
+		for (const id of ids) {
+			if (id === hoverRat || REACT[id]) continue;
+			const sg = SEG[id][segAt(id, tt)];
+			if (!sg.fill || !STATIC_CLIPS.has(sg.clip)) continue; // only rats that are just watching
+			if (ratObjects[id].position.distanceTo(cursorPt) < 0.45) rigs[id].lookAt(cursorPt);
+		}
 	}
 	const ratOf = (obj) => { for (let n = obj; n; n = n.parent) for (const id of ids) if (ratObjects[id] === n) return id; return null; };
 	setTime(opts.t ?? 0);
@@ -2022,7 +2040,8 @@ export async function createDirector(opts) {
 		update, setTime,
 		setLookTarget(p) { userLook = p ? p.clone() : null; },
 		enterDance, exitDance, danceData,
-		poke, ratOf,
+		poke: (id, arg) => !!poke(id, arg)?.reacted, pokeInfo: poke, ratOf, hover, lookAt: cursorLook,
+		pickables: () => ids.map((id) => ({ id, object: ratObjects[id], radius: 0.07 })),
 		get reacting() { return Object.keys(REACT); },
 		onEvent(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
 		eventsBetween: (a, b) => CLIP_EVENTS.filter((e) => e.t > a && e.t <= b),
