@@ -696,10 +696,11 @@ function makeShaft({ from, to, radius0 = 0.15, radius1 = 0.6, color = "#ffd8a8",
 // flaps (animated), GLASS_/LIQUID_/HELPER_/emissive/transparent materials, and anything under a node with
 // userData.rides_on (fridge doors). high/medium: one mesh per material per prop. low: textures are flattened to
 // vertex colour (material.color x extras.avg_color); pure dressing merges into ONE mesh, other props into one each.
-const DRESSING = /^(prop_shelf_dressing|prop_rainwear|prop_cookbooks|prop_jars|prop_wine|prop_crock|prop_pepper|prop_garlic|prop_mug|prop_letterboard|prop_dish_rack|prop_napper_towel|prop_towel|prop_basil|prop_oil|prop_kettle|prop_candle|prop_scallion_board)$/;
+const DRESSING = /^(prop_shelf_dressing|prop_rainwear|prop_cookbooks|prop_jars|prop_wine|prop_crock|prop_pepper|prop_garlic|prop_mug|prop_letterboard|prop_dish_rack|prop_napper_towel|prop_towel|prop_basil|prop_oil|prop_candle|prop_scallion_board)$/;
 // props the director moves as a whole (kept as their own merged mesh on low); every other static prop joins the
 // single low-tier mesh
-const MOVABLE = /^(prop_salt|prop_wok|prop_pot|prop_sugar_jar|prop_bowls|prop_egg_bowl|prop_serving_plate|prop_colander|prop_compost|prop_board|prop_scallion_board|prop_ice_bath|prop_scallion_dishes)$/;
+// prop_kettle: the director re-places it on the fridge top (its home on the back-left burner overlapped the blanch station); director track, 2026-12-14
+const MOVABLE = /^(prop_kettle|prop_salt|prop_wok|prop_pot|prop_sugar_jar|prop_bowls|prop_egg_bowl|prop_serving_plate|prop_colander|prop_compost|prop_board|prop_scallion_board|prop_ice_bath|prop_scallion_dishes)$/;
 const NO_MERGE_NAME = /lid|door|flap|cork|hinge|socket_|state_|col_|fx_/i;
 function mergeable(o, low = false, rootName = "") {
 	// on low, static non-movable dressing may also merge its lids and opaque liquids (nothing animates them)

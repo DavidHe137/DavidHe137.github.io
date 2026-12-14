@@ -3,13 +3,13 @@
  "hz": 10,
  "frames": 6000,
  "rats": 16,
- "fingerprint": "pfb1499ec",
- "bytes": 90478,
- "runs": 550,
- "correctedFramesPct": 14,
- "maxCorrection": 0.1369,
- "overlap": 34,
- "smoothedFrames": 661,
+ "fingerprint": "p73656879",
+ "bytes": 90118,
+ "runs": 560,
+ "correctedFramesPct": 13.9,
+ "maxCorrection": 0.1437,
+ "overlap": 35,
+ "smoothedFrames": 613,
  "smoothedAt": [
   "chef@410",
   "chef@383",
@@ -55,22 +55,22 @@
   "scorer@15",
   "scorer@16",
   "scorer@80",
-  "scorer@91",
   "scorer@93",
-  "scorer@94",
   "scorer@101",
-  "scorer@117",
   "scorer@109",
   "scorer@111",
-  "scorer@118",
+  "scorer@117",
   "scorer@120",
   "scorer@35",
   "scorer@36",
+  "scorer@91",
   "scorer@92",
   "scorer@114",
   "scorer@115",
   "blancher@2",
-  "blancher@3"
+  "blancher@3",
+  "blancher@20",
+  "blancher@22"
  ],
  "overlapSamples": [
   {
@@ -102,6 +102,12 @@
    "a": "blancher",
    "b": "porter_a",
    "dist": 0.037
+  },
+  {
+   "t": 63,
+   "a": "taster",
+   "b": "peeler_2",
+   "dist": 0.032
   },
   {
    "t": 73,

@@ -713,6 +713,15 @@
     -0.53
    ],
    "note": "§24c: the props position (z -0.642..-0.468) sits 16 mm into the backsplash lip; 2.5 cm forward"
+  },
+  "kettle_home": {
+   "at": [
+    2.5,
+    1.84,
+    -0.35
+   ],
+   "yaw": 0,
+   "note": "§24c: the kettle lives on the fridge top. Its props home on the back-left burner (1.23, 0.955, -0.47) overlapped the whole blanch station (stage, scoop spots, spider rest); no spot on the counter or stove is clear of the rats paths for a 29 cm kettle"
   }
  },
  "roster": [
@@ -1146,6 +1155,14 @@
     0,
     0.06
    ]
+  },
+  {
+   "id": "kettle",
+   "type": "kettle",
+   "state": "_",
+   "node": "prop_kettle",
+   "at": "kettle_home",
+   "seat": true
   }
  ],
  "tasks": [

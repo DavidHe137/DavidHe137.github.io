@@ -80,3 +80,7 @@ Branch `claude/kitchen-v2-director`. Owns `content/scene/animation.json` (+ frag
   - Run with `--rats 16`. A partial roster leaves half the jobs unstaffed (porters, plater, noodle cook), and the scurry gait (~0.8 m/s = 2.8 cm/frame at 30 fps) trips its 2 cm limit.
   - The bake fingerprint now includes the built roster, so a partial roster runs the unbaked path, which eases its corrections at 0.25 m/s.
 - **Checkout gotcha:** after a container re-clone the checkout was on the integration branch, and two commits were pushed there. Always `git status -sb` before pushing.
+- **Kettle moved** (orchestrator call; the station move didn't converge): `prop_kettle` is a director object placed at `kettle_home` on the fridge top (2.5, 1.84, -0.35; 63 cm clearance under the cabinet). No counter or stove spot is clear of the rats' paths for a 29 cm kettle: the front-right burner sits under the wok handle (wok mesh to x 1.596).
+  - props.js (minimal edit, noted there): `prop_kettle` added to `MOVABLE` and removed from `DRESSING`, or a static copy stays merged on the burner.
+  - Rebaked: the collision grid now reads the grate (0.947) at the old spot.
+  - Caveat: the full path's lightmap still has the kettle's baked shadow on the back-left burner.
