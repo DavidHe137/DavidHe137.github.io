@@ -558,3 +558,57 @@ The user's words: "Cut to only rats that cook, and just do a better job of plann
 - The user is watching weekly spend. Work directly and only spawn a unit for genuinely parallel work.
 - At most 2 critic rounds per track.
 - Push often, then write contracts, agent-notes and "final".
+
+## 25. Paradigm shift: "bake everything offline, play it back cheaply" (user, 2026-12-14; extends §24)
+
+The user's words: "skyline does not need to be 5.7 MB ... props and kitchen can also lose detail. We want to fit everything under 5 MB ... optimizing without compromising ... What paradigm are we using? ... maybe we can consider literally simulating things to avoid clipping problems."
+
+**Diagnosis.** We built a film pipeline (PBR materials, ~300 materials, normal maps, a 3D city, 12 post passes, a runtime heuristic director) and asked a browser to run it live. Fast, vivid web scenes do the opposite: art direction does the work, every expensive thing is precomputed, and the runtime is a thin playback.
+
+Measured on 8a58cdf:
+
+| Asset | Size | Contents |
+|---|---|---|
+| skyline.glb | 5.7 MB | 380k tris |
+| rat_anims.glb | 6.6 MB | 109 clips, 7957 tracks, no compression |
+| kitchen.glb | 6.4 MB | 80 materials, 68 textures, 278k tris |
+| props.glb | 4.0 MB | 294 meshes, 217 materials, 275 textures, 318k tris |
+| rat.glb | 1.4 MB | 36k tris |
+| HDRs | 3.1 MB | |
+| cdgs.png | 1.5 MB | |
+| **Total transferred at load** | **~27 MB** | |
+
+**25a. Budget (binding).**
+- ≤ 5 MB transferred for the whole kitchen page, JS included.
+- ≤ ~150 draw calls; ≤ ~30 shader programs; ≤ ~300k triangles drawn.
+- 1 full-screen post pass (an uber pass), plus at most a quarter-res bloom.
+- First frame ≤ 3 s on a laptop over broadband.
+
+QA enforces these in the audit.
+
+**25b. Assets.**
+- **Skyline:** render the existing 3D skyline (it's in git) from the window viewpoint into a few parallax layers (far city, bridges, water, near), WebP/AVIF, with emissive and water masks for a tiny animated shader. Target ≤ 400 KB.
+- **Kitchen and props:** bake the look, not the parameters. Albedo × baked GI, with normal detail baked in, goes into one or two atlases. Collapse to a handful of materials (baked-static, a palette/vertex-colour material for small props, glass, metal via a tiny env/matcap). Decimate where it doesn't show.
+- **Animation:** drop unused clips, resample, meshopt with the quaternion filter.
+- **Lighting data:** HDRs become SH coefficients plus a tiny prefiltered env.
+- **Posters:** WebP.
+
+**25c. Rendering.**
+- Baked-static material, plus a simple lit or toon material for rats and dynamic props, lit by SH probes sampled from the bake. One shadow (key light) for dynamic casters, or blob shadows.
+- MSAA instead of TAA. Tilt-shift (screen-space miniature blur) instead of depth DOF.
+- An uber pass: grade, LUT, vignette, light bloom.
+- The window rain shader samples the backdrop texture directly, with no scene-copy RT.
+- Build it as `?render=lean` alongside the current path. The user picks from side-by-side shots, then it becomes the default.
+
+**25d. Behaviour: plan and simulate offline, play back online.**
+- A bake tool (Node, headless, deterministic) turns the recipe into a cycle:
+  - schedule as a resource-constrained scheduling problem: stations, tools, precedence; maximise visible engagement;
+  - paths on a navmesh of real surfaces with space-time reservations, so rats never collide;
+  - grasp and IK solved per handoff;
+  - loose items settled by simulation (custom or Rapier/recast in Node; WASM is fine OFFLINE);
+  - full mesh-level collision audit on every frame.
+- It writes a compact binary cycle: root transforms, clip ids and times, object transforms, roughly 10–15 Hz.
+- At runtime the director only interpolates the table, plus a small reactive layer: look-at, dance.
+- The result is zero runtime raycasts, exact QA on exactly what ships, and no clipping by construction.
+
+**25e. What not to do.** No WebGPU or WASM rewrite of the runtime. The bottlenecks are content and paradigm, not language. WASM only where it already pays: meshopt/basis decoders, and the offline bake.
