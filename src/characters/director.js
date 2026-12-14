@@ -698,7 +698,10 @@ export async function createDirector(opts) {
 		// the object is down in a hole (colander in the sink): reach from the rim -- the last point on
 		// the line from the rat that keeps the rat (centre and flanks) on its own support level
 		// ...or the spot has no footing at all (the carton on a fridge shelf past the counter's end)
-		if ((target.y < S.p.y - 0.03 && Math.abs(p.y - S.p.y) > 0.02) || (HF && !onLevel(p.x, p.z, p.y) && Math.abs(ground(p.x, p.z, p.y + 0.01, 0.01) - p.y) > 0.01)) {
+		// §24c: only when the object is within reach of where the rat stands; a target far away on a lower
+		// surface (the carton going from the fridge shelf to the counter) means walk there (hop down), not
+		// reach 1.8 m from the rim
+		if (L < dist + 0.25 && ((target.y < S.p.y - 0.03 && Math.abs(p.y - S.p.y) > 0.02) || (HF && !onLevel(p.x, p.z, p.y) && Math.abs(ground(p.x, p.z, p.y + 0.01, 0.01) - p.y) > 0.01))) {
 			const from = S.p.clone(), dir = p.clone().sub(from).setY(0), D = dir.length();
 			let best = from.clone();
 			for (let u = 0; u <= D; u += 0.005) {

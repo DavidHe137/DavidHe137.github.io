@@ -978,12 +978,7 @@
     {
      "rat": "plater",
      "put": "ladle",
-     "at": "plates",
-     "slot": [
-      0,
-      0,
-      0.09
-     ]
+     "at": "ladle_rest"
     },
     {
      "rat": "scallion_cut",

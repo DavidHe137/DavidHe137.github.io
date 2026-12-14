@@ -309,7 +309,7 @@ export function createRig(root, opts = {}) {
 	const S = {};
 	const tailBones = [];
 	for (let i = 1; i <= 20; i++) { const b = bone(`tail_${String(i).padStart(2, "0")}`); if (b) tailBones.push(b); }
-	const tail = { p: [], pp: [], len: [], on: tailBones.length > 2 && quality !== "low" };
+	const tail = { p: [], pp: [], len: [], on: tailBones.length > 2 }; // §24c: on every tier (low had the raw clip tail, 30-44 mm through the counter)
 	const breath = new Breath(R, opts.breathRate || 1);
 	// rest orientation of the head relative to the character root (for "where is the head facing")
 	root.updateMatrixWorld(true);

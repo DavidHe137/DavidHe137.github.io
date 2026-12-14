@@ -307,9 +307,9 @@
   },
   "rest_peeler_1": {
    "at": [
-    -0.33,
+    -0.42,
     0.92,
-    -0.1
+    -0.09
    ],
    "yaw": 0,
    "note": "\u00a724c: out of the plating zone (bowls/colander x 0.1..0.55 from ~270 s)"
@@ -348,12 +348,12 @@
   },
   "rest_chopper": {
    "at": [
-    -0.3,
+    0.0,
     0.92,
-    -0.56
+    -0.57
    ],
    "yaw": 0,
-   "note": "behind the board, clear of the fruit bowl"
+   "note": "\u00a724c: was (-0.3,-0.56), pushed against the compost bowl"
   },
   "rest_scorer": {
    "at": [

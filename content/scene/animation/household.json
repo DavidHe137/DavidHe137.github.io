@@ -926,7 +926,13 @@
      "move": "bowl_1",
      "to": "hh_dish_rack",
      "dur": 0.8,
-     "arc": 0.03
+     "arc": 0.03,
+     "rat": "scallion_wash",
+     "slot": [
+      -0.065,
+      0,
+      0
+     ]
     },
     {
      "rat": "scallion_wash",
@@ -1046,9 +1052,21 @@
       "porter_b",
       "chopper"
      ],
-     "to": "plates",
+     "to": "rack_right",
      "stepOut": true,
      "speed": 1.5
+    },
+    {
+     "move": "bowl_2",
+     "to": "hh_dish_rack",
+     "slot": [
+      0.065,
+      0,
+      0
+     ],
+     "rat": "porter_b",
+     "dur": 0.8,
+     "arc": 0.03
     },
     {
      "rat": "porter_b",
@@ -1063,7 +1081,8 @@
   {
    "id": "restock_b",
    "after": [
-    "gather"
+    "gather",
+    "restock"
    ],
    "steps": [
     {
@@ -1086,9 +1105,23 @@
       "scallion_cut",
       "blancher"
      ],
-     "to": "hh_bowl3_home",
+     "to": "rack_right",
      "stepOut": true,
      "speed": 1.5
+    },
+    {
+     "move": "bowl_3",
+     "to": {
+      "in": "bowl_2",
+      "slot": [
+       0,
+       0.022,
+       0
+      ]
+     },
+     "rat": "scallion_cut",
+     "dur": 0.8,
+     "arc": 0.03
     },
     {
      "rat": "scallion_cut",
