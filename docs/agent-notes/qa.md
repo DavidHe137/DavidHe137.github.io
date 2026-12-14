@@ -12,6 +12,17 @@
 - **Speed (4-core container, SwiftShader):** load ~70 s per page. A geo sample is ~1 s seek (setTime spring warm-up + 1 frame at 400x250) plus ~1–2 s of checks. Two geo pages run in parallel with the render page. 720 s cycle at 2 s: ~21 min total; 535 s: ~16 min. Render shots at 480x300 every 8 s take ~1.5 s each. Close-ups (30) take ~5 min.
 - **Worker chunk boundaries:** `long_idle` runs that start at a chunk start (e.g. t=360) are partial. Teleport/jump checks skip the first sample of a chunk.
 
+## Results log (lean, visible episodes at default/counter cams, > 4 mm)
+| build | visible | ≥ 10 mm | ≥ 20 mm | notes |
+|---|---|---|---|---|
+| integration bcd4371 | 908 | 274 | 134 | first scored run; blancher/taster "floats" were my stand false positives |
+| director 1ecd504 | 783 | 261 | 104 | stand_* support fixed; compost, salt, cracker/peeler overlaps fixed |
+| integration = director 54e3f8b | 777 | 259 | 96 | step-down support pass; 4 authored station poses allowlisted (time-windowed) |
+Render on all of them: 0 black frames or blocks. One 16 px live-mode block dip at the window-rect edge (t=300), with the window mean flat at 81: motion, not a flash.
+
+- **Visibility via the seam, not the deepest point.** The deepest point is inside a mesh by definition, so an occlusion ray to it always hits the mesh itself. The centre of the surface-crossing curve lies on both surfaces, so it is what a viewer would see.
+- **Allowlist entries can be scoped** with `within` (an object's bounds) and `t: [t0, t1]` (authored windows). Never allowlist a whole pair for the whole cycle.
+
 ## Next time
 - §25d: once the bake table ships, add a data-only pass over the table (no rendering), which is exact and much faster. Keep the live-page pass for the reactive layer.
 - Treat wire racks / slatted crates as support (rays fall between the wires: blancher on the oven rack, porter on the crate).
