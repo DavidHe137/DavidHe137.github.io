@@ -52,6 +52,32 @@
 - **Focus:** while exploring, DoF focus eases to a BVH raycast at the screen centre (static set + props; nothing hit = 600 m, the city).
 - **Bookmarks and film:** `?cam=` and the intro are unchanged. `?cam=film` disables input.
 
+**Lean render path (§25c): `?render=lean`.** `src/engine/lean.js` (`LeanPost`, `leanify`, `leanLights`, `addProbe`); `__stats.render` is `"lean"` or `"full"`.
+- **Rules (today's assets):**
+  - Lightmapped statics become Lambert + lightmap (sqrt decode, no probe).
+  - Other non-skinned materials become Lambert + SH9 probe + pendants.
+  - Materials are kept when they are shader materials, `GLASS*`, `FX_*`, `LIQUID*`, additive, `userData.leanKeep`, or skinned (rats).
+  - One shadow light. 4× MSAA, no TAA.
+  - One uber pass: tilt-shift + mip bloom + AgX + LUT + vignette.
+  - Rain samples the cached sky RT (`post.bgRT` is the sky in lean).
+- **Data:** `engine.json → lean { bloom, tiltY, tiltBand, tiltMax, vignette }`.
+- **Assets contract v0 (with the assets track):**
+  - kitchen_lean.glb / props_lean.glb keep every node, socket and extras name.
+  - Materials by prefix: `BAKED_*` (KHR_materials_unlit, radiance = srgbToLinear(tex) × `extras.lean.radiance_scale`, not pre-exposed), `PALETTE`, `METAL`, `GLASS_window`, `GLASS`, `EMIT_*`, `LABELS`.
+  - `assets/env/env.json`: `sh9` + `key` light + env_spec.webp.
+  - `assets/backdrop/backdrop.json`: layers + the camera they were rendered from.
+  - Lean uses no lightmaps, HDRs or RectAreaLights once those files exist.
+
+**Input (§24e + §25f).**
+- **One pick for every clickable:** posters, the record player, and rats. Each rat is a sphere from its world bounds, never a skinned raycast. The nearest hit wins.
+- **Click vs drag:** a click is a press that moved under 6 px, for mouse and touch alike.
+- **Calls into the director** (each only if the method exists):
+  - `director.poke(id, { point, camera, kind: "click" | "tap", t })` → bool, inside the user gesture;
+  - `director.hover(id | null, point)` when the hovered rat changes;
+  - `director.lookAt(point | null)`: the pointer ray on the counter plane, at most once per frame;
+  - `director.pickables()` → `[{ id, object, radius? }]` (fallback: the `rat_*` roots).
+- `__stats.hover` / `__stats.lastPoke` let tests check the input side.
+
 **Background stability (§24d):** every copy that feeds the sky upsample or the mipmapped behind-glass texture is sanitised (NaN → 0, Inf → 64). Modules that sample `backgroundTexture` can rely on finite values.
 
 **Boot order (§24f):** kitchen → environment → sky / rain / reflection → posters → **props** → compile (visible room, HDR target bound) → first frame → veil lifts → rats → fx → dance → batching → compile (cast) → loop. A module that adds lights must load before the first frame, or every lit program recompiles.

@@ -114,10 +114,10 @@ const SKIP_NODE = /^(dyn_|state_|holder_|socket_|col_)/; // stand_* meshes are s
 const PHYS_EXTRAS = ["clearcoat", "sheen", "transmission", "iridescence", "anisotropy", "dispersion"];
 const TEX_KEYS = ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "lightMap", "bumpMap", "displacementMap", "alphaMap", "clearcoatMap", "clearcoatNormalMap", "sheenColorMap", "transmissionMap", "thicknessMap", "specularIntensityMap", "specularColorMap", "iridescenceMap", "anisotropyMap", "envMap"];
 function isPlain(m) {
-	if (!(m.isMeshStandardMaterial)) return false;
+	if (!(m.isMeshStandardMaterial || m.isMeshLambertMaterial)) return false; // Lambert: the lean path (lean.js)
 	if (TEX_KEYS.some((k) => m[k])) return false;
 	if (m.isMeshPhysicalMaterial && (PHYS_EXTRAS.some((k) => m[k] > 0) || m.specularIntensity !== 1 || m.specularColor.getHex() !== 0xffffff || Math.abs(m.ior - 1.5) > 1e-3)) return false;
-	if (m.vertexColors || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile || m.envMapIntensity !== 1 || m.wireframe) return false;
+	if (m.vertexColors || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile || (m.envMapIntensity ?? 1) !== 1 || m.wireframe) return false;
 	return true;
 }
 function floatAttr(a, n) {
@@ -213,7 +213,7 @@ function mergeInto(geos) {
 function batchable(o) {
 	const m = o.material, g = o.geometry;
 	return !o.isSkinnedMesh && !o.isInstancedMesh && !Array.isArray(m) && !g.morphAttributes?.position && !g.isInstancedBufferGeometry && !!g.attributes.position && !!g.attributes.normal
-		&& m.isMeshStandardMaterial && !m.transparent && !(m.alphaTest > 0) && m.opacity === 1 && o.onBeforeRender === THREE.Object3D.prototype.onBeforeRender && o.renderOrder === 0 && o.layers.mask === 1 && !o.userData.noBatch && !o.userData.batched;
+		&& (m.isMeshStandardMaterial || m.isMeshLambertMaterial) && !m.transparent && !(m.alphaTest > 0) && m.opacity === 1 && o.onBeforeRender === THREE.Object3D.prototype.onBeforeRender && o.renderOrder === 0 && o.layers.mask === 1 && !o.userData.noBatch && !o.userData.batched;
 }
 function effectivelyVisible(o, stop) { for (let p = o.parent; p && p !== stop; p = p.parent) if (!p.visible) return false; return true; }
 

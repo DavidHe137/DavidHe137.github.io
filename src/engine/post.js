@@ -12,7 +12,7 @@ import { makeGradeLUT } from "./grade.js";
 
 const VERT = /* glsl */ `out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const mat = (frag, uniforms, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, defines, depthTest: false, depthWrite: false, glslVersion: THREE.GLSL3 });
-const HEADER = /* glsl */ `
+export const HEADER = /* glsl */ `
 precision highp float;
 in vec2 vUv;
 layout(location = 0) out vec4 outColor;
@@ -282,12 +282,8 @@ void main(){
 }`;
 
 // Final ---------------------------------------------------------------------------------------
-const FINAL = HEADER + /* glsl */ `
-uniform sampler2D tColor, tBloom;
-uniform highp sampler3D tLut;
-uniform vec3 wb;
-uniform float exposure, bloomStrength, ca, vignette, grain, frame, sharpen, lutSize, lutMix;
-uniform vec2 texel, aspect;
+// AgX display transform + sRGB encode (shared with the lean uber pass, lean.js)
+export const AGX_GLSL = /* glsl */ `
 // AgX (Troy Sobotka), Filament matrices, with a mild "punchy" look
 const mat3 AgXIn = mat3(0.856627153315983, 0.137318972929847, 0.11189821299995, 0.0951212405381588, 0.761241990602591, 0.0767994186031903, 0.0482516061458583, 0.101439036467562, 0.811302368396859);
 const mat3 AgXOut = mat3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826, -0.11060664309660323, 1.157823702216272, -0.11060664309660294, -0.016493938717834573, -0.016493938717834257, 1.2519364065950405);
@@ -310,6 +306,14 @@ vec3 agx(vec3 c){
 	return clamp(c, 0.0, 1.0);
 }
 vec3 srgbEncode(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+`;
+const FINAL = HEADER + /* glsl */ `
+uniform sampler2D tColor, tBloom;
+uniform highp sampler3D tLut;
+uniform vec3 wb;
+uniform float exposure, bloomStrength, ca, vignette, grain, frame, sharpen, lutSize, lutMix;
+uniform vec2 texel, aspect;
+${AGX_GLSL}
 vec3 hdr(vec2 uv){ return texture(tColor, uv).rgb + texture(tBloom, uv).rgb * bloomStrength; }
 void main(){
 	vec2 p = vUv - 0.5;
@@ -365,7 +369,7 @@ const HALTON = (() => {
 // are drawn on top, without a clear. Static = mesh.userData.staticShadow (set by batchStatic). Without that
 // flag everything counts as dynamic, so this degrades to plain three.js shadows. The cache rebuilds when
 // scene.userData.staticVersion bumps, or when a light moves, re-aims, changes cone or map size.
-class ShadowCache {
+export class ShadowCache {
 	constructor(renderer, scene) {
 		this.r = renderer; this.scene = scene;
 		this.cache = new Map(); // light -> { rt, snap }

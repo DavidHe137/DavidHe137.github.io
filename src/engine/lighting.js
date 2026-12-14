@@ -46,6 +46,7 @@ export async function setupEnvironment(renderer, scene, manifest = null) {
 	pmrem.dispose();
 	scene.environment = env;
 	scene.environmentIntensity = hdr ? manifest?.probe?.intensity ?? 1 : 0.55;
+	scene.userData.envEquirect = hdr || null; // lean.js projects it to SH9 (CPU)
 	return env;
 }
 

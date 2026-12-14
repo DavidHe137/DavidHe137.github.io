@@ -120,7 +120,34 @@ await frames(20);
 s = await state();
 ok("pinch out zooms in", s.dist < dd - 0.03, { from: dd, to: s.dist });
 
-// 9) the home button
+// 9) rats (§25f): hover shows the pointer, a click pokes (director.poke when it exists; stats.lastPoke either way),
+// a drag that starts on a rat does not poke
+await page.click(".home-view");
+await frames(90);
+const ratPt = () => page.evaluate(() => {
+	const e = window.__engine, T = e.THREE, b = new T.Box3(), c = new T.Vector3();
+	const roots = []; e.scene.traverse((o) => { if (/^rat_/.test(o.name) && o.parent && !/^rat_/.test(o.parent.name) && o.visible) roots.push(o); });
+	for (const o of roots) { b.setFromObject(o); b.getCenter(c); const v = c.clone().project(e.camera); if (Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.8 && v.z < 1) return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, id: o.name }; }
+	return null;
+});
+const rp = await ratPt();
+if (rp) {
+	await page.mouse.move(rp.x, rp.y); await frames(3);
+	const hov = await page.evaluate(() => ({ hover: window.__stats.hover, cursor: document.querySelector("canvas").style.cursor }));
+	ok("hovering a rat shows the pointer", /^rat:/.test(hov.hover || "") && hov.cursor === "pointer", hov);
+	await page.mouse.down(); for (let i = 1; i <= 6; i++) { await page.mouse.move(rp.x + i * 12, rp.y); await frames(1); } await page.mouse.up(); await frames(5);
+	ok("a drag that starts on a rat does not poke", !(await page.evaluate(() => window.__stats.lastPoke)));
+	await page.click(".home-view"); await frames(90);
+	const rp2 = await ratPt();
+	await page.mouse.click(rp2.x, rp2.y); await frames(3);
+	const pk = await page.evaluate(() => window.__stats.lastPoke);
+	ok("clicking a rat pokes it", pk && /^rat_/.test("rat_" + pk.id), pk);
+} else ok("a rat is on screen for the poke test", false);
+
+// 10) the home button (drag first: it only shows while exploring)
+await page.mouse.move(500, 320); await page.mouse.down();
+for (let i = 1; i <= 6; i++) { await page.mouse.move(500 + i * 15, 320); await frames(1); }
+await page.mouse.up(); await frames(20);
 await page.click(".home-view");
 await frames(90);
 s = await state();
