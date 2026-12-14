@@ -38,11 +38,17 @@ export async function openKitchen({ root = repoRoot, query = "", w = 800, h = 50
 		else if (m.type() === "error" && !/Failed to load resource/.test(t)) log.errors.push(t.slice(0, 300));
 	});
 	page.on("pageerror", (e) => log.errors.push("pageerror: " + e.message));
+	// bytes over the wire (SPEC §25a budget): every response body, by URL
+	const net = { bytes: 0, byUrl: {} };
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send("Network.enable");
+	const urls = {};
+	cdp.on("Network.responseReceived", (e) => { urls[e.requestId] = e.response.url; });
+	cdp.on("Network.loadingFinished", (e) => { const u = (urls[e.requestId] || "?").replace(/^https?:\/\/127\.0\.0\.1:\d+/, ""); net.bytes += e.encodedDataLength; net.byUrl[u] = (net.byUrl[u] || 0) + e.encodedDataLength; });
 	const t0 = Date.now();
 	await page.goto(`${base}/kitchen.html?${query}`, { waitUntil: "load" });
 	let ready = true;
 	try { await page.waitForFunction(() => window.__ready === true, null, { timeout, polling: 500 }); } catch { ready = false; }
-	const cdp = await page.context().newCDPSession(page);
 	const shot = async (fmt = "png", quality = 85) => Buffer.from((await cdp.send("Page.captureScreenshot", { format: fmt, ...(fmt === "jpeg" ? { quality } : {}) })).data, "base64");
-	return { server, base, browser, page, log, ready, loadMs: Date.now() - t0, shot, async close() { await browser.close(); server.close(); } };
+	return { server, base, browser, page, log, net, ready, loadMs: Date.now() - t0, shot, async close() { await browser.close(); server.close(); } };
 }

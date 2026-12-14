@@ -23,7 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { openKitchen, repoRoot } from "./audit_lib.mjs";
 
-const opt = { root: repoRoot, label: "run", step: 2, t0: 0, t1: 720, workers: 2, shotEvery: 6, cams: "default,counter", flicker: "60,300,600", closeups: 40, phases: "geo,render", quality: "low", extra: "", out: "", w: 480, h: 300 };
+const opt = { root: repoRoot, label: "run", step: 2, t0: 0, t1: "auto", workers: 2, shotEvery: 6, cams: "default,counter", flicker: "60,300,600", closeups: 40, phases: "geo,render,budget", quality: "low", extra: "", out: "", w: 480, h: 300 };
 const av = process.argv.slice(2);
 for (let i = 0; i < av.length; i += 2) { const k = av[i].replace(/^--/, ""); opt[k] = isNaN(Number(av[i + 1])) || av[i + 1] === "" ? av[i + 1] : Number(av[i + 1]); }
 opt.root = path.resolve(opt.root);
@@ -33,7 +33,17 @@ const phases = new Set(String(opt.phases).split(","));
 const allow = JSON.parse(fs.readFileSync(path.join(repoRoot, "tools/web/audit_allow.json"), "utf8")).filter((a) => a.reason);
 const T0 = Date.now();
 const log = (...a) => console.error(`[audit ${((Date.now() - T0) / 1000).toFixed(0)}s]`, ...a);
-const times = []; for (let t = opt.t0; t < opt.t1 - 1e-6; t += opt.step) times.push(+t.toFixed(2));
+// cycle length: director.duration (720 s on 8a58cdf, 535 s on director v2) unless --t1 is given
+let times = [];
+const makeTimes = (t1) => { times = []; for (let t = opt.t0; t < t1 - 1e-6; t += opt.step) times.push(+t.toFixed(2)); return times; };
+if (opt.t1 === "auto") {
+	const k = await openKitchen({ root: opt.root, query: `t=0&quality=low&nointro=1&dynres=0&post=0&batch=0${opt.extra}`, w: 160, h: 100 });
+	opt.t1 = k.ready ? await k.page.evaluate(() => window.__engine?.director?.duration || 720) : 720;
+	opt.budgetProbe = k.ready ? { net: k.net, load: k.log.load } : null;
+	await k.close();
+	log(`cycle ${opt.t1} s`);
+}
+makeTimes(opt.t1);
 const q = (extra = "") => `t=${opt.t0}&quality=${opt.quality}&nointro=1&dynres=0${opt.extra}${extra}`;
 let commit = "?"; try { commit = fs.readFileSync(path.join(opt.root, ".git"), "utf8"); } catch {}
 try { const { execSync } = await import("node:child_process"); commit = execSync("git rev-parse --short HEAD", { cwd: opt.root }).toString().trim() + " " + execSync("git rev-parse --abbrev-ref HEAD", { cwd: opt.root }).toString().trim(); } catch {}
@@ -158,6 +168,21 @@ const renP = phases.has("render") ? renderPhase() : Promise.resolve(null);
 const [geo, ren] = await Promise.all([geoP, renP]);
 log("phases done");
 
+// ---------------- budget (SPEC §25a): one page at the page's default quality ----------------
+let budget = null;
+if (phases.has("budget")) {
+	const k = await openKitchen({ root: opt.root, query: `t=${opt.t0 + 30}&nointro=1${opt.extra}`, w: 1280, h: 800 });
+	if (k.ready) {
+		await k.page.evaluate(async () => { const C = await import("/src/engine/camera.js"); const r = C.CameraRig?.active; if (r && C.BOOKMARKS.default) r.set(C.BOOKMARKS.default); await window.__seek(window.__engine.time.t, 4); });
+		const info = await k.page.evaluate(() => { const r = window.__engine.renderer, i = r.info; return { calls: i.render.calls, triangles: i.render.triangles, programs: i.programs?.length ?? null, geometries: i.memory.geometries, textures: i.memory.textures, quality: window.__engine.quality?.name || window.__engine.tier || null, stats: window.__stats ? { calls: window.__stats.calls, tris: window.__stats.tris, load: window.__stats.load } : null }; });
+		const top = Object.entries(k.net.byUrl).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([u, b]) => [u.slice(0, 90), +(b / 1e6).toFixed(2)]);
+		budget = { mb: +(k.net.bytes / 1e6).toFixed(2), top, ...info, loadLine: k.log.load, loadMs: k.loadMs, limits: { mb: 5, calls: 150, programs: 30, triangles: 300000 } };
+		budget.fails = [budget.mb > 5 && `transfer ${budget.mb} MB > 5`, info.calls > 150 && `draw calls ${info.calls} > 150`, info.programs > 30 && `programs ${info.programs} > 30`, info.triangles > 300000 && `triangles ${info.triangles} > 300k`].filter(Boolean);
+	} else budget = { ready: false };
+	await k.close();
+	log("budget", JSON.stringify({ mb: budget.mb, calls: budget.calls, programs: budget.programs, triangles: budget.triangles }));
+}
+
 // ---------------- group issues ----------------
 const raw = [];
 for (const g of geo) { for (const x of g.statics || []) raw.push(x); for (const s of g.samples) for (const x of s.issues) raw.push(x); }
@@ -235,9 +260,9 @@ const result = {
 	pass: open.length === 0, openGroups: open.length, countsByKind: counts,
 	directorWarnings: [...new Set(geo.flatMap((g) => g.log?.warnings || []).concat(ren?.log?.warnings || []))],
 	pageErrors: [...new Set(geo.flatMap((g) => g.log?.errors || []).concat(ren?.log?.errors || []))].slice(0, 20),
-	camInfo: ren?.camInfo, flicker: ren?.flicker, sheets, groups: list, raw,
+	budget, camInfo: ren?.camInfo, flicker: ren?.flicker, sheets, groups: list, raw,
 };
-if (result.directorWarnings.length) result.pass = false;
+if (result.directorWarnings.length || budget?.fails?.length) result.pass = false;
 fs.writeFileSync(path.join(out, "audit.json"), JSON.stringify(result, null, 1));
 const fmt = (g) => { const w = g.worst; const m = w.depth != null ? `depth ${(w.depth * 1000).toFixed(0)} mm` : w.gap != null ? `gap ${(w.gap * 1000).toFixed(0)} mm` : w.dist != null ? `dist ${w.dist} m` : w.dur != null ? `${w.dur} s in ${w.clip}` : w.outliers != null ? `${w.outliers} outliers` : ""; return `| ${g.kind} | ${g.a || ""} | ${g.b || ""} | ${w.aMesh || ""}${w.bMesh ? " / " + w.bMesh : ""}${w.bone ? " (" + w.bone + ")" : ""} | ${m} | ${g.count} | ${g.ranges.length > 40 ? g.ranges.slice(0, 40) + "…" : g.ranges} | ${g.shot ? `[img](${g.shot})` : ""} |`; };
 const md = [
@@ -245,6 +270,7 @@ const md = [
 	`- commit: \`${commit}\`, quality=${opt.quality}, every ${opt.step} s over ${opt.t0}-${opt.t1} s, cams ${opt.cams}; runtime ${result.runtimeS} s`,
 	`- **${result.pass ? "PASS" : "FAIL"}**: ${open.length} open issue groups (${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}); ${list.length - open.length} allowlisted`,
 	`- director warnings: ${result.directorWarnings.length}; page errors: ${result.pageErrors.length}`,
+	...(budget ? [`- budget (§25a, default quality${budget.quality ? " = " + budget.quality : ""}, 1280x800, default cam): **${budget.mb} MB** transferred (uncompressed local server; limit 5), **${budget.calls}** draw calls (150), **${budget.programs}** programs (30), **${budget.triangles}** triangles (300k)${budget.fails?.length ? " → FAIL: " + budget.fails.join("; ") : " → ok"}`, `  - load: ${budget.loadLine || "?"}`, `  - biggest: ${(budget.top || []).slice(0, 8).map(([u, m]) => `${u.split("/").pop()} ${m}`).join(", ")}`] : []),
 	`- contact sheets: ${sheets.map((s) => `[${s.cam} ${s.t0}-${s.t1}](${s.file})`).join(" · ") || "none"}`, "",
 	"Depth = how far one mesh's vertices sit inside the other (BVH closest point + face normal); resting contacts are < 4 mm. `t` is cycle time (open `/kitchen.html?t=<t>`).", "",
 	"| kind | a | b | meshes (bone) | worst | samples | t ranges | shot |", "|---|---|---|---|---|---|---|---|",
