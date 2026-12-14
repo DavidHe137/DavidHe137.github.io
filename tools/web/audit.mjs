@@ -53,6 +53,8 @@ async function geoWorker(wi, chunk, withStatic) {
 	const k = await openKitchen({ root: opt.root, query: q("&batch=0&post=0"), w: 400, h: 250 });
 	if (!k.ready) { await k.close(); return { wi, ready: false, log: k.log, samples: [], statics: [] }; }
 	const info = await k.page.evaluate(async (o) => { window.__A = await import("/__qa/audit_page.mjs"); return window.__A.init(o); }, { allow });
+	// overview camera: every rat on screen, so the renderer refreshes every skeleton (culled rats skin stale)
+	await k.page.evaluate(async () => { try { const C = await import("/src/engine/camera.js"); const T = window.__engine.THREE; C.CameraRig.active?.set({ pos: new T.Vector3(0.3, 4.5, 3.0), target: new T.Vector3(0.3, 0.9, -0.3), fov: 100, fStop: 16 }); } catch {} });
 	const statics = withStatic ? await k.page.evaluate(() => window.__A.staticCheck()) : [];
 	const samples = [];
 	for (const t of chunk) {
@@ -74,6 +76,7 @@ async function renderPhase() {
 		window.__A = await import("/__qa/audit_page.mjs");
 		await window.__A.init(o);
 		window.__A.installFrameHook({ block: 16 });
+		window.__TPL = window.__A.templateCheck();
 		try { window.__CAM = await import("/src/engine/camera.js"); } catch (e) { return { err: e.message }; }
 		return { bookmarks: Object.keys(window.__CAM.BOOKMARKS || {}), rig: !!window.__CAM.CameraRig?.active };
 	}, { allow });
@@ -155,6 +158,7 @@ async function renderPhase() {
 		}
 	}
 	const defaultPos = await page.evaluate(() => { const b = window.__CAM?.BOOKMARKS?.default; return b ? b.pos.toArray() : null; });
+	for (const x of await page.evaluate(() => window.__TPL || [])) glitches.push({ ...x, cam: "-" });
 	return { ready: true, defaultPos, k, page, setPose, setCam, camInfo, frames, glitches, flicker, log: k.log, loadMs: k.loadMs };
 }
 
@@ -237,12 +241,13 @@ if (phases.has("budget")) {
 
 // ---------------- group issues ----------------
 const raw = [];
+for (const x of ren?.glitches || []) if (x.kind === "visible_template") raw.push(x);
 for (const g of geo) { for (const x of g.statics || []) raw.push(x); for (const s of g.samples) for (const x of s.issues) raw.push(x); }
-const SEV = { held_vs_holder: 3, held_vs_surface: 3, rat_prop: 3, prop_prop: 3, rat_rat: 3, rat_stacked: 3, rat_overlap: 2, rat_sunk: 3, rat_float: 3, obj_float: 3, obj_no_support: 3, no_support: 3, outside_set: 3, nan_position: 4, teleport: 3, rat_jump: 2, long_idle: 2, static_prop_prop: 2, zfight_hint: 1, visible_template: 1 };
+const SEV = { held_vs_holder: 3, held_vs_surface: 3, rat_prop: 3, prop_prop: 3, rat_rat: 3, rat_stacked: 3, rat_overlap: 2, rat_sunk: 3, rat_float: 3, obj_float: 3, obj_no_support: 3, no_support: 3, outside_set: 3, nan_position: 4, teleport: 3, rat_jump: 2, long_idle: 2, static_prop_prop: 2, zfight_hint: 1, visible_template: 1, audit_stale_skin: 1 };
 const groups = new Map();
 for (const x of raw) {
 	const scen = x.scenario ? x.scenario.split(/[:@]/)[0] : "";
-	const key = [x.kind, x.a || "", x.b || "", scen].join("|");
+	const key = [x.kind, x.a || "", x.b || "", scen, x.allowed ? "allowed" : ""].join("|");
 	let g = groups.get(key);
 	if (!g) groups.set(key, (g = { kind: scen ? scen + ":" + x.kind : x.kind, a: x.a, b: x.b, count: 0, first: x.t, last: x.t, times: [], worst: x, allowed: x.allowed || false }));
 	g.count++; g.first = Math.min(g.first, x.t); g.last = Math.max(g.last, x.t); g.times.push(x.t);
@@ -251,6 +256,7 @@ for (const x of raw) {
 const ranges = (ts) => { const s = [...new Set(ts)].sort((a, b) => a - b), r = []; for (const t of s) { const l = r[r.length - 1]; if (l && t - l[1] <= opt.step + 1e-6) l[1] = t; else r.push([t, t]); } return r.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(","); };
 for (const g of groups.values()) { g.ranges = ranges(g.times); g.dur = +(g.count * opt.step).toFixed(1); delete g.times; g.sev = SEV[g.kind.replace(/^(needle|poke):/, "")] ?? 2; g.conf = g.worst.conf || "high"; g.score = (g.conf === "verify" ? -15 : 0) + g.sev * 10 + Math.min(10, (g.worst.depth || g.worst.gap || 0) * 300) + Math.min(5, g.count / 10); }
 if (ren?.glitches) for (const x of ren.glitches) {
+	if (x.kind === "visible_template") continue;
 	const key = [x.kind, x.cam, x.flicker || ""].join("|");
 	let g = groups.get(key);
 	if (!g) groups.set(key, (g = { kind: x.kind, a: "cam:" + x.cam, b: x.flicker || "", count: 0, first: x.t, last: x.t, worst: x, sev: 4, score: 45, ranges: "" }));

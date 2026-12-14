@@ -69,7 +69,7 @@ export async function init(opts = {}) {
 		const ent = entityOf(o);
 		if (ent.kind === "rat" || ent.kind === "obj") return;
 		if (!worldVisible(o)) return;
-		if (/^prop:dyn_/.test(ent.id)) { templates.push({ kind: "visible_template", a: ent.id, aMesh: o.name, at: arr(o.getWorldPosition(new THREE.Vector3())) }); return; } // director source nodes, not scene props
+		if (/^prop:dyn_/.test(ent.id)) return; // director source nodes (templates), not scene props; see templateCheck()
 		const part = { mesh: o, geom: o.geometry, mw: o.matrixWorld.clone(), ent: ent.id, kind: ent.kind, label: o.name || "?" };
 		part.box = worldBox(part);
 		if (part.box.isEmpty() || !isFinite(part.box.min.x)) return;
@@ -186,15 +186,25 @@ function nearestBone(ratId, p) {
 	for (const b of L) { const d = b.getWorldPosition(_w).distanceToSquared(p); if (d < bd) { bd = d; best = b.name; } }
 	return best;
 }
-function allowed(a, b, kind) {
-	for (const r of O.allowRx) if (r.K.test(kind) && ((r.A.test(a) && r.B.test(b)) || (r.A.test(b) && r.B.test(a)))) return r;
+// allowlist entry {a, b, kind, reason, within?}: `within` = a director object id; the entry only applies when the
+// issue point lies inside that object's bounds (+2 cm), e.g. contents piled in one vessel
+function allowed(a, b, kind, at) {
+	for (const r of O.allowRx) {
+		if (!(r.K.test(kind) && ((r.A.test(a) && r.B.test(b)) || (r.A.test(b) && r.B.test(a))))) continue;
+		if (r.within) {
+			const o = D?.objects?.[r.within]; if (!o || !at) continue;
+			const bb = new THREE.Box3().setFromObject(o.holder).expandByScalar(0.02);
+			if (!bb.containsPoint(new THREE.Vector3(...at))) continue;
+		}
+		return r;
+	}
 	return null;
 }
 
 // ---------------- one sample ----------------
 export function sample(t, { geometry = true } = {}) {
 	const issues = [], T = { start: performance.now() }, mark = (k) => (T[k] = Math.round(performance.now() - T.start));
-	const push = (x) => { const al = allowed(x.a || "", x.b || "", x.kind); if (al) { x.allowed = al.reason || true; } issues.push(x); };
+	const push = (x) => { const al = allowed(x.a || "", x.b || "", x.kind, x.at); if (al) { x.allowed = al.reason || true; } issues.push(x); };
 	if (!D) return { t, issues: [{ t, kind: "no_director" }] };
 	E.scene.updateMatrixWorld(true);
 	const rt = recipeT(t);
@@ -214,6 +224,11 @@ export function sample(t, { geometry = true } = {}) {
 		let g = ratGen[id];
 		if (!g) { g = ratGen[id] = { gen: new StaticGeometryGenerator(meshes), geom: new THREE.BufferGeometry() }; g.gen.attributes = ["position"]; g.gen.applyWorldTransforms = true; }
 		g.gen.generate(g.geom);
+		// skinning is only refreshed for rats the renderer drew: a culled rat bakes at a stale pose (metres off).
+		// The driver keeps every rat on screen (overview camera); anything still off is reported, not tested.
+		g.geom.computeBoundingBox();
+		const off = g.geom.boundingBox.getCenter(new THREE.Vector3()).distanceTo(p);
+		if (off > 0.2 || meshes.some((m) => !worldVisible(m))) { push({ t, kind: "audit_stale_skin", a: "rat:" + id, dist: r3(off) }); continue; }
 		// whiskers are open strips: the inside test can't use them (and whisker touches are not clipping
 		// anyone would see). Drop triangles skinned to whisker bones; the rest of the rat is closed.
 		if (!g.index) g.index = solidIndex(meshes, g.geom);
@@ -439,6 +454,12 @@ export function closeupPose(at, d, from, ents = [], meshNames = []) {
 		if (!rc.intersectObjects(targets, false).length) { const p = P.clone().addScaledVector(dir, d); return { pos: p.toArray(), target: at, fov: 38, focus: d, dir: dir.toArray() }; }
 	}
 	const p = P.clone().addScaledVector(dirs[0], d); return { pos: p.toArray(), target: at, fov: 38, focus: d, occluded: true };
+}
+// dyn_* templates left visible (engine hideTemplates runs inside batchStatic, so only meaningful at ?batch=1)
+export function templateCheck() {
+	const out = [];
+	for (const c of propRoot?.children || []) if (/^dyn_/.test(c.name) && worldVisible(c)) { let n = 0; c.traverse((o) => o.isMesh && o.visible && n++); if (n) out.push({ t: 0, kind: "visible_template", a: "prop:" + c.name, meshes: n, at: arr(c.getWorldPosition(new THREE.Vector3())) }); }
+	return out;
 }
 // project a world point to CSS px
 export function project(p) { _v.set(p[0], p[1], p[2]).project(E.camera); const el = E.renderer.domElement; return [(_v.x * 0.5 + 0.5) * el.clientWidth, (-_v.y * 0.5 + 0.5) * el.clientHeight, _v.z]; }

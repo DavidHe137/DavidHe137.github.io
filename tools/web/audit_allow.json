@@ -1,1 +1,16 @@
-[]
+[
+ {
+  "a": "^obj:(egg_\\d+b?|skins_\\d|tomato_\\d)$",
+  "b": "^obj:(egg_\\d+b?|skins_\\d|tomato_\\d)$",
+  "kind": "prop_prop",
+  "reason": "director: eggs/shells/tomato skins resting together inside the compost bowl (contents of one vessel, 2026-12-14)",
+  "within": "compost"
+ },
+ {
+  "a": "^obj:(tomato_\\d|wok_eggs)$",
+  "b": "^obj:(tomato_\\d|wok_eggs)$",
+  "kind": "prop_prop",
+  "reason": "director: tomato wedges (and egg) overlapping inside the wok (contents of one vessel, 2026-12-14)",
+  "within": "wok"
+ }
+]
