@@ -1,0 +1,337 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Backdrop bake</title>
+<!-- Harness for tools/skyline/backdrop_bake.mjs (assets track, backdrop unit; SPEC §25b).
+     Loads the REAL skyline (src/world/skyline.js createSkyline, rain-night weather from content/scene/skyline_weather.json)
+     and exposes window.__bake(cfg): renders the skyline from cfg.origin into equirectangular (az, el) layers
+     split by true distance band, returns raw float-derived 8-bit buffers. Never loaded by the site. -->
+<script type="importmap">
+{ "imports": {
+	"three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+	"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+<style>html,body{margin:0;background:#000}</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { createSkyline, WATER_Y } from "/src/world/skyline.js";
+
+const D2R = Math.PI / 180;
+const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.setPixelRatio(1);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+
+// ---- shader patch: discard by true distance band from the bake origin (and anything under the river, which the
+// real render hides behind the water), plus a distance-output mode. Applied to every banded skyline material.
+const BK = { uBkO: { value: new THREE.Vector3() }, uBkBand: { value: new THREE.Vector3(0, 1e9, -1e9) }, uBkMode: { value: 0 } };
+function lastBrace(s) { return s.lastIndexOf("}"); }
+function patch(mat) {
+	if (!mat?.isShaderMaterial || mat.userData.bk) return;
+	mat.userData.bk = true;
+	let vs = mat.vertexShader, fs = mat.fragmentShader;
+	const useVW = /varying\s+vec3\s+vW\s*;/.test(fs) && /\bvW\s*=/.test(vs);
+	const P = useVW ? "vW" : "vBkW";
+	if (!useVW) {
+		vs = "varying vec3 vBkW;\n" + vs;
+		const i = lastBrace(vs);
+		vs = vs.slice(0, i) + "\n\tvBkW = (modelMatrix * vec4(position, 1.0)).xyz;\n" + vs.slice(i);
+		fs = "varying vec3 vBkW;\n" + fs;
+	}
+	fs = "uniform vec3 uBkO;\nuniform vec3 uBkBand;\nuniform float uBkMode;\n" + fs;
+	fs = fs.replace(/void\s+main\s*\(\s*\)\s*\{/, (m) => `${m}\n\t{ float bkd = distance(${P}, uBkO); if (bkd < uBkBand.x || bkd >= uBkBand.y || ${P}.y < uBkBand.z) discard; }\n`);
+	const j = lastBrace(fs);
+	fs = fs.slice(0, j) + `\n\tif (uBkMode > 0.5) gl_FragColor = vec4(distance(${P}, uBkO), 0.0, 0.0, 1.0);\n` + fs.slice(j);
+	mat.vertexShader = vs; mat.fragmentShader = fs;
+	Object.assign(mat.uniforms, BK);
+	mat.needsUpdate = true;
+}
+
+// ---- equirect resample: output texel -> (az, el) -> direction -> strip camera -> sample
+const resampleMat = new THREE.ShaderMaterial({
+	uniforms: { tSrc: { value: null }, uVP: { value: new THREE.Matrix4() }, uAz: { value: new THREE.Vector2() }, uEl: { value: new THREE.Vector2() }, uW: { value: 1 } },
+	vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+	fragmentShader: `precision highp float; varying vec2 vUv; uniform sampler2D tSrc; uniform mat4 uVP; uniform vec2 uAz, uEl; uniform float uW;
+	void main(){
+		float az = mix(uAz.x, uAz.y, vUv.x), el = mix(uEl.x, uEl.y, vUv.y);
+		vec3 d = vec3(sin(az) * cos(el), sin(el), -cos(az) * cos(el));
+		vec4 c = uVP * vec4(d, 0.0);
+		vec2 uv = c.xy / c.w * 0.5 + 0.5;
+		bool ok = c.w > 0.0 && all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
+		vec4 s = ok ? texture2D(tSrc, uv) : vec4(0.0);
+		gl_FragColor = vec4(s.rgb * uW, ok ? uW : 0.0);
+	}`,
+	depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+	blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
+});
+const copyMat = new THREE.ShaderMaterial({
+	uniforms: { tSrc: { value: null } },
+	vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+	fragmentShader: `precision highp float; varying vec2 vUv; uniform sampler2D tSrc; void main(){ gl_FragColor = texture2D(tSrc, vUv); }`,
+	depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+});
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), resampleMat);
+quad.frustumCulled = false;
+const qScene = new THREE.Scene(); qScene.add(quad);
+const qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+function grid(g) { return { W: Math.round((g.az[1] - g.az[0]) * g.ppd), H: Math.round((g.el[1] - g.el[0]) * g.ppd) }; }
+
+let sky = null, groups = null;
+async function setup(cfg) {
+	if (sky) return;
+	sky = await createSkyline({ quality: cfg.quality || "high" });
+	scene.add(sky.object);
+	sky.object.updateMatrixWorld(true);
+	groups = { sky: [], water: [], hide: [], banded: [], rain: [] };
+	for (const c of sky.object.children) {
+		if (c.name === "sky") groups.sky.push(c);
+		else if (c.name === "water") groups.water.push(c);
+		else if (c.name === "rainfall") groups.rain.push(c);   // baked only as its time-averaged veil; the runtime animates streaks
+		else if (c.name === "plane") groups.hide.push(c);      // moving
+		else if (c.name === "skyline_pre") continue;
+		else groups.banded.push(c);
+	}
+	for (const c of groups.banded) c.traverse((o) => { if (o.material) patch(o.material); });
+	BK.uBkO.value.fromArray(cfg.origin);
+	sky.update(cfg.t);
+}
+function show(which) {
+	for (const k of ["sky", "water", "hide", "banded", "rain"]) for (const o of groups[k]) o.visible = which.includes(k);
+}
+
+// Render one pass over the whole grid into a FloatType (az, el) target (row 0 = el min). Returns Float32Array RGBA.
+const stripRT = { rt: null };
+async function pass(cfg, g, opts) {
+	const { W, H } = grid(g);
+	const acc = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+	const out = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+	renderer.setRenderTarget(acc); renderer.setClearColor(0x000000, 0); renderer.clear();
+	const stripDeg = g.strip;
+	const n = Math.ceil((g.az[1] - g.az[0]) / stripDeg - 1e-6);
+	const elc = (g.el[0] + g.el[1]) / 2, halfV = (g.el[1] - g.el[0]) / 2 + 6, halfH = stripDeg / 2 + 4;
+	const pxPerRad = g.ppd / D2R;
+	const sh = Math.round(2 * Math.tan(halfV * D2R) * pxPerRad), sw = Math.round(2 * Math.tan(halfH * D2R) * pxPerRad);
+	if (!stripRT.rt || stripRT.rt.width !== sw || stripRT.rt.height !== sh) {
+		stripRT.rt?.dispose();
+		stripRT.rt = new THREE.WebGLRenderTarget(sw, sh, { type: THREE.HalfFloatType, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+		renderer.setSize(sw, sh, false);   // the water's mirror pass sizes itself from the drawing buffer
+	}
+	const cam = new THREE.PerspectiveCamera(2 * halfV, Math.tan(halfH * D2R) / Math.tan(halfV * D2R), 5, 9000);
+	cam.position.fromArray(cfg.origin);
+	cam.rotation.order = "YXZ";
+	const jit = opts.jitter ? [[0.25, 0.25], [-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25]].map(([x, y]) => [x * 1.0, y * 1.0]) : [[0, 0]];
+	show(opts.show);
+	const hidden = [];
+	if (opts.mode) for (const c of groups.banded) c.traverse((o) => { if ((o.isPoints || o.material?.transparent) && o.visible) { o.visible = false; hidden.push(o); } });
+	BK.uBkBand.value.set(opts.band ? opts.band[0] : 0, opts.band ? opts.band[1] : 1e9, opts.band ? cfg.waterY - 0.05 : -1e9);
+	BK.uBkMode.value = opts.mode || 0;
+	for (let s = 0; s < n; s++) {
+		const a0 = g.az[0] + s * stripDeg, a1 = Math.min(g.az[1], a0 + stripDeg);
+		const azc = (a0 + a1) / 2;
+		cam.rotation.set(elc * D2R, -azc * D2R, 0);
+		const times = opts.times || [cfg.t];
+		for (let k = 0; k < jit.length * times.length; k++) {
+			const [jx, jy] = jit[k % jit.length];
+			cam.setViewOffset(sw, sh, jx, jy, sw, sh);
+			cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+			if (opts.show.includes("water") || opts.times) sky.update(times[Math.floor(k / jit.length)]);   // re-arm the water's mirror pass for this camera / step time
+			renderer.setRenderTarget(stripRT.rt);
+			const bg = opts.bg ?? 0;
+			renderer.setClearColor(new THREE.Color(bg, bg, bg), 1);
+			renderer.clear();
+			renderer.render(scene, cam);
+			// resample this strip's columns
+			cam.clearViewOffset(); cam.updateProjectionMatrix();
+			resampleMat.uniforms.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+			// translate-free view (directions only)
+			const rot = new THREE.Matrix4().extractRotation(cam.matrixWorldInverse);
+			resampleMat.uniforms.uVP.value.multiplyMatrices(cam.projectionMatrix, rot);
+			resampleMat.uniforms.tSrc.value = stripRT.rt.texture;
+			resampleMat.uniforms.uAz.value.set(g.az[0] * D2R, g.az[1] * D2R);
+			resampleMat.uniforms.uEl.value.set(g.el[0] * D2R, g.el[1] * D2R);
+			resampleMat.uniforms.uW.value = 1 / (jit.length * times.length);
+			quad.material = resampleMat;
+			// (three applies a target's scissor in setRenderTarget, so set it first)
+			const x0 = Math.round((a0 - g.az[0]) * g.ppd), x1 = Math.round((a1 - g.az[0]) * g.ppd);
+			acc.scissor.set(x0, 0, x1 - x0, H); acc.scissorTest = true;
+			renderer.setRenderTarget(acc);
+			renderer.autoClear = false;   // accumulate (autoClear would wipe the strip's columns per jitter)
+			renderer.render(qScene, qCam);
+			renderer.autoClear = true;
+			acc.scissorTest = false;
+			renderer.setRenderTarget(null);
+		}
+		await new Promise((r) => setTimeout(r, 0));
+	}
+	for (const o of hidden) o.visible = true;
+	if (opts.times) sky.update(cfg.t);
+	// half -> float copy for readback
+	copyMat.uniforms.tSrc.value = acc.texture; quad.material = copyMat;
+	renderer.setRenderTarget(out); renderer.render(qScene, qCam);
+	const buf = new Float32Array(W * H * 4);
+	renderer.readRenderTargetPixels(out, 0, 0, W, H, buf);
+	renderer.setRenderTarget(null);
+	acc.dispose(); out.dispose();
+	return buf;
+}
+
+// ---- encoding (engine contract, see docs/agent-notes/assets-backdrop.md): STRAIGHT alpha; linear = srgbToLinear(byte/255) * S
+// where S = backdrop.json radiance_scale. Radiance above S clips (only lamp cores).
+const srgb = (x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055);
+function enc(L, S) { if (!(L > 0)) return 0; return Math.round(255 * srgb(Math.min(1, L / S))); }
+function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+function boxBlur(src, W, H, r) {   // separable box blur on a Float32 scalar image
+	const tmp = new Float32Array(W * H), out = new Float32Array(W * H);
+	for (let y = 0; y < H; y++) { let s = 0; const o = y * W; for (let x = -r; x <= r; x++) s += src[o + Math.min(W - 1, Math.max(0, x))];
+		for (let x = 0; x < W; x++) { tmp[o + x] = s / (2 * r + 1); s += src[o + Math.min(W - 1, x + r + 1)] - src[o + Math.max(0, x - r)]; } }
+	for (let x = 0; x < W; x++) { let s = 0; for (let y = -r; y <= r; y++) s += tmp[Math.min(H - 1, Math.max(0, y)) * W + x];
+		for (let y = 0; y < H; y++) { out[y * W + x] = s / (2 * r + 1); s += tmp[Math.min(H - 1, y + r + 1) * W + x] - tmp[Math.max(0, y - r) * W + x]; } }
+	return out;
+}
+
+window.__bake = async (cfg) => {
+	const T0 = performance.now();
+	await setup(cfg);
+	const log = [];
+	const C = cfg.content, S = cfg.sky;
+	const { W, H } = grid(C);
+	const res = { content: { W, H }, sky: grid(S), layers: {}, log };
+	const clean = (a) => { let bad = 0; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) { a[i] = 0; bad++; } return bad; };
+
+	// sky: opaque
+	{
+		const f = await pass(cfg, S, { show: ["sky"], jitter: false });
+		log.push(`sky nonfinite=${clean(f)} ${Math.round(performance.now() - T0)}ms`);
+		const { W: w, H: h } = res.sky;
+		const u8 = new Uint8Array(w * h * 4);
+		let miss = 0;
+		for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+			const i = ((h - 1 - y) * w + x) * 4, o = (y * w + x) * 4;
+			if (f[i + 3] < 0.5) { miss++; if (y > 0) { for (let c = 0; c < 4; c++) u8[o + c] = u8[o - w * 4 + c]; continue; } }   // edge texel outside every strip: repeat the row above
+			for (let c = 0; c < 3; c++) u8[o + c] = enc(f[i + c], cfg.S);
+			u8[o + 3] = 255;
+		}
+		res.layers.sky = { w, h, rgba: b64(u8), miss };
+	}
+	// banded content layers: premultiplied radiance + coverage from a black and a white clear
+	const lay = {};
+	for (const L of cfg.bands) {
+		const fb = await pass(cfg, C, { show: ["banded"], band: L.band, bg: 0, jitter: true });
+		const fw = await pass(cfg, C, { show: ["banded"], band: L.band, bg: 1, jitter: true });
+		const fd = await pass(cfg, C, { show: ["banded"], band: L.band, bg: 0, jitter: false, mode: 1 });
+		log.push(`${L.name} nonfinite=${clean(fb) + clean(fw) + clean(fd)} ${Math.round(performance.now() - T0)}ms`);
+		const a = new Float32Array(W * H);
+		for (let p = 0; p < W * H; p++) {
+			const i = p * 4;
+			a[p] = Math.min(1, Math.max(0, 1 - ((fw[i] - fb[i]) + (fw[i + 1] - fb[i + 1]) + (fw[i + 2] - fb[i + 2])) / 3));
+		}
+		{ let am = 0, s0 = 0, s1 = 0; for (let p = 0; p < W * H; p++) { am = Math.max(am, a[p]); s0 += fb[p * 4]; s1 += fw[p * 4]; } log.push(`${L.name} amax=${am.toFixed(3)} meanB=${(s0 / W / H).toFixed(4)} meanW=${(s1 / W / H).toFixed(4)}`); }
+		lay[L.name] = { fb, a, fd };
+		if (L.withSky) {
+			// the live render veils the most distant towers with the sky dome (it draws after the city and wins there), so the
+			// far layer is baked WITH the sky: opaque. Its sky-less coverage still cuts the water.
+			const fs = await pass(cfg, C, { show: ["banded", "sky"], band: L.band, bg: 0, jitter: true });
+			log.push(`${L.name}+sky nonfinite=${clean(fs)} ${Math.round(performance.now() - T0)}ms`);
+			lay[L.name] = { fb: fs, a: new Float32Array(W * H).fill(1), fd, aCut: a };
+		}
+	}
+	// rain veil: the far rain field (skyline_rainfall.js) averaged over time and blurred: its own additive layer
+	let veil = null;
+	if (cfg.rainVeil?.samples > 0) {
+		const times = Array.from({ length: cfg.rainVeil.samples }, (_, i) => cfg.t + i * 0.731);
+		const fr = await pass(cfg, C, { show: ["rain"], bg: 0, jitter: false, times });
+		log.push(`rain veil nonfinite=${clean(fr)} ${Math.round(performance.now() - T0)}ms`);
+		veil = [0, 1, 2].map((c) => { const ch = new Float32Array(W * H); for (let p = 0; p < W * H; p++) ch[p] = fr[p * 4 + c] * cfg.rainVeil.gain; return boxBlur(ch, W, H, cfg.rainVeil.blur); });
+	}
+	// water: alone, then cut by the far layer's coverage (anything above the river along a downward ray is in front of it)
+	{
+		const fb = await pass(cfg, C, { show: ["water"], bg: 0, jitter: true });
+		const fw = await pass(cfg, C, { show: ["water"], bg: 1, jitter: true });
+		log.push(`water nonfinite=${clean(fb) + clean(fw)} ${Math.round(performance.now() - T0)}ms`);
+		const far = lay[cfg.bands[cfg.bands.length - 1].name];
+		const a = new Float32Array(W * H);
+		for (let p = 0; p < W * H; p++) {
+			const i = p * 4;
+			const aw = Math.min(1, Math.max(0, 1 - ((fw[i] - fb[i]) + (fw[i + 1] - fb[i + 1]) + (fw[i + 2] - fb[i + 2])) / 3));
+			const keep = 1 - (far.aCut ?? far.a)[p];
+			a[p] = aw * keep;
+			fb[i] *= keep; fb[i + 1] *= keep; fb[i + 2] *= keep;
+		}
+		lay.water = { fb, a, fd: null };
+	}
+	// crop the content grid's top: highest row with any coverage or emission, + margin
+	let top = 0;
+	for (const k in lay) { const { fb, a } = lay[k]; for (let y = H - 1; y >= top; y--) { let any = false;
+		for (let x = 0; x < W && !any; x++) { const p = y * W + x; if (a[p] > 0.004 || lum(fb[p * 4], fb[p * 4 + 1], fb[p * 4 + 2]) > 0.002) any = true; }
+		if (any) { top = Math.max(top, y); break; } } }
+	const Hc = Math.min(H, top + 1 + Math.round(cfg.cropMargin * C.ppd));
+	res.content.Hc = Hc;
+	res.content.elTop = C.el[0] + Hc / C.ppd;
+
+	// masks: R/G/B = emissive (far, mid, near: small bright features over their local mean), A = water shimmer weight
+	const maskU8 = new Uint8Array(W * Hc * 4);
+	const order = cfg.bands.map((b) => b.name);   // near, mid, far
+	const chan = { [order[order.length - 1]]: 0, [order[1]]: 1, [order[0]]: 2 };
+	for (const k in lay) {
+		const { fb, a, fd } = lay[k];
+		const u8 = new Uint8Array(W * Hc * 4);
+		const Ls = new Float32Array(W * H);
+		for (let p = 0; p < W * H; p++) Ls[p] = lum(fb[p * 4], fb[p * 4 + 1], fb[p * 4 + 2]);
+		const mean = boxBlur(Ls, W, H, cfg.emissive.radius);
+		const wmean = k === "water" ? boxBlur(Ls, W, H, cfg.water.radius) : null;
+		let cov = 0, inv = [], emis = 0;
+		for (let y = 0; y < Hc; y++) for (let x = 0; x < W; x++) {
+			const p = y * W + x, i = p * 4, o = ((Hc - 1 - y) * W + x) * 4;
+			// premultiplied radiance C with coverage a -> straight colour C / a'. Additive glow (halos over empty sky) has a ~ 0, so
+			// it becomes coverage: a' = max(a, max(C) / S), i.e. a glow pixel is drawn "over" with the smallest alpha that keeps C / a' <= S.
+			const cm = Math.max(fb[i], fb[i + 1], fb[i + 2]);
+			let ap = Math.max(a[p], cm / cfg.S);
+			ap = ap < 1 / 510 ? 0 : Math.min(255, Math.ceil(255 * ap - 1e-6)) / 255;   // quantise alpha first, divide by what ships
+			for (let c = 0; c < 3; c++) u8[o + c] = ap > 0 ? enc(fb[i + c] / ap, cfg.S) : 0;
+			u8[o + 3] = Math.round(255 * Math.min(1, ap));
+			cov += a[p];
+			if (fd && fd[i] > 0) inv.push(1 / fd[i]);
+			if (k === "water") {
+				// shimmer weight: a base ripple everywhere on the river, more on reflections brighter than their surroundings
+				const rel = Ls[p] / (wmean[p] + 1e-4) - 1;
+				const m = a[p] * (cfg.water.base + (1 - cfg.water.base) * Math.min(1, Math.max(0, rel * cfg.water.gain)));
+				maskU8[o + 3] = Math.round(255 * m);
+			} else {
+				const e = Ls[p] - mean[p] * cfg.emissive.over;
+				const m = e > 0 && Ls[p] > cfg.emissive.min ? Math.min(1, (e / (e + cfg.emissive.knee))) : 0;
+				const v = Math.round(255 * m);
+				maskU8[o + chan[k]] = v;
+				if (v > 64) emis++;
+			}
+		}
+		inv.sort((x, y) => x - y);
+		const depth = inv.length ? 1 / inv[Math.floor(inv.length / 2)] : null;
+		const dmin = inv.length ? 1 / inv[inv.length - 1] : null, dmax = inv.length ? 1 / inv[0] : null;
+		res.layers[k] = { w: W, h: Hc, rgba: b64(u8), coverage: cov / (W * Hc), depth_median_m: depth, depth_range_m: [dmin, dmax], emissive_px: emis };
+	}
+	res.masks = { w: W, h: Hc, rgba: b64(maskU8) };
+	if (veil) {
+		const u8 = new Uint8Array(W * Hc * 4);
+		let m = 0;
+		for (let y = 0; y < Hc; y++) for (let x = 0; x < W; x++) {
+			const p = y * W + x, o = ((Hc - 1 - y) * W + x) * 4;
+			for (let c = 0; c < 3; c++) { u8[o + c] = enc(veil[c][p], cfg.S); m = Math.max(m, veil[c][p]); }
+			u8[o + 3] = 255;
+		}
+		res.layers.veil = { w: W, h: Hc, rgba: b64(u8), max: m };
+		log.push(`veil max=${m.toFixed(4)}`);
+	}
+	res.ms = Math.round(performance.now() - T0);
+	return res;
+};
+window.__bakeReady = true;
+</script>
+</body>
+</html>
