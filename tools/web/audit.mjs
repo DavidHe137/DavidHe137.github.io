@@ -1,0 +1,258 @@
+// QA "zero sloppiness" audit (SPEC §24c). Deterministic over the whole cycle via ?t= / window.__seek.
+//
+//   node tools/web/audit.mjs [--root <checkout>] [--label baseline] [--step 2] [--t0 0] [--t1 720]
+//        [--workers 2] [--shotEvery 6] [--cams default,counter] [--flicker 60,300,600] [--closeups 40]
+//        [--phases geo,render] [--quality low] [--extra "&rats=12"]
+//
+// --root lets you audit another branch's worktree (git worktree add ../wt origin/<branch>); the in-page
+// half (/__qa/audit_page.mjs) is always served from this checkout.
+//
+// Phase "geo" (W parallel pages, ?batch=0&post=0, small viewport): every `step` s of cycle time runs
+// audit_page.sample(t): BVH interpenetration (rat<->prop, prop<->prop, rat<->rat, held object vs holder /
+// surfaces), rat float/sunk/stacked (check_scene logic + director.stateOf exemptions), resting objects
+// floating, outside-the-set, object teleports, rat jumps, idle stretches > 20 s; plus a one-off static
+// prop<->prop/kitchen pass with z-fighting hints (coplanar same-facing faces of different materials).
+// Phase "render" (1 page, production settings): contact-sheet frames for every camera every `shotEvery` s,
+// a per-frame pixel hook (black/NaN blocks), and flicker probes (consecutive frames at fixed t, frozen and
+// live) over the window/background region. Then close-ups of the worst issue groups.
+//
+// Output: <out>/audit.json (groups + every raw record), <out>/report.md, <out>/sheet_<cam>_<n>.jpg,
+// <out>/issues/<n>.jpg. Allowlist: tools/web/audit_allow.json [{a, b, kind, reason}] (regexes; every
+// entry needs a reason). Exit code 1 when any non-allowed issue remains.
+import fs from "node:fs";
+import path from "node:path";
+import { openKitchen, repoRoot } from "./audit_lib.mjs";
+
+const opt = { root: repoRoot, label: "run", step: 2, t0: 0, t1: 720, workers: 2, shotEvery: 6, cams: "default,counter", flicker: "60,300,600", closeups: 40, phases: "geo,render", quality: "low", extra: "", out: "", w: 480, h: 300 };
+const av = process.argv.slice(2);
+for (let i = 0; i < av.length; i += 2) { const k = av[i].replace(/^--/, ""); opt[k] = isNaN(Number(av[i + 1])) || av[i + 1] === "" ? av[i + 1] : Number(av[i + 1]); }
+opt.root = path.resolve(opt.root);
+const out = path.resolve(opt.out || path.join(repoRoot, "docs/shots/qa", String(opt.label)));
+fs.mkdirSync(path.join(out, "issues"), { recursive: true });
+const phases = new Set(String(opt.phases).split(","));
+const allow = JSON.parse(fs.readFileSync(path.join(repoRoot, "tools/web/audit_allow.json"), "utf8")).filter((a) => a.reason);
+const T0 = Date.now();
+const log = (...a) => console.error(`[audit ${((Date.now() - T0) / 1000).toFixed(0)}s]`, ...a);
+const times = []; for (let t = opt.t0; t < opt.t1 - 1e-6; t += opt.step) times.push(+t.toFixed(2));
+const q = (extra = "") => `t=${opt.t0}&quality=${opt.quality}&nointro=1&dynres=0${opt.extra}${extra}`;
+let commit = "?"; try { commit = fs.readFileSync(path.join(opt.root, ".git"), "utf8"); } catch {}
+try { const { execSync } = await import("node:child_process"); commit = execSync("git rev-parse --short HEAD", { cwd: opt.root }).toString().trim() + " " + execSync("git rev-parse --abbrev-ref HEAD", { cwd: opt.root }).toString().trim(); } catch {}
+
+// ---------------- geometry workers ----------------
+async function geoWorker(wi, chunk, withStatic) {
+	const k = await openKitchen({ root: opt.root, query: q("&batch=0&post=0"), w: 400, h: 250 });
+	if (!k.ready) { await k.close(); return { wi, ready: false, log: k.log, samples: [], statics: [] }; }
+	const info = await k.page.evaluate(async (o) => { window.__A = await import("/__qa/audit_page.mjs"); return window.__A.init(o); }, { allow });
+	const statics = withStatic ? await k.page.evaluate(() => window.__A.staticCheck()) : [];
+	const samples = [];
+	for (const t of chunk) {
+		await k.page.evaluate((t) => window.__seek(t, 1), t);
+		samples.push(await k.page.evaluate((t) => window.__A.sample(t), t));
+		if (samples.length % 30 === 0) log(`geo#${wi} ${samples.length}/${chunk.length} (t=${t})`);
+	}
+	const res = { wi, ready: true, info, log: k.log, loadMs: k.loadMs, samples, statics };
+	await k.close();
+	return res;
+}
+
+// ---------------- render page ----------------
+async function renderPhase() {
+	const k = await openKitchen({ root: opt.root, query: q(), w: opt.w, h: opt.h });
+	if (!k.ready) { await k.close(); return { ready: false, log: k.log }; }
+	const { page } = k;
+	const camInfo = await page.evaluate(async (o) => {
+		window.__A = await import("/__qa/audit_page.mjs");
+		await window.__A.init(o);
+		window.__A.installFrameHook({ block: 16 });
+		try { window.__CAM = await import("/src/engine/camera.js"); } catch (e) { return { err: e.message }; }
+		return { bookmarks: Object.keys(window.__CAM.BOOKMARKS || {}), rig: !!window.__CAM.CameraRig?.active };
+	}, { allow });
+	const setCam = (name) => page.evaluate((name) => {
+		const C = window.__CAM, rig = C?.CameraRig?.active, b = C?.BOOKMARKS?.[name];
+		if (!rig || !b) return false;
+		rig.set(b);
+		return true;
+	}, name);
+	const setPose = (pose) => page.evaluate((p) => {
+		const T = window.__engine.THREE, rig = window.__CAM?.CameraRig?.active;
+		if (!rig) return false;
+		rig.set({ pos: new T.Vector3(...p.pos), target: new T.Vector3(...p.target), fov: p.fov, fStop: 11, focus: p.focus });
+		return true;
+	}, pose);
+	const cams = String(opt.cams).split(",");
+	const frames = {}, glitches = [];
+	for (const c of cams) frames[c] = [];
+	const checkStats = (stats, ctx) => {
+		for (const s of stats) {
+			const { bw, bh, lum, black } = s;
+			let mean = 0; for (const l of lum) mean += l; mean /= lum.length;
+			if (mean < 3) { glitches.push({ ...ctx, kind: "black_frame", frame: s.f, mean: +mean.toFixed(1) }); continue; }
+			const blocks = [];
+			for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+				const k_ = y * bw + x;
+				if (black[k_] < 0.9) continue;
+				let nb = 0, nn = 0;
+				for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < bw && yy < bh) { nb += lum[yy * bw + xx]; nn++; } }
+				if (nn && nb / nn > 18) blocks.push([x * 16, y * 16]);
+			}
+			if (blocks.length) glitches.push({ ...ctx, kind: "black_block", frame: s.f, blocks: blocks.length, px: blocks.slice(0, 6) });
+		}
+	};
+	let shots = 0;
+	for (const t of times.filter((t) => Math.abs(t / opt.shotEvery - Math.round(t / opt.shotEvery)) < 1e-6)) {
+		for (const c of cams) {
+			if (!(await setCam(c))) { if (shots === 0) log(`camera '${c}' unavailable; using whatever the page shows`); }
+			await page.evaluate(() => window.__A.hookOn(true));
+			await page.evaluate((t) => window.__seek(t, 3), t);
+			const st = await page.evaluate(() => window.__A.hookOn(false));
+			checkStats(st, { t, cam: c });
+			frames[c].push({ t, jpg: (await k.shot("jpeg", 70)).toString("base64") });
+			shots++;
+		}
+		if (shots % 40 === 0) log(`render ${shots} shots (t=${t})`);
+	}
+	// flicker: consecutive frames at fixed t over the window region, frozen and live
+	const flicker = [];
+	for (const t of String(opt.flicker).split(",").filter(Boolean).map(Number)) for (const c of [cams[0], "window"]) {
+		if (!(await setCam(c))) continue;
+		await page.evaluate((t) => window.__seek(t, 4), t);
+		const rect = await page.evaluate(() => window.__A.windowRect());
+		if (!rect) continue;
+		for (const live of [false, true]) {
+			const st = await page.evaluate(async ({ t, live }) => {
+				const E = window.__engine;
+				window.__A.hookOn(true);
+				if (live) { E.time.frozen = null; await new Promise((r) => { const f0 = window.__frames; const chk = () => (window.__frames >= f0 + 24 ? r() : requestAnimationFrame(chk)); chk(); }); E.time.frozen = t; }
+				else await window.__seek(t, 24);
+				return window.__A.hookOn(false);
+			}, { t, live });
+			checkStats(st, { t, cam: c, flicker: live ? "live" : "frozen" });
+			// per block in the window rect: |x_f - median(neighbours)| outliers
+			const B = 16, s0 = st[0];
+			if (!s0) continue;
+			const bx0 = Math.floor(rect[0] / B), bx1 = Math.ceil(rect[2] / B), by0 = Math.floor(rect[1] / B), by1 = Math.ceil(rect[3] / B);
+			let worst = { d: 0 }, outliers = 0;
+			const series = [];
+			for (let f = 0; f < st.length; f++) { let m = 0, n = 0; for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) { const v = st[f].lum[y * s0.bw + x]; if (v != null) { m += v; n++; } } series.push(n ? m / n : 0); }
+			for (let f = 2; f < st.length - 2; f++) for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) {
+				const k_ = y * s0.bw + x, nb = [st[f - 2], st[f - 1], st[f + 1], st[f + 2]].map((s) => s.lum[k_]).sort((a, b) => a - b);
+				const med = (nb[1] + nb[2]) / 2, spread = Math.abs(nb[3] - nb[0]), d = Math.abs(st[f].lum[k_] - med);
+				if (d > Math.max(30, 3 * spread)) { outliers++; if (d > worst.d) worst = { d: +d.toFixed(1), frame: f, block: [x * B, y * B], v: st[f].lum[k_], med }; }
+			}
+			const rec = { t, cam: c, mode: live ? "live" : "frozen", rect, frames: st.length, outliers, worst, meanSeries: series.map((x) => +x.toFixed(1)) };
+			flicker.push(rec);
+			if (outliers) glitches.push({ t, cam: c, kind: "flicker", flicker: rec.mode, outliers, worst });
+		}
+	}
+	const defaultPos = await page.evaluate(() => { const b = window.__CAM?.BOOKMARKS?.default; return b ? b.pos.toArray() : null; });
+	return { ready: true, defaultPos, k, page, setPose, setCam, camInfo, frames, glitches, flicker, log: k.log, loadMs: k.loadMs };
+}
+
+// ---------------- run ----------------
+const geoP = phases.has("geo") ? (() => {
+	const W = Math.max(1, opt.workers), per = Math.ceil(times.length / W), jobs = [];
+	for (let i = 0; i < W; i++) jobs.push(geoWorker(i, times.slice(i * per, (i + 1) * per), i === 0));
+	return Promise.all(jobs);
+})() : Promise.resolve([]);
+const renP = phases.has("render") ? renderPhase() : Promise.resolve(null);
+const [geo, ren] = await Promise.all([geoP, renP]);
+log("phases done");
+
+// ---------------- group issues ----------------
+const raw = [];
+for (const g of geo) { for (const x of g.statics || []) raw.push(x); for (const s of g.samples) for (const x of s.issues) raw.push(x); }
+const SEV = { held_vs_holder: 3, held_vs_surface: 3, rat_prop: 3, prop_prop: 3, rat_rat: 3, rat_stacked: 3, rat_overlap: 2, rat_sunk: 3, rat_float: 3, obj_float: 3, obj_no_support: 3, no_support: 3, outside_set: 3, nan_position: 4, teleport: 3, rat_jump: 2, long_idle: 2, static_prop_prop: 2, zfight_hint: 1, visible_template: 1 };
+const groups = new Map();
+for (const x of raw) {
+	const key = [x.kind, x.a || "", x.b || ""].join("|");
+	let g = groups.get(key);
+	if (!g) groups.set(key, (g = { kind: x.kind, a: x.a, b: x.b, count: 0, first: x.t, last: x.t, times: [], worst: x, allowed: x.allowed || false }));
+	g.count++; g.first = Math.min(g.first, x.t); g.last = Math.max(g.last, x.t); g.times.push(x.t);
+	if ((x.depth ?? x.gap ?? x.dist ?? x.dur ?? 0) > (g.worst.depth ?? g.worst.gap ?? g.worst.dist ?? g.worst.dur ?? 0)) g.worst = x;
+}
+const ranges = (ts) => { const s = [...new Set(ts)].sort((a, b) => a - b), r = []; for (const t of s) { const l = r[r.length - 1]; if (l && t - l[1] <= opt.step + 1e-6) l[1] = t; else r.push([t, t]); } return r.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(","); };
+for (const g of groups.values()) { g.ranges = ranges(g.times); g.dur = +(g.count * opt.step).toFixed(1); delete g.times; g.sev = SEV[g.kind] ?? 2; g.score = g.sev * 10 + Math.min(10, (g.worst.depth || g.worst.gap || 0) * 300) + Math.min(5, g.count / 10); }
+if (ren?.glitches) for (const x of ren.glitches) {
+	const key = [x.kind, x.cam, x.flicker || ""].join("|");
+	let g = groups.get(key);
+	if (!g) groups.set(key, (g = { kind: x.kind, a: "cam:" + x.cam, b: x.flicker || "", count: 0, first: x.t, last: x.t, worst: x, sev: 4, score: 45, ranges: "" }));
+	g.count++; g.last = Math.max(g.last, x.t); g.ranges += (g.ranges ? "," : "") + x.t;
+}
+const list = [...groups.values()].sort((a, b) => b.score - a.score);
+const open = list.filter((g) => !g.allowed);
+
+// ---------------- close-ups of the worst groups (render page) ----------------
+if (ren?.ready) {
+	let n = 0;
+	await ren.page.setViewportSize({ width: 800, height: 500 });
+	for (const g of open) {
+		if (n >= opt.closeups) break;
+		const w = g.worst;
+		if (!w.at || g.kind === "visible_template" || g.kind === "long_idle") continue;
+		const at = w.at, d = g.kind === "zfight_hint" || g.kind === "static_prop_prop" ? 0.5 : 0.26;
+		// look from the default camera's side (what the audience sees) unless something blocks the view
+		const pose = await ren.page.evaluate(({ at, d, from, ents, t }) => window.__seek(t, 1).then(() => window.__A.closeupPose(at, d, from, ents)), { at, d, from: ren.defaultPos, ents: [g.a, g.b].filter(Boolean), t: w.t ?? 0 });
+		if (!(await ren.setPose(pose))) break;
+		await ren.page.evaluate((t) => window.__seek(t, 3), w.t ?? 0);
+		await ren.page.evaluate((at) => { const [x, y] = window.__A.project(at); const m = document.createElement("div"); m.id = "__qa_mark"; m.style.cssText = `position:fixed;left:${x - 14}px;top:${y - 14}px;width:24px;height:24px;border:2px solid #f0f;border-radius:50%;z-index:99999;pointer-events:none`; document.body.appendChild(m); }, at);
+		const f = `issues/${String(++n).padStart(2, "0")}_${g.kind}_${(g.a || "").replace(/[^\w]+/g, "-")}_${(g.b || "").replace(/[^\w]+/g, "-")}.jpg`.slice(0, 120);
+		fs.writeFileSync(path.join(out, f), await ren.k.shot("jpeg", 80));
+		await ren.page.evaluate(() => document.getElementById("__qa_mark")?.remove());
+		g.shot = f;
+	}
+}
+
+// ---------------- contact sheets (composited in the page with a 2D canvas) ----------------
+const sheets = [];
+if (ren?.ready) {
+	const per = 20, cols = 4;
+	for (const [cam, fr] of Object.entries(ren.frames)) for (let i = 0; i < fr.length; i += per) {
+		const part = fr.slice(i, i + per);
+		const jpg = await ren.page.evaluate(async ({ part, cols, cam }) => {
+			const tw = 400, th = 250, rows = Math.ceil(part.length / cols);
+			const cv = document.createElement("canvas"); cv.width = tw * cols; cv.height = th * rows;
+			const g = cv.getContext("2d"); g.fillStyle = "#111"; g.fillRect(0, 0, cv.width, cv.height);
+			for (let j = 0; j < part.length; j++) {
+				const img = new Image(); img.src = "data:image/jpeg;base64," + part[j].jpg; await img.decode();
+				const x = (j % cols) * tw, y = Math.floor(j / cols) * th;
+				g.drawImage(img, x, y, tw, th);
+				g.fillStyle = "rgba(0,0,0,.6)"; g.fillRect(x, y, 112, 20); g.fillStyle = "#fff"; g.font = "13px monospace"; g.fillText(`${cam} t=${part[j].t}`, x + 4, y + 14);
+			}
+			return cv.toDataURL("image/jpeg", 0.72).split(",")[1];
+		}, { part, cols, cam });
+		const f = `sheet_${cam}_${String(i / per + 1).padStart(2, "0")}.jpg`;
+		fs.writeFileSync(path.join(out, f), Buffer.from(jpg, "base64"));
+		sheets.push({ cam, file: f, t0: part[0].t, t1: part[part.length - 1].t });
+	}
+}
+if (ren?.k) await ren.k.close();
+
+// ---------------- report ----------------
+const counts = {}; for (const g of open) counts[g.kind] = (counts[g.kind] || 0) + 1;
+const result = {
+	label: opt.label, commit, root: opt.root, quality: opt.quality, step: opt.step, cycle: [opt.t0, opt.t1], cams: String(opt.cams).split(","), runtimeS: Math.round((Date.now() - T0) / 1000),
+	ready: geo.every((g) => g.ready) && (ren ? ren.ready : true), info: geo[0]?.info, loadMs: geo.map((g) => g.loadMs).concat(ren?.loadMs ?? []),
+	pass: open.length === 0, openGroups: open.length, countsByKind: counts,
+	directorWarnings: [...new Set(geo.flatMap((g) => g.log?.warnings || []).concat(ren?.log?.warnings || []))],
+	pageErrors: [...new Set(geo.flatMap((g) => g.log?.errors || []).concat(ren?.log?.errors || []))].slice(0, 20),
+	camInfo: ren?.camInfo, flicker: ren?.flicker, sheets, groups: list, raw,
+};
+if (result.directorWarnings.length) result.pass = false;
+fs.writeFileSync(path.join(out, "audit.json"), JSON.stringify(result, null, 1));
+const fmt = (g) => { const w = g.worst; const m = w.depth != null ? `depth ${(w.depth * 1000).toFixed(0)} mm` : w.gap != null ? `gap ${(w.gap * 1000).toFixed(0)} mm` : w.dist != null ? `dist ${w.dist} m` : w.dur != null ? `${w.dur} s in ${w.clip}` : w.outliers != null ? `${w.outliers} outliers` : ""; return `| ${g.kind} | ${g.a || ""} | ${g.b || ""} | ${w.aMesh || ""}${w.bMesh ? " / " + w.bMesh : ""}${w.bone ? " (" + w.bone + ")" : ""} | ${m} | ${g.count} | ${g.ranges.length > 40 ? g.ranges.slice(0, 40) + "…" : g.ranges} | ${g.shot ? `[img](${g.shot})` : ""} |`; };
+const md = [
+	`# QA audit: ${opt.label}`, "",
+	`- commit: \`${commit}\`, quality=${opt.quality}, every ${opt.step} s over ${opt.t0}-${opt.t1} s, cams ${opt.cams}; runtime ${result.runtimeS} s`,
+	`- **${result.pass ? "PASS" : "FAIL"}**: ${open.length} open issue groups (${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}); ${list.length - open.length} allowlisted`,
+	`- director warnings: ${result.directorWarnings.length}; page errors: ${result.pageErrors.length}`,
+	`- contact sheets: ${sheets.map((s) => `[${s.cam} ${s.t0}-${s.t1}](${s.file})`).join(" · ") || "none"}`, "",
+	"Depth = how far one mesh's vertices sit inside the other (BVH closest point + face normal); resting contacts are < 4 mm. `t` is cycle time (open `/kitchen.html?t=<t>`).", "",
+	"| kind | a | b | meshes (bone) | worst | samples | t ranges | shot |", "|---|---|---|---|---|---|---|---|",
+	...open.map(fmt), "",
+	...(result.directorWarnings.length ? ["## Director warnings", ...result.directorWarnings.map((w) => "- " + w), ""] : []),
+	...(result.pageErrors.length ? ["## Page errors", ...result.pageErrors.map((w) => "- " + w), ""] : []),
+	...(list.length - open.length ? ["## Allowlisted", ...list.filter((g) => g.allowed).map((g) => `- ${g.kind} ${g.a} / ${g.b}: ${g.allowed} (${g.count})`), ""] : []),
+];
+fs.writeFileSync(path.join(out, "report.md"), md.join("\n"));
+log(`done: ${result.pass ? "PASS" : "FAIL"} ${open.length} groups -> ${path.relative(process.cwd(), out)}/report.md`);
+process.exit(result.pass ? 0 : 1);
