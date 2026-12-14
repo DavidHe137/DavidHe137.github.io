@@ -29,7 +29,7 @@ const page = await browser.newPage({ viewport: { width: 320, height: 200 } });
 const warnings = [];
 page.on("console", (m) => { if (/\[director\]/.test(m.text())) warnings.push(m.text().slice(0, 300)); });
 page.on("pageerror", (e) => warnings.push("pageerror: " + e.message));
-const url = (q) => `http://127.0.0.1:${server.address().port}/kitchen.html?t=0&bake=0&still=1&quality=${opt.quality}&nointro=1&dynres=0&post=0${q}`;
+const url = (q) => `http://127.0.0.1:${server.address().port}/kitchen.html?t=0&render=full&bake=0&still=1&quality=${opt.quality}&nointro=1&dynres=0&post=0${q}`;
 // 1. the plan's collision data, scanned from the FULL render scene (?collision=0), written as the file every
 //    render path then plans on (§25d: ?render=lean must compile the identical plan)
 opt.collisionOut ??= "content/scene/animation.collision.bin";

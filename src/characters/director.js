@@ -87,11 +87,19 @@ const TOOL_AXES = _basis([-1, 0, 0], [0, 0, 1], [0, 1, 0]);
 // holder frame of a tool lying on the counter: tip (+Y) forward, spine (+Z) sideways, +X up
 const LAY_FLAT = _basis([0, 1, 0], [0, 0, 1], [1, 0, 0]);
 export const PROP_AXES = { knife: TOOL_AXES, paring_knife: TOOL_AXES, spoon: TOOL_AXES, chopsticks: TOOL_AXES, spider: TOOL_AXES, ladle: TOOL_AXES, tasting_spoon: TOOL_AXES, chopsticks_long: TOOL_AXES, scallion: TOOL_AXES, spatula: TOOL_AXES, egg: TOOL_AXES, egg_shell: TOOL_AXES, salt_cellar: TOOL_AXES, sponge: TOOL_AXES, towel: TOOL_AXES, brush: TOOL_AXES, pastry_brush: TOOL_AXES };
+// Object3D.clone JSON-copies userData; engine batching leaves object references there (circular), which
+// threw "Converting circular structure to JSON" when a template was cloned. Clone with userData set aside
+// (object-valued entries dropped from the copy, primitives kept).
+export function safeClone(node) {
+	const saved = [];
+	node.traverse((n) => { const u = n.userData; if (u && Object.values(u).some((v) => v && typeof v === "object")) { saved.push([n, u]); n.userData = Object.fromEntries(Object.entries(u).filter(([, v]) => !v || typeof v !== "object")); } });
+	try { return node.clone(true); } finally { for (const [n, u] of saved) n.userData = u; }
+}
 export function adoptProp(name, node) {
 	if (!node) return null;
 	const h = new THREE.Group();
 	h.name = "holder_" + name;
-	node = node.clone ? node.clone(true) : node;
+	node = node.clone ? safeClone(node) : node;
 	node.position.set(0, 0, 0);
 	node.quaternion.copy(PROP_AXES[name] || new THREE.Quaternion());
 	node.scale.set(1, 1, 1);
@@ -583,7 +591,7 @@ export async function createDirector(opts) {
 			return (obj.states[key] = obj.sharedVis);
 		}
 		if (obj.states[key]) return obj.states[key];
-		const v = node?.isObject3D ? (PROP_AXES[obj.type] ? adoptProp(obj.type, node) : node.clone(true)) : PROP_AXES[obj.type] ? adoptProp(obj.type, standIn(obj.type, state)) : standIn(obj.type, state);
+		const v = node?.isObject3D ? (PROP_AXES[obj.type] ? adoptProp(obj.type, node) : safeClone(node)) : PROP_AXES[obj.type] ? adoptProp(obj.type, standIn(obj.type, state)) : standIn(obj.type, state);
 		if (node?.isObject3D) { // a dyn node with state_* children shows only the one for this state
 			const want = obj.show?.[state] || state;
 			const kids = [];
@@ -1520,6 +1528,7 @@ export async function createDirector(opts) {
 			}
 		}
 	}
+	const LASTC = {}; // per-rat eased correction on the unbaked path (cleared by setTime)
 	let curBreak = null, curW = 0;
 	const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), _m = new THREE.Matrix4();
 	// personal space. Walkers yield most, standing rats a little, pinned rats (roster `pinned`, e.g.
@@ -1693,6 +1702,15 @@ export async function createDirector(opts) {
 		if (!BAKE) { // §25d: a baked cycle already holds these (no per-frame raycasts)
 			if (dw < 0.999) separate(tt);
 			if (!warm) settleSupports(tt);
+			// unbaked (a partial roster, ?bake=0, a stale bake): ease the passes' corrections at the bake's
+			// 0.25 m/s, so a support shove is never a jump (test_dance_edges with 8 rats saw 3.5 cm in a frame)
+			if (!warm && dt > 0) for (const id of ids) {
+				const P = ratObjects[id].position, b = poseP[id];
+				if (!b) continue;
+				const c = tmpA.copy(P).sub(b), L = LASTC[id] ||= c.clone(), lim = 0.25 * dt;
+				for (const k of ["x", "y", "z"]) c[k] = Math.max(L[k] - lim, Math.min(L[k] + lim, c[k]));
+				L.copy(c); P.copy(b).add(c);
+			}
 		}
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
 		for (const id in LOOK_DANCE) rigs[id]?.lookAt(LOOK_DANCE[id]);
@@ -2044,6 +2062,7 @@ export async function createDirector(opts) {
 	}
 	let time = 0;
 	function setTime(t) {
+		if (Math.abs(t - time) > 0.5) for (const k in LASTC) delete LASTC[k]; // a seek, not a frozen-clock step
 		time = t;
 		const dt = 1 / 60;
 		for (const id of ids) rigs[id].reset();
@@ -2097,7 +2116,7 @@ export async function createDirector(opts) {
 		let h = 2166136261;
 		if (COLL) { // the plan's inputs, not the render geometry (§25d: identical under ?render=lean)
 			const { bake, collision, ...plan } = cfg;
-			const str = JSON.stringify(plan) + COLL.head.fp;
+			const str = JSON.stringify(plan) + COLL.head.fp + ids.join(","); // the rats actually built (a ?rats=8 page plans differently)
 			for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
 			return "p" + h.toString(16);
 		}

@@ -73,3 +73,10 @@ Branch `claude/kitchen-v2-director`. Owns `content/scene/animation.json` (+ frag
   - It needs iteration with shots. The rest-pose search still laid the spider across the kettle, the scoop reached past the deck's front edge, and the timeline slipped 24 s. Reverted.
   - Next time: re-author with `tools/web/anim_tomato_sheet.html` and check every step against the kettle box.
 - **Salt cellar:** the adopted `prop_salt` has 0 of 4 meshes visible under `obj_salt`; sugar jar, egg bowl, compost and pot are visible. The salt the viewer sees is a static copy (engine batch?), so it never moves with the seasoner, and its 44 mm float is that copy's props position. `seat: true` (data) opts an adopted node into lowest-point seating, for when it renders.
+- **Lean as default** (integration 21536b8):
+  - `tools/bake_cycle.mjs` pins `?render=full`, because the collision must come from the full scene.
+  - Cloning a prop template threw "Converting circular structure to JSON": `Object3D.clone` JSON-copies `userData`, and engine batching leaves object references there. The director clones through `safeClone`, which sets object-valued `userData` aside.
+- **test_dance_edges:**
+  - Run with `--rats 16`. A partial roster leaves half the jobs unstaffed (porters, plater, noodle cook), and the scurry gait (~0.8 m/s = 2.8 cm/frame at 30 fps) trips its 2 cm limit.
+  - The bake fingerprint now includes the built roster, so a partial roster runs the unbaked path, which eases its corrections at 0.25 m/s.
+- **Checkout gotcha:** after a container re-clone the checkout was on the integration branch, and two commits were pushed there. Always `git status -sb` before pushing.
