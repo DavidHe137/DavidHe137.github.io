@@ -1,0 +1,296 @@
+// §25c LEAN render path (?render=lean): baked look, cheap lighting, one uber post pass.
+//
+//   statics   BAKED: unlit. Today: albedo × lightmap (MeshBasicMaterial). With the assets track's kitchen_lean.glb:
+//             KHR_materials_unlit baked exit radiance × extras.lean.radiance_scale.
+//   dynamics  Lambert (rats, props, held objects), lit by one SH9 LightProbe + the pendants; ONE shadow light (key).
+//   window    rain.js samples the cached sky (backdrop) texture directly: no copy of the frame behind the glass.
+//   frame     4× MSAA HDR target (no TAA), mipmapped after resolve; the sky is a cached half-res target.
+//   post      one uber pass: tilt-shift (miniature blur from the mip chain, no depth), bloom from coarse mips
+//             (quarter res and below, no extra passes), exposure, AgX, 3D LUT grade, vignette, dither.
+//
+// Interface: drop-in for Post as main.js uses it (render, setSize, setScale, params, key, background, glassLayer,
+// bgRT, onRebuild, applyData, frame, scale, width, height, shadowCache).
+import * as THREE from "three";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { makeGradeLUT } from "./grade.js";
+import { HEADER, AGX_GLSL, ShadowCache } from "./post.js";
+
+const VERT = /* glsl */ `out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const mat = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, glslVersion: THREE.GLSL3 });
+
+const SKY_COPY = HEADER + /* glsl */ `uniform sampler2D tSrc; void main(){ outColor = vec4(safe(texture(tSrc, vUv).rgb), 1.0); }`;
+
+const UBER = HEADER + /* glsl */ `
+uniform sampler2D tColor;
+uniform highp sampler3D tLut;
+uniform vec3 wb;
+uniform float exposure, bloom, vignette, frame, lutSize, lutMix, tiltY, tiltBand, tiltMax, maxLod;
+uniform vec2 texel, aspect;
+${AGX_GLSL}
+vec3 at(vec2 uv, float lod){ return safe(textureLod(tColor, uv, lod).rgb); }
+void main(){
+	vec2 p = vUv - 0.5;
+	// tilt-shift: sharp band around tiltY, blur grows above and below (a miniature lens, no depth needed)
+	float b = smoothstep(tiltBand, tiltBand + 0.35, abs(vUv.y - tiltY)) * tiltMax;
+	vec3 c;
+	if (b < 0.05) c = at(vUv, 0.0);
+	else {
+		// 4 rotated taps one lod finer than the blur: smooth discs instead of blocky mips
+		float lod = max(b - 1.0, 0.0);
+		vec2 r = texel * exp2(b) * 0.6;
+		float a = ign(gl_FragCoord.xy, frame) * 6.2831853;
+		vec2 d0 = vec2(cos(a), sin(a)) * r, d1 = vec2(-d0.y, d0.x);
+		c = (at(vUv + d0, lod) + at(vUv - d0, lod) + at(vUv + d1, lod) + at(vUv - d1, lod)) * 0.25;
+	}
+	// bloom from the coarse mips (1/4, 1/8, 1/16, 1/32 res): no extra passes
+	if (bloom > 0.0) {
+		vec3 bl = at(vUv, 2.0) * 0.4 + at(vUv, 3.0) * 0.3 + at(vUv, 4.0) * 0.2 + at(vUv, min(5.0, maxLod)) * 0.1;
+		c += max(bl - 0.6, 0.0) * bloom;
+	}
+	c *= exposure * wb;
+	c = agx(c);
+	vec3 enc = srgbEncode(c);
+	vec3 lc = enc * ((lutSize - 1.0) / lutSize) + 0.5 / lutSize;
+	enc = mix(enc, texture(tLut, lc).rgb, lutMix);
+	float r2 = dot(p * aspect, p * aspect);
+	enc *= 1.0 - vignette * smoothstep(0.1, 0.95, r2 * 1.6);
+	enc += (ign(gl_FragCoord.xy + 31.0, frame) - 0.5) / 255.0;
+	outColor = vec4(enc, 1.0);
+}`;
+
+export class LeanPost {
+	constructor(renderer, scene, camera, quality) {
+		this.renderer = renderer; this.scene = scene; this.camera = camera; this.q = quality;
+		this.lean = true;
+		this.params = {
+			exposure: 1.0, bloom: 0.35, vignette: 0.42, lutMix: 1.0,
+			tiltY: 0.46, tiltBand: 0.16, tiltMax: 2.6,
+			// read by main.js (rain lod, rig focus) even though there is no depth DOF here
+			focus: 1, fStop: 4, sensorHeight: 0.024, maxCocFrac: 0.028,
+			enabled: { dof: false, taa: false, ao: false, bloom: true, haze: false, contact: false },
+		};
+		this.spots = []; this.points = []; this.key = null;
+		this.frame = 0; this.resetHistory = true;
+		this.scale = quality.scale; this.width = this.height = 1;
+		this.quad = new FullScreenQuad(null);
+		this.m = {
+			sky: mat(SKY_COPY, { tSrc: { value: null } }),
+			uber: mat(UBER, { tColor: { value: null }, tLut: { value: makeGradeLUT(32) }, wb: { value: new THREE.Vector3(1, 1, 1) }, lutSize: { value: 32 }, lutMix: { value: 1 }, exposure: { value: 1 }, bloom: { value: 0.3 }, vignette: { value: 0.4 }, frame: { value: 0 }, tiltY: { value: 0.46 }, tiltBand: { value: 0.16 }, tiltMax: { value: 2.6 }, maxLod: { value: 6 }, texel: { value: new THREE.Vector2() }, aspect: { value: new THREE.Vector2(1, 1) } }),
+		};
+		this._build(2, 2);
+		const sc = new URLSearchParams(location.search).get("shadowcache");
+		this.shadowCache = sc !== "0" && renderer.capabilities.isWebGL2 ? new ShadowCache(renderer, scene) : null;
+		if (this.shadowCache) this.shadowCache.keyOnly = false; // lean has only one shadow light anyway
+	}
+	_build(w, h) {
+		this.dispose(true);
+		this.width = w; this.height = h;
+		this.sceneRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.q.msaa ?? 4, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+		const ss = this.q.skyScale ?? 0.5;
+		this.skyRT = new THREE.WebGLRenderTarget(Math.max(2, Math.round(w * ss)), Math.max(2, Math.round(h * ss)), { type: THREE.HalfFloatType, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+		this.bgRT = this.skyRT; // rain.js samples the backdrop directly (main.js hands it post.bgRT.texture)
+		this.onRebuild?.(this.bgRT.texture);
+		this.resetHistory = true;
+		this._sky = null;
+	}
+	setSize(cssW, cssH, dpr) { this.cssW = cssW; this.cssH = cssH; this.dpr = dpr; this._apply(); }
+	setScale(s) {
+		const ns = Math.round(Math.min(1, Math.max(this.q.minScale, s)) * 20) / 20;
+		if (ns === this.scale) return;
+		this.scale = ns; this._apply();
+	}
+	_apply() {
+		const w = Math.max(2, Math.round(this.cssW * this.dpr * this.scale)), h = Math.max(2, Math.round(this.cssH * this.dpr * this.scale));
+		if (w !== this.width || h !== this.height) this._build(w, h);
+	}
+	applyData(data) {
+		if (!data) return;
+		for (const [k, val] of Object.entries(data.post || {})) {
+			if (k === "whiteBalance") this.m.uber.uniforms.wb.value.set(...val);
+			else if (k in this.params && typeof val === "number") this.params[k] = val;
+		}
+		for (const [k, val] of Object.entries(data.lean || {})) if (k in this.params && typeof val === "number") this.params[k] = val;
+		if (data.grade) { this.m.uber.uniforms.tLut.value.dispose(); this.m.uber.uniforms.tLut.value = makeGradeLUT(32, data.grade); }
+	}
+	_pass(material, target) { this.quad.material = material; this.renderer.setRenderTarget(target); this.quad.render(this.renderer); }
+	render() {
+		const { renderer, scene, camera, params: P, m } = this;
+		this.frame++;
+		const f = this.frame;
+		camera.updateMatrixWorld();
+		camera.updateProjectionMatrix();
+		scene.updateMatrixWorld();
+		const mwau = scene.matrixWorldAutoUpdate;
+		scene.matrixWorldAutoUpdate = false;
+		if (this.shadowCache) this.shadowCache.key = this.key || null;
+		const ac = renderer.autoClear;
+		renderer.autoClear = false;
+		renderer.setClearColor(0x000000, 1);
+		// --- sky / backdrop: cached; re-rendered when the camera changes, else every skyEvery frames (water, rain)
+		if (this.background) {
+			const bc = this.background.camera;
+			const sk = (this._sky ||= { f: -1e9, q: new THREE.Quaternion(), p: new THREE.Vector3(), fov: 0 });
+			const every = this.q.skyEvery ?? 3;
+			const moved = sk.fov !== camera.fov || sk.p.distanceToSquared(camera.position) > 1e-6 || Math.abs(sk.q.dot(camera.quaternion)) < 0.9999999;
+			if (moved || f - sk.f >= every) {
+				const n = bc.near, fa = bc.far;
+				bc.projectionMatrix.copy(camera.projectionMatrix);
+				const be = bc.projectionMatrix.elements;
+				be[10] = -(fa + n) / (fa - n); be[14] = (-2 * fa * n) / (fa - n);
+				bc.projectionMatrixInverse.copy(bc.projectionMatrix).invert();
+				renderer.setRenderTarget(this.skyRT);
+				renderer.clear();
+				renderer.render(this.background.scene, bc);
+				sk.f = f; sk.q.copy(camera.quaternion); sk.p.copy(camera.position); sk.fov = camera.fov;
+			}
+		}
+		// --- the room, MSAA, glass included (the glass layer draws with everything else; rain sorts last)
+		renderer.setRenderTarget(this.sceneRT);
+		renderer.clear();
+		if (this.background) { m.sky.uniforms.tSrc.value = this.skyRT.texture; this.quad.material = m.sky; this.quad.render(renderer); renderer.clearDepth(); }
+		const mask = camera.layers.mask;
+		if (this.glassLayer) camera.layers.enable(this.glassLayer);
+		renderer.render(scene, camera);
+		camera.layers.mask = mask;
+		renderer.autoClear = ac;
+		scene.matrixWorldAutoUpdate = mwau;
+		// --- uber pass to the screen (the MSAA resolve + mip chain happen in three after the render above)
+		const u = m.uber.uniforms;
+		u.tColor.value = this.sceneRT.texture;
+		u.exposure.value = P.exposure; u.bloom.value = P.enabled.bloom ? P.bloom : 0; u.vignette.value = P.vignette; u.lutMix.value = P.lutMix;
+		// tilt-shift strength follows the rig's f-stop (wide bookmarks: miniature; close-ups: shallow focus band)
+		u.tiltY.value = P.tiltY; u.tiltBand.value = P.tiltBand; u.tiltMax.value = P.tiltMax * THREE.MathUtils.clamp(2.8 / Math.max(P.fStop, 1), 0.35, 1.4);
+		u.frame.value = f % 64;
+		u.maxLod.value = Math.floor(Math.log2(Math.max(this.width, this.height)));
+		u.texel.value.set(1 / this.width, 1 / this.height);
+		const a = this.cssW / this.cssH;
+		u.aspect.value.set(a > 1 ? a : 1, a > 1 ? 1 : 1 / a);
+		this._pass(m.uber, null);
+		this.resetHistory = false;
+	}
+	dispose(keepMaterials) {
+		this.sceneRT?.dispose(); this.skyRT?.dispose();
+		if (!keepMaterials) Object.values(this.m).forEach((x) => x.dispose());
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Materials. Converted once per source material (cache by uuid) so shared materials stay shared: few programs.
+const _cache = new Map();
+const isLean = (m) => m?.userData?.lean;
+function copyCommon(dst, m) {
+	for (const k of ["name", "side", "transparent", "opacity", "alphaTest", "vertexColors", "depthWrite", "depthTest", "visible", "blending", "polygonOffset", "polygonOffsetFactor", "polygonOffsetUnits", "alphaToCoverage"]) if (k in m) dst[k] = m[k];
+	dst.userData = { ...m.userData, lean: true, leanFrom: m.uuid };
+	return dst;
+}
+function convert(m, opts) {
+	if (!m || isLean(m)) return m;
+	if (_cache.has(m.uuid)) return _cache.get(m.uuid);
+	let out = m;
+	// kept as-is: shader materials, glass (rain), FX, liquids, additive blends, and anything flagged userData.leanKeep.
+	// Everything else is converted, which also drops its onBeforeCompile tweaks (lightmap specular, food shading):
+	// in lean those looks come from the bake (assets track), not from per-material shader patches.
+	const keep = m.isShaderMaterial || m.isRawShaderMaterial || /^(GLASS|FX_|LIQUID)/.test(m.name || "") || m.blending === THREE.AdditiveBlending || m.userData?.leanKeep;
+	if (!keep && (m.isMeshStandardMaterial || m.isMeshPhongMaterial || m.isMeshLambertMaterial || m.isMeshToonMaterial)) {
+		const emissive = m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) * (m.emissiveIntensity ?? 1) > 0.02;
+		if (/^EMIT_/.test(m.name || "") || (emissive && !m.lightMap && !m.map)) {
+			// emitters: flat emissive colour (unlit)
+			out = copyCommon(new THREE.MeshBasicMaterial({ color: m.emissive.clone().multiplyScalar(m.emissiveIntensity ?? 1), map: m.emissiveMap || null }), m);
+		} else if (m.lightMap) {
+			// BAKED (today's assets): albedo × lightmap (decoded like the full path: 8-bit sqrt-encoded → rgb²·2) plus the
+			// live pendants, which today's bake leaves out. No SH probe here: the lightmap already holds the bounce.
+			// With the assets track's kitchen_lean.glb (KHR_materials_unlit, direct light baked in) these become unlit.
+			const sqrt = /sqrt/.test(m.customProgramCacheKey?.() || "");
+			out = copyCommon(new THREE.MeshLambertMaterial({ color: m.color, map: m.map, lightMap: m.lightMap, lightMapIntensity: m.lightMapIntensity ?? 1, emissive: m.emissive || new THREE.Color(0), emissiveMap: m.emissiveMap || null, emissiveIntensity: m.emissiveIntensity ?? 1 }), m);
+			bakedPatch(out, sqrt);
+			if ((m.metalness ?? 0) > 0.5 && m.name !== "BATCH_plain") out.color = m.color.clone().multiplyScalar(0.22 + 0.25 * (m.roughness ?? 0.5)); // metals: no diffuse in PBR
+		} else if (m.userData?.gltfExtensions?.KHR_materials_unlit || m.isMeshBasicMaterial) {
+			out = m;
+		} else {
+			// dynamic: Lambert lit by the SH probe + pendants
+			const metal = (m.metalness ?? 0) > 0.5 && m.name !== "BATCH_plain"; // batch metalness is per vertex
+			out = copyCommon(new THREE.MeshLambertMaterial({ color: m.color, map: m.map, emissive: m.emissive || new THREE.Color(0), emissiveMap: m.emissiveMap || null, emissiveIntensity: m.emissiveIntensity ?? 1, flatShading: !!m.flatShading }), m);
+			// metals: their look is mostly reflection, which Lambert has none of (assets' env_spec later): a dark diffuse
+			// stand-in instead of a white one
+			if (metal) out.color = m.color.clone().multiplyScalar(0.22 + 0.25 * (m.roughness ?? 0.5));
+		}
+	}
+	_cache.set(m.uuid, out);
+	return out;
+}
+const LM_SQRT = THREE.ShaderChunk.lights_fragment_maps.replace("lightMapTexel.rgb * lightMapIntensity", "lightMapTexel.rgb * lightMapTexel.rgb * 2.0 * lightMapIntensity");
+const NO_PROBE = THREE.ShaderChunk.lights_fragment_begin.replace("irradiance += getLightProbeIrradiance( lightProbe, geometryNormal );", "");
+function bakedPatch(m, sqrt) {
+	m.onBeforeCompile = (sh) => {
+		sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", NO_PROBE);
+		if (sqrt) sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>", LM_SQRT);
+	};
+	const key = `lean-baked-${sqrt ? "sqrt" : "lin"}`;
+	m.customProgramCacheKey = () => key;
+}
+export function leanify(root, opts = {}) {
+	let n = 0;
+	const replaced = new Set();
+	root?.traverse((o) => {
+		if (!o.material) return;
+		// rats (skinned) keep their own material: one shared program carries their per-variant colours
+		if (o.isSkinnedMesh) return;
+		if (Array.isArray(o.material)) o.material = o.material.map((m) => { const c = convert(m, opts); if (c !== m) { n++; replaced.add(m); } return c; });
+		else { const c = convert(o.material, opts); if (c !== o.material) { replaced.add(o.material); o.material = c; n++; } }
+		// MeshDepthMaterial etc. stay three's own; custom depth materials survive the swap
+	});
+	// release the full-path programs (textures are shared with the lean copies and stay)
+	for (const m of replaced) m.dispose();
+	return n;
+}
+
+// Lights: keep the pendants (spots) + live points; ONE shadow light (the key pendant), no rect-area lights (and no
+// LTC table); add an SH9 probe captured from the room as it renders today (later: assets/env/env.json sh9).
+export function leanLights(scene, lights, keyTarget = new THREE.Vector3(0.22, 0.98, -0.4)) {
+	let key = null, best = Infinity;
+	for (const l of lights.spots) { const d = l.position.distanceToSquared(keyTarget); if (d < best) { best = d; key = l; } }
+	for (const l of lights.spots) l.castShadow = l === key;
+	scene.traverse((o) => { if (o.isRectAreaLight || o.isHemisphereLight) o.visible = false; });
+	return key;
+}
+// SH9 from an equirect HDR DataTexture (the room probe), projected on the CPU in a few ms. No cube render: that
+// compiled every full-path material a second time just for the capture.
+export function shFromEquirect(tex, intensity = 1) {
+	const sh = new THREE.SphericalHarmonics3();
+	const img = tex?.image;
+	if (!img?.data) return null;
+	const { width: W, height: H, data } = img;
+	const ch = data.length / (W * H);
+	const half = tex.type === THREE.HalfFloatType || data instanceof Uint16Array;
+	const rd = (i) => (half ? THREE.DataUtils.fromHalfFloat(data[i]) : data[i]);
+	const step = Math.max(1, Math.floor(W / 128));
+	const dir = new THREE.Vector3(), col = new THREE.Color(), basis = new Array(9);
+	let wsum = 0;
+	for (let y = 0; y < H; y += step) {
+		const v = (y + 0.5) / H, th = v * Math.PI, st = Math.sin(th);
+		for (let x = 0; x < W; x += step) {
+			const u = (x + 0.5) / W, ph = u * 2 * Math.PI;
+			// three's equirect convention (equirectUv): u = atan(dir.z, dir.x) / 2π + 0.5, v = asin(dir.y) / π + 0.5, flipY
+			const phi = ph - Math.PI;
+			dir.set(Math.cos(phi) * st, Math.cos(th), Math.sin(phi) * st);
+			if (tex.flipY === false) dir.y = -dir.y;
+			const i = (y * W + x) * ch;
+			col.setRGB(rd(i), rd(i + 1), rd(i + 2));
+			THREE.SphericalHarmonics3.getBasisAt(dir, basis);
+			for (let k = 0; k < 9; k++) { sh.coefficients[k].x += basis[k] * col.r * st; sh.coefficients[k].y += basis[k] * col.g * st; sh.coefficients[k].z += basis[k] * col.b * st; }
+			wsum += st;
+		}
+	}
+	const norm = (4 * Math.PI) / wsum * intensity;
+	for (const c of sh.coefficients) c.multiplyScalar(norm);
+	return sh;
+}
+export function addProbe(scene, { sh9 = null, intensity = 1 } = {}) {
+	const probe = new THREE.LightProbe();
+	probe.name = "lean_probe";
+	if (sh9?.length) probe.sh.fromArray(sh9.flat());
+	else { const sh = shFromEquirect(scene.userData.envEquirect, scene.environmentIntensity ?? 1); if (sh) probe.sh.copy(sh); else probe.sh.coefficients[0].set(0.25, 0.2, 0.16); }
+	probe.intensity = intensity;
+	scene.add(probe);
+	return probe;
+}

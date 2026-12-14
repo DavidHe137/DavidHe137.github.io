@@ -95,3 +95,32 @@ All numbers: SwiftShader, `quality=high`, 960×600, `rats=14` (the director trac
 - **dynres:** every scale change reallocates every target and resets TAA and the sky (a pop), and it could flip every ~0.75 s near 16 ms. It now uses a 20/13 ms band, a cooldown, no step up for 20 s after a step down, and ignores frames over 100 ms.
 
 **Remaining levers:** 1 (bake the director), 2 (instance the rats), 6 (TAAU / pass fusion), 7 (atlas). Measure 6 on a real GPU first.
+
+## Round 4 (2026-12-14): `?render=lean` (§25c) on today's assets
+
+`src/engine/lean.js` is a drop-in for `Post`:
+- **Statics:** lightmapped statics become Lambert + lightmap, with the same rgb²·2 decode and no probe term. Today's bake leaves the live pendants out, so they still add direct light.
+- **Dynamics:** everything else non-skinned becomes Lambert, lit by an SH9 `LightProbe` projected on the CPU from the room probe HDR (~ms), plus the pendants. Rats keep their shared material.
+- **Shadows:** a single shadow light, the pendant nearest the default target, with the static depth cached.
+- **Frame:** a 4× MSAA HDR target and no TAA. The sky is a cached half-res target, and rain samples it directly (no copy of the frame behind the glass).
+- **Post:** one uber pass. Tilt-shift and bloom both come from the mip chain of the resolved frame (no extra passes), then exposure, AgX, the 3D LUT, vignette and dither.
+- **Programs:** the replaced full-path materials are disposed, which frees their programs.
+
+SwiftShader, 1280×800, `t=40`, default roster (side-by-side: `docs/perf/lean_vs_current.jpg`):
+
+| | current | lean |
+|---|---|---|
+| veil lifts (`firstRoomFrame`) | 6.7–7.4 s | 3.7 s |
+| ready (frozen: 24 frames) | 63–80 s | 42–47 s |
+| shader programs | ~144 | 60 |
+| draw calls (default / wide / counter) | 316 / 396 / 190 | 333 / 425 / 219 |
+| triangles (default) | 1.04 M | 1.12 M |
+| full-screen passes | ~12 + bloom chain + GTAO | 1 (+ MSAA resolve + mip generation) |
+
+**What the lean column still lacks against §25a:**
+- **Draw calls and triangles** are set by the content: the same meshes, 208 loose props. The assets track's atlases and decimation (kitchen_lean.glb / props_lean.glb, PALETTE/BAKED materials) bring those down.
+- **Programs:** of the 60, about 25 are the skyline's own shaders (the assets track's backdrop replaces them with one). The rest are Lambert variants (map / vertex colours / skinned), depth variants and FX.
+
+**Known look gaps:**
+- Metals (stove, brass) have no reflections and get a dark diffuse stand-in; env_spec from the assets track will fix this.
+- The close-up shots are sharper: tilt-shift instead of depth DOF.

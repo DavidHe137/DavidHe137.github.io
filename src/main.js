@@ -9,6 +9,7 @@ import { Post } from "./engine/post.js";
 import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
 import { OrbitInput } from "./engine/orbit.js";
+import { LeanPost, leanify, leanLights, addProbe } from "./engine/lean.js";
 import { setupEnvironment, setupLights, tickShadowNoise, installWindowReflection } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
 import { loadKitchen, prepare } from "./world/kitchen.js";
@@ -32,8 +33,27 @@ try {
 // Perf: the boot sequence awaits each module in turn (kitchen -> sky -> props -> rats -> dance), so each download
 // used to start only after the previous step's processing. Start every big download now (HTTP cache) so the network
 // overlaps the processing. Same URLs as the loaders use; a failed prefetch is harmless.
+// The loaders take the prefetched bytes (THREE.FileLoader patch below): a loader starting while the prefetch is still in
+// flight used to download the file a second time (assets track: rat_anims.glb, 6.6 MB, twice).
+const prefetched = new Map();
+{
+	const load = THREE.FileLoader.prototype.load;
+	THREE.FileLoader.prototype.load = function (url, onLoad, onProgress, onError) {
+		const key = new URL((this.path || "") + url, location.href).pathname;
+		const p = this.responseType === "arraybuffer" ? prefetched.get(key) : null;
+		if (!p) return load.call(this, url, onLoad, onProgress, onError);
+		prefetched.delete(key);
+		this.manager.itemStart(url);
+		p.then((buf) => {
+			if (!buf) return load.call(this, url, onLoad, onProgress, onError);
+			try { onLoad?.(buf); } catch (e) { onError?.(e); this.manager.itemError(url); }
+			this.manager.itemEnd(url);
+		});
+		return undefined;
+	};
+}
 if (new URLSearchParams(location.search).get("lofi") !== "1") {
-	const pf = (u, priority = "low") => fetch(u, { credentials: "same-origin", priority }).then((r) => r.arrayBuffer()).catch(() => {});
+	const pf = (u, priority = "low") => prefetched.set(u, fetch(u, { credentials: "same-origin", priority }).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
 	pf("/assets/models/kitchen.glb", "high");
 	for (const u of ["/assets/hdri/kitchen_probe.hdr", "/assets/models/skyline.glb", "/assets/hdri/kitchen_window_reflection.hdr", "/assets/models/props.glb", "/assets/models/rat.glb", "/assets/models/rat_anims.glb", "/assets/models/rat_dances.glb", "/assets/models/record_player.glb"]) pf(u);
 }
@@ -107,7 +127,10 @@ const orbit = new OrbitInput(rig, renderer.domElement, engineData.explore || {})
 orbit.enabled = !film;
 window.__orbit = orbit; // tooling: __orbit.setOrbit({yaw, pitch, dist, target})
 
-const post = new Post(renderer, scene, camera, quality);
+// §25c: ?render=lean = baked look, Lambert + SH probe for dynamics, one shadow, MSAA, one uber pass (lean.js)
+const lean = params.get("render") === "lean";
+stats.render = lean ? "lean" : "full";
+const post = lean ? new LeanPost(renderer, scene, camera, quality) : new Post(renderer, scene, camera, quality);
 post.applyData(engineData);
 post.background = { scene: skyScene, camera: skyCam };
 const usePost = params.get("post") !== "0";
@@ -157,6 +180,7 @@ const lights = setupLights(scene, quality, kitchen.gltfLights, { pendantPosition
 post.spots = lights.spots;
 post.params.exposure = lights.baked ? engineData.exposure?.baked ?? 1.7 : engineData.exposure?.standin ?? 1.0; // bake is graded at AgX +1 stop
 post.points = lights.points;
+if (lean) post.key = leanLights(scene, lights);
 
 // skyline (skyline track: createSkyline() from src/world/skyline.js + assets/models/skyline.glb), far scene
 const skyMod = await tryImport("/src/world/skyline.js");
@@ -278,6 +302,11 @@ mark("props");
 
 // first meaningful frame: compile, render a couple of frames behind the veil, then lift it
 loader.progress(0.6);
+if (lean) {
+	addProbe(scene); // SH9 projected from the room probe HDR (until assets' env.json sh9)
+	stats.leanMaterials = leanify(scene);
+	mark("lean");
+}
 await precompile("room", { visibleOnly: true }); mark("compileRoom");
 for (let i = 0; i < 2; i++) renderFrame(0);
 mark("firstRoomFrame");
@@ -310,6 +339,7 @@ if (params.get("batch") !== "0") {
 	}
 }
 stats.shadowCache = post.shadowCache?.stats;
+if (lean) stats.leanMaterials += leanify(scene);
 await precompile("cast"); mark("compileCast"); // rats, record player, batches: before the loop's first frame
 
 // ------------------------------------------------------------------ interaction: posters
@@ -321,14 +351,56 @@ const hitMeshes = posters.items.flatMap((it) => it.obj.userData.hit);
 const rpHits = dance.hits || [];
 let hovered = null, openItem = null, pointerDirty = false;
 renderer.domElement.addEventListener("pointermove", (e) => { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); pointerDirty = true; });
+// §25f: one pick for everything clickable. The nearest hit wins: poster, record player, or a rat. Rats are picked
+// with a sphere per rat from its world bounds (no skinned-mesh raycasts). A click is a press that moved < 6 px
+// (orbit.consumeDrag), for mouse and touch alike; the director's reactions are called only if it provides them.
+const _box = new THREE.Box3(), _sph = new THREE.Sphere(), _hitP = new THREE.Vector3(), _sz = new THREE.Vector3();
+let ratRoots = null;
+function pickables() {
+	const d = ctx.director;
+	if (d?.pickables) return d.pickables();
+	if (!ratRoots) { ratRoots = []; scene.traverse((o) => { if (/^rat_/.test(o.name) && o.parent && !/^rat_/.test(o.parent.name)) ratRoots.push({ id: o.name.slice(4), object: o }); }); }
+	return ratRoots;
+}
+function pickRat(ray) {
+	let best = null;
+	for (const p of pickables()) {
+		const o = p.object;
+		if (!o?.visible || !o.parent) continue;
+		_box.setFromObject(o);
+		if (_box.isEmpty()) continue;
+		_box.getCenter(_sph.center);
+		_box.getSize(_sz);
+		_sph.radius = p.radius ?? THREE.MathUtils.clamp(0.42 * Math.max(_sz.x, _sz.y, _sz.z), 0.035, 0.09);
+		if (!ray.intersectSphere(_sph, _hitP)) continue;
+		const dist = _hitP.distanceTo(ray.origin);
+		if (!best || dist < best.dist) best = { kind: "rat", id: p.id, dist, point: _hitP.clone() };
+	}
+	return best;
+}
+function pickAll() {
+	raycaster.setFromCamera(ndc, camera);
+	let best = null;
+	const ph = raycaster.intersectObjects(hitMeshes, false)[0];
+	if (ph) best = { kind: "poster", item: ph.object.userData.poster, dist: ph.distance, point: ph.point };
+	if (rpHits.length) { const h = raycaster.intersectObjects(rpHits, true)[0]; if (h && (!best || h.distance < best.dist)) best = { kind: "rp", dist: h.distance, point: h.point }; }
+	const r = pickRat(raycaster.ray);
+	if (r && (!best || r.dist < best.dist)) best = r;
+	return best;
+}
+let hoverRat = null;
 renderer.domElement.addEventListener("click", (e) => {
 	if (orbit.consumeDrag()) return; // §24e: the end of a drag is not a click
 	ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-	if (rpHits.length && !openItem) {
-		raycaster.setFromCamera(ndc, camera);
-		if (raycaster.intersectObjects(rpHits, true).length) { dance.toggle(); return; } // inside the user gesture (autoplay policy)
+	const h = openItem ? null : pickAll();
+	if (h?.kind === "rp") { dance.toggle(); return; } // inside the user gesture (autoplay policy)
+	if (h?.kind === "rat") {
+		const d = ctx.director;
+		const ok = d?.poke ? d.poke(h.id, { point: h.point, camera: camera.position.clone(), kind: e.pointerType === "touch" ? "tap" : "click", t: time.t }) : false;
+		stats.lastPoke = { id: h.id, ok: !!ok, t: +time.t.toFixed(2) };
+		return;
 	}
-	const it = pick();
+	const it = h?.kind === "poster" ? h.item : openItem ? pick() : null;
 	if (it && it !== openItem) openPoster(it);
 	else if (!it && openItem) overlay.close();
 });
@@ -445,13 +517,21 @@ function loop() {
 	for (const u of updaters) { try { u.update(time.dt, time.t); } catch (e) { console.error(e); updaters.splice(updaters.indexOf(u), 1); } }
 	if (pointerDirty && !frozen && !orbit.ptrs.size) {
 		pointerDirty = false;
-		const it = pick();
-		if (!it && rpHits.length) { raycaster.setFromCamera(ndc, camera); renderer.domElement.style.cursor = raycaster.intersectObjects(rpHits, true).length ? "pointer" : hovered ? "pointer" : ""; }
+		const h = openItem ? null : pickAll();
+		const it = h?.kind === "poster" ? h.item : null;
 		if (it !== hovered) {
 			if (hovered) hovered.hoverTarget = 0;
 			hovered = it;
 			if (hovered) hovered.hoverTarget = 1;
-			renderer.domElement.style.cursor = hovered ? "pointer" : "";
+		}
+		const rat = h?.kind === "rat" ? h.id : null;
+		if (rat !== hoverRat) { hoverRat = rat; ctx.director?.hover?.(rat, h?.point || null); }
+		stats.hover = h?.kind ? (h.kind === "rat" ? "rat:" + h.id : h.kind) : null;
+		renderer.domElement.style.cursor = h ? "pointer" : "";
+		// cursor-follow look-at for idle glances: the pointer ray on the counter plane
+		if (ctx.director?.lookAt) {
+			const t = (0.92 - raycaster.ray.origin.y) / raycaster.ray.direction.y;
+			ctx.director.lookAt(t > 0 && t < 6 ? raycaster.ray.at(t, new THREE.Vector3()) : null);
 		}
 	}
 	if (frames % 4 === 0) autoFocus();
