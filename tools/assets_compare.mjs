@@ -43,15 +43,15 @@ for (const cam of opt.cams.split(",")) {
 		await page.goto(`${base}/kitchen.html?cam=${cam}&t=${opt.t}&still=1${opt.query}`, { waitUntil: "load", timeout: opt.timeout });
 		try { await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.timeout, polling: 250 }); } catch { errors.push("not ready"); }
 		await page.waitForTimeout(opt.wait);
-		const cdp = await page.context().newCDPSession(page);
-		const shot = Buffer.from((await cdp.send("Page.captureScreenshot", { format: "png" })).data, "base64");
-		const stats = await page.evaluate(() => { const s = window.__stats || {}; return { calls: s.calls ?? s.drawCalls, tris: s.triangles ?? s.tris, programs: s.programs }; }).catch(() => ({}));
 		// lean preview in the CURRENT engine (until ?render=lean exists): BAKED_ materials get their radiance_scale
 		if (phase === "after" && opt.lean) await page.evaluate(async (t) => {
 			const sc = window.__engine?.scene; if (!sc) return;
-			sc.traverse((o) => { const m = o.material; if (m && m.userData?.lean?.kind === "baked" && !m.userData.__scaled) { m.color.setScalar(m.userData.lean.radiance_scale); m.toneMapped = true; m.lightMap = null; m.aoMap = null; m.needsUpdate = true; // the current engine attaches lightmaps by node name m.userData.__scaled = 1; } });
+			sc.traverse((o) => { const m = o.material; if (m && m.userData?.lean?.kind === "baked" && !m.userData.__scaled) { m.color.setScalar(m.userData.lean.radiance_scale); m.toneMapped = true; m.lightMap = null; m.aoMap = null; m.needsUpdate = true; m.userData.__scaled = 1; } }); // lightMap: the current engine attaches lightmaps by node name
 			if (window.__seek) await window.__seek(t, 8);
 		}, opt.t).catch(() => {});
+		const cdp = await page.context().newCDPSession(page);
+		const shot = Buffer.from((await cdp.send("Page.captureScreenshot", { format: "png" })).data, "base64");
+		const stats = await page.evaluate(() => { const s = window.__stats || {}; return { calls: s.calls ?? s.drawCalls, tris: s.triangles ?? s.tris, programs: s.programs }; }).catch(() => ({}));
 		if (opt.eval) console.log(phase, JSON.stringify(await page.evaluate(opt.eval).catch((e) => "eval error " + e.message)));
 		const f = path.resolve(root, opt.out, `${opt.tag}_${cam}_${phase}.jpg`);
 		await sharp(shot).jpeg({ quality: opt.q, mozjpeg: true }).toFile(f);
