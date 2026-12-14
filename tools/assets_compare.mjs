@@ -2,7 +2,7 @@
 // swapped by request routing (no src change needed). Writes <out>/<tag>_<cam>_{before,after}.jpg and a
 // side-by-side <tag>_<cam>.jpg (before left, after right).
 //   node tools/assets_compare.mjs --tag props --swap /assets/models/props.glb=/assets/models/props_lean.glb[,a=b...]
-//        [--eval "js expr" (printed per phase; window.__engine is the engine ctx)]
+//        [--lean 1 (after: BAKED_ radiance_scale applied in the current engine)] [--eval "js expr" (printed per phase; window.__engine is the engine ctx)]
 //        [--cams default,wide,posters] [--t 30] [--query "&quality=high"] [--out docs/shots/assets] [--w 1280 --h 800] [--q 82]
 import http from "node:http";
 import fs from "node:fs";
@@ -13,7 +13,7 @@ const { chromium } = require("playwright");
 const sharp = require("sharp");
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const opt = { tag: "diet", swap: "", cams: "default,wide,posters", t: 30, query: "", out: "docs/shots/assets", w: 1280, h: 800, q: 82, wait: 3000, timeout: 300000, only: "", eval: "" };
+const opt = { tag: "diet", swap: "", cams: "default,wide,posters", t: 30, query: "", out: "docs/shots/assets", w: 1280, h: 800, q: 82, wait: 3000, timeout: 300000, only: "", eval: "", lean: 1 };
 const a = process.argv.slice(2); for (let i = 0; i < a.length; i += 2) { const k = a[i].replace(/^--/, ""); opt[k] = typeof opt[k] === "number" ? Number(a[i + 1]) : a[i + 1]; }
 const swaps = Object.fromEntries(opt.swap.split(",").filter(Boolean).map((s) => s.split("=")));
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif", ".glb": "model/gltf-binary", ".hdr": "application/octet-stream", ".wasm": "application/wasm" };
@@ -46,6 +46,12 @@ for (const cam of opt.cams.split(",")) {
 		const cdp = await page.context().newCDPSession(page);
 		const shot = Buffer.from((await cdp.send("Page.captureScreenshot", { format: "png" })).data, "base64");
 		const stats = await page.evaluate(() => { const s = window.__stats || {}; return { calls: s.calls ?? s.drawCalls, tris: s.triangles ?? s.tris, programs: s.programs }; }).catch(() => ({}));
+		// lean preview in the CURRENT engine (until ?render=lean exists): BAKED_ materials get their radiance_scale
+		if (phase === "after" && opt.lean) await page.evaluate(async (t) => {
+			const sc = window.__engine?.scene; if (!sc) return;
+			sc.traverse((o) => { const m = o.material; if (m && m.userData?.lean?.kind === "baked" && !m.userData.__scaled) { m.color.setScalar(m.userData.lean.radiance_scale); m.toneMapped = true; m.userData.__scaled = 1; } });
+			if (window.__seek) await window.__seek(t, 8);
+		}, opt.t).catch(() => {});
 		if (opt.eval) console.log(phase, JSON.stringify(await page.evaluate(opt.eval).catch((e) => "eval error " + e.message)));
 		const f = path.resolve(root, opt.out, `${opt.tag}_${cam}_${phase}.jpg`);
 		await sharp(shot).jpeg({ quality: opt.q, mozjpeg: true }).toFile(f);
