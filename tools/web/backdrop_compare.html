@@ -1,0 +1,97 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Backdrop compare</title>
+<!-- Far scene only, through a flat dark stand-in of the kitchen window wall (assets track, backdrop unit).
+     ?mode=before (3D skyline, src/world/skyline.js) | after (layered backdrop, tools/skyline/backdrop_ref.js)
+     ?skyScale=0.5 (far scene resolution, as the engine's high tier; 1 = full)  ?cam=<bookmark from content/scene/engine.json>  ?t=<s>  ?exposure=1.45 (engine baked exposure)  ?wall=0 (no window mask)
+     Renders one frame into a HalfFloat target (like the engine), AgX tonemaps to the canvas, sets window.__done. -->
+<script type="importmap">
+{ "imports": {
+	"three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+	"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+const q = new URLSearchParams(location.search);
+const mode = q.get("mode") || "after", camName = q.get("cam") || "default", t = Number(q.get("t") ?? 30);
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = Number(q.get("exposure") ?? 1.45);
+document.body.appendChild(renderer.domElement);
+const engine = await (await fetch("/content/scene/engine.json")).json();
+const geo = await (await fetch("/tools/skyline/geo.json")).json();
+const b = engine.bookmarks[camName];
+const cam = new THREE.PerspectiveCamera(b.fov, W / H, 0.02, 40);
+cam.position.fromArray(q.has("pos") ? q.get("pos").split(",").map(Number) : b.pos);   // ?pos=x,y,z overrides the bookmark position cam.lookAt(new THREE.Vector3().fromArray(b.target)); cam.updateMatrixWorld();
+const far = cam.clone(); far.near = 5; far.far = 9000; far.updateProjectionMatrix();
+
+const skyScene = new THREE.Scene();
+let mod;
+if (mode === "before") {
+	const { createSkyline } = await import("/src/world/skyline.js");
+	mod = await createSkyline({ quality: q.get("quality") || "high" });
+} else {
+	const { createBackdrop } = await import("/tools/skyline/backdrop_ref.js");
+	const json = await (await fetch("/assets/backdrop/backdrop.json")).json();
+	mod = createBackdrop({ json, THREE });
+	await mod.ready;
+}
+skyScene.add(mod.object);
+for (const n of (q.get("hide") || "").split(",").filter(Boolean)) { const o = mod.object.getObjectByName(n); if (o) o.visible = false; }   // debug: ?hide=rainfall,lines
+mod.update(t);
+
+// interior stand-in: the window wall (plane at the glass with the opening cut out), dark warm grey
+const scene = new THREE.Scene();
+if (q.get("wall") !== "0") {
+	const w = geo.window, z = w.glass_z;
+	const s = new THREE.Shape([new THREE.Vector2(-6, -2), new THREE.Vector2(6, -2), new THREE.Vector2(6, 5), new THREE.Vector2(-6, 5)]);
+	s.holes.push(new THREE.Path([new THREE.Vector2(w.opening_x[0], w.opening_y[0]), new THREE.Vector2(w.opening_x[0], w.opening_y[1]), new THREE.Vector2(w.opening_x[1], w.opening_y[1]), new THREE.Vector2(w.opening_x[1], w.opening_y[0])]));
+	const wall = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color: 0x1c1612, side: THREE.DoubleSide }));
+	wall.position.z = z;
+	scene.add(wall);
+}
+const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 0 });
+const skyScale = Number(q.get("skyScale") ?? 0.5);
+const skyRT = new THREE.WebGLRenderTarget(Math.round(W * skyScale), Math.round(H * skyScale), { type: THREE.HalfFloatType });
+const blit = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tSrc: { value: skyRT.texture } },
+	vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+	fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; void main(){ gl_FragColor = texture2D(tSrc, vUv); }`, depthTest: false, depthWrite: false, toneMapped: false }));
+blit.frustumCulled = false;
+const bs = new THREE.Scene(); bs.add(blit);
+mod.update(t);
+renderer.setRenderTarget(skyRT);
+renderer.setClearColor(0x000000, 1);
+renderer.clear();
+renderer.render(skyScene, far);
+renderer.setRenderTarget(rt);
+renderer.autoClear = false;
+renderer.clear();
+renderer.render(bs, new THREE.Camera());
+renderer.clearDepth();
+renderer.render(scene, cam);
+renderer.setRenderTarget(null);
+const out = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+	uniforms: { tSrc: { value: rt.texture } },
+	vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+	fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; void main(){ gl_FragColor = vec4(texture2D(tSrc, vUv).rgb, 1.0);
+	#include <tonemapping_fragment>
+	#include <colorspace_fragment>
+	}`,
+	depthTest: false,
+}));
+out.frustumCulled = false;
+const os = new THREE.Scene(); os.add(out);
+renderer.autoClear = true;
+renderer.render(os, new THREE.Camera());
+window.__done = true;
+</script>
+</body>
+</html>
