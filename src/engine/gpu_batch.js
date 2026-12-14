@@ -14,6 +14,12 @@ import * as THREE from "three";
 
 export const HIDDEN_LAYER = 30; // (not 31: 1 << 31 is negative in JS while three stores layer masks unsigned)
 const _m = new THREE.Matrix4();
+function unbatchedClone(recursive) {
+	const c = Object.getPrototypeOf(this).clone.call(this, recursive);
+	c.layers.set(0);
+	delete c.clone;
+	return c;
+}
 
 function layoutKey(g) {
 	const parts = [];
@@ -92,7 +98,11 @@ export function gpuBatch(scene, { minPerBatch = 2, exclude = null, maxGroupSize 
 				bm.setVisibleAt(id, effVisible(o, scene));
 				inst.push([o, id, o.matrixWorld.clone(), true]);
 				o.layers.set(HIDDEN_LAYER); // no camera (main, shadow, glass) renders it; it stays in the graph
-				o.userData.gpuBatched = bm;
+				// non-enumerable: Object3D.copy JSON-clones userData, and bm.userData.inst points back at o (circular)
+				Object.defineProperty(o.userData, "gpuBatched", { value: bm, enumerable: false, configurable: true, writable: true });
+				// a clone made later (director state visuals, props slices) is not in any batch: give it the default
+				// layer so it renders itself instead of copying the hidden one
+				if (!Object.prototype.hasOwnProperty.call(o, "clone")) o.clone = unbatchedClone;
 			}
 			bm.userData.inst = inst;
 			host.add(bm);
@@ -118,7 +128,7 @@ export function gpuBatch(scene, { minPerBatch = 2, exclude = null, maxGroupSize 
 			}
 		},
 		dispose() {
-			for (const bm of batches) { for (const [o] of bm.userData.inst) { o.layers.set(0); delete o.userData.gpuBatched; } bm.dispose(); }
+			for (const bm of batches) { for (const [o] of bm.userData.inst) { o.layers.set(0); delete o.userData.gpuBatched; if (o.clone === unbatchedClone) delete o.clone; } bm.dispose(); }
 			host.removeFromParent();
 		},
 	};

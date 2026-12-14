@@ -1923,7 +1923,8 @@ export async function createDirector(opts) {
 							const bx = solidBox(vis.isObject3D ? vis : h), y0 = bx.min.y;
 							const m = Math.min(0.01, (bx.max.x - bx.min.x) / 4);
 							const top = bx.isEmpty() ? y0 : Math.max(...[[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]].map(([x, z]) => ground(x, z, y0 + 0.04, 0.05)));
-							iv._lift = top > y0 + 0.002 && top < y0 + 0.07 ? top - y0 : 0; // up to 7 cm: a bowl on the dish rack's wire
+							// an adopted props node is in the height grid itself at its home: it would stack on its own top (salt +44 mm)
+							iv._lift = !o.adopted && top > y0 + 0.002 && top < y0 + 0.07 ? top - y0 : 0; // up to 7 cm: a bowl on the dish rack's wire
 						}
 						h.position.y += iv._lift;
 					}
