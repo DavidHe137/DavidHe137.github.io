@@ -223,6 +223,23 @@ async function loadConfig(opts) {
 }
 
 // ---------------------------------------------------------------------------------
+// content/scene/animation.collision.bin (tools/bake_cycle.mjs): "RCL1", u32 header length, JSON header
+// {v, fp, hf:{x0,z0,cell,nx,nz,L,q}, surfaces, obstacles, places}, pad to 4, Uint8 level count per cell,
+// pad to 2, Int16 levels (highest first per cell) * hf.q metres
+export function parseCollision(buf) {
+	const dv = new DataView(buf), n = dv.getUint32(4, true);
+	const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
+	let off = 8 + n; off += (4 - (off % 4)) % 4;
+	const { x0, z0, cell, nx, nz, L, q } = head.hf;
+	const counts = new Uint8Array(buf, off, nx * nz); off += nx * nz; off += off % 2;
+	const vals = new Int16Array(buf, off, (buf.byteLength - off) >> 1);
+	const levels = new Float32Array(nx * nz * L);
+	for (let c = 0, k = 0; c < nx * nz; c++) for (let j = 0; j < counts[c]; j++) levels[c * L + j] = vals[k++] * q;
+	const places = {};
+	for (const [k, v] of Object.entries(head.places || {})) places[k] = v;
+	return { head, hf: { x0, z0, cell, nx, nz, levels }, surfaces: head.surfaces || [], obstacles: head.obstacles || [], places };
+}
+
 export async function createDirector(opts) {
 	const { scene, anims, props = {}, stands = {}, quality = "high", seed = 7 } = opts;
 	const cfg = await loadConfig(opts);
@@ -232,6 +249,19 @@ export async function createDirector(opts) {
 	const CYCLE = cfg.cycle || 660;
 	const FADE = cfg.fade ?? 0.3;
 	const counter = cfg.counterY ?? 0.92;
+	// §25d: the plan's collision data (height grid, surfaces, static obstacle boxes, resolved places) is baked
+	// from the full-render scene by tools/bake_cycle.mjs, so the plan does not depend on which render
+	// geometry is loaded (kitchen_lean/props_lean differ by millimetres and read differently in a raster).
+	// ?collision=0 (or a missing file) scans the scene as before.
+	let COLL = null;
+	{
+		const flag = typeof location !== "undefined" ? new URLSearchParams(location.search).get("collision") : null;
+		const src = opts.collision ?? (flag === "0" ? null : cfg.collision);
+		if (src) {
+			try { COLL = parseCollision(src instanceof ArrayBuffer ? src : await (await fetch(src)).arrayBuffer()); }
+			catch (e) { console.info("[director:collision] none, scanning the scene:", e.message); }
+		}
+	}
 
 	// ---------- places ----------
 	// environment sockets that ride a moving part are exported unparented with extras.rides_on
@@ -249,6 +279,8 @@ export async function createDirector(opts) {
 	function place(name) {
 		if (placeCache[name]) return placeCache[name];
 		const d = cfg.places?.[name];
+		const cp = COLL?.places[name];
+		if (cp) return (placeCache[name] = { p: V3(cp.p), yaw: cp.yaw, src: cp.src, inside: !!d?.inside });
 		let p = null, yaw = 0, src = "fallback";
 		if (!d) { warn(`unknown place '${name}'`); return (placeCache[name] = { p: new THREE.Vector3(0, counter, -0.3), yaw: 0 }); }
 		if (d.stand) {
@@ -393,8 +425,9 @@ export async function createDirector(opts) {
 	// every prop_* node with col_* proxies (props v2 contract) becomes an XZ box the walk planner
 	// routes around. Boxes of adopted objects follow the object (sampled at walk-compile time).
 	const RAT_R = cfg.ratRadius ?? 0.028;
-	const obstacles = [];
-	{
+	if (COLL) { surfaces.length = 0; surfaces.push(...COLL.surfaces.map((x) => ({ ...x }))); }
+	const obstacles = COLL ? COLL.obstacles.map((o) => ({ name: o.name, obj: o.obj || undefined, anchor: V3(o.anchor), min: V3(o.min), max: V3(o.max) })) : [];
+	if (!COLL) {
 		const seen = new Set();
 		const roots = [scene, props.object].filter(Boolean);
 		const box = new THREE.Box3(), bb = new THREE.Box3();
@@ -430,7 +463,8 @@ export async function createDirector(opts) {
 		}
 	}
 	// ---------- height grid from the static scene ----------
-	if (cfg.heightGrid !== false) {
+	if (COLL) HF = COLL.hf;
+	else if (cfg.heightGrid !== false) {
 		const t0 = performance.now();
 		const hg = cfg.heightGrid || {};
 		const [x0, x1] = hg.x || [-2.05, 3.05], [z0, z1] = hg.z || [-0.82, 0.12], cell = hg.cell || 0.02;
@@ -1970,6 +2004,12 @@ export async function createDirector(opts) {
 	let BAKE = null;
 	const fingerprint = (() => {
 		let h = 2166136261;
+		if (COLL) { // the plan's inputs, not the render geometry (§25d: identical under ?render=lean)
+			const { bake, collision, ...plan } = cfg;
+			const str = JSON.stringify(plan) + COLL.head.fp;
+			for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+			return "p" + h.toString(16);
+		}
 		const mix = (v) => { h ^= Math.round(v * 1e3) | 0; h = Math.imul(h, 16777619) >>> 0; };
 		mix(CYCLE);
 		for (const id of ids) { for (const c of id) mix(c.charCodeAt(0)); for (const g of SEG[id]) { mix(g.t0); mix(g.t1); const q = g.p || g.from; if (q) { mix(q.x); mix(q.y); mix(q.z); } } }
@@ -2105,7 +2145,13 @@ export async function createDirector(opts) {
 		ground,
 		place,
 		config: cfg,
-		bake: { fingerprint, get active() { return !!BAKE; }, sample: bakeSample },
+		bake: { fingerprint, get active() { return !!BAKE; }, sample: bakeSample, collisionData: () => ({
+			hf: HF && { x0: HF.x0, z0: HF.z0, cell: HF.cell, nx: HF.nx, nz: HF.nz, L: HF_L, levels: Array.from(HF.levels) },
+			surfaces: surfaces.map((x) => ({ ...x })),
+			obstacles: obstacles.map((o) => ({ name: o.name, obj: o.obj || null, anchor: o.anchor.toArray(), min: o.min.toArray(), max: o.max.toArray() })),
+			places: Object.fromEntries(Object.keys(cfg.places || {}).map((k) => { const r = place(k); return [k, { p: r.p.toArray(), yaw: r.yaw, src: r.src }]; })),
+			fromCollision: !!COLL,
+		}) },
 	};
 }
 

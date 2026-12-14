@@ -2,6 +2,7 @@
 // steps the director through the whole cycle at --hz and records, per rat, how far the runtime passes
 // (separation + support settle) move the root off the compiled pose. Writes the sparse table the
 // director plays back (no per-frame raycasts at runtime), and an audit of the baked roots.
+// Also writes content/scene/animation.collision.bin (the plan's height grid, surfaces, obstacles, places).
 // Usage: node tools/bake_cycle.mjs [--hz 10] [--out content/scene/animation.bake.bin] [--report docs/shots/director/bake_report.json]
 // Format: "RBK1" u32 headerLen, JSON header {v, hz, cycle, fingerprint, q, rats, runs:[[ratIdx, f0, count, offset]]},
 // pad to 4, Int16 triples (dx, dy, dz) * q metres. Re-run after any change to animation.json, props or the director.
@@ -28,8 +29,32 @@ const page = await browser.newPage({ viewport: { width: 320, height: 200 } });
 const warnings = [];
 page.on("console", (m) => { if (/\[director\]/.test(m.text())) warnings.push(m.text().slice(0, 300)); });
 page.on("pageerror", (e) => warnings.push("pageerror: " + e.message));
-await page.goto(`http://127.0.0.1:${server.address().port}/kitchen.html?t=0&bake=0&still=1&quality=${opt.quality}&nointro=1&dynres=0&post=0`, { waitUntil: "load" });
+const url = (q) => `http://127.0.0.1:${server.address().port}/kitchen.html?t=0&bake=0&still=1&quality=${opt.quality}&nointro=1&dynres=0&post=0${q}`;
+// 1. the plan's collision data, scanned from the FULL render scene (?collision=0), written as the file every
+//    render path then plans on (§25d: ?render=lean must compile the identical plan)
+opt.collisionOut ??= "content/scene/animation.collision.bin";
+await page.goto(url("&collision=0"), { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.timeout, polling: 500 });
+{
+	const C = await page.evaluate(() => window.__engine.director.bake.collisionData());
+	const { x0, z0, cell, nx, nz, L, levels } = C.hf, q = 0.0002;
+	const counts = new Uint8Array(nx * nz), vals = [];
+	for (let c = 0; c < nx * nz; c++) { let k = 0; while (k < L && levels[c * L + k] > 0) { vals.push(Math.round(levels[c * L + k] / q)); k++; } counts[c] = k; }
+	const fp = (() => { let h = 2166136261; const mix = (v) => { h ^= v | 0; h = Math.imul(h, 16777619) >>> 0; }; for (const v of vals) mix(v); for (const c of counts) mix(c); const str = JSON.stringify([C.surfaces, C.obstacles, C.places]); for (let i = 0; i < str.length; i++) mix(str.charCodeAt(i)); return h.toString(16); })();
+	const head = Buffer.from(JSON.stringify({ v: 1, fp, hf: { x0, z0, cell, nx, nz, L, q }, surfaces: C.surfaces, obstacles: C.obstacles, places: C.places }));
+	let off = 8 + head.length; const pad1 = (4 - (off % 4)) % 4; off += pad1;
+	const cOff = off; off += counts.length; const pad2 = off % 2; off += pad2;
+	const buf = Buffer.alloc(off + vals.length * 2);
+	buf.write("RCL1", 0, "ascii"); buf.writeUInt32LE(head.length, 4); head.copy(buf, 8);
+	Buffer.from(counts.buffer).copy(buf, cOff);
+	Buffer.from(new Int16Array(vals).buffer).copy(buf, off);
+	fs.writeFileSync(path.join(root, opt.collisionOut), buf);
+	console.error(`collision: ${(buf.length / 1024).toFixed(0)} KB, ${vals.length} levels, fp ${fp}`);
+}
+// 2. the cycle, planned on that file, with the runtime passes on
+await page.goto(url(""), { waitUntil: "load" });
+await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.timeout, polling: 500 });
+if (!(await page.evaluate(() => window.__engine.director.bake.collisionData().fromCollision))) throw new Error("the director did not load the collision file (cfg.collision)");
 const info = await page.evaluate(() => { const d = window.__engine.director; return { cycle: d.duration, rats: d.rats, fingerprint: d.bake.fingerprint, active: d.bake.active }; });
 if (info.active) throw new Error("bake playback is active; the bake must sample the runtime passes (?bake=0)");
 const N = Math.ceil(info.cycle * opt.hz);
