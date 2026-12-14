@@ -8,6 +8,7 @@ import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gl
 import { Post } from "./engine/post.js";
 import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
+import { OrbitInput } from "./engine/orbit.js";
 import { setupEnvironment, setupLights, tickShadowNoise, installWindowReflection } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
 import { loadKitchen, prepare } from "./world/kitchen.js";
@@ -101,6 +102,10 @@ const startCam = BOOKMARKS[params.get("cam")] ? params.get("cam") : "default";
 rig.home = startCam;
 rig.set(BOOKMARKS[startCam]);
 rig.update(0);
+// §24e: drag / pinch / wheel to look around (limits: engine.json -> explore). Off for the scripted film move.
+const orbit = new OrbitInput(rig, renderer.domElement, engineData.explore || {});
+orbit.enabled = !film;
+window.__orbit = orbit; // tooling: __orbit.setOrbit({yaw, pitch, dist, target})
 
 const post = new Post(renderer, scene, camera, quality);
 post.applyData(engineData);
@@ -282,6 +287,7 @@ const rpHits = dance.hits || [];
 let hovered = null, openItem = null, pointerDirty = false;
 renderer.domElement.addEventListener("pointermove", (e) => { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); pointerDirty = true; });
 renderer.domElement.addEventListener("click", (e) => {
+	if (orbit.consumeDrag()) return; // §24e: the end of a drag is not a click
 	ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
 	if (rpHits.length && !openItem) {
 		raycaster.setFromCamera(ndc, camera);
@@ -296,8 +302,11 @@ function pick() {
 	const hit = raycaster.intersectObjects(hitMeshes, false)[0];
 	return hit?.object.userData.poster || null;
 }
+let returnPose = null; // where an explored camera goes back to when the poster closes
 function openPoster(it) {
+	if (!openItem) returnPose = orbit.active ? rig.current() : null;
 	openItem = it;
+	orbit.enabled = false;
 	const side = innerWidth > 820 ? 1 : 0;
 	rig.parallaxScale = 0.25;
 	rig.goTo(posterPose(it, 30, innerWidth / innerHeight, side), 1.5, { arc: 0.03 });
@@ -307,8 +316,57 @@ function openPoster(it) {
 function closePoster() {
 	openItem = null;
 	rig.parallaxScale = 1;
-	rig.goTo(BOOKMARKS[rig.home], 1.4, { arc: 0.02 });
+	const back = returnPose;
+	returnPose = null;
+	rig.goTo(back || BOOKMARKS[rig.home], 1.4, { arc: 0.02 }).then(() => { if (back && !openItem && !rig.anim) orbit.resume(); });
+	orbit.enabled = !film;
 	document.body.classList.remove("reading");
+}
+// §24e: home (double-click on empty space, the button, or the Home / H key) eases back to the start bookmark
+function goHome() { if (openItem) return; rig.goTo(BOOKMARKS[rig.home], 1.2, { arc: 0.02 }); }
+orbit.onHome = goHome;
+renderer.domElement.addEventListener("dblclick", (e) => {
+	ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+	raycaster.setFromCamera(ndc, camera);
+	if (openItem || pick() || (rpHits.length && raycaster.intersectObjects(rpHits, true).length)) return;
+	goHome();
+});
+const homeBtn = document.createElement("button");
+homeBtn.className = "home-view";
+homeBtn.type = "button";
+homeBtn.title = "Back to the start view (double-click, or H)";
+homeBtn.setAttribute("aria-label", "Reset the camera view");
+homeBtn.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 7.5 8 2.5l6 5M4 6.5V13h3V9.5h2V13h3V6.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span>view</span>`;
+homeBtn.addEventListener("click", goHome);
+document.body.appendChild(homeBtn);
+orbit.onChange = (active) => homeBtn.classList.toggle("show", active);
+// §24e: while exploring, focus on what is under the screen centre (BVH raycast against the static set + props;
+// rats sit on the counter, so the counter under them is close enough). Nothing hit (through the window) = the city.
+const focusRay = new THREE.Raycaster();
+focusRay.firstHitOnly = true;
+let focusMeshes = null;
+function focusTargets() {
+	const list = [];
+	const t0 = performance.now();
+	scene.traverse((o) => {
+		if (!o.isMesh || o.isSkinnedMesh || !o.visible || !o.layers.test(focusRay.layers) || o.userData.winReflOverlay) return;
+		if (o.material?.transparent && !o.material.depthWrite) return; // fx sprites, steam
+		for (let p = o; p; p = p.parent) if (/^(rat_|fx_)/.test(p.name)) return;
+		const g = o.geometry;
+		if (g && !g.boundsTree && g.computeBoundsTree && g.attributes.position && !o.morphTargetInfluences) { try { g.computeBoundsTree(); } catch {} }
+		list.push(o);
+	});
+	stats.focusBvhMs = Math.round(performance.now() - t0);
+	return list;
+}
+const _c0 = new THREE.Vector2(0, 0);
+function autoFocus() {
+	if (!orbit.active || rig.anim) return;
+	focusMeshes ||= focusTargets();
+	focusRay.setFromCamera(_c0, camera);
+	focusRay.far = 30;
+	const hit = focusRay.intersectObjects(focusMeshes, false)[0];
+	rig.focusTarget = hit ? Math.max(0.12, hit.distance) : 600;
 }
 // keyboard access: posters reachable from the hidden content links (Enter on a paper heading opens it)
 document.querySelectorAll("#content article[id^=paper-]").forEach((a) => {
@@ -350,7 +408,7 @@ function loop() {
 	time.tick();
 	ctx.t = time.t;
 	for (const u of updaters) { try { u.update(time.dt, time.t); } catch (e) { console.error(e); updaters.splice(updaters.indexOf(u), 1); } }
-	if (pointerDirty && !frozen) {
+	if (pointerDirty && !frozen && !orbit.ptrs.size) {
 		pointerDirty = false;
 		const it = pick();
 		if (!it && rpHits.length) { raycaster.setFromCamera(ndc, camera); renderer.domElement.style.cursor = raycaster.intersectObjects(rpHits, true).length ? "pointer" : hovered ? "pointer" : ""; }
@@ -361,6 +419,7 @@ function loop() {
 			renderer.domElement.style.cursor = hovered ? "pointer" : "";
 		}
 	}
+	if (frames % 4 === 0) autoFocus();
 	updatePosters(posters.items, frozen ? 0 : time.realDt);
 	dance.update(time.dt, time.t);
 	fx?.update?.(time.dt, time.t);
