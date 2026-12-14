@@ -87,11 +87,19 @@ const TOOL_AXES = _basis([-1, 0, 0], [0, 0, 1], [0, 1, 0]);
 // holder frame of a tool lying on the counter: tip (+Y) forward, spine (+Z) sideways, +X up
 const LAY_FLAT = _basis([0, 1, 0], [0, 0, 1], [1, 0, 0]);
 export const PROP_AXES = { knife: TOOL_AXES, paring_knife: TOOL_AXES, spoon: TOOL_AXES, chopsticks: TOOL_AXES, spider: TOOL_AXES, ladle: TOOL_AXES, tasting_spoon: TOOL_AXES, chopsticks_long: TOOL_AXES, scallion: TOOL_AXES, spatula: TOOL_AXES, egg: TOOL_AXES, egg_shell: TOOL_AXES, salt_cellar: TOOL_AXES, sponge: TOOL_AXES, towel: TOOL_AXES, brush: TOOL_AXES, pastry_brush: TOOL_AXES };
+// Object3D.clone JSON-copies userData; engine batching leaves object references there (circular), which
+// threw "Converting circular structure to JSON" when a template was cloned. Clone with userData set aside
+// (object-valued entries dropped from the copy, primitives kept).
+export function safeClone(node) {
+	const saved = [];
+	node.traverse((n) => { const u = n.userData; if (u && Object.values(u).some((v) => v && typeof v === "object")) { saved.push([n, u]); n.userData = Object.fromEntries(Object.entries(u).filter(([, v]) => !v || typeof v !== "object")); } });
+	try { return node.clone(true); } finally { for (const [n, u] of saved) n.userData = u; }
+}
 export function adoptProp(name, node) {
 	if (!node) return null;
 	const h = new THREE.Group();
 	h.name = "holder_" + name;
-	node = node.clone ? node.clone(true) : node;
+	node = node.clone ? safeClone(node) : node;
 	node.position.set(0, 0, 0);
 	node.quaternion.copy(PROP_AXES[name] || new THREE.Quaternion());
 	node.scale.set(1, 1, 1);
@@ -583,7 +591,7 @@ export async function createDirector(opts) {
 			return (obj.states[key] = obj.sharedVis);
 		}
 		if (obj.states[key]) return obj.states[key];
-		const v = node?.isObject3D ? (PROP_AXES[obj.type] ? adoptProp(obj.type, node) : node.clone(true)) : PROP_AXES[obj.type] ? adoptProp(obj.type, standIn(obj.type, state)) : standIn(obj.type, state);
+		const v = node?.isObject3D ? (PROP_AXES[obj.type] ? adoptProp(obj.type, node) : safeClone(node)) : PROP_AXES[obj.type] ? adoptProp(obj.type, standIn(obj.type, state)) : standIn(obj.type, state);
 		if (node?.isObject3D) { // a dyn node with state_* children shows only the one for this state
 			const want = obj.show?.[state] || state;
 			const kids = [];
