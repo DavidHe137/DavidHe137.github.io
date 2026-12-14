@@ -3,13 +3,13 @@
  "hz": 10,
  "frames": 5600,
  "rats": 16,
- "fingerprint": "peb96b145",
- "bytes": 92424,
- "runs": 548,
- "correctedFramesPct": 15.4,
+ "fingerprint": "pff140671",
+ "bytes": 92028,
+ "runs": 546,
+ "correctedFramesPct": 15.3,
  "maxCorrection": 0.1375,
- "overlap": 34,
- "smoothedFrames": 537,
+ "overlap": 31,
+ "smoothedFrames": 534,
  "smoothedAt": [
   "chef@402",
   "chef@468",
@@ -45,21 +45,22 @@
   "scorer@12",
   "scorer@16",
   "scorer@17",
-  "scorer@56",
-  "scorer@63",
-  "scorer@67",
-  "scorer@69",
-  "scorer@70",
-  "scorer@71",
-  "scorer@77",
-  "scorer@95",
-  "scorer@289",
+  "scorer@80",
   "scorer@86",
+  "scorer@87",
+  "scorer@90",
+  "scorer@91",
+  "scorer@93",
+  "scorer@95",
+  "scorer@101",
+  "scorer@118",
+  "scorer@119",
+  "scorer@289",
+  "scorer@109",
+  "scorer@117",
   "scorer@8",
   "scorer@37",
-  "scorer@90",
-  "scorer@94",
-  "scorer@96",
+  "scorer@114",
   "scorer@288",
   "blancher@2",
   "blancher@7",
@@ -69,8 +70,7 @@
   "blancher@20",
   "blancher@22",
   "blancher@52",
-  "blancher@82",
-  "blancher@83"
+  "blancher@99"
  ],
  "overlapSamples": [
   {
@@ -110,28 +110,10 @@
    "dist": 0.038
   },
   {
-   "t": 70,
+   "t": 85.5,
    "a": "taster",
    "b": "chopper",
-   "dist": 0.037
-  },
-  {
-   "t": 85.5,
-   "a": "scorer",
-   "b": "blancher",
-   "dist": 0.036
-  },
-  {
-   "t": 86,
-   "a": "scorer",
-   "b": "blancher",
-   "dist": 0.008
-  },
-  {
-   "t": 95,
-   "a": "seasoner",
-   "b": "chopper",
-   "dist": 0.039
+   "dist": 0.038
   },
   {
    "t": 118,

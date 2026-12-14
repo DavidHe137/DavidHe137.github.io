@@ -530,6 +530,15 @@
      "to": "stage_1"
     },
     {
+     "sync": [
+      "scorer",
+      "chopper",
+      "peeler_1",
+      "peeler_2"
+     ],
+     "note": "\u00a724c: one pair at the score station at a time (two pairs carrying from the same spot tangled at t~60)"
+    },
+    {
      "carry": "tomato_2",
      "rats": [
       "scorer",
