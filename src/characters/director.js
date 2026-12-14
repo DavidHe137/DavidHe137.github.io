@@ -1520,6 +1520,7 @@ export async function createDirector(opts) {
 			}
 		}
 	}
+	const LASTC = {}; // per-rat eased correction on the unbaked path (cleared by setTime)
 	let curBreak = null, curW = 0;
 	const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), _m = new THREE.Matrix4();
 	// personal space. Walkers yield most, standing rats a little, pinned rats (roster `pinned`, e.g.
@@ -1693,6 +1694,15 @@ export async function createDirector(opts) {
 		if (!BAKE) { // §25d: a baked cycle already holds these (no per-frame raycasts)
 			if (dw < 0.999) separate(tt);
 			if (!warm) settleSupports(tt);
+			// unbaked (a partial roster, ?bake=0, a stale bake): ease the passes' corrections at the bake's
+			// 0.25 m/s, so a support shove is never a jump (test_dance_edges with 8 rats saw 3.5 cm in a frame)
+			if (!warm && dt > 0) for (const id of ids) {
+				const P = ratObjects[id].position, b = poseP[id];
+				if (!b) continue;
+				const c = tmpA.copy(P).sub(b), L = LASTC[id] ||= c.clone(), lim = 0.25 * dt;
+				for (const k of ["x", "y", "z"]) c[k] = Math.max(L[k] - lim, Math.min(L[k] + lim, c[k]));
+				L.copy(c); P.copy(b).add(c);
+			}
 		}
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
 		for (const id in LOOK_DANCE) rigs[id]?.lookAt(LOOK_DANCE[id]);
@@ -2043,6 +2053,7 @@ export async function createDirector(opts) {
 	}
 	let time = 0;
 	function setTime(t) {
+		if (Math.abs(t - time) > 0.5) for (const k in LASTC) delete LASTC[k]; // a seek, not a frozen-clock step
 		time = t;
 		const dt = 1 / 60;
 		for (const id of ids) rigs[id].reset();
@@ -2096,7 +2107,7 @@ export async function createDirector(opts) {
 		let h = 2166136261;
 		if (COLL) { // the plan's inputs, not the render geometry (§25d: identical under ?render=lean)
 			const { bake, collision, ...plan } = cfg;
-			const str = JSON.stringify(plan) + COLL.head.fp;
+			const str = JSON.stringify(plan) + COLL.head.fp + ids.join(","); // the rats actually built (a ?rats=8 page plans differently)
 			for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
 			return "p" + h.toString(16);
 		}
