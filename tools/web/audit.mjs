@@ -195,9 +195,9 @@ if (phases.has("budget")) {
 	const k = await openKitchen({ root: opt.root, query: `t=${opt.t0 + 30}&nointro=1${opt.extra}`, w: 1280, h: 800 });
 	if (k.ready) {
 		await k.page.evaluate(async () => { const C = await import("/src/engine/camera.js"); const r = C.CameraRig?.active; if (r && C.BOOKMARKS.default) r.set(C.BOOKMARKS.default); await window.__seek(window.__engine.time.t, 4); });
-		const info = await k.page.evaluate(() => { const r = window.__engine.renderer, i = r.info; return { calls: i.render.calls, triangles: i.render.triangles, programs: i.programs?.length ?? null, geometries: i.memory.geometries, textures: i.memory.textures, quality: window.__engine.quality?.name || window.__engine.tier || null, stats: window.__stats ? { calls: window.__stats.calls, tris: window.__stats.tris, load: window.__stats.load } : null }; });
+		const info = await k.page.evaluate(() => { const r = window.__engine.renderer, i = r.info; return { calls: i.render.calls, triangles: i.render.triangles, programs: i.programs?.length ?? null, geometries: i.memory.geometries, textures: i.memory.textures, quality: typeof window.__engine.quality === "string" ? window.__engine.quality : window.__engine.quality?.name || window.__engine.quality?.tier || JSON.stringify(window.__engine.tier ?? null), stats: window.__stats ? { calls: window.__stats.calls, tris: window.__stats.tris, load: window.__stats.load } : null }; });
 		const top = Object.entries(k.net.byUrl).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([u, b]) => [u.slice(0, 90), +(b / 1e6).toFixed(2)]);
-		budget = { mb: +(k.net.bytes / 1e6).toFixed(2), top, ...info, loadLine: k.log.load, loadMs: k.loadMs, limits: { mb: 5, calls: 150, programs: 30, triangles: 300000 } };
+		budget = { mb: +(k.net.bytes / 1e6).toFixed(2), top, fetchedTwice: Object.keys(k.net.repeats).filter((u) => k.net.byUrl[u] > 1e5), ...info, loadLine: k.log.load, loadMs: k.loadMs, limits: { mb: 5, calls: 150, programs: 30, triangles: 300000 } };
 		budget.fails = [budget.mb > 5 && `transfer ${budget.mb} MB > 5`, info.calls > 150 && `draw calls ${info.calls} > 150`, info.programs > 30 && `programs ${info.programs} > 30`, info.triangles > 300000 && `triangles ${info.triangles} > 300k`].filter(Boolean);
 	} else budget = { ready: false };
 	await k.close();
@@ -236,8 +236,9 @@ if (ren?.ready) {
 		const w = g.worst;
 		if (!w.at || g.kind === "visible_template" || g.kind === "long_idle") continue;
 		const at = w.at, d = g.kind === "zfight_hint" || g.kind === "static_prop_prop" ? 0.5 : 0.26;
+		try {
 		// look from the default camera's side (what the audience sees) unless something blocks the view
-		const pose = await ren.page.evaluate(({ at, d, from, ents, t }) => window.__seek(t, 1).then(() => window.__A.closeupPose(at, d, from, ents, meshes)), { at, d, from: ren.defaultPos, ents: [g.a, g.b].filter(Boolean), meshes: [w.aMesh, w.bMesh].filter(Boolean), t: w.t ?? 0 });
+		const pose = await ren.page.evaluate(({ at, d, from, ents, meshes, t }) => window.__seek(t, 1).then(() => window.__A.closeupPose(at, d, from, ents, meshes)), { at, d, from: ren.defaultPos, ents: [g.a, g.b].filter(Boolean), meshes: [w.aMesh, w.bMesh].filter(Boolean), t: w.t ?? 0 });
 		if (!(await ren.setPose(pose))) break;
 		await ren.page.evaluate((t) => window.__seek(t, 3), w.t ?? 0);
 		await ren.page.evaluate((at) => { const [x, y] = window.__A.project(at); const m = document.createElement("div"); m.id = "__qa_mark"; m.style.cssText = `position:fixed;left:${x - 14}px;top:${y - 14}px;width:24px;height:24px;border:2px solid #f0f;border-radius:50%;z-index:99999;pointer-events:none`; document.body.appendChild(m); }, at);
@@ -245,6 +246,7 @@ if (ren?.ready) {
 		fs.writeFileSync(path.join(out, f), await ren.k.shot("jpeg", 80));
 		await ren.page.evaluate(() => document.getElementById("__qa_mark")?.remove());
 		g.shot = f;
+		} catch (e) { log(`close-up ${g.kind} failed: ${e.message.split("\n")[0]}`); }
 	}
 }
 

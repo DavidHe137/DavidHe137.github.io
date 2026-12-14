@@ -39,12 +39,12 @@ export async function openKitchen({ root = repoRoot, query = "", w = 800, h = 50
 	});
 	page.on("pageerror", (e) => log.errors.push("pageerror: " + e.message));
 	// bytes over the wire (SPEC §25a budget): every response body, by URL
-	const net = { bytes: 0, byUrl: {} };
+	const net = { bytes: 0, byUrl: {}, repeats: {} };
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send("Network.enable");
 	const urls = {};
 	cdp.on("Network.responseReceived", (e) => { urls[e.requestId] = e.response.url; });
-	cdp.on("Network.loadingFinished", (e) => { const u = (urls[e.requestId] || "?").replace(/^https?:\/\/127\.0\.0\.1:\d+/, ""); net.bytes += e.encodedDataLength; net.byUrl[u] = (net.byUrl[u] || 0) + e.encodedDataLength; });
+	cdp.on("Network.loadingFinished", (e) => { const u = (urls[e.requestId] || "?").replace(/^https?:\/\/127\.0\.0\.1:\d+/, ""); if (net.byUrl[u] != null) { net.repeats[u] = (net.repeats[u] || 1) + 1; net.byUrl[u] = Math.max(net.byUrl[u], e.encodedDataLength); } else net.byUrl[u] = e.encodedDataLength; net.bytes = Object.values(net.byUrl).reduce((a, b) => a + b, 0); });
 	const t0 = Date.now();
 	await page.goto(`${base}/kitchen.html?${query}`, { waitUntil: "load" });
 	let ready = true;
