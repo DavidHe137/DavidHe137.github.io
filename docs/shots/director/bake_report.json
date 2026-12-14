@@ -4,12 +4,12 @@
  "frames": 5600,
  "rats": 16,
  "fingerprint": "pd2ae3184",
- "bytes": 89430,
- "runs": 522,
- "correctedFramesPct": 14.9,
+ "bytes": 90130,
+ "runs": 515,
+ "correctedFramesPct": 15.1,
  "maxCorrection": 0.1376,
- "overlap": 31,
- "smoothedFrames": 524,
+ "overlap": 33,
+ "smoothedFrames": 600,
  "smoothedAt": [
   "chef@406",
   "chef@472",
@@ -56,21 +56,21 @@
   "scorer@92",
   "scorer@93",
   "scorer@100",
-  "scorer@118",
   "scorer@108",
+  "scorer@118",
   "scorer@35",
   "scorer@36",
   "scorer@90",
   "scorer@112",
   "scorer@113",
-  "scorer@116",
   "blancher@2",
   "blancher@3",
-  "blancher@7",
-  "blancher@8",
-  "blancher@9",
-  "blancher@10",
-  "blancher@20"
+  "blancher@20",
+  "blancher@22",
+  "blancher@52",
+  "blancher@97",
+  "blancher@98",
+  "blancher@117"
  ],
  "overlapSamples": [
   {
@@ -116,6 +116,12 @@
    "dist": 0.027
   },
   {
+   "t": 73.5,
+   "a": "cracker_2",
+   "b": "peeler_1",
+   "dist": 0.039
+  },
+  {
    "t": 83.5,
    "a": "taster",
    "b": "chopper",
@@ -144,6 +150,18 @@
    "a": "cracker_1",
    "b": "cracker_2",
    "dist": 0.035
+  },
+  {
+   "t": 207,
+   "a": "blancher",
+   "b": "peeler_1",
+   "dist": 0.024
+  },
+  {
+   "t": 252.5,
+   "a": "cracker_2",
+   "b": "porter_b",
+   "dist": 0.024
   },
   {
    "t": 316.5,
@@ -240,12 +258,6 @@
    "a": "chef",
    "b": "chopper",
    "dist": 0.031
-  },
-  {
-   "t": 427.5,
-   "a": "chef",
-   "b": "plater",
-   "dist": 0.034
   },
   {
    "t": 434.5,

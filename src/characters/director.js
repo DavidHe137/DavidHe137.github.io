@@ -1547,7 +1547,7 @@ export async function createDirector(opts) {
 				if (under && owner.get(under.object)) continue; // standing on a resting object
 				if (under && under.point.y > P.y - 0.015 && !solidAbove(P.x, P.z, P.y + 0.02, P.y + 0.09)) continue;
 				const below = ground(P.x, P.z, P.y + 0.01, 0);
-				if (below > 0 && P.y - below < 0.08 && onLevel(P.x, P.z, below)) { P.y = below; continue; } // what is really underfoot
+				if (below > 0 && P.y - below < (s.kind === "walk" ? 0.16 : 0.08) && onLevel(P.x, P.z, below)) { P.y = below; continue; } // what is really underfoot (§24c: a walk planned at a deck's height over the counter steps down, baked and eased, instead of being shoved back sideways)
 				let best = null;
 				for (let r = 0.008; r <= 0.12 && !best; r += 0.008) for (let k = 0; k < 12; k++) {
 					const a = (k / 12) * Math.PI * 2, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r;
