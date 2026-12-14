@@ -222,14 +222,35 @@ mark("sky+rain+reflection");
 const posters = await buildPosters(papers, kitchen.sockets); mark("posters");
 scene.add(posters.group);
 
-// first meaningful frame: render a couple of frames behind the veil, then lift it
-loader.progress(0.6);
-for (let i = 0; i < 2; i++) renderFrame(0);
-loader.done();
-if (!frozen && params.get("nointro") !== "1" && !params.has("cam")) rig.intro(BOOKMARKS[startCam], 4.2);
+// §24f load: shader programs are the biggest load cost (every lit material links once; the link-status check blocks
+// the main thread). Compile with the HDR target bound (programs differ by render target: linear + no tone mapping),
+// through compileAsync, so GPUs with KHR_parallel_shader_compile link on driver threads while the loader animates.
+// visibleOnly: three's compile() also builds programs for hidden objects (templates, state variants); the first
+// frame needs only what is drawn, the rest compiles in the "cast" pass before the loop starts.
+async function precompile(label, { visibleOnly = false } = {}) {
+	const t0 = performance.now(), n0 = renderer.info.programs?.length ?? 0;
+	const stash = [];
+	if (visibleOnly) {
+		const hide = (o) => { if (o.material) { stash.push([o, o.material]); o.material = null; } o.children.forEach(hide); };
+		const walk = (o) => { if (!o.visible) return hide(o); o.children.forEach(walk); };
+		walk(scene);
+	}
+	try {
+		renderer.setRenderTarget(post.sceneRT);
+		const a = renderer.compileAsync(scene, camera); // compile() itself is synchronous: materials can be restored now
+		for (const [o, m] of stash) o.material = m;
+		stash.length = 0;
+		const b = renderer.compileAsync(skyScene, skyCam);
+		renderer.setRenderTarget(null);
+		await Promise.all([a, b]);
+	} catch (e) { console.warn("[engine] precompile failed", e); renderer.setRenderTarget(null); for (const [o, m] of stash) o.material = m; }
+	(stats.compile ||= {})[label] = { ms: Math.round(performance.now() - t0), programs: (renderer.info.programs?.length ?? 0) - n0 };
+}
 
-// ------------------------------------------------------------------ 2) props + characters (stream in)
-stats.phase = "characters";
+// ------------------------------------------------------------------ 2) props (before the first frame)
+// The props add live lights (burner glow, candle). The light count is part of every lit program, so drawing the
+// first frame before the props compiled the whole kitchen twice (118 programs, ~45 of them duplicates).
+stats.phase = "props";
 const propsMod = await tryImport("/src/world/props.js");
 let propsRoot = null;
 if (propsMod?.createProps && (await head("/assets/models/props.glb"))) {
@@ -250,9 +271,19 @@ if (!propsRoot) {
 }
 ctx.props = propsRoot;
 env.propsRoot = propsRoot;
-
-// Characters (owned by the brigade unit: src/engine/brigade.js)
 mark("props");
+
+// first meaningful frame: compile, render a couple of frames behind the veil, then lift it
+loader.progress(0.6);
+await precompile("room", { visibleOnly: true }); mark("compileRoom");
+for (let i = 0; i < 2; i++) renderFrame(0);
+mark("firstRoomFrame");
+loader.done();
+if (!frozen && params.get("nointro") !== "1" && !params.has("cam")) rig.intro(BOOKMARKS[startCam], 4.2);
+
+// ------------------------------------------------------------------ 3) characters (stream in)
+stats.phase = "characters";
+// Characters (owned by the brigade unit: src/engine/brigade.js)
 await loadBrigade(env); mark("rats");
 fx = await setupFX(env); mark("fx");
 stats.standins = standins;
@@ -276,6 +307,7 @@ if (params.get("batch") !== "0") {
 	}
 }
 stats.shadowCache = post.shadowCache?.stats;
+await precompile("cast"); mark("compileCast"); // rats, record player, batches: before the loop's first frame
 
 // ------------------------------------------------------------------ interaction: posters
 const overlay = new Overlay(() => closePoster());

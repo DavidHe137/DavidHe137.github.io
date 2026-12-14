@@ -369,6 +369,8 @@ class ShadowCache {
 	constructor(renderer, scene) {
 		this.r = renderer; this.scene = scene;
 		this.cache = new Map(); // light -> { rt, snap }
+		this.dirty = new Set(); // lights whose map holds dynamic casters on top of the static cache
+		this.key = null; this.keyOnly = new URLSearchParams(location.search).get("shadowkey") !== "0";
 		this.version = -1; this.statics = [];
 		this.stats = { rebuilds: 0, staticCasters: 0 };
 		const sm = renderer.shadowMap, orig = sm.render, self = this;
@@ -425,10 +427,21 @@ class ShadowCache {
 			this.stats.rebuilds++; this.stats.staticCasters = statics.length;
 			// 2) dynamic casters on top
 			this._run(lights, scn, camera, statics, true);
+			for (const l of lights) this.dirty.add(l);
 			return;
 		}
-		for (const l of lights) { const c = this.cache.get(l); this.r.copyTextureToTexture(c.rt.depthTexture, l.shadow.map.depthTexture); }
-		this._run(lights, scn, camera, this.statics, true);
+		// §24f: dynamic casters (rats, held tools, pots) draw only into the key light's map (the pendant nearest what
+		// the camera looks at, post.key). The other lights keep their cached static depth: one blit when they stop
+		// being the key, then nothing. Screen-space contact shadows still ground every rat. ?shadowkey=0 = all lights.
+		const dynLights = this.keyOnly && this.key && lights.includes(this.key) ? [this.key] : lights;
+		for (const l of lights) {
+			const dyn = dynLights.includes(l);
+			if (!dyn && !this.dirty.has(l)) continue; // static-only map, already clean
+			const c = this.cache.get(l);
+			this.r.copyTextureToTexture(c.rt.depthTexture, l.shadow.map.depthTexture);
+			if (dyn) this.dirty.add(l); else this.dirty.delete(l);
+		}
+		this._run(dynLights, scn, camera, this.statics, true);
 	}
 	dispose() { for (const c of this.cache.values()) c.rt.dispose(); this.cache.clear(); }
 }
@@ -575,6 +588,12 @@ export class Post {
 		pe[8] += (jit[0] * 2) / w; pe[9] += (jit[1] * 2) / h;
 		camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 
+		if (this.shadowCache) this.shadowCache.key = this.key || null;
+		// §24f: walk the scene graph once per frame (each renderer.render(scene) would walk it again: main + glass)
+		scene.updateMatrixWorld();
+		const mwau = scene.matrixWorldAutoUpdate;
+		scene.matrixWorldAutoUpdate = false;
+
 		renderer.setRenderTarget(this.sceneRT);
 		renderer.setClearColor(0x000000, 1);
 		const ac = renderer.autoClear;
@@ -622,6 +641,7 @@ export class Post {
 			scene.background = bg;
 		} else renderer.render(scene, camera);
 		renderer.autoClear = ac;
+		scene.matrixWorldAutoUpdate = mwau;
 
 		if (P.enabled.ao) {
 			this.gtao.updateGtaoMaterial({ radius: P.aoRadius });
