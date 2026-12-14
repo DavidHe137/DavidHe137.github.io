@@ -25,6 +25,9 @@ const _line = new THREE.Line3(), _cp = { point: new THREE.Vector3(), distance: 0
 let E, D, THREE_, O = {}, kitchenRoot, ratRoot = new Map(), objHolder = new Map(), propRoot, setBox;
 let standBoxes = [], viewCams = [], templates = [], staticParts = [], ratGen = {}, prev = { t: null, rat: {}, obj: {} }, idleRun = {};
 
+// gpu_batch moves batched source meshes to a layer no camera renders; a default Raycaster (layer 0) would skip
+// them, so every audit ray tests all layers
+function rcAll() { const r = new THREE.Raycaster(); r.layers.enableAll(); return r; }
 const worldVisible = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
 function eligible(o) {
 	if (!o.isMesh || o.isInstancedMesh || o.isBatchedMesh || !o.geometry?.attributes?.position) return false;
@@ -223,7 +226,8 @@ function allowed(a, b, kind, at, t) {
 
 // is world point `at` on screen (with a margin) and unoccluded for each viewer camera? Occluders: static meshes
 // and resting objects, minus the meshes involved in the issue
-const _frus = new THREE.Frustum(), _pm = new THREE.Matrix4(), _vrc = new THREE.Raycaster();
+const _frus = new THREE.Frustum(), _pm = new THREE.Matrix4();
+let _vrc = null;
 function visibility(at, skipMeshes, occluders) {
 	const out = [];
 	const P = new THREE.Vector3(...at);
@@ -231,7 +235,7 @@ function visibility(at, skipMeshes, occluders) {
 		_v.copy(P).project(cam);
 		if (_v.z > 1 || Math.abs(_v.x) > 0.95 || Math.abs(_v.y) > 0.95) continue;
 		const dir = P.clone().sub(cam.position), dist = dir.length();
-		_vrc.set(cam.position, dir.normalize()); _vrc.far = dist - 0.012; _vrc.firstHitOnly = true;
+		_vrc ||= rcAll(); _vrc.set(cam.position, dir.normalize()); _vrc.far = dist - 0.012; _vrc.firstHitOnly = true;
 		const hit = _vrc.intersectObjects(occluders.filter((m) => !skipMeshes.has(m.name)), false)[0];
 		if (!hit) out.push(name);
 	}
@@ -327,7 +331,7 @@ export function sample(t, { geometry = true } = {}) {
 	{
 		const targets = staticParts.map((p) => p.mesh);
 		for (const p of dyn) if (p.kind === "obj" && ivAt(p.key, rt)?.mode === "at") targets.push(p.mesh); // a rat can stand on a resting object, not on one in a paw
-		const rc = new THREE.Raycaster(); rc.firstHitOnly = false;
+		const rc = rcAll(); rc.firstHitOnly = false;
 		for (const id of ids) {
 			const p = ratPos[id];
 			const st = D.stateOf?.(id, t) || {};
@@ -351,7 +355,7 @@ export function sample(t, { geometry = true } = {}) {
 	// ---- resting objects: float (sinking shows up as interpenetration) ----
 	if (geometry) {
 		const targets = staticParts.map((p) => p.mesh).concat(dyn.filter((p) => p.kind === "obj").map((p) => p.mesh));
-		const rc = new THREE.Raycaster();
+		const rc = rcAll();
 		for (const [oid, o] of Object.entries(D.objects || {})) {
 			const iv = ivAt(oid, rt);
 			if (!iv || iv.mode !== "at" || !objVisible[oid]) continue;
@@ -495,7 +499,7 @@ export function closeupPose(at, d, from, ents = [], meshNames = []) {
 	const skip = new Set(ents.filter((e) => /^(obj|rat|misc):/.test(e))), skipM = new Set(meshNames);
 	const targets = [];
 	E.scene.traverse((o) => { if (o.isMesh && eligible(o) && worldVisible(o) && !skip.has(entityOf(o).id) && !skipM.has(o.name) && !o.isSkinnedMesh) targets.push(o); });
-	const rc = new THREE.Raycaster();
+	const rc = rcAll();
 	for (const dir of dirs) {
 		rc.set(P.clone().addScaledVector(dir, 0.01), dir); rc.far = d;
 		if (!rc.intersectObjects(targets, false).length) { const p = P.clone().addScaledVector(dir, d); return { pos: p.toArray(), target: at, fov: 38, focus: d, dir: dir.toArray() }; }
