@@ -263,6 +263,8 @@ const result = {
 	budget, camInfo: ren?.camInfo, flicker: ren?.flicker, sheets, groups: list, raw,
 };
 if (result.directorWarnings.length || budget?.fails?.length) result.pass = false;
+fs.writeFileSync(path.join(out, "audit_raw.json"), JSON.stringify(raw)); // every sample record (git-ignored)
+delete result.raw;
 fs.writeFileSync(path.join(out, "audit.json"), JSON.stringify(result, null, 1));
 const fmt = (g) => { const w = g.worst; const m = w.depth != null ? `depth ${(w.depth * 1000).toFixed(0)} mm` : w.gap != null ? `gap ${(w.gap * 1000).toFixed(0)} mm` : w.dist != null ? `dist ${w.dist} m` : w.dur != null ? `${w.dur} s in ${w.clip}` : w.outliers != null ? `${w.outliers} outliers` : ""; return `| ${g.kind} | ${g.conf || ""} | ${g.a || ""} | ${g.b || ""} | ${w.aMesh || ""}${w.bMesh ? " / " + w.bMesh : ""}${w.bone ? " (" + w.bone + ")" : ""} | ${m} | ${g.count} | ${g.ranges.length > 40 ? g.ranges.slice(0, 40) + "…" : g.ranges} | ${g.shot ? `[img](${g.shot})` : ""} |`; };
 const md = [
