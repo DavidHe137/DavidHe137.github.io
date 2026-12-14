@@ -57,3 +57,43 @@ python3 -I tools/env_diet.py                                 # HDR -> SH9 + smal
 node tools/posters_webp.mjs                                  # posters -> WebP
 node tools/assets_compare.mjs --tag props --swap /assets/models/props.glb=/assets/models/props_lean.glb --query "&quality=high"
 ```
+
+## Before / after (bytes on the wire, gzip as GitHub Pages serves; tools/budget.mjs, 2026-12-14)
+Whole page, current render path: **16.33 MB** (raw 33.5 MB). Whole page with every lean file swapped in
+(`--swap`, see below): **6.70 MB**, of which 1.47 MB is skyline.glb + 1.19 MB lightmaps that `?render=lean` does not
+load → **≈ 4.04 MB lean**, JS + CDN + fonts (≈ 1.07 MB) included. Target ≤ 5 MB.
+
+| Asset | Before | After | File(s) |
+|---|---|---|---|
+| skyline | 1.467 MB (5.66 raw) | 0.318 MB | assets/backdrop/* (6 WebP layers + masks + json) |
+| kitchen + lightmaps | 4.598 + 1.187 MB | 0.857 MB | kitchen_lean.glb (BAKED_ look @2048, 95k tris, 15 materials) |
+| props | 2.559 MB | 0.727 MB | props_lean.glb (48 materials, 127k tris) |
+| rat_anims + rat_dances | 3.360 + 1.069 MB | 0.442 + 0.259 MB | in place (86 + 28 clips) |
+| rat | 1.145 MB | 0.101 MB | in place (lowpoly only; rat_full.glb has the fur/matte meshes) |
+| record player | 0.357 MB | 0.027 MB | record_player_lean.glb |
+| HDR probes | 2.545 MB | 0.082 MB | assets/env/* (+ SH9 in env.json) |
+| posters | 1.552 MB | 0.112 MB | assets/papers/*.webp |
+| **assets total** | **≈ 19.8 MB** | **≈ 2.93 MB** | |
+
+Reproduce: `node tools/budget.mjs /kitchen.html --swap "/assets/models/kitchen.glb=/assets/models/kitchen_lean.glb,/assets/models/props.glb=/assets/models/props_lean.glb,/assets/models/record_player.glb=/assets/models/record_player_lean.glb,/assets/hdri/kitchen_probe.hdr=/assets/env/kitchen_probe_128.hdr,/assets/hdri/kitchen_window_reflection.hdr=/assets/env/kitchen_window_reflection_192.hdr,/assets/papers/cdgs.png=/assets/papers/cdgs.webp,/assets/papers/acs.png=/assets/papers/acs.webp,/src/world/skyline.js=/tools/web/backdrop_shim.js"`
+
+## Kitchen bake: the engine-side bake is the shipped one
+`kitchen_lean.glb` is baked FROM THE ENGINE (tools/look_bake_three.mjs: the real three.js materials — albedo, normal
+maps, lightmap, realtime pendants + shadows, IBL; specular as seen from the `default` camera — rasterised in UV2).
+A Cycles look bake (tools/blender/bake_look.py, kept) disagreed with the engine's lightmap + realtime + IBL mix (brick
+read orange instead of cream). UV2 = UV1 re-packed with texel density following on-screen size over the bookmark
+cameras (tools/blender/uv_repack.py → tools/kitchen_uv2.mjs). Rebuild:
+```
+blender -b -P tools/blender/uv_repack.py && node tools/kitchen_uv2.mjs && node tools/look_bake_three.mjs && node tools/kitchen_diet.mjs
+```
+radiance_scale = 3.0. Known differences (docs/shots/assets/kitchen_*.jpg): the posters close-up brick is a bit softer;
+view-dependent glints are frozen at the default view (pendant shade from `wide`); faint baked shadows in lm_wall
+(already in today's look) stay.
+
+## Engine to-dos found on the way (sent to the engine track)
+- main.js prefetch fetches skyline.glb, lm_*.webp and HDRs even when lean won't use them; rat_anims.glb and ~12 modules
+  are fetched twice.
+- rig.js retargetClips samples only at track 0's times; LoopOnce for the end key; createRat merge:false needs rat_full.glb.
+- props.js low-tier flatten turns atlas materials white (no extras.avg_color): skip when `material.userData.lean`.
+- lighting.js applyLightmaps attaches lightmaps to kitchen_<g> by node name: skip BAKED_ materials.
+- content/papers.json should point at the .webp posters.

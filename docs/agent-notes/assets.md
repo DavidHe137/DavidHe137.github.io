@@ -57,3 +57,23 @@ Format: **Problem → Workaround → Where it applies**, plus learnings and numb
 
 ## Numbers (raw / gzip as served)
 See docs/contracts/assets.md "Before / after".
+
+## Kitchen: bake FROM the engine, not from Cycles (later the same day)
+- **Problem:** the Cycles look bake (DIFFUSE colour+direct+indirect, physically consistent with the lightmap units:
+  counter hotspot matched three's spot analytically) still read orange on the brick where the engine renders cream.
+  Turning the pendants off in the current engine barely changed the brick, so the gap was the engine's mix
+  (lightmap × albedo, IBL spec scaled by lightmap luminance, its own albedo textures). → **Workaround:** render the
+  engine's own materials in UV space (`tools/look_bake_three.mjs`): clone each material, chain its onBeforeCompile,
+  and override `gl_Position = vec4(uv*2-1, 0, 1)` at the end of main (lighting still uses the real mvPosition, so spec
+  is from the bookmark camera), DoubleSide, no depth, FloatType target, camera.layers isolate the mesh (lights must
+  also be on that layer or they are not collected). → any "freeze the current look" bake in three.
+- **Shadows in a UV bake:** the engine's ShadowCache and per-light `shadow.autoUpdate=false` keep stale maps →
+  disable the cache and set `light.shadow.needsUpdate` for the bake; hide rats, dyn_*, obj_* (director objects).
+- **Texel density:** kitchen_build's smart-project UV1 (0.004 margin, thousands of islands) left cabinets at 10% and
+  the brick at ~4% of the wall atlas (window muntins took the rest). `uv_repack.py` average-scales islands, then
+  scales each by sqrt(screen area / world area) over the bookmark cameras (clamped ×1/8..×8), then packs → brick ~20%.
+  Blender bow-tie vertices (islands touching at one corner) get two UVs after packing → export UVs per triangle corner
+  and split those vertices in node (`kitchen_uv2.mjs`; Blender also drops degenerate tris on import, so match triangles
+  by vertex triple). `np.savez` → zip64 headers; write plain .npy for node.
+- **Metal in Cycles bakes:** a LINKED Metallic socket is usually an ORM texture on a dielectric (41/82 materials) —
+  treating it as metal darkened the whole room 5×.
