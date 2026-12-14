@@ -612,7 +612,9 @@ export class Post {
 				const every = this.q.skyEvery ?? 1, sk = (this._sky ||= { f: -1e9, q: new THREE.Quaternion(), p: new THREE.Vector3(), fov: 0 });
 				const pxPerRad = this.skyRT.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5));
 				const turned = 2 * Math.acos(Math.min(1, Math.abs(sk.q.dot(camera.quaternion)))) * pxPerRad;
-				const stale = this.resetHistory || f - sk.f >= every || turned >= 0.5 || sk.fov !== camera.fov || sk.p.distanceToSquared(camera.position) > 2.5e-3 || sk.w !== this.skyRT.width;
+				// §24d: 0.25 sky px / 1 cm (was 0.5 px / 5 cm: up to 2 full-res px of slip between the window frame and the
+				// near facades during slow drift, read as judder). Costs nothing while the camera is still.
+				const stale = this.resetHistory || f - sk.f >= every || turned >= 0.25 || sk.fov !== camera.fov || sk.p.distanceToSquared(camera.position) > 1e-4 || sk.w !== this.skyRT.width;
 				if (stale) {
 					renderer.setRenderTarget(this.skyRT);
 					renderer.clear();

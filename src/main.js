@@ -236,11 +236,14 @@ async function precompile(label, { visibleOnly = false } = {}) {
 		walk(scene);
 	}
 	try {
+		// without KHR_parallel_shader_compile, compileAsync only logs a warning and does the same as compile()
+		const par = renderer.extensions.has("KHR_parallel_shader_compile");
+		const comp = (sc, cam) => (par ? renderer.compileAsync(sc, cam) : (renderer.compile(sc, cam), null));
 		renderer.setRenderTarget(post.sceneRT);
-		const a = renderer.compileAsync(scene, camera); // compile() itself is synchronous: materials can be restored now
+		const a = comp(scene, camera); // compile() itself is synchronous: materials can be restored now
 		for (const [o, m] of stash) o.material = m;
 		stash.length = 0;
-		const b = renderer.compileAsync(skyScene, skyCam);
+		const b = comp(skyScene, skyCam);
 		renderer.setRenderTarget(null);
 		await Promise.all([a, b]);
 	} catch (e) { console.warn("[engine] precompile failed", e); renderer.setRenderTarget(null); for (const [o, m] of stash) o.material = m; }
@@ -411,7 +414,7 @@ document.querySelectorAll("#content article[id^=paper-]").forEach((a) => {
 // ------------------------------------------------------------------ loop
 let dbgEl = null;
 if (debug) { dbgEl = document.createElement("pre"); dbgEl.className = "debug"; document.body.appendChild(dbgEl); }
-let ema = 16.7, frames = 0, lastScaleCheck = 0;
+let ema = 16.7, frames = 0, lastScaleCheck = 0, lastScaleChange = -1e9, upAfter = 0;
 const dynres = params.get("dynres") !== "0" && !frozen;
 
 function renderFrame(realDt) {
@@ -459,11 +462,16 @@ function loop() {
 	frames++;
 	window.__frames = frames;
 	// stats + dynamic resolution
-	ema = ema * 0.95 + time.realDt * 1000 * 0.05;
+	// (a stall or a background tab is not a slow GPU: frames over 100 ms don't feed the average)
+	if (time.realDt < 0.1) ema = ema * 0.95 + time.realDt * 1000 * 0.05;
+	// §24d: every scale change reallocates the render targets and resets TAA / the sky cache (a visible pop). It used
+	// to flip every ~0.75 s on a GPU hovering near 16 ms. Now: a wider band, a cooldown, and no stepping back up for
+	// 20 s after a step down.
 	if (dynres && frames - lastScaleCheck > 45 && frames > 90) {
 		lastScaleCheck = frames;
-		if (ema > 19) post.setScale(post.scale - 0.1);
-		else if (ema < 14.5 && post.scale < 1) post.setScale(post.scale + 0.05);
+		const now = performance.now();
+		if (ema > 20 && now - lastScaleChange > 1500) { post.setScale(post.scale - 0.1); lastScaleChange = now; upAfter = now + 20000; }
+		else if (ema < 13 && post.scale < 1 && now > upAfter && now - lastScaleChange > 4000) { post.setScale(post.scale + 0.05); lastScaleChange = now; }
 	}
 	if (frames % 30 === 0 || frames < 5) {
 		const info = renderer.info;
