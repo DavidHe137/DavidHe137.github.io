@@ -1673,7 +1673,7 @@ export async function createDirector(opts) {
 					for (const l of layers) list.push({ name: l.name || l.clip, time: l.time, weight: (l.weight ?? 1) * dw });
 				}
 				if (d && !Array.isArray(d)) {
-					if (d.root) { tmpA.set(d.root.x, d.root.y, d.root.z); danceClear(tmpA, d.root.yaw ?? pose.yaw, ((recipeTime(brk.start) % CYCLE) + CYCLE) % CYCLE); // the break's frozen state, through the exit fade (recomputing from the resuming recipe snapped the root) pose.p.lerp(tmpA, dw); pose.yaw = lerpAngle(pose.yaw, d.root.yaw ?? pose.yaw, dw); }
+					if (d.root) { tmpA.set(d.root.x, d.root.y, d.root.z); danceClear(tmpA, d.root.yaw ?? pose.yaw, ((recipeTime(brk.start) % CYCLE) + CYCLE) % CYCLE); pose.p.lerp(tmpA, dw); pose.yaw = lerpAngle(pose.yaw, d.root.yaw ?? pose.yaw, dw); } // dance clearance on the break's frozen state through the exit fade (recomputing from the resuming recipe snapped the root)
 					if (d.face) rigs[id].setFace(d.face, dw);
 					if (d.feet && dw > 0.5) planting = d.feet.L !== false || d.feet.R !== false;
 					if (d.look && dw > 0.5) LOOK_DANCE[id] = tmpB.fromArray(d.look).clone(); else delete LOOK_DANCE[id];

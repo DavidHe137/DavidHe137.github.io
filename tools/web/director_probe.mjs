@@ -9,7 +9,7 @@ const server = http.createServer((req, res) => { let f = path.join(root, decodeU
 await new Promise((r) => server.listen(0, r));
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
-page.on("console", (m) => { if (/\[director\]/.test(m.text())) console.log("W", m.text().slice(0, 200)); });
+page.on("console", (m) => { if (/\[director\]/.test(m.text()) || (process.env.VERBOSE && m.type() === "error")) console.log("W", m.text().slice(0, 400)); });
 page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
 const q = `t=1${process.env.RATS ? "&rats=" + process.env.RATS : ""}&quality=low&bake=${process.env.BAKE ?? 1}${process.env.LEAN ? "&render=lean" : ""}${process.env.COLL === "0" ? "&collision=0" : ""}&nointro=1&dynres=0&post=0`;
 await page.goto(`http://127.0.0.1:${server.address().port}/kitchen.html?${q}`, { waitUntil: "load" });
