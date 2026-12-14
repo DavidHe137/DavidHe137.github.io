@@ -505,3 +505,56 @@ The user is at ~50% of their weekly spend and wants to wrap up by ~75%, leaving 
 - **Keep:** the mocap dance grooves.
 
 
+
+## 24. Phase 2 (user, 2026-12-14): cooks only, plan better, no sloppiness, explorable camera (SUPERSEDES §17's ">= 20 rats")
+
+The user's words: "Cut to only rats that cook, and just do a better job of planning things out + checking for stupid things like the clipping objects, glitchy background. Also I cannot pan around to interact with scene. Fix all of these things."
+
+**24a. Cooks only.**
+- The roster keeps only rats that handle food, cookware or plating in the recipe (tomato-and-egg over noodles).
+- Cut the household and ambient roles: washer, dryer, napper, reader, sweeper, lookout. Also cut rope rats unless the rope run delivers an ingredient the dish needs.
+- Expect about 12–16 rats. Fewer rats is also the biggest per-frame CPU saving (docs/perf/ARCHITECTURE.md).
+
+**24b. Plan it like a kitchen brigade.**
+- Measured on 2f25861 (docs/perf/idle_schedule_2f25861.json): 17–22 of 25 rats were idle at any moment. The average rat was idle about 60% of the cycle, mostly in the static `fours_idle` pose.
+- Target: every on-screen rat is visibly engaged at all times.
+- That means:
+  - parallel prep tracks (mise en place) instead of one serial chain;
+  - each rat's job spread across the cycle;
+  - helpers handing things over.
+- A gap longer than ~6 s must be filled with something legible: watching the active station with head and eyes, rearing up to look, sniffing the pot, fetching or tidying the next ingredient, tasting.
+- No idle stretch over ~20 s in `fours_idle` / `idle`.
+- Budget: cycle ≤ 720 s, dance break included.
+
+**24c. Zero sloppiness, checked by tools (strengthens §23a).**
+- An automated audit over the full cycle (every ≤ 2 s, at least 2 cameras) must report zero for:
+  - rat↔prop and prop↔prop interpenetration (mesh-level, BVH);
+  - held objects intersecting the rat holding them or the surfaces they pass;
+  - floating or sunk rats and resting objects;
+  - stacked rats;
+  - rats or objects outside the set;
+  - render glitches: NaN or black blocks, flicker (frame-to-frame outliers in the window/background region), z-fighting.
+- The audit also writes contact sheets so a critic can catch "stupid" things the metrics miss.
+- A track is not "final" until the audit is clean on the merged integration branch.
+
+**24d. Background must be stable.**
+- The user sees glitches and black flashes in the window and city background on a real GPU.
+- Reproduce what you can (SwiftShader), audit every shader on the glass/sky path for NaN, Inf and precision hazards, and make the background temporally stable (TAA on glass, sky cache, rain).
+- Prefer simple and robust over fancy.
+
+**24e. Explorable camera.**
+- The user can look around:
+  - drag to orbit, right-drag or two-finger to pan, wheel or pinch to zoom;
+  - inertia, with limits that keep the camera inside the room and never show unbuilt geometry;
+  - double-click or a "home" button to go back.
+- Clicks on posters and the record player still work; a drag must not count as a click. Bookmarks stay for `?cam=` and the film tool.
+- Mobile touch works.
+
+**24f. Performance.**
+- No regressions; measure with `tools/profile_areas.mjs` and a CPU profile before and after.
+- Load time and frame time matter more than photoreal effects (§23a, §23b).
+
+**24g. Budget.**
+- The user is watching weekly spend. Work directly and only spawn a unit for genuinely parallel work.
+- At most 2 critic rounds per track.
+- Push often, then write contracts, agent-notes and "final".
