@@ -1512,6 +1512,8 @@ export async function createDirector(opts) {
 				if (p.clip !== s.clip) { list[0].weight = w; list.push({ name: p.clip, time: p.tau ? p.tau(tt) : tt - p.t0, weight: 1 - w }); }
 			}
 			const pose = ratPose(s, tt);
+			if (BAKE) BAKE.add(id, tt, pose.p);
+			else poseP[id] = pose.p;
 			let planting = s.kind !== "hop";
 			rigs[id].setFace(null);
 			if (dw > 0 && opts.danceDriver) {
@@ -1538,8 +1540,10 @@ export async function createDirector(opts) {
 			rigs[id].setPlanting(planting);
 			rigs[id].lookAt(null);
 		}
-		if (dw < 0.999) separate(tt);
-		if (!warm) settleSupports(tt);
+		if (!BAKE) { // §25d: a baked cycle already holds these (no per-frame raycasts)
+			if (dw < 0.999) separate(tt);
+			if (!warm) settleSupports(tt);
+		}
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
 		for (const id in LOOK_DANCE) rigs[id]?.lookAt(LOOK_DANCE[id]);
 		if (userLook && rigs[LOOK_RAT]) rigs[LOOK_RAT].lookAt(userLook);
@@ -1894,6 +1898,64 @@ export async function createDirector(opts) {
 		}
 		return { layout, surfaces: surfaces.map((x) => ({ ...x })), obstacles: obstacles.map((o) => { const c = o.obj ? objPosAt(o.obj, t) : o.anchor; return { name: o.name, min: c.clone().add(o.min).toArray(), max: c.clone().add(o.max).toArray() }; }).concat(parked), rats: ids.slice(), places: Object.fromEntries(Object.keys(cfg.places || {}).map((k) => [k, place(k).p.toArray()])) };
 	}
+
+	// ---------- §25d baked root corrections ----------
+	// tools/bake_cycle.mjs runs this director offline with the runtime passes (separation, support
+	// settle) and records, per rat, how far those passes moved the root away from the compiled pose,
+	// at bake.hz. At runtime the table is added to the compiled pose and the passes are skipped. The
+	// bake carries a fingerprint of the compiled schedule; a stale bake is ignored (runtime passes run).
+	const poseP = {};
+	let BAKE = null;
+	const fingerprint = (() => {
+		let h = 2166136261;
+		const mix = (v) => { h ^= Math.round(v * 1e3) | 0; h = Math.imul(h, 16777619) >>> 0; };
+		mix(CYCLE);
+		for (const id of ids) { for (const c of id) mix(c.charCodeAt(0)); for (const g of SEG[id]) { mix(g.t0); mix(g.t1); const q = g.p || g.from; if (q) { mix(q.x); mix(q.y); mix(q.z); } } }
+		return h.toString(16);
+	})();
+	function parseBake(buf) {
+		const dv = new DataView(buf), n = dv.getUint32(4, true);
+		const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
+		const off = 8 + n + ((4 - ((8 + n) % 4)) % 4);
+		const data = new Int16Array(buf, off, (buf.byteLength - off) >> 1);
+		const runs = {}; // id -> [[f0, count, offset]]
+		for (const [ri, f0, cnt, o] of head.runs) (runs[head.rats[ri]] ||= []).push([f0, cnt, o]);
+		const q = head.q || 1e-4, hz = head.hz;
+		return {
+			head, hz,
+			add(id, t, p) {
+				const R = runs[id];
+				if (!R) return;
+				const f = t * hz, f0 = Math.floor(f), u = f - f0;
+				for (const [a, cnt, o] of R) {
+					if (f0 + 1 < a || f0 >= a + cnt) continue;
+					const at = (k) => (k < a || k >= a + cnt ? 0 : 1);
+					for (let c = 0; c < 3; c++) {
+						const v0 = at(f0) ? data[o + (f0 - a) * 3 + c] : 0, v1 = at(f0 + 1) ? data[o + (f0 + 1 - a) * 3 + c] : 0;
+						const v = (v0 + (v1 - v0) * u) * q;
+						if (c === 0) p.x += v; else if (c === 1) p.y += v; else p.z += v;
+					}
+				}
+			},
+		};
+	}
+	{
+		const flag = typeof location !== "undefined" ? new URLSearchParams(location.search).get("bake") : null;
+		const src = opts.bake ?? (flag === "0" ? null : cfg.bake);
+		if (src) {
+			try {
+				const buf = src instanceof ArrayBuffer ? src : await (await fetch(src)).arrayBuffer();
+				const b = parseBake(buf);
+				if (b.head.fingerprint !== fingerprint || b.head.cycle !== CYCLE) console.info(`[director:bake] stale bake (${b.head.fingerprint} != ${fingerprint}); runtime passes on. Re-run node tools/bake_cycle.mjs`);
+				else BAKE = b;
+			} catch (e) { console.info("[director:bake] no baked cycle, runtime passes on:", e.message); }
+		}
+	}
+	// offline: sample the runtime passes' root corrections at cycle time t (BAKE must be off)
+	function bakeSample(t) {
+		evaluate(t, 0, false);
+		return ids.map((id) => { const a = ratObjects[id].position, b = poseP[id]; return [a.x - b.x, a.y - b.y, a.z - b.z]; });
+	}
 	setTime(opts.t ?? 0);
 
 	return {
@@ -1924,6 +1986,7 @@ export async function createDirector(opts) {
 		ground,
 		place,
 		config: cfg,
+		bake: { fingerprint, get active() { return !!BAKE; }, sample: bakeSample },
 	};
 }
 
