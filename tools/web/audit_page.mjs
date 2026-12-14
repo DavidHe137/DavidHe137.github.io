@@ -176,6 +176,9 @@ function solidIndex(meshes, baked) {
 	if (base !== baked.attributes.position.count) { const idx = baked.index; return idx ? idx.clone() : null; } // unexpected layout: keep all
 	return new THREE.BufferAttribute(new Uint32Array(keep), 1);
 }
+// merged dressing / room meshes are not closed solids: "inside" can mean "inside the room box". Tag such
+// pairs "verify" (look at the close-up) instead of "high" confidence.
+const lowConf = (p) => p.kind === "kitchen" && !/counter|cabinets|room_8|room_9/.test(p.label) || /dressing_merged|glass_merged/.test(p.label);
 const boneCache = {};
 function nearestBone(ratId, p) {
 	const L = boneCache[ratId] || (boneCache[ratId] = (() => { const out = []; D.ratObjects[ratId]?.traverse((o) => { if (o.isBone && !/^(root|ik_|prop|whisker|eye|brow|lid|ear_02|jaw|nose)/.test(o.name)) out.push(o); }); return out; })());
@@ -272,7 +275,7 @@ export function sample(t, { geometry = true } = {}) {
 	// ---- rats: support / stacked (check_scene logic) ----
 	{
 		const targets = staticParts.map((p) => p.mesh);
-		for (const p of dyn) if (p.kind === "obj") targets.push(p.mesh);
+		for (const p of dyn) if (p.kind === "obj" && ivAt(p.key, rt)?.mode === "at") targets.push(p.mesh); // a rat can stand on a resting object, not on one in a paw
 		const rc = new THREE.Raycaster(); rc.firstHitOnly = false;
 		for (const id of ids) {
 			const p = ratPos[id];
@@ -307,7 +310,7 @@ export function sample(t, { geometry = true } = {}) {
 			const tg = targets.filter((m) => !ownSet.has(m));
 			let best = -Infinity, hits = 0;
 			for (const [fx, fz] of [[0, 0], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) {
-				rc.set(new THREE.Vector3(c.x + fx * sz.x, bb.min.y + 0.02, c.z + fz * sz.z), new THREE.Vector3(0, -1, 0)); rc.far = 0.5;
+				rc.set(new THREE.Vector3(c.x + fx * sz.x, Math.max(bb.min.y + 0.02, c.y), c.z + fz * sz.z), new THREE.Vector3(0, -1, 0)); rc.far = 0.5 + sz.y;
 				const h = rc.intersectObjects(tg, false)[0];
 				if (h) { hits++; best = Math.max(best, h.point.y); }
 			}
@@ -352,6 +355,7 @@ export function sample(t, { geometry = true } = {}) {
 			const key = kind + "|" + a.ent + "|" + b.ent;
 			const rec = { t, kind, a: a.ent, b: b.ent, aMesh: a.label, bMesh: b.label, depth: r3(r.depth), size: r3(r.size), tris: r.tris, at: arr(r.at), mode: rat ? mode : undefined };
 			if (rat) rec.bone = nearestBone(rat.key, r.at);
+			rec.conf = lowConf(a) || lowConf(b) ? "verify" : "high";
 			if (A.kind === "rat" && B.kind === "rat") rec.bone = nearestBone(A.key, r.at) + "/" + nearestBone(B.key, r.at);
 			const w = worst.get(key);
 			if (!w || w.depth < rec.depth) worst.set(key, rec);
@@ -422,13 +426,13 @@ export function windowRect() {
 }
 // close-up camera for an issue at `at`: try view directions (audience side first) and keep the first whose
 // line of sight to the point is not blocked by anything but the entities involved
-export function closeupPose(at, d, from, ents = []) {
+export function closeupPose(at, d, from, ents = [], meshNames = []) {
 	const P = new THREE.Vector3(...at), dirs = [];
 	if (from) dirs.push(new THREE.Vector3(from[0] - at[0], Math.max(0.15, from[1] - at[1]), from[2] - at[2]).normalize());
 	for (const [x, y, z] of [[0, 0.6, 1], [0.7, 0.6, 0.7], [-0.7, 0.6, 0.7], [0, 1, 0.25], [1, 0.4, 0], [-1, 0.4, 0], [0, 0.3, 1]]) dirs.push(new THREE.Vector3(x, y, z).normalize());
-	const skip = new Set(ents);
+	const skip = new Set(ents.filter((e) => /^(obj|rat|misc):/.test(e))), skipM = new Set(meshNames);
 	const targets = [];
-	E.scene.traverse((o) => { if (o.isMesh && eligible(o) && worldVisible(o) && !skip.has(entityOf(o).id) && !o.isSkinnedMesh) targets.push(o); });
+	E.scene.traverse((o) => { if (o.isMesh && eligible(o) && worldVisible(o) && !skip.has(entityOf(o).id) && !skipM.has(o.name) && !o.isSkinnedMesh) targets.push(o); });
 	const rc = new THREE.Raycaster();
 	for (const dir of dirs) {
 		rc.set(P.clone().addScaledVector(dir, 0.01), dir); rc.far = d;

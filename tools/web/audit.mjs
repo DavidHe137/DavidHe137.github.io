@@ -23,7 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { openKitchen, repoRoot } from "./audit_lib.mjs";
 
-const opt = { root: repoRoot, label: "run", step: 2, t0: 0, t1: "auto", workers: 2, shotEvery: 6, cams: "default,counter", flicker: "60,300,600", closeups: 40, phases: "geo,render,budget", quality: "low", extra: "", out: "", w: 480, h: 300 };
+const opt = { root: repoRoot, label: "run", step: 2, t0: 0, t1: "auto", workers: 2, shotEvery: 8, cams: "default,counter", flicker: "60,300,600", closeups: 30, phases: "geo,render,budget", quality: "low", extra: "", out: "", w: 480, h: 300 };
 const av = process.argv.slice(2);
 for (let i = 0; i < av.length; i += 2) { const k = av[i].replace(/^--/, ""); opt[k] = isNaN(Number(av[i + 1])) || av[i + 1] === "" ? av[i + 1] : Number(av[i + 1]); }
 opt.root = path.resolve(opt.root);
@@ -196,7 +196,7 @@ for (const x of raw) {
 	if ((x.depth ?? x.gap ?? x.dist ?? x.dur ?? 0) > (g.worst.depth ?? g.worst.gap ?? g.worst.dist ?? g.worst.dur ?? 0)) g.worst = x;
 }
 const ranges = (ts) => { const s = [...new Set(ts)].sort((a, b) => a - b), r = []; for (const t of s) { const l = r[r.length - 1]; if (l && t - l[1] <= opt.step + 1e-6) l[1] = t; else r.push([t, t]); } return r.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(","); };
-for (const g of groups.values()) { g.ranges = ranges(g.times); g.dur = +(g.count * opt.step).toFixed(1); delete g.times; g.sev = SEV[g.kind] ?? 2; g.score = g.sev * 10 + Math.min(10, (g.worst.depth || g.worst.gap || 0) * 300) + Math.min(5, g.count / 10); }
+for (const g of groups.values()) { g.ranges = ranges(g.times); g.dur = +(g.count * opt.step).toFixed(1); delete g.times; g.sev = SEV[g.kind] ?? 2; g.conf = g.worst.conf || "high"; g.score = (g.conf === "verify" ? -15 : 0) + g.sev * 10 + Math.min(10, (g.worst.depth || g.worst.gap || 0) * 300) + Math.min(5, g.count / 10); }
 if (ren?.glitches) for (const x of ren.glitches) {
 	const key = [x.kind, x.cam, x.flicker || ""].join("|");
 	let g = groups.get(key);
@@ -216,7 +216,7 @@ if (ren?.ready) {
 		if (!w.at || g.kind === "visible_template" || g.kind === "long_idle") continue;
 		const at = w.at, d = g.kind === "zfight_hint" || g.kind === "static_prop_prop" ? 0.5 : 0.26;
 		// look from the default camera's side (what the audience sees) unless something blocks the view
-		const pose = await ren.page.evaluate(({ at, d, from, ents, t }) => window.__seek(t, 1).then(() => window.__A.closeupPose(at, d, from, ents)), { at, d, from: ren.defaultPos, ents: [g.a, g.b].filter(Boolean), t: w.t ?? 0 });
+		const pose = await ren.page.evaluate(({ at, d, from, ents, t }) => window.__seek(t, 1).then(() => window.__A.closeupPose(at, d, from, ents, meshes)), { at, d, from: ren.defaultPos, ents: [g.a, g.b].filter(Boolean), meshes: [w.aMesh, w.bMesh].filter(Boolean), t: w.t ?? 0 });
 		if (!(await ren.setPose(pose))) break;
 		await ren.page.evaluate((t) => window.__seek(t, 3), w.t ?? 0);
 		await ren.page.evaluate((at) => { const [x, y] = window.__A.project(at); const m = document.createElement("div"); m.id = "__qa_mark"; m.style.cssText = `position:fixed;left:${x - 14}px;top:${y - 14}px;width:24px;height:24px;border:2px solid #f0f;border-radius:50%;z-index:99999;pointer-events:none`; document.body.appendChild(m); }, at);
@@ -264,7 +264,7 @@ const result = {
 };
 if (result.directorWarnings.length || budget?.fails?.length) result.pass = false;
 fs.writeFileSync(path.join(out, "audit.json"), JSON.stringify(result, null, 1));
-const fmt = (g) => { const w = g.worst; const m = w.depth != null ? `depth ${(w.depth * 1000).toFixed(0)} mm` : w.gap != null ? `gap ${(w.gap * 1000).toFixed(0)} mm` : w.dist != null ? `dist ${w.dist} m` : w.dur != null ? `${w.dur} s in ${w.clip}` : w.outliers != null ? `${w.outliers} outliers` : ""; return `| ${g.kind} | ${g.a || ""} | ${g.b || ""} | ${w.aMesh || ""}${w.bMesh ? " / " + w.bMesh : ""}${w.bone ? " (" + w.bone + ")" : ""} | ${m} | ${g.count} | ${g.ranges.length > 40 ? g.ranges.slice(0, 40) + "…" : g.ranges} | ${g.shot ? `[img](${g.shot})` : ""} |`; };
+const fmt = (g) => { const w = g.worst; const m = w.depth != null ? `depth ${(w.depth * 1000).toFixed(0)} mm` : w.gap != null ? `gap ${(w.gap * 1000).toFixed(0)} mm` : w.dist != null ? `dist ${w.dist} m` : w.dur != null ? `${w.dur} s in ${w.clip}` : w.outliers != null ? `${w.outliers} outliers` : ""; return `| ${g.kind} | ${g.conf || ""} | ${g.a || ""} | ${g.b || ""} | ${w.aMesh || ""}${w.bMesh ? " / " + w.bMesh : ""}${w.bone ? " (" + w.bone + ")" : ""} | ${m} | ${g.count} | ${g.ranges.length > 40 ? g.ranges.slice(0, 40) + "…" : g.ranges} | ${g.shot ? `[img](${g.shot})` : ""} |`; };
 const md = [
 	`# QA audit: ${opt.label}`, "",
 	`- commit: \`${commit}\`, quality=${opt.quality}, every ${opt.step} s over ${opt.t0}-${opt.t1} s, cams ${opt.cams}; runtime ${result.runtimeS} s`,
@@ -273,7 +273,8 @@ const md = [
 	...(budget ? [`- budget (§25a, default quality${budget.quality ? " = " + budget.quality : ""}, 1280x800, default cam): **${budget.mb} MB** transferred (uncompressed local server; limit 5), **${budget.calls}** draw calls (150), **${budget.programs}** programs (30), **${budget.triangles}** triangles (300k)${budget.fails?.length ? " → FAIL: " + budget.fails.join("; ") : " → ok"}`, `  - load: ${budget.loadLine || "?"}`, `  - biggest: ${(budget.top || []).slice(0, 8).map(([u, m]) => `${u.split("/").pop()} ${m}`).join(", ")}`] : []),
 	`- contact sheets: ${sheets.map((s) => `[${s.cam} ${s.t0}-${s.t1}](${s.file})`).join(" · ") || "none"}`, "",
 	"Depth = how far one mesh's vertices sit inside the other (BVH closest point + face normal); resting contacts are < 4 mm. `t` is cycle time (open `/kitchen.html?t=<t>`).", "",
-	"| kind | a | b | meshes (bone) | worst | samples | t ranges | shot |", "|---|---|---|---|---|---|---|---|",
+	"`conf=verify`: one side is a merged dressing/room mesh (not a closed solid), so check the close-up before acting.", "",
+	"| kind | conf | a | b | meshes (bone) | worst | samples | t ranges | shot |", "|---|---|---|---|---|---|---|---|---|",
 	...open.map(fmt), "",
 	...(result.directorWarnings.length ? ["## Director warnings", ...result.directorWarnings.map((w) => "- " + w), ""] : []),
 	...(result.pageErrors.length ? ["## Page errors", ...result.pageErrors.map((w) => "- " + w), ""] : []),
