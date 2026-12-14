@@ -173,14 +173,45 @@ async function scenarioPhase() {
 	if (!k.ready) { await k.close(); return { ready: false, log: k.log, samples: [] }; }
 	await k.page.evaluate(async (o) => { window.__A = await import("/__qa/audit_page.mjs"); return window.__A.init(o); }, { allow });
 	const samples = [];
+	let pokePlan = null;
 	for (let x = 0; x <= Number(opt.danceS ?? 60); x += opt.step) {
 		await k.page.evaluate((t) => window.__seek(t, 1), T + x);
 		const s = await k.page.evaluate((t) => window.__A.sample(t), T + x);
 		for (const i of s.issues) i.scenario = `needle@${T}+${x}`;
 		samples.push(s);
 	}
+	// pokes (§25f): seeded random rats at random times before the break, plus one rat poked 4x in a row
+	// (escalation); sample through each reaction with the same gates
 	const hasPoke = await k.page.evaluate(() => typeof window.__engine?.director?.poke === "function");
-	const res = { ready: true, T, hasPoke, log: k.log, samples };
+	if (hasPoke) {
+		let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+		const rats = await k.page.evaluate(() => window.__engine.director.rats);
+		const plan = [];
+		for (let i = 0; i < Number(opt.pokes ?? 6); i++) plan.push({ t: Math.round(10 + rnd() * (T - 40)), rats: [rats[Math.floor(rnd() * rats.length)]], n: 1 });
+		plan.push({ t: Math.round(10 + rnd() * (T - 40)), rats: [rats[Math.floor(rnd() * rats.length)]], n: 4 });
+		for (const p of plan) {
+			const id = p.rats[0];
+			for (let j = 0; j < p.n; j++) {
+				const tp = p.t + j * 1.0;
+				await k.page.evaluate(({ tp, id }) => window.__seek(tp, 1).then(() => window.__engine.director.poke(id, { point: window.__engine.camera.position.clone() })), { tp, id });
+				for (const dt of [0.4, 1.0]) {
+					await k.page.evaluate((t) => window.__seek(t, 1), tp + dt);
+					const s = await k.page.evaluate((t) => window.__A.sample(t), tp + dt);
+					for (const i of s.issues) i.scenario = `poke:${id}x${j + 1}@${tp}`;
+					samples.push(s);
+				}
+			}
+			for (const dt of [2.5, 3.5]) { // after the reaction: back on the baked cycle
+				const t = p.t + (p.n - 1) + dt;
+				await k.page.evaluate((t) => window.__seek(t, 1), t);
+				const s = await k.page.evaluate((t) => window.__A.sample(t), t);
+				for (const i of s.issues) i.scenario = `poke:${id}-after@${p.t}`;
+				samples.push(s);
+			}
+		}
+		pokePlan = plan;
+	}
+	const res = { ready: true, T, hasPoke, pokePlan, log: k.log, samples };
 	await k.close();
 	return res;
 }
@@ -210,14 +241,15 @@ for (const g of geo) { for (const x of g.statics || []) raw.push(x); for (const 
 const SEV = { held_vs_holder: 3, held_vs_surface: 3, rat_prop: 3, prop_prop: 3, rat_rat: 3, rat_stacked: 3, rat_overlap: 2, rat_sunk: 3, rat_float: 3, obj_float: 3, obj_no_support: 3, no_support: 3, outside_set: 3, nan_position: 4, teleport: 3, rat_jump: 2, long_idle: 2, static_prop_prop: 2, zfight_hint: 1, visible_template: 1 };
 const groups = new Map();
 for (const x of raw) {
-	const key = [x.kind, x.a || "", x.b || "", x.scenario ? "needle" : ""].join("|");
+	const scen = x.scenario ? x.scenario.split(/[:@]/)[0] : "";
+	const key = [x.kind, x.a || "", x.b || "", scen].join("|");
 	let g = groups.get(key);
-	if (!g) groups.set(key, (g = { kind: x.scenario ? "needle:" + x.kind : x.kind, a: x.a, b: x.b, count: 0, first: x.t, last: x.t, times: [], worst: x, allowed: x.allowed || false }));
+	if (!g) groups.set(key, (g = { kind: scen ? scen + ":" + x.kind : x.kind, a: x.a, b: x.b, count: 0, first: x.t, last: x.t, times: [], worst: x, allowed: x.allowed || false }));
 	g.count++; g.first = Math.min(g.first, x.t); g.last = Math.max(g.last, x.t); g.times.push(x.t);
 	if ((x.depth ?? x.gap ?? x.dist ?? x.dur ?? 0) > (g.worst.depth ?? g.worst.gap ?? g.worst.dist ?? g.worst.dur ?? 0)) g.worst = x;
 }
 const ranges = (ts) => { const s = [...new Set(ts)].sort((a, b) => a - b), r = []; for (const t of s) { const l = r[r.length - 1]; if (l && t - l[1] <= opt.step + 1e-6) l[1] = t; else r.push([t, t]); } return r.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(","); };
-for (const g of groups.values()) { g.ranges = ranges(g.times); g.dur = +(g.count * opt.step).toFixed(1); delete g.times; g.sev = SEV[g.kind.replace(/^needle:/, "")] ?? 2; g.conf = g.worst.conf || "high"; g.score = (g.conf === "verify" ? -15 : 0) + g.sev * 10 + Math.min(10, (g.worst.depth || g.worst.gap || 0) * 300) + Math.min(5, g.count / 10); }
+for (const g of groups.values()) { g.ranges = ranges(g.times); g.dur = +(g.count * opt.step).toFixed(1); delete g.times; g.sev = SEV[g.kind.replace(/^(needle|poke):/, "")] ?? 2; g.conf = g.worst.conf || "high"; g.score = (g.conf === "verify" ? -15 : 0) + g.sev * 10 + Math.min(10, (g.worst.depth || g.worst.gap || 0) * 300) + Math.min(5, g.count / 10); }
 if (ren?.glitches) for (const x of ren.glitches) {
 	const key = [x.kind, x.cam, x.flicker || ""].join("|");
 	let g = groups.get(key);
@@ -283,7 +315,7 @@ const result = {
 	pass: open.length === 0, openGroups: open.length, countsByKind: counts,
 	directorWarnings: [...new Set(geo.flatMap((g) => g.log?.warnings || []).concat(ren?.log?.warnings || []))],
 	pageErrors: [...new Set(geo.flatMap((g) => g.log?.errors || []).concat(ren?.log?.errors || []))].slice(0, 20),
-	scenarios: scn ? { needleAt: scn.T, samples: scn.samples?.length, pokes: scn.hasPoke ? 'TODO: poke API found, scenario not scripted yet' : 'skipped: no director.poke(id) API on this branch' } : null,
+	scenarios: scn ? { needleAt: scn.T, samples: scn.samples?.length, pokes: scn.hasPoke ? (scn.pokePlan || []).map((p) => `${p.rats[0]}x${p.n}@${p.t}`).join(' ') : 'skipped: no director.poke(id) API on this branch' } : null,
 	budget, camInfo: ren?.camInfo, flicker: ren?.flicker, sheets, groups: list, raw,
 };
 if (result.directorWarnings.length || budget?.fails?.length) result.pass = false;
