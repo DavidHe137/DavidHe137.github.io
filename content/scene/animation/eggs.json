@@ -1,5 +1,5 @@
 {
- "note": "eggs unit fragment (SPEC §18 step 2, §20b cooperative rats). Places resolve through props.glb nodes (prop_egg_bowl, prop_compost); offsets are world metres and match tools/blender/anim_clips_eggs.py (CRACK_D 0.13, CRACK_EGG 0.05, EGG_X 0.0325, WHISK_D 0.10, PINCH_D 0.10, SALT_AT). Rats work from behind the bowl, facing the default camera. Steps marked REQUESTED/PROVISIONAL depend on director features asked of the lead.",
+ "note": "eggs unit fragment (SPEC \u00a718 step 2, \u00a720b cooperative rats). Places resolve through props.glb nodes (prop_egg_bowl, prop_compost); offsets are world metres and match tools/blender/anim_clips_eggs.py (CRACK_D 0.13, CRACK_EGG 0.05, EGG_X 0.0325, WHISK_D 0.10, PINCH_D 0.10, SALT_AT). Rats work from behind the bowl, facing the default camera. Steps marked REQUESTED/PROVISIONAL depend on director features asked of the lead.",
  "places": {
   "egg_station": {
    "node": "prop_egg_bowl",
@@ -771,12 +771,14 @@
     {
      "rat": "seasoner",
      "put": "salt",
-     "at": "season_spot",
-     "slot": [
-      0.0,
-      0,
-      -0.07
-     ]
+     "at": "salt_home"
+    },
+    {
+     "sync": [
+      "cracker_1",
+      "seasoner"
+     ],
+     "note": "\u00a724c: the whisker comes over once the salt is back (it waited on the spot where the salt is set down)"
     },
     {
      "crew": [

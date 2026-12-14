@@ -1815,7 +1815,7 @@ export async function createDirector(opts) {
 							const bx = solidBox(h);
 							if (bx.isEmpty()) { pick ??= { yaw: y0 + d, seat: 0 }; break; }
 							const m = 0.004, foot = [[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]];
-							const top = Math.max(c.y, ...foot.map(([x, z]) => ground(x, z, c.y, 0.045))); // §24c: the range deck is 3.5 cm above the snapped place height
+							const gs = foot.map(([x, z]) => ground(x, z, c.y, 0.045)).filter((g) => g > 0), top = gs.length ? Math.max(...gs) : c.y; // the real support (a board 8 mm under the place height: the knife floated) // §24c: the range deck is 3.5 cm above the snapped place height
 							const seat = bx.min.y - top;
 							const ok = [[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]].every(([x, z]) => Math.abs(ground(x, z, c.y + 0.02, 0.03) - g0) < 0.012);
 							if (ok) { pick = { yaw: y0 + d, seat }; break; }
