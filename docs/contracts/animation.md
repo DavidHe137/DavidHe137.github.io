@@ -102,3 +102,13 @@
 ## Previews
 - `tools/web/anim_sheet.html?clip=<name>&rig=1&propsglb=...&model=...&ratjs=...` renders a contact sheet with arcs.
 - `tools/web/anim_director.html?t=5,60,...&cam=diorama&kitchen=...&propsglb=...&model=...` renders director timelines.
+
+### Authored station poses (QA allowlist by schedule segment, not by time)
+Contacts inside these are the job itself. Match them with `director.stateOf(rat, t).clip` (and the object), so the entries survive any retime:
+| rat | clip(s) | object(s) | why |
+|---|---|---|---|
+| plater | `portion_lead`, `ladle_lead`, `ladle_pour_lead` | `bowl_1..3`, `colander`, `plating_spider`, `ladle` | scooping/ladling into the bowls |
+| scallion_cut | `sprinkle` | `bowl_1..3` | greens sprinkled over the bowls |
+| noodle_cook, porter_a, porter_b | `noodle_stir_lead`, `drop_in`, `tip_pot_a`, `tip_pot_b` | `pot`, `colander` | stirring / draining the pot |
+| chef × taster (rat_rat, on the crate) | `wok_stir`/`wok_stir_partner`, `wok_fold`/`wok_fold_partner`, `slide_out`/`slide_out_partner`, `taste_lead`/`taste_partner` | each other, `wok`, `wok_spoon` | the two-rat wok crew |
+| any rat | `eat`, `eat_b`, `eat_c` | `bowl_1..3` | head over its bowl while eating |

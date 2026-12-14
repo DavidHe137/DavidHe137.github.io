@@ -764,7 +764,7 @@
   },
   {
    "id": "chopper",
-   "home": "board_back",
+   "home": "rest_chopper",
    "idle": "look_around"
   },
   {

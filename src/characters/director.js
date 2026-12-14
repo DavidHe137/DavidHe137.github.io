@@ -909,8 +909,37 @@ export async function createDirector(opts) {
 		return true;
 	}
 	// shortest path a->b around the boxes (visibility graph over box corners, Dijkstra)
+	// §24c: walk paths also go around loose resting objects (serving bowls, the pot, colander, carton, plates):
+	// the chef walked through bowl_1. Footprint half-size per object from its solid box (cached; tools and
+	// small food are left out). Destinations are not nudged by these (stations stand right beside them).
+	const FOOT = {};
+	const footOf = (k) => {
+		if (FOOT[k] !== undefined) return FOOT[k];
+		const o = objects[k];
+		if (!o?.holder || PROP_AXES[o.type]) return (FOOT[k] = 0);
+		const q = o.holder.quaternion.clone(), pp = o.holder.position.clone();
+		o.holder.quaternion.identity(); o.holder.position.set(0, 0, 0);
+		const bx = solidBox(o.holder);
+		o.holder.quaternion.copy(q); o.holder.position.copy(pp); o.holder.updateWorldMatrix(true, true);
+		const h = bx.isEmpty() ? 0 : Math.max(bx.max.x - bx.min.x, bx.max.z - bx.min.z) / 2;
+		return (FOOT[k] = h >= 0.03 && h < 0.2 && bx.max.y - bx.min.y > 0.015 ? h : 0);
+	};
+	function looseBlockers(t, y, infl, skipObj) {
+		const out = [];
+		for (const k in objects) {
+			if (k === skipObj || OBJ[k]?.[0]?.mode === undefined) continue;
+			const iv = ivAt(k, t);
+			if (iv.mode !== "at") continue;
+			const f = footOf(k);
+			if (!f) continue;
+			const c = objPosAt(k, t);
+			if (Math.abs(c.y - y) > 0.08) continue;
+			out.push([c.x - f - infl, c.z - f - infl, c.x + f + infl, c.z + f + infl]);
+		}
+		return out;
+	}
 	function route(a, b, t, infl = RAT_R, skipObj = null, strict = false) {
-		const boxes = blockersAt(t, a.y, infl, skipObj).filter((bx) => !inBox(a, bx) && !inBox(b, bx));
+		const boxes = blockersAt(t, a.y, infl, skipObj).concat(looseBlockers(t, a.y, infl * 0.8, skipObj)).filter((bx) => !inBox(a, bx) && !inBox(b, bx));
 		const clear = (p, q) => boxes.every((bx) => !segHits(p, q, bx));
 		if (!boxes.length || clear(a, b)) return [a, b];
 		const m = 0.006, nodes = [a, b];
@@ -1467,6 +1496,30 @@ export async function createDirector(opts) {
 		p.y = g > 0 ? g : pose.p.y;
 		return { p, yaw: pose.yaw };
 	}
+	// §24c: dance-formation spots (the dance track's layout) are kept clear of what rests on the counter:
+	// head, root and tail points are pushed out of resting objects, parked items and prop boxes (a tail lay
+	// in bowl_1, a head in the oil dish). Circles cached per frozen recipe time.
+	let dcKey = null, dcCirc = [], dcBox = [];
+	function danceClear(p, yaw, tt) {
+		if (dcKey !== tt) {
+			dcKey = tt; dcCirc = []; dcBox = blockersAt(tt, p.y, 0.012);
+			for (const k in objects) { const iv = ivAt(k, tt); if (iv.mode !== "at") continue; const f = footOf(k) || 0.03; const c = objPosAt(k, tt); dcCirc.push([c.x, c.z, f + 0.012, c.y]); }
+			for (const sp of Object.values(dropCache)) dcCirc.push([sp.p.x, sp.p.z, 0.05, sp.p.y]);
+		}
+		const fx = Math.sin(yaw), fz = Math.cos(yaw);
+		for (let it = 0; it < 3; it++) for (const off of [0.06, 0, -0.11]) {
+			const qx = p.x + fx * off, qz = p.z + fz * off;
+			for (const [cx, cz, r, cy] of dcCirc) {
+				if (Math.abs(cy - p.y) > 0.08) continue;
+				const dx = qx - cx, dz = qz - cz, dd = Math.hypot(dx, dz);
+				if (dd < r) { const k = (r - dd) / (dd || 1e-4); p.x += dx * k; p.z += dz * k; }
+			}
+			for (const b of dcBox) if (qx > b[0] && qx < b[2] && qz > b[1] && qz < b[3]) {
+				const m = [[b[0] - qx, 0], [b[2] - qx, 0], [0, b[1] - qz], [0, b[3] - qz]].sort((u, v) => Math.hypot(...u) - Math.hypot(...v))[0];
+				p.x += m[0]; p.z += m[1];
+			}
+		}
+	}
 	let curBreak = null, curW = 0;
 	const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), _m = new THREE.Matrix4();
 	// personal space. Walkers yield most, standing rats a little, pinned rats (roster `pinned`, e.g.
@@ -1611,7 +1664,7 @@ export async function createDirector(opts) {
 					for (const l of layers) list.push({ name: l.name || l.clip, time: l.time, weight: (l.weight ?? 1) * dw });
 				}
 				if (d && !Array.isArray(d)) {
-					if (d.root) { pose.p.lerp(tmpA.set(d.root.x, d.root.y, d.root.z), dw); pose.yaw = lerpAngle(pose.yaw, d.root.yaw ?? pose.yaw, dw); }
+					if (d.root) { tmpA.set(d.root.x, d.root.y, d.root.z); danceClear(tmpA, d.root.yaw ?? pose.yaw, tt); pose.p.lerp(tmpA, dw); pose.yaw = lerpAngle(pose.yaw, d.root.yaw ?? pose.yaw, dw); }
 					if (d.face) rigs[id].setFace(d.face, dw);
 					if (d.feet && dw > 0.5) planting = d.feet.L !== false || d.feet.R !== false;
 					if (d.look && dw > 0.5) LOOK_DANCE[id] = tmpB.fromArray(d.look).clone(); else delete LOOK_DANCE[id];
@@ -1870,7 +1923,7 @@ export async function createDirector(opts) {
 							const bx = solidBox(vis.isObject3D ? vis : h), y0 = bx.min.y;
 							const m = Math.min(0.01, (bx.max.x - bx.min.x) / 4);
 							const top = bx.isEmpty() ? y0 : Math.max(...[[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]].map(([x, z]) => ground(x, z, y0 + 0.04, 0.05)));
-							iv._lift = top > y0 + 0.002 && top < y0 + 0.045 ? top - y0 : 0;
+							iv._lift = top > y0 + 0.002 && top < y0 + 0.07 ? top - y0 : 0; // up to 7 cm: a bowl on the dish rack's wire
 						}
 						h.position.y += iv._lift;
 					}

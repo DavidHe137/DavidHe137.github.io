@@ -474,6 +474,11 @@
      ]
     },
     {
+     "rat": "scallion_cut",
+     "home": true,
+     "note": "\u00a724c: out of the hand-up area once its dish is down (it waited 7 cm from cracker_1 for ~60 s)"
+    },
+    {
      "rat": "chopper",
      "pick": "tomato_1",
      "clip": "wok_pick_low",

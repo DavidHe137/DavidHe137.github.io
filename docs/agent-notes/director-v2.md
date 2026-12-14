@@ -59,3 +59,12 @@ Branch `claude/kitchen-v2-director`. Owns `content/scene/animation.json` (+ frag
   - **Plating spider:** stays in the pot until the stir, then is laid at its plating spot.
   - **Real support:** the baked support pass now raycasts the rendered scene, and a root over rendered geometry up to 16 cm lower steps down (stand tops exempt). The height grid had levels nothing renders (`kitchen_cabinets_22`'s low shelf board isn't in the lean kitchen; a phantom 1.014 level near the score station).
   - Still open: the chef's thigh passes through bowl_1 when walking home after eating (t ~514). Routing ignores serving bowls because only `col_*` props are blockers.
+- Pass on cbcc36d's QA list:
+  - **Routing:** walk paths go around loose resting objects (`looseBlockers`: footprint from each object's solid box; tools and food under 3 cm left out). Destinations aren't nudged by them.
+  - **Dance clearance:** while dancing, head, root and tail points are pushed out of resting objects, parked items and prop boxes (`danceClear`).
+  - **Spider and chopper:** the plating spider goes back in the pot right after the last scoop. The chopper's home and rest are pinned (`inside`) 5 cm off the letterboard.
+  - **Hand-up area:** scallion_cut leaves it after its dish is down.
+  - **Dish rack:** bowls lift onto the rack wire (≤ 7 cm).
+  - **Station-pose allowlist** as schedule selectors: contracts/animation.md.
+  - Remember: **places come from the collision file** when it exists, so a place edit only takes effect after `node tools/bake_cycle.mjs`. `tools/web/director_probe.mjs` evaluates a function against the live director, for quick checks.
+  - Open: the blancher's scoop spot is inside the kettle's collision box (thigh into the kettle t~124–130; needs the blanch station re-authored). The salt "floats 44 mm" from t=0 at its props position (adopted props node, not seated); props/QA to check.

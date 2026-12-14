@@ -350,10 +350,11 @@
    "at": [
     0.0,
     0.92,
-    -0.57
+    -0.52
    ],
    "yaw": 0,
-   "note": "\u00a724c: was (-0.3,-0.56), pushed against the compost bowl"
+   "inside": true,
+   "note": "\u00a724c: pinned (inside: no nudge) 5 cm forward of the letterboard base; the nudge pushed it back against it"
   },
   "rest_scorer": {
    "at": [
