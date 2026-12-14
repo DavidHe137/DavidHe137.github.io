@@ -313,12 +313,16 @@ export async function installWindowReflection(scene, opts = {}) {
 				vec3 V = normalize(vW - cameraPosition);
 				vec3 N = vec3(0.0, 0.0, 1.0);                     // the lites face the room (+Z)
 				vec3 R = reflect(V, N);
-				vec3 tA = (uBoxMax - vW) / R, tB = (uBoxMin - vW) / R;
+				// §24d: R.x / R.y are exactly 0 on the pixel row/column level with the camera; x/0 is undefined in GLSL ES
+				// (NaN on some GPUs: a black line crawling over the glass as the camera moves)
+				vec3 Rs = vec3(R.x < 0.0 ? -1.0 : 1.0, R.y < 0.0 ? -1.0 : 1.0, R.z < 0.0 ? -1.0 : 1.0) * max(abs(R), vec3(1e-5));
+				vec3 tA = (uBoxMax - vW) / Rs, tB = (uBoxMin - vW) / Rs;
 				vec3 tF = max(tA, tB); float t = min(min(tF.x, tF.y), tF.z);
 				vec3 d = normalize(vW + R * t - uCap);
 				vec2 uv = vec2(atan(d.z, d.x) * RECIPROCAL_PI2 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * RECIPROCAL_PI + 0.5);
 				float F = uF0 + (1.0 - uF0) * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0);
-				gl_FragColor = vec4(texture2D(tWinRefl, uv).rgb * F * uReflI, 1.0);
+				vec3 c = texture2D(tWinRefl, uv).rgb * F * uReflI;
+				gl_FragColor = vec4(any(isnan(c)) ? vec3(0.0) : clamp(c, 0.0, 64.0), 1.0);
 			}`,
 	});
 	const added = [];

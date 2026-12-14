@@ -114,7 +114,7 @@ uniform vec2 texel;
 vec3 toYCoCg(vec3 c){ return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
 vec3 fromYCoCg(vec3 c){ return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
 vec3 tm(vec3 c){ c = safe(c); return c / (1.0 + luma(c)); }
-vec3 itm(vec3 c){ return c / max(1.0 - luma(c), 1e-4); }
+vec3 itm(vec3 c){ c = max(c, vec3(0.0)); return safe(c / max(1.0 - luma(c), 1.0 / 65.0)); }
 // 5-tap Catmull-Rom history fetch (sharper than bilinear)
 vec3 historyCR(vec2 uv){
 	vec2 size = 1.0 / texel;
@@ -185,7 +185,7 @@ void main(){
 	// weight taps by CoC similarity so in-focus edges don't bleed into the blur layer
 	float w0 = 1.0 / (0.5 + abs(k0 - k)), w1 = 1.0 / (0.5 + abs(k1 - k)), w2 = 1.0 / (0.5 + abs(k2 - k)), w3 = 1.0 / (0.5 + abs(k3 - k));
 	vec3 c = (c0 * w0 + c1 * w1 + c2 * w2 + c3 * w3) / (w0 + w1 + w2 + w3);
-	outColor = vec4(c, k);
+	outColor = vec4(safe(c), k);
 }`;
 
 const DOF_GATHER = HEADER + /* glsl */ `
@@ -268,7 +268,7 @@ void main(){
 	} else {
 		r = e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + k + l + m) * 0.125;
 	}
-	outColor = vec4(max(r, 0.0), 1.0);
+	outColor = vec4(safe(r), 1.0);
 }`;
 const BLOOM_UP = HEADER + /* glsl */ `
 uniform sampler2D tSrc, tBase; uniform vec2 texel; uniform float radius, baseWeight;
@@ -347,6 +347,11 @@ void main(){
 }`;
 
 const COPY = HEADER + `uniform sampler2D tSrc; void main(){ outColor = texture(tSrc, vUv); }`;
+// §24d: copies that feed the sky upsample and the mipmapped behind-glass texture are sanitised. One NaN/Inf pixel
+// anywhere in the frame (a glint that overflows half-float, a 0/0 in any material on some GPU) otherwise averages up
+// the bgRT mip chain, and rain.js samples coarse mips for its fog/haze/film: the whole window turned into black
+// blocks (rain's own NaN guard writes black). Reproduced in SwiftShader by injecting a 1 px NaN quad.
+const SAFE_COPY = HEADER + `uniform sampler2D tSrc; void main(){ vec4 c = texture(tSrc, vUv); outColor = vec4(safe(c.rgb), isnan(c.a) ? 1.0 : clamp(c.a, 0.0, 1.0)); }`;
 
 const HALTON = (() => {
 	const h = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
@@ -364,6 +369,8 @@ class ShadowCache {
 	constructor(renderer, scene) {
 		this.r = renderer; this.scene = scene;
 		this.cache = new Map(); // light -> { rt, snap }
+		this.dirty = new Set(); // lights whose map holds dynamic casters on top of the static cache
+		this.key = null; this.keyOnly = new URLSearchParams(location.search).get("shadowkey") !== "0";
 		this.version = -1; this.statics = [];
 		this.stats = { rebuilds: 0, staticCasters: 0 };
 		const sm = renderer.shadowMap, orig = sm.render, self = this;
@@ -420,10 +427,21 @@ class ShadowCache {
 			this.stats.rebuilds++; this.stats.staticCasters = statics.length;
 			// 2) dynamic casters on top
 			this._run(lights, scn, camera, statics, true);
+			for (const l of lights) this.dirty.add(l);
 			return;
 		}
-		for (const l of lights) { const c = this.cache.get(l); this.r.copyTextureToTexture(c.rt.depthTexture, l.shadow.map.depthTexture); }
-		this._run(lights, scn, camera, this.statics, true);
+		// §24f: dynamic casters (rats, held tools, pots) draw only into the key light's map (the pendant nearest what
+		// the camera looks at, post.key). The other lights keep their cached static depth: one blit when they stop
+		// being the key, then nothing. Screen-space contact shadows still ground every rat. ?shadowkey=0 = all lights.
+		const dynLights = this.keyOnly && this.key && lights.includes(this.key) ? [this.key] : lights;
+		for (const l of lights) {
+			const dyn = dynLights.includes(l);
+			if (!dyn && !this.dirty.has(l)) continue; // static-only map, already clean
+			const c = this.cache.get(l);
+			this.r.copyTextureToTexture(c.rt.depthTexture, l.shadow.map.depthTexture);
+			if (dyn) this.dirty.add(l); else this.dirty.delete(l);
+		}
+		this._run(dynLights, scn, camera, this.statics, true);
 	}
 	dispose() { for (const c of this.cache.values()) c.rt.dispose(); this.cache.clear(); }
 }
@@ -474,6 +492,7 @@ export class Post {
 			up: mat(BLOOM_UP, { tSrc: T(), tBase: T(), texel: { value: new THREE.Vector2() }, radius: { value: 1 }, baseWeight: { value: 1 } }),
 			final: mat(FINAL, { wb: { value: new THREE.Vector3(1, 1, 1) }, tColor: T(), tBloom: T(), tLut: { value: makeGradeLUT(32) }, lutSize: { value: 32 }, lutMix: { value: 1 }, exposure: { value: 1 }, bloomStrength: { value: 0.05 }, ca: { value: 0.003 }, vignette: { value: 0.4 }, grain: { value: 0.03 }, frame: { value: 0 }, sharpen: { value: 0.3 }, texel: { value: new THREE.Vector2() }, aspect: { value: new THREE.Vector2(1, 1) } }),
 			copy: mat(COPY, { tSrc: T() }),
+			safeCopy: mat(SAFE_COPY, { tSrc: T() }),
 		};
 		this.scale = quality.scale;
 		this.width = this.height = 1;
@@ -569,6 +588,12 @@ export class Post {
 		pe[8] += (jit[0] * 2) / w; pe[9] += (jit[1] * 2) / h;
 		camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 
+		if (this.shadowCache) this.shadowCache.key = this.key || null;
+		// §24f: walk the scene graph once per frame (each renderer.render(scene) would walk it again: main + glass)
+		scene.updateMatrixWorld();
+		const mwau = scene.matrixWorldAutoUpdate;
+		scene.matrixWorldAutoUpdate = false;
+
 		renderer.setRenderTarget(this.sceneRT);
 		renderer.setClearColor(0x000000, 1);
 		const ac = renderer.autoClear;
@@ -587,15 +612,17 @@ export class Post {
 				const every = this.q.skyEvery ?? 1, sk = (this._sky ||= { f: -1e9, q: new THREE.Quaternion(), p: new THREE.Vector3(), fov: 0 });
 				const pxPerRad = this.skyRT.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5));
 				const turned = 2 * Math.acos(Math.min(1, Math.abs(sk.q.dot(camera.quaternion)))) * pxPerRad;
-				const stale = this.resetHistory || f - sk.f >= every || turned >= 0.5 || sk.fov !== camera.fov || sk.p.distanceToSquared(camera.position) > 2.5e-3 || sk.w !== this.skyRT.width;
+				// §24d: 0.25 sky px / 1 cm (was 0.5 px / 5 cm: up to 2 full-res px of slip between the window frame and the
+				// near facades during slow drift, read as judder). Costs nothing while the camera is still.
+				const stale = this.resetHistory || f - sk.f >= every || turned >= 0.25 || sk.fov !== camera.fov || sk.p.distanceToSquared(camera.position) > 1e-4 || sk.w !== this.skyRT.width;
 				if (stale) {
 					renderer.setRenderTarget(this.skyRT);
 					renderer.clear();
 					renderer.render(this.background.scene, bc);
 					sk.f = f; sk.q.copy(camera.quaternion); sk.p.copy(camera.position); sk.fov = camera.fov; sk.w = this.skyRT.width;
 				}
-				this.m.copy.uniforms.tSrc.value = this.skyRT.texture;
-				this._pass(this.m.copy, this.sceneRT); // autoClear is off: the upsampled sky lands in the cleared sceneRT
+				this.m.safeCopy.uniforms.tSrc.value = this.skyRT.texture;
+				this._pass(this.m.safeCopy, this.sceneRT); // autoClear is off: the upsampled sky lands in the cleared sceneRT
 			} else renderer.render(this.background.scene, bc);
 			renderer.clearDepth();
 		}
@@ -605,8 +632,8 @@ export class Post {
 			renderer.render(scene, camera);
 			camera.layers.enable(this.glassLayer);
 			const bg = scene.background; scene.background = null;
-			this.m.copy.uniforms.tSrc.value = this.sceneRT.texture;
-			this._pass(this.m.copy, this.bgRT);
+			this.m.safeCopy.uniforms.tSrc.value = this.sceneRT.texture;
+			this._pass(this.m.safeCopy, this.bgRT);
 			renderer.setRenderTarget(this.sceneRT);
 			const mask = camera.layers.mask;
 			camera.layers.set(this.glassLayer);
@@ -616,6 +643,7 @@ export class Post {
 			scene.background = bg;
 		} else renderer.render(scene, camera);
 		renderer.autoClear = ac;
+		scene.matrixWorldAutoUpdate = mwau;
 
 		if (P.enabled.ao) {
 			this.gtao.updateGtaoMaterial({ radius: P.aoRadius });

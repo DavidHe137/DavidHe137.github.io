@@ -8,6 +8,7 @@ import { initLoaders, tryGLTF, tryImport, json, countScene, onProgress, head, gl
 import { Post } from "./engine/post.js";
 import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
+import { OrbitInput } from "./engine/orbit.js";
 import { setupEnvironment, setupLights, tickShadowNoise, installWindowReflection } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
 import { loadKitchen, prepare } from "./world/kitchen.js";
@@ -101,6 +102,10 @@ const startCam = BOOKMARKS[params.get("cam")] ? params.get("cam") : "default";
 rig.home = startCam;
 rig.set(BOOKMARKS[startCam]);
 rig.update(0);
+// §24e: drag / pinch / wheel to look around (limits: engine.json -> explore). Off for the scripted film move.
+const orbit = new OrbitInput(rig, renderer.domElement, engineData.explore || {});
+orbit.enabled = !film;
+window.__orbit = orbit; // tooling: __orbit.setOrbit({yaw, pitch, dist, target})
 
 const post = new Post(renderer, scene, camera, quality);
 post.applyData(engineData);
@@ -217,14 +222,38 @@ mark("sky+rain+reflection");
 const posters = await buildPosters(papers, kitchen.sockets); mark("posters");
 scene.add(posters.group);
 
-// first meaningful frame: render a couple of frames behind the veil, then lift it
-loader.progress(0.6);
-for (let i = 0; i < 2; i++) renderFrame(0);
-loader.done();
-if (!frozen && params.get("nointro") !== "1" && !params.has("cam")) rig.intro(BOOKMARKS[startCam], 4.2);
+// §24f load: shader programs are the biggest load cost (every lit material links once; the link-status check blocks
+// the main thread). Compile with the HDR target bound (programs differ by render target: linear + no tone mapping),
+// through compileAsync, so GPUs with KHR_parallel_shader_compile link on driver threads while the loader animates.
+// visibleOnly: three's compile() also builds programs for hidden objects (templates, state variants); the first
+// frame needs only what is drawn, the rest compiles in the "cast" pass before the loop starts.
+async function precompile(label, { visibleOnly = false } = {}) {
+	const t0 = performance.now(), n0 = renderer.info.programs?.length ?? 0;
+	const stash = [];
+	if (visibleOnly) {
+		const hide = (o) => { if (o.material) { stash.push([o, o.material]); o.material = null; } o.children.forEach(hide); };
+		const walk = (o) => { if (!o.visible) return hide(o); o.children.forEach(walk); };
+		walk(scene);
+	}
+	try {
+		// without KHR_parallel_shader_compile, compileAsync only logs a warning and does the same as compile()
+		const par = renderer.extensions.has("KHR_parallel_shader_compile");
+		const comp = (sc, cam) => (par ? renderer.compileAsync(sc, cam) : (renderer.compile(sc, cam), null));
+		renderer.setRenderTarget(post.sceneRT);
+		const a = comp(scene, camera); // compile() itself is synchronous: materials can be restored now
+		for (const [o, m] of stash) o.material = m;
+		stash.length = 0;
+		const b = comp(skyScene, skyCam);
+		renderer.setRenderTarget(null);
+		await Promise.all([a, b]);
+	} catch (e) { console.warn("[engine] precompile failed", e); renderer.setRenderTarget(null); for (const [o, m] of stash) o.material = m; }
+	(stats.compile ||= {})[label] = { ms: Math.round(performance.now() - t0), programs: (renderer.info.programs?.length ?? 0) - n0 };
+}
 
-// ------------------------------------------------------------------ 2) props + characters (stream in)
-stats.phase = "characters";
+// ------------------------------------------------------------------ 2) props (before the first frame)
+// The props add live lights (burner glow, candle). The light count is part of every lit program, so drawing the
+// first frame before the props compiled the whole kitchen twice (118 programs, ~45 of them duplicates).
+stats.phase = "props";
 const propsMod = await tryImport("/src/world/props.js");
 let propsRoot = null;
 if (propsMod?.createProps && (await head("/assets/models/props.glb"))) {
@@ -245,9 +274,19 @@ if (!propsRoot) {
 }
 ctx.props = propsRoot;
 env.propsRoot = propsRoot;
-
-// Characters (owned by the brigade unit: src/engine/brigade.js)
 mark("props");
+
+// first meaningful frame: compile, render a couple of frames behind the veil, then lift it
+loader.progress(0.6);
+await precompile("room", { visibleOnly: true }); mark("compileRoom");
+for (let i = 0; i < 2; i++) renderFrame(0);
+mark("firstRoomFrame");
+loader.done();
+if (!frozen && params.get("nointro") !== "1" && !params.has("cam")) rig.intro(BOOKMARKS[startCam], 4.2);
+
+// ------------------------------------------------------------------ 3) characters (stream in)
+stats.phase = "characters";
+// Characters (owned by the brigade unit: src/engine/brigade.js)
 await loadBrigade(env); mark("rats");
 fx = await setupFX(env); mark("fx");
 stats.standins = standins;
@@ -271,6 +310,7 @@ if (params.get("batch") !== "0") {
 	}
 }
 stats.shadowCache = post.shadowCache?.stats;
+await precompile("cast"); mark("compileCast"); // rats, record player, batches: before the loop's first frame
 
 // ------------------------------------------------------------------ interaction: posters
 const overlay = new Overlay(() => closePoster());
@@ -282,6 +322,7 @@ const rpHits = dance.hits || [];
 let hovered = null, openItem = null, pointerDirty = false;
 renderer.domElement.addEventListener("pointermove", (e) => { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); pointerDirty = true; });
 renderer.domElement.addEventListener("click", (e) => {
+	if (orbit.consumeDrag()) return; // §24e: the end of a drag is not a click
 	ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
 	if (rpHits.length && !openItem) {
 		raycaster.setFromCamera(ndc, camera);
@@ -296,8 +337,11 @@ function pick() {
 	const hit = raycaster.intersectObjects(hitMeshes, false)[0];
 	return hit?.object.userData.poster || null;
 }
+let returnPose = null; // where an explored camera goes back to when the poster closes
 function openPoster(it) {
+	if (!openItem) returnPose = orbit.active ? rig.current() : null;
 	openItem = it;
+	orbit.enabled = false;
 	const side = innerWidth > 820 ? 1 : 0;
 	rig.parallaxScale = 0.25;
 	rig.goTo(posterPose(it, 30, innerWidth / innerHeight, side), 1.5, { arc: 0.03 });
@@ -307,8 +351,57 @@ function openPoster(it) {
 function closePoster() {
 	openItem = null;
 	rig.parallaxScale = 1;
-	rig.goTo(BOOKMARKS[rig.home], 1.4, { arc: 0.02 });
+	const back = returnPose;
+	returnPose = null;
+	rig.goTo(back || BOOKMARKS[rig.home], 1.4, { arc: 0.02 }).then(() => { if (back && !openItem && !rig.anim) orbit.resume(); });
+	orbit.enabled = !film;
 	document.body.classList.remove("reading");
+}
+// §24e: home (double-click on empty space, the button, or the Home / H key) eases back to the start bookmark
+function goHome() { if (openItem) return; rig.goTo(BOOKMARKS[rig.home], 1.2, { arc: 0.02 }); }
+orbit.onHome = goHome;
+renderer.domElement.addEventListener("dblclick", (e) => {
+	ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+	raycaster.setFromCamera(ndc, camera);
+	if (openItem || pick() || (rpHits.length && raycaster.intersectObjects(rpHits, true).length)) return;
+	goHome();
+});
+const homeBtn = document.createElement("button");
+homeBtn.className = "home-view";
+homeBtn.type = "button";
+homeBtn.title = "Back to the start view (double-click, or H)";
+homeBtn.setAttribute("aria-label", "Reset the camera view");
+homeBtn.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 7.5 8 2.5l6 5M4 6.5V13h3V9.5h2V13h3V6.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span>view</span>`;
+homeBtn.addEventListener("click", goHome);
+document.body.appendChild(homeBtn);
+orbit.onChange = (active) => homeBtn.classList.toggle("show", active);
+// §24e: while exploring, focus on what is under the screen centre (BVH raycast against the static set + props;
+// rats sit on the counter, so the counter under them is close enough). Nothing hit (through the window) = the city.
+const focusRay = new THREE.Raycaster();
+focusRay.firstHitOnly = true;
+let focusMeshes = null;
+function focusTargets() {
+	const list = [];
+	const t0 = performance.now();
+	scene.traverse((o) => {
+		if (!o.isMesh || o.isSkinnedMesh || !o.visible || !o.layers.test(focusRay.layers) || o.userData.winReflOverlay) return;
+		if (o.material?.transparent && !o.material.depthWrite) return; // fx sprites, steam
+		for (let p = o; p; p = p.parent) if (/^(rat_|fx_)/.test(p.name)) return;
+		const g = o.geometry;
+		if (g && !g.boundsTree && g.computeBoundsTree && g.attributes.position && !o.morphTargetInfluences) { try { g.computeBoundsTree(); } catch {} }
+		list.push(o);
+	});
+	stats.focusBvhMs = Math.round(performance.now() - t0);
+	return list;
+}
+const _c0 = new THREE.Vector2(0, 0);
+function autoFocus() {
+	if (!orbit.active || rig.anim) return;
+	focusMeshes ||= focusTargets();
+	focusRay.setFromCamera(_c0, camera);
+	focusRay.far = 30;
+	const hit = focusRay.intersectObjects(focusMeshes, false)[0];
+	rig.focusTarget = hit ? Math.max(0.12, hit.distance) : 600;
 }
 // keyboard access: posters reachable from the hidden content links (Enter on a paper heading opens it)
 document.querySelectorAll("#content article[id^=paper-]").forEach((a) => {
@@ -321,7 +414,7 @@ document.querySelectorAll("#content article[id^=paper-]").forEach((a) => {
 // ------------------------------------------------------------------ loop
 let dbgEl = null;
 if (debug) { dbgEl = document.createElement("pre"); dbgEl.className = "debug"; document.body.appendChild(dbgEl); }
-let ema = 16.7, frames = 0, lastScaleCheck = 0;
+let ema = 16.7, frames = 0, lastScaleCheck = 0, lastScaleChange = -1e9, upAfter = 0;
 const dynres = params.get("dynres") !== "0" && !frozen;
 
 function renderFrame(realDt) {
@@ -350,7 +443,7 @@ function loop() {
 	time.tick();
 	ctx.t = time.t;
 	for (const u of updaters) { try { u.update(time.dt, time.t); } catch (e) { console.error(e); updaters.splice(updaters.indexOf(u), 1); } }
-	if (pointerDirty && !frozen) {
+	if (pointerDirty && !frozen && !orbit.ptrs.size) {
 		pointerDirty = false;
 		const it = pick();
 		if (!it && rpHits.length) { raycaster.setFromCamera(ndc, camera); renderer.domElement.style.cursor = raycaster.intersectObjects(rpHits, true).length ? "pointer" : hovered ? "pointer" : ""; }
@@ -361,6 +454,7 @@ function loop() {
 			renderer.domElement.style.cursor = hovered ? "pointer" : "";
 		}
 	}
+	if (frames % 4 === 0) autoFocus();
 	updatePosters(posters.items, frozen ? 0 : time.realDt);
 	dance.update(time.dt, time.t);
 	fx?.update?.(time.dt, time.t);
@@ -368,11 +462,16 @@ function loop() {
 	frames++;
 	window.__frames = frames;
 	// stats + dynamic resolution
-	ema = ema * 0.95 + time.realDt * 1000 * 0.05;
+	// (a stall or a background tab is not a slow GPU: frames over 100 ms don't feed the average)
+	if (time.realDt < 0.1) ema = ema * 0.95 + time.realDt * 1000 * 0.05;
+	// §24d: every scale change reallocates the render targets and resets TAA / the sky cache (a visible pop). It used
+	// to flip every ~0.75 s on a GPU hovering near 16 ms. Now: a wider band, a cooldown, and no stepping back up for
+	// 20 s after a step down.
 	if (dynres && frames - lastScaleCheck > 45 && frames > 90) {
 		lastScaleCheck = frames;
-		if (ema > 19) post.setScale(post.scale - 0.1);
-		else if (ema < 14.5 && post.scale < 1) post.setScale(post.scale + 0.05);
+		const now = performance.now();
+		if (ema > 20 && now - lastScaleChange > 1500) { post.setScale(post.scale - 0.1); lastScaleChange = now; upAfter = now + 20000; }
+		else if (ema < 13 && post.scale < 1 && now > upAfter && now - lastScaleChange > 4000) { post.setScale(post.scale + 0.05); lastScaleChange = now; }
 	}
 	if (frames % 30 === 0 || frames < 5) {
 		const info = renderer.info;

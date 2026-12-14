@@ -14,6 +14,9 @@
 - `window.__ready` and `window.__stats` (fps, calls, tris, textures, standins, internal resolution).
 - `window.__seek(t, frames)` → Promise. It freezes at `t` and renders `frames` frames; tools/film.mjs uses it.
 - `window.__engine` holds the hook context below (debugging).
+- `window.__orbit` is the explorable camera (§24e, `src/engine/orbit.js`). `__orbit.setOrbit({yaw, pitch, dist, target:[x,y,z]})` puts the camera at an orbit clamped exactly like user input, and returns `{pos, yaw, pitch, dist, target}`. `__orbit.active` is true while the user has the camera. Audit and shot tools can use it for extra viewpoints.
+- `?shadowkey=0` lets dynamic casters draw into every shadow light (A/B; default: key light only).
+- `__stats.load` per-stage ms: `kitchen, environment, sky+rain+reflection, posters, props, compileRoom, firstRoomFrame, rats, fx, dance, compileCast, firstFrames`. `__stats.compile.{room,cast} = {ms, programs}`.
 
 **Hook context** passed to track modules:
 `ctx = { THREE, scene, skyScene, renderer, camera, quality, tier, time, post, sockets, props, propsApi, skyline, director }`
@@ -40,6 +43,19 @@
 
 **Window glass:** the material named `GLASS_window` is replaced by reflection-only additive glass, because the city is in the far pass and transmission can't see it. When `src/world/rain.js` exists, the engine will hand it that mesh.
 
+**Explorable camera (§24e).**
+- **Input:** left-drag / one finger orbits. Right, middle or shift-drag, or two fingers, pans. Wheel or pinch zooms. Releases carry inertia.
+- **Going home:** double-click on empty space, the "view" button (bottom-left, shown while exploring), or H / Home all ease back to the start bookmark. Arrow keys orbit.
+- **Clicks:** a press that moves 6 px or more is a drag, never a click (posters, record player).
+- **Posters:** opening a poster from an explored pose returns to that pose on close.
+- **Limits:** `content/scene/engine.json → explore` overrides `orbit.js DEFAULTS`: yaw / pitch / dist ranges, target box, camera box, and keep-out boxes (fridge, hood).
+- **Focus:** while exploring, DoF focus eases to a BVH raycast at the screen centre (static set + props; nothing hit = 600 m, the city).
+- **Bookmarks and film:** `?cam=` and the intro are unchanged. `?cam=film` disables input.
+
+**Background stability (§24d):** every copy that feeds the sky upsample or the mipmapped behind-glass texture is sanitised (NaN → 0, Inf → 64). Modules that sample `backgroundTexture` can rely on finite values.
+
+**Boot order (§24f):** kitchen → environment → sky / rain / reflection → posters → **props** → compile (visible room, HDR target bound) → first frame → veil lifts → rats → fx → dance → batching → compile (cast) → loop. A module that adds lights must load before the first frame, or every lit program recompiles.
+
 ## Data (edit these, not code)
 - `content/scene/engine.json`: exposure, post parameters (white balance, bloom, CA, grain, DoF cat's-eye, haze, AO, contact shadows), the colour grade (baked into a 32³ LUT), camera bookmarks, bookmarks that follow live objects (`bookmarkTargets`), and the film keyframes.
 - `content/papers.json` and `content/site.json`: posters, letterboard and the SEO block.
@@ -51,6 +67,7 @@
 - `node tools/film.mjs`: renders docs/film/kitchen.mp4.
 - `node tools/perf.mjs --gpu 1`: tier and bookmark frame timings on a real GPU.
 - `node tools/web/test_posters.mjs`: the poster interaction smoke test.
+- `node tools/web/test_explore.mjs`: the explorable-camera test. 13 checks: drag, wheel, pan, touch pinch, limits, drag-is-not-a-click, double-click and button home, autofocus.
 - `node tools/web/test_dance.mjs` and `node tools/web/test_dance_edges.mjs`: record player and dance-break tests.
 - `node tools/web/check_scene.mjs [--times ..] [--extra "&song=60"]`: the §23a sloppiness gate. It fails on director warnings, stacked or overlapping rats, and floating, sunk or unsupported rats.
 - `tools/web/viewer.html`: the asset viewer with track hooks.

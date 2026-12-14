@@ -478,7 +478,8 @@ void main() {
 	float a = 1.;
 	if (uHasBg < .5) a = clamp(best.m * .92 + fog * .85 + haze * .6 + wet.x * .35 + dot(refl, vec3(.3)) , 0., 1.);
 	// glints can exceed half-float range (65504 -> Inf in the HDR target, which the post NaN guard used to turn black)
-	col = (any(isnan(col)) ? vec3(0.) : min(max(col, vec3(0.)), vec3(2000.)));
+	// a NaN anywhere above falls back to the plain (engine-sanitised) background, never to black (§24d)
+	col = (any(isnan(col)) ? bgLod(uv, max(lodBase, 0.)) : min(max(col, vec3(0.)), vec3(2000.)));
 	gl_FragColor = vec4(col, (isnan(a) ? 0. : clamp(a, 0., 1.)));
 	if (uDebug > .5) gl_FragColor = vec4(wet.x, clear, best.m, 1.);
 	// depth: the glass's own depth only under drops and fresh film, so the engine's DOF blurs the city behind

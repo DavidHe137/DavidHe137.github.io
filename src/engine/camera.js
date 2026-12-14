@@ -18,6 +18,7 @@ export const BOOKMARKS = {
 };
 
 const _fp = new THREE.Vector3();
+const _zero2 = new THREE.Vector2();
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const easeOut = (x) => 1 - Math.pow(1 - x, 4);
 
@@ -58,6 +59,7 @@ export class CameraRig {
 		this.pos.copy(p.pos); this.target.copy(p.target); this.fov = p.fov; this.focus = p.focus; this.fStop = p.fStop;
 		this.anim = null;
 		this.follow = b.follow || null;
+		this.orbit?.release();
 	}
 	current() { return { pos: this.pos.clone(), target: this.target.clone(), fov: this.fov, focus: this.focus, fStop: this.fStop }; }
 	// Animate to a pose. arc lifts the path slightly so dollies feel hand-operated.
@@ -65,6 +67,7 @@ export class CameraRig {
 		const to = this.poseOf(b);
 		const from = this.current();
 		this.follow = null;
+		this.orbit?.release();
 		if (b.follow) to.onDone = () => { this.follow = b.follow; };
 		return new Promise((resolve) => { this.anim = { from, to, t: 0, duration, arc, curve, resolve }; });
 	}
@@ -75,7 +78,16 @@ export class CameraRig {
 		return this.goTo(b, duration, { curve: easeOut });
 	}
 	update(dt) {
-		if (this.last?.portrait && !this.anim && (this.camera.aspect < 0.8) !== this.lastPortrait) this.set(this.last);
+		const exploring = !!this.orbit?.active;
+		if (exploring) {
+			this.orbit.update(dt);
+			// §24e: depth of field follows what is under the screen centre (main.js raycasts it into focusTarget)
+			if (this.focusTarget > 0) {
+				const k = this.frozen || dt === 0 ? 1 : 1 - Math.exp(-dt * 5.0);
+				this.focus = Math.exp(THREE.MathUtils.lerp(Math.log(Math.max(1e-3, this.focus)), Math.log(this.focusTarget), k));
+			}
+		}
+		if (!exploring && this.last?.portrait && !this.anim && (this.camera.aspect < 0.8) !== this.lastPortrait) this.set(this.last);
 		if (this.anim) {
 			const a = this.anim;
 			a.t = Math.min(1, a.t + dt / a.duration);
@@ -100,9 +112,10 @@ export class CameraRig {
 			this.focus = f.camOffset.length();
 		}
 		// parallax: critically-damped follow of the pointer
+		// (off while the user explores: the camera is theirs, a drifting offset would fight the drag)
 		if (!this.frozen) {
 			const k = 1 - Math.exp(-dt * 2.5);
-			this.parallax.lerp(this.pointer, k);
+			this.parallax.lerp(exploring ? _zero2 : this.pointer, k);
 		}
 		const cam = this.camera;
 		const fwd = this.target.clone().sub(this.pos).normalize();
