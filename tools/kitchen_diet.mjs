@@ -20,7 +20,7 @@ const { joinPrimitives, dequantize } = require("@gltf-transform/functions");
 const { MeshoptDecoder, MeshoptEncoder } = require("meshoptimizer");
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const opt = { in: "assets/build/kitchen.glb", out: "assets/models/kitchen_lean.glb", look: "assets/build/look/web", error: 0.0008, atlas: 1024, tile: 64, label: 128 };
+const opt = { in: "assets/build/kitchen_look.glb", out: "assets/models/kitchen_lean.glb", look: "assets/build/look/web", error: 0.0008, atlas: 1024, tile: 64, label: 128 };
 const a = process.argv.slice(2); for (let i = 0; i < a.length; i += 2) opt[a[i].replace(/^--/, "")] = isNaN(Number(a[i + 1])) ? a[i + 1] : Number(a[i + 1]);
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });

@@ -1,6 +1,8 @@
 """Bake the LOOK of the kitchen statics (SPEC §25b "bake the look, not the parameters"). Assets track.
 
-    blender -b assets/build/kitchen.blend -P tools/blender/bake_look.py -- [--size 2048] [--samples 96] [--groups room,wall,counter,cabinets] [--quick]
+    blender -b assets/build/kitchen.blend -P tools/blender/bake_look.py -- [--size 2048] [--samples 64] [--groups room,wall,counter,cabinets]
+            [--repack 0.001] [--metal-albedo 0.3] [--quick]
+--repack re-packs UV1 tighter and exports assets/build/kitchen_look.glb (the glb kitchen_diet.mjs must use: same UV1).
 
 Per lightmap group (mesh `kitchen_<group>`, UV1 atlas from kitchen_build):
   look  = Cycles DIFFUSE (direct + indirect + colour) with the FULL rig (realtime pendants included: the lean path does
@@ -38,6 +40,10 @@ QUICK = "--quick" in argv
 SIZE = arg("--size", 512 if QUICK else 2048)
 SAMPLES = arg("--samples", 16 if QUICK else 96)
 GROUPS = arg("--groups", "room,wall,counter,cabinets").split(",")
+REPACK = arg("--repack", 0.001)      # UV1 island margin for a fresh pack (0 = keep kitchen_build's UV1). kitchen_build's
+                                     # 0.004 margin x thousands of smart-project islands left cabinets at 12% coverage.
+METAL_ALBEDO = arg("--metal-albedo", 0.3)  # metals bake as dielectric with base x this (reads like the dark env-lit steel)
+GLB_OUT = os.path.join(HERE, "..", "..", "assets", "build", "kitchen_look.glb")
 OUT = os.path.join(HERE, "..", "..", "assets", "build", "look")
 
 
@@ -68,9 +74,65 @@ def restore_emission(saved):
             m.node_tree.links.new(a, b)
 
 
+def repack_uv1():
+    """Re-pack UV1 of the lightmap groups tighter and export the matching glb (kitchen_diet reads it)."""
+    for g in GROUPS:
+        o = bpy.data.objects.get(f"kitchen_{g}")
+        if not o or "UV1" not in o.data.uv_layers:
+            continue
+        me = o.data
+        me.uv_layers.active = me.uv_layers["UV1"]
+        bpy.context.view_layer.objects.active = o
+        for x in bpy.context.view_layer.objects:
+            x.select_set(x == o)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.select_all(action="SELECT")
+        bpy.ops.uv.pack_islands(rotate=True, margin=REPACK, shape_method="CONCAVE")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        me.uv_layers.active = me.uv_layers["UVMap"]
+        print(f"repacked UV1 {o.name} margin {REPACK}", flush=True)
+    import kitchen_build as KB
+    KB.export_glb(GLB_OUT)
+    print("exported", GLB_OUT, flush=True)
+
+
+def darken_metal():
+    """Metals -> dielectric with base colour x METAL_ALBEDO (Cycles' diffuse pass is ~0 on metal)."""
+    for m in bpy.data.materials:
+        if not m.use_nodes:
+            continue
+        nt = m.node_tree
+        for n in list(nt.nodes):
+            if n.type != "BSDF_PRINCIPLED":
+                continue
+            inp = n.inputs["Metallic"]
+            met = 1.0 if inp.is_linked else inp.default_value
+            for l in list(inp.links):
+                nt.links.remove(l)
+            inp.default_value = 0.0
+            if met < 0.05:
+                continue
+            k = 1.0 - met * (1.0 - METAL_ALBEDO)
+            bc = n.inputs["Base Color"]
+            if bc.is_linked:
+                mul = nt.nodes.new("ShaderNodeMix")
+                mul.data_type = "RGBA"
+                mul.blend_type = "MULTIPLY"
+                mul.inputs[0].default_value = 1.0
+                nt.links.new(bc.links[0].from_socket, mul.inputs[6])
+                mul.inputs[7].default_value = (k, k, k, 1.0)
+                nt.links.new(mul.outputs[2], bc)
+            else:
+                c = bc.default_value
+                bc.default_value = (c[0] * k, c[1] * k, c[2] * k, c[3])
+
+
 def main():
     t0 = time.time()
     os.makedirs(OUT, exist_ok=True)
+    if REPACK > 0:
+        repack_uv1()
     C.cycles(samples=SAMPLES, denoise=False)
     s = bpy.context.scene
     s.cycles.use_adaptive_sampling = False
@@ -94,7 +156,7 @@ def main():
         img = BL.new_img(f"metal_{g}", spec_size)
         metal[g] = BL.bake(o, img, "EMIT", set())[..., 0]
     restore_emission(saved)
-    BL.neutralize_metal()
+    darken_metal()
     for g in GROUPS:
         o = bpy.data.objects.get(f"kitchen_{g}")
         if not o:
