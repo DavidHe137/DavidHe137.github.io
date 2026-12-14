@@ -49,3 +49,49 @@ Window black flashes (not reproducible in SwiftShader: no flashes over 85 frames
 - **`rain.js` had an unguarded `normalize(Jmp * vec2(1,0))`,** which gives NaN when the vector is 0 on some GPUs. Its output is now clamped to 2000, below half-float overflow.
 - **post `safe()` turned Inf into black.** It now maps NaN to 0 and Inf to the 64 clamp. A bright glint that overflowed the half-float HDR target was the likeliest "black stuff".
 - **The far city re-renders only every `skyEvery` frames,** or when the camera turns ≥ 0.5 sky px.
+
+## Round 3 (2026-12-14, phase 2 engine track, branch claude/kitchen-v2-engine)
+
+All numbers: SwiftShader, `quality=high`, 960×600, `rats=14` (the director track's ~12–16 cut), unfrozen, `nointro&dynres=0`. Base = 8a58cdf. Two runs each for load; per-frame numbers are JS wall time per frame inside the named calls (40 frames).
+
+**Load: what the "props" stage really was.** Round 2 called the props stage (~14–17 s) "native decode/upload". A CPU profile shows it was the **first two frames compiling every shader**, behind the veil: three's `onFirstUse` link-status check alone was 12 s of self time. Also, `props.js` adds two live point lights *after* those frames. The light count is part of every lit program's key, so **the whole kitchen compiled twice** (114 programs, ~45 of them duplicates).
+- **Fix:** props now load before the first frame (props.glb is already prefetched). Then `renderer.compileAsync` runs on the visible room + sky with `post.sceneRT` bound (programs differ by render target: linear, no tone mapping). A second pass covers the cast (rats, record player, batches, hidden state variants) before the loop starts.
+  - Where `KHR_parallel_shader_compile` exists (most desktop GPUs), the links run on driver threads while the loader animates.
+  - Without it, `compile()` runs instead (same result, no warning).
+- `stats.compile` / `[load]` now report `compileRoom`, `firstRoomFrame` and `compileCast`.
+
+| | base 8a58cdf | after |
+|---|---|---|
+| ready (`firstFrames`) | 43.1 / 42.8 s | 37.5 / 37.2 s |
+| veil lifts (`loader.done`) | ~17.3 s, props not yet loaded | ~12.0 s, props included |
+| kitchen programs compiled twice | ~45 | 0 |
+
+*Caveat: SwiftShader rasterises the queued first frames asynchronously, so the GPU wait lands at the next sync point (it shows up inside the "rats" stage). Total time to ready is the honest number here. Real-GPU load needs `node tools/perf.mjs --gpu 1` on a machine with a GPU.*
+
+**Per frame (CPU):**
+
+| | base | after |
+|---|---|---|
+| draw calls | 532 | 460 |
+| triangles | 1.71 M | 1.57 M |
+| `scene.updateMatrixWorld` (all passes) | 1.6 ms | 0.9 ms |
+| shadow-map render | 1.3 ms | 0.5 ms |
+| scene nodes (14 rats) | 2632 | 2632 |
+
+- **Dynamic casters only in the key light** (lever 3): rats, held tools and pots draw only into the key pendant's map (`post.key`, the pendant nearest what the camera looks at). The other pendants keep their cached static depth: one blit when they stop being the key, then nothing. `?shadowkey=0` restores all lights.
+- **One scene-graph walk per frame:** `post.render` calls `scene.updateMatrixWorld()` once and turns auto-update off for the main and glass passes.
+- **Not done:** static `matrixAutoUpdate` / `matrixWorldAutoUpdate` on the kitchen subtree. Most of the walk is gone already. Freezing would also break `batchStatic`'s "a source moved → dissolve" safety net for anything the director might move later.
+
+**Window flashes (§24d): the root cause, reproduced.**
+- **Reproduction:** a 4 mm quad that writes NaN, placed next to the window on screen. It changed the whole glass in SwiftShader: fog gone, blown-out blocks. Mean diff in the window region vs a clean frame: 13.1/255.
+- **Mechanism:** the glass samples a mipmapped copy of the frame (`bgRT`), and rain.js reads coarse mips for fog, haze and the water film. So **one NaN/Inf pixel anywhere near the window averages up the mip chain into blocks**. On a GPU, rain's own NaN guard then wrote black: "flashes with black stuff". Possible sources include a half-float-overflowing glint or a 0/0 in any material on a particular driver. One such source is fixed: the window reflection's box projection divided by an exact 0 on the pixel row/column level with the camera.
+- **Fixes:**
+  - The sky upsample and the `bgRT` copy go through `safe()`.
+  - The TAA inverse tonemap gain is bounded.
+  - The DoF prefilter and the first bloom mip are sanitised.
+  - rain.js falls back to the background instead of black.
+- **After:** 0.67/255 (the normal frame-to-frame noise).
+- **Sky cache:** re-renders at 0.25 sky px / 1 cm of camera change (was 0.5 px / 5 cm, which allowed up to 2 full-res px of slip against the window frame).
+- **dynres:** every scale change reallocates every target and resets TAA and the sky (a pop), and it could flip every ~0.75 s near 16 ms. It now uses a 20/13 ms band, a cooldown, no step up for 20 s after a step down, and ignores frames over 100 ms.
+
+**Remaining levers:** 1 (bake the director), 2 (instance the rats), 6 (TAAU / pass fusion), 7 (atlas). Measure 6 on a real GPU first.
