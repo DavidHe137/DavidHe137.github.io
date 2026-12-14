@@ -1037,8 +1037,9 @@
    "slot": [
     0.0,
     0,
-    0.09
-   ]
+    -0.02
+   ],
+   "note": "§24c: slot z 0.09 put the ladle bowl 4 cm past the counter edge"
   },
   {
    "id": "sugar_jar",

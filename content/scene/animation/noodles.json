@@ -1,5 +1,5 @@
 {
- "note": "noodles unit fragment (animation-noodles), rat v2 (\u00a720b): reared/crew clips in tools/blender/anim_clips_noodles.py; layout numbers match that module's constants.",
+ "note": "noodles unit fragment (animation-noodles), rat v2 (§20b): reared/crew clips in tools/blender/anim_clips_noodles.py; layout numbers match that module's constants.",
  "places": {
   "plating": {
    "at": [
@@ -361,17 +361,13 @@
    "note": "needs a ~4.6 cm riser in front of the wok (wok rim 0.121 above the deck vs reared paws ~0.085); falls back to this height"
   },
   "plating_spider": {
-   "ref": "plating",
    "at": [
-    0.34,
+    0.62,
     0.92,
-    0.02
+    -0.08
    ],
-   "offset": [
-    0,
-    0,
-    0.16
-   ]
+   "yaw": 90,
+   "note": "§24c: was plating + 0.16 z (past the counter edge); the plating zone x 0.1..0.55 fills with bowls and the colander"
   }
  },
  "objects": [
