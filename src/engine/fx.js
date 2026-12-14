@@ -8,7 +8,7 @@ import { installWindowReflection, createLightingFX } from "./lighting.js";
 
 export async function setupFX(env) {
 	const { ctx, scene, tryImport } = env;
-	if (env.params?.get("winrefl") !== "0" && !ctx.windowReflection) {
+	if (env.params?.get("winrefl") !== "0" && !ctx.windowReflection && !ctx.lean) { // (lean: no reflection overlay)
 		try { ctx.windowReflection = await installWindowReflection(scene); } catch (e) { console.warn("[fx] window reflection failed", e); }
 	}
 	// cool window rim on the rats + candle/burner flicker (lighting.js); rides on env.updaters

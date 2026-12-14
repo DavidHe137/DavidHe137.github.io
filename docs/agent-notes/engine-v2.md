@@ -19,3 +19,10 @@ Format: **Problem → Workaround → Where it applies.**
 
 - **Swapping to a parallel asset set:** one URL table applied inside the `FileLoader.prototype.load` patch catches every loader (GLTF, HDR) without touching the track modules. Only `<img>`-loaded files (posters) and the module imports need their own switch.
 - **Retargeting must sample on the union of all tracks' key times.** Track 0 alone was sparse for resampled clips. Play the action LoopOnce + `clampWhenFinished`, or the key at t = duration wraps to frame 0.
+
+- **`1 << 31` is negative in JS, while three stores layer masks unsigned** (`(1 << n | 0) >>> 0`). A `mask === 1 << 31` test never matches, so use layer ≤ 30 for "hidden" layers.
+- **De-interleaving a normalised attribute through `getComponent` returns −1..1 floats.** Written into an Int16Array they truncate to 0, and the batched mesh collapses to a point (invisible pot, bowls, wok). → *Copy the raw stored values (`data.array[i * stride + offset + c]`).*
+- **The assets' atlas materials carry `extras.lean` → `material.userData.lean`.** Using the same key as an "already converted" marker silently skipped every atlas material. → *Use a private key (`leanConv`).*
+- **Transparent + DoubleSide makes three draw in two passes (back, then front)** with a second, flipSided program per material. → *Set `forceSinglePass` on transparent double-sided materials (lean: −5 programs).*
+- **An unlit baked room can't receive shadow maps.** In lean, shadow maps cost passes and programs and showed nowhere but on props. → *Use blob shadows under the rats: one InstancedMesh.*
+- **Count programs by their cache key:** `renderer.info.programs[i].cacheKey`. The two bitmasks near the end are three's parameter layers: batching, vertexColors, alphaTest, doubleSided, flipSided, opaque… Diffing them shows why two "identical" materials compile twice.

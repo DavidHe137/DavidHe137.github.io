@@ -157,3 +157,37 @@ SwiftShader 1280×800, t=40 (`docs/perf/lean_vs_current.jpg`):
 - **Draw calls (~280 vs 150):** about half are the rats (16 skinned meshes, each in the main and shadow passes) plus loose props. Instancing the rats (lever 2) is next.
 - **Triangles (~390k vs 300k):** mostly props_lean (127k) and kitchen_lean (95k), plus the rats.
 - **Programs (54 vs 30):** Lambert, depth and FX variants. The remaining full-path shader materials (fx, posters, steam) are the next cut.
+
+## Round 6 (2026-12-14): lean becomes the default and meets §25a
+
+`kitchen.html` now renders lean by default; `?render=full` keeps the PBR / post-stack path.
+
+| default cam, SwiftShader 1280×800, t=40 | lean before (round 5) | lean now |
+|---|---|---|
+| draw calls | 286 | **96** (≤ 150) |
+| triangles | 424 k | **200 k** (≤ 300 k) |
+| shader programs | 54 | **30** (≤ 30) |
+| veil lifts (`firstRoomFrame`) | 1.8 s | ~1.2 s |
+
+**What did it:**
+1. **`src/engine/gpu_batch.js`:** one `THREE.BatchedMesh` per (material, attribute layout) for every opaque non-skinned mesh: statics, props AND the director's moving objects. Sources stay in the graph on a hidden layer (30), so the director, props code and picking keep working. Each frame, after `updateMatrixWorld`, instance matrices and visibility are mirrored (`post.preRender`). A source whose material is swapped (cooking states) leaves its batch and draws itself. Not batched: skinned meshes, transparent and alpha-tested materials, shader materials, the BAKED room (big single meshes without normals), and the letterboard (its letters need draw order). `?gpubatch=0` for A/B.
+2. **No shadow maps in lean.** The baked room is unlit and can't receive them; the bake already holds the static shadows. Rats get blob shadows instead: one InstancedMesh.
+3. **Program variants unified.**
+   - Converted materials are double-sided, always have a map (1×1 white), and use no flat shading or emissive maps.
+   - Transparent double-sided materials draw in one pass (no flipSided twin).
+   - Glass and liquids become Lambert.
+   - The poster cover glass and the window-reflection overlay are dropped in lean.
+   - A key clash (`userData.lean`) had left every atlas material unconverted.
+
+**All three cameras** (SwiftShader 1280×800, t=40; side-by-side in `docs/perf/lean_vs_current.jpg`):
+
+| | full: calls / tris / veil | lean: calls / tris / veil |
+|---|---|---|
+| default | 349 / 1.09 M / 7.9 s | **96 / 200 k / 1.1 s** |
+| wide | 403 / 1.13 M / 9.1 s | **104 / 208 k / 1.1 s** |
+| counter | 227 / 806 k / 8.4 s | **77 / 196 k / 1.2 s** |
+
+- **Page budget:** `tools/budget.mjs /kitchen.html` (lean is the default) = **3.995 MB** (limit 5).
+- **Programs:** 30.
+- **Tests:** test_explore 16/16, test_posters OK, test_dance OK.
+- **test_dance_edges fails:** dance-exit pose jumps of 0.031 / 0.035 against a 0.02 limit. It fails identically under `?render=full`, so it predates this round (director-owned rejoin).

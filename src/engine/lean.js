@@ -120,6 +120,7 @@ export class LeanPost {
 		camera.updateMatrixWorld();
 		camera.updateProjectionMatrix();
 		scene.updateMatrixWorld();
+		this.preRender?.(); // gpu_batch: mirror source matrices / visibility into the batches, after this frame's matrices
 		const mwau = scene.matrixWorldAutoUpdate;
 		scene.matrixWorldAutoUpdate = false;
 		if (this.shadowCache) this.shadowCache.key = this.key || null;
@@ -177,10 +178,11 @@ export class LeanPost {
 // ---------------------------------------------------------------------------------------------------------------
 // Materials. Converted once per source material (cache by uuid) so shared materials stay shared: few programs.
 const _cache = new Map();
-const isLean = (m) => m?.userData?.lean;
+// (not userData.lean: the assets track's atlas materials carry extras.lean there)
+const isLean = (m) => m?.userData?.leanConv;
 function copyCommon(dst, m) {
 	for (const k of ["name", "side", "transparent", "opacity", "alphaTest", "vertexColors", "depthWrite", "depthTest", "visible", "blending", "polygonOffset", "polygonOffsetFactor", "polygonOffsetUnits", "alphaToCoverage"]) if (k in m) dst[k] = m[k];
-	dst.userData = { ...m.userData, lean: true, leanFrom: m.uuid };
+	dst.userData = { ...m.userData, leanConv: true, leanFrom: m.uuid };
 	return dst;
 }
 function convert(m, opts) {
@@ -190,7 +192,7 @@ function convert(m, opts) {
 	// kept as-is: shader materials, glass (rain), FX, liquids, additive blends, and anything flagged userData.leanKeep.
 	// Everything else is converted, which also drops its onBeforeCompile tweaks (lightmap specular, food shading):
 	// in lean those looks come from the bake (assets track), not from per-material shader patches.
-	const keep = m.isShaderMaterial || m.isRawShaderMaterial || /^(GLASS|FX_|LIQUID)/.test(m.name || "") || m.blending === THREE.AdditiveBlending || m.userData?.leanKeep;
+	const keep = m.isShaderMaterial || m.isRawShaderMaterial || /^(GLASS_window|FX_)/.test(m.name || "") || m.blending === THREE.AdditiveBlending || m.userData?.leanKeep;
 	if (!keep && (m.isMeshStandardMaterial || m.isMeshPhongMaterial || m.isMeshLambertMaterial || m.isMeshToonMaterial)) {
 		const emissive = m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) * (m.emissiveIntensity ?? 1) > 0.02;
 		if (/^EMIT_/.test(m.name || "") || (emissive && !m.lightMap && !m.map)) {
@@ -216,8 +218,28 @@ function convert(m, opts) {
 			if (metal) out.color = m.color.clone().multiplyScalar(0.22 + 0.25 * (m.roughness ?? 0.5));
 		}
 	}
+	if (out !== m) unify(out, m);
 	_cache.set(m.uuid, out);
 	return out;
+}
+// §25a programs: every converted material uses the same few shader variants. Double-sided everywhere, always a map
+// (a 1×1 white sRGB texture when there is none), no flat shading, no emissive map. Liquids (transmission) become plain
+// transparent Lambert.
+let _white = null;
+function whiteTex() {
+	if (_white) return _white;
+	_white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+	_white.colorSpace = THREE.SRGBColorSpace;
+	_white.needsUpdate = true;
+	return _white;
+}
+function unify(out, src) {
+	if (out.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return; // the lightmap-patched (today's bake) variant
+	out.side = THREE.DoubleSide;
+	if (!out.map) out.map = whiteTex();
+	if ("flatShading" in out) out.flatShading = false;
+	if ("emissiveMap" in out) out.emissiveMap = null;
+	if ((src.transmission ?? 0) > 0 || /^GLASS/.test(src.name || "")) { out.transparent = true; out.opacity = Math.min(out.opacity ?? 1, 0.45); out.depthWrite = false; }
 }
 const LM_SQRT = THREE.ShaderChunk.lights_fragment_maps.replace("lightMapTexel.rgb * lightMapIntensity", "lightMapTexel.rgb * lightMapTexel.rgb * 2.0 * lightMapIntensity");
 const NO_PROBE = THREE.ShaderChunk.lights_fragment_begin.replace("irradiance += getLightProbeIrradiance( lightProbe, geometryNormal );", "");
@@ -238,13 +260,23 @@ export function leanify(root, opts = {}) {
 		for (const m of [].concat(o.material)) if (/^BAKED_/.test(m?.name || "") && !m.userData.leanScaled) {
 			m.color.setScalar(m.userData.lean?.radiance_scale ?? opts.radianceScale ?? 3.0);
 			m.userData.leanScaled = true; m.userData.lean = { ...(m.userData.lean || {}), kind: "baked" };
+			m.side = THREE.DoubleSide; m.flatShading = false; // (glTF sets flatShading without normals: unlit ignores it, but it splits a program)
 		}
+		// the poster cover glass (a Physical reflection layer) is dropped in lean: one program less, the print reads cleaner
+		if (/^GLASS_poster/.test(o.material.name || "")) { o.visible = false; o.userData.leanDrop = true; return; }
 		// rats (skinned) keep their own material: one shared program carries their per-variant colours
 		if (o.isSkinnedMesh) return;
 		if (Array.isArray(o.material)) o.material = o.material.map((m) => { const c = convert(m, opts); if (c !== m) { n++; replaced.add(m); } return c; });
 		else { const c = convert(o.material, opts); if (c !== o.material) { replaced.add(o.material); o.material = c; n++; } }
 		// MeshDepthMaterial etc. stay three's own; custom depth materials survive the swap
 	});
+	// transparent double-sided materials draw in ONE pass (three's two-pass back/front split compiles a second,
+	// flipSided program per material: 5+ programs for the glass, liquids and blends)
+	root?.traverse((o) => { for (const m of [].concat(o.material || [])) if (m?.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; });
+	// dropped meshes leave the graph (a hidden mesh would still be compiled by the precompile pass)
+	const drop = [];
+	root?.traverse((o) => { if (o.userData.leanDrop) drop.push(o); });
+	for (const o of drop) o.removeFromParent();
 	// release the full-path programs (textures are shared with the lean copies and stay)
 	for (const m of replaced) m.dispose();
 	return n;
@@ -255,7 +287,8 @@ export function leanify(root, opts = {}) {
 export function leanLights(scene, lights, keyTarget = new THREE.Vector3(0.22, 0.98, -0.4)) {
 	let key = null, best = Infinity;
 	for (const l of lights.spots) { const d = l.position.distanceToSquared(keyTarget); if (d < best) { best = d; key = l; } }
-	for (const l of lights.spots) l.castShadow = l === key;
+	// no shadow maps in lean (blobShadows instead: the unlit bake can't receive them); the key still drives look-dev
+	for (const l of lights.spots) l.castShadow = false;
 	scene.traverse((o) => { if (o.isRectAreaLight || o.isHemisphereLight) o.visible = false; });
 	return key;
 }
@@ -299,4 +332,44 @@ export function addProbe(scene, { sh9 = null, intensity = 1 } = {}) {
 	probe.intensity = intensity;
 	scene.add(probe);
 	return probe;
+}
+
+// §25c blob shadows (lean): one soft dark disc under each rat, ONE instanced draw for all of them. The baked room is
+// unlit, so a shadow map would never land on it; the bake already holds the static shadows.
+export function blobShadows(scene, getRoots, { max = 32, opacity = 0.55 } = {}) {
+	const cv = document.createElement("canvas");
+	cv.width = cv.height = 64;
+	const g = cv.getContext("2d");
+	const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+	gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.45, "rgba(255,255,255,0.6)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+	g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+	const tex = new THREE.CanvasTexture(cv);
+	const mat = new THREE.MeshBasicMaterial({ name: "lean_blob", map: tex, color: 0x000000, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+	mat.userData.leanConv = true;
+	const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+	const im = new THREE.InstancedMesh(geo, mat, max);
+	im.name = "lean_blob_shadows";
+	im.frustumCulled = false;
+	im.renderOrder = 1;
+	im.count = 0;
+	scene.add(im);
+	const box = new THREE.Box3(), size = new THREE.Vector3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+	return {
+		mesh: im,
+		update() {
+			let n = 0;
+			for (const o of getRoots()) {
+				if (n >= max || !o?.visible || !o.parent) continue;
+				box.setFromObject(o);
+				if (box.isEmpty()) continue;
+				box.getSize(size);
+				const r = Math.max(size.x, size.z) * 0.62 + 0.02;
+				p.set((box.min.x + box.max.x) / 2, box.min.y + 0.003, (box.min.z + box.max.z) / 2);
+				m.compose(p, q, sc.set(r, 1, r));
+				im.setMatrixAt(n++, m);
+			}
+			im.count = n;
+			im.instanceMatrix.needsUpdate = true;
+		},
+	};
 }

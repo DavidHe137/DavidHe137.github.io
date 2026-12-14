@@ -52,7 +52,7 @@
 - **Focus:** while exploring, DoF focus eases to a BVH raycast at the screen centre (static set + props; nothing hit = 600 m, the city).
 - **Bookmarks and film:** `?cam=` and the intro are unchanged. `?cam=film` disables input.
 
-**Lean render path (§25c): `?render=lean`.** `src/engine/lean.js` (`LeanPost`, `leanify`, `leanLights`, `addProbe`); `__stats.render` is `"lean"` or `"full"`.
+**Lean render path (§25c): the DEFAULT since round 6 (`?render=full` = the PBR path).** `src/engine/lean.js` (`LeanPost`, `leanify`, `leanLights`, `addProbe`); `__stats.render` is `"lean"` or `"full"`.
 - **Rules (today's assets):**
   - Lightmapped statics become Lambert + lightmap (sqrt decode, no probe).
   - Other non-skinned materials become Lambert + SH9 probe + pendants.
@@ -62,7 +62,8 @@
   - Rain samples the cached sky RT (`post.bgRT` is the sky in lean).
 - **Data:** `engine.json → lean { bloom, tiltY, tiltBand, tiltMax, vignette }`.
 - **Files:** lean loads the assets track's lean files through `LEAN_SWAP` in main.js: kitchen/props/record_player `_lean.glb`, `assets/env/*.hdr` + env.json SH9, `src/engine/backdrop.js` (the backdrop; re-copy from `tools/skyline/backdrop_ref.js` when it changes), and WebP posters.
-- **Budget:** `tools/budget.mjs` measures lean at 4.09 MB.
+- **Budget:** `tools/budget.mjs` measures lean at ~4.0 MB.
+- **Batching:** `src/engine/gpu_batch.js` (`?gpubatch=0` off). Batched sources live on layer 30. Raycasts that must hit props or the record player need `raycaster.layers.enableAll()` (main.js's picking does this). Shadows in lean are blob shadows only (`renderer.shadowMap.enabled = false`).
 - **Assets contract v0 (with the assets track):**
   - kitchen_lean.glb / props_lean.glb keep every node, socket and extras name.
   - Materials by prefix: `BAKED_*` (KHR_materials_unlit, radiance = srgbToLinear(tex) × `extras.lean.radiance_scale`, not pre-exposed), `PALETTE`, `METAL`, `GLASS_window`, `GLASS`, `EMIT_*`, `LABELS`.

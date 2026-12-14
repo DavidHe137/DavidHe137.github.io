@@ -9,7 +9,8 @@ import { Post } from "./engine/post.js";
 import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
 import { OrbitInput } from "./engine/orbit.js";
-import { LeanPost, leanify, leanLights, addProbe } from "./engine/lean.js";
+import { LeanPost, leanify, leanLights, addProbe, blobShadows } from "./engine/lean.js";
+import { gpuBatch } from "./engine/gpu_batch.js";
 import { setupEnvironment, setupLights, tickShadowNoise, installWindowReflection, initRectAreaLights } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
 import { loadKitchen, prepare } from "./world/kitchen.js";
@@ -38,7 +39,8 @@ try {
 const prefetched = new Map();
 // §25 lean: the full-path files swap to the assets track's lean set here, in one place, so every loader (kitchen,
 // props, record player, probes) picks them up unchanged (docs/contracts/assets.md).
-const LEAN = new URLSearchParams(location.search).get("render") === "lean";
+// §25 (user, 2026-12-14): lean is the DEFAULT render path; ?render=full keeps the PBR/post-stack path.
+const LEAN = new URLSearchParams(location.search).get("render") !== "full";
 const LEAN_SWAP = LEAN ? {
 	"/assets/models/kitchen.glb": "/assets/models/kitchen_lean.glb",
 	"/assets/models/props.glb": "/assets/models/props_lean.glb",
@@ -68,7 +70,7 @@ if (new URLSearchParams(location.search).get("lofi") !== "1") {
 	// (lean: no skyline.glb, no lightmaps, no full-size HDRs: the backdrop, the BAKED atlas and env/*.hdr replace them)
 	const sw = (u) => LEAN_SWAP[u] || u;
 	pf(sw("/assets/models/kitchen.glb"), "high");
-	for (const u of ["/assets/hdri/kitchen_probe.hdr", ...(LEAN ? [] : ["/assets/models/skyline.glb"]), "/assets/hdri/kitchen_window_reflection.hdr", "/assets/models/props.glb", "/assets/models/rat.glb", "/assets/models/rat_anims.glb", "/assets/models/rat_dances.glb", "/assets/models/record_player.glb"]) pf(sw(u));
+	for (const u of ["/assets/hdri/kitchen_probe.hdr", ...(LEAN ? [] : ["/assets/models/skyline.glb", "/assets/hdri/kitchen_window_reflection.hdr"]), "/assets/models/props.glb", "/assets/models/rat.glb", "/assets/models/rat_anims.glb", "/assets/models/rat_dances.glb", "/assets/models/record_player.glb"]) pf(sw(u));
 }
 
 const params = new URLSearchParams(location.search);
@@ -106,7 +108,7 @@ addEventListener("unhandledrejection", (e) => { if (!window.__ready) lofi(String
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false, preserveDrawingBuffer: false });
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !LEAN; // lean: blob shadows (lean.js), no shadow passes
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.domElement.className = "stage";
 renderer.domElement.setAttribute("aria-hidden", "true");
@@ -164,7 +166,7 @@ resize();
 // ------------------------------------------------------------------ hook context for other tracks
 const updaters = [];
 const furLod = new FurLOD(quality);
-const ctx = { THREE, scene, skyScene, renderer, camera, quality: quality.name, tier: quality, t: time.t, time, viewer: false, post, sockets: {}, gltf: null };
+const ctx = { lean: LEAN, THREE, scene, skyScene, renderer, camera, quality: quality.name, tier: quality, t: time.t, time, viewer: false, post, sockets: {}, gltf: null };
 window.__engine = ctx; // debugging aid
 async function runHook(mod, root, label, extra = {}) {
 	if (!mod) return false;
@@ -246,7 +248,8 @@ if (!skylineOk) {
 
 // §12 night-glass interior reflection (environment's windowReflection hdr; lighting.js). Installed AFTER rain so the
 // overlay inherits the glass layer; then rain.js's own faint room sheen is switched off to avoid doubling it.
-if (params.get("winrefl") !== "0") {
+// (not in lean: one program and a 56 KB HDR; rain.js keeps its own faint room sheen on the glass)
+if (params.get("winrefl") !== "0" && !lean) {
 	try {
 		ctx.windowReflection = await installWindowReflection(scene);
 		if (ctx.windowReflection && ctx.rain?.setWeather) {
@@ -358,13 +361,29 @@ if (params.get("batch") !== "0") {
 	}
 }
 stats.shadowCache = post.shadowCache?.stats;
-if (lean) stats.leanMaterials += leanify(scene);
+if (lean) {
+	stats.leanMaterials += leanify(scene);
+	// §25a: one BatchedMesh per (material, layout) for every opaque non-skinned mesh, statics and moving objects alike.
+	// Batched sources move to gpu_batch's hidden layer; the picking raycaster tests every layer. ?gpubatch=0 for A/B.
+	if (params.get("gpubatch") !== "0") {
+		// (not the BAKED room meshes: big single meshes without normals, nothing to gain)
+		// nor the letterboard: its letters sit 1 mm in front of the board and need their own draw order
+		const keep = (o) => { if (o.geometry && !o.geometry.attributes.normal) return true; for (let p = o; p; p = p.parent) if (p === letterboard) return true; return false; };
+		const gb = gpuBatch(scene, { exclude: keep, minPerBatch: 1 });
+		post.preRender = () => gb.update();
+		stats.gpuBatch = gb.stats;
+	}
+	const blobs = blobShadows(scene, () => pickables().map((p) => p.object));
+	const pre = post.preRender;
+	post.preRender = () => { pre?.(); blobs.update(); };
+}
 await precompile("cast"); mark("compileCast"); // rats, record player, batches: before the loop's first frame
 
 // ------------------------------------------------------------------ interaction: posters
 const overlay = new Overlay(() => closePoster());
 if (!frozen) new Ambience();
 const raycaster = new THREE.Raycaster();
+raycaster.layers.enableAll(); // its target lists are explicit; lean batches move their sources to a hidden layer
 const ndc = new THREE.Vector2();
 const hitMeshes = posters.items.flatMap((it) => it.obj.userData.hit);
 const rpHits = dance.hits || [];
