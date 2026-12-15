@@ -30,6 +30,7 @@ const focusOf = (e) => {
 	const ents = [e.a, e.b].filter(Boolean);
 	const rat = ents.find((x) => /^rat:/.test(x)), obj = ents.find((x) => /^obj:/.test(x));
 	if (/obj_float|prop_prop|held_vs_surface/.test(e.kind) && obj) return obj;
+	if (opt.swap && /^rat_(rat|overlap|stacked)/.test(e.kind) && /^rat:/.test(e.a) && /^rat:/.test(e.b)) return e.b === rat ? e.a : e.b; // --swap: move the other rat of the pair
 	return rat || obj || null;
 };
 const wins = [];
@@ -94,9 +95,9 @@ for (const [wi, w] of mine.slice(0, opt.max).entries()) {
 	let best = b0.s;
 	const clone = (c) => JSON.parse(JSON.stringify(c));
 	const tryC = async (c) => { const r = await score(c, w, base); if (r.s < best - 1e-5) { best = r.s; Object.assign(cur, clone(c)); return true; } return false; };
-	const steps = [0.015, 0.035, 0.06];
+	const steps = opt.wide ? [0.015, 0.035, 0.06, 0.08] : [0.015, 0.035, 0.06];
 	for (let pass = 0; pass < opt.passes && best > 1e-4; pass++) {
-		for (const ax of [0, 2]) for (const sgn of [1, -1]) for (const st of steps) { const c = clone(cur); c.dpos[ax] = +(cur.dpos[ax] + sgn * st).toFixed(3); if (Math.abs(c.dpos[ax]) > 0.06) continue; if (await tryC(c) && best < 1e-4) break; }
+		for (const ax of [0, 2]) for (const sgn of [1, -1]) for (const st of steps) { const c = clone(cur); c.dpos[ax] = +(cur.dpos[ax] + sgn * st).toFixed(3); if (Math.abs(c.dpos[ax]) > (opt.wide ? 0.08 : 0.06)) continue; if (await tryC(c) && best < 1e-4) break; }
 		for (const l of [0.01, 0.025]) { if (best < 1e-4) break; const c = clone(cur); c.lift = l; await tryC(c); }
 		if (kind === "rat") for (const y of [15, -15]) { if (best < 1e-4) break; const c = clone(cur); c.dyaw = cur.dyaw + y; if (Math.abs(c.dyaw) > 25) continue; await tryC(c); }
 	}
