@@ -1520,21 +1520,24 @@ export async function createDirector(opts) {
 		return { playing: true, t: m - b.start, beat: (m - b.start) * 2, beatPhase: ((m - b.start) * 2) % 1, energy: 0.6 };
 	}
 	// where each rat parks its held object for the break (on the support in front of it)
-	function dropSpot(id, tFreeze) {
+	const HALF = {};
+	const objHalf = (k) => { if (HALF[k] !== undefined) return HALF[k]; const o = objects[k]; if (!o?.holder) return (HALF[k] = 0.025); const bx = solidBox(o.holder); return (HALF[k] = bx.isEmpty() ? 0.025 : Math.min(0.15, Math.max(0.025, Math.max(bx.max.x - bx.min.x, bx.max.z - bx.min.z) / 2))); };
+	function dropSpot(id, tFreeze, objKey = null) {
+		const half = objKey ? objHalf(objKey) : 0.025; // §24c: the whole parked thing clear, not its centre point (the spider lay in the backsplash)
 		// §24c: a spot on the rat's own support, clear of prop boxes, resting objects and the other rats'
 		// frozen spots: in front first, then the sides, then behind (5-9 cm out)
 		const s = SEG[id][segAt(id, tFreeze)];
 		const pose = ratPose(s, tFreeze);
 		const others = ids.filter((o) => o !== id).map((o) => ratPose(SEG[o][segAt(o, tFreeze)], tFreeze).p);
 		const resting = Object.keys(objects).filter((k) => { const m = ivAt(k, tFreeze).mode; return m === "at"; }).map((k) => objPosAt(k, tFreeze));
-		const boxes = blockersAt(tFreeze, pose.p.y, 0.02);
+		const boxes = blockersAt(tFreeze, pose.p.y, Math.max(0.02, half));
 		const used = Object.values(dropCache).map((d) => d.p);
-		for (const r of [0.06, 0.08, 0.1]) for (const da of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, Math.PI]) {
+		for (const r of [0.06, 0.08, 0.1, 0.13, 0.16].map((x) => x + Math.max(0, half - 0.04))) for (const da of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, Math.PI]) {
 			const a = pose.yaw + da, q = pose.p.clone().add(new THREE.Vector3(Math.sin(a), 0, Math.cos(a)).multiplyScalar(r));
 			const g = ground(q.x, q.z, pose.p.y + 0.01, 0.02);
-			if (Math.abs(g - pose.p.y) > 0.012 || !onLevel(q.x, q.z, g, 0.025)) continue;
+			if (Math.abs(g - pose.p.y) > 0.012 || !onLevel(q.x, q.z, g, Math.max(0.025, half))) continue;
 			if (boxes.some((b) => q.x > b[0] && q.x < b[2] && q.z > b[1] && q.z < b[3])) continue;
-			if (others.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.07) || resting.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.06) || used.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.06)) continue;
+			if (others.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.07 + half * 0.6) || resting.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.06) || used.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.06)) continue;
 			q.y = g;
 			return { p: q, yaw: a };
 		}
@@ -2245,7 +2248,7 @@ export async function createDirector(opts) {
 			if (curBreak && curW > 0 && (iv.mode === "held" || iv.mode === "carried" || iv.mode === "carried2" || iv.mode === "front")) { // §24c: pair carries too (a bowl hung in the air)
 				const holder = iv.rat || iv.rats[0];
 				const key = id + "@" + curBreak.start;
-				const spot = (dropCache[key] ||= dropSpot(holder, ((recipeTime(curBreak.start) % CYCLE) + CYCLE) % CYCLE));
+				const spot = (dropCache[key] ||= dropSpot(holder, ((recipeTime(curBreak.start) % CYCLE) + CYCLE) % CYCLE, id));
 				if (spot.seat === undefined) { // lie it down the way it rests (a tool flat, anything on its lowest point)
 					const pq = h.position.clone(), qq = h.quaternion.clone();
 					h.position.copy(spot.p);
