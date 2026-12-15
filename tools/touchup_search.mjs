@@ -42,6 +42,9 @@ const wins = [];
 for (const e of rows) {
 	const f = focusOf(e);
 	if (!f) continue;
+	// --only <regex on focus>, --tmin/--tmax: narrow the search to one entity / time span
+	if (opt.only && !new RegExp(opt.only).test(f)) continue;
+	if ((opt.tmin != null && e.t1 < opt.tmin) || (opt.tmax != null && e.t0 > opt.tmax)) continue;
 	// off-grid: score every opt.scoreStep (default 2 s) across the window incl. the 2 s ease margins, not just the audit's step grid
 	const times = []; for (let t = Math.max(0, e.t0 - 2); t <= e.t1 + 2 + 1e-6; t += opt.scoreStep || 2) times.push(+t.toFixed(2));
 	if (POKES) { // the plan entry whose poke window holds this row: replay it whole

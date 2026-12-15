@@ -587,19 +587,6 @@
    "note": "touchup_search: rat_rat vs rat:porter_a"
   },
   {
-   "rat": "seasoner",
-   "t0": 434,
-   "t1": 442,
-   "dpos": [
-    0,
-    0,
-    0.08
-   ],
-   "dyaw": -15,
-   "lift": 0,
-   "note": "touchup_search: rat_prop vs obj:oil_dish"
-  },
-  {
    "rat": "plater",
    "t0": 478,
    "t1": 486,
@@ -3261,6 +3248,19 @@
    "lift": 0.035,
    "ease": 0.6,
    "note": "hand: noodle_cook waits on the hob centre bar (0.955), not the grate pan (0.92)"
+  },
+  {
+   "rat": "seasoner",
+   "t0": 434,
+   "t1": 444,
+   "dpos": [
+    -0.04,
+    0,
+    -0.08
+   ],
+   "dyaw": -15,
+   "lift": 0.01,
+   "note": "touchup_search: rat_rat/rat_prop/rat_float vs rat:taster"
   }
  ]
 }
