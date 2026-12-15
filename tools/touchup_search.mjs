@@ -25,7 +25,9 @@ const existing = fs.existsSync(basePath) ? JSON.parse(fs.readFileSync(basePath, 
 // ---- failing rows -> windows per entity ----
 const _unusedParse = (r) => String(r || "").split(",").filter(Boolean).flatMap((x) => { const [a, b] = x.split("-").map(Number); if (isNaN(b)) return [a]; const o = []; for (let t = a; t <= b + 1e-6; t += A.step || 4) o.push(+t.toFixed(2)); return o; });
 const mag = (w) => w?.depth ?? w?.gap ?? (w?.kind === "rat_overlap" || w?.kind === "rat_stacked" ? 0.02 : 0);
-const rows = (A.episodes?.list || []).filter((e) => e.why && !/^(needle|poke):/.test(e.kind) && !/^(static_|zfight|no_director|nan|outside|audit_)/.test(e.kind));
+// --needle T: the needle-drop rows of the break at T (recipe time frozen at T: an entry on [T-0.5, T+0.5] holds through the dance)
+const NEEDLE = opt.needle ? Number(opt.needle) : null;
+const rows = (A.episodes?.list || []).filter((e) => e.why && !/^(static_|zfight|no_director|nan|outside|audit_)/.test(e.kind) && (NEEDLE != null ? e.kind.startsWith("needle:") && String(e.worst?.scenario || "").startsWith(`needle@${NEEDLE}`) : !/^(needle|poke):/.test(e.kind))).map((e) => (NEEDLE != null ? { ...e, kind: e.kind.slice(7) } : e));
 const focusOf = (e) => {
 	const ents = [e.a, e.b].filter(Boolean);
 	const rat = ents.find((x) => /^rat:/.test(x)), obj = ents.find((x) => /^obj:/.test(x));
@@ -39,7 +41,7 @@ for (const e of rows) {
 	if (!f) continue;
 	// off-grid: score every opt.scoreStep (default 2 s) across the window incl. the 2 s ease margins, not just the audit's step grid
 	const times = []; for (let t = Math.max(0, e.t0 - 2); t <= e.t1 + 2 + 1e-6; t += opt.scoreStep || 2) times.push(+t.toFixed(2));
-	wins.push({ focus: f, kind: e.kind, other: e.a === f ? e.b : e.a, times, t0: e.t0, t1: e.t1 });
+	wins.push({ focus: f, kind: e.kind, other: e.a === f ? e.b : e.a, times: NEEDLE != null ? times.filter((t) => t >= NEEDLE) : times, t0: e.t0, t1: e.t1, ...(NEEDLE != null ? { e0: NEEDLE - 0.5, e1: NEEDLE + 0.5 } : {}) });
 }
 // merge windows of the same entity that overlap
 wins.sort((a, b) => (a.focus < b.focus ? -1 : a.focus > b.focus ? 1 : a.t0 - b.t0));
@@ -60,7 +62,7 @@ await new Promise((r) => server.listen(0, r));
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 400, height: 250 } });
 page.on("pageerror", (e) => console.error("PAGEERROR", e.message));
-await page.goto(`http://127.0.0.1:${server.address().port}/kitchen.html?t=0&quality=low&nointro=1&dynres=0&post=0&batch=0`, { waitUntil: "load" });
+await page.goto(`http://127.0.0.1:${server.address().port}/kitchen.html?t=${NEEDLE ?? 0}${NEEDLE != null ? "&song=0" : ""}&quality=low&nointro=1&dynres=0&post=0&batch=0`, { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 900000, polling: 500 });
 await page.evaluate(async (o) => {
 	window.__T = await import("/tools/web/touchup_page.mjs");
@@ -94,7 +96,7 @@ async function searchOne(w, focus, base, label) {
 	const ww = { ...w, focus };
 	const b0 = await score(null, ww, base);
 	if (b0.s < 1e-4) return { b0: 0, best: 0, entry: null };
-	const cur = { [kind]: id, t0: Math.max(0, w.t0 - 2), t1: w.t1 + 2, dpos: [0, 0, 0], dyaw: 0, lift: 0, ...(kind === "obj" ? { ease: 0.6 } : {}), note: `touchup_search: ${w.kinds.join("/")} ${label}` };
+	const cur = { [kind]: id, t0: w.e0 ?? Math.max(0, w.t0 - 2), t1: w.e1 ?? w.t1 + 2, dpos: [0, 0, 0], dyaw: 0, lift: 0, ...(kind === "obj" ? { ease: 0.6 } : {}), note: `touchup_search: ${w.kinds.join("/")} ${label}` };
 	let best = b0.s;
 	const clone = (c) => JSON.parse(JSON.stringify(c));
 	const tryC = async (c) => { const r = await score(c, ww, base); if (r.s < best - 1e-5) { best = r.s; Object.assign(cur, clone(c)); return true; } return false; };
