@@ -77,12 +77,14 @@
   },
   "spider_rest": {
    "at": [
-    1.44,
-    0.955,
-    -0.6
+    1.23,
+    0.97,
+    -0.5
    ],
-   "yaw": 180,
-   "note": "\u00a724c: the spider rests on the range deck behind the wok, where it lies between dips (was socket_rest_spider at the counter edge, basket hanging off). The final put uses the same yaw so the cycle wrap does not pop."
+   "y": 0.97,
+   "yaw": 90,
+   "inside": true,
+   "note": "\u00a724c: the spider rests on the back-left burner grate (free since the kettle left); at the old spot it lay inside the range back panel"
   },
   "spider_wait": {
    "at": [
@@ -103,11 +105,14 @@
   },
   "pot_front": {
    "at": [
-    1.44,
-    0.955,
-    -0.6
+    1.23,
+    0.97,
+    -0.5
    ],
-   "note": "spider set down on the range deck behind the wok, left of the pot"
+   "y": 0.97,
+   "yaw": 90,
+   "inside": true,
+   "note": "\u00a724c: the spider rests on the back-left burner grate (free since the kettle left); at the old spot it lay inside the range back panel"
   },
   "range_front": {
    "at": [
@@ -1188,7 +1193,7 @@
      "rat": "blancher",
      "put": "spider",
      "at": "spider_rest",
-     "yaw": 180
+     "yaw": 90
     },
     {
      "rat": "blancher",

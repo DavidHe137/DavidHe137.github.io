@@ -1,7 +1,7 @@
 {
  "version": 2,
  "note": "Animation-track scene data (SPEC §18, §21). Places resolve through sockets/stands at runtime; 'at' is only a fallback. Station actions not yet authored fall back to the 'work' clip. Units add content/scene/animation/<unit>.json fragments. Phase 2 (SPEC §24): cooks only (16 rats); the tomato track starts at t=0 in parallel with the pot; static gaps are filled at plan time (director 'fill').",
- "cycle": 600,
+ "cycle": 640,
  "bake": "/content/scene/animation.bake.bin",
  "collision": "/content/scene/animation.collision.bin",
  "counterY": 0.92,
@@ -738,6 +738,39 @@
     -0.45
    ],
    "note": "§24c: the empty carton goes out of the egg/hand-up area (cracker_1 rested against it)"
+  },
+  "faucet_pull": {
+   "at": [
+    -1.48,
+    0.92,
+    -0.565
+   ],
+   "inside": true,
+   "note": "§24c: standing on the counter strip behind the sink, beside the faucet lever (the faucet ride hung over the basin: a 370 mm float)"
+  },
+  "bowl_home": {
+   "at": [
+    -0.86,
+    0.92,
+    -0.2
+   ],
+   "note": "§24c: the clean bowls rest nested on the counter beside the dish rack (in the rack they sat 50 mm into the wire): bowl_1 at the base, bowl_2 in it, bowl_3 on top"
+  },
+  "bowl_drop": {
+   "at": [
+    -0.74,
+    0.92,
+    -0.36
+   ],
+   "note": "carriers set a bowl down here, then it is slid onto the stack"
+  },
+  "towel_home": {
+   "at": [
+    -1.02,
+    0.92,
+    -0.09
+   ],
+   "note": "§24c: in front of the dish rack (it lay 13 mm into the rack)"
   }
  },
  "roster": [
@@ -1084,24 +1117,19 @@
    "id": "bowl_1",
    "type": "serving_bowl",
    "state": "empty",
-   "at": "hh_dish_rack",
-   "slot": [
-    -0.065,
-    0,
-    0
-   ],
-   "note": "§24c: clean bowls start (and end) in the dish rack; the right counter only fits the bowl stack"
+   "at": "bowl_home",
+   "note": "§24c: the clean bowls rest nested on the counter beside the dish rack (in the rack they sat 50 mm into the wire): bowl_1 at the base, bowl_2 in it, bowl_3 on top"
   },
   {
    "id": "bowl_2",
    "type": "serving_bowl",
    "state": "empty",
-   "at": "hh_dish_rack",
    "slot": [
-    0.065,
     0,
+    0.022,
     0
-   ]
+   ],
+   "in": "bowl_1"
   },
   {
    "id": "bowl_3",
@@ -1154,10 +1182,10 @@
    "id": "towel",
    "type": "towel",
    "state": "_",
-   "at": "dish_rack",
+   "at": "towel_home",
    "slot": [
     -0.06,
-    0,
+    0.0,
     0.0
    ]
   },
@@ -1191,7 +1219,7 @@
     },
     {
      "rat": "blancher",
-     "walk": "faucet_lever"
+     "walk": "faucet_pull"
     },
     {
      "sync": [

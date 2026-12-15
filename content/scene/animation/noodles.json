@@ -445,9 +445,11 @@
     },
     {
      "rat": "scallion_wash",
-     "do": "faucet_ride",
-     "at": "faucet_ride_at",
-     "face": 180
+     "do": "haul",
+     "for": 3.2,
+     "at": "faucet_pull",
+     "face": "faucet_lever",
+     "note": "§24c: pulls the lever standing (the ride hung over the sink)"
     },
     {
      "crew": [
@@ -543,12 +545,12 @@
    ],
    "steps": [
     {
-     "carry": "bowl_1",
+     "carry": "bowl_3",
      "rats": [
       "porter_b",
       "porter_a"
      ],
-     "to": "plate_bowl_1",
+     "to": "plate_bowl_3",
      "stepOut": true,
      "speed": 1.5,
      "note": "§24c: two-rat carry (one rat carrying a serving bowl had its head in the bowl)"
@@ -565,12 +567,12 @@
      "note": "§24c: two-rat carry (one rat carrying a serving bowl had its head in the bowl)"
     },
     {
-     "carry": "bowl_3",
+     "carry": "bowl_1",
      "rats": [
       "porter_b",
       "porter_a"
      ],
-     "to": "plate_bowl_3",
+     "to": "plate_bowl_1",
      "stepOut": true,
      "speed": 1.5,
      "note": "§24c: two-rat carry (one rat carrying a serving bowl had its head in the bowl)"

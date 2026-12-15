@@ -1446,7 +1446,10 @@ export async function createDirector(opts) {
 			};
 			while (b - t > 0.05) {
 				const r = b - t, rest = lo + R() * (hi - lo);
-				if (paws) { beat(restClip, Math.min(r, rest), true); continue; } // something in its paws: watch (head only)
+				if (paws) { // something in its paws: watch; a reared rat alternates a sniff so a long hold never reads as frozen
+					if (lastWatch && !up && r >= 2.2 && hasClip("sniff")) { beat("sniff", Math.min(r, 2.2 * (1 + (r > 6))), true); lastWatch = false; continue; }
+					beat(restClip, Math.min(r, rest), true); lastWatch = true; continue;
+				}
 				if (lastWatch && r >= (up ? riseLen + 1.6 : 2.2)) { move(Math.min(r, (up ? riseLen : 0) + 2.2 + R() * 2.8)); continue; }
 				// watch; never leave a remainder too short for the next move
 				const w = r - rest < (up ? riseLen + 1.6 : 2.2) ? r : rest;
@@ -1678,7 +1681,11 @@ export async function createDirector(opts) {
 					for (const l of layers) list.push({ name: l.name || l.clip, time: l.time, weight: (l.weight ?? 1) * dw });
 				}
 				if (d && !Array.isArray(d)) {
-					if (d.root) { tmpA.set(d.root.x, d.root.y, d.root.z); { const g = ground(tmpA.x, tmpA.z, tmpA.y + 0.02, 0.1); if (g > 0 && Math.abs(g - tmpA.y) < 0.1) tmpA.y = g; } danceClear(tmpA, d.root.yaw ?? pose.yaw, ((recipeTime(brk.start) % CYCLE) + CYCLE) % CYCLE); pose.p.lerp(tmpA, dw); pose.yaw = lerpAngle(pose.yaw, d.root.yaw ?? pose.yaw, dw); } // dance clearance on the break's frozen state through the exit fade (recomputing from the resuming recipe snapped the root)
+					// §24c zero-defect: the break is danced IN PLACE at the frozen recipe spot (validated by the plan and
+					// the bake) with the recipe facing; formation travel put rats into bowls, plates and the sink. A rat
+					// caught mid-hop finishes it (lands) first. cfg.danceTravel = true restores the formation roots.
+					if (d.root && cfg.danceTravel) { tmpA.set(d.root.x, d.root.y, d.root.z); danceClear(tmpA, d.root.yaw ?? pose.yaw, ((recipeTime(brk.start) % CYCLE) + CYCLE) % CYCLE); pose.p.lerp(tmpA, dw); pose.yaw = lerpAngle(pose.yaw, d.root.yaw ?? pose.yaw, dw); }
+					else if (s.kind === "hop" && s.to) pose.p.lerp(s.to, dw);
 					if (d.face) rigs[id].setFace(d.face, dw);
 					if (d.feet && dw > 0.5) planting = d.feet.L !== false || d.feet.R !== false;
 					if (d.look && dw > 0.5) LOOK_DANCE[id] = tmpB.fromArray(d.look).clone(); else delete LOOK_DANCE[id];
@@ -2190,7 +2197,8 @@ export async function createDirector(opts) {
 	const HELD_MODES = new Set(["held", "carried", "carried2", "front", "frames"]);
 	const holdingAt = (id, t) => { for (const k in OBJ) { const iv = ivAt(k, t); if (HELD_MODES.has(iv.mode) && (iv.rat === id || iv.rats?.includes(id))) return true; } return false; };
 	const crewAt = (id, t) => CREW.some((c) => c.rat === id && t >= c.t0 - 0.3 && t < c.t1 + 0.3);
-	function reactSafe(id, s, t) { return (s.kind === "act" || s.kind === "idle") && !holdingAt(id, t) && !crewAt(id, t); }
+	// body clips only with room around the rat (a startle or look-around among close neighbours put heads and hips into them)
+	function reactSafe(id, s, t) { const me = ratObjects[id].position; return (s.kind === "act" || s.kind === "idle") && !holdingAt(id, t) && !crewAt(id, t) && ids.every((o) => o === id || Math.hypot(ratObjects[o].position.x - me.x, ratObjects[o].position.z - me.z) > 0.16 || Math.abs(ratObjects[o].position.y - me.y) > 0.08); }
 	// engine form: poke(id, {point, camera, kind, t}); also poke(id, point)
 	function poke(id, arg = null) {
 		if (!rigs[id]) return null;

@@ -402,29 +402,18 @@
    ]
   },
   "hh_door_a": {
-   "ref": "fridge_handle",
    "at": [
-    1.76,
-    0.92,
-    -0.06
+    1.97,
+    1.0,
+    -0.1
    ],
-   "offset": [
-    -0.28,
-    0,
-    -0.06
-   ]
+   "note": "§24c: on the raised tray at the right counter end (it stood in the air in front of the open fridge)"
   },
   "hh_door_b": {
-   "ref": "fridge_handle",
    "at": [
-    1.68,
-    0.92,
-    -0.06
-   ],
-   "offset": [
-    -0.36,
-    0,
-    -0.06
+    1.89,
+    1.0,
+    -0.1
    ]
   },
   "fridge_handle": {
@@ -913,21 +902,16 @@
       "scallion_wash",
       "peeler_1"
      ],
-     "to": "hh_rack_front",
+     "to": "bowl_drop",
      "stepOut": true,
      "speed": 1.8
     },
     {
      "move": "bowl_1",
-     "to": "hh_dish_rack",
+     "to": "bowl_home",
      "dur": 0.8,
      "arc": 0.03,
-     "rat": "scallion_wash",
-     "slot": [
-      -0.065,
-      0,
-      0
-     ]
+     "rat": "scallion_wash"
     },
     {
      "rat": "scallion_wash",
@@ -1024,7 +1008,8 @@
   {
    "id": "restock",
    "after": [
-    "gather"
+    "gather",
+    "wash"
    ],
    "steps": [
     {
@@ -1047,18 +1032,20 @@
       "porter_b",
       "chopper"
      ],
-     "to": "rack_right",
+     "to": "bowl_drop",
      "stepOut": true,
      "speed": 1.5
     },
     {
      "move": "bowl_2",
-     "to": "hh_dish_rack",
-     "slot": [
-      0.065,
-      0,
-      0
-     ],
+     "to": {
+      "in": "bowl_1",
+      "slot": [
+       0,
+       0.022,
+       0
+      ]
+     },
      "rat": "porter_b",
      "dur": 0.8,
      "arc": 0.03
@@ -1100,7 +1087,7 @@
       "scallion_cut",
       "blancher"
      ],
-     "to": "rack_right",
+     "to": "bowl_drop",
      "stepOut": true,
      "speed": 1.5
     },

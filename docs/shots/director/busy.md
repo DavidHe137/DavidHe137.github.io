@@ -1,26 +1,26 @@
 # Brigade busy/idle table
 
-cycle 600 s, 16 rats; static = idle segments or fours_idle/idle/reared_idle/idle_breathe.
+cycle 640 s, 16 rats; static = idle segments or fours_idle/idle/reared_idle/idle_breathe.
 
-avg busy 51.2% | longest static stretch 15 s | busy rats at once: min 4, avg 8.3 of 16
+avg busy 50% | longest static stretch 7.9 s | busy rats at once: min 3, avg 7.6 of 16
 
 | rat | work % (recipe acts, walks) | fill % (watch/rear/sniff beats) | moving % (not a static clip) | static % | longest static (s) | static runs > 6 s |
 |---|---|---|---|---|---|---|
-| chef | 19.1 | 78.1 | 48.2 | 51.8 | 15 | 1 |
-| taster | 21.3 | 76.2 | 44 | 56 | 5 | 0 |
-| seasoner | 15.1 | 83.7 | 43.2 | 56.8 | 5.3 | 0 |
-| cracker_1 | 31.1 | 65.6 | 56.8 | 43.2 | 9.6 | 2 |
-| cracker_2 | 21.4 | 77 | 46.2 | 53.8 | 4.8 | 0 |
-| scorer | 24.8 | 73.1 | 51 | 49 | 5.1 | 0 |
-| blancher | 38.9 | 60.4 | 58.2 | 41.8 | 5 | 0 |
-| peeler_1 | 23 | 73.8 | 45.6 | 54.4 | 5 | 0 |
-| peeler_2 | 25.5 | 72.7 | 49.9 | 50.1 | 5.6 | 0 |
-| chopper | 25.9 | 72 | 51.9 | 48.1 | 5.8 | 0 |
-| scallion_wash | 14.4 | 84 | 41.8 | 58.2 | 5.1 | 0 |
-| scallion_cut | 22 | 76.5 | 52.9 | 47.1 | 6 | 0 |
-| noodle_cook | 20.9 | 77.3 | 52.8 | 47.2 | 4.9 | 0 |
-| porter_a | 29.8 | 68.4 | 63.4 | 36.6 | 4.9 | 0 |
-| porter_b | 25.9 | 72.1 | 59.8 | 40.2 | 4.5 | 0 |
-| plater | 24.3 | 75.2 | 53.2 | 46.8 | 5 | 0 |
+| chef | 17.9 | 79.2 | 45.7 | 54.3 | 4.9 | 0 |
+| taster | 19.7 | 77.7 | 44.8 | 55.2 | 5 | 0 |
+| seasoner | 14.1 | 84.8 | 41 | 59 | 6 | 0 |
+| cracker_1 | 30.3 | 66.6 | 54.9 | 45.1 | 7.9 | 2 |
+| cracker_2 | 20.1 | 78.5 | 46.1 | 53.9 | 5.6 | 0 |
+| scorer | 23.7 | 74.4 | 50.8 | 49.2 | 4.9 | 0 |
+| blancher | 38.2 | 61.1 | 57.3 | 42.7 | 5.3 | 0 |
+| peeler_1 | 19.7 | 77.2 | 46.7 | 53.3 | 4.7 | 0 |
+| peeler_2 | 23.9 | 74.4 | 46.1 | 53.9 | 6 | 0 |
+| chopper | 24.9 | 73.7 | 52.3 | 47.7 | 5.9 | 0 |
+| scallion_wash | 14.1 | 84.4 | 41.1 | 58.9 | 5.7 | 0 |
+| scallion_cut | 20.3 | 78.3 | 50.6 | 49.4 | 4.7 | 0 |
+| noodle_cook | 19.6 | 78.9 | 48.7 | 51.3 | 4.9 | 0 |
+| porter_a | 27.5 | 70.8 | 61.9 | 38.1 | 4.9 | 0 |
+| porter_b | 23.6 | 74.8 | 58.4 | 41.6 | 4.5 | 0 |
+| plater | 22.8 | 76.7 | 52.8 | 47.2 | 5.7 | 0 |
 
-busy rats per 10 s window: 7 9 12 12 10 7 10 6 9 10 10 8 8 9 9 5 9 9 5 8 10 6 11 7 7 4 6 7 7 11 7 5 7 4 10 7 8 11 8 8 8 8 6 5 8 10 4 6 8 6 13 14 15 15 7 11 8 9 5 10
+busy rats per 10 s window: 7 9 9 13 8 11 10 5 7 10 10 6 8 9 11 6 7 8 4 5 7 8 5 11 5 5 7 5 5 8 9 6 8 6 10 8 11 9 8 8 10 7 5 6 8 8 6 5 7 8 5 5 13 14 13 8 7 10 6 4 5 3 5 7
