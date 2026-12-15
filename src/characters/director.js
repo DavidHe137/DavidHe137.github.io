@@ -2828,6 +2828,214 @@ export async function createDirector(opts) {
 		}
 	}
 	const ratOf = (obj) => { for (let n = obj; n; n = n.parent) for (const id of ids) if (ratObjects[id] === n) return id; return null; };
+
+	// ---------- §25b post-plan repair with the body model ----------
+	// content/scene/animation.body.json: the rat's skinned mesh per clip phase as inscribed spheres + skin points
+	// (tools/web/body_footprints.mjs; validated against QA's audit by tools/web/body_validate.mjs). With the whole
+	// plan compiled, every standing run (idles, waits, fill beats -- not station work) whose body goes >= 8 mm
+	// into a prop, a resting object or another rat moves to the nearest spot within 30 cm where the body stays
+	// clear for the whole run (and on the way there and back): a walk out at its start, a walk back at its end.
+	let BODY = null;
+	const REP = { on: false, runs: 0, bad: 0, moved: 0, noSpot: 0, why: {}, envWhy: {}, log: [] };
+	if (RES.on && cfg.bodyRepair !== false && typeof fetch !== "undefined" && !(typeof location !== "undefined" && /[?&]repair=0(&|$)/.test(location.search))) {
+		try { const r = await fetch(opts.bodyUrl || "/content/scene/animation.body.json"); if (r.ok) BODY = await r.json(); } catch {}
+	}
+	if (BODY) { REP.on = true; try { repairStatics(); } catch (e) { warn(`body repair failed: ${e.message}`); } }
+	function bodyFrame(clip, tau) {
+		const C = BODY.clips[clip];
+		if (!C) return null;
+		const u = C.loop ? ((tau % C.dur) + C.dur) % C.dur : Math.min(Math.max(tau, 0), C.dur);
+		let best = C.frames[0], bd = Infinity;
+		for (const f of C.frames) { const d = Math.abs(f[0] - u); if (d < bd) { bd = d; best = f; } }
+		return best[1];
+	}
+	// the body's spheres in world space: [x, y, z, r, group]
+	function bodyAt(id, clip, tau, p, yaw) {
+		const sp = bodyFrame(clip, tau);
+		if (!sp) return null;
+		const sc = ratObjects[id].scale.x, cs = Math.cos(yaw), sn = Math.sin(yaw), out = [];
+		for (let i = 0; i < sp.length; i += 5) {
+			const x = (sp[i] / 1000) * sc, y = (sp[i + 1] / 1000) * sc, z = (sp[i + 2] / 1000) * sc;
+			out.push([p.x + x * cs + z * sn, p.y + y, p.z - x * sn + z * cs, (sp[i + 3] / 1000) * sc, BODY.groups[sp[i + 4]]]);
+		}
+		return out;
+	}
+	function repairStatics() {
+		const TH = cfg.bodyRepairDepth ?? 0.008, CLEAR = cfg.bodyClearDepth ?? 0.006, FLOOR = 0.006;
+		// scene geometry as QA's audit sees it: statics once, objects per time (placed by the real placeObjects)
+		const ratRoots = new Set(Object.values(ratObjects));
+		const holderOf = new Map(); for (const k in objects) if (objects[k].holder) holderOf.set(objects[k].holder, k);
+		const statics = [], objMeshes = [];
+		const walkN = (n, k) => {
+			if (n.visible === false || ratRoots.has(n) || FX_RE.test(n.name)) return;
+			if (holderOf.has(n)) k = holderOf.get(n);
+			if (n.isMesh && !n.isSkinnedMesh && !n.isInstancedMesh && !n.isBatchedMesh && n.geometry?.attributes?.position && !(n.material?.transparent && n.material?.depthWrite === false)) (k ? objMeshes : statics).push({ n, k });
+			for (const c of n.children) walkN(c, k);
+		};
+		walkN(scene, null);
+		for (const x of statics.concat(objMeshes)) { const g = x.n.geometry; if (!g.boundsTree && g.computeBoundsTree) g.computeBoundsTree(); if (!g.boundingBox) g.computeBoundingBox(); }
+		for (const x of statics) { x.n.updateWorldMatrix(true, false); x.wb = x.n.geometry.boundingBox.clone().applyMatrix4(x.n.matrixWorld); x.inv = x.n.matrixWorld.clone().invert(); const sz = x.wb.getSize(new THREE.Vector3()); x.small = Math.max(sz.x, sz.y, sz.z) < 0.5; }
+		const objCache = new Map();
+		const objsAt = (t) => {
+			const key = Math.round(t * 2) / 2;
+			let L = objCache.get(key);
+			if (L) return L;
+			placeObjects(key);
+			L = [];
+			for (const x of objMeshes) {
+				const m = ivAt(x.k, key).mode;
+				if (m !== "at" && m !== "in") continue;
+				x.n.updateWorldMatrix(true, false);
+				const wb = x.n.geometry.boundingBox.clone().applyMatrix4(x.n.matrixWorld);
+				L.push({ n: x.n, k: x.k, wb, mw: x.n.matrixWorld.clone(), inv: x.n.matrixWorld.clone().invert(), small: true });
+			}
+			objCache.set(key, L);
+			return L;
+		};
+		const lc = new THREE.Vector3(), hp = new THREE.Vector3(), nrm = new THREE.Vector3(), tri = new THREE.Triangle(), va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), hit = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 }, sbb = new THREE.Box3();
+		const meshDepth = (x, S, rootY) => {
+			sbb.min.set(S[0] - S[3] - 0.002, S[1] - S[3] - 0.002, S[2] - S[3] - 0.002); sbb.max.set(S[0] + S[3] + 0.002, S[1] + S[3] + 0.002, S[2] + S[3] + 0.002);
+			if (!sbb.intersectsBox(x.wb)) return 0;
+			const bvh = x.n.geometry.boundsTree;
+			if (!bvh) return 0;
+			lc.set(S[0], S[1], S[2]).applyMatrix4(x.inv);
+			bvh.closestPointToPoint(lc, hit);
+			let inside = false;
+			if (x.small) {
+				const g = x.n.geometry, ia = g.index ? g.index.array : null, P = g.attributes.position, f = hit.faceIndex;
+				const i0 = ia ? ia[f * 3] : f * 3, i1 = ia ? ia[f * 3 + 1] : f * 3 + 1, i2 = ia ? ia[f * 3 + 2] : f * 3 + 2;
+				tri.set(va.fromBufferAttribute(P, i0), vb.fromBufferAttribute(P, i1), vc.fromBufferAttribute(P, i2)); tri.getNormal(nrm);
+				inside = nrm.dot(va.copy(lc).sub(hit.point)) < 0 && hit.distance < 0.05 / (x.mw || x.n.matrixWorld).getMaxScaleOnAxis();
+			}
+			hp.copy(hit.point).applyMatrix4(x.mw || x.n.matrixWorld);
+			if (hp.y < rootY + FLOOR) { // the surface it stands on: only the body going through it
+				if (/^(tail|hand|foot|forearm)/.test(S[4])) return 0;
+				return Math.hypot(hp.x - S[0], hp.z - S[2]) < 0.004 + S[3] * 0.5 ? hp.y - (S[1] - S[3]) : 0;
+			}
+			const d = Math.hypot(hp.x - S[0], hp.y - S[1], hp.z - S[2]) * (inside ? -1 : 1);
+			return S[3] - d;
+		};
+		// objects this rat holds or handles within +-1.5 s of t are its own business
+		const handles = (id, k, t) => OBJ[k].some((iv) => (iv.rat === id || iv.rats?.includes(id)) && iv.t0 < t + 1.5 && (iv.t1 ?? Infinity) > t - 1.5);
+		let ENVD = null; // detail of the deepest env contact of the last envDepth call
+		const envDepth = (id, B, rootY, t) => {
+			let deep = 0; ENVD = null;
+			const cx = B[0][0], cz = B[0][2];
+			for (const L of [statics, objsAt(t)]) for (const x of L) {
+				if (x.wb.max.x < cx - 0.35 || x.wb.min.x > cx + 0.35 || x.wb.max.z < cz - 0.35 || x.wb.min.z > cz + 0.35) continue;
+				if (x.k && handles(id, x.k, t)) continue;
+				for (const S of B) { const d = meshDepth(x, S, rootY); if (d > deep) { deep = d; ENVD = { mesh: x.n.name, k: x.k, grp: S[4] }; } }
+			}
+			return deep;
+		};
+		const teamOK = (a, b, t) => { const sa = SEG[a][segAt(a, t)], sb = SEG[b][segAt(b, t)]; return (sa.team && sa.team.has(b) && sb.team && sb.team.has(a)) || (/^(give|take)/.test(sa.clip || "") && /^(give|take)/.test(sb.clip || "")); };
+		const ratDepth = (id, B, p, t) => {
+			let deep = 0;
+			for (const o of ids) {
+				if (o === id) continue;
+				const q = D_planPose(o, t);
+				if (Math.abs(q.p.x - p.x) > 0.45 || Math.abs(q.p.z - p.z) > 0.45 || Math.abs(q.p.y - p.y) > 0.2) continue;
+				if (teamOK(id, o, t)) continue;
+				const C = bodyAt(o, q.clip, q.tau, q.p, q.yaw);
+				if (!C) continue;
+				for (const a of B) { if (!a[3]) continue; for (const b of C) { if (!b[3]) continue; const d = a[3] + b[3] - Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (d > deep) deep = d; } }
+			}
+			return deep;
+		};
+		const D_planPose = (id, t) => { const L = SEG[id], s = L[segAt(id, t)], q = ratPose(s, t); return { p: q.p, yaw: q.yaw, clip: s.clip, tau: typeof s.tau === "function" ? s.tau(t) : t - s.t0 }; };
+		const STANDING = (s) => !s.pos && s.kind !== "hop" && (s.kind === "idle" || s.fill || (s.kind === "act" && WAIT_CLIPS.has(s.clip) && !s.hold));
+		// a standing body at spot P over [a, b] (each segment's own clip/phase/yaw), sampled every 1 s:
+		// [{t, env, rat}] -- env: props/objects, rat: other rats
+		const segPose = (segs, t) => { const s = segs.find((x) => x.t0 <= t && x.t1 > t) || segs[segs.length - 1]; return { s, tau: typeof s.tau === "function" ? s.tau(t) : t - s.t0, yaw: typeof s.yaw === "function" ? s.yaw(t) : s.yaw ?? 0 }; };
+		const runSamples = (id, segs, P, a, b, stopEnv = Infinity) => {
+			const out = [];
+			for (let t = a + 0.25; t < b; t += 1) {
+				const { s, tau, yaw } = segPose(segs, t);
+				const B = bodyAt(id, s.clip, tau, P, yaw);
+				if (!B) continue;
+				const e = envDepth(id, B, P.y, t);
+				out.push({ t, env: e, rat: e >= stopEnv ? 0 : ratDepth(id, B, P, t) });
+				if (e >= stopEnv) break;
+			}
+			return out;
+		};
+		const gaitSpeed = (d) => Math.min(cfg.maxWalkSpeed ?? 0.42, speedOf(QUAD ? gaitFor(d) : "walk"));
+		const makeWalk = (from, to, t0, yawA, yawB) => {
+			const d = from.distanceTo(to), clip = QUAD ? gaitFor(d) : "walk", v = gaitSpeed(d), t1 = t0 + d / v + 0.5, h = yawTo(from, to);
+			const sOf = (t) => THREE.MathUtils.clamp((t - t0 - 0.25) * v, 0, d);
+			return { t0, t1, kind: "walk", clip, path: [from.clone(), to.clone()], repair: true, tau: (t) => sOf(t) / speedOf(clip), pos: (t) => from.clone().lerp(to, d > 1e-6 ? sOf(t) / d : 1), yaw: (t) => (t - t0 < 0.3 ? lerpAngle(yawA, h, smooth((t - t0) / 0.3)) : t1 - t < 0.3 ? lerpAngle(h, yawB, smooth(1 - (t1 - t) / 0.3)) : h) };
+		};
+		const pathDepth = (id, w) => { let worst = 0; for (let t = w.t0 + 0.2; t < w.t1; t += 0.4) { const p = w.pos(t), B = bodyAt(id, w.clip, w.tau(t), p, w.yaw(t)); if (B) worst = Math.max(worst, envDepth(id, B, p.y, t), ratDepth(id, B, p, t)); } return worst; };
+		// pieces of the standing segments over [t0, t1], moved to q
+		const piece = (segs, t0, t1, q) => segs.filter((x) => x.t1 > t0 && x.t0 < t1).map((x) => ({ ...x, t0: Math.max(x.t0, t0), t1: Math.min(x.t1, t1), p: q ? q.clone() : x.p, repair: !!q || x.repair }));
+		for (const id of ids) {
+			if (R_[id].pinned) continue;
+			const L = SEG[id];
+			for (let i = 0; i < L.length; i++) {
+				if (!STANDING(L[i])) continue;
+				let j = i;
+				const P = L[i].p;
+				while (j + 1 < L.length && STANDING(L[j + 1]) && L[j + 1].p && L[j + 1].p.distanceTo(P) < 1e-3) j++;
+				const a = L[i].t0, b = L[j].t1, segs = L.slice(i, j + 1);
+				const pi = i; i = j;
+				if (b - a < (cfg.bodyRepairMin ?? 4) || !P) continue;
+				REP.runs++;
+				// contact episodes in the run (env or rat >= TH; gaps <= 3 s merged)
+				const smp = runSamples(id, segs, P, a, b);
+				const eps = [];
+				for (const x of smp) { if (Math.max(x.env, x.rat) < TH) continue; const e = eps[eps.length - 1]; if (e && x.t - e.b <= 3) { e.b = x.t; e.env = Math.max(e.env, x.env); e.rat = Math.max(e.rat, x.rat); } else eps.push({ a: x.t, b: x.t, env: x.env, rat: x.rat }); }
+				if (!eps.length) continue;
+				REP.bad += eps.length;
+				// episodes in chunks of <= 20 s; for each chunk the rat stays where it is if that is clear, else goes
+				// (from wherever it is) to the nearest clear spot round P; it returns to P when contact pauses > 6 s
+				const chunks = [];
+				for (const e of eps) for (let c0 = e.a; c0 <= e.b + 1e-6; c0 += 20) chunks.push({ a: c0, b: Math.min(e.b, c0 + 19), env: e.env, rat: e.rat });
+				const out = [];
+				let cur = a, loc = P, locYaw = null;
+				const stayClear = (q, segs2, t0, t1, ratLim) => !runSamples(id, segs2, q, t0, t1, CLEAR).some((x) => x.env >= CLEAR || x.rat >= ratLim);
+				for (let ci = 0; ci < chunks.length; ci++) {
+					const e = chunks[ci], next = chunks[ci + 1];
+					const ratLim = Math.max(CLEAR, e.rat * 0.5);
+					const endHere = !next || next.a - e.b > 6; // contact pauses: back to P after this chunk
+					// already away and still clear: stay
+					if (loc !== P && stayClear(loc, piece(segs, cur, e.b + 1, loc), cur, Math.min(b, e.b + 1), ratLim)) {
+						// (the stretch [cur, e.b+1] stays at loc; appended when leaving)
+					} else {
+						let done = false, tried = 0;
+						for (const q of spotsAround(P, e.a, 0.3, 0.02)) {
+							if (++tried > 70) break;
+							const dd = loc.distanceTo(q), dW = dd / gaitSpeed(dd) + 0.5;
+							const wa = Math.max(cur, e.a - 0.75 - dW);
+							if (wa + dW > e.a + 1.5 || wa + dW > b - 1) { REP.why.time = (REP.why.time || 0) + 1; continue; }
+							const ya = segPose(segs, wa).yaw;
+							const wIn = makeWalk(loc, q, wa, locYaw ?? ya, ya);
+							const tEnd = Math.min(b, e.b + 1);
+							{ const sm = runSamples(id, piece(segs, wIn.t1, tEnd, q), q, wIn.t1, tEnd, CLEAR); const be = sm.some((x) => x.env >= CLEAR), br = sm.some((x) => x.rat >= ratLim); if (be || br) { REP.why[be ? "env" : "rat"] = (REP.why[be ? "env" : "rat"] || 0) + 1; if (be && ENVD) { const k = ENVD.mesh + "|" + ENVD.grp; REP.envWhy[k] = (REP.envWhy[k] || 0) + 1; } continue; } }
+							if (pathDepth(id, wIn) >= TH) { REP.why.path = (REP.why.path || 0) + 1; continue; }
+							out.push(...piece(segs, cur, wa, loc === P ? null : loc), wIn);
+							cur = wIn.t1; loc = q; locYaw = ya;
+							REP.moved++;
+							REP.log.push({ id, a: +e.a.toFixed(1), b: +e.b.toFixed(1), env: +e.env.toFixed(3), rat: +e.rat.toFixed(3), to: [+q.x.toFixed(3), +q.z.toFixed(3)], r: +P.distanceTo(q).toFixed(3) });
+							done = true;
+							break;
+						}
+						if (!done) { REP.noSpot++; REP.log.push({ id, a: +e.a.toFixed(1), b: +e.b.toFixed(1), env: +e.env.toFixed(3), rat: +e.rat.toFixed(3), noSpot: true }); }
+					}
+					if (loc !== P && endHere) {
+						// back to P once this chunk is over (and before the run ends)
+						const dd = loc.distanceTo(P), dW = dd / gaitSpeed(dd) + 0.5;
+						const wb = Math.min(b - dW, Math.max(cur, e.b + 0.75));
+						const yb = segPose(segs, Math.min(b - 1e-3, wb + dW)).yaw;
+						const wOut = makeWalk(loc, P, wb, locYaw ?? yb, yb);
+						if (pathDepth(id, wOut) >= TH) REP.log.push({ id, t: +wb.toFixed(1), backPath: true });
+						out.push(...piece(segs, cur, wb, loc), wOut);
+						cur = wOut.t1; loc = P; locYaw = null;
+					}
+				}
+				if (cur > a) { out.push(...piece(segs, cur, b, null)); L.splice(pi, j - pi + 1, ...out); i = pi + out.length - 1; }
+			}
+		}
+	}
 	setTime(opts.t ?? 0);
 
 	return {
@@ -2856,6 +3064,9 @@ export async function createDirector(opts) {
 		objects,
 		schedule: { segments: SEG, objects: OBJ, states: OST, tasks: taskEnd },
 		reserve: RES,
+		repair: REP,
+		// §25b: the compiled (planned, unbaked) pose of a rat at recipe time t: root, yaw, clip and clip time
+		planPoseAt(id, t) { const L = SEG[id], s = L[segIdx(L, t)], q = ratPose(s, t); return { p: q.p, yaw: q.yaw, clip: s.clip, tau: typeof s.tau === "function" ? s.tau(t) : t - s.t0, kind: s.kind }; },
 		_planDbg: { blockersAt: (t, y) => blockersAt(t, y, 0), looseBlockers: (t, y) => looseBlockers(t, y, 0), counter },
 		// §25 diagnostic: a rat body (capsule) standing/walking into a resting object, per sample (not held, and
 		// not an object this rat holds or handles within +-1.5 s)
