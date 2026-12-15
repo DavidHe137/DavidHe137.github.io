@@ -334,15 +334,7 @@
    ],
    "yaw": 0
   },
-  "prop_cookbooks": {
-   "builder": "books",
-   "pos": [
-    1.877,
-    0.92,
-    -0.1
-   ],
-   "yaw": -92
-  },
+  "prop_cookbooks": {"builder": "books", "pos": [1.905, 0.92, -0.1], "yaw": -92, "params": {"scale": 0.75, "note": "the 25 cm stack did not fit the 20 cm counter between the range and the fridge-surround panel (QA zfight / static_prop): 0.75 scale, centred"}},
   "prop_towel": {
    "builder": "towel",
    "pos": [
