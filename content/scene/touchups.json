@@ -3010,6 +3010,71 @@
    "dyaw": 0,
    "lift": 0,
    "note": "touchup_search: rat_rat vs rat:noodle_cook"
+  },
+  {
+   "rat": "chef",
+   "t0": 349.5,
+   "t1": 350.5,
+   "dpos": [
+    0.015,
+    0,
+    0.05
+   ],
+   "dyaw": 0,
+   "lift": 0.01,
+   "note": "touchup_search: rat_rat/held_vs_holder vs rat:taster"
+  },
+  {
+   "rat": "seasoner",
+   "t0": 349.5,
+   "t1": 350.5,
+   "dpos": [
+    -0.035,
+    0,
+    0.015
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs kitchen"
+  },
+  {
+   "rat": "seasoner",
+   "t0": 349.5,
+   "t1": 350.5,
+   "dpos": [
+    -0.035,
+    0,
+    0.015
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs kitchen"
+  },
+  {
+   "rat": "plater",
+   "t0": 559.5,
+   "t1": 560.5,
+   "dpos": [
+    -0.01,
+    0,
+    0.06
+   ],
+   "dyaw": 15,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs prop:prop_pepper"
+  },
+  {
+   "rat": "seasoner",
+   "t0": 559.5,
+   "t1": 560.5,
+   "dpos": [
+    -0.045,
+    0,
+    0.015
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs obj:chopsticks"
   }
  ]
 }
