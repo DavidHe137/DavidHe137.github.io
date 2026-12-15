@@ -700,7 +700,8 @@ def photo_frame(parent, loc, rot_z=0.0, w=0.13, h=0.18, tile=0):
         reg = ph[1024 - (ty + 1) * 512:1024 - ty * 512, tx * 512:(tx + 1) * 512]
         L.set_mat(pl, L.pbr(f"PAPER_photo_{tile}", base=reg[..., :3] ** 2.2, rough=0.25, coat=0.3))
     # leg stand at the back
-    leg = L.box("leg", 0.02, 0.004, h * 0.6, bevel=0.0008, segs=1, loc=(0, 0.035, h * 0.3), parent=g)
+    # +0.0075: with the frame's -12 deg lean the 25 deg leg's foot sat 7 mm inside the shelf (QA static_prop_prop)
+    leg = L.box("leg", 0.02, 0.004, h * 0.6, bevel=0.0008, segs=1, loc=(0, 0.035, h * 0.3 + 0.0075), parent=g)
     leg.rotation_euler = (math.radians(25), 0, 0)
     L.set_mat(leg, simple("PAINT_frame_black", "#151413", 0.4))
     return g
@@ -760,7 +761,8 @@ def guitar(parent, loc, rot_z=0.0):
     # stand: small wire A-frame
     stand = []
     for sx in (-1, 1):
-        st, _ = L.sweep("stand", [(sx * 0.018, 0.02, -0.001), (sx * 0.014, -0.004, 0.012), (sx * 0.012, -0.008, 0.014)], 0.0012, seg=6)
+        foot_z = (0.0012 + 0.02 * math.sin(math.radians(14))) / math.cos(math.radians(14))  # feet on the shelf after the -14 deg tilt (was -0.001: 7 mm sunk)
+        st, _ = L.sweep("stand", [(sx * 0.018, 0.02, foot_z), (sx * 0.014, -0.004, 0.012), (sx * 0.012, -0.008, 0.014)], 0.0012, seg=6)
         stand.append(st)
     st, _ = L.sweep("stand", [(-0.016, -0.007, 0.013), (0.016, -0.007, 0.013)], 0.0012, seg=6)
     stand.append(st)
@@ -1025,13 +1027,13 @@ def build_rainwear():
             fold = (0.01 * math.sin(a * 6 + t * 7) + 0.006 * math.sin(a * 11 - t * 13)) * T.smoothstep(0.15, 1.0, t)
             x = (hw + fold) * math.cos(a)
             y = (dep + fold * 0.6) * math.sin(a)
-            ring.append((hx + x, -0.085 + y - 0.035 * sh - 0.012 * t, z))  # lower body stands off the wall as it widens (QA: 12 mm into the wall)
+            ring.append((hx + x, -0.085 + y - 0.02 * sh, z))
         rings.append(ring)
         vs.append(t * 0.74)
     jk, _ = L.loft("rain_jacket", rings, None, uv_v=vs, cap_start=True)
     parts = [jk]
     for sx in (-1, 1):
-        path = [(hx + sx * 0.15, -0.105, hz0 - 0.10), (hx + sx * 0.185, -0.12, hz0 - 0.2), (hx + sx * 0.19, -0.135, hz0 - 0.38), (hx + sx * 0.18, -0.142, hz0 - 0.56)]
+        path = [(hx + sx * 0.15, -0.1, hz0 - 0.10), (hx + sx * 0.185, -0.11, hz0 - 0.2), (hx + sx * 0.19, -0.12, hz0 - 0.38), (hx + sx * 0.18, -0.125, hz0 - 0.56)]
         sl, _ = L.sweep("sleeve", L.resample(path, 0.01), lambda t: (0.045 - 0.008 * t, 0.04 - 0.006 * t), seg=20, shape=lambda th, t: 1 + 0.06 * math.sin(th * 5 + t * 12))
         parts.append(sl)
     # hood: a soft cowl draped behind the collar, over the hook
@@ -1059,7 +1061,7 @@ def build_rainwear():
     L.set_mat(jk, L.pbr("FABRIC_rain_jacket", base=col, rough=np.clip(0.35 - 0.3 * beads - 0.1 * wet, 0.04, 1), coat=0.6, coat_rough=0.1, double_sided=True, normal=T.height_to_normal(h, 0.8 / u.shape[1], 0.8 / u.shape[0])))
     # closed umbrella leaning against the wall below the hooks, tip in a small puddle
     um = L.empty("umbrella", (0.15, -0.12, 0.0), root)
-    um.rotation_euler = (math.radians(-9), math.radians(-6), 0)
+    um.rotation_euler = (math.radians(-5.5), math.radians(-6), 0)  # -9 deg put the handle 12 mm into the wall (QA static_prop_prop)
     canopy = []
     for i in range(31):
         t = i / 30
