@@ -104,3 +104,11 @@ See docs/contracts/assets.md "Before / after".
 ### Process
 - **A container restart dropped unpushed commits,** and `git push` after `checkout -B` had no upstream, so the error went unnoticed. → `git branch --set-upstream-to`, check `git ls-remote` after every push, and never report a hash before it is on the remote.
 - Budget after: 4.047 MB.
+- **Cookbooks z-fight (QA zfight_hint kitchen_room × prop_cookbooks):** the 25 cm stack ran through the 31 mm walnut
+  fridge-surround panel (x 2.003–2.034) because the counter segment it sits on is only 20 cm (x 1.803–2.003). Shifting
+  it made it hit the range; rotating it would collide with the salt cellar's spot. Fix: props.json `params.scale 0.75`,
+  centred (x 1.808–1.996). Shot: docs/shots/assets/cookbooks_zfight.jpg. QA gate: 0 static_prop_prop, 0 zfight_hint.
+- **Silent regression in prop rebuilds:** printed artwork (book spines, photos, jar labels) is rendered by
+  `tools/blender/props_text.mjs` into assets/build/props_text; without it the builders silently SKIP those materials
+  (a fresh container dropped PAPER_photo_0 and three PAPER_spine_* in 9a6db4c). → Run props_text.mjs before any
+  props_build, and diff each rebuilt root's material set against the previous glb.
