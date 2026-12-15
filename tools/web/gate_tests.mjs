@@ -24,11 +24,9 @@ const b = run("busy_table", ["tools/web/busy_table.mjs", "--out", bj, "--md", pa
 let busy = null;
 try {
 	const j = JSON.parse(fs.readFileSync(bj, "utf8"));
-	const per10 = j.busyPer10s || j.busy_per_10s || j.perWindow || [];
-	const moving = per10.map((x) => (typeof x === "number" ? x : x.moving ?? x.busy ?? x.n));
-	const still = Object.values(j.rats || j.perRat || {}).map((r) => r.longestStatic ?? r.longestStill ?? r.longest_static ?? 0);
-	busy = { minMoving: moving.length ? Math.min(...moving) : null, longestStill: still.length ? Math.max(...still) : null, keys: Object.keys(j) };
-	b.ok = b.ok && busy.minMoving != null && busy.minMoving >= Number(opt.minMoving) && busy.longestStill != null && busy.longestStill <= Number(opt.maxStill);
+	const S = j.summary || {};
+	busy = { minMoving: S.minBusyAtOnce ?? null, longestStill: S.maxLongestStatic ?? null, avgBusyAtOnce: S.avgBusyAtOnce, ratsOverLimit: S.ratsOverLimit, directorWarnings: (S.directorWarnings || []).length };
+	b.ok = b.ok && busy.minMoving != null && busy.minMoving >= Number(opt.minMoving) && busy.longestStill != null && busy.longestStill <= Number(opt.maxStill) && !busy.directorWarnings;
 } catch (e) { busy = { error: e.message }; b.ok = false; }
 b.busy = busy;
 res.push(b);

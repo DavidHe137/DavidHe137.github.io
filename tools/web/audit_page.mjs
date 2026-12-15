@@ -345,14 +345,22 @@ export function sample(t, { geometry = true } = {}) {
 			const p = ratPos[id];
 			const st = D.stateOf?.(id, t) || {};
 			rc.set(new THREE.Vector3(p.x, p.y + 0.06, p.z), new THREE.Vector3(0, -1, 0)); rc.far = 0.6;
-			const hit = rc.intersectObjects(targets, false)[0];
+			let hit = rc.intersectObjects(targets, false)[0];
+			// grates and wire racks: the centre ray can fall between bars. For FLOAT use the highest of 5 rays across
+			// the rat's footprint (r 15 mm); SUNK keeps the centre ray
+			let gyMax = hit ? hit.point.y : -Infinity;
+			for (const [dx, dz] of [[0.015, 0], [-0.015, 0], [0, 0.015], [0, -0.015]]) {
+				rc.set(new THREE.Vector3(p.x + dx, p.y + 0.06, p.z + dz), new THREE.Vector3(0, -1, 0)); rc.far = 0.6;
+				const h = rc.intersectObjects(targets, false)[0];
+				if (h) { gyMax = Math.max(gyMax, h.point.y); if (!hit) hit = h; }
+			}
 			if (!hit) { push({ t, kind: "no_support", a: "rat:" + id, at: arr(p) }); continue; }
 			let gy = hit.point.y;
 			// open-top tins and slatted crates (stand_*): a down-ray falls inside the tin / between the slats. A rat
 			// over a stand's footprint, within 2 cm of its top, stands on it (check_scene's rule, for every stand)
 			for (const sb of standBoxes) if (p.x > sb.min.x - 0.005 && p.x < sb.max.x + 0.005 && p.z > sb.min.z - 0.005 && p.z < sb.max.z + 0.005 && Math.abs(p.y - sb.max.y) < 0.02) gy = Math.max(gy, sb.max.y);
 			if (gy > p.y + O.sinkTol && !st.inside) push({ t, kind: "rat_sunk", a: "rat:" + id, b: entityOf(hit.object).id, bMesh: hit.object.name, depth: r3(gy - p.y), at: arr(p) });
-			else if (gy < p.y - O.floatTol && !st.airborne) push({ t, kind: "rat_float", a: "rat:" + id, b: entityOf(hit.object).id, bMesh: hit.object.name, gap: r3(p.y - gy), at: arr(p) });
+			else if (Math.max(gy, Math.min(gyMax, p.y + 0.02)) < p.y - O.floatTol && !st.airborne) push({ t, kind: "rat_float", a: "rat:" + id, b: entityOf(hit.object).id, bMesh: hit.object.name, gap: r3(p.y - Math.max(gy, gyMax)), at: arr(p) });
 		}
 		for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
 			if (D.stateOf?.(ids[i], t)?.airborne || D.stateOf?.(ids[j], t)?.airborne) continue;
@@ -380,6 +388,7 @@ export function sample(t, { geometry = true } = {}) {
 				const h = rc.intersectObjects(tg, false)[0];
 				if (h) { hits++; best = Math.max(best, h.point.y); }
 			}
+			for (const sb of standBoxes) if (c.x > sb.min.x && c.x < sb.max.x && c.z > sb.min.z && c.z < sb.max.z && Math.abs(bb.min.y - sb.max.y) < 0.02) { hits++; best = Math.max(best, sb.max.y); } // on a stand (crate/tin top)
 			if (!hits) push({ t, kind: "obj_no_support", a: "obj:" + oid, at: arr(c) });
 			else if (bb.min.y - best > O.objFloatTol) push({ t, kind: "obj_float", a: "obj:" + oid, gap: r3(bb.min.y - best), at: arr(c) });
 		}
