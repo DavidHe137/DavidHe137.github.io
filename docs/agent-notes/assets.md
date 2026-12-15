@@ -77,3 +77,38 @@ See docs/contracts/assets.md "Before / after".
   by vertex triple). `np.savez` → zip64 headers; write plain .npy for node.
 - **Metal in Cycles bakes:** a LINKED Metallic socket is usually an ORM texture on a dielectric (41/82 materials) —
   treating it as metal darkened the whole room 5×.
+
+## QA zero-defect gate, 2026-12-15 (integration 65066ac → claude/kitchen-v2-assets)
+### Kettle footprint / burners
+- **Three causes**, not one:
+  1. The environment's Cycles lightmaps baked the kettle as a neighbour, leaving its occlusion on the deck, back guard and wall.
+  2. The lean bake freezes view-dependent specular from the default camera, so the back pans mirrored the bright wall.
+  3. The drip pans had ~185 texels each in UV2, because no bookmark looks down on the range, so bilinear bleed coloured them.
+- **Fixes:**
+  - `tools/blender/rebake_lightmaps.py` re-bakes chosen groups against the SHIPPED kitchen.glb. UV1 stays exact: kitchen_build's UV1 cache is gitignored, so a fresh build would not match the shipped lightmaps.
+  - The kettle is dropped from the bake neighbours (`bake_common.MOVABLE_PROPS`).
+  - `tools/lm_splice.mjs` splices the re-bake in only inside a world box around the old kettle spot: feathered, gain matched on a ring outside (0.959 cabinets, 1.014 wall). A whole-group swap moved texels everywhere by ±15–20%.
+  - `uv_repack.py --extra-cams` adds top-down importance cameras (range, counter): ~3800 texels per pan.
+  - `tools/lean_match_burners.mjs` scales each burner's steel_plain / brass_heat / porcelain / aluminium texels (+3 px) to the front-right burner's mean.
+- **Failed attempt:** a top-down specular pass (`look_bake_three --top`) did NOT equalise the pans (back-left went white). It is off by default.
+### Static props inside furniture (QA `static_prop_prop`)
+- **Contacts:** the first guesses were wrong; read the gate's `at` point and walk the builder. The real contacts were:
+  - the photo frame's easel leg and the guitar figurine's stand: the parent groups' −12°/−14° lean sank the feet ~7 mm;
+  - the umbrella: a −9° lean put the handle 12 mm into the wall;
+  - the basil, 14.6 mm into the window reveal;
+  - the pothos vines, which reached a fixed 0.13 m along a slanted direction, so they dropped through the shelf.
+- **Fixes:**
+  - The feet compensate for the tilt, the umbrella leans −5.5°, the basil sits at z −0.728 (props.json), and the vines reach edge/|dir.y| + 3 cm with the direction capped at |y| ≥ 0.75.
+  - `tools/props_replace.mjs` swaps only the rebuilt roots into props.glb (no global re-roll).
+  - Verified with QA's own gate (`tools/web/audit.mjs` from claude/kitchen-v2-qa, `--root <this checkout> --phases geo`): 0 static_prop_prop.
+### Process
+- **A container restart dropped unpushed commits,** and `git push` after `checkout -B` had no upstream, so the error went unnoticed. → `git branch --set-upstream-to`, check `git ls-remote` after every push, and never report a hash before it is on the remote.
+- Budget after: 4.047 MB.
+- **Cookbooks z-fight (QA zfight_hint kitchen_room × prop_cookbooks):** the 25 cm stack ran through the 31 mm walnut
+  fridge-surround panel (x 2.003–2.034) because the counter segment it sits on is only 20 cm (x 1.803–2.003). Shifting
+  it made it hit the range; rotating it would collide with the salt cellar's spot. Fix: props.json `params.scale 0.75`,
+  centred (x 1.808–1.996). Shot: docs/shots/assets/cookbooks_zfight.jpg. QA gate: 0 static_prop_prop, 0 zfight_hint.
+- **Silent regression in prop rebuilds:** printed artwork (book spines, photos, jar labels) is rendered by
+  `tools/blender/props_text.mjs` into assets/build/props_text; without it the builders silently SKIP those materials
+  (a fresh container dropped PAPER_photo_0 and three PAPER_spine_* in 9a6db4c). → Run props_text.mjs before any
+  props_build, and diff each rebuilt root's material set against the previous glb.

@@ -15,6 +15,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 IN = os.path.join(ROOT, arg("--in", "assets/models/kitchen.glb"))
 MARGIN = arg("--margin", 0.002)
 CAMS = arg("--cams", "default,wide,posters,counter,window").split(",")
+# extra cameras "px,py,pz>tx,ty,tz@fov;..." (the explorable camera reaches views no bookmark has: top-down over the range,
+# where the drip pans got ~14x14 texels and read cream/lavender by bilinear bleed)
+EXTRA = arg("--extra-cams", "1.43,2.05,0.15>1.43,0.94,-0.33@38;-0.6,2.0,0.2>-0.6,0.92,-0.33@45")
 IMPORTANCE = arg("--importance", 1.0)   # 0 = uniform texel density; 1 = density follows on-screen size (sqrt of the
                                        # screen-area / 3D-area ratio over the bookmark cameras), clamped to [1/8, 8]
 GROUPS = arg("--groups", "room,wall,counter,cabinets").split(",")
@@ -35,6 +38,11 @@ def load_cams():
         pos, tgt = Vector(b["pos"]), Vector(b["target"])
         f = (tgt - pos).normalized(); r = f.cross(Vector((0, 1, 0))).normalized(); u = r.cross(f)
         out.append((pos, f, r, u, math.tan(math.radians(b.get("fov", 45)) / 2)))
+    for spec in filter(None, EXTRA.split(";")):
+        pt, fov = spec.split("@"); p0, p1 = pt.split(">")
+        pos, tgt = Vector(map(float, p0.split(","))), Vector(map(float, p1.split(",")))
+        f = (tgt - pos).normalized(); r = f.cross(Vector((0, 1, 0))).normalized(); u = r.cross(f)
+        out.append((pos, f, r, u, math.tan(math.radians(float(fov)) / 2)))
     return out
 
 CAM = load_cams()

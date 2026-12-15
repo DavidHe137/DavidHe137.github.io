@@ -700,7 +700,8 @@ def photo_frame(parent, loc, rot_z=0.0, w=0.13, h=0.18, tile=0):
         reg = ph[1024 - (ty + 1) * 512:1024 - ty * 512, tx * 512:(tx + 1) * 512]
         L.set_mat(pl, L.pbr(f"PAPER_photo_{tile}", base=reg[..., :3] ** 2.2, rough=0.25, coat=0.3))
     # leg stand at the back
-    leg = L.box("leg", 0.02, 0.004, h * 0.6, bevel=0.0008, segs=1, loc=(0, 0.035, h * 0.3), parent=g)
+    # +0.0075: with the frame's -12 deg lean the 25 deg leg's foot sat 7 mm inside the shelf (QA static_prop_prop)
+    leg = L.box("leg", 0.02, 0.004, h * 0.6, bevel=0.0008, segs=1, loc=(0, 0.035, h * 0.3 + 0.0075), parent=g)
     leg.rotation_euler = (math.radians(25), 0, 0)
     L.set_mat(leg, simple("PAINT_frame_black", "#151413", 0.4))
     return g
@@ -760,7 +761,8 @@ def guitar(parent, loc, rot_z=0.0):
     # stand: small wire A-frame
     stand = []
     for sx in (-1, 1):
-        st, _ = L.sweep("stand", [(sx * 0.018, 0.02, -0.001), (sx * 0.014, -0.004, 0.012), (sx * 0.012, -0.008, 0.014)], 0.0012, seg=6)
+        foot_z = (0.0012 + 0.02 * math.sin(math.radians(14))) / math.cos(math.radians(14))  # feet on the shelf after the -14 deg tilt (was -0.001: 7 mm sunk)
+        st, _ = L.sweep("stand", [(sx * 0.018, 0.02, foot_z), (sx * 0.014, -0.004, 0.012), (sx * 0.012, -0.008, 0.014)], 0.0012, seg=6)
         stand.append(st)
     st, _ = L.sweep("stand", [(-0.016, -0.007, 0.013), (0.016, -0.007, 0.013)], 0.0012, seg=6)
     stand.append(st)
@@ -770,7 +772,7 @@ def guitar(parent, loc, rot_z=0.0):
     return g
 
 
-def pothos(parent, loc, seed=7, n_vines=5, drop=0.55):
+def pothos(parent, loc, seed=7, n_vines=5, drop=0.55, edge=0.13, clear=0.03):
     g = L.empty("pothos", loc, parent)
     pm = glaze("CERAMIC_pothos_pot", "#d8d2c6", 0.35, speck=0.4, seed=2601)
     lathe_m("pothos_pot", L.fillet([(0.0, 0.0), (0.05, 0.0), (0.056, 0.005), (0.062, 0.085), (0.058, 0.088), (0.055, 0.08), (0.0, 0.078)], [0, 0.003, 0.003, 0.002, 0.001, 0.003, 0], 4), pm, g, step=0.003, seg=48)
@@ -781,23 +783,30 @@ def pothos(parent, loc, seed=7, n_vines=5, drop=0.55):
     for v in range(n_vines):
         a = (v / n_vines) * math.pi * 1.2 - math.pi * 0.1 + rnd.uniform(-0.2, 0.2)  # mostly toward the room (-y)
         dirv = Vector((math.cos(a) * 0.4, -abs(math.sin(a)) - 0.2, 0)).normalized()
+        if abs(dirv.y) < 0.75:  # mostly toward the room, so the reach to the shelf edge stays short (no sideways arms)
+            dirv = Vector((math.copysign(math.sqrt(1 - 0.75 ** 2), dirv.x), -0.75, 0))
         start = Vector((0, 0, 0.082))
         pts = [start]
         ln = rnd.uniform(0.6, 1.0) * drop
-        # over the pot lip and the shelf edge, then hang
+        # over the pot lip and the shelf edge, then hang. The reach is measured ALONG dirv: a slanted vine needs
+        # edge / |dirv.y| to clear the shelf front, plus `clear` so hanging leaves (~5 cm) stay off the board
+        # (QA zero-defect gate: a fixed 0.13 m reach dropped slanted vines 18 mm through the shelf).
+        reach = (edge + clear) / max(0.35, abs(dirv.y))
         p = start.copy()
         for k in range(60):
             t = k / 59
             if t < 0.15:
-                p = start + dirv * (0.13 * t / 0.15) + Vector((0, 0, 0.01 * math.sin(t / 0.15 * math.pi)))
+                p = start + dirv * (reach * t / 0.15) + Vector((0, 0, 0.01 * math.sin(t / 0.15 * math.pi)))
             else:
                 hang = (t - 0.15) / 0.85
-                p = start + dirv * (0.13 + 0.03 * hang) + Vector((0.02 * math.sin(hang * 5 + v), 0, -ln * hang ** 1.2))
+                p = start + dirv * (reach + 0.03 * hang) + Vector((0.02 * math.sin(hang * 5 + v), 0, -ln * hang ** 1.2))
             pts.append(p.copy())
         st, _ = L.sweep(f"vine{v}", pts, 0.0016, seg=6)
         stems.append(st)
         for k in range(6, len(pts) - 1, 5):
             q = pts[k]
+            if k < 14:  # still on top of the shelf: no leaf that could tip through the board
+                continue
             size = rnd.uniform(0.75, 1.15) * (1.0 - 0.3 * k / len(pts))
             lf = PM.leaf_geo("pl", None, length=0.05 * size, width=0.04 * size, cup=0.004, curl=0.006, seed=rnd.randint(0, 9999), nu=10, nv=8)
             side = 1 if (k // 5) % 2 else -1
@@ -1052,7 +1061,7 @@ def build_rainwear():
     L.set_mat(jk, L.pbr("FABRIC_rain_jacket", base=col, rough=np.clip(0.35 - 0.3 * beads - 0.1 * wet, 0.04, 1), coat=0.6, coat_rough=0.1, double_sided=True, normal=T.height_to_normal(h, 0.8 / u.shape[1], 0.8 / u.shape[0])))
     # closed umbrella leaning against the wall below the hooks, tip in a small puddle
     um = L.empty("umbrella", (0.15, -0.12, 0.0), root)
-    um.rotation_euler = (math.radians(-9), math.radians(-6), 0)
+    um.rotation_euler = (math.radians(-5.5), math.radians(-6), 0)  # -9 deg put the handle 12 mm into the wall (QA static_prop_prop)
     canopy = []
     for i in range(31):
         t = i / 30
