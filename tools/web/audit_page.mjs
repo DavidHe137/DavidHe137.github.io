@@ -206,8 +206,17 @@ function nearestBone(ratId, p) {
 }
 // allowlist entry {a, b, kind, reason, within?}: `within` = a director object id; the entry only applies when the
 // issue point lies inside that object's bounds (+2 cm), e.g. contents piled in one vessel
-function allowed(a, b, kind, at, t) {
+function allowed(a, b, kind, at, t, bone) {
 	for (const r of O.allowRx) {
+		// `bones`: the contact must be at these rat bones (paws on handles), never body/head/tail/thigh
+		if (r.bones && !(bone && bone.split("/").every((x) => new RegExp(r.bones).test(x || "")))) continue;
+		// `withinOther`: the contact point must lie inside the bounds of the obj side matching `b` (tool tip in its vessel)
+		if (r.withinOther) {
+			const ob = [a, b].find((e) => /^obj:/.test(e) && r.B.test(e)); const o = ob && D?.objects?.[ob.slice(4)];
+			if (!o || !at) continue;
+			const bb = new THREE.Box3().setFromObject(o.holder).expandByScalar(0.01);
+			if (!bb.containsPoint(new THREE.Vector3(...at))) continue;
+		}
 		if (!(r.K.test(kind) && ((r.A.test(a) && r.B.test(b)) || (r.A.test(b) && r.B.test(a))))) continue;
 		if (r.t && (t == null || t < r.t[0] || t > r.t[1])) continue; // authored window in cycle time
 		if (r.clips) { // authored station pose: some rat of the pair is in one of these clips (survives retimes)
@@ -244,7 +253,7 @@ function visibility(at, skipMeshes, occluders) {
 // ---------------- one sample ----------------
 export function sample(t, { geometry = true } = {}) {
 	const issues = [], T = { start: performance.now() }, mark = (k) => (T[k] = Math.round(performance.now() - T.start));
-	const push = (x) => { const al = allowed(x.a || "", x.b || "", x.kind, x.at, x.t); if (al) { x.allowed = al.reason || true; } issues.push(x); };
+	const push = (x) => { const al = allowed(x.a || "", x.b || "", x.kind, x.seam || x.at, x.t, x.bone); if (al) { x.allowed = al.reason || true; } issues.push(x); };
 	if (!D) return { t, issues: [{ t, kind: "no_director" }] };
 	E.scene.updateMatrixWorld(true);
 	const rt = recipeT(t);
@@ -416,7 +425,7 @@ export function sample(t, { geometry = true } = {}) {
 			if (A.kind === "rat" && B.kind === "rat") {
 				rec.bone = nearestBone(A.key, r.at) + "/" + nearestBone(B.key, r.at);
 				// authored hand-ups / crew grips: paws meeting paws (or a paw on the partner's forearm)
-				if (rec.bone.split("/").every((b) => /^(hand|finger|forearm)/.test(b || ""))) rec.allowed = "paw-to-paw contact (hand-up / crew grip)";
+				if (rec.bone.split("/").every((b) => /^(hand|finger)/.test(b || ""))) rec.allowed = "paw-to-paw contact (hand-up / crew grip)";
 			}
 			const w = worst.get(key);
 			if (!w || w.depth < rec.depth) worst.set(key, rec);

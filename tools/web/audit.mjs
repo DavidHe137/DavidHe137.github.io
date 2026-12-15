@@ -32,6 +32,7 @@ fs.mkdirSync(path.join(out, "issues"), { recursive: true });
 const phases = new Set(String(opt.phases).split(","));
 const allow = JSON.parse(fs.readFileSync(path.join(repoRoot, "tools/web/audit_allow.json"), "utf8")).filter((a) => a.reason);
 const T0 = Date.now();
+const initOpts = { allow, viewCams: String(opt.viewCams ?? "default,counter,wide").split(","), floatTol: 0.01, sinkTol: 0.01 };
 const log = (...a) => console.error(`[audit ${((Date.now() - T0) / 1000).toFixed(0)}s]`, ...a);
 // cycle length: director.duration (720 s on 8a58cdf, 535 s on director v2) unless --t1 is given
 let times = [];
@@ -52,7 +53,7 @@ try { const { execSync } = await import("node:child_process"); commit = execSync
 async function geoWorker(wi, chunk, withStatic) {
 	const k = await openKitchen({ root: opt.root, query: q("&batch=0&post=0"), w: 400, h: 250 });
 	if (!k.ready) { await k.close(); return { wi, ready: false, log: k.log, samples: [], statics: [] }; }
-	const info = await k.page.evaluate(async (o) => { window.__A = await import("/__qa/audit_page.mjs"); return window.__A.init(o); }, { allow });
+	const info = await k.page.evaluate(async (o) => { window.__A = await import("/__qa/audit_page.mjs"); return window.__A.init(o); }, initOpts);
 	// overview camera: every rat on screen, so the renderer refreshes every skeleton (culled rats skin stale)
 	await k.page.evaluate(async () => { try { const C = await import("/src/engine/camera.js"); const T = window.__engine.THREE; C.CameraRig.active?.set({ pos: new T.Vector3(0.3, 4.5, 3.0), target: new T.Vector3(0.3, 0.9, -0.3), fov: 100, fStop: 16 }); } catch {} });
 	const statics = withStatic ? await k.page.evaluate(() => window.__A.staticCheck()) : [];
@@ -79,7 +80,7 @@ async function renderPhase() {
 		window.__TPL = window.__A.templateCheck();
 		try { window.__CAM = await import("/src/engine/camera.js"); } catch (e) { return { err: e.message }; }
 		return { bookmarks: Object.keys(window.__CAM.BOOKMARKS || {}), rig: !!window.__CAM.CameraRig?.active };
-	}, { allow });
+	}, initOpts);
 	const setCam = (name) => page.evaluate((name) => {
 		const C = window.__CAM, rig = C?.CameraRig?.active, b = C?.BOOKMARKS?.[name];
 		if (!rig || !b) return false;
@@ -191,11 +192,12 @@ const geoP = phases.has("geo") ? (() => {
 const renP = phases.has("render") ? renderPhase() : Promise.resolve(null);
 // §25f scenarios: a needle drop mid-recipe (?song=0 starts a scripted dance break at T; __seek(T+x) is song
 // time x), sampled through the break with the same gates. Pokes: run when director.poke(id) exists.
-async function scenarioPhase() {
-	const T = Math.round((opt.t1 * 0.45) / 2) * 2;
+const OVERVIEW = async (page) => page.evaluate(async () => { try { const C = await import("/src/engine/camera.js"); const T = window.__engine.THREE; C.CameraRig.active?.set({ pos: new T.Vector3(0.3, 4.5, 3.0), target: new T.Vector3(0.3, 0.9, -0.3), fov: 100, fStop: 16 }); } catch {} });
+async function scenarioPage(T, withPokes) {
 	const k = await openKitchen({ root: opt.root, query: `t=${T}&song=0&quality=${opt.quality}&nointro=1&dynres=0&batch=0&post=0${opt.extra}`, w: 400, h: 250 });
 	if (!k.ready) { await k.close(); return { ready: false, log: k.log, samples: [] }; }
-	await k.page.evaluate(async (o) => { window.__A = await import("/__qa/audit_page.mjs"); return window.__A.init(o); }, { allow });
+	await k.page.evaluate(async (o) => { window.__A = await import("/__qa/audit_page.mjs"); return window.__A.init(o); }, initOpts);
+	await OVERVIEW(k.page); // every rat on screen so every skeleton is fresh
 	const samples = [];
 	let pokePlan = null;
 	for (let x = 0; x <= Number(opt.danceS ?? 60); x += opt.step) {
@@ -207,7 +209,7 @@ async function scenarioPhase() {
 	// pokes (§25f): seeded random rats at random times before the break, plus one rat poked 4x in a row
 	// (escalation); sample through each reaction with the same gates
 	const hasPoke = await k.page.evaluate(() => typeof window.__engine?.director?.poke === "function");
-	if (hasPoke) {
+	if (withPokes && hasPoke) {
 		let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
 		const rats = await k.page.evaluate(() => window.__engine.director.rats);
 		const plan = [];
@@ -217,7 +219,8 @@ async function scenarioPhase() {
 			const id = p.rats[0];
 			for (let j = 0; j < p.n; j++) {
 				const tp = p.t + j * 1.0;
-				await k.page.evaluate(({ tp, id }) => window.__seek(tp, 1).then(() => window.__engine.director.poke(id, { point: window.__engine.camera.position.clone() })), { tp, id });
+				const reacted = await k.page.evaluate(({ tp, id }) => window.__seek(tp, 1).then(() => window.__engine.director.poke(id, { point: window.__engine.camera.position.clone() })), { tp, id });
+				if (j === 0) p.reacted = !!reacted;
 				for (const dt of [0.4, 1.0]) {
 					await k.page.evaluate((t) => window.__seek(t, 1), tp + dt);
 					const s = await k.page.evaluate((t) => window.__A.sample(t), tp + dt);
@@ -238,6 +241,14 @@ async function scenarioPhase() {
 	const res = { ready: true, T, hasPoke, pokePlan, log: k.log, samples };
 	await k.close();
 	return res;
+}
+// needle drops at several cycle fractions (--needles 0.2,0.5,0.8), pokes on the first page
+async function scenarioPhase() {
+	const fr = String(opt.needles ?? "0.2,0.5,0.8").split(",").map(Number);
+	const Ts = fr.map((f) => Math.round((opt.t1 * f) / 2) * 2);
+	const pages = [];
+	for (let i = 0; i < Ts.length; i++) pages.push(await scenarioPage(Ts[i], i === 0));
+	return { ready: pages.every((p) => p.ready), T: Ts.join(","), hasPoke: pages[0]?.hasPoke, pokePlan: pages[0]?.pokePlan, log: { warnings: pages.flatMap((p) => p.log?.warnings || []), errors: pages.flatMap((p) => p.log?.errors || []) }, samples: pages.flatMap((p) => p.samples) };
 }
 const scnP = phases.has("scenarios") ? scenarioPhase() : Promise.resolve(null);
 const [geo, ren, scn] = await Promise.all([geoP, renP, scnP]);
@@ -323,12 +334,25 @@ const EPS = [];
 	EPS.sort((p, q) => q.score - p.score);
 }
 const visEps = EPS.filter((e) => e.visible);
+// ---------------- DONE gate (orchestrator 2026-12-15) ----------------
+// (a) visible episodes >= 10 mm (non-allowlisted); floats/sunk/no-support >= 10 mm count visible or not
+// (c) props hidden inside furniture: prop x kitchen / held x surface >= 10 mm, even when not visible
+// (e) render: black frames/blocks, frozen-mode flicker, page errors, director warnings
+const isSupport = (k) => /(float|sunk|no_support)$/.test(k);
+const gateFails = EPS.filter((e) => {
+	const k = e.kind.replace(/^\w+:/, "");
+	if (e.visible && e.visDepth >= 0.01) return (e.why = "visible >= 10 mm");
+	if (isSupport(k) && e.depth >= 0.01) return (e.why = "float/sunk >= 10 mm");
+	if (/^(prop_prop|held_vs_surface|static_prop_prop)$/.test(k) && (e.a === "kitchen" || e.b === "kitchen" || /^prop:/.test(e.a || "") || /^prop:/.test(e.b || "")) && e.depth >= 0.01) return (e.why = "prop inside furniture");
+	return false;
+});
+
 log(`episodes: ${EPS.length}, visible ${visEps.length}, hidden >=1cm ${EPS.filter((e) => e.hiddenDeep).length}`);
 // crops: the viewer's own camera at the worst visible sample, clipped around the seam, ring drawn
 if (ren?.ready) {
 	await ren.page.setViewportSize({ width: 800, height: 500 });
 	let n = 0;
-	for (const e of visEps.slice(0, Number(opt.crops ?? 20))) {
+	for (const e of gateFails.filter((x) => x.visible).concat(visEps.filter((x) => !gateFails.includes(x))).slice(0, Number(opt.crops ?? 20))) {
 		const w = e.visWorst, cam = w.vis[0], P = w.seam || w.at;
 		try {
 			await ren.setCam(cam);
@@ -406,6 +430,15 @@ const result = {
 	budget, live: ren?.live, camInfo: ren?.camInfo, flicker: ren?.flicker, sheets, groups: list, raw,
 };
 if (result.directorWarnings.length || budget?.fails?.length) result.pass = false;
+{
+	const renderFails = (ren?.glitches || []).filter((x) => /^black_/.test(x.kind) || (x.kind === "flicker" && x.flicker === "frozen"));
+	const pokesDead = (scn?.pokePlan || []).filter((p) => p.reacted === false).map((p) => `${p.rats[0]}@${p.t}`);
+	result.gate = { met: !gateFails.length && !renderFails.length && !result.pageErrors.length && !result.directorWarnings.length && !pokesDead.length,
+		fails: gateFails.length, byWhy: gateFails.reduce((m, e) => ((m[e.why] = (m[e.why] || 0) + 1), m), {}), renderFails: renderFails.length, pageErrors: result.pageErrors.length, directorWarnings: result.directorWarnings.length, pokesNotReacting: pokesDead,
+		liveFlickerNotes: (ren?.glitches || []).filter((x) => x.kind === "flicker" && x.flicker !== "frozen").length };
+	const line = (e) => { const w = e.visWorst || e.worst; const mm = Math.round((e.visible ? e.visDepth : e.depth) * 1000); return `- [${e.why}] ${e.kind} ${e.a || ""} × ${e.b || ""} | t ${e.t0}-${e.t1} (${e.dur} s${e.visible ? `, ${e.visDur} s visible @ ${e.cams.join("/")}` : ", hidden"}) | ${mm} mm | ${w.aMesh || ""}${w.bMesh ? " / " + w.bMesh : ""}${w.bone ? " (" + w.bone + ")" : ""} | at ${JSON.stringify(w.seam || w.at || "")}${e.crop ? " | " + e.crop : ""}`; };
+	fs.writeFileSync(path.join(out, "gate_failures.md"), [`# Gate failures: ${opt.label} (${commit}), step ${opt.step} s`, "", `gate ${result.gate.met ? "MET" : "NOT MET"}: ${gateFails.length} episode failures ${JSON.stringify(result.gate.byWhy)}; render ${renderFails.length}; page errors ${result.pageErrors.length}; director warnings ${result.directorWarnings.length}; pokes not reacting ${pokesDead.length}`, "", ...gateFails.sort((p, q) => q.depth - p.depth).map(line), ...renderFails.map((x) => `- [render] ${x.kind} t=${x.t} cam=${x.cam} ${JSON.stringify(x.px || x.worst || "")}`)].join("\n"));
+}
 fs.writeFileSync(path.join(out, "audit_raw.json"), JSON.stringify(raw)); // every sample record (git-ignored)
 delete result.raw;
 fs.writeFileSync(path.join(out, "audit.json"), JSON.stringify(result, null, 1));
@@ -414,6 +447,7 @@ const md = [
 	`# QA audit: ${opt.label}`, "",
 	`- commit: \`${commit}\`, quality=${opt.quality}, every ${opt.step} s over ${opt.t0}-${opt.t1} s, cams ${opt.cams}; runtime ${result.runtimeS} s`,
 	`- **${result.pass ? "PASS" : "FAIL"}**: ${open.length} open issue groups (${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}); ${list.length - open.length} allowlisted`,
+	`- **DONE gate: ${result.gate.met ? "MET" : "NOT MET"}**: ${result.gate.fails} episode failures ${JSON.stringify(result.gate.byWhy)}, render ${result.gate.renderFails}, page errors ${result.gate.pageErrors}, director warnings ${result.gate.directorWarnings}, pokes not reacting ${result.gate.pokesNotReacting.length} (full list: [gate_failures.md](gate_failures.md))`,
 	`- director warnings: ${result.directorWarnings.length}; page errors: ${result.pageErrors.length}`,
 	...(result.live ? [`- live playback ${result.live.from}-${result.live.to}: reached t=${result.live.reached} in ${result.live.wallS} s wall (${result.live.frames} frames); glitches in that run are tagged live-run; page errors below cover it`] : []),
 	...(result.scenarios ? [`- scenarios (§25f): needle drop at t=${result.scenarios.needleAt}, ${result.scenarios.samples} samples through the break (issues tagged scenario); pokes ${result.scenarios.pokes}`] : []),

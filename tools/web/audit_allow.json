@@ -2,74 +2,36 @@
  {
   "a": "^obj:(egg_\\d+b?|skins_\\d|tomato_\\d)$",
   "b": "^obj:(egg_\\d+b?|skins_\\d|tomato_\\d)$",
-  "kind": "prop_prop",
-  "reason": "director: eggs/shells/tomato skins resting together inside the compost bowl (contents of one vessel, 2026-12-14)",
-  "within": "compost"
+  "kind": "^prop_prop$",
+  "within": "compost",
+  "reason": "\u00a7gate (b): authored hand/tool contact only: food piled in the compost bowl"
  },
  {
   "a": "^obj:(tomato_\\d|wok_eggs)$",
   "b": "^obj:(tomato_\\d|wok_eggs)$",
-  "kind": "prop_prop",
-  "reason": "director: tomato wedges (and egg) overlapping inside the wok (contents of one vessel, 2026-12-14)",
-  "within": "wok"
+  "kind": "^prop_prop$",
+  "within": "wok",
+  "reason": "\u00a7gate (b): authored hand/tool contact only: food together in the wok"
  },
  {
-  "a": "^obj:(bowl_[123]|colander|plating_spider|ladle)$",
-  "b": "^rat:plater$",
-  "kind": "^(rat_prop|held_vs_holder)$",
-  "clips": [
-   "portion_lead",
-   "ladle_lead",
-   "ladle_pour_lead"
-  ],
-  "reason": "animation contract: authored station pose (QA allowlist by schedule segment): plater scooping/ladling into the bowls"
+  "a": "^obj:(egg_\\d+b?|skins_\\d|tomato_\\d|noodles|noodle_clump_\\d|wok_eggs|scallions)$",
+  "b": "^obj:(pot|wok|colander|bowl_[123]|egg_bowl|ice_bath|compost|plate_egg|dish_whites|dish_greens|oil_dish)$",
+  "kind": "^(prop_prop|held_vs_surface)$",
+  "withinOther": true,
+  "reason": "\u00a7gate (b): authored hand/tool contact only: food in its vessel"
  },
  {
-  "a": "^obj:bowl_[123]$",
-  "b": "^rat:scallion_cut$",
-  "kind": "^(rat_prop|held_vs_holder)$",
-  "clips": [
-   "sprinkle"
-  ],
-  "reason": "animation contract: authored station pose (QA allowlist by schedule segment): greens sprinkled over the bowls"
+  "a": "^obj:(spider|plating_spider|ladle|wok_spoon|long_chopsticks|chopsticks|tasting_spoon|brush|knife|paring_knife|scallion_knife|sponge)$",
+  "b": "^obj:(pot|wok|colander|bowl_[123]|egg_bowl|ice_bath|compost|plate_egg|dish_whites|dish_greens|oil_dish)$",
+  "kind": "^(prop_prop|held_vs_surface)$",
+  "withinOther": true,
+  "reason": "\u00a7gate (b): authored hand/tool contact only: tool tip in its vessel"
  },
  {
-  "a": "^obj:(pot|colander)$",
-  "b": "^rat:(noodle_cook|porter_a|porter_b)$",
-  "kind": "^(rat_prop|held_vs_holder)$",
-  "clips": [
-   "noodle_stir_lead",
-   "drop_in",
-   "tip_pot_a",
-   "tip_pot_b"
-  ],
-  "reason": "animation contract: authored station pose (QA allowlist by schedule segment): stirring/draining the pot"
- },
- {
-  "a": "^(rat:chef|rat:taster|obj:wok|obj:wok_spoon)$",
-  "b": "^(rat:chef|rat:taster)$",
-  "kind": "^(rat_rat|rat_prop|held_vs_holder)$",
-  "clips": [
-   "wok_stir",
-   "wok_stir_partner",
-   "wok_fold",
-   "wok_fold_partner",
-   "slide_out",
-   "slide_out_partner",
-   "taste_lead",
-   "taste_partner"
-  ],
-  "reason": "animation contract: authored station pose (QA allowlist by schedule segment): the two-rat wok crew on the crate"
- },
- {
-  "a": "^obj:bowl_[123]$",
+  "a": "^obj:",
   "b": "^rat:",
-  "kind": "^(rat_prop)$",
-  "clips": [
-   "eat",
-   "eat_b",
-   "eat_c"
-  ],
-  "reason": "animation contract: authored station pose (QA allowlist by schedule segment): head over its bowl while eating"
+  "kind": "^(rat_prop|held_vs_holder)$",
+  "bones": "^(hand|finger)",
+  "reason": "\u00a7gate (b): authored hand/tool contact only: paws on a handle/object (incl. the two-rat carry hand-off)"
  }
 ]
