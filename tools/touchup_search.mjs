@@ -75,6 +75,8 @@ const score = (cand, w, base) => page.evaluate(async ({ cand, w, base, focusR })
 	for (const t of w.times) {
 		await window.__seek(t, 1);
 		const r = window.__T.sample(t, { focus: w.focus, focusR });
+		// hard constraint: a rat's root stays over its own support (a push past the counter front read as no_support)
+		if (w.focus.startsWith("rat:")) { const P = D.ratObjects[w.focus.slice(4)].position, g = D.ground(P.x, P.z, P.y + 0.02, 0.05); if (!(g > 0) || Math.abs(g - P.y) > 0.015) { s += 0.08; n++; } }
 		for (const x of r.issues) {
 			if (x.allowed || (x.a !== w.focus && x.b !== w.focus)) continue;
 			const v = x.depth ?? x.gap ?? (/overlap|stacked/.test(x.kind) ? 0.02 : /no_support/.test(x.kind) ? 0.05 : 0);
@@ -92,7 +94,7 @@ for (const [wi, w] of mine.slice(0, opt.max).entries()) {
 	const base = existing.entries.concat(accepted);
 	const b0 = await score(null, w, base);
 	if (b0.s < 1e-4) { console.error(`#${wi} ${w.focus} t${w.t0}-${w.t1}: already clean`); continue; }
-	const cur = { [kind]: id, t0: Math.max(0, w.t0 - 2), t1: w.t1 + 2, dpos: [0, 0, 0], dyaw: 0, lift: 0, note: `touchup_search: ${w.kinds.join("/")} vs ${w.other}` };
+	const cur = { [kind]: id, t0: Math.max(0, w.t0 - 2), t1: w.t1 + 2, dpos: [0, 0, 0], dyaw: 0, lift: 0, ...(kind === "obj" ? { ease: 0.6 } : {}), note: `touchup_search: ${w.kinds.join("/")} vs ${w.other}` };
 	let best = b0.s;
 	const clone = (c) => JSON.parse(JSON.stringify(c));
 	const tryC = async (c) => { const r = await score(c, w, base); if (r.s < best - 1e-5) { best = r.s; Object.assign(cur, clone(c)); return true; } return false; };
