@@ -76,7 +76,7 @@ const score = (cand, w, base) => page.evaluate(async ({ cand, w, base, focusR })
 		await window.__seek(t, 1);
 		const r = window.__T.sample(t, { focus: w.focus, focusR });
 		// hard constraint: a rat's root stays over its own support (a push past the counter front read as no_support)
-		if (w.focus.startsWith("rat:")) { const P = D.ratObjects[w.focus.slice(4)].position, g = D.ground(P.x, P.z, P.y + 0.02, 0.05); if (!(g > 0) || Math.abs(g - P.y) > 0.015) { s += 0.08; n++; } }
+		if (w.focus.startsWith("rat:")) { const P = D.ratObjects[w.focus.slice(4)].position, g = D.ground(P.x, P.z, P.y + 0.02, 0.05); if (!(g > 0) || Math.abs(g - P.y) > 0.015) { s += 0.03; n++; } } // a penalty, not a reject (lift may fix a sunk root)
 		for (const x of r.issues) {
 			if (x.allowed || (x.a !== w.focus && x.b !== w.focus)) continue;
 			const v = x.depth ?? x.gap ?? (/overlap|stacked/.test(x.kind) ? 0.02 : /no_support/.test(x.kind) ? 0.05 : 0);
@@ -89,25 +89,38 @@ const score = (cand, w, base) => page.evaluate(async ({ cand, w, base, focusR })
 const accepted = [];
 let fixed = 0, unfixed = [];
 const T0 = Date.now();
-for (const [wi, w] of mine.slice(0, opt.max).entries()) {
-	const [kind, id] = w.focus.split(":");
-	const base = existing.entries.concat(accepted);
-	const b0 = await score(null, w, base);
-	if (b0.s < 1e-4) { console.error(`#${wi} ${w.focus} t${w.t0}-${w.t1}: already clean`); continue; }
-	const cur = { [kind]: id, t0: Math.max(0, w.t0 - 2), t1: w.t1 + 2, dpos: [0, 0, 0], dyaw: 0, lift: 0, ...(kind === "obj" ? { ease: 0.6 } : {}), note: `touchup_search: ${w.kinds.join("/")} vs ${w.other}` };
+async function searchOne(w, focus, base, label) {
+	const [kind, id] = focus.split(":");
+	const ww = { ...w, focus };
+	const b0 = await score(null, ww, base);
+	if (b0.s < 1e-4) return { b0: 0, best: 0, entry: null };
+	const cur = { [kind]: id, t0: Math.max(0, w.t0 - 2), t1: w.t1 + 2, dpos: [0, 0, 0], dyaw: 0, lift: 0, ...(kind === "obj" ? { ease: 0.6 } : {}), note: `touchup_search: ${w.kinds.join("/")} ${label}` };
 	let best = b0.s;
 	const clone = (c) => JSON.parse(JSON.stringify(c));
-	const tryC = async (c) => { const r = await score(c, w, base); if (r.s < best - 1e-5) { best = r.s; Object.assign(cur, clone(c)); return true; } return false; };
-	const steps = opt.wide ? [0.015, 0.035, 0.06, 0.08] : [0.015, 0.035, 0.06];
+	const tryC = async (c) => { const r = await score(c, ww, base); if (r.s < best - 1e-5) { best = r.s; Object.assign(cur, clone(c)); return true; } return false; };
+	const lim = kind === "obj" ? 0.12 : opt.wide ? 0.08 : 0.06;
+	const steps = kind === "obj" ? [0.02, 0.05, 0.09, 0.12] : opt.wide ? [0.015, 0.035, 0.06, 0.08] : [0.015, 0.035, 0.06];
 	for (let pass = 0; pass < opt.passes && best > 1e-4; pass++) {
-		for (const ax of [0, 2]) for (const sgn of [1, -1]) for (const st of steps) { const c = clone(cur); c.dpos[ax] = +(cur.dpos[ax] + sgn * st).toFixed(3); if (Math.abs(c.dpos[ax]) > (opt.wide ? 0.08 : 0.06)) continue; if (await tryC(c) && best < 1e-4) break; }
-		for (const l of [0.01, 0.025]) { if (best < 1e-4) break; const c = clone(cur); c.lift = l; await tryC(c); }
-		if (kind === "rat") for (const y of [15, -15]) { if (best < 1e-4) break; const c = clone(cur); c.dyaw = cur.dyaw + y; if (Math.abs(c.dyaw) > 25) continue; await tryC(c); }
+		for (const ax of [0, 2]) for (const sgn of [1, -1]) for (const st of steps) { const c = clone(cur); c.dpos[ax] = +(cur.dpos[ax] + sgn * st).toFixed(3); if (Math.abs(c.dpos[ax]) > lim) continue; if (await tryC(c) && best < 1e-4) break; }
+		for (const l of [-0.02, -0.01, 0.01, 0.025, 0.04]) { if (best < 1e-4) break; const c = clone(cur); c.lift = l; await tryC(c); }
+		for (const y of kind === "rat" ? [15, -15] : [30, -30]) { if (best < 1e-4) break; const c = clone(cur); c.dyaw = cur.dyaw + y; if (Math.abs(c.dyaw) > (kind === "rat" ? 25 : 60)) continue; await tryC(c); }
 	}
-	const gain = 1 - best / b0.s;
-	if (gain >= opt.minGain) { accepted.push(clone(cur)); if (best < 1e-4) fixed++; else unfixed.push(`${w.focus} t${w.t0}-${w.t1} partial ${(gain * 100).toFixed(0)}%`); }
-	else unfixed.push(`${w.focus} t${w.t0}-${w.t1} (${w.kinds.join("/")}) gain ${(gain * 100).toFixed(0)}%`);
-	console.error(`#${wi}/${merged.length} ${w.focus} t${w.t0}-${w.t1} ${(b0.s * 1000).toFixed(0)} -> ${(best * 1000).toFixed(0)} mm·n  dpos ${cur.dpos} lift ${cur.lift} yaw ${cur.dyaw}  (${((Date.now() - T0) / 1000).toFixed(0)}s)`);
+	return { b0: b0.s, best, entry: 1 - best / b0.s >= opt.minGain ? clone(cur) : null };
+}
+for (const [wi, w] of mine.slice(0, opt.max).entries()) {
+	let base = existing.entries.concat(accepted);
+	const r1 = await searchOne(w, w.focus, base, `vs ${w.other}`);
+	if (r1.b0 === 0) { console.error(`#${wi} ${w.focus} t${w.t0}-${w.t1}: already clean`); continue; }
+	if (r1.entry) { accepted.push(r1.entry); base = base.concat([r1.entry]); }
+	let line = `${w.focus} ${(r1.b0 * 1000).toFixed(0)}->${(r1.best * 1000).toFixed(0)}`;
+	// both sides of a pair: the object (bowl, dish, jar, slid up to 12 cm / turned) or the other rat, from the improved state
+	if (r1.best > 1e-4 && w.other && /^(rat|obj):/.test(w.other)) {
+		const r2 = await searchOne(w, w.other, base, `(other side of ${w.focus})`);
+		if (r2.entry) accepted.push(r2.entry);
+		line += `; ${w.other} ${(r2.b0 * 1000).toFixed(0)}->${(r2.best * 1000).toFixed(0)}`;
+		if (r2.best < 1e-4) fixed++; else unfixed.push(`${w.focus}/${w.other} t${w.t0}-${w.t1}`);
+	} else if (r1.best < 1e-4) fixed++; else unfixed.push(`${w.focus} t${w.t0}-${w.t1} (${w.kinds.join("/")})`);
+	console.error(`#${wi}/${mine.length} t${w.t0}-${w.t1} ${line} mm·n (${((Date.now() - T0) / 1000).toFixed(0)}s)`);
 }
 await browser.close(); server.close();
 console.log(JSON.stringify({ windows: merged.length, accepted: accepted.length, fullyFixed: fixed, unfixed }, null, 1));
