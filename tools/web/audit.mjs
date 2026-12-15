@@ -210,11 +210,12 @@ async function scenarioPage(T, withPokes) {
 	// (escalation); sample through each reaction with the same gates
 	const hasPoke = await k.page.evaluate(() => typeof window.__engine?.director?.poke === "function");
 	if (withPokes && hasPoke) {
-		let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
-		const rats = await k.page.evaluate(() => window.__engine.director.rats);
-		const plan = [];
-		for (let i = 0; i < Number(opt.pokes ?? 6); i++) plan.push({ t: Math.round(10 + rnd() * (T - 40)), rats: [rats[Math.floor(rnd() * rats.length)]], n: 1 });
-		plan.push({ t: Math.round(10 + rnd() * (T - 40)), rats: [rats[Math.floor(rnd() * rats.length)]], n: 4 });
+		// FIXED schedule (absolute seconds, rats by name) so the scenario rows don't move when the cycle length
+		// or the roster changes; a rat that is no longer in the roster is replaced by the next one alphabetically
+		const rats = (await k.page.evaluate(() => window.__engine.director.rats)).slice().sort();
+		const pick = (name) => rats.includes(name) ? name : rats.find((r) => r > name) || rats[0];
+		const PLAN = [[47, "porter_b", 1], [94, "cracker_2", 1], [101, "plater", 1], [108, "scallion_wash", 1], [116, "porter_a", 1], [124, "scorer", 1], [131, "cracker_1", 4]];
+		const plan = PLAN.filter(([t]) => t < T - 6).map(([t, r, n]) => ({ t, rats: [pick(r)], n }));
 		for (const p of plan) {
 			const id = p.rats[0];
 			for (let j = 0; j < p.n; j++) {
@@ -244,8 +245,8 @@ async function scenarioPage(T, withPokes) {
 }
 // needle drops at several cycle fractions (--needles 0.2,0.5,0.8), pokes on the first page
 async function scenarioPhase() {
-	const fr = String(opt.needles ?? "0.2,0.5,0.8").split(",").map(Number);
-	const Ts = fr.map((f) => Math.round((opt.t1 * f) / 2) * 2);
+	// FIXED absolute needle times (not cycle fractions), clipped to the cycle
+	const Ts = String(opt.needles ?? "140,350,560").split(",").map(Number).filter((t) => t < opt.t1 - 60);
 	const pages = [];
 	for (let i = 0; i < Ts.length; i++) pages.push(await scenarioPage(Ts[i], i === 0));
 	return { ready: pages.every((p) => p.ready), T: Ts.join(","), hasPoke: pages[0]?.hasPoke, pokePlan: pages[0]?.pokePlan, log: { warnings: pages.flatMap((p) => p.log?.warnings || []), errors: pages.flatMap((p) => p.log?.errors || []) }, samples: pages.flatMap((p) => p.samples) };

@@ -29,6 +29,8 @@ Render on all of them: 0 black frames or blocks. One 16 px live-mode block dip a
 - **Time-windowed allowlist entries go stale whenever the director retimes the cycle.** Better: scope by schedule segment (rat + clip/task id from `director.schedule.segments`) instead of seconds.
 - **Allowlist entries can be scoped** with `within` (an object's bounds) and `t: [t0, t1]` (authored windows). Never allowlist a whole pair for the whole cycle.
 
+- **Determinism (2026-12-15).** The same commit run twice gives byte-identical raw records, for geo (535 records, visibility included) and scenarios (1517). The real swing source was the *scenario schedule*: needle drops were placed at fractions of the cycle and pokes at seeded-random times within [10, T-40] on rats[index]. Any change to the cycle length or roster moved every needle and poke, so ±20 between "near-identical" commits. → *Fixed absolute schedule: needles at 140/350/560 s, pokes at fixed times on named rats.* Remaining legitimate differences between commits come from the bake itself.
+
 ## Next time
 - §25d: once the bake table ships, add a data-only pass over the table (no rendering), which is exact and much faster. Keep the live-page pass for the reactive layer.
 - Treat wire racks / slatted crates as support (rays fall between the wires: blancher on the oven rack, porter on the crate).
