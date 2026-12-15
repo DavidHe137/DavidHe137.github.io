@@ -1160,7 +1160,7 @@ export async function createDirector(opts) {
 				for (const r of crew) { touched.add(r); rs[r].t = Math.max(rs[r].t, start); }
 				const tool = st.tool && objects[st.tool] ? st.tool : null;
 				const toolP = tool ? objPosAt(tool, rs[lead].t) : st.at ? place(st.at).p.clone() : rs[lead].p.clone();
-				if (st.at) walk(lead, place(st.at).p, { start });
+				if (st.at) walk(lead, place(st.at).p, { start, allowInside: place(st.at).inside }); // an `inside` station spot is exact (a scoop spot on a burner grate)
 				else walk(lead, standoff(lead, toolP, st.dist ?? 0.06).p, { start });
 				// partners line up along the tool, alternating sides, facing it -- or where the lead clip
 				// says (meta.crew.partnerAt: [x, y] in the lead's Blender root axes = left, -forward)
@@ -1567,7 +1567,7 @@ export async function createDirector(opts) {
 	// height grid. Resting objects (board, towel, tomato, mug ...): a broad flat one under the root is
 	// stood on; a small one is stepped out of. Stateless (a function of the poses at t); hops skipped.
 	const _rc = Object.assign(new THREE.Raycaster(), { firstHitOnly: true }), _dn = new THREE.Vector3(0, -1, 0), _o = new THREE.Vector3(), _sb = new THREE.Box3();
-	let ratRoots = null, settleCache = null;
+	let ratRoots = null, settleCache = null, GRATES = null;
 	function settleSupports(t) {
 		// targets: every visible solid mesh that is not a rat (the scene's real geometry, as checks see it);
 		// owner: the object (if any) whose holder it hangs under -- held/carried objects are skipped
@@ -1590,10 +1590,15 @@ export async function createDirector(opts) {
 			settleCache = { t, targets, owner };
 		}
 		const { targets, owner } = settleCache;
+		// §24c: a burner grate is a support at its bar tops (rays and the 2 cm grid fall between the bars:
+		// the blancher scooping on the back-left burner sank to the pan with only its head above the bars)
+		GRATES ||= obstacles.filter((o) => /burner_grate/.test(o.name)).map((o) => ({ x0: o.anchor.x + o.min.x, x1: o.anchor.x + o.max.x, z0: o.anchor.z + o.min.z, z1: o.anchor.z + o.max.z, top: o.anchor.y + o.max.y }));
 		for (const id of ids) {
 			const s = SEG[id][segAt(id, t)];
 			if (s.kind === "hop") continue;
 			const P = ratObjects[id].position;
+			const gr = GRATES.find((q) => P.x > q.x0 && P.x < q.x1 && P.z > q.z0 && P.z < q.z1 && Math.abs(q.top - P.y) < 0.03);
+			if (gr) { P.y = gr.top; continue; }
 			const g = ground(P.x, P.z, P.y + 0.03, 0);
 			if (g > P.y + 0.004 && g < P.y + 0.03) P.y = g;
 			if (s.kind === "idle" && place(R_[id].home || id).inside) continue; // tucked in on purpose (napper)

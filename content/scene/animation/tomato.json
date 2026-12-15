@@ -35,7 +35,9 @@
     -0.4306
    ],
    "yaw": 90,
-   "inside": true
+   "inside": true,
+   "y": 0.97,
+   "note": "\u00a724c: on the back-left burner grate (bar tops 0.97) now that the kettle is gone; it sank to the pan (0.92)"
   },
   "score_3": {
    "at": [
@@ -53,7 +55,9 @@
     -0.4306
    ],
    "yaw": 90,
-   "inside": true
+   "inside": true,
+   "y": 0.97,
+   "note": "\u00a724c: on the back-left burner grate (bar tops 0.97) now that the kettle is gone; it sank to the pan (0.92)"
   },
   "scorer_wait": {
    "at": [
