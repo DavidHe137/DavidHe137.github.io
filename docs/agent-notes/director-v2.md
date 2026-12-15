@@ -114,3 +114,13 @@ runs the whole 700 s cycle in ~100 s. HEAD 7df918f: 306 episode failures at step
   at 0.1 m/s, and only the hop the break froze is landed during the dance (one starting in the exit fade jumped).
   Crowded rats (no room at their frozen spot) dance `dance_rear_sway` in place instead of an idle.
 - Cycle 700 s (the blancher's lane trips added ~45 s to the serial recipe).
+
+## Round 6: generic contact resolver (bake)
+
+`resolveContacts(t)` runs on the bake's sampling page only (`?resolve=1`, set by tools/bake_cycle.mjs), twice per
+frame after the support settle, then a re-settle. Each rat is posed from its clips (`rig.poseOnly()`, no IK/sim) and
+tested as 10 bone spheres (head, nose, spine_01/02, hips, thighs, upper arms, tail_01) against the BVH of every
+visible solid mesh (statics + resting objects; small food/tools skipped while the rat acts), then rat x rat on the
+same spheres (give/take exempt, push split by mobility). Pushes are horizontal, capped 5 cm, rejected when they leave
+the rat's level (the sink), ignore the support under a sphere, and are eased by the bake (0.13 m/s). Self-audit
+(geo, step 3): 212 -> 155. Blancher home moved off the new cookbooks.

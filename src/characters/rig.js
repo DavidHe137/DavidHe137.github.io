@@ -681,6 +681,7 @@ export function createRig(root, opts = {}) {
 		clipTime: () => currentAction?.time ?? 0,
 		action: (n) => actions[n],
 		has: (n) => !!clipByName[n],
+		poseOnly() { mixer.update(0); root.updateMatrixWorld(true); }, // the clip pose at the set times, no IK/sim (bake-time contact checks)
 		lookAt(p) { look.target = p ? (look.target || V()).copy(p) : null; },
 		setHandTarget(side, p, w = 1) { handTargets[side] = p ? { p: p.clone(), w } : null; },
 		setPlanting(on) { plantEnabled = on; },

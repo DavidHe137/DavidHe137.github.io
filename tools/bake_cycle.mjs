@@ -29,7 +29,7 @@ const page = await browser.newPage({ viewport: { width: 320, height: 200 } });
 const warnings = [];
 page.on("console", (m) => { if (/\[director\]/.test(m.text())) warnings.push(m.text().slice(0, 300)); });
 page.on("pageerror", (e) => warnings.push("pageerror: " + e.message));
-const url = (q) => `http://127.0.0.1:${server.address().port}/kitchen.html?t=0&render=full&bake=0&still=1&quality=${opt.quality}&nointro=1&dynres=0&post=0${q}`;
+const url = (q) => `http://127.0.0.1:${server.address().port}/kitchen.html?t=0&render=full&bake=0&resolve=1&still=1&quality=${opt.quality}&nointro=1&dynres=0&post=0${q}`;
 // 1. the plan's collision data, scanned from the FULL render scene (?collision=0), written as the file every
 //    render path then plans on (§25d: ?render=lean must compile the identical plan)
 opt.collisionOut ??= "content/scene/animation.collision.bin";
@@ -89,7 +89,7 @@ server.close();
 // tomato, the edge-footing search). Offline we can look ahead: rate-limit each correction (forward then
 // backward pass, so it eases in before and out after) to --vmax m/s. A one-frame shove becomes a small
 // lean-aside; sustained offsets (stepping onto a board, off a lip) are kept, eased over a few frames.
-opt.vmax ??= 0.1; // §24c: 0.25 per axis + a scurry read as 2.5-3 cm root jumps per 1/30 s frame (test_dance_edges)
+opt.vmax ??= 0.13; // §24c: 0.25 per axis + a scurry read as 2.5-3 cm root jumps per 1/30 s frame (test_dance_edges)
 const spikes = [];
 info.rats.forEach((id, ri) => {
 	const lim = opt.vmax / opt.hz;

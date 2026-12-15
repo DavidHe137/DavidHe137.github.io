@@ -270,11 +270,11 @@
   },
   "rest_blancher": {
    "at": [
-    1.79,
+    1.915,
     0.92,
-    -0.14
+    -0.42
    ],
-   "note": "§24c: same as blancher_home (the back-deck spot got nudged into the gap between the sugar jar and the oil)"
+   "note": "§24c: the free back of the right deck (the cookbooks now stand at x 1.81-2.0 by the front: the blancher sat in them)"
   },
   "rest_peeler_1": {
    "at": [

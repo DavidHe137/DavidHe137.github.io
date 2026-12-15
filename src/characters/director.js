@@ -1629,6 +1629,114 @@ export async function createDirector(opts) {
 	// stood on; a small one is stepped out of. Stateless (a function of the poses at t); hops skipped.
 	const _rc = Object.assign(new THREE.Raycaster(), { firstHitOnly: true }), _dn = new THREE.Vector3(0, -1, 0), _o = new THREE.Vector3(), _sb = new THREE.Box3();
 	let ratRoots = null, settleCache = null, GRATES = null;
+	// §24c generic contact resolver (bake + unbaked runtime; the bake rate-limits the result, so nothing pops):
+	// each rat is a few spheres off its root by posture (head, chest, belly, hips). Every sphere is tested
+	// against the BVH of every rendered solid mesh (statics and resting objects) near it; a penetration pushes
+	// the root out horizontally (summed per rat, capped). Small food/tools are skipped while the rat works
+	// (an act): scoring, cutting and picking are meant to touch them. Bowls, plates, pots, furniture always count
+	const SPH = {
+		fours: [[0.068, 0.034, 0.017], [0.03, 0.034, 0.021], [-0.008, 0.034, 0.023], [-0.045, 0.034, 0.021]],
+		reared: [[0.024, 0.104, 0.017], [0.012, 0.07, 0.021], [-0.02, 0.036, 0.023]],
+	};
+	const _c = new THREE.Vector3(), _lc = new THREE.Vector3(), _im = new THREE.Matrix4(), _tri = new THREE.Triangle(), _n = new THREE.Vector3(), _cp = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
+	const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3(), _bxR = new THREE.Box3();
+	let resolveBoxes = null;
+	const RESOLVE = typeof location !== "undefined" && /[?&]resolve=1(&|$)/.test(location.search); // the bake's sampling page only: too heavy per frame live
+	const BONE_SPH = [["head", 0.017], ["nose", 0.012], ["spine_02", 0.021], ["spine_01", 0.022], ["hips", 0.021], ["thigh.L", 0.013], ["thigh.R", 0.013], ["upper_arm.L", 0.011], ["upper_arm.R", 0.011], ["tail_01", 0.01]];
+	function triNormal(g, fi, out) {
+		const ix = g.index, P = g.attributes.position;
+		const i0 = ix ? ix.getX(fi * 3) : fi * 3, i1 = ix ? ix.getX(fi * 3 + 1) : fi * 3 + 1, i2 = ix ? ix.getX(fi * 3 + 2) : fi * 3 + 2;
+		_tri.set(_va.fromBufferAttribute(P, i0), _vb.fromBufferAttribute(P, i1), _vc.fromBufferAttribute(P, i2));
+		return _tri.getNormal(out);
+	}
+	function resolveContacts(t) {
+		if (cfg.resolve === false || !settleCache) return;
+		const { targets, owner } = settleCache;
+		if (!resolveBoxes || resolveBoxes.t !== settleCache.t) {
+			resolveBoxes = { t: settleCache.t, list: targets.filter((n) => n.geometry?.boundsTree).map((n) => { n.updateWorldMatrix(true, false); if (!n.geometry.boundingBox) n.geometry.computeBoundingBox(); const b = n.geometry.boundingBox.clone().applyMatrix4(n.matrixWorld); return { n, b, k: owner.get(n) || null, s: n.matrixWorld.getMaxScaleOnAxis() }; }) };
+		}
+		for (const e of resolveBoxes.list) if (e.k) { e.n.updateWorldMatrix(true, false); e.b.copy(e.n.geometry.boundingBox).applyMatrix4(e.n.matrixWorld); }
+		const maxPush = cfg.resolveMax ?? 0.05;
+		const WS = {};
+		for (const id of ids) {
+			if (R_[id].pinned) continue;
+			const s = SEG[id][segAt(id, t)];
+			if (!s || s.kind === "hop") continue;
+			if (s.kind === "idle" && place(R_[id].home || id).inside) continue;
+			const o = ratObjects[id], P = o.position, sc = o.scale.y || 1, yaw = o.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
+			let sph = SPH[QUAD && postureOf(s.clip) === "fours" ? "fours" : "reared"], world = null;
+			if (rigs[id]?.poseOnly && cfg.resolveBones !== false) { // the real clip pose: spheres on the bones
+				o.updateMatrixWorld(true); rigs[id].poseOnly();
+				world = [];
+				for (const [bn, r] of BONE_SPH) { const b = rigs[id].bone(bn); if (b) world.push([b.getWorldPosition(new THREE.Vector3()), r]); }
+				if (!world.length) world = null;
+			}
+			if (world) WS[id] = world;
+			_bxR.min.set(P.x - 0.13, P.y, P.z - 0.13); _bxR.max.set(P.x + 0.13, P.y + 0.15, P.z + 0.13);
+			const near = resolveBoxes.list.filter((e) => e.b.intersectsBox(_bxR) && !(e.k && s.kind === "act" && !footOf(e.k)));
+			if (!near.length) continue;
+			let px = 0, pz = 0;
+			const list = world || sph.map(([f, u, r0]) => [new THREE.Vector3(P.x + fx * f * sc, P.y + u * sc, P.z + fz * f * sc), r0]);
+			for (const [cw, r0] of list) {
+				const r = r0 * sc;
+				_c.copy(cw);
+				for (const e of near) {
+					if (_c.x < e.b.min.x - r || _c.x > e.b.max.x + r || _c.y < e.b.min.y - r || _c.y > e.b.max.y + r || _c.z < e.b.min.z - r || _c.z > e.b.max.z + r) continue;
+					_im.copy(e.n.matrixWorld).invert();
+					_lc.copy(_c).applyMatrix4(_im);
+					const hit = e.n.geometry.boundsTree.closestPointToPoint(_lc, _cp, 0, r / e.s);
+					if (!hit) continue;
+					triNormal(e.n.geometry, hit.faceIndex, _n);
+					const dx = _lc.x - hit.point.x, dy = _lc.y - hit.point.y, dz = _lc.z - hit.point.z;
+					const inside = dx * _n.x + dy * _n.y + dz * _n.z < 0;
+					const d = hit.distance * e.s, depth = inside ? r + d : r - d;
+					if (depth <= 0.001) continue;
+					_vb.copy(_n).transformDirection(e.n.matrixWorld);
+					if (_vb.y > 0.7 && !inside) continue; // the support under it (counter, stand top): settle's job, never a sideways shove
+					// push direction (world, horizontal): away from the closest point, or the outward normal when inside
+					_va.set(inside ? _n.x : dx, inside ? _n.y : dy, inside ? _n.z : dz).transformDirection(e.n.matrixWorld);
+					let hx = _va.x, hz = _va.z, hl = Math.hypot(hx, hz);
+					if (hl < 0.2) { hx = _c.x - (e.b.min.x + e.b.max.x) / 2; hz = _c.z - (e.b.min.z + e.b.max.z) / 2; hl = Math.hypot(hx, hz); if (hl < 1e-6) continue; } // a lid or a rim over the sphere: out the short way from the thing's middle
+					px += (hx / hl) * depth; pz += (hz / hl) * depth;
+				}
+			}
+			const L = Math.hypot(px, pz);
+			if (L < 1e-4) continue;
+			const k = Math.min(1, maxPush / L);
+			// stay on the rat's own level: a push over a hole or an edge (the sink, the counter front) is shortened or dropped
+			for (const f of [1, 0.5, 0.25]) {
+				const nx = P.x + px * k * f, nz = P.z + pz * k * f;
+				if (onLevel(nx, nz, P.y) && Math.abs(ground(nx, nz, P.y + 0.02, 0.03) - P.y) < 0.02) { P.x = nx; P.z = nz; break; }
+			}
+		}
+		// rat x rat on the bone spheres (the capsule pass is coarser): pairs split the push by mobility
+		if (cfg.resolveRats === false) return;
+		const rid = Object.keys(WS);
+		for (let i = 0; i < rid.length; i++) for (let j = i + 1; j < rid.length; j++) {
+			const A = rid[i], B = rid[j], pa = ratObjects[A].position, pb = ratObjects[B].position;
+			if (Math.abs(pa.x - pb.x) > 0.3 || Math.abs(pa.z - pb.z) > 0.3 || Math.abs(pa.y - pb.y) > 0.12) continue;
+			const ga = /^(give|take)/.test(SEG[A][segAt(A, t)]?.clip || ""), gb = /^(give|take)/.test(SEG[B][segAt(B, t)]?.clip || "");
+			if (ga && gb) continue;
+			const ma = mobility(A, t), mb = mobility(B, t);
+			if (ma + mb < 1e-4) continue;
+			let px = 0, pz = 0;
+			for (const [ca, ra] of WS[A]) for (const [cb, rb] of WS[B]) {
+				const dx = ca.x - cb.x, dy = ca.y - cb.y, dz = ca.z - cb.z, d = Math.hypot(dx, dy, dz), need = ra + rb + 0.002;
+				if (d >= need) continue;
+				let hx = dx, hz = dz, hl = Math.hypot(hx, hz);
+				if (hl < 1e-4) { hx = pa.x - pb.x; hz = pa.z - pb.z; hl = Math.hypot(hx, hz) || 1; }
+				px += (hx / hl) * (need - d); pz += (hz / hl) * (need - d);
+			}
+			const L = Math.hypot(px, pz);
+			if (L < 1e-4) continue;
+			const k = Math.min(1, maxPush / L), wa = ma / (ma + mb), wb = mb / (ma + mb);
+			for (const [P, w, sg] of [[pa, wa, 1], [pb, wb, -1]]) {
+				if (w <= 0) continue;
+				const nx = P.x + sg * px * k * w, nz = P.z + sg * pz * k * w;
+				if (onLevel(nx, nz, P.y)) { P.x = nx; P.z = nz; }
+			}
+		}
+	}
 	function settleSupports(t) {
 		// targets: every visible solid mesh that is not a rat (the scene's real geometry, as checks see it);
 		// owner: the object (if any) whose holder it hangs under -- held/carried objects are skipped
@@ -1774,7 +1882,7 @@ export async function createDirector(opts) {
 		}
 		if (!BAKE) { // §25d: a baked cycle already holds these (no per-frame raycasts)
 			if (dw < 0.999) separate(tt);
-			if (!warm) settleSupports(tt);
+			if (!warm) { settleSupports(tt); if (RESOLVE) { resolveContacts(tt); resolveContacts(tt); settleSupports(tt); } } // offline only (tools/bake_cycle.mjs sets ?resolve=1): two resolve passes converge, then re-seat
 			// unbaked (a partial roster, ?bake=0, a stale bake): ease the passes' corrections at the bake's
 			// 0.25 m/s, so a support shove is never a jump (test_dance_edges with 8 rats saw 3.5 cm in a frame)
 			if (!warm && dt > 0) for (const id of ids) {
