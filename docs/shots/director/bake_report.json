@@ -4,12 +4,12 @@
  "frames": 7200,
  "rats": 16,
  "fingerprint": "p1e4d0bca",
- "bytes": 277394,
- "runs": 1319,
- "correctedFramesPct": 36.6,
+ "bytes": 270764,
+ "runs": 1451,
+ "correctedFramesPct": 35.4,
  "maxCorrection": 0.1813,
- "overlap": 20,
- "smoothedFrames": 3770,
+ "overlap": 21,
+ "smoothedFrames": 3664,
  "smoothedAt": [
   "chef@430",
   "chef@431",
@@ -26,17 +26,11 @@
   "chef@620",
   "chef@433",
   "chef@434",
-  "taster@4",
-  "taster@13",
-  "taster@31",
   "taster@37",
-  "taster@39",
-  "taster@60",
-  "taster@125",
-  "taster@133",
-  "taster@166",
-  "taster@208",
-  "taster@249",
+  "taster@199",
+  "taster@207",
+  "taster@217",
+  "taster@259",
   "taster@340",
   "taster@341",
   "taster@352",
@@ -44,9 +38,9 @@
   "taster@355",
   "taster@362",
   "taster@372",
+  "taster@383",
   "taster@385",
   "taster@386",
-  "taster@390",
   "taster@429",
   "taster@430",
   "taster@431",
@@ -70,14 +64,20 @@
   "taster@579",
   "taster@586",
   "taster@589",
-  "taster@621"
+  "taster@621",
+  "taster@630",
+  "taster@360",
+  "taster@384",
+  "taster@407",
+  "taster@435",
+  "taster@0"
  ],
  "overlapSamples": [
   {
    "t": 45.5,
    "a": "scallion_cut",
    "b": "noodle_cook",
-   "dist": 0.009
+   "dist": 0.035
   },
   {
    "t": 48,
@@ -86,16 +86,16 @@
    "dist": 0.032
   },
   {
-   "t": 91,
-   "a": "seasoner",
-   "b": "noodle_cook",
-   "dist": 0.019
-  },
-  {
    "t": 269.5,
    "a": "peeler_1",
    "b": "peeler_2",
    "dist": 0.005
+  },
+  {
+   "t": 297.5,
+   "a": "seasoner",
+   "b": "porter_a",
+   "dist": 0.025
   },
   {
    "t": 329,
@@ -116,16 +116,16 @@
    "dist": 0.03
   },
   {
+   "t": 384,
+   "a": "taster",
+   "b": "cracker_1",
+   "dist": 0.017
+  },
+  {
    "t": 385.5,
    "a": "cracker_1",
    "b": "porter_a",
-   "dist": 0.026
-  },
-  {
-   "t": 389,
-   "a": "taster",
-   "b": "cracker_1",
-   "dist": 0.024
+   "dist": 0.027
   },
   {
    "t": 392,
@@ -144,6 +144,12 @@
    "a": "chef",
    "b": "cracker_1",
    "dist": 0.036
+  },
+  {
+   "t": 435,
+   "a": "chef",
+   "b": "cracker_1",
+   "dist": 0.038
   },
   {
    "t": 440.5,
