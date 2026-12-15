@@ -1,7 +1,7 @@
 {
  "version": 2,
  "note": "Animation-track scene data (SPEC §18, §21). Places resolve through sockets/stands at runtime; 'at' is only a fallback. Station actions not yet authored fall back to the 'work' clip. Units add content/scene/animation/<unit>.json fragments. Phase 2 (SPEC §24): cooks only (16 rats); the tomato track starts at t=0 in parallel with the pot; static gaps are filled at plan time (director 'fill').",
- "cycle": 640,
+ "cycle": 700,
  "bake": "/content/scene/animation.bake.bin",
  "collision": "/content/scene/animation.collision.bin",
  "counterY": 0.92,
@@ -750,17 +750,18 @@
   },
   "bowl_home": {
    "at": [
-    -0.86,
+    0.54,
     0.92,
-    -0.2
+    -0.55
    ],
-   "note": "§24c: the clean bowls rest nested on the counter beside the dish rack (in the rack they sat 50 mm into the wire): bowl_1 at the base, bowl_2 in it, bowl_3 on top"
+   "inside": true,
+   "note": "§24c: the clean bowls rest nested under the hutch board (free-spot scan: clear of props/objects, least rat traffic); beside the dish rack they sat on the scallion cutter spot"
   },
   "bowl_drop": {
    "at": [
-    -0.74,
+    0.42,
     0.92,
-    -0.36
+    -0.47
    ],
    "note": "carriers set a bowl down here, then it is slid onto the stack"
   },
@@ -771,6 +772,60 @@
     -0.09
    ],
    "note": "§24c: in front of the dish rack (it lay 13 mm into the rack)"
+  },
+  "lane_cw": {
+   "at": [
+    1.01,
+    0.92,
+    -0.505
+   ],
+   "inside": true,
+   "note": "§24c hob walk lane: left counter -> left frame bar (0.955) -> back ledge (1.01) -> right deck; the grate pans between the bars are no support"
+  },
+  "lane_fs": {
+   "at": [
+    1.075,
+    0.955,
+    -0.505
+   ],
+   "inside": true,
+   "note": "§24c hob walk lane: left counter -> left frame bar (0.955) -> back ledge (1.01) -> right deck; the grate pans between the bars are no support"
+  },
+  "lane_fn": {
+   "at": [
+    1.075,
+    0.955,
+    -0.565
+   ],
+   "inside": true,
+   "note": "§24c hob walk lane: left counter -> left frame bar (0.955) -> back ledge (1.01) -> right deck; the grate pans between the bars are no support"
+  },
+  "lane_lw": {
+   "at": [
+    1.115,
+    1.01,
+    -0.597
+   ],
+   "inside": true,
+   "note": "§24c hob walk lane: left counter -> left frame bar (0.955) -> back ledge (1.01) -> right deck; the grate pans between the bars are no support"
+  },
+  "lane_le": {
+   "at": [
+    1.765,
+    1.01,
+    -0.597
+   ],
+   "inside": true,
+   "note": "§24c hob walk lane: left counter -> left frame bar (0.955) -> back ledge (1.01) -> right deck; the grate pans between the bars are no support"
+  },
+  "lane_dn": {
+   "at": [
+    1.8,
+    0.92,
+    -0.55
+   ],
+   "inside": true,
+   "note": "§24c hob walk lane: left counter -> left frame bar (0.955) -> back ledge (1.01) -> right deck; the grate pans between the bars are no support"
   }
  },
  "roster": [
@@ -2424,7 +2479,7 @@
     },
     {
      "rat": "chef",
-     "do": "sniff",
+     "do": "look_around",
      "face": "taster",
      "look": "taster"
     },
@@ -3173,5 +3228,20 @@
   }
  ],
  "ratRadius": 0.034,
- "homeGap": 0.11
+ "homeGap": 0.11,
+ "hobLane": {
+  "x0": 1.06,
+  "x1": 1.78,
+  "z0": -0.7,
+  "z1": 0.1,
+  "via": [
+   "lane_cw",
+   "lane_fs",
+   "lane_fn",
+   "lane_lw",
+   "lane_le",
+   "lane_dn"
+  ],
+  "note": "§24c: a walk from the left counter to the right deck (or back) follows these lane spots; the hob between the grate bars is no support"
+ }
 }

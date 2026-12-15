@@ -91,3 +91,26 @@ Branch `claude/kitchen-v2-director`. Owns `content/scene/animation.json` (+ frag
   - The used scallion dish stacks into the used egg bowl (it lay inside the crate footprint).
   - scallion_cut's eat seat is 15 cm from the seasoner.
   - Twice now, an inline `//` comment swallowed the rest of a one-line statement. Run `node --check` on a copy of director.js before committing.
+
+## Gate round 3 (on 7df918f)
+
+Self-audit: QA's tools/web/audit.mjs (worktree of claude/kitchen-v2-qa) with `--root <this checkout> --phases geo --step 3`
+runs the whole 700 s cycle in ~100 s. HEAD 7df918f: 306 episode failures at step 3 -> 232 here.
+
+- Hob: the grate pans between the bars are no support (QA's 5-ray float). Nobody stands on the hob any more except
+  on real tops: `cfg.hobLane` routes every left-counter <-> right-deck walk over the left frame bar (0.955) and the
+  range's back ledge (1.01, z -0.59..-0.64) to the right deck. Blanch re-laid: the spider scoops the scored tomatoes
+  where they lie (score station, from the west, 1-2-3), the blancher crosses by the lane to the dip stand, hops down
+  to `stand_off`, crosses back and tips each tomato into the ice bath itself; the ice runner fishes it out. No hob
+  staging (stage_tomatoes now only sends the crews to their rests). Spider rest on the free right deck.
+- Rats are capsules in the separation pass (root +-5 cm along the heading, r 2.9 cm), not discs; paw hand-overs
+  (give/take) are exempt. rat x rat 74 -> 43.
+- No `sniff` beats (fill, held fill, poke level 3): the clip puts the shoulders 6 mm over the counter, the upper arm
+  17 mm through it (38 QA episodes). look_around instead.
+- Held clearance: a held thing (not a wielded tool clip) is lifted so its box never dips into the support under it.
+- Board: rats on a cutting-board spot stand on it (snap and settle search 4.5 cm up; the board is 3.8 cm).
+- No root jumps > 2 cm per 1/30 s (test_dance_edges --rats 16): walks capped at 0.42 m/s (clip time follows the
+  distance, no foot slide), hops eased with an airborne window that widens with the hop, bake corrections eased
+  at 0.1 m/s, and only the hop the break froze is landed during the dance (one starting in the exit fade jumped).
+  Crowded rats (no room at their frozen spot) dance `dance_rear_sway` in place instead of an idle.
+- Cycle 700 s (the blancher's lane trips added ~45 s to the serial recipe).

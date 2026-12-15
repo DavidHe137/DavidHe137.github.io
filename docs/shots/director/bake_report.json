@@ -1,299 +1,209 @@
 {
- "cycle": 640,
+ "cycle": 700,
  "hz": 10,
- "frames": 6400,
+ "frames": 7000,
  "rats": 16,
- "fingerprint": "pa95db759",
- "bytes": 121886,
- "runs": 565,
- "correctedFramesPct": 18.2,
- "maxCorrection": 0.1289,
- "overlap": 37,
- "smoothedFrames": 530,
+ "fingerprint": "p408e43d7",
+ "bytes": 165534,
+ "runs": 569,
+ "correctedFramesPct": 23.1,
+ "maxCorrection": 0.1267,
+ "overlap": 22,
+ "smoothedFrames": 1169,
  "smoothedAt": [
-  "chef@388",
-  "chef@391",
-  "chef@395",
-  "chef@416",
-  "chef@418",
-  "chef@387",
-  "chef@415",
-  "chef@513",
-  "chef@514",
-  "chef@396",
-  "taster@322",
-  "taster@333",
-  "taster@393",
-  "seasoner@147",
-  "seasoner@165",
-  "seasoner@387",
+  "chef@403",
+  "chef@410",
+  "chef@431",
+  "chef@432",
+  "chef@433",
+  "chef@411",
+  "chef@430",
+  "chef@548",
+  "chef@549",
+  "chef@589",
+  "taster@328",
+  "taster@335",
+  "taster@418",
+  "taster@422",
+  "taster@329",
+  "taster@330",
+  "taster@334",
+  "taster@346",
+  "taster@347",
+  "taster@359",
+  "taster@379",
+  "taster@400",
+  "taster@402",
+  "taster@327",
+  "taster@403",
+  "taster@408",
+  "taster@413",
+  "taster@414",
+  "taster@415",
+  "seasoner@167",
+  "seasoner@168",
+  "seasoner@169",
+  "seasoner@172",
+  "seasoner@177",
+  "seasoner@187",
+  "seasoner@188",
+  "seasoner@191",
+  "seasoner@206",
   "seasoner@401",
-  "seasoner@513",
-  "seasoner@544",
-  "seasoner@146",
-  "seasoner@151",
-  "seasoner@170",
-  "seasoner@392",
   "seasoner@402",
-  "cracker_1@131",
-  "cracker_1@170",
-  "cracker_1@183",
-  "cracker_1@400",
-  "cracker_1@420",
-  "cracker_1@421",
-  "cracker_1@28",
-  "cracker_1@350",
-  "cracker_2@26",
-  "cracker_2@27",
-  "cracker_2@80",
-  "cracker_2@138",
-  "scorer@2",
-  "scorer@5",
-  "scorer@6",
-  "scorer@7",
-  "scorer@11",
-  "scorer@12",
-  "scorer@15",
-  "scorer@16",
-  "scorer@85",
-  "scorer@99",
-  "scorer@106",
-  "scorer@297",
-  "scorer@113",
-  "scorer@115",
-  "scorer@122",
-  "scorer@124",
-  "scorer@77",
-  "scorer@118",
-  "scorer@119",
-  "scorer@513",
-  "blancher@2",
-  "blancher@5",
-  "blancher@11",
-  "blancher@12"
+  "seasoner@412",
+  "seasoner@416",
+  "seasoner@417",
+  "seasoner@411",
+  "seasoner@171",
+  "seasoner@173",
+  "seasoner@192",
+  "seasoner@407",
+  "seasoner@408",
+  "seasoner@413",
+  "seasoner@547",
+  "seasoner@548",
+  "seasoner@589",
+  "seasoner@662",
+  "cracker_1@42",
+  "cracker_1@47",
+  "cracker_1@90",
+  "cracker_1@95",
+  "cracker_1@143",
+  "cracker_1@149"
  ],
  "overlapSamples": [
   {
-   "t": 5.5,
-   "a": "scorer",
-   "b": "chopper",
+   "t": 12.5,
+   "a": "porter_a",
+   "b": "porter_b",
+   "dist": 0.038
+  },
+  {
+   "t": 75.5,
+   "a": "blancher",
+   "b": "porter_a",
+   "dist": 0.037
+  },
+  {
+   "t": 270.5,
+   "a": "cracker_1",
+   "b": "porter_b",
    "dist": 0.032
   },
   {
-   "t": 26.5,
-   "a": "blancher",
-   "b": "scallion_cut",
-   "dist": 0.027
-  },
-  {
-   "t": 47.5,
-   "a": "blancher",
+   "t": 278,
+   "a": "seasoner",
    "b": "porter_a",
-   "dist": 0.037
+   "dist": 0.031
   },
   {
-   "t": 77,
-   "a": "scorer",
-   "b": "chopper",
-   "dist": 0.019
+   "t": 278.5,
+   "a": "seasoner",
+   "b": "porter_a",
+   "dist": 0.03
   },
   {
-   "t": 77.5,
-   "a": "scorer",
-   "b": "chopper",
-   "dist": 0.029
+   "t": 286,
+   "a": "seasoner",
+   "b": "porter_a",
+   "dist": 0.033
   },
   {
-   "t": 89.5,
+   "t": 334.5,
    "a": "taster",
-   "b": "chopper",
+   "b": "cracker_1",
    "dist": 0.021
   },
   {
-   "t": 90,
-   "a": "taster",
-   "b": "chopper",
-   "dist": 0.038
-  },
-  {
-   "t": 93,
-   "a": "scorer",
-   "b": "blancher",
-   "dist": 0.01
-  },
-  {
-   "t": 93.5,
-   "a": "scorer",
-   "b": "blancher",
-   "dist": 0.036
-  },
-  {
-   "t": 94,
-   "a": "scorer",
-   "b": "blancher",
-   "dist": 0.011
-  },
-  {
-   "t": 94.5,
-   "a": "scorer",
-   "b": "blancher",
-   "dist": 0.029
-  },
-  {
-   "t": 98.5,
-   "a": "taster",
-   "b": "chopper",
-   "dist": 0.023
-  },
-  {
-   "t": 122.5,
-   "a": "scorer",
-   "b": "chopper",
-   "dist": 0.036
-  },
-  {
-   "t": 123,
-   "a": "cracker_2",
-   "b": "scorer",
-   "dist": 0.036
-  },
-  {
-   "t": 258.5,
+   "t": 362.5,
    "a": "cracker_1",
-   "b": "porter_b",
-   "dist": 0.037
-  },
-  {
-   "t": 273.5,
-   "a": "scorer",
-   "b": "chopper",
-   "dist": 0.027
-  },
-  {
-   "t": 311.5,
-   "a": "taster",
    "b": "porter_a",
-   "dist": 0.037
-  },
-  {
-   "t": 322.5,
-   "a": "taster",
-   "b": "cracker_1",
-   "dist": 0.028
-  },
-  {
-   "t": 323,
-   "a": "taster",
-   "b": "cracker_1",
-   "dist": 0.028
-  },
-  {
-   "t": 323.5,
-   "a": "taster",
-   "b": "cracker_1",
-   "dist": 0.028
-  },
-  {
-   "t": 324,
-   "a": "taster",
-   "b": "cracker_1",
-   "dist": 0.028
-  },
-  {
-   "t": 324.5,
-   "a": "taster",
-   "b": "cracker_1",
-   "dist": 0.028
-  },
-  {
-   "t": 325,
-   "a": "taster",
-   "b": "cracker_1",
-   "dist": 0.028
-  },
-  {
-   "t": 325.5,
-   "a": "taster",
-   "b": "cracker_1",
-   "dist": 0.028
-  },
-  {
-   "t": 343,
-   "a": "cracker_1",
-   "b": "scallion_cut",
-   "dist": 0.036
+   "dist": 0.02
   },
   {
    "t": 363,
-   "a": "scallion_cut",
-   "b": "porter_a",
-   "dist": 0.038
-  },
-  {
-   "t": 364,
    "a": "cracker_1",
    "b": "porter_a",
-   "dist": 0.021
+   "dist": 0.011
   },
   {
-   "t": 364.5,
+   "t": 363.5,
    "a": "cracker_1",
    "b": "porter_a",
-   "dist": 0.029
+   "dist": 0.015
   },
   {
-   "t": 391.5,
+   "t": 405,
    "a": "chef",
-   "b": "seasoner",
+   "b": "cracker_1",
    "dist": 0.036
   },
   {
-   "t": 392.5,
+   "t": 406.5,
    "a": "chef",
-   "b": "cracker_1",
-   "dist": 0.038
+   "b": "seasoner",
+   "dist": 0.016
   },
   {
-   "t": 393,
-   "a": "chef",
+   "t": 412,
+   "a": "seasoner",
    "b": "cracker_1",
-   "dist": 0.038
+   "dist": 0.017
   },
   {
-   "t": 393.5,
+   "t": 413.5,
    "a": "chef",
-   "b": "cracker_1",
-   "dist": 0.038
+   "b": "taster",
+   "dist": 0.01
   },
   {
-   "t": 394,
+   "t": 414,
    "a": "chef",
-   "b": "cracker_1",
-   "dist": 0.038
+   "b": "taster",
+   "dist": 0.01
   },
   {
-   "t": 394.5,
+   "t": 414.5,
    "a": "chef",
-   "b": "cracker_1",
-   "dist": 0.038
+   "b": "taster",
+   "dist": 0.01
   },
   {
-   "t": 395,
+   "t": 416,
    "a": "chef",
-   "b": "cracker_1",
-   "dist": 0.028
+   "b": "seasoner",
+   "dist": 0.035
   },
   {
-   "t": 477,
-   "a": "chopper",
+   "t": 458.5,
+   "a": "cracker_1",
    "b": "plater",
-   "dist": 0.018
+   "dist": 0.027
   },
   {
-   "t": 497,
-   "a": "chopper",
+   "t": 459,
+   "a": "cracker_1",
    "b": "plater",
-   "dist": 0.038
+   "dist": 0.029
+  },
+  {
+   "t": 459.5,
+   "a": "cracker_1",
+   "b": "plater",
+   "dist": 0.029
+  },
+  {
+   "t": 460,
+   "a": "cracker_1",
+   "b": "plater",
+   "dist": 0.029
+  },
+  {
+   "t": 572,
+   "a": "blancher",
+   "b": "peeler_1",
+   "dist": 0.039
   }
  ],
  "directorWarnings": []

@@ -478,6 +478,17 @@ export function createRig(root, opts = {}) {
 			const goal = h.p.clone().sub(cur).multiplyScalar(h.w).add(wrist);
 			twoBoneIK(ua, fa, hd, goal);
 		}
+		// §24c: a paw or elbow never goes below the support under it (reared rats' forearms dipped 13-20 mm into
+		// the counter): lift the arm by IK to just above the surface. Hands with an IK target are left alone.
+		if (!off.has("hands")) for (const s of ["L", "R"]) {
+			if (handTargets[s]?.w > 0) continue;
+			const ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`);
+			if (!ua || !fa || !hd) continue;
+			const wrist = hd.getWorldPosition(V()), elbow = fa.getWorldPosition(V()), ry = root.position.y;
+			const gw = ground(wrist.x, wrist.z, ry + 0.03), ge = ground(elbow.x, elbow.z, ry + 0.03);
+			const need = Math.max(gw > 0 && gw > ry - 0.05 ? gw + 0.008 - wrist.y : 0, ge > 0 && ge > ry - 0.05 ? ge + 0.01 - elbow.y : 0);
+			if (need > 0.001) twoBoneIK(ua, fa, hd, wrist.setY(wrist.y + need));
+		}
 
 		// 5./6. look-at: rotate chest/neck/head so the *animated* head direction turns toward
 		// the (lagged) target direction; eyes lead with a faster spring and micro-saccades.
@@ -640,8 +651,9 @@ export function createRig(root, opts = {}) {
 				const p = tail.p[i];
 				// §24c: past the counter's back edge (the backsplash) the height lookup returns the floor and
 				// the tail used to fall through the wall: a point over a drop of > 6 cm is pulled back toward
-				// its parent until it is over the rat's own support again
-				for (let k = 0; k < 4 && ground(p.x, p.z, root.position.y) < root.position.y - 0.06; k++) { const a = tail.p[i - 1]; p.x = (p.x + a.x) * 0.5; p.z = (p.z + a.z) * 0.5; }
+				// its parent until it is over the rat's own support again (3 cm: off the range's back ledge the tail hung
+				// 5.5 cm down through the ledge's front face)
+				for (let k = 0; k < 4 && ground(p.x, p.z, root.position.y) < root.position.y - 0.03; k++) { const a = tail.p[i - 1]; p.x = (p.x + a.x) * 0.5; p.z = (p.z + a.z) * 0.5; }
 				const gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
 				if (p.y < gy) {
 					p.y = gy;
@@ -668,6 +680,7 @@ export function createRig(root, opts = {}) {
 		get current() { return current; },
 		clipTime: () => currentAction?.time ?? 0,
 		action: (n) => actions[n],
+		has: (n) => !!clipByName[n],
 		lookAt(p) { look.target = p ? (look.target || V()).copy(p) : null; },
 		setHandTarget(side, p, w = 1) { handTargets[side] = p ? { p: p.clone(), w } : null; },
 		setPlanting(on) { plantEnabled = on; },

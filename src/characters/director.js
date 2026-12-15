@@ -76,6 +76,7 @@ export function solidBox(root, out = new THREE.Box3()) {
 	});
 	return out;
 }
+const CARRY_BEATS = /^(settle|rear_up|reared_idle|fours_idle|sniff|look_around|watch|idle|pick_up|put_down)/;
 const lerpAngle = (a, b, u) => { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * u; };
 
 // ---------------------------------------------------------------------------------
@@ -770,7 +771,7 @@ export async function createDirector(opts) {
 		curWalker = id;
 		const req = to.clone();
 		if (!opt.allowInside && !R_[id].pinned && !opt.straight) to = spaceOut(id, clearSpot(to, Math.max(S.t, opt.start ?? 0)), Math.max(S.t, opt.start ?? 0));
-		{ const g = ground(to.x, to.z, to.y + 0.02, 0); if (g > to.y + 0.004 && !R_[id].pinned) to = to.clone().setY(g); } // stand ON the support: a small raise only (places are snapped already; a jar beside the spot is not a step)
+		{ const g = ground(to.x, to.z, to.y + 0.045, 0); if (g > to.y + 0.004 && g < to.y + 0.045 && !R_[id].pinned) to = to.clone().setY(g); } // §24c: up to 4.5 cm (a spot on the cutting board, 3.8 cm, had the rat standing inside it) // stand ON the support: a small raise only (places are snapped already; a jar beside the spot is not a step)
 		const wantY = to.y;
 		if (!opt.allowInside && !R_[id].pinned) to = footing(to, Math.max(S.t, opt.start ?? 0)); // never inside a raised strip / over an edge
 		// §24c: clearSpot/footing may land over a hole in the height grid (the range top between grates reads
@@ -787,6 +788,13 @@ export async function createDirector(opts) {
 		// spot on the chef's crate sent the taster 1.2 m away, into the backsplash) is a planning error: keep
 		// the requested spot
 		if (to.distanceTo(req) > 0.25) to = req;
+		// §24c: left counter <-> right deck crosses the hob only along the bars + back ledge (cfg.hobLane)
+		const HL = cfg.hobLane;
+		if (HL && !opt.via && !opt.pts && !opt.straight && !R_[id].pinned) {
+			const side = (p) => (p.z < HL.z0 || p.z > HL.z1 ? 0 : p.x < HL.x0 ? -1 : p.x > HL.x1 ? 1 : 0);
+			const sa = side(S.p), sb = side(to);
+			if (sa && sb && sa !== sb) opt = { ...opt, via: sa < 0 ? HL.via : [...HL.via].reverse() };
+		}
 		const pts = [S.p.clone(), ...(opt.via || []).map((v) => place(v).p.clone()), to.clone()];
 		for (let i = 1; i < pts.length; i++) {
 			const a = S.p.clone(), b = pts[i];
@@ -979,7 +987,7 @@ export async function createDirector(opts) {
 		S.holdClip = null;
 		if (QUAD && S.posture === "reared" && hasClip("settle") && !(opt.clip && postureOf(opt.clip) === "reared")) act(id, "settle", { start: opt.start });
 		const clip = opt.clip || (QUAD ? gaitFor(a.distanceTo(b)) : S.holding && hasClip("carry_front") ? "carry_front" : "walk");
-		const v = speedOf(clip) * (opt.speed || 1);
+		const v = Math.min(cfg.maxWalkSpeed ?? 0.42, speedOf(clip) * (opt.speed || 1)); // §24c: <= 1.4 cm per 1/30 s frame (a 0.57 m/s scurry + the baked correction read as 2.4 cm root jumps)
 		const t0 = Math.max(S.t, opt.start ?? 0);
 		const pts = opt.pts ? opt.pts.map((q) => q.clone()) : opt.straight ? [a.clone(), b.clone()] : route(a.clone(), b.clone(), t0).map((q) => q.clone());
 		const cum = [0];
@@ -1390,9 +1398,14 @@ export async function createDirector(opts) {
 		const yaw = typeof seg.yaw === "function" ? seg.yaw(t) : seg.yaw ?? 0;
 		if (seg.kind === "hop") {
 			const h = seg.hop, tt = t - seg.t0;
-			const u = THREE.MathUtils.clamp((tt - h.takeoff) / (h.land - h.takeoff), 0, 1);
+			// §24c: eased, with a lower arc (0.6 dy + 3 cm, linear in time, moved the root 3 cm in a 1/30 s frame)
+			// the airborne window widens with the hop so the root never moves > ~1.8 cm per 1/30 s frame
+			const mid = (h.takeoff + h.land) / 2, dist = seg.from.distanceTo(seg.to) + Math.abs(seg.to.y - seg.from.y) * 0.6;
+			const half = Math.min(0.45, Math.max((h.land - h.takeoff) / 2, (1.5 * dist) / 0.55 / 2));
+			const a0 = Math.max(0.02, mid - half), a1 = Math.min((seg.t1 - seg.t0) - 0.02, mid + half);
+			const u = smooth(THREE.MathUtils.clamp((tt - a0) / (a1 - a0), 0, 1));
 			p.copy(seg.from).lerp(seg.to, u);
-			p.y += Math.sin(Math.PI * u) * (Math.abs(seg.to.y - seg.from.y) * 0.6 + 0.03);
+			p.y += Math.sin(Math.PI * u) * (Math.abs(seg.to.y - seg.from.y) * 0.3 + 0.015);
 		}
 		return { p, yaw };
 	}
@@ -1448,7 +1461,7 @@ export async function createDirector(opts) {
 			};
 			const move = (dur) => { // a move that starts and ends in the run's posture
 				const k = R();
-				const body = up && k < 0.45 ? "reared_idle" : k < (up ? 0.8 : 0.65) || dur - (up ? riseLen : 0) < 5 ? "sniff" : "look_around";
+				const body = up && k < 0.45 ? "reared_idle" : "look_around"; // §24c: no sniff beats -- the sniff clip puts the shoulders 6 mm over the counter (upper arm 17 mm through it)
 				if (up) beat("rear_up", meta.rear_up?.length || 0.5, false);
 				beat(body, dur - (up ? riseLen : 0), body !== "look_around");
 				if (up) beat("settle", meta.settle?.length || 0.5, false);
@@ -1457,7 +1470,7 @@ export async function createDirector(opts) {
 			while (b - t > 0.05) {
 				const r = b - t, rest = lo + R() * (hi - lo);
 				if (paws) { // something in its paws: watch; a reared rat alternates a sniff so a long hold never reads as frozen
-					if (lastWatch && !up && r >= 2.2 && hasClip("sniff")) { beat("sniff", Math.min(r, 2.2 * (1 + (r > 6))), true); lastWatch = false; continue; }
+					if (lastWatch && !up && r >= 2.2 && hasClip("look_around")) { beat("look_around", Math.min(r, 2.2 * (1 + (r > 6))), true); lastWatch = false; continue; }
 					beat(restClip, Math.min(r, rest), true); lastWatch = true; continue;
 				}
 				if (lastWatch && r >= (up ? riseLen + 1.6 : 2.2)) { move(Math.min(r, (up ? riseLen : 0) + 2.2 + R() * 2.8)); continue; }
@@ -1542,13 +1555,13 @@ export async function createDirector(opts) {
 		}
 	}
 	const LASTC = {}; // per-rat eased correction on the unbaked path (cleared by setTime)
+	const DANCE_ROOM = {};
 	let curBreak = null, curW = 0;
 	const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), _m = new THREE.Matrix4();
 	// personal space. Walkers yield most, standing rats a little, pinned rats (roster `pinned`, e.g.
 	// the chef on the crate) never. Mobility blends across segment changes, so a rat that stops
 	// next to a neighbour eases aside instead of popping. Stateless: a pure function of the
 	// positions at t, so setTime stays deterministic.
-	const SEP = 2.1 * RAT_R;
 	const MOB = { walk: 1, hop: 0, idle: 0.35, act: 0.35 };
 	function mobility(id, t) {
 		if (R_[id].pinned) return 0;
@@ -1558,18 +1571,49 @@ export async function createDirector(opts) {
 		const u = smooth((t - s.t0) / 0.5);
 		return u >= 1 ? m : (MOB[L[i - 1].kind] ?? 0.35) * (1 - u) + m * u;
 	}
+	// §24c: rats are capsules along their heading (body nose->hips), not discs: two rats side by side at the
+	// disc gap still met head to hip (QA rat x rat 12-29 mm). Each body: the root +-CAP_HALF along the
+	// heading, radius CAP_R; pushed apart along the closest points of the two segments
+	const CAP_HALF = cfg.capHalf ?? 0.05, CAP_FWD = cfg.capFwd ?? 0.008, CAP_SEP = cfg.capSep ?? 0.058;
+	function closestSeg(px, pz, qx, qz, rx, rz, sx, sz, out) { // closest points of segments pq and rs (Ericson 5.1.9)
+		const ux = qx - px, uz = qz - pz, vx = sx - rx, vz = sz - rz, wx = px - rx, wz = pz - rz;
+		const a = ux * ux + uz * uz, e = vx * vx + vz * vz, f = vx * wx + vz * wz, cl = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+		let S = 0, T = 0;
+		if (a > 1e-12 || e > 1e-12) {
+			if (a <= 1e-12) T = cl(f / e);
+			else {
+				const c = ux * wx + uz * wz;
+				if (e <= 1e-12) S = cl(-c / a);
+				else {
+					const b = ux * vx + uz * vz, den = a * e - b * b;
+					S = den > 1e-12 ? cl((b * f - c * e) / den) : 0;
+					T = (b * S + f) / e;
+					if (T < 0) { T = 0; S = cl(-c / a); } else if (T > 1) { T = 1; S = cl((b - c) / a); }
+				}
+			}
+		}
+		out[0] = px + S * ux; out[1] = pz + S * uz; out[2] = rx + T * vx; out[3] = rz + T * vz;
+		return out;
+	}
+	const _cs = [0, 0, 0, 0];
 	function separate(t) {
 		const P = ids.map((id) => ratObjects[id].position), M = ids.map((id) => mobility(id, t));
+		const F = ids.map((id) => { const y = ratObjects[id].rotation.y; return [Math.sin(y), Math.cos(y)]; });
+		const G = ids.map((id) => /^(give|take)/.test(SEG[id][segAt(id, t)]?.clip || "")); // a paw-to-paw hand-over is meant to meet
 		const push = ids.map(() => new THREE.Vector3());
 		for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
 			const mi = M[i], mj = M[j];
 			if (mi + mj < 1e-4) continue;
 			const a = P[i], b = P[j];
 			if (Math.abs(a.y - b.y) > 0.03) continue;
-			let dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz);
-			if (d >= SEP) continue;
-			if (d < 1e-5) { const k = (i * 7 + j * 13) % 360 * Math.PI / 180; dx = Math.cos(k); dz = Math.sin(k); d = 1e-5; } // coincident: a fixed per-pair direction
-			const k = SEP - d, nx = dx / Math.hypot(dx, dz), nz = dz / Math.hypot(dx, dz);
+			if (Math.abs(a.x - b.x) > 0.2 || Math.abs(a.z - b.z) > 0.2) continue;
+			if (G[i] && G[j]) continue;
+			const fa = F[i], fb = F[j], ca = a.x + fa[0] * CAP_FWD, za = a.z + fa[1] * CAP_FWD, cb = b.x + fb[0] * CAP_FWD, zb = b.z + fb[1] * CAP_FWD;
+			closestSeg(ca - fa[0] * CAP_HALF, za - fa[1] * CAP_HALF, ca + fa[0] * CAP_HALF, za + fa[1] * CAP_HALF, cb - fb[0] * CAP_HALF, zb - fb[1] * CAP_HALF, cb + fb[0] * CAP_HALF, zb + fb[1] * CAP_HALF, _cs);
+			let dx = _cs[0] - _cs[2], dz = _cs[1] - _cs[3], d = Math.hypot(dx, dz);
+			if (d >= CAP_SEP) continue;
+			if (d < 1e-5) { dx = a.x - b.x; dz = a.z - b.z; d = Math.hypot(dx, dz); if (d < 1e-5) { const k = (i * 7 + j * 13) % 360 * Math.PI / 180; dx = Math.cos(k); dz = Math.sin(k); } d = 1e-5; }
+			const k = CAP_SEP - d, L = Math.hypot(dx, dz), nx = dx / L, nz = dz / L;
 			const wi = mi / (mi + mj), wj = mj / (mi + mj);
 			push[i].x += nx * k * wi; push[i].z += nz * k * wi;
 			push[j].x -= nx * k * wj; push[j].z -= nz * k * wj;
@@ -1612,8 +1656,8 @@ export async function createDirector(opts) {
 			const P = ratObjects[id].position;
 			const gr = GRATES.find((q) => P.x > q.x0 && P.x < q.x1 && P.z > q.z0 && P.z < q.z1 && Math.abs(q.top - P.y) < 0.03);
 			if (gr) { P.y = gr.top; continue; }
-			const g = ground(P.x, P.z, P.y + 0.03, 0);
-			if (g > P.y + 0.004 && g < P.y + 0.03) P.y = g;
+			const g = ground(P.x, P.z, P.y + 0.045, 0);
+			if (g > P.y + 0.004 && g < P.y + 0.045) P.y = g; // §24c: up to 4.5 cm (the 3.8 cm cutting board: rats stood inside it)
 			if (s.kind === "idle" && place(R_[id].home || id).inside) continue; // tucked in on purpose (napper)
 			if (!targets.length) continue;
 			for (let pass = 0; pass < 3; pass++) {
@@ -1622,7 +1666,7 @@ export async function createDirector(opts) {
 				const hit = _rc.intersectObjects(targets, false)[0];
 				if (!hit || hit.point.y <= P.y + 0.006) break;
 				const k = owner.get(hit.object);
-				if (!k && hit.point.y - P.y < 0.03) { P.y = hit.point.y; break; } // static ledge: step on (deck lip)
+				if (!k && hit.point.y - P.y < 0.045) { P.y = hit.point.y; break; } // static ledge: step on (deck lip, the cutting board)
 				if (k) solidBox(objects[k].holder, _sb);
 				else { _sb.setFromObject(hit.object); if (Math.max(_sb.max.x - _sb.min.x, _sb.max.z - _sb.min.z) > 0.4) break; } // small static clutter (the basil pot): step out; big furniture: leave
 				const w = _sb.max.x - _sb.min.x, d = _sb.max.z - _sb.min.z;
@@ -1685,7 +1729,10 @@ export async function createDirector(opts) {
 			if (dw > 0 && opts.danceDriver) {
 				// driver -> [{name|clip, time, weight}] or {layers, root:{x,y,z,yaw}, look, face, feet}
 				const d = opts.danceDriver(id, clock);
-				const layers = Array.isArray(d) ? d : d?.layers;
+				let layers = Array.isArray(d) ? d : d?.layers;
+				// §24c: a rat with no room at its frozen spot sways in its idle instead of the full dance (seated at
+				// the meal, dancing put shoulders and heads into neighbours and bowls)
+				if (layers && !(DANCE_ROOM[id + "@" + brk.start] ??= roomAt(id, ((recipeTime(brk.start) % CYCLE) + CYCLE) % CYCLE, 0.14, 0.1))) layers = [{ name: rigs[id].has?.("dance_rear_sway") ? "dance_rear_sway" : postureOf(s.clip) === "reared" && hasClip("reared_idle") ? "reared_idle" : "fours_idle", time: m - brk.start, weight: 1 }]; // in place, upright: the smallest footprint that still dances
 				if (layers) {
 					for (const l of list) l.weight *= 1 - dw;
 					for (const l of layers) list.push({ name: l.name || l.clip, time: l.time, weight: (l.weight ?? 1) * dw });
@@ -1695,7 +1742,7 @@ export async function createDirector(opts) {
 					// the bake) with the recipe facing; formation travel put rats into bowls, plates and the sink. A rat
 					// caught mid-hop finishes it (lands) first. cfg.danceTravel = true restores the formation roots.
 					if (d.root && cfg.danceTravel) { tmpA.set(d.root.x, d.root.y, d.root.z); danceClear(tmpA, d.root.yaw ?? pose.yaw, ((recipeTime(brk.start) % CYCLE) + CYCLE) % CYCLE); pose.p.lerp(tmpA, dw); pose.yaw = lerpAngle(pose.yaw, d.root.yaw ?? pose.yaw, dw); }
-					else if (s.kind === "hop" && s.to) pose.p.lerp(s.to, dw);
+					else if (s.kind === "hop" && s.to && s === L[segAt(id, ((recipeTime(brk.start) % CYCLE) + CYCLE) % CYCLE)]) pose.p.lerp(s.to, dw); // §24c: only the hop the break froze (one starting during the exit fade jumped 10 cm to its landing)
 					if (d.face) rigs[id].setFace(d.face, dw);
 					if (d.feet && dw > 0.5) planting = d.feet.L !== false || d.feet.R !== false;
 					if (d.look && dw > 0.5) LOOK_DANCE[id] = tmpB.fromArray(d.look).clone(); else delete LOOK_DANCE[id];
@@ -1982,6 +2029,18 @@ export async function createDirector(opts) {
 					h.quaternion.slerp(_hq, 1 - w);
 				}
 				h.scale.set(1, 1, 1);
+				// §24c held clearance: carried along (walk/hop/idle beats), a held thing never dips into the surface under
+				// it (the spider's basket dragged 20-35 mm through the counter and the range ledge); authored tool clips
+				// (scoop, dip, cut) keep their own frames
+				const sg = L[si];
+				if (!iv.wield && sg && (sg.kind !== "act" || CARRY_BEATS.test(sg.clip))) {
+					const bx = solidBox(h);
+					if (!bx.isEmpty()) {
+						const m = 0.006, y0 = bx.min.y;
+						const gy = Math.max(...[[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]].map(([x, z]) => ground(x, z, y0 + 0.05, 0.09)));
+						if (gy > 0 && y0 < gy + 0.003) h.position.y += Math.min(0.05, gy + 0.003 - y0);
+					}
+				}
 				// parts (meta extras.parts): e.g. the egg's bottom shell rides prop.L between 'split' and 'nest'
 				applyParts(o, iv, L[si], t);
 			} else if (iv.mode === "frames") { // a part riding the lead's per-frame track (lead root space)
@@ -2200,7 +2259,7 @@ export async function createDirector(opts) {
 	const RX_CFG = { memory: 8, fade: 0.3, levels: [
 		{ clip: "chef_react", dur: 2.4, face: { brow_up: 0.9, mouth_open: 0.5 }, look: "point" },
 		{ clip: "look_around", dur: 2.6, face: { brow_up: 0.4, smile: 0.3 }, look: "point" },
-		{ clip: "sniff", dur: 2.2, face: { brow_down: 0.7, cheek_puff: 0.6 }, look: "point" },
+		{ clip: "look_around", dur: 2.2, face: { brow_down: 0.7, cheek_puff: 0.6 }, look: "point" }, // §24c: was sniff (shoulders into the counter)
 		{ clip: "fours_idle", dur: 3.0, face: { brow_angry: 0.9, cheek_puff: 0.8, blink_L: 0.6, blink_R: 0.6 }, look: "away" },
 	], glance: { radius: 0.4, dur: 1.6, max: 3 }, ...(cfg.reactions || {}) };
 	const REACT = {}, POKES = {}, REACT_FADE = RX_CFG.fade;
@@ -2210,6 +2269,13 @@ export async function createDirector(opts) {
 	// body clips only with room around the rat (a startle or look-around among close neighbours put heads and hips into them)
 	function reactSafe(id, s, t) { const me = ratObjects[id].position; return (s.kind === "act" || s.kind === "idle") && !holdingAt(id, t) && !crewAt(id, t) && ids.every((o) => o === id || Math.hypot(ratObjects[o].position.x - me.x, ratObjects[o].position.z - me.z) > 0.16 || Math.abs(ratObjects[o].position.y - me.y) > 0.08); }
 	// engine form: poke(id, {point, camera, kind, t}); also poke(id, point)
+	// §24c: room around a rat (no other rat within rr, no resting object within ro of its root) at cycle time t
+	function roomAt(id, t, rr = 0.16, ro = 0.1) {
+		const me = ratObjects[id].position;
+		for (const o of ids) if (o !== id) { const q = ratObjects[o].position; if (Math.abs(q.y - me.y) < 0.08 && Math.hypot(q.x - me.x, q.z - me.z) < rr) return false; }
+		for (const k in objects) { const iv = ivAt(k, t); if (iv.mode !== "at") continue; const c = objPosAt(k, t); if (Math.abs(c.y - me.y) < 0.1 && Math.hypot(c.x - me.x, c.z - me.z) < ro + (footOf(k) || 0.02)) return false; }
+		return true;
+	}
 	function poke(id, arg = null) {
 		if (!rigs[id]) return null;
 		const point = arg && arg.point ? arg.point : arg && arg.x !== undefined ? arg : arg?.camera || null;
@@ -2219,12 +2285,14 @@ export async function createDirector(opts) {
 		const head = rigs[id].bone("head")?.getWorldPosition(new THREE.Vector3()) || ratObjects[id].position.clone();
 		const pt = point ? new THREE.Vector3(point.x, point.y, point.z) : null;
 		let look = null;
+		const tt = ((recipeTime(time) % CYCLE) + CYCLE) % CYCLE, roomy = roomAt(id, tt);
+		if (!roomy) { REACT[id] = { t0: time, dur: lv.dur, clip: null, face: lv.face, look: null }; return { id, level: Math.min(hist.length, RX_CFG.levels.length), glancers: [], reacted: true }; } // crowded: the face reacts, the head stays (a turn put heads into neighbours and bowls)
 		if (lv.look === "point" && pt) look = pt;
 		else if (lv.look === "away" && pt) look = head.clone().multiplyScalar(2).sub(pt).setY(head.y - 0.02); // turns its face away
 		REACT[id] = { t0: time, dur: lv.dur, clip: hasClip(lv.clip) ? lv.clip : null, face: lv.face, look };
 		// neighbours glance over (head only)
 		const me = ratObjects[id].position;
-		const near = ids.filter((o) => o !== id && !REACT[o] && ratObjects[o].position.distanceTo(me) < RX_CFG.glance.radius)
+		const near = ids.filter((o) => o !== id && !REACT[o] && ratObjects[o].position.distanceTo(me) < RX_CFG.glance.radius && roomAt(o, tt, 0.13, 0.08))
 			.sort((a, b) => ratObjects[a].position.distanceTo(me) - ratObjects[b].position.distanceTo(me)).slice(0, RX_CFG.glance.max);
 		for (const o of near) REACT[o] = { t0: time + 0.15, dur: RX_CFG.glance.dur, clip: null, face: { brow_up: 0.5 }, look: () => rigs[id].bone("head").getWorldPosition(new THREE.Vector3()) };
 		return { id, level: Math.min(hist.length, RX_CFG.levels.length), glancers: near, reacted: true };

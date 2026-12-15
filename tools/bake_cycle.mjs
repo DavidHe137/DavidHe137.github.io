@@ -89,7 +89,7 @@ server.close();
 // tomato, the edge-footing search). Offline we can look ahead: rate-limit each correction (forward then
 // backward pass, so it eases in before and out after) to --vmax m/s. A one-frame shove becomes a small
 // lean-aside; sustained offsets (stepping onto a board, off a lip) are kept, eased over a few frames.
-opt.vmax ??= 0.25;
+opt.vmax ??= 0.1; // §24c: 0.25 per axis + a scurry read as 2.5-3 cm root jumps per 1/30 s frame (test_dance_edges)
 const spikes = [];
 info.rats.forEach((id, ri) => {
 	const lim = opt.vmax / opt.hz;
