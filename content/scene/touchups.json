@@ -3075,6 +3075,164 @@
    "dyaw": 0,
    "lift": 0,
    "note": "touchup_search: rat_prop vs obj:chopsticks"
+  },
+  {
+   "obj": "spider",
+   "t0": 115,
+   "t1": 120.5,
+   "dpos": [
+    0.07,
+    0,
+    0.07
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: held_vs_surface vs kitchen"
+  },
+  {
+   "obj": "spider",
+   "t0": 130,
+   "t1": 138.5,
+   "dpos": [
+    0.07,
+    0,
+    0.02
+   ],
+   "dyaw": 0,
+   "lift": 0.025,
+   "ease": 0.6,
+   "note": "touchup_search: held_vs_surface vs kitchen"
+  },
+  {
+   "rat": "blancher",
+   "t0": 46,
+   "t1": 51.5,
+   "dpos": [
+    -0.02,
+    0,
+    -0.015
+   ],
+   "dyaw": 15,
+   "lift": 0,
+   "note": "touchup_search: rat_float vs kitchen"
+  },
+  {
+   "rat": "blancher",
+   "t0": 93,
+   "t1": 98.5,
+   "dpos": [
+    -0.02,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": -0.01,
+   "note": "touchup_search: rat_float vs kitchen"
+  },
+  {
+   "rat": "blancher",
+   "t0": 115,
+   "t1": 120.5,
+   "dpos": [
+    0.08,
+    0,
+    0.015
+   ],
+   "dyaw": 0,
+   "lift": -0.01,
+   "note": "touchup_search: rat_prop/rat_rat vs kitchen"
+  },
+  {
+   "rat": "chopper",
+   "t0": 93,
+   "t1": 98.5,
+   "dpos": [
+    0.015,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_rat/rat_prop vs rat:cracker_2"
+  },
+  {
+   "rat": "cracker_2",
+   "t0": 93,
+   "t1": 98.5,
+   "dpos": [
+    0,
+    0,
+    -0.015
+   ],
+   "dyaw": 15,
+   "lift": -0.01,
+   "note": "touchup_search: rat_rat/rat_prop (other side of rat:chopper)"
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 93,
+   "t1": 98.5,
+   "dpos": [
+    -0.015,
+    0,
+    0.015
+   ],
+   "dyaw": -15,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs obj:tomato_1"
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 115,
+   "t1": 120.5,
+   "dpos": [
+    -0.045,
+    0,
+    0.015
+   ],
+   "dyaw": 15,
+   "lift": 0,
+   "note": "touchup_search: rat_rat vs rat:cracker_2"
+  },
+  {
+   "rat": "porter_b",
+   "t0": 93,
+   "t1": 98.5,
+   "dpos": [
+    -0.045,
+    0,
+    -0.02
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_rat vs rat:scallion_wash"
+  },
+  {
+   "rat": "scallion_wash",
+   "t0": 93,
+   "t1": 98.5,
+   "dpos": [
+    0.05,
+    0,
+    0.035
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_sunk/rat_stacked vs prop:stand_porters_group"
+  },
+  {
+   "rat": "seasoner",
+   "t0": 123,
+   "t1": 128.5,
+   "dpos": [
+    0.05,
+    0,
+    0
+   ],
+   "dyaw": -15,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs kitchen"
   }
  ]
 }
