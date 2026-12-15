@@ -45,7 +45,7 @@ for (const g of opt.groups.split(",")) {
 		const meshes = []; mesh.traverse((o) => { if (o.isMesh) meshes.push(o); });
 		// hide rats + moving props for the shadow maps; bake layer 7 = only this group (+ all lights)
 		const hidden = [];
-		scene.traverse((o) => { if ((o.isSkinnedMesh || /^dyn_|^obj_|^rat|^fx_|steam/i.test(o.name)) && o.visible) { o.visible = false; hidden.push(o); } });
+		scene.traverse((o) => { if ((o.isSkinnedMesh || /^dyn_|^obj_|^rat|^fx_|steam|kettle/i.test(o.name)) && o.visible) { o.visible = false; hidden.push(o); } });
 		const L = 7, lights = [];
 		scene.traverse((o) => { if (o.isLight) { o.layers.enable(L); lights.push(o); } });
 		const saved = [];

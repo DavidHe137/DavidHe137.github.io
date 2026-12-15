@@ -226,7 +226,7 @@ def prepare_objects(bake=False):
 
 
 # props that move / change state during the recipe loop: kept out of the bake (props track request)
-MOVABLE_PROPS = ("egg_bowl", "bowls", "sugar_jar", "compost", "egg_carton", "colander", "ice_bath")
+MOVABLE_PROPS = ("egg_bowl", "bowls", "sugar_jar", "compost", "egg_carton", "colander", "ice_bath", "kettle")  # kettle: director object on the fridge top since ea0a207
 
 
 def import_neighbours():
