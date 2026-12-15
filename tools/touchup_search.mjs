@@ -19,7 +19,8 @@ for (let i = 0; i < av.length; i += 2) opt[av[i].replace(/^--/, "")] = isNaN(Num
 const A = JSON.parse(fs.readFileSync(path.join(opt.audit, "audit.json"), "utf8"));
 const allow = opt.allow && fs.existsSync(opt.allow) ? JSON.parse(fs.readFileSync(opt.allow, "utf8")) : [];
 const outPath = path.isAbsolute(opt.out) ? opt.out : path.join(root, opt.out);
-const existing = fs.existsSync(outPath) ? JSON.parse(fs.readFileSync(outPath, "utf8")) : { entries: [] };
+const basePath = opt.base ? path.resolve(opt.base) : outPath;
+const existing = fs.existsSync(basePath) ? JSON.parse(fs.readFileSync(basePath, "utf8")) : { entries: [] };
 
 // ---- failing rows -> windows per entity ----
 const _unusedParse = (r) => String(r || "").split(",").filter(Boolean).flatMap((x) => { const [a, b] = x.split("-").map(Number); if (isNaN(b)) return [a]; const o = []; for (let t = a; t <= b + 1e-6; t += A.step || 4) o.push(+t.toFixed(2)); return o; });
@@ -106,4 +107,4 @@ for (const [wi, w] of mine.slice(0, opt.max).entries()) {
 }
 await browser.close(); server.close();
 console.log(JSON.stringify({ windows: merged.length, accepted: accepted.length, fullyFixed: fixed, unfixed }, null, 1));
-if (!opt.dry) { existing.entries = existing.entries.concat(accepted); fs.writeFileSync(outPath, JSON.stringify(existing, null, 1) + "\n"); console.error(`wrote ${accepted.length} entries to ${opt.out}`); }
+if (!opt.dry) { if (opt.base) existing.entries = []; existing.entries = existing.entries.concat(accepted); fs.writeFileSync(outPath, JSON.stringify(existing, null, 1) + "\n"); console.error(`wrote ${accepted.length} entries to ${opt.out}`); }
