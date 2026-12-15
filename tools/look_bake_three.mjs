@@ -31,10 +31,11 @@ await new Promise((r) => server.listen(0, r));
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on("pageerror", (e) => console.error("pageerror", e.message));
-await page.goto(`http://127.0.0.1:${server.address().port}/kitchen.html?cam=${opt.cam}&t=${opt.t}&quality=high&batch=0`, { timeout: opt.timeout });
+await page.goto(`http://127.0.0.1:${server.address().port}/kitchen.html?cam=${opt.cam}&t=${opt.t}&quality=high&batch=0&render=full`, { timeout: opt.timeout });
 await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.timeout, polling: 500 });
 await page.evaluate((t) => window.__seek?.(t, 8), opt.t);
 
+const prevReport = (() => { try { return JSON.parse(fs.readFileSync(path.join(OUT, "look_web.json"), "utf8")); } catch { return null; } })();
 const report = { radiance_scale: opt.scale, encoding: "sRGB(radiance / radiance_scale)", uv: "TEXCOORD_2", source: "three.js engine materials rendered in UV space", groups: {} };
 for (const g of opt.groups.split(",")) {
 	const S = opt.size * opt.ss;
@@ -124,5 +125,7 @@ for (const g of opt.groups.split(",")) {
 	report.groups[g] = { size: opt.size, bytes: fs.statSync(out).size, coverage: +res.coverage.toFixed(3), clipped: +res.clipped.toFixed(5), nan: res.nan };
 	console.log(g, JSON.stringify(report.groups[g]));
 }
+// a partial re-bake (--groups) keeps the other groups' entries (same scale + uv only)
+if (prevReport && prevReport.radiance_scale === report.radiance_scale && prevReport.uv === report.uv) report.groups = { ...prevReport.groups, ...report.groups };
 fs.writeFileSync(path.join(OUT, "look_web.json"), JSON.stringify(report, null, 1));
 await browser.close(); server.close();
