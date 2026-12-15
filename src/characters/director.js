@@ -728,8 +728,212 @@ export async function createDirector(opts) {
 		// fill any gap since the last segment (S.t can be bumped to a step's start with no segment)
 		const L = SEG[id], tEnd = L.length ? L[L.length - 1].t1 : 0;
 		if (seg.t0 > tEnd + 1e-6) L.push({ t0: tEnd, t1: seg.t0, kind: "idle", clip: idleClip(id), p: S.p.clone(), yaw: S.yaw });
+		if (RES.team) seg.team = RES.team;
 		SEG[id].push(seg);
 		S.t = seg.t1;
+	}
+	// ---------- §25 space-time reservations ----------
+	// Every compiled segment IS a reservation: the rat's body (a capsule along its heading) over the segment's
+	// time window. Past its last segment a rat's spot is only provisional (its open tail: what it does next is
+	// not compiled yet -- compile goes task by task, not in time order). So:
+	//  - a new walk is checked against every other rat's compiled segments: its destination over
+	//    [arrival, arrival + horizon] and its swept path over the walk. A clash is resolved by (1) a nearby
+	//    free spot for the destination, (2) a detour round the rats holding still, (3) a later start (waiting
+	//    where it stands), else (4) the walk as planned (counted in RES.stats/RES.log, never silent);
+	//  - when a rat's open tail closes (its next walk or act is compiled) the idle gap it stood through is
+	//    known: if anybody's compiled walk or station came through its spot in that gap, it steps aside in
+	//    the gap (and back, if its next act is done on the spot) -- never delaying its own task.
+	// Rats acting together in one step (crew, give, carry, push) form a team, exempt from each other.
+	const RES = { trace: typeof location !== "undefined" ? (location.search.match(/[?&]rtrace=([a-z_0-9]+)/) || [])[1] : null, on: cfg.reserve !== false && !(typeof location !== "undefined" && /[?&]reserve=0(&|$)/.test(location.search)), dt: cfg.reserveDt ?? 0.2, horizon: cfg.reserveHorizon ?? 30, maxDelay: cfg.reserveMaxDelay ?? 8, solid: cfg.reserveSolid ?? 2.5, team: null, inGap: false, stats: { spot: 0, delay: 0, delayS: 0, reroute: 0, aside: 0, asideBack: 0, unresolved: 0, unresolvedSpot: 0, unresolvedGap: 0 }, log: [] };
+	const R_HALF = cfg.capHalf ?? 0.05, R_FWD = cfg.capFwd ?? 0.008, R_SEP = (cfg.capSep ?? 0.058) + (cfg.reserveMargin ?? 0.01);
+	const _rcs = [0, 0, 0, 0];
+	const segIdx = (L, t) => { let lo = 0, hi = L.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (L[m].t0 <= t) lo = m; else hi = m - 1; } return lo; };
+	const tailOf = (id) => (SEG[id].length ? SEG[id][SEG[id].length - 1].t1 : 0);
+	// the first RES.solid s of a tail are firm: a rat that has just arrived cannot step aside in time
+	const planPose = (id, t) => { // the compiled pose of a rat at t; null in its (provisional) open tail
+		const L = SEG[id], te = L.length ? L[L.length - 1].t1 : 0;
+		if (t >= te) return t < te + RES.solid ? { p: rs[id].p, yaw: rs[id].yaw } : null;
+		const s = L[segIdx(L, t)];
+		if (t < s.t0) return null;
+		return ratPose(s, t);
+	};
+	const capGap = (pa, ya, pb, yb) => {
+		const fa0 = Math.sin(ya), fa1 = Math.cos(ya), fb0 = Math.sin(yb), fb1 = Math.cos(yb);
+		const ca = pa.x + fa0 * R_FWD, za = pa.z + fa1 * R_FWD, cb = pb.x + fb0 * R_FWD, zb = pb.z + fb1 * R_FWD;
+		closestSeg(ca - fa0 * R_HALF, za - fa1 * R_HALF, ca + fa0 * R_HALF, za + fa1 * R_HALF, cb - fb0 * R_HALF, zb - fb1 * R_HALF, cb + fb0 * R_HALF, zb + fb1 * R_HALF, _rcs);
+		return Math.hypot(_rcs[0] - _rcs[2], _rcs[1] - _rcs[3]);
+	};
+	const near2 = (p, q) => Math.abs(p.y - q.y) <= 0.05 && Math.abs(p.x - q.x) <= 0.2 && Math.abs(p.z - q.z) <= 0.2;
+	const exemptOf = (id) => { const s = new Set([id]); if (RES.team) for (const r of RES.team) s.add(r); return s; };
+	// first clash of a moving body pose(t) over [t0, t1] with the other rats' compiled segments, or null.
+	// A rat already touching the walker at t0 (the partner of the step just done, side by side) is left
+	// alone until they have come apart: the walk is leaving it, and no wait or detour can change the start
+	function clashMove(id, pose, t0, t1, ex = exemptOf(id)) {
+		const leaving = new Set();
+		for (let t = t0; t <= t1 + 1e-6; t += RES.dt) {
+			const a = pose(Math.min(t, t1));
+			for (const o of ids) {
+				if (ex.has(o)) continue;
+				const b = planPose(o, t);
+				if (!b || !near2(a.p, b.p)) { leaving.delete(o); continue; }
+				const hit = capGap(a.p, a.yaw, b.p, b.yaw) < R_SEP;
+				if (t === t0 && hit) { leaving.add(o); continue; }
+				if (leaving.has(o) && t - t0 < 1.0) { if (!hit) leaving.delete(o); continue; } // at most 1 s (two leaving side by side are a clash)
+				if (hit) return { t, o };
+			}
+		}
+		return null;
+	}
+	// first clash of a body standing at p (heading yaw, or several) over [t0, tEnd] with the other rats'
+	// compiled segments
+	// (the earliest clash over all rats; `last`: the latest instead)
+	function clashStand(id, p, yaw, t0, ex = exemptOf(id), tEnd = t0 + RES.horizon, last = false) {
+		const yaws = Array.isArray(yaw) ? yaw : [yaw]; // the arrival heading and the facing it turns to
+		let best = null;
+		const hit = (t, o) => { if (!best || (last ? t > best.t : t < best.t)) best = { t, o }; };
+		for (const o of ids) {
+			if (ex.has(o)) continue;
+			const L = SEG[o];
+			let found = false;
+			for (let i = L.length ? segIdx(L, t0) : 0; i < L.length && L[i].t0 < tEnd && (last || !found); i++) {
+				const s = L[i];
+				if (s.t1 < t0) continue;
+				if (!s.pos && s.kind !== "hop") { const q = s.p; if (q && near2(p, q)) { let h = false; for (const ys of typeof s.yaw === "function" ? [s.yaw(Math.max(t0, s.t0)), s.yaw(s.t1)] : [s.yaw]) for (const y of yaws) if (capGap(p, y, q, ys) < R_SEP) h = true; if (h) { hit(last ? Math.min(s.t1, tEnd) : Math.max(t0, s.t0), o); found = true; } } continue; }
+				for (let t = Math.max(t0, s.t0); t <= Math.min(s.t1, tEnd); t += RES.dt) { const b = ratPose(s, t); if (!near2(p, b.p)) continue; let h = false; for (const y of yaws) if (capGap(p, y, b.p, b.yaw) < R_SEP) h = true; if (h) { hit(t, o); found = true; if (!last) break; } }
+			}
+			const te = tailOf(o); // its firm tail
+			if (te + RES.solid > t0 && te < tEnd && near2(p, rs[o].p)) for (const y of yaws) if (capGap(p, y, rs[o].p, rs[o].yaw) < R_SEP) { hit(last ? Math.min(tEnd, te + RES.solid) : Math.max(t0, te), o); break; }
+		}
+		return best;
+	}
+	// spots around p, nearest first (rings out to R, same support, out of prop boxes at t)
+	function* spotsAround(p, t, R, step = 0.015) {
+		const boxes = blockersAt(t, p.y);
+		for (let r = step; r <= R + 1e-6; r += step) {
+			const n = Math.max(8, Math.round((2 * Math.PI * r) / step));
+			for (let k = 0; k < n; k++) {
+				const a = (k / n) * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+				if (boxes.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3])) continue;
+				if (HF && !onLevel(x, z, p.y, RAT_R * 0.8)) continue;
+				yield new THREE.Vector3(x, p.y, z);
+			}
+		}
+	}
+	// every object's own box (local, unrotated: half x/z, y0/y1 off its origin), cached
+	const OBOX = {};
+	const oboxOf = (k) => {
+		if (OBOX[k] !== undefined) return OBOX[k];
+		const o = objects[k];
+		if (!o?.holder) return (OBOX[k] = null);
+		const q = o.holder.quaternion.clone(), pp = o.holder.position.clone();
+		o.holder.quaternion.identity(); o.holder.position.set(0, 0, 0);
+		const bx = solidBox(o.holder);
+		o.holder.quaternion.copy(q); o.holder.position.copy(pp); o.holder.updateWorldMatrix(true, true);
+		return (OBOX[k] = bx.isEmpty() ? null : { cx: (bx.min.x + bx.max.x) / 2, cz: (bx.min.z + bx.max.z) / 2, hx: (bx.max.x - bx.min.x) / 2, hz: (bx.max.z - bx.min.z) / 2, y0: bx.min.y, y1: bx.max.y });
+	};
+	// does a rat body (capsule along each heading in yaws) standing at p keep `m` off every static obstacle and
+	// every object resting anywhere near over [t0, t1]? (the objects the rat itself works with: `skip`)
+	function bodyClear(p, yaws, t0, t1, m = cfg.reserveBodyGap ?? 0.012, skip = null) {
+		const R = (cfg.capSep ?? 0.058) / 2 + m;
+		const pts = [];
+		for (const y of Array.isArray(yaws) ? yaws : [yaws]) for (const u of [-R_HALF, 0, R_HALF]) pts.push([p.x + Math.sin(y) * (R_FWD + u), p.z + Math.cos(y) * (R_FWD + u)]);
+		const hitBox = (x0, z0, x1, z1) => pts.some(([x, z]) => { const dx = Math.max(x0 - x, 0, x - x1), dz = Math.max(z0 - z, 0, z - z1); return dx * dx + dz * dz < R * R; });
+		for (const b of blockersAt(t0, p.y, 0)) if (hitBox(b[0], b[1], b[2], b[3])) return false;
+		for (const k in OBJ) {
+			if (skip && skip.has(k)) continue;
+			const ob = oboxOf(k);
+			if (!ob) continue;
+			for (const iv of OBJ[k]) {
+				if (iv.t0 > t1 || (iv.t1 ?? Infinity) < t0 || (iv.mode !== "at" && iv.mode !== "in")) continue;
+				const c = objPosAt(k, Math.max(t0, iv.t0) + 1e-3);
+				if (Math.abs(c.x - p.x) > 0.35 || Math.abs(c.z - p.z) > 0.35) continue;
+				if (c.y + ob.y1 < p.y + 0.012 || c.y + ob.y0 > p.y + 0.13) continue; // flat on the surface, or overhead
+				// the box in the object's yaw: test in its frame
+				const yw = iv.yaw || 0, cs = Math.cos(yw), sn = Math.sin(yw);
+				const loc = pts.map(([x, z]) => { const dx = x - c.x, dz = z - c.z; return [dx * cs - dz * sn - ob.cx, dx * sn + dz * cs - ob.cz]; });
+				if (loc.some(([x, z]) => { const ex = Math.max(Math.abs(x) - ob.hx, 0), ez = Math.max(Math.abs(z) - ob.hz, 0); return ex * ex + ez * ez < R * R; })) return false;
+			}
+		}
+		return true;
+	}
+	// the nearest spot to p free from t0 on
+	function freeSpot(id, p, yaw, t0) {
+		if (!clashStand(id, p, yaw, t0)) return p;
+		for (const q of spotsAround(p, t0, cfg.reserveSpotR ?? 0.08)) if (!clashStand(id, q, yaw, t0) && bodyClear(q, yaw, t0, t0 + RES.horizon)) { RES.stats.spot++; return q; }
+		RES.stats.unresolvedSpot++;
+		return p;
+	}
+	// a rat's idle gap [its last segment's end, tNext] closes: if a compiled walk or station of another rat
+	// came through its spot meanwhile, it steps aside (a short walk inside the gap) to a spot free until tNext;
+	// `back`: its next action is done on this spot, so it returns once the spot is free again
+	function settleGap(id, tNext, back) {
+		if (!RES.on || RES.inGap || R_[id].pinned) return;
+		const S = rs[id];
+		if (tNext - tailOf(id) < 0.8) return;
+		const home = S.p.clone(), yaw0 = S.yaw, ex = exemptOf(id), tSaved = S.t;
+		RES.inGap = true;
+		S.t = tailOf(id); // the task loop has already moved the clock to the next step's start: excursions are in the gap
+		try {
+			// one excursion per passing: aside before it comes, back once the home spot is free for a while
+			let cur = tailOf(id);
+			for (let k = 0; k < 80; k++) {
+				const g0 = tailOf(id);
+				cur = Math.max(cur, g0);
+				if (tNext - cur < 0.8) return;
+				const c = clashStand(id, home, yaw0, cur, ex, tNext);
+				if (RES.trace === id) RES.log.push({ id, kind: "gapcheck", g0: +g0.toFixed(1), tNext: +tNext.toFixed(1), c: c && { t: +c.t.toFixed(1), o: c.o } });
+				if (!c) return;
+				// the passing is over when the home spot stays free for 3 s (or the gap ends)
+				let te = c.t;
+				for (let t = c.t; t < tNext; t += 0.5) { const n = clashStand(id, home, yaw0, t, ex, Math.min(tNext, t + 3)); if (!n) { te = t; break; } te = n.t + 0.5; }
+				te = Math.min(te, tNext);
+				const stay = !back && te >= tNext - 0.5; // to the end of the gap and the next move starts from anywhere
+				const tA = Math.max(g0, c.t - 2);
+				let done = false;
+				for (const q of spotsAround(home, tA, 0.3, 0.02)) {
+					const yaw = yawTo(home, q), dd = home.distanceTo(q), dur = dd / Math.min(cfg.maxWalkSpeed ?? 0.42, speedOf(QUAD ? gaitFor(dd) : "walk")) + 0.3 + (S.posture === "reared" ? clipLen("settle") : 0), arrive = tA + dur;
+					if (arrive > c.t + 0.4) continue;
+					if (clashStand(id, q, [yaw, yaw0], tA + 0.3, ex, Math.min(tNext, te + dur + 0.5))) continue;
+					if (!bodyClear(q, [yaw, yaw0], tA, Math.min(tNext, te + dur + 0.5))) continue;
+					const pose = (t) => ({ p: home.clone().lerp(q, THREE.MathUtils.clamp((t - tA) / Math.max(0.3, dur - 0.3), 0, 1)), yaw });
+					if (clashMove(id, pose, tA, arrive)) continue;
+					walk(id, q, { start: tA, allowInside: true, straight: true });
+					RES.stats.aside++;
+					if (!stay) {
+						walk(id, home, { start: Math.max(S.t, te), allowInside: true, straight: true });
+						RES.stats.asideBack++;
+						if (back && S.t > tNext + 0.05) RES.log.push({ id, t: +tNext.toFixed(1), kind: "late-back", by: +(S.t - tNext).toFixed(2) });
+					}
+					done = true;
+					break;
+				}
+				if (!done) { RES.stats.unresolvedGap++; RES.log.push({ id, t: +c.t.toFixed(1), o: c.o, kind: "gap" }); cur = Math.max(te, c.t + 0.5); continue; }
+				if (stay) return;
+			}
+		} finally { RES.inGap = false; S.t = Math.max(S.t, tSaved); }
+	}
+	// the other rats that hold still somewhere in [t0, t1] (compiled acts and idles), as XZ boxes the route
+	// goes around: each body's capsule, grown by the separation
+	function ratBoxes(id, t0, t1, ex = exemptOf(id)) {
+		const out = [];
+		const y = rs[id].p.y;
+		for (const o of ids) {
+			if (ex.has(o)) continue;
+			const seen = [];
+			for (let t = t0; t <= t1 + 1e-6; t += 0.5) {
+				const L = SEG[o], te = tailOf(o);
+				let q;
+				if (t >= te) { if (t >= te + RES.solid) break; q = { p: rs[o].p, yaw: rs[o].yaw }; }
+				else { const s = L[segIdx(L, t)]; if (s.pos || s.kind === "hop") continue; q = ratPose(s, t); }
+				if (Math.abs(q.p.y - y) > 0.05) continue;
+				if (seen.some((w) => w.p.distanceToSquared(q.p) < 1e-4 && Math.abs(w.yaw - q.yaw) < 0.2)) continue;
+				seen.push({ p: q.p.clone(), yaw: q.yaw });
+				const hx = Math.abs(Math.sin(q.yaw)) * R_HALF + R_SEP, hz = Math.abs(Math.cos(q.yaw)) * R_HALF + R_SEP;
+				const cx = q.p.x + Math.sin(q.yaw) * R_FWD, cz = q.p.z + Math.cos(q.yaw) * R_FWD;
+				out.push([cx - hx, cz - hz, cx + hx, cz + hz]);
+			}
+		}
+		return out;
 	}
 	function standoff(id, target, dist) {
 		const S = rs[id];
@@ -768,6 +972,7 @@ export async function createDirector(opts) {
 	let curWalker = null;
 	function walk(id, to, opt = {}) {
 		const S = rs[id];
+		settleGap(id, Math.max(S.t, opt.start ?? 0), false);
 		curWalker = id;
 		const req = to.clone();
 		if (!opt.allowInside && !R_[id].pinned && !opt.straight) to = spaceOut(id, clearSpot(to, Math.max(S.t, opt.start ?? 0)), Math.max(S.t, opt.start ?? 0));
@@ -821,7 +1026,7 @@ export async function createDirector(opts) {
 				if (QUAD) S.posture = "fours";
 				S.p.copy(b);
 				S.yaw = yaw;
-			} else walkLeg(id, a, b, opt);
+			} else walkLeg(id, a, b, i === pts.length - 1 ? { ...opt, final: true } : opt);
 		}
 	}
 	// boxes standing on this surface between a and b, inflated by the rat radius, at the time
@@ -962,8 +1167,8 @@ export async function createDirector(opts) {
 		}
 		return out;
 	}
-	function route(a, b, t, infl = RAT_R, skipObj = null, strict = false, noLoose = false) {
-		const boxes = blockersAt(t, a.y, infl, skipObj).concat(noLoose ? [] : looseBlockers(t, a.y, infl * 0.8, skipObj)).filter((bx) => !inBox(a, bx) && !inBox(b, bx));
+	function route(a, b, t, infl = RAT_R, skipObj = null, strict = false, noLoose = false, extra = null) {
+		const boxes = blockersAt(t, a.y, infl, skipObj).concat(noLoose ? [] : looseBlockers(t, a.y, infl * 0.8, skipObj), extra || []).filter((bx) => !inBox(a, bx) && !inBox(b, bx));
 		const ZB = cfg.routeZ || [-0.665, -0.005]; // §24c: detour corners stay on the counter's depth (a pot carry went round by the window sill, a carry off the counter front)
 		const clear = (p, q) => boxes.every((bx) => !segHits(p, q, bx));
 		if (!boxes.length || clear(a, b)) return [a, b];
@@ -986,7 +1191,8 @@ export async function createDirector(opts) {
 			}
 		}
 		if (prev[1] < 0) { // boxed in: first squeeze through with less clearance (§24c: the fallback walked rats straight through the ice bath)
-			if (cfg.routeSqueeze !== false && infl > RAT_R * 0.4) return route(a, b, t, infl * 0.6, skipObj, strict, noLoose);
+			if (cfg.routeSqueeze !== false && infl > RAT_R * 0.4) return route(a, b, t, infl * 0.6, skipObj, strict, noLoose, extra);
+			if (extra) return strict ? null : route(a, b, t, RAT_R, skipObj, strict, noLoose); // the rats fence it in: plan as before (the caller waits)
 			if (!noLoose && cfg.routeNoLoose !== false) return route(a, b, t, RAT_R, skipObj, strict, true); // loose things (jars, salt) fence it in: at least go round the fixed ones (the ice-bath glass)
 			return strict ? null : [a, b]; // still boxed in: walk straight, better than standing still
 		}
@@ -1001,36 +1207,78 @@ export async function createDirector(opts) {
 		if (QUAD && S.posture === "reared" && hasClip("settle") && !(opt.clip && postureOf(opt.clip) === "reared")) act(id, "settle", { start: opt.start });
 		const clip = opt.clip || (QUAD ? gaitFor(a.distanceTo(b)) : S.holding && hasClip("carry_front") ? "carry_front" : "walk");
 		const v = Math.min(cfg.maxWalkSpeed ?? 0.42, speedOf(clip) * (opt.speed || 1)); // §24c: <= 1.4 cm per 1/30 s frame (a 0.57 m/s scurry + the baked correction read as 2.4 cm root jumps)
-		const t0 = Math.max(S.t, opt.start ?? 0);
-		const pts = opt.pts ? opt.pts.map((q) => q.clone()) : opt.straight ? [a.clone(), b.clone()] : route(a.clone(), b.clone(), t0).map((q) => q.clone());
-		const cum = [0];
-		for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i - 1].distanceTo(pts[i]));
-		const d = cum[cum.length - 1];
-		const at = (s) => {
-			s = THREE.MathUtils.clamp(s, 0, d);
-			let i = 1;
-			while (i < pts.length - 1 && cum[i] < s) i++;
-			const u = (s - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]);
-			return pts[i - 1].clone().lerp(pts[i], u);
-		};
 		const turn = 0.25, R = 0.03; // corners are rounded over +-R of arclength
-		const t1 = t0 + d / v + turn;
-		const yaw0 = S.yaw, yawEnd = yawTo(pts[pts.length - 2], pts[pts.length - 1]);
-		const heading = (s) => { const p = at(s - R), q = at(s + R); return q.distanceToSquared(p) < 1e-10 ? yawEnd : yawTo(p, q); };
-		const yaw1 = heading(0);
-		const sOf = (t) => Math.max(0, t - t0 - turn) * v;
+		const yaw0 = S.yaw;
+		const plan = (t0, b, extra = null) => {
+			const pts = opt.pts ? opt.pts.map((q) => q.clone()) : opt.straight ? [a.clone(), b.clone()] : route(a.clone(), b.clone(), t0, RAT_R, null, false, false, extra).map((q) => q.clone());
+			const cum = [0];
+			for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i - 1].distanceTo(pts[i]));
+			const d = cum[cum.length - 1];
+			const at = (s) => {
+				s = THREE.MathUtils.clamp(s, 0, d);
+				let i = 1;
+				while (i < pts.length - 1 && cum[i] < s) i++;
+				const u = (s - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]);
+				return pts[i - 1].clone().lerp(pts[i], u);
+			};
+			const t1 = t0 + d / v + turn;
+			const yawEnd = yawTo(pts[pts.length - 2], pts[pts.length - 1]);
+			const heading = (s) => { const p = at(s - R), q = at(s + R); return q.distanceToSquared(p) < 1e-10 ? yawEnd : yawTo(p, q); };
+			const yaw1 = heading(0);
+			const sOf = (t) => Math.max(0, t - t0 - turn) * v;
+			const yawF = (t) => (t - t0 < turn + 0.05 ? lerpAngle(yaw0, yaw1, smooth((t - t0) / 0.3)) : heading(sOf(t)));
+			return { t0, t1, b, pts, yawEnd, sOf, at, yawF, pose: (t) => ({ p: at(sOf(t)), yaw: yawF(t) }) };
+		};
+		const tS = Math.max(S.t, opt.start ?? 0);
+		let P = plan(tS, b);
+		if (RES.on && !R_[id].pinned && !RES.inGap) {
+			// (1) the destination: a nearby spot nobody else holds from arrival on (station spots marked
+			// inside/exact, scripted point paths and pushes keep theirs)
+			if (opt.final && !opt.pts && !opt.straight && !opt.allowInside) {
+				const fy = opt.face ? [P.yawEnd, yawTo(P.b, opt.face)] : P.yawEnd;
+				const q = freeSpot(id, P.b, fy, P.t1);
+				if (q !== P.b) { P = plan(tS, q); b = q; }
+			}
+			// (2) the path: around the rats that stand still over the walk (as boxes, like props), else wait
+			// where it stands until the way is clear
+			if (clashMove(id, P.pose, P.t0, P.t1)) {
+				let ok = false;
+				if (!opt.pts && !opt.straight) {
+					const extra = ratBoxes(id, P.t0, P.t1 + 1);
+					if (extra.length) { const Q = plan(tS, b, extra); if (!clashMove(id, Q.pose, Q.t0, Q.t1)) { P = Q; ok = true; RES.stats.reroute++; } }
+				}
+				for (const dl of [0.4, 0.8, 1.2, 1.6, 2.2, 3, 4, 5, 6.5, 8]) {
+					if (ok || dl > RES.maxDelay) break;
+					const Q = plan(tS + dl, b);
+					if (!clashMove(id, Q.pose, Q.t0, Q.t1)) { P = Q; ok = true; RES.stats.delay++; RES.stats.delayS += dl; break; }
+					if (!opt.pts && !opt.straight) { const ex = ratBoxes(id, Q.t0, Q.t1 + 1); if (ex.length) { const Q2 = plan(tS + dl, b, ex); if (!clashMove(id, Q2.pose, Q2.t0, Q2.t1)) { P = Q2; ok = true; RES.stats.delay++; RES.stats.delayS += dl; break; } } }
+				}
+				if (!ok) { RES.stats.unresolved++; const c = clashMove(id, P.pose, P.t0, P.t1); const st0 = c.t - P.t0 < 0.01; if (st0) RES.stats.atStart = (RES.stats.atStart || 0) + 1; RES.log.push({ id, t: +c.t.toFixed(1), o: c.o, kind: st0 ? "start" : "path", ok: SEG[c.o][segIdx(SEG[c.o], c.t)]?.kind }); }
+			}
+		}
+		const { t0, t1, pts, yawEnd, sOf, at, yawF } = P;
 		addSeg(id, {
 			t0, t1, kind: "walk", clip, path: pts,
 			tau: (t) => sOf(t) / speedOf(clip),
 			pos: (t) => at(sOf(t)),
-			yaw: (t) => (t - t0 < turn + 0.05 ? lerpAngle(yaw0, yaw1, smooth((t - t0) / 0.3)) : heading(sOf(t))),
+			yaw: yawF,
 		});
 		S.p.copy(b);
 		S.yaw = yawEnd;
 	}
 	const t0Of = (id, opt) => Math.max(rs[id].t, opt.start ?? 0);
+	const WAIT_CLIPS = new Set(["fours_idle", "idle", "reared_idle", "idle_breathe"]);
 	function act(id, clip, opt = {}) {
 		const S = rs[id];
+		// §25: an idle wait (a sync, a `wait` step, the end-of-cycle rest) is a gap too: whoever's compiled walk
+		// comes through meanwhile, the waiter steps aside and back within the wait, which still ends on time
+		if (WAIT_CLIPS.has(clip) && opt.for != null && !opt.hold && !opt._gap) {
+			const tEnd = Math.max(S.t, opt.start ?? 0) + opt.for;
+			settleGap(id, tEnd, true);
+			const rest = tEnd - Math.max(S.t, opt.start ?? 0);
+			if (rest < 0.05) return S.lastAct || SEG[id][SEG[id].length - 1];
+			opt = { ...opt, for: rest };
+		} else settleGap(id, Math.max(S.t, opt.start ?? 0), true);
 		if (!hasClip(clip)) { warn(`clip '${clip}' missing; using 'work'`); clip = hasClip("work") ? "work" : "idle"; }
 		if (QUAD && clip !== "rear_up" && clip !== "settle") {
 			const want = postureOf(clip);
@@ -1089,13 +1337,16 @@ export async function createDirector(opts) {
 		const touched = new Set();
 		for (const st of task.steps || []) {
 			const rat = st.rat;
+			// §25: rats acting together in one step are a team (exempt from each other's reservations)
+			const team = st.crew || st.rats || (st.give ? [st.from, st.to] : null);
+			RES.team = team ? new Set(team) : null;
 			if (rat && !rs[rat]) { warn(`task ${task.id}: rat '${rat}' missing`); continue; }
 			const S = rat ? rs[rat] : null;
 			if (S) { S.t = Math.max(S.t, start); touched.add(rat); }
 			if (st.walk && S) walk(rat, place(st.walk).p, { via: st.via, start, clip: st.clip, speed: st.speed, allowInside: place(st.walk).inside || st.inside });
 			else if (st.home && S) walk(rat, place(R_[rat].home || rat).p, { start, allowInside: place(R_[rat].home || rat).inside });
 			else if (st.do && S) {
-				if (st.at) walk(rat, place(st.at).p, { start, clip: st.walkClip });
+				if (st.at) { const f = st.face; const fp = typeof f === "string" ? (objects[f] ? objPosAt(f, S.t) : rs[f] ? rs[f].p.clone() : cfg.places?.[f] ? place(f).p.clone() : null) : null; walk(rat, place(st.at).p, { start, clip: st.walkClip, face: fp }); }
 				const seg = act(rat, st.do, { ...st, start, look: st.look ? lookTarget(st.look) : null });
 				// wield: for the act the object follows this clip's tool frame (full rotation, any object,
 				// adopted nodes included); afterwards it rests at `to` (a place) or where it was before
@@ -1109,7 +1360,7 @@ export async function createDirector(opts) {
 				if (!objects[st.pick]) { warn(`pick: unknown object ${st.pick}`); continue; }
 				const op = objPosAt(st.pick, S.t);
 				const tool = st.hand === "R" || st.hand === "L";
-				walk(rat, standoff(rat, op, st.dist ?? (tool ? 0.06 : 0.07)).p, { start, clip: st.walkClip });
+				walk(rat, standoff(rat, op, st.dist ?? (tool ? 0.06 : 0.07)).p, { start, clip: st.walkClip, face: op });
 				const seg = act(rat, st.clip || (tool ? "take" : "pick_up"), { face: op });
 				objPush(st.pick, { t0: evTime(seg, "grab"), mode: "held", rat, hand: st.hand || "both" });
 				S.holding = st.pick;
@@ -1117,7 +1368,7 @@ export async function createDirector(opts) {
 				let tgt, inObj = null, slot = st.slot;
 				if (typeof st.at === "object" && st.at.in) { inObj = st.at.in; slot = st.at.slot || slot; tgt = objPosAt(inObj, S.t); }
 				else tgt = place(st.at).p.clone();
-				walk(rat, standoff(rat, tgt, st.dist ?? 0.07).p, { start, clip: st.walkClip });
+				walk(rat, standoff(rat, tgt, st.dist ?? 0.07).p, { start, clip: st.walkClip, face: tgt });
 				const seg = act(rat, st.clip || "put_down", { face: tgt });
 				const tr = evTime(seg, "release");
 				const pyaw = typeof st.at === "string" && cfg.places?.[st.at]?.yaw != null ? place(st.at).yaw : null; // §24c: a place with a yaw sets the rest pose (not the rat's facing)
@@ -1373,6 +1624,7 @@ export async function createDirector(opts) {
 				for (const r of st.sync) if (rs[r]) { if (t > rs[r].t + 1e-6) act(r, idleClip(r), { for: t - rs[r].t }); touched.add(r); }
 			}
 		}
+		RES.team = null;
 		taskEnd[task.id] = Math.max(start, ...[...touched].map((r) => rs[r].t));
 	};
 	while (pending.length) {
@@ -2523,6 +2775,27 @@ export async function createDirector(opts) {
 		rigs,
 		objects,
 		schedule: { segments: SEG, objects: OBJ, states: OST, tasks: taskEnd },
+		reserve: RES,
+		_planDbg: { blockersAt: (t, y) => blockersAt(t, y, 0), looseBlockers: (t, y) => looseBlockers(t, y, 0), counter },
+		// §25 diagnostic: rat x rat capsule overlaps in the COMPILED plan (before bake / resolvers), sampled every dt
+		planConflicts(dt = 0.25, sep = cfg.capSep ?? 0.058) {
+			const out = [];
+			for (let t = 0; t < CYCLE; t += dt) {
+				const P = ids.map((id) => { const L = SEG[id], s = L[segIdx(L, t)]; return { s, ...ratPose(s, t) }; });
+				for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+					const a = P[i], b = P[j];
+					if (Math.abs(a.p.y - b.p.y) > 0.05 || Math.abs(a.p.x - b.p.x) > 0.2 || Math.abs(a.p.z - b.p.z) > 0.2) continue;
+					if (a.s.team && a.s.team.has(ids[j]) && b.s.team && b.s.team.has(ids[i])) continue;
+					if (/^(give|take)/.test(a.s.clip || "") && /^(give|take)/.test(b.s.clip || "")) continue;
+					const g = capGap(a.p, a.yaw, b.p, b.yaw);
+					if (g < sep) out.push({ t: +t.toFixed(2), a: ids[i], b: ids[j], depth: +(sep - g).toFixed(3), ka: a.s.kind, kb: b.s.kind, x: +a.p.x.toFixed(2), z: +a.p.z.toFixed(2) });
+				}
+			}
+			// episodes: merge consecutive samples of a pair
+			const ep = [];
+			for (const c of out) { const e = ep.find((x) => x.a === c.a && x.b === c.b && c.t - x.t1 <= dt * 1.5); if (e) { e.t1 = c.t; e.depth = Math.max(e.depth, c.depth); e.kinds.add(c.ka + "/" + c.kb); } else ep.push({ a: c.a, b: c.b, t0: c.t, t1: c.t, depth: c.depth, x: c.x, z: c.z, kinds: new Set([c.ka + "/" + c.kb]) }); }
+			return ep.map((e) => ({ ...e, kinds: [...e.kinds].join(",") }));
+		},
 		// world-space XZ boxes of the props at cycle time t (for dance paths, the engine, debugging)
 		obstacles: (t = 0) => obstacles.map((o) => { const c = o.obj ? objPosAt(o.obj, t) : o.anchor; return { name: o.name, obj: o.obj, min: c.clone().add(o.min), max: c.clone().add(o.max) }; }),
 		events: { tasks: taskEnd },
