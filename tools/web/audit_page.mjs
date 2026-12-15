@@ -81,7 +81,7 @@ export async function init(opts = {}) {
 		E.scene.traverse((o) => { if (/^stand_/.test(o.name || "") && !/^stand_.*_\d+$/.test(o.name)) add(o); }); }
 	// glass shelves (fridge) are real support even though they are skipped for interpenetration
 	glassSupport = [];
-	E.scene.traverse((o) => { const m = Array.isArray(o.material) ? o.material[0] : o.material; if (o.isMesh && worldVisible(o) && /glass/i.test((m?.name || "") + o.name) && !/window|kitchen_glass|poster|jar|bottle|votive|wine|oven/i.test((m?.name || "") + o.name)) glassSupport.push(o); });
+	E.scene.traverse((o) => { const m = Array.isArray(o.material) ? o.material[0] : o.material; if (o.isMesh && worldVisible(o) && /glass|frost/i.test((m?.name || "") + o.name) && !/window|kitchen_glass|poster|jar|bottle|votive|wine|oven/i.test((m?.name || "") + o.name)) glassSupport.push(o); });
 	// static parts: world matrices fixed after load
 	staticParts = []; templates = [];
 	const t0 = performance.now();
