@@ -1653,6 +1653,33 @@ export async function createDirector(opts) {
 	const _c = new THREE.Vector3(), _lc = new THREE.Vector3(), _im = new THREE.Matrix4(), _tri = new THREE.Triangle(), _n = new THREE.Vector3(), _cp = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
 	const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3(), _bxR = new THREE.Box3();
 	let resolveBoxes = null;
+	// §24c touch-up layer (content/scene/touchups.json): small eased per-entity corrections applied AFTER the bake, as a
+	// pure function of cycle time (so seeks, needle drops and pokes see the same thing), never changing the schedule.
+	// Entry: {rat|obj, t0, t1, dpos:[x,y,z], dyaw (deg), lift (m)}; eased in/out over `ease` (default 0.3 s) outside [t0, t1]
+	let TOUCH = [];
+	if (typeof fetch !== "undefined" && opts.touchups !== false) { try { const r = await fetch(opts.touchupsUrl || "/content/scene/touchups.json"); if (r.ok) { const j = await r.json(); TOUCH = Array.isArray(j) ? j : j.entries || []; } } catch {} }
+	const tuW = (e, tt) => { const r = e.ease ?? 0.3; if (tt < e.t0 - r || tt > e.t1 + r) return 0; return Math.min(smooth((tt - (e.t0 - r)) / r), smooth((e.t1 + r - tt) / r)); };
+	function applyRatTouchups(tt) {
+		for (const e of TOUCH) {
+			if (!e.rat || !ratObjects[e.rat]) continue;
+			const w = tuW(e, tt);
+			if (w <= 0) continue;
+			const o = ratObjects[e.rat], d = e.dpos || [0, 0, 0];
+			o.position.x += d[0] * w; o.position.y += (d[1] + (e.lift || 0)) * w; o.position.z += d[2] * w;
+			if (e.dyaw) o.rotation.y += THREE.MathUtils.degToRad(e.dyaw) * w;
+		}
+	}
+	function applyObjTouchups(tt) {
+		for (const e of TOUCH) {
+			if (!e.obj || !objects[e.obj]?.holder) continue;
+			const w = tuW(e, tt);
+			if (w <= 0) continue;
+			const h = objects[e.obj].holder, d = e.dpos || [0, 0, 0];
+			h.position.x += d[0] * w; h.position.y += (d[1] + (e.lift || 0)) * w; h.position.z += d[2] * w;
+			if (e.dyaw) h.rotation.y += THREE.MathUtils.degToRad(e.dyaw) * w;
+			h.updateMatrixWorld(true);
+		}
+	}
 	const LIVEP = {}, _zero3 = new THREE.Vector3();
 	const RESOLVE = typeof location !== "undefined" && /[?&]resolve=1(&|$)/.test(location.search); // the bake's sampling page only: too heavy per frame live
 	const BONE_SPH = [["head", 0.018], ["nose", 0.012], ["neck", 0.017], ["chest", 0.022], ["spine_02", 0.022], ["spine_01", 0.023], ["hips", 0.022], ["thighL", 0.018], ["thighR", 0.018], [["thighL", "shinL"], 0.016], [["thighR", "shinR"], 0.016], ["shinL", 0.012], ["shinR", 0.012], ["upper_armL", 0.012], ["upper_armR", 0.012], ["forearmL", 0.01], ["forearmR", 0.01], ["ear_01L", 0.011], ["ear_01R", 0.011], ["ear_02L", 0.009], ["ear_02R", 0.009], ["tail_01", 0.011], ["tail_02", 0.01], ["tail_03", 0.009], [["spine_01", "hips"], 0.023], [["neck", "head"], 0.017]]; // §24c: joints + limb/neck midpoints (joint-only spheres saw a 38 mm thigh-in-bowl as 4 mm)
@@ -1934,6 +1961,7 @@ export async function createDirector(opts) {
 				ratObjects[id].position.add(L);
 			}
 		}
+		if (TOUCH.length) applyRatTouchups(tt);
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
 		for (const id in LOOK_DANCE) rigs[id]?.lookAt(LOOK_DANCE[id]);
 		applyPointerLooks(tt);
@@ -1954,6 +1982,7 @@ export async function createDirector(opts) {
 		}
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
 		placeObjects(tt);
+		if (TOUCH.length) applyObjTouchups(tt);
 		if (DRIVES.length) applyDrives(tt);
 		if (ropes.length) updateRopes(tt);
 	}
@@ -2501,6 +2530,8 @@ export async function createDirector(opts) {
 		place,
 		config: cfg,
 		_resolveProbe(id, t) { evaluate(t, 0, false); buildSettleCache(t); const o = ratObjects[id], b = new THREE.Box3(o.position.clone().addScalar(-0.13), o.position.clone().addScalar(0.13)); return (resolveBoxes = null, settleCache.targets.filter((n) => { n.updateWorldMatrix(true, false); if (!n.geometry.boundingBox) n.geometry.computeBoundingBox(); return n.geometry.boundingBox.clone().applyMatrix4(n.matrixWorld).intersectsBox(b); }).map((n) => [n.name, !!n.geometry.boundsTree, settleCache.owner.get(n) || null])); },
+		setTouchups(list) { TOUCH = Array.isArray(list) ? list.slice() : []; },
+		get touchups() { return TOUCH.slice(); },
 		bake: { fingerprint, get active() { return !!BAKE; }, sample: bakeSample, collisionData: () => ({
 			hf: HF && { x0: HF.x0, z0: HF.z0, cell: HF.cell, nx: HF.nx, nz: HF.nz, L: HF_L, levels: Array.from(HF.levels) },
 			surfaces: surfaces.map((x) => ({ ...x })),

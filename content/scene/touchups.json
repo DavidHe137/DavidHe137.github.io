@@ -1,0 +1,304 @@
+{
+ "note": "\u00a724c post-bake touch-ups: eased per-entity corrections (rat|obj, t0, t1, dpos, dyaw deg, lift m), applied after the bake as a pure function of cycle time. Written by tools/touchup_search.mjs; never changes the schedule.",
+ "entries": [
+  {
+   "obj": "scallions",
+   "t0": 26.0,
+   "t1": 46.0,
+   "dpos": [
+    0.05,
+    0.0,
+    -0.06
+   ],
+   "dyaw": 0,
+   "lift": 0.01,
+   "note": "touchup_search: 82 -> 30 mm\u00b7n"
+  },
+  {
+   "rat": "peeler_2",
+   "t0": 182.0,
+   "t1": 190.0,
+   "dpos": [
+    0.06,
+    0.0,
+    0.015
+   ],
+   "dyaw": -15,
+   "lift": 0.0,
+   "note": "touchup_search: 84 -> 36 mm\u00b7n"
+  },
+  {
+   "rat": "peeler_2",
+   "t0": 266.0,
+   "t1": 278.0,
+   "dpos": [
+    0.035,
+    0.0,
+    0.035
+   ],
+   "dyaw": -15,
+   "lift": 0.0,
+   "note": "touchup_search: 17 -> 0 mm\u00b7n"
+  },
+  {
+   "rat": "taster",
+   "t0": 446.0,
+   "t1": 454.0,
+   "dpos": [
+    -0.035,
+    0.0,
+    -0.05
+   ],
+   "dyaw": 0,
+   "lift": 0.0,
+   "note": "touchup_search: 47 -> 8 mm\u00b7n"
+  },
+  {
+   "rat": "taster",
+   "t0": 458.0,
+   "t1": 466.0,
+   "dpos": [
+    -0.025,
+    0.0,
+    0.05
+   ],
+   "dyaw": 0,
+   "lift": 0.0,
+   "note": "touchup_search: 22 -> 0 mm\u00b7n"
+  },
+  {
+   "rat": "taster",
+   "t0": 522.0,
+   "t1": 566.0,
+   "dpos": [
+    0.035,
+    0.0,
+    0.0
+   ],
+   "dyaw": 15,
+   "lift": 0.0,
+   "note": "touchup_search: 52 -> 23 mm\u00b7n"
+  },
+  {
+   "rat": "taster",
+   "t0": 622.0,
+   "t1": 642.0,
+   "dpos": [
+    0.015,
+    0.0,
+    0.0
+   ],
+   "dyaw": -15,
+   "lift": 0.0,
+   "note": "touchup_search: 19 -> 7 mm\u00b7n"
+  },
+  {
+   "obj": "tomato_1",
+   "t0": 326.0,
+   "t1": 338.0,
+   "dpos": [
+    -0.05,
+    0.0,
+    0.0
+   ],
+   "dyaw": 0,
+   "lift": 0.0,
+   "note": "touchup_search: 14 -> 0 mm\u00b7n"
+  },
+  {
+   "rat": "chef",
+   "t0": 426.0,
+   "t1": 434.0,
+   "dpos": [
+    -0.025,
+    0.0,
+    -0.05
+   ],
+   "dyaw": 15,
+   "lift": 0.0,
+   "note": "touchup_search: 107 -> 20 mm\u00b7n"
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 386.0,
+   "t1": 434.0,
+   "dpos": [
+    0.015,
+    0.0,
+    0.015
+   ],
+   "dyaw": -15,
+   "lift": 0.0,
+   "note": "touchup_search: 195 -> 94 mm\u00b7n"
+  },
+  {
+   "rat": "plater",
+   "t0": 614.0,
+   "t1": 622.0,
+   "dpos": [
+    0.06,
+    0.0,
+    0.05
+   ],
+   "dyaw": 0,
+   "lift": 0.0,
+   "note": "touchup_search: 33 -> 0 mm\u00b7n"
+  },
+  {
+   "rat": "porter_a",
+   "t0": 2.0,
+   "t1": 14.0,
+   "dpos": [
+    0.015,
+    0.0,
+    -0.05
+   ],
+   "dyaw": 0,
+   "lift": 0.0,
+   "note": "touchup_search: 101 -> 42 mm\u00b7n"
+  },
+  {
+   "rat": "porter_a",
+   "t0": 46.0,
+   "t1": 310.0,
+   "dpos": [
+    -0.015,
+    0.0,
+    0.015
+   ],
+   "dyaw": 0,
+   "lift": 0.0,
+   "note": "touchup_search: 424 -> 138 mm\u00b7n"
+  },
+  {
+   "rat": "porter_a",
+   "t0": 386.0,
+   "t1": 394.0,
+   "dpos": [
+    0.035,
+    0.0,
+    0.06
+   ],
+   "dyaw": -15,
+   "lift": 0.0,
+   "note": "touchup_search: 104 -> 29 mm\u00b7n"
+  },
+  {
+   "rat": "scallion_cut",
+   "t0": 14.0,
+   "t1": 42.0,
+   "dpos": [
+    0.06,
+    0.0,
+    -0.05
+   ],
+   "dyaw": 15,
+   "lift": 0.0,
+   "note": "touchup_search: 39 -> 0 mm\u00b7n"
+  },
+  {
+   "rat": "scallion_cut",
+   "t0": 514.0,
+   "t1": 522.0,
+   "dpos": [
+    -0.045,
+    0.0,
+    -0.02
+   ],
+   "dyaw": -15,
+   "lift": 0.0,
+   "note": "touchup_search: 66 -> 29 mm\u00b7n"
+  },
+  {
+   "rat": "scallion_cut",
+   "t0": 570.0,
+   "t1": 594.0,
+   "dpos": [
+    0.05,
+    0.0,
+    0.05
+   ],
+   "dyaw": 15,
+   "lift": 0.0,
+   "note": "touchup_search: 192 -> 0 mm\u00b7n"
+  },
+  {
+   "obj": "plate_egg",
+   "t0": 438.0,
+   "t1": 718.0,
+   "dpos": [
+    0.035,
+    0.0,
+    0.015
+   ],
+   "dyaw": 0,
+   "lift": 0.0,
+   "note": "touchup_search: 647 -> 0 mm\u00b7n"
+  },
+  {
+   "rat": "blancher",
+   "t0": 0,
+   "t1": 10.0,
+   "dpos": [
+    -0.05,
+    0.0,
+    0.0
+   ],
+   "dyaw": 15,
+   "lift": 0.0,
+   "note": "touchup_search: 53 -> 12 mm\u00b7n"
+  },
+  {
+   "rat": "blancher",
+   "t0": 14.0,
+   "t1": 22.0,
+   "dpos": [
+    0.035,
+    0.0,
+    0.015
+   ],
+   "dyaw": 15,
+   "lift": 0.0,
+   "note": "touchup_search: 25 -> 0 mm\u00b7n"
+  },
+  {
+   "rat": "blancher",
+   "t0": 30.0,
+   "t1": 38.0,
+   "dpos": [
+    -0.05,
+    0.0,
+    0.035
+   ],
+   "dyaw": 0,
+   "lift": 0.025,
+   "note": "touchup_search: 40 -> 11 mm\u00b7n"
+  },
+  {
+   "rat": "chopper",
+   "t0": 66.0,
+   "t1": 74.0,
+   "dpos": [
+    0.06,
+    0.0,
+    0.015
+   ],
+   "dyaw": 0,
+   "lift": 0.0,
+   "note": "touchup_search: 17 -> 4 mm\u00b7n"
+  },
+  {
+   "rat": "cracker_2",
+   "t0": 570.0,
+   "t1": 578.0,
+   "dpos": [
+    -0.035,
+    0.0,
+    0.015
+   ],
+   "dyaw": 15,
+   "lift": 0.0,
+   "note": "touchup_search: 25 -> 0 mm\u00b7n"
+  }
+ ]
+}
