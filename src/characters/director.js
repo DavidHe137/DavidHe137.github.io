@@ -793,7 +793,7 @@ export async function createDirector(opts) {
 		if (HL && !opt.via && !opt.pts && !opt.straight && !R_[id].pinned) {
 			const side = (p) => (p.z < HL.z0 || p.z > HL.z1 ? 0 : p.x < HL.x0 ? -1 : p.x > HL.x1 ? 1 : 0);
 			const sa = side(S.p), sb = side(to);
-			if (sa && sb && sa !== sb) opt = { ...opt, via: sa < 0 ? HL.via : [...HL.via].reverse() };
+			if (sa && sb && sa !== sb) opt = { ...opt, via: sa < 0 ? HL.via : [...HL.via].reverse(), hopFwd: HL.hopFwd };
 		}
 		const pts = [S.p.clone(), ...(opt.via || []).map((v) => place(v).p.clone()), to.clone()];
 		for (let i = 1; i < pts.length; i++) {
@@ -802,10 +802,11 @@ export async function createDirector(opts) {
 			if (Math.abs(dy) > 0.03) {
 				const clip = dy > 0 ? "hop_up" : "hop_down";
 				const hm = meta[clip]?.hop || { fwd: 0.06, takeoff: 0.33, land: 0.63 };
+				const fwd = opt.hopFwd ?? hm.fwd; // a lane hop onto the range ledge is one longer diagonal leap (head clear of the ledge face)
 				const dir = b.clone().sub(a).setY(0);
 				const dl = dir.length();
-				const edge = a.clone().add(dir.clone().setLength(Math.max(0, dl - hm.fwd)));
-				if (dl - hm.fwd > 0.01) walkLeg(id, a, edge, opt);
+				const edge = a.clone().add(dir.clone().setLength(Math.max(0, dl - fwd)));
+				if (dl - fwd > 0.01) walkLeg(id, a, edge, opt);
 				if (QUAD && S.posture === "reared" && hasClip("settle")) act(id, "settle", { start: opt.start });
 				const t0 = Math.max(S.t, opt.start ?? 0);
 				const yaw = yawTo(edge, b);
@@ -2033,7 +2034,7 @@ export async function createDirector(opts) {
 				// it (the spider's basket dragged 20-35 mm through the counter and the range ledge); authored tool clips
 				// (scoop, dip, cut) keep their own frames
 				const sg = L[si];
-				if (!iv.wield && sg && (sg.kind !== "act" || CARRY_BEATS.test(sg.clip))) {
+				if (sg && (cfg.heldClearAll !== false || (!iv.wield && (sg.kind !== "act" || CARRY_BEATS.test(sg.clip))))) { // §24c: wielded tools too (the scoop, authored for the 3.5 cm higher range deck, put the basket 48 mm into the counter); pots and woks are objects, not the height grid, so a dip into them is untouched
 					const bx = solidBox(h);
 					if (!bx.isEmpty()) {
 						const m = 0.006, y0 = bx.min.y;

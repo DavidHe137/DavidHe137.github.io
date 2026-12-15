@@ -3,40 +3,40 @@
  "hz": 10,
  "frames": 7000,
  "rats": 16,
- "fingerprint": "p408e43d7",
- "bytes": 165534,
- "runs": 569,
+ "fingerprint": "pb965f062",
+ "bytes": 165718,
+ "runs": 565,
  "correctedFramesPct": 23.1,
- "maxCorrection": 0.1267,
- "overlap": 22,
- "smoothedFrames": 1169,
+ "maxCorrection": 0.1263,
+ "overlap": 25,
+ "smoothedFrames": 1149,
  "smoothedAt": [
   "chef@403",
+  "chef@409",
   "chef@410",
   "chef@431",
   "chef@432",
   "chef@433",
+  "chef@402",
   "chef@411",
-  "chef@430",
+  "chef@429",
+  "chef@547",
   "chef@548",
   "chef@549",
-  "chef@589",
   "taster@328",
-  "taster@335",
-  "taster@418",
-  "taster@422",
-  "taster@329",
-  "taster@330",
   "taster@334",
+  "taster@402",
+  "taster@418",
+  "taster@421",
+  "taster@329",
+  "taster@333",
+  "taster@345",
   "taster@346",
-  "taster@347",
-  "taster@359",
+  "taster@378",
   "taster@379",
   "taster@400",
-  "taster@402",
   "taster@327",
-  "taster@403",
-  "taster@408",
+  "taster@407",
   "taster@413",
   "taster@414",
   "taster@415",
@@ -51,26 +51,26 @@
   "seasoner@206",
   "seasoner@401",
   "seasoner@402",
-  "seasoner@412",
-  "seasoner@416",
-  "seasoner@417",
+  "seasoner@406",
   "seasoner@411",
+  "seasoner@412",
+  "seasoner@415",
+  "seasoner@416",
+  "seasoner@663",
   "seasoner@171",
   "seasoner@173",
   "seasoner@192",
   "seasoner@407",
-  "seasoner@408",
-  "seasoner@413",
+  "seasoner@420",
   "seasoner@547",
-  "seasoner@548",
+  "seasoner@588",
   "seasoner@589",
   "seasoner@662",
   "cracker_1@42",
   "cracker_1@47",
   "cracker_1@90",
   "cracker_1@95",
-  "cracker_1@143",
-  "cracker_1@149"
+  "cracker_1@143"
  ],
  "overlapSamples": [
   {
@@ -86,52 +86,52 @@
    "dist": 0.037
   },
   {
-   "t": 270.5,
-   "a": "cracker_1",
-   "b": "porter_b",
-   "dist": 0.032
-  },
-  {
    "t": 278,
    "a": "seasoner",
    "b": "porter_a",
-   "dist": 0.031
+   "dist": 0.015
   },
   {
-   "t": 278.5,
+   "t": 285.5,
    "a": "seasoner",
    "b": "porter_a",
-   "dist": 0.03
+   "dist": 0.006
   },
   {
-   "t": 286,
-   "a": "seasoner",
-   "b": "porter_a",
-   "dist": 0.033
-  },
-  {
-   "t": 334.5,
+   "t": 328.5,
    "a": "taster",
    "b": "cracker_1",
-   "dist": 0.021
+   "dist": 0.038
+  },
+  {
+   "t": 334,
+   "a": "taster",
+   "b": "cracker_1",
+   "dist": 0.024
   },
   {
    "t": 362.5,
    "a": "cracker_1",
    "b": "porter_a",
-   "dist": 0.02
+   "dist": 0.013
   },
   {
    "t": 363,
    "a": "cracker_1",
    "b": "porter_a",
-   "dist": 0.011
+   "dist": 0.014
   },
   {
    "t": 363.5,
    "a": "cracker_1",
    "b": "porter_a",
-   "dist": 0.015
+   "dist": 0.03
+  },
+  {
+   "t": 404.5,
+   "a": "chef",
+   "b": "cracker_1",
+   "dist": 0.038
   },
   {
    "t": 405,
@@ -140,16 +140,10 @@
    "dist": 0.036
   },
   {
-   "t": 406.5,
+   "t": 413,
    "a": "chef",
-   "b": "seasoner",
-   "dist": 0.016
-  },
-  {
-   "t": 412,
-   "a": "seasoner",
-   "b": "cracker_1",
-   "dist": 0.017
+   "b": "taster",
+   "dist": 0.011
   },
   {
    "t": 413.5,
@@ -164,22 +158,28 @@
    "dist": 0.01
   },
   {
-   "t": 414.5,
-   "a": "chef",
-   "b": "taster",
-   "dist": 0.01
+   "t": 415.5,
+   "a": "taster",
+   "b": "seasoner",
+   "dist": 0.036
   },
   {
-   "t": 416,
-   "a": "chef",
-   "b": "seasoner",
-   "dist": 0.035
+   "t": 451.5,
+   "a": "porter_a",
+   "b": "plater",
+   "dist": 0.031
+  },
+  {
+   "t": 458,
+   "a": "cracker_1",
+   "b": "plater",
+   "dist": 0.024
   },
   {
    "t": 458.5,
    "a": "cracker_1",
    "b": "plater",
-   "dist": 0.027
+   "dist": 0.029
   },
   {
    "t": 459,
@@ -194,16 +194,34 @@
    "dist": 0.029
   },
   {
-   "t": 460,
-   "a": "cracker_1",
+   "t": 493,
+   "a": "taster",
    "b": "plater",
-   "dist": 0.029
+   "dist": 0.021
   },
   {
-   "t": 572,
-   "a": "blancher",
-   "b": "peeler_1",
-   "dist": 0.039
+   "t": 498.5,
+   "a": "taster",
+   "b": "plater",
+   "dist": 0.038
+  },
+  {
+   "t": 499.5,
+   "a": "chopper",
+   "b": "plater",
+   "dist": 0.02
+  },
+  {
+   "t": 506.5,
+   "a": "taster",
+   "b": "plater",
+   "dist": 0.038
+  },
+  {
+   "t": 507.5,
+   "a": "seasoner",
+   "b": "plater",
+   "dist": 0.033
   }
  ],
  "directorWarnings": []
