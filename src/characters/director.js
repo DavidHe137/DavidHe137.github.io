@@ -2054,7 +2054,8 @@ export async function createDirector(opts) {
 				h.position.set(0, 0, 0);
 				for (const r of iv.rats) h.position.add(ratObjects[r].position);
 				h.position.divideScalar(iv.rats.length).addScaledVector(iv.dir, iv.dist);
-				h.position.y = ground(h.position.x, h.position.z, h.position.y + 0.01) || h.position.y;
+				if (o.frontMinY === undefined) { const q0 = h.quaternion.clone(), p0 = h.position.clone(); h.quaternion.identity(); h.position.set(0, 0, 0); h.updateMatrixWorld(true); const bx = solidBox(h); o.frontMinY = bx.isEmpty() ? 0 : bx.min.y; h.quaternion.copy(q0); h.position.copy(p0); }
+				h.position.y = (ground(h.position.x, h.position.z, h.position.y + 0.01) || h.position.y) - Math.min(0, o.frontMinY) + 0.001; // §24c: rests on its lowest point (a rolled egg sat 22 mm into the counter)
 				if (iv.roll) { // rolled along (an egg nudged to the bowl): angle = distance / radius
 					const ang = h.position.distanceTo(iv.p0) / iv.roll;
 					h.quaternion.setFromAxisAngle(tmpA.set(iv.dir.z, 0, -iv.dir.x), -ang);

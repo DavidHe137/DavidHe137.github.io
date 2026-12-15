@@ -3,13 +3,13 @@
  "hz": 10,
  "frames": 7000,
  "rats": 16,
- "fingerprint": "pb965f062",
- "bytes": 165718,
- "runs": 565,
- "correctedFramesPct": 23.1,
- "maxCorrection": 0.1263,
- "overlap": 25,
- "smoothedFrames": 1149,
+ "fingerprint": "p8940ed59",
+ "bytes": 164734,
+ "runs": 578,
+ "correctedFramesPct": 23,
+ "maxCorrection": 0.1227,
+ "overlap": 29,
+ "smoothedFrames": 1168,
  "smoothedAt": [
   "chef@403",
   "chef@409",
@@ -40,15 +40,12 @@
   "taster@413",
   "taster@414",
   "taster@415",
-  "seasoner@167",
-  "seasoner@168",
-  "seasoner@169",
-  "seasoner@172",
-  "seasoner@177",
-  "seasoner@187",
+  "seasoner@164",
+  "seasoner@165",
+  "seasoner@174",
+  "seasoner@184",
   "seasoner@188",
-  "seasoner@191",
-  "seasoner@206",
+  "seasoner@203",
   "seasoner@401",
   "seasoner@402",
   "seasoner@406",
@@ -57,20 +54,23 @@
   "seasoner@415",
   "seasoner@416",
   "seasoner@663",
-  "seasoner@171",
+  "seasoner@170",
   "seasoner@173",
-  "seasoner@192",
+  "seasoner@189",
   "seasoner@407",
   "seasoner@420",
   "seasoner@547",
   "seasoner@588",
   "seasoner@589",
   "seasoner@662",
-  "cracker_1@42",
-  "cracker_1@47",
-  "cracker_1@90",
-  "cracker_1@95",
-  "cracker_1@143"
+  "cracker_1@39",
+  "cracker_1@44",
+  "cracker_1@86",
+  "cracker_1@92",
+  "cracker_1@93",
+  "cracker_1@96",
+  "cracker_1@140",
+  "cracker_1@151"
  ],
  "overlapSamples": [
   {
@@ -80,9 +80,33 @@
    "dist": 0.038
   },
   {
-   "t": 75.5,
-   "a": "blancher",
-   "b": "porter_a",
+   "t": 70,
+   "a": "chopper",
+   "b": "noodle_cook",
+   "dist": 0.038
+  },
+  {
+   "t": 71,
+   "a": "cracker_2",
+   "b": "blancher",
+   "dist": 0.02
+  },
+  {
+   "t": 73,
+   "a": "cracker_2",
+   "b": "blancher",
+   "dist": 0.011
+  },
+  {
+   "t": 73.5,
+   "a": "cracker_2",
+   "b": "blancher",
+   "dist": 0.034
+  },
+  {
+   "t": 188.5,
+   "a": "taster",
+   "b": "seasoner",
    "dist": 0.037
   },
   {
@@ -161,7 +185,7 @@
    "t": 415.5,
    "a": "taster",
    "b": "seasoner",
-   "dist": 0.036
+   "dist": 0.035
   },
   {
    "t": 451.5,
@@ -197,13 +221,13 @@
    "t": 493,
    "a": "taster",
    "b": "plater",
-   "dist": 0.021
+   "dist": 0.02
   },
   {
    "t": 498.5,
    "a": "taster",
    "b": "plater",
-   "dist": 0.038
+   "dist": 0.037
   },
   {
    "t": 499.5,
@@ -221,7 +245,7 @@
    "t": 507.5,
    "a": "seasoner",
    "b": "plater",
-   "dist": 0.033
+   "dist": 0.034
   }
  ],
  "directorWarnings": []

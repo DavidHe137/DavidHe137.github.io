@@ -200,15 +200,16 @@
   "sprinkle_dish_3": {
    "ref": "plating",
    "at": [
-    0.109,
+    0.06,
     0.92,
-    -0.293
+    -0.27
    ],
    "offset": [
-    -0.231,
+    -0.28,
     0,
-    -0.153
-   ]
+    -0.13
+   ],
+   "note": "§24c: clear of the mug (it sat 23 mm into it)"
   },
   "rinse_bunch": {
    "at": [
