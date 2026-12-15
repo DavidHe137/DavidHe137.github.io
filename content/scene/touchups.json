@@ -3537,6 +3537,46 @@
    "dyaw": 0,
    "lift": 0,
    "note": "touchup_search: rat_sunk/rat_rat vs kitchen"
+  },
+  {
+   "rat": "taster",
+   "t0": 444,
+   "t1": 452,
+   "dpos": [
+    0.015,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs kitchen"
+  },
+  {
+   "obj": "bowl_3",
+   "t0": 480,
+   "t1": 484,
+   "dpos": [
+    0.05,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: teleport vs undefined"
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 444,
+   "t1": 450,
+   "dpos": [
+    0,
+    0,
+    -0.05
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_rat vs rat:taster"
   }
  ]
 }
