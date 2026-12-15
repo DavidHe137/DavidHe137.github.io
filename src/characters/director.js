@@ -2223,7 +2223,7 @@ export async function createDirector(opts) {
 				// sockets at paw height, but never below the counter: a load too tall to lift is held just
 				// clear of it (the paws reach up to the handles as far as the arms allow)
 				if (o.carryMinY === undefined) { h.position.set(0, 0, 0); h.updateMatrixWorld(true); const bx = solidBox(h); o.carryMinY = bx.isEmpty() ? 0 : bx.min.y; h.position.copy(pa).add(pb).multiplyScalar(0.5); }
-				const floor = Math.min(pa.y, pb.y);
+				const floor = Math.max(pa.y, pb.y); // §24c: the higher carrier's support (one on the range ledge, one on the hob: the pot dragged through the ledge)
 				h.position.y = Math.max(floor + iv.pawH * sc - (iv.A.y + iv.B.y) / 2, floor + 0.004 - o.carryMinY);
 			} else if (iv.mode === "carried") {
 				// biped rats carried loads on their heads; quadrupeds carry them on their backs

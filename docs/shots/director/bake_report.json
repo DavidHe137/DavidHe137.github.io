@@ -3,13 +3,13 @@
  "hz": 10,
  "frames": 7200,
  "rats": 16,
- "fingerprint": "p8055e28a",
- "bytes": 328266,
- "runs": 1231,
+ "fingerprint": "p1e4d0bca",
+ "bytes": 328084,
+ "runs": 1225,
  "correctedFramesPct": 44.2,
  "maxCorrection": 0.1835,
- "overlap": 25,
- "smoothedFrames": 3912,
+ "overlap": 24,
+ "smoothedFrames": 3907,
  "smoothedAt": [
   "chef@425",
   "chef@426",
@@ -156,12 +156,6 @@
    "a": "chef",
    "b": "cracker_1",
    "dist": 0.036
-  },
-  {
-   "t": 434.5,
-   "a": "porter_a",
-   "b": "plater",
-   "dist": 0.039
   },
   {
    "t": 435,
