@@ -33,5 +33,12 @@
   "kind": "^(rat_prop|held_vs_holder)$",
   "bones": "^(hand|finger)",
   "reason": "\u00a7gate (b): authored hand/tool contact only: paws on a handle/object (incl. the two-rat carry hand-off)"
+ },
+ {
+  "a": "^obj:(egg_\\d+b?|skins_\\d|tomato_\\d)$",
+  "b": "^kitchen$",
+  "kind": "^(prop_prop|held_vs_surface)$",
+  "mesh": "^compost_bin",
+  "reason": "\u00a7gate (b): food waste inside the kitchen compost bin (food in its vessel; director 2026-12-15)"
  }
 ]

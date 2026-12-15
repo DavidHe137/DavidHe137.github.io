@@ -206,8 +206,9 @@ function nearestBone(ratId, p) {
 }
 // allowlist entry {a, b, kind, reason, within?}: `within` = a director object id; the entry only applies when the
 // issue point lies inside that object's bounds (+2 cm), e.g. contents piled in one vessel
-function allowed(a, b, kind, at, t, bone) {
+function allowed(a, b, kind, at, t, bone, meshes) {
 	for (const r of O.allowRx) {
+		if (r.mesh && !(meshes || []).some((m) => new RegExp(r.mesh).test(m || ""))) continue; // e.g. the kitchen's compost bin
 		// `bones`: the contact must be at these rat bones (paws on handles), never body/head/tail/thigh
 		if (r.bones && !(bone && bone.split("/").every((x) => new RegExp(r.bones).test(x || "")))) continue;
 		// `withinOther`: the contact point must lie inside the bounds of the obj side matching `b` (tool tip in its vessel)
@@ -253,7 +254,7 @@ function visibility(at, skipMeshes, occluders) {
 // ---------------- one sample ----------------
 export function sample(t, { geometry = true } = {}) {
 	const issues = [], T = { start: performance.now() }, mark = (k) => (T[k] = Math.round(performance.now() - T.start));
-	const push = (x) => { const al = allowed(x.a || "", x.b || "", x.kind, x.seam || x.at, x.t, x.bone); if (al) { x.allowed = al.reason || true; } issues.push(x); };
+	const push = (x) => { const al = allowed(x.a || "", x.b || "", x.kind, x.seam || x.at, x.t, x.bone, [x.aMesh, x.bMesh]); if (al) { x.allowed = al.reason || true; } issues.push(x); };
 	if (!D) return { t, issues: [{ t, kind: "no_director" }] };
 	E.scene.updateMatrixWorld(true);
 	const rt = recipeT(t);
