@@ -4,12 +4,12 @@
  "frames": 7200,
  "rats": 16,
  "fingerprint": "p8055e28a",
- "bytes": 321074,
- "runs": 1123,
- "correctedFramesPct": 43.5,
+ "bytes": 328266,
+ "runs": 1231,
+ "correctedFramesPct": 44.2,
  "maxCorrection": 0.1835,
- "overlap": 26,
- "smoothedFrames": 3733,
+ "overlap": 25,
+ "smoothedFrames": 3912,
  "smoothedAt": [
   "chef@425",
   "chef@426",
@@ -25,13 +25,17 @@
   "chef@569",
   "chef@571",
   "chef@611",
-  "taster@3",
+  "taster@4",
   "taster@11",
   "taster@29",
   "taster@35",
   "taster@123",
+  "taster@131",
+  "taster@166",
   "taster@172",
   "taster@187",
+  "taster@206",
+  "taster@215",
   "taster@335",
   "taster@337",
   "taster@338",
@@ -45,6 +49,7 @@
   "taster@382",
   "taster@383",
   "taster@384",
+  "taster@385",
   "taster@423",
   "taster@425",
   "taster@427",
@@ -64,13 +69,8 @@
   "taster@452",
   "taster@453",
   "taster@454",
-  "taster@352",
-  "taster@356",
-  "taster@357",
-  "taster@373",
-  "taster@375",
-  "taster@402",
-  "taster@420"
+  "taster@492",
+  "taster@352"
  ],
  "overlapSamples": [
   {
@@ -104,22 +104,10 @@
    "dist": 0.035
   },
   {
-   "t": 260,
-   "a": "blancher",
-   "b": "plater",
-   "dist": 0.034
-  },
-  {
    "t": 303.5,
    "a": "scorer",
    "b": "chopper",
    "dist": 0.037
-  },
-  {
-   "t": 351,
-   "a": "taster",
-   "b": "cracker_1",
-   "dist": 0.029
   },
   {
    "t": 367.5,
@@ -168,6 +156,12 @@
    "a": "chef",
    "b": "cracker_1",
    "dist": 0.036
+  },
+  {
+   "t": 434.5,
+   "a": "porter_a",
+   "b": "plater",
+   "dist": 0.039
   },
   {
    "t": 435,

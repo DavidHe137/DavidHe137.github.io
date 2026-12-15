@@ -1474,7 +1474,7 @@ export async function createDirector(opts) {
 			};
 			const move = (dur) => { // a move that starts and ends in the run's posture
 				const k = R();
-				const body = up && k < 0.45 ? "reared_idle" : "look_around"; // §24c: no sniff beats -- the sniff clip puts the shoulders 6 mm over the counter (upper arm 17 mm through it)
+				const body = "look_around"; // §24c: a reared_idle beat reads as static (busy_table) // §24c: no sniff beats -- the sniff clip puts the shoulders 6 mm over the counter (upper arm 17 mm through it)
 				if (up) beat("rear_up", meta.rear_up?.length || 0.5, false);
 				beat(body, dur - (up ? riseLen : 0), body !== "look_around");
 				if (up) beat("settle", meta.settle?.length || 0.5, false);
