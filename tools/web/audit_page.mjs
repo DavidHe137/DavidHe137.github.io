@@ -23,7 +23,7 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4
 const _line = new THREE.Line3(), _cp = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
 
 let E, D, THREE_, O = {}, kitchenRoot, ratRoot = new Map(), objHolder = new Map(), propRoot, setBox;
-let standBoxes = [], viewCams = [], templates = [], staticParts = [], ratGen = {}, prev = { t: null, rat: {}, obj: {} }, idleRun = {};
+let glassSupport = [], standBoxes = [], viewCams = [], templates = [], staticParts = [], ratGen = {}, prev = { t: null, rat: {}, obj: {} }, idleRun = {};
 
 // gpu_batch moves batched source meshes to a layer no camera renders; a default Raycaster (layer 0) would skip
 // them, so every audit ray tests all layers
@@ -79,6 +79,9 @@ export async function init(opts = {}) {
 	{ const seen = new Set(); const add = (n) => { if (!n || seen.has(n)) return; seen.add(n); n.updateWorldMatrix(true, true); const b = new THREE.Box3().setFromObject(n); if (!b.isEmpty()) standBoxes.push(b); };
 		for (const n of Object.values(E.propsApi?.stands || {})) add(n);
 		E.scene.traverse((o) => { if (/^stand_/.test(o.name || "") && !/^stand_.*_\d+$/.test(o.name)) add(o); }); }
+	// glass shelves (fridge) are real support even though they are skipped for interpenetration
+	glassSupport = [];
+	E.scene.traverse((o) => { const m = Array.isArray(o.material) ? o.material[0] : o.material; if (o.isMesh && worldVisible(o) && /glass/i.test((m?.name || "") + o.name) && !/window|kitchen_glass|poster|jar|bottle|votive|wine|oven/i.test((m?.name || "") + o.name)) glassSupport.push(o); });
 	// static parts: world matrices fixed after load
 	staticParts = []; templates = [];
 	const t0 = performance.now();
@@ -339,7 +342,7 @@ export function sample(t, { geometry = true } = {}) {
 	mark("dyn");
 	// ---- rats: support / stacked (check_scene logic) ----
 	{
-		const targets = staticParts.map((p) => p.mesh);
+		const targets = staticParts.map((p) => p.mesh).concat(glassSupport);
 		for (const p of dyn) if (p.kind === "obj" && ivAt(p.key, rt)?.mode === "at") targets.push(p.mesh); // a rat can stand on a resting object, not on one in a paw
 		const rc = rcAll(); rc.firstHitOnly = false;
 		for (const id of ids) {
