@@ -3233,6 +3233,34 @@
    "dyaw": -15,
    "lift": 0,
    "note": "touchup_search: rat_prop vs kitchen"
+  },
+  {
+   "rat": "noodle_cook",
+   "t0": 110,
+   "t1": 285,
+   "dpos": [
+    -0.085,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0.035,
+   "ease": 0.6,
+   "note": "hand: noodle_cook waits on the hob centre bar (0.955), not the grate pan (0.92)"
+  },
+  {
+   "rat": "noodle_cook",
+   "t0": 645,
+   "t1": 719,
+   "dpos": [
+    -0.085,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0.035,
+   "ease": 0.6,
+   "note": "hand: noodle_cook waits on the hob centre bar (0.955), not the grate pan (0.92)"
   }
  ]
 }
