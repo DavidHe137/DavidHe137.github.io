@@ -2405,6 +2405,371 @@
    "dyaw": 0,
    "lift": 0.01,
    "note": "touchup_search: rat_float vs obj:compost"
+  },
+  {
+   "obj": "scallions",
+   "t0": 26,
+   "t1": 36,
+   "dpos": [
+    0.05,
+    0,
+    0.02
+   ],
+   "dyaw": 0,
+   "lift": 0.04,
+   "ease": 0.6,
+   "note": "touchup_search: held_vs_surface vs kitchen"
+  },
+  {
+   "obj": "tomato_2",
+   "t0": 234,
+   "t1": 242,
+   "dpos": [
+    0.09,
+    0,
+    0.07
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: held_vs_holder (other side of rat:peeler_2)"
+  },
+  {
+   "obj": "wok_spoon",
+   "t0": 272,
+   "t1": 284,
+   "dpos": [
+    0.12,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: rat_prop/held_vs_holder (other side of rat:peeler_2)"
+  },
+  {
+   "rat": "taster",
+   "t0": 380,
+   "t1": 384,
+   "dpos": [
+    0.015,
+    0,
+    -0.035
+   ],
+   "dyaw": 15,
+   "lift": -0.01,
+   "note": "touchup_search: rat_float vs prop:stand_chef"
+  },
+  {
+   "rat": "taster",
+   "t0": 426,
+   "t1": 430,
+   "dpos": [
+    0.015,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_float vs prop:stand_chef"
+  },
+  {
+   "obj": "wok_spoon",
+   "t0": 380,
+   "t1": 386,
+   "dpos": [
+    0.02,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: held_vs_holder (other side of rat:chef)"
+  },
+  {
+   "obj": "ice_bath",
+   "t0": 424,
+   "t1": 438,
+   "dpos": [
+    -0.07,
+    0,
+    -0.02
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: rat_prop/rat_rat/rat_prop (other side of rat:chef)"
+  },
+  {
+   "obj": "oil_dish",
+   "t0": 366,
+   "t1": 382,
+   "dpos": [
+    0.02,
+    0,
+    0.09
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: rat_prop/rat_prop/held_vs_holder (other side of rat:cracker_1)"
+  },
+  {
+   "obj": "wok_eggs",
+   "t0": 384,
+   "t1": 388,
+   "dpos": [
+    -0.02,
+    0,
+    -0.02
+   ],
+   "dyaw": -30,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: rat_prop (other side of rat:cracker_1)"
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 476,
+   "t1": 480,
+   "dpos": [
+    0,
+    0,
+    0.015
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_rat vs rat:plater"
+  },
+  {
+   "obj": "plating_spider",
+   "t0": 452,
+   "t1": 456,
+   "dpos": [
+    -0.12,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: rat_prop (other side of rat:plater)"
+  },
+  {
+   "rat": "porter_a",
+   "t0": 0,
+   "t1": 14,
+   "dpos": [
+    0,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": -0.01,
+   "note": "touchup_search: rat_float/rat_prop vs kitchen"
+  },
+  {
+   "rat": "porter_a",
+   "t0": 378,
+   "t1": 384,
+   "dpos": [
+    -0.015,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs obj:egg_bowl"
+  },
+  {
+   "obj": "egg_bowl",
+   "t0": 378,
+   "t1": 384,
+   "dpos": [
+    0.07,
+    0,
+    0.02
+   ],
+   "dyaw": 0,
+   "lift": -0.02,
+   "ease": 0.6,
+   "note": "touchup_search: rat_prop (other side of rat:porter_a)"
+  },
+  {
+   "rat": "scallion_cut",
+   "t0": 334,
+   "t1": 338,
+   "dpos": [
+    0,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": -0.01,
+   "note": "touchup_search: rat_float vs kitchen"
+  },
+  {
+   "obj": "oil_dish",
+   "t0": 400,
+   "t1": 408,
+   "dpos": [
+    0.02,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: rat_prop/rat_prop (other side of rat:scallion_cut)"
+  },
+  {
+   "obj": "dish_greens",
+   "t0": 488,
+   "t1": 504,
+   "dpos": [
+    0.07,
+    0,
+    -0.04
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: held_vs_holder/rat_float/rat_prop/rat_prop/rat_prop (other side of rat:scallion_cut)"
+  },
+  {
+   "obj": "dish_greens",
+   "t0": 514,
+   "t1": 518,
+   "dpos": [
+    0.11,
+    0,
+    -0.11
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: held_vs_holder (other side of rat:scallion_cut)"
+  },
+  {
+   "obj": "dish_greens",
+   "t0": 524,
+   "t1": 528,
+   "dpos": [
+    -0.03,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: held_vs_holder (other side of rat:scallion_cut)"
+  },
+  {
+   "rat": "noodle_cook",
+   "t0": 4,
+   "t1": 12,
+   "dpos": [
+    -0.015,
+    0,
+    0.05
+   ],
+   "dyaw": -15,
+   "lift": -0.01,
+   "note": "touchup_search: rat_rat (other side of rat:blancher)"
+  },
+  {
+   "rat": "blancher",
+   "t0": 32,
+   "t1": 36,
+   "dpos": [
+    0.015,
+    0,
+    0
+   ],
+   "dyaw": 15,
+   "lift": -0.02,
+   "note": "touchup_search: rat_float vs kitchen"
+  },
+  {
+   "obj": "pot",
+   "t0": 88,
+   "t1": 94,
+   "dpos": [
+    0.11,
+    0,
+    0.05
+   ],
+   "dyaw": -30,
+   "lift": 0.04,
+   "ease": 0.6,
+   "note": "touchup_search: held_vs_holder/rat_sunk/rat_prop (other side of rat:blancher)"
+  },
+  {
+   "rat": "seasoner",
+   "t0": 684,
+   "t1": 688,
+   "dpos": [
+    -0.015,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_rat (other side of rat:blancher)"
+  },
+  {
+   "rat": "noodle_cook",
+   "t0": 288,
+   "t1": 336,
+   "dpos": [
+    0,
+    0,
+    -0.015
+   ],
+   "dyaw": -15,
+   "lift": -0.01,
+   "note": "touchup_search: rat_float vs kitchen"
+  },
+  {
+   "rat": "noodle_cook",
+   "t0": 610,
+   "t1": 614,
+   "dpos": [
+    0.015,
+    0,
+    0.035
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs prop:stand_chef"
+  },
+  {
+   "rat": "porter_b",
+   "t0": 26,
+   "t1": 34,
+   "dpos": [
+    -0.02,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_prop/rat_float vs kitchen"
+  },
+  {
+   "rat": "porter_b",
+   "t0": 364,
+   "t1": 368,
+   "dpos": [
+    -0.015,
+    0,
+    -0.035
+   ],
+   "dyaw": 15,
+   "lift": 0,
+   "note": "touchup_search: rat_float vs kitchen"
   }
  ]
 }
