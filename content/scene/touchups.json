@@ -533,6 +533,123 @@
    "dyaw": 0,
    "lift": 0,
    "note": "touchup_search: held_vs_holder vs obj:bowl_1"
+  },
+  {
+   "obj": "scallions",
+   "t0": 26,
+   "t1": 34,
+   "dpos": [
+    0.03,
+    0,
+    0.04
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: held_vs_surface vs kitchen"
+  },
+  {
+   "rat": "peeler_2",
+   "t0": 234,
+   "t1": 242,
+   "dpos": [
+    0,
+    0,
+    -0.08
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: held_vs_holder vs obj:tomato_2"
+  },
+  {
+   "rat": "seasoner",
+   "t0": 106,
+   "t1": 114,
+   "dpos": [
+    0.065,
+    0,
+    -0.045
+   ],
+   "dyaw": -15,
+   "lift": 0,
+   "note": "touchup_search: rat_rat/rat_prop vs rat:cracker_2"
+  },
+  {
+   "rat": "seasoner",
+   "t0": 294,
+   "t1": 306,
+   "dpos": [
+    -0.025,
+    0,
+    0.08
+   ],
+   "dyaw": 15,
+   "lift": 0,
+   "note": "touchup_search: rat_rat vs rat:porter_a"
+  },
+  {
+   "rat": "seasoner",
+   "t0": 434,
+   "t1": 442,
+   "dpos": [
+    0,
+    0,
+    0.08
+   ],
+   "dyaw": -15,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs obj:oil_dish"
+  },
+  {
+   "rat": "plater",
+   "t0": 478,
+   "t1": 486,
+   "dpos": [
+    0,
+    0,
+    -0.015
+   ],
+   "dyaw": 15,
+   "lift": 0,
+   "note": "touchup_search: held_vs_holder vs obj:colander"
+  },
+  {
+   "rat": "scallion_cut",
+   "t0": 514,
+   "t1": 522,
+   "dpos": [
+    -0.015,
+    0,
+    -0.08
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: held_vs_holder/rat_prop vs obj:dish_greens"
+  },
+  {
+   "rat": "scorer",
+   "t0": 610,
+   "t1": 622,
+   "dpos": [
+    -0.015,
+    0,
+    0.015
+   ],
+   "dyaw": -15,
+   "lift": 0,
+   "note": "touchup_search: rat_prop/rat_rat vs obj:compost"
+  },
+  {
+   "rat": "peeler_1",
+   "t0": 598,
+   "t1": 606,
+   "dpos": [
+    -0.05,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: held_vs_holder vs obj:bowl_1"
   }
  ]
 }
