@@ -37,7 +37,8 @@ const wins = [];
 for (const e of rows) {
 	const f = focusOf(e);
 	if (!f) continue;
-	const times = []; for (let t = e.t0; t <= e.t1 + 1e-6; t += A.step || 4) times.push(+t.toFixed(2));
+	// off-grid: score every opt.scoreStep (default 2 s) across the window incl. the 2 s ease margins, not just the audit's step grid
+	const times = []; for (let t = Math.max(0, e.t0 - 2); t <= e.t1 + 2 + 1e-6; t += opt.scoreStep || 2) times.push(+t.toFixed(2));
 	wins.push({ focus: f, kind: e.kind, other: e.a === f ? e.b : e.a, times, t0: e.t0, t1: e.t1 });
 }
 // merge windows of the same entity that overlap
