@@ -978,7 +978,7 @@ export async function createDirector(opts) {
 			}
 		}
 		if (prev[1] < 0) { // boxed in: first squeeze through with less clearance (§24c: the fallback walked rats straight through the ice bath)
-			if (infl > RAT_R * 0.4) return route(a, b, t, infl * 0.6, skipObj, strict);
+			if (cfg.routeSqueeze !== false && infl > RAT_R * 0.4) return route(a, b, t, infl * 0.6, skipObj, strict);
 			return strict ? null : [a, b]; // still boxed in: walk straight, better than standing still
 		}
 		const path = [];
@@ -1641,15 +1641,16 @@ export async function createDirector(opts) {
 	const _c = new THREE.Vector3(), _lc = new THREE.Vector3(), _im = new THREE.Matrix4(), _tri = new THREE.Triangle(), _n = new THREE.Vector3(), _cp = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
 	const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3(), _bxR = new THREE.Box3();
 	let resolveBoxes = null;
+	const LIVEP = {}, _zero3 = new THREE.Vector3();
 	const RESOLVE = typeof location !== "undefined" && /[?&]resolve=1(&|$)/.test(location.search); // the bake's sampling page only: too heavy per frame live
-	const BONE_SPH = [["head", 0.017], ["nose", 0.012], ["spine_02", 0.021], ["spine_01", 0.022], ["hips", 0.021], ["thigh.L", 0.013], ["thigh.R", 0.013], ["upper_arm.L", 0.011], ["upper_arm.R", 0.011], ["tail_01", 0.01]];
+	const BONE_SPH = [["head", 0.018], ["nose", 0.012], ["neck", 0.017], ["chest", 0.022], ["spine_02", 0.022], ["spine_01", 0.023], ["hips", 0.022], ["thighL", 0.018], ["thighR", 0.018], [["thighL", "shinL"], 0.016], [["thighR", "shinR"], 0.016], ["shinL", 0.012], ["shinR", 0.012], ["upper_armL", 0.012], ["upper_armR", 0.012], ["forearmL", 0.01], ["forearmR", 0.01], ["ear_01L", 0.011], ["ear_01R", 0.011], ["ear_02L", 0.009], ["ear_02R", 0.009], ["tail_01", 0.011], ["tail_02", 0.01], ["tail_03", 0.009], [["spine_01", "hips"], 0.023], [["neck", "head"], 0.017]]; // §24c: joints + limb/neck midpoints (joint-only spheres saw a 38 mm thigh-in-bowl as 4 mm)
 	function triNormal(g, fi, out) {
 		const ix = g.index, P = g.attributes.position;
 		const i0 = ix ? ix.getX(fi * 3) : fi * 3, i1 = ix ? ix.getX(fi * 3 + 1) : fi * 3 + 1, i2 = ix ? ix.getX(fi * 3 + 2) : fi * 3 + 2;
 		_tri.set(_va.fromBufferAttribute(P, i0), _vb.fromBufferAttribute(P, i1), _vc.fromBufferAttribute(P, i2));
 		return _tri.getNormal(out);
 	}
-	function resolveContacts(t) {
+	function resolveContacts(t, only = null, staticOnly = false) {
 		if (cfg.resolve === false || !settleCache) return;
 		const { targets, owner } = settleCache;
 		if (!resolveBoxes || resolveBoxes.t !== settleCache.t) {
@@ -1659,7 +1660,7 @@ export async function createDirector(opts) {
 		const maxPush = cfg.resolveMax ?? 0.05;
 		const WS = {};
 		for (const id of ids) {
-			if (R_[id].pinned) continue;
+			if (R_[id].pinned || (only && !only.has(id))) continue;
 			const s = SEG[id][segAt(id, t)];
 			if (!s || s.kind === "hop") continue;
 			if (s.kind === "idle" && place(R_[id].home || id).inside) continue;
@@ -1668,7 +1669,10 @@ export async function createDirector(opts) {
 			if (rigs[id]?.poseOnly && cfg.resolveBones !== false) { // the real clip pose: spheres on the bones
 				o.updateMatrixWorld(true); rigs[id].poseOnly();
 				world = [];
-				for (const [bn, r] of BONE_SPH) { const b = rigs[id].bone(bn); if (b) world.push([b.getWorldPosition(new THREE.Vector3()), r]); }
+				for (const [bn, r] of BONE_SPH) {
+					if (Array.isArray(bn)) { const b0 = rigs[id].bone(bn[0]), b1 = rigs[id].bone(bn[1]); if (b0 && b1) world.push([b0.getWorldPosition(new THREE.Vector3()).lerp(b1.getWorldPosition(new THREE.Vector3()), 0.5), r]); }
+					else { const b = rigs[id].bone(bn); if (b) world.push([b.getWorldPosition(new THREE.Vector3()), r]); }
+				}
 				if (!world.length) world = null;
 			}
 			if (world) WS[id] = world;
@@ -1692,7 +1696,7 @@ export async function createDirector(opts) {
 					const d = hit.distance * e.s, depth = inside ? r + d : r - d;
 					if (depth <= 0.001) continue;
 					_vb.copy(_n).transformDirection(e.n.matrixWorld);
-					if (_vb.y > 0.7 && !inside) continue; // the support under it (counter, stand top): settle's job, never a sideways shove
+					if (_vb.y > 0.7 && !inside && _vc.copy(hit.point).applyMatrix4(e.n.matrixWorld).y < P.y + 0.012) continue; // the support under it (counter, stand top, at its feet): settle's job, never a sideways shove; a bowl's rim or floor higher up is a contact
 					// push direction (world, horizontal): away from the closest point, or the outward normal when inside
 					_va.set(inside ? _n.x : dx, inside ? _n.y : dy, inside ? _n.z : dz).transformDirection(e.n.matrixWorld);
 					let hx = _va.x, hz = _va.z, hl = Math.hypot(hx, hz);
@@ -1710,7 +1714,7 @@ export async function createDirector(opts) {
 			}
 		}
 		// rat x rat on the bone spheres (the capsule pass is coarser): pairs split the push by mobility
-		if (cfg.resolveRats === false) return;
+		if (cfg.resolveRats === false || staticOnly) return;
 		const rid = Object.keys(WS);
 		for (let i = 0; i < rid.length; i++) for (let j = i + 1; j < rid.length; j++) {
 			const A = rid[i], B = rid[j], pa = ratObjects[A].position, pb = ratObjects[B].position;
@@ -1737,12 +1741,8 @@ export async function createDirector(opts) {
 			}
 		}
 	}
-	function settleSupports(t) {
-		// targets: every visible solid mesh that is not a rat (the scene's real geometry, as checks see it);
-		// owner: the object (if any) whose holder it hangs under -- held/carried objects are skipped
+	function buildSettleCache(t) {
 		ratRoots ||= new Set(Object.values(ratObjects));
-		placeObjects(t); // resting objects where they are at t (raycasts read matrixWorld)
-		for (const k in objects) objects[k].holder?.updateMatrixWorld(true);
 		if (!settleCache || t < settleCache.t || t - settleCache.t > 0.25) {
 			const holderOf = new Map();
 			for (const k in objects) if (objects[k].holder) holderOf.set(objects[k].holder, k);
@@ -1758,6 +1758,14 @@ export async function createDirector(opts) {
 			for (const n of targets) { const g = n.geometry; if (g && !g.boundsTree && g.computeBoundsTree && !n.morphTargetInfluences) g.computeBoundsTree(); }
 			settleCache = { t, targets, owner };
 		}
+	}
+	function settleSupports(t) {
+		// targets: every visible solid mesh that is not a rat (the scene's real geometry, as checks see it);
+		// owner: the object (if any) whose holder it hangs under -- held/carried objects are skipped
+		ratRoots ||= new Set(Object.values(ratObjects));
+		placeObjects(t); // resting objects where they are at t (raycasts read matrixWorld)
+		for (const k in objects) objects[k].holder?.updateMatrixWorld(true);
+		buildSettleCache(t);
 		const { targets, owner } = settleCache;
 		// §24c: a burner grate is a support at its bar tops (rays and the 2 cm grid fall between the bars:
 		// the blancher scooping on the back-left burner sank to the pan with only its head above the bars)
@@ -1882,7 +1890,7 @@ export async function createDirector(opts) {
 		}
 		if (!BAKE) { // §25d: a baked cycle already holds these (no per-frame raycasts)
 			if (dw < 0.999) separate(tt);
-			if (!warm) { settleSupports(tt); if (RESOLVE) { resolveContacts(tt); resolveContacts(tt); settleSupports(tt); } } // offline only (tools/bake_cycle.mjs sets ?resolve=1): two resolve passes converge, then re-seat
+			if (!warm) { settleSupports(tt); if (RESOLVE) { resolveContacts(tt); resolveContacts(tt); resolveContacts(tt, null, true); settleSupports(tt); } } // offline only (tools/bake_cycle.mjs sets ?resolve=1): two resolve passes converge, then re-seat
 			// unbaked (a partial roster, ?bake=0, a stale bake): ease the passes' corrections at the bake's
 			// 0.25 m/s, so a support shove is never a jump (test_dance_edges with 8 rats saw 3.5 cm in a frame)
 			if (!warm && dt > 0) for (const id of ids) {
@@ -1891,6 +1899,27 @@ export async function createDirector(opts) {
 				const c = tmpA.copy(P).sub(b), L = LASTC[id] ||= c.clone(), lim = 0.25 * dt;
 				for (const k of ["x", "y", "z"]) c[k] = Math.max(L[k] - lim, Math.min(L[k] + lim, c[k]));
 				L.copy(c); P.copy(b).add(c);
+			}
+		}
+		// §24c live contact resolve for the states no bake covers: the dance break (in place, dance clips) and poke
+		// reactions. The same bone-sphere resolver, on the rats that dance or react only, weighted by the blend
+		// and eased per rat (<= 6 mm per frame), so the dance edges never jump
+		if (cfg.liveResolve === true && !warm && dt > 0) { // off by default: with seeks (needle drops, the audit) the eased offset lagged and scenario contacts rose 41 -> 59
+			const only = new Set();
+			for (const id of ids) { const rx = REACT[id]; if (dw > 0.001 || (rx && m >= rx.t0 && m - rx.t0 < rx.dur)) only.add(id); }
+			const want = {};
+			if (only.size) {
+				const before = {};
+				for (const id of ids) before[id] = ratObjects[id].position.clone();
+				buildSettleCache(tt);
+				resolveContacts(tt, only);
+				for (const id of ids) { const P = ratObjects[id].position; if (only.has(id)) { const rx = REACT[id]; const w = Math.max(dw, rx ? 1 : 0); want[id] = P.clone().sub(before[id]).multiplyScalar(Math.min(1, w)).setY(0); } P.copy(before[id]); }
+			}
+			for (const id of ids) {
+				const L = LIVEP[id] ||= new THREE.Vector3(), w = want[id] || _zero3, lim = 0.006;
+				if (L.lengthSq() < 1e-10 && !want[id]) continue;
+				L.x += Math.max(-lim, Math.min(lim, w.x - L.x)); L.z += Math.max(-lim, Math.min(lim, w.z - L.z));
+				ratObjects[id].position.add(L);
 			}
 		}
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
@@ -2459,6 +2488,7 @@ export async function createDirector(opts) {
 		ground,
 		place,
 		config: cfg,
+		_resolveProbe(id, t) { evaluate(t, 0, false); buildSettleCache(t); const o = ratObjects[id], b = new THREE.Box3(o.position.clone().addScalar(-0.13), o.position.clone().addScalar(0.13)); return (resolveBoxes = null, settleCache.targets.filter((n) => { n.updateWorldMatrix(true, false); if (!n.geometry.boundingBox) n.geometry.computeBoundingBox(); return n.geometry.boundingBox.clone().applyMatrix4(n.matrixWorld).intersectsBox(b); }).map((n) => [n.name, !!n.geometry.boundsTree, settleCache.owner.get(n) || null])); },
 		bake: { fingerprint, get active() { return !!BAKE; }, sample: bakeSample, collisionData: () => ({
 			hf: HF && { x0: HF.x0, z0: HF.z0, cell: HF.cell, nx: HF.nx, nz: HF.nz, L: HF_L, levels: Array.from(HF.levels) },
 			surfaces: surfaces.map((x) => ({ ...x })),

@@ -12,34 +12,34 @@
   "eat_washer": {
    "ref": "eat_center",
    "at": [
-    0.13,
+    0.0815,
     0.92,
-    -0.375
+    -0.3805
    ],
    "offset": [
-    -0.12,
+    -0.1685,
     0,
-    -0.105
+    -0.1105
    ]
   },
   "eat_whisker": {
    "ref": "eat_center",
    "at": [
-    0.25,
+    0.1815,
     0.92,
-    -0.375
+    -0.3939
    ],
    "offset": [
-    0.0,
+    -0.0685,
     0,
-    -0.105
+    -0.1239
    ]
   },
   "eat_taster": {
    "at": [
-    0.611,
+    0.6183,
     0.92,
-    -0.312
+    -0.3435
    ],
    "note": "§24c: meal seats evenly spaced on an ellipse around the bowls (the inner seats were 10.5 cm from a bowl centre)"
   },
@@ -69,9 +69,9 @@
   },
   "eat_scorer": {
    "at": [
-    0.016,
+    0.0018,
     0.92,
-    -0.37
+    -0.3387
    ],
    "note": "§24c: meal seats evenly spaced on an ellipse around the bowls (the inner seats were 10.5 cm from a bowl centre)"
   },
@@ -86,14 +86,14 @@
   "eat_napper": {
    "ref": "eat_center",
    "at": [
-    0.6154,
+    0.632,
     0.92,
-    -0.2387
+    -0.2545
    ],
    "offset": [
-    0.3654,
+    0.382,
     0,
-    0.0313
+    0.0155
    ]
   },
   "eat_cracker_1": {
@@ -130,60 +130,60 @@
   },
   "eat_peeler_2": {
    "at": [
-    0.137,
+    0.1226,
     0.92,
-    -0.393
+    -0.462
    ],
    "note": "§24c: meal seats evenly spaced on an ellipse around the bowls (the inner seats were 10.5 cm from a bowl centre)"
   },
   "eat_reader": {
    "ref": "eat_center",
    "at": [
-    -0.0116,
+    -0.0206,
     0.92,
-    -0.4114
+    -0.4267
    ],
    "offset": [
-    -0.2616,
+    -0.2706,
     0,
-    -0.1414
+    -0.1567
    ]
   },
   "eat_chopper": {
    "at": [
-    0.259,
+    0.2547,
     0.92,
-    -0.4
+    -0.4591
    ],
    "note": "§24c: meal seats evenly spaced on an ellipse around the bowls (the inner seats were 10.5 cm from a bowl centre)"
   },
   "eat_blancher": {
    "at": [
-    0.381,
+    0.3736,
     0.92,
-    -0.391
+    -0.4587
    ],
    "note": "§24c: meal seats evenly spaced on an ellipse around the bowls (the inner seats were 10.5 cm from a bowl centre)"
   },
   "eat_scallion_cut": {
    "at": [
-    0.501,
+    0.545,
     0.92,
-    -0.364
+    -0.3958
    ],
    "note": "§24c: meal seats evenly spaced on an ellipse around the bowls (the inner seats were 10.5 cm from a bowl centre)"
   },
   "eat_dryer": {
    "ref": "eat_center",
    "at": [
-    0.418,
+    0.4941,
     0.92,
-    -0.4482
+    -0.47
    ],
    "offset": [
-    0.168,
+    0.2441,
     0,
-    -0.1782
+    -0.2
    ]
   },
   "hh_wash_bowl": {
@@ -388,17 +388,22 @@
   "eat_sweeper": {
    "ref": "eat_center",
    "offset": [
-    0.22,
+    0.1901,
     0,
-    -0.06
+    -0.128
    ],
-   "note": "moved off the raised object at (0.52,-0.42)"
+   "note": "moved off the raised object at (0.52,-0.42)",
+   "at": [
+    0.4401,
+    0.92,
+    -0.398
+   ]
   },
   "eat_porter_a": {
    "at": [
-    0.669,
+    0.68,
     0.92,
-    -0.211
+    -0.1784
    ],
    "note": "§24c: meal seats evenly spaced on an ellipse around the bowls (the inner seats were 10.5 cm from a bowl centre)"
   },
