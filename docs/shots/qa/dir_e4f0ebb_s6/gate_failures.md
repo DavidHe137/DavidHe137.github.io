@@ -1,0 +1,205 @@
+# Gate failures: dir_e4f0ebb_s6 (e4f0ebb HEAD), step 6 s
+
+gate NOT MET: 201 episode failures {"visible >= 10 mm":166,"prop inside furniture":20,"float/sunk >= 10 mm":15}; render 0; page errors 0; director warnings 0; pokes not reacting 0
+
+- [visible >= 10 mm] rat_sunk rat:blancher × kitchen | t 138-144 (12 s, 6 s visible @ default/wide) | 35 mm |  / kitchen_cabinets | at [1.1662,0.97,-0.5904] | episodes/26_rat_sunk_rat-blancher_kitchen_t138.jpg
+- [visible >= 10 mm] poke:rat_sunk rat:peeler_1 × kitchen | t 68.4-73 (10.6 s, 24 s visible @ default/wide) | 58 mm |  / kitchen_cabinets | at [0.946,0.9711,-0.5838] | episodes/02_poke-rat_sunk_rat-peeler_1_kitchen_t69.jpg
+- [float/sunk >= 10 mm] rat_sunk rat:porter_a × obj:wok | t 312-312 (6 s, hidden) | 52 mm |  / prop_wok_merged_MAT_atlas_2 | at [1.3047,0.9436,-0.2505]
+- [float/sunk >= 10 mm] rat_float rat:blancher × kitchen | t 66-66 (6 s, hidden) | 50 mm |  / kitchen_cabinets | at [1.7171,0.97,-0.2082]
+- [visible >= 10 mm] poke:rat_prop obj:bowl_1 × rat:scallion_cut | t 73.5-86.5 (19 s, 18 s visible @ wide) | 50 mm | bowl_1 / scallion_cut (head) | at [-0.8223,0.9626,-0.1766] | episodes/05_poke-rat_prop_obj-bowl_1_rat-scallion_cut_t73.5.jpg
+- [visible >= 10 mm] rat_float rat:blancher × kitchen | t 132-132 (6 s, 6 s visible @ default/wide) | 47 mm |  / kitchen_cabinets | at [1.1666,0.9699,-0.4314] | episodes/13_rat_float_rat-blancher_kitchen_t132.jpg
+- [visible >= 10 mm] obj_float obj:scallions ×  | t 30-42 (18 s, 18 s visible @ wide) | 46 mm |  | at [-1.2951,1.129,-0.0616] | episodes/06_obj_float_obj-scallions__t42.jpg
+- [visible >= 10 mm] poke:obj_float obj:scallions ×  | t 28.5-28.5 (6 s, 6 s visible @ wide) | 46 mm |  | at [-1.2951,1.129,-0.0616] | episodes/14_poke-obj_float_obj-scallions__t28.5.jpg
+- [visible >= 10 mm] needle:rat_float rat:porter_a × kitchen | t 512-572 (66 s, 66 s visible @ wide) | 45 mm |  / kitchen_counter | at [-1.1296,0.965,-0.1149] | episodes/01_needle-rat_float_rat-porter_a_kitchen_t572.jpg
+- [float/sunk >= 10 mm] poke:rat_sunk rat:scallion_cut × obj:bowl_1 | t 73.5-73.5 (6 s, hidden) | 45 mm |  | at [-0.8156,0.931,-0.163]
+- [visible >= 10 mm] rat_sunk rat:porter_b × prop:stand_porters_group | t 24-24 (6 s, 6 s visible @ wide) | 44 mm |  / stand_porter_a_merged_MAT_atlas_2 | at [-1.152,0.9448,-0.1155] | episodes/17_rat_sunk_rat-porter_b_prop-stand_porters_group_t24.jpg
+- [visible >= 10 mm] rat_prop obj:bowl_1 × rat:scallion_cut | t 462-462 (6 s, 6 s visible @ default) | 40 mm | bowl_1 / scallion_cut (shinL) | at [0.5122,0.9536,-0.256] | episodes/20_rat_prop_obj-bowl_1_rat-scallion_cut_t462.jpg
+- [float/sunk >= 10 mm] rat_sunk rat:scorer × prop:prop_board | t 6-6 (6 s, hidden) | 38 mm |  / prop_board_merged_MAT_atlas_2 | at [-0.3746,0.92,-0.2637]
+- [float/sunk >= 10 mm] rat_sunk rat:chopper × prop:prop_fruit_bowl | t 588-588 (6 s, hidden) | 35 mm |  / prop_fruit_bowl_merged_FOOD_atlas_16 | at [-0.6766,0.92,-0.4477]
+- [visible >= 10 mm] held_vs_holder obj:bowl_1 × rat:scallion_wash | t 534-534 (6 s, 6 s visible @ wide) | 32 mm | bowl_1 / scallion_wash (upper_armR) | at [-0.5783,1.0035,-0.0158] | episodes/32_held_vs_holder_obj-bowl_1_rat-scallion_wash_t534.jpg
+- [visible >= 10 mm] poke:rat_prop kitchen × rat:peeler_1 | t 66.4-76 (15.6 s, 12 s visible @ default/wide) | 12 mm | kitchen_wall / peeler_1 (tail_01) | at [1.2732,1.0606,-0.6595]
+- [visible >= 10 mm] rat_prop kitchen × rat:blancher | t 162-186 (30 s, 12 s visible @ default/wide) | 13 mm | kitchen_counter / blancher (forearmL) | at [1.2298,1.0231,-0.6523]
+- [visible >= 10 mm] rat_prop obj:bowl_3 × rat:scallion_cut | t 486-486 (6 s, 6 s visible @ default) | 31 mm | bowl_3 / scallion_cut (ear_01R) | at [0.2196,0.9655,-0.2216] | episodes/36_rat_prop_obj-bowl_3_rat-scallion_cut_t486.jpg
+- [visible >= 10 mm] poke:rat_prop prop:prop_mug × rat:chopper | t 81.4-82.4 (7 s, 6 s visible @ counter/wide) | 29 mm | prop_mug_merged_MAT_atlas_2 / chopper (hips) | at [0.1124,0.977,-0.2995] | episodes/38_poke-rat_prop_prop-prop_mug_rat-chopper_t81.4.jpg
+- [visible >= 10 mm] needle:held_vs_holder obj:egg_bowl × rat:chef | t 326-380 (60 s, 60 s visible @ default/wide) | 28 mm | egg_bowl / chef (spine_01) | at [0.9962,1.025,-0.135] | episodes/03_needle-held_vs_holder_obj-egg_bowl_rat-chef_t326.jpg
+- [float/sunk >= 10 mm] obj_float obj:tomato_1 ×  | t 78-90 (18 s, hidden) | 28 mm |  | at [1.271,0.9832,-0.5295]
+- [float/sunk >= 10 mm] poke:obj_float obj:tomato_1 ×  | t 75.4-86.5 (17.1 s, hidden) | 28 mm |  | at [1.271,0.9832,-0.5295]
+- [float/sunk >= 10 mm] rat_sunk rat:porter_b × prop:stand_porters_group | t 390-390 (6 s, hidden) | 27 mm |  / stand_porter_b_merged_MAT_atlas_2 | at [-1.202,0.9619,-0.4906]
+- [visible >= 10 mm] rat_prop kitchen × rat:blancher | t 120-144 (30 s, 6 s visible @ default/wide) | 13 mm | kitchen_counter / blancher (toeL) | at [1.2298,1.0444,-0.6523]
+- [visible >= 10 mm] needle:rat_rat rat:peeler_2 × rat:scallion_cut | t 512-572 (66 s, 66 s visible @ default/wide) | 27 mm | peeler_2 / scallion_cut (upper_armL/hips) | at [-0.1179,0.9552,-0.1245] | episodes/04_needle-rat_rat_rat-peeler_2_rat-scallion_cut_t524.jpg
+- [visible >= 10 mm] needle:rat_prop obj:bowl_2 × rat:seasoner | t 512-542 (36 s, 30 s visible @ default/wide/counter) | 27 mm | bowl_2 / seasoner (ear_01L) | at [0.3254,0.9681,-0.3755] | episodes/10_needle-rat_prop_obj-bowl_2_rat-seasoner_t542.jpg
+- [float/sunk >= 10 mm] poke:rat_sunk rat:blancher × prop:stand_porters_group | t 26-26 (6 s, hidden) | 27 mm |  / stand_porter_a_merged_MAT_atlas_2 | at [-1.1817,0.9624,-0.1294]
+- [visible >= 10 mm] rat_prop obj:bowl_1 × rat:plater | t 420-426 (12 s, 12 s visible @ default/counter/wide) | 27 mm | bowl_1 / plater (ear_01L) | at [0.5152,0.9692,-0.2992] | episodes/24_rat_prop_obj-bowl_1_rat-plater_t426.jpg
+- [visible >= 10 mm] poke:rat_prop obj:salt × rat:peeler_1 | t 68.4-69.5 (7.1 s, 18 s visible @ default/wide) | 26 mm | prop_salt_merged_MAT_atlas_2 / peeler_1 (hips) | at [0.9361,0.9603,-0.5797] | episodes/15_poke-rat_prop_obj-salt_rat-peeler_1_t69.5.jpg
+- [visible >= 10 mm] poke:rat_rat rat:chopper × rat:cracker_1 | t 78.5-84 (11.5 s, 6 s visible @ default/counter/wide) | 21 mm | chopper / cracker_1 (ear_01L/spine_02) | at [0.0149,0.9744,-0.3036]
+- [visible >= 10 mm] rat_rat rat:cracker_1 × rat:cracker_2 | t 78-78 (6 s, 6 s visible @ default/counter/wide) | 25 mm | cracker_1 / cracker_2 (head/spine_01) | at [-0.0431,0.9684,-0.431]
+- [visible >= 10 mm] poke:rat_float rat:blancher × kitchen | t 84-86.5 (8.5 s, 18 s visible @ default) | 25 mm |  / kitchen_cabinets | at [1.2663,0.97,-0.475] | episodes/18_poke-rat_float_rat-blancher_kitchen_t86.5.jpg
+- [visible >= 10 mm] rat_prop obj:bowl_2 × rat:chopper | t 516-570 (60 s, 54 s visible @ default/wide) | 24 mm | bowl_2 / chopper (thighL) | at [0.297,0.9581,-0.3679] | episodes/08_rat_prop_obj-bowl_2_rat-chopper_t534.jpg
+- [visible >= 10 mm] rat_prop obj:colander × rat:cracker_1 | t 420-444 (30 s, 6 s visible @ default) | 12 mm | colander_body / cracker_1 (shoulderL) | at [0.4332,0.9701,-0.1573]
+- [visible >= 10 mm] rat_float rat:blancher × kitchen | t 84-96 (18 s, 12 s visible @ default/wide) | 24 mm |  / kitchen_cabinets | at [1.2889,0.97,-0.4621] | episodes/29_rat_float_rat-blancher_kitchen_t84.jpg
+- [prop inside furniture] prop_prop obj:tomato_2 × prop:prop_fruit_bowl | t 0-0 (6 s, hidden) | 23 mm | tom_whole_skin / prop_fruit_bowl_merged_FOOD_atlas_16 | at [-0.7029,0.9582,-0.4797]
+- [visible >= 10 mm] rat_float rat:blancher × kitchen | t 180-180 (6 s, 6 s visible @ default) | 23 mm |  / kitchen_cabinets | at [1.2362,0.97,-0.4496]
+- [prop inside furniture] prop_prop obj:dish_greens × prop:prop_mug | t 486-492 (12 s, hidden) | 23 mm | dish_greens / prop_mug_merged_MAT_atlas_2 | at [0.1165,0.9349,-0.3067]
+- [visible >= 10 mm] needle:rat_rat rat:scallion_cut × rat:scorer | t 512-548 (42 s, 42 s visible @ default/wide) | 23 mm | scallion_cut / scorer (hips/upper_armL) | at [-0.031,0.9578,-0.1478] | episodes/09_needle-rat_rat_rat-scallion_cut_rat-scorer_t542.jpg
+- [visible >= 10 mm] rat_prop obj:wok_spoon × rat:peeler_2 | t 240-246 (12 s, 12 s visible @ default/counter/wide) | 23 mm | spoon / peeler_2 (hips) | at [0.2503,0.9406,-0.0679] | episodes/30_rat_prop_obj-wok_spoon_rat-peeler_2_t240.jpg
+- [visible >= 10 mm] rat_prop obj:bowl_1 × rat:scallion_cut | t 516-522 (12 s, 12 s visible @ default/wide) | 23 mm | bowl_1 / scallion_cut (hips) | at [0.4755,0.9571,-0.3018] | episodes/31_rat_prop_obj-bowl_1_rat-scallion_cut_t516.jpg
+- [float/sunk >= 10 mm] obj_float obj:scallions ×  | t 0-12 (18 s, hidden) | 23 mm |  | at [2.3582,1.2032,-0.192]
+- [visible >= 10 mm] rat_rat rat:cracker_1 × rat:plater | t 516-516 (6 s, 6 s visible @ default/counter/wide) | 22 mm | cracker_1 / plater (head/spine_02) | at [0.4553,0.9789,-0.0869]
+- [visible >= 10 mm] rat_prop prop:stand_chef × rat:chopper | t 306-510 (210 s, 18 s visible @ default/wide) | 17 mm | stand_chef_merged_MAT_atlas_2 / chopper (spine_01) | at [0.9928,0.9536,-0.17]
+- [prop inside furniture] held_vs_surface kitchen × obj:egg_2 | t 66-66 (6 s, hidden) | 22 mm | kitchen_counter / egg_whole | at [0.5736,0.9198,-0.2942]
+- [prop inside furniture] poke:held_vs_surface kitchen × obj:egg_2 | t 66.4-66.4 (6 s, hidden) | 22 mm | kitchen_counter / egg_whole | at [0.5947,0.9198,-0.288]
+- [visible >= 10 mm] rat_float rat:chef × kitchen | t 396-396 (6 s, 6 s visible @ default/wide) | 22 mm |  / kitchen_counter | at [0.909,0.9414,-0.1982]
+- [prop inside furniture] held_vs_surface kitchen × obj:egg_3 | t 90-90 (6 s, hidden) | 22 mm | kitchen_counter / egg_whole | at [0.4622,0.9198,-0.3483]
+- [visible >= 10 mm] rat_prop obj:oil_dish × rat:cracker_1 | t 318-324 (12 s, 6 s visible @ default) | 21 mm | oil_dish / cracker_1 (thighL) | at [0.9474,0.9363,-0.2802]
+- [visible >= 10 mm] rat_prop obj:plating_spider × rat:plater | t 426-426 (6 s, 6 s visible @ default) | 21 mm | spider_basket / plater (tail_01) | at [0.6392,0.9521,-0.2479]
+- [visible >= 10 mm] poke:rat_rat rat:chopper × rat:scorer | t 77.5-77.5 (6 s, 6 s visible @ default) | 21 mm | chopper / scorer (spine_02/hips) | at [0.0111,0.9573,-0.4644]
+- [visible >= 10 mm] needle:rat_prop obj:oil_dish × rat:cracker_1 | t 320-380 (66 s, 36 s visible @ default) | 21 mm | oil_dish / cracker_1 (thighL) | at [0.9509,0.9363,-0.2784] | episodes/12_needle-rat_prop_obj-oil_dish_rat-cracker_1_t320.jpg
+- [visible >= 10 mm] poke:rat_rat rat:cracker_1 × rat:cracker_2 | t 68.4-74.5 (12.1 s, 12 s visible @ default/counter/wide) | 21 mm | cracker_1 / cracker_2 (spine_02/head) | at [0.6214,0.9712,-0.3209] | episodes/37_poke-rat_rat_rat-cracker_1_rat-cracker_2_t68.5.jpg
+- [visible >= 10 mm] poke:held_vs_holder obj:egg_3 × rat:cracker_1 | t 81.4-85.5 (10.1 s, 6 s visible @ default/counter/wide) | 20 mm | egg_whole / cracker_1 (head) | at [0.3323,0.9694,-0.3013]
+- [visible >= 10 mm] rat_rat rat:cracker_2 × rat:porter_b | t 588-588 (6 s, 6 s visible @ wide) | 21 mm | cracker_2 / porter_b (ear_01L/spine_01) | at [-0.6863,0.9555,-0.2733]
+- [visible >= 10 mm] rat_rat rat:chopper × rat:seasoner | t 396-402 (12 s, 12 s visible @ default/wide) | 21 mm | chopper / seasoner (shoulderR/upper_armR) | at [0.9728,0.9619,-0.0575] | episodes/39_rat_rat_rat-chopper_rat-seasoner_t396.jpg
+- [float/sunk >= 10 mm] rat_float rat:noodle_cook × kitchen | t 30-30 (6 s, hidden) | 20 mm |  / kitchen_counter | at [-0.9821,0.9403,-0.5022]
+- [visible >= 10 mm] rat_rat rat:blancher × rat:chopper | t 564-576 (18 s, 18 s visible @ default/counter/wide) | 20 mm | blancher / chopper (head/chest) | at [0.358,0.9754,-0.4075] | episodes/25_rat_rat_rat-blancher_rat-chopper_t576.jpg
+- [visible >= 10 mm] rat_rat rat:peeler_1 × rat:scorer | t 54-54 (6 s, 6 s visible @ default/wide) | 20 mm | peeler_1 / scorer (hips/tail_01) | at [0.0089,0.9535,-0.1483]
+- [visible >= 10 mm] rat_prop obj:wok_spoon × rat:peeler_2 | t 198-204 (12 s, 12 s visible @ default/counter/wide) | 20 mm | spoon / peeler_2 (hips) | at [0.2591,0.9407,-0.0676]
+- [visible >= 10 mm] poke:rat_prop kitchen × rat:blancher | t 25.4-25.4 (6 s, 6 s visible @ wide) | 20 mm | kitchen_counter / blancher (forearmR) | at [-1.0917,0.9198,-0.1371]
+- [visible >= 10 mm] held_vs_holder obj:colander × rat:plater | t 450-450 (6 s, 6 s visible @ default) | 20 mm | colander_body / plater (head) | at [-0.3174,0.9914,-0.0713]
+- [visible >= 10 mm] poke:rat_overlap rat:scorer × rat:chopper | t 77.5-77.5 (6 s, 6 s visible @ default) | 20 mm |  | at [0.0098,0.92,-0.4694]
+- [float/sunk >= 10 mm] no_support rat:scallion_wash ×  | t 552-552 (6 s, hidden) | 20 mm |  | at [-1.174,0.7607,-0.2436]
+- [visible >= 10 mm] rat_prop obj:bowl_2 × rat:plater | t 432-438 (12 s, 12 s visible @ default) | 20 mm | bowl_2 / plater (upper_armL) | at [0.3321,0.9597,-0.3537]
+- [visible >= 10 mm] poke:rat_rat rat:blancher × rat:porter_b | t 26-27.5 (7.5 s, 6 s visible @ wide) | 19 mm | blancher / porter_b (hips/ear_01L) | at [-1.1503,0.9831,-0.1169]
+- [visible >= 10 mm] rat_rat rat:blancher × rat:chopper | t 528-534 (12 s, 6 s visible @ wide) | 19 mm | blancher / chopper (head/hips) | at [0.3255,0.9664,-0.3799]
+- [visible >= 10 mm] rat_rat rat:blancher × rat:chopper | t 42-42 (6 s, 6 s visible @ default/wide) | 19 mm | blancher / chopper (thighL/tail_03) | at [-0.0164,0.9501,-0.2023]
+- [visible >= 10 mm] rat_prop obj:pot × rat:noodle_cook | t 318-354 (42 s, 36 s visible @ default) | 16 mm | prop_pot_merged_MAT_atlas_2 / noodle_cook (spine_02) | at [1.6303,1.0663,-0.3454] | episodes/23_rat_prop_obj-pot_rat-noodle_cook_t354.jpg
+- [visible >= 10 mm] rat_prop kitchen × rat:seasoner | t 546-546 (6 s, 6 s visible @ default) | 19 mm | kitchen_counter / seasoner (forearmL) | at [0.3469,0.9198,-0.5278]
+- [visible >= 10 mm] rat_prop obj:noodles × rat:peeler_1 | t 408-408 (6 s, 6 s visible @ default) | 19 mm | dyn_noodles_cooked_merged_FOOD_atlas_18 / peeler_1 (spine_01) | at [-0.4036,0.9926,-0.0838]
+- [visible >= 10 mm] rat_prop obj:bowl_3 × rat:blancher | t 612-612 (6 s, 6 s visible @ default/counter/wide) | 19 mm | bowl_3 / blancher (ear_01L) | at [0.1514,0.9683,-0.2604]
+- [visible >= 10 mm] rat_prop prop:prop_board × rat:scorer | t 6-12 (12 s, 6 s visible @ default/wide) | 19 mm | prop_board_merged_MAT_atlas_2 / scorer (forearmR) | at [-0.3947,0.9577,-0.2632]
+- [float/sunk >= 10 mm] rat_float rat:peeler_1 × kitchen | t 60-60 (6 s, hidden) | 19 mm |  / kitchen_counter | at [0.2099,0.9384,-0.5001]
+- [prop inside furniture] held_vs_surface obj:tomato_2 × prop:prop_board | t 6-6 (6 s, hidden) | 19 mm | tom_whole_skin / prop_board_merged_MAT_atlas_2 | at [-0.4448,0.9577,-0.3508]
+- [visible >= 10 mm] rat_rat rat:cracker_1 × rat:seasoner | t 108-114 (12 s, 12 s visible @ default/counter/wide) | 18 mm | cracker_1 / seasoner (ear_01R/spine_02) | at [0.3479,0.975,-0.4489]
+- [visible >= 10 mm] rat_prop obj:wok_spoon × rat:peeler_2 | t 156-156 (6 s, 6 s visible @ default/counter/wide) | 18 mm | spoon / peeler_2 (thighL) | at [0.2471,0.9422,-0.0688]
+- [visible >= 10 mm] needle:rat_rat rat:cracker_1 × rat:taster | t 320-380 (66 s, 54 s visible @ default/wide) | 18 mm | cracker_1 / taster (spine_01/ear_01R) | at [0.9562,1.0148,-0.2623] | episodes/11_needle-rat_rat_rat-cracker_1_rat-taster_t380.jpg
+- [visible >= 10 mm] rat_rat rat:cracker_2 × rat:peeler_1 | t 558-558 (6 s, 6 s visible @ wide) | 18 mm | cracker_2 / peeler_1 (spine_02/head) | at [-0.6669,0.9592,-0.265]
+- [prop inside furniture] static_prop_prop kitchen × prop:prop_shelf_dressing | t 0-0 (6 s, hidden) | 18 mm | kitchen_cabinets / prop_shelf_dressing_merged_FOOD_atlas_ds_8 | at [0.3773,1.6928,-0.4219]
+- [prop inside furniture] held_vs_surface obj:tomato_1 × prop:prop_board | t 6-6 (6 s, hidden) | 18 mm | tom_whole_skin / prop_board_merged_MAT_atlas_2 | at [-0.3191,0.9577,-0.2659]
+- [visible >= 10 mm] rat_rat rat:cracker_1 × rat:taster | t 408-414 (12 s, 12 s visible @ default/wide) | 18 mm | cracker_1 / taster (hips/thighL) | at [0.8388,0.9556,-0.3014]
+- [visible >= 10 mm] poke:rat_rat rat:cracker_1 × rat:taster | t 70.4-71 (6.6 s, 18 s visible @ wide) | 18 mm | cracker_1 / taster (upper_armR/thighL) | at [0.7659,0.9366,-0.3248] | episodes/34_poke-rat_rat_rat-cracker_1_rat-taster_t71.jpg
+- [prop inside furniture] prop_prop obj:tomato_1 × prop:prop_fruit_bowl | t 0-0 (6 s, hidden) | 18 mm | tom_whole_skin / prop_fruit_bowl_merged_FOOD_atlas_16 | at [-0.742,0.9603,-0.4813]
+- [visible >= 10 mm] rat_prop prop:prop_jars × rat:porter_b | t 390-390 (6 s, 6 s visible @ wide) | 18 mm | prop_jars_merged_FOOD_atlas / porter_b (tail_14) | at [-1.0789,1.024,-0.4887]
+- [visible >= 10 mm] needle:rat_prop prop:prop_jars × rat:porter_b | t 536-554 (24 s, 12 s visible @ wide) | 18 mm | prop_jars_merged_FOOD_atlas / porter_b (tail_14) | at [-0.9695,0.9559,-0.4525]
+- [visible >= 10 mm] needle:rat_prop prop:prop_board × rat:cracker_2 | t 512-572 (66 s, 36 s visible @ default/wide) | 16 mm | prop_board_merged_MAT_atlas_2 / cracker_2 (finger_4_02L) | at [-0.3515,0.939,-0.1896] | episodes/21_needle-rat_prop_prop-prop_board_rat-cracker_2_t542.jpg
+- [visible >= 10 mm] rat_prop kitchen × rat:peeler_1 | t 468-468 (6 s, 6 s visible @ default/wide) | 18 mm | kitchen_counter / peeler_1 (upper_armL) | at [-0.4368,0.9198,-0.063]
+- [visible >= 10 mm] rat_rat rat:cracker_1 × rat:porter_b | t 24-24 (6 s, 6 s visible @ wide) | 18 mm | cracker_1 / porter_b (spine_02/tail_03) | at [-1.0917,0.9752,-0.1093]
+- [visible >= 10 mm] rat_rat rat:porter_a × rat:scorer | t 552-552 (6 s, 6 s visible @ default/wide) | 17 mm | porter_a / scorer (head/chest) | at [-0.0071,0.9654,-0.1929]
+- [prop inside furniture] held_vs_surface obj:knife × prop:prop_board | t 270-270 (6 s, hidden) | 17 mm | dyn_knife_merged_MAT_atlas_2 / prop_board_merged_MAT_atlas_2 | at [-0.2568,0.939,-0.3947]
+- [visible >= 10 mm] rat_rat rat:chef × rat:taster | t 360-366 (12 s, 12 s visible @ default/wide) | 17 mm | chef / taster (thighL/tail_01) | at [0.9864,1.0172,-0.1313]
+- [visible >= 10 mm] rat_prop obj:wok × rat:porter_a | t 312-312 (6 s, 6 s visible @ default) | 17 mm | prop_wok_merged_MAT_atlas_2 / porter_a (spine_02) | at [1.2747,0.9961,-0.2542]
+- [visible >= 10 mm] held_vs_holder obj:dish_greens × rat:scallion_cut | t 480-480 (6 s, 6 s visible @ default) | 17 mm | dish_greens / scallion_cut (forearmL) | at [0.3077,0.9529,-0.4262]
+- [visible >= 10 mm] poke:rat_prop obj:scallions × rat:scallion_wash | t 28.5-28.5 (6 s, 6 s visible @ wide) | 17 mm | scal_whole_leaves / scallion_wash (spine_01) | at [-1.2795,1.0098,-0.0725]
+- [visible >= 10 mm] held_vs_holder obj:dish_whites × rat:scallion_cut | t 366-366 (6 s, 6 s visible @ default) | 17 mm | dish_whites / scallion_cut (forearmL) | at [0.9588,0.9546,-0.3078]
+- [prop inside furniture] prop_prop obj:tomato_3 × prop:prop_fruit_bowl | t 0-12 (18 s, hidden) | 16 mm | tom_whole_skin / prop_fruit_bowl_merged_FOOD_atlas_16 | at [-0.6685,0.958,-0.4788]
+- [visible >= 10 mm] rat_prop kitchen × rat:peeler_1 | t 168-180 (18 s, 12 s visible @ default/wide) | 16 mm | kitchen_counter / peeler_1 (finger_4_02L) | at [0.6687,0.9198,-0.4662]
+- [float/sunk >= 10 mm] rat_sunk rat:porter_a × obj:wok | t 360-360 (6 s, hidden) | 16 mm |  / prop_wok_merged_MAT_atlas_2 | at [1.1984,0.97,-0.2649]
+- [visible >= 10 mm] rat_rat rat:chef × rat:chopper | t 474-486 (18 s, 12 s visible @ default/wide) | 16 mm | chef / chopper (handR/spine_02) | at [0.9887,0.9987,-0.0868]
+- [visible >= 10 mm] rat_prop kitchen × rat:peeler_2 | t 492-492 (6 s, 6 s visible @ default/wide) | 16 mm | kitchen_counter / peeler_2 (upper_armL) | at [-0.1756,0.9198,-0.0742]
+- [visible >= 10 mm] rat_prop kitchen × rat:taster | t 324-330 (12 s, 12 s visible @ default/wide) | 16 mm | kitchen_counter / taster (handR) | at [0.9361,0.9198,-0.2847]
+- [visible >= 10 mm] rat_rat rat:peeler_1 × rat:porter_b | t 594-612 (24 s, 24 s visible @ wide) | 16 mm | peeler_1 / porter_b (hips/upper_armR) | at [-0.4846,0.9462,-0.1288] | episodes/33_rat_rat_rat-peeler_1_rat-porter_b_t600.jpg
+- [visible >= 10 mm] rat_prop obj:wok_spoon × rat:cracker_1 | t 426-462 (42 s, 30 s visible @ default/counter/wide) | 15 mm | spoon / cracker_1 (head) | at [0.1804,0.9397,-0.0684] | episodes/28_rat_prop_obj-wok_spoon_rat-cracker_1_t444.jpg
+- [visible >= 10 mm] rat_rat rat:blancher × rat:porter_a | t 48-48 (6 s, 6 s visible @ default/counter/wide) | 15 mm | blancher / porter_a (thighR/thighR) | at [0.4817,0.9533,-0.2087]
+- [visible >= 10 mm] rat_prop obj:bowl_3 × rat:porter_a | t 372-372 (6 s, 6 s visible @ default) | 15 mm | bowl_3 / porter_a (spine_01) | at [0.2192,0.9585,-0.2082]
+- [visible >= 10 mm] poke:rat_prop obj:tomato_1 × rat:blancher | t 83.4-83.4 (6 s, 6 s visible @ default) | 15 mm | tom_scored_skin / blancher (ear_01R) | at [1.2586,0.984,-0.5008]
+- [visible >= 10 mm] poke:rat_prop kitchen × rat:seasoner | t 67-83 (22 s, 54 s visible @ default/counter/wide) | 15 mm | kitchen_counter / seasoner (forearmL) | at [0.3799,0.9198,-0.4844] | episodes/16_poke-rat_prop_kitchen_rat-seasoner_t69.5.jpg
+- [prop inside furniture] poke:held_vs_surface obj:tomato_2 × prop:stand_reader | t 85.5-85.5 (6 s, hidden) | 15 mm | tom_scored_skin / stand_reader_merged_MAT_atlas_2 | at [0.4721,0.9457,-0.4218]
+- [visible >= 10 mm] rat_float rat:blancher × kitchen | t 210-210 (6 s, 6 s visible @ default) | 15 mm |  / kitchen_cabinets | at [1.23,0.97,-0.5151]
+- [visible >= 10 mm] rat_prop kitchen × rat:peeler_1 | t 222-222 (6 s, 6 s visible @ default) | 15 mm | kitchen_counter / peeler_1 (finger_4_02L) | at [0.6721,0.9198,-0.4567]
+- [visible >= 10 mm] rat_prop kitchen × rat:peeler_2 | t 18-18 (6 s, 6 s visible @ default/wide) | 15 mm | kitchen_counter / peeler_2 (upper_armL) | at [-0.1856,0.9198,-0.0663]
+- [visible >= 10 mm] rat_prop kitchen × rat:seasoner | t 462-462 (6 s, 6 s visible @ default) | 15 mm | kitchen_counter / seasoner (upper_armL) | at [0.33,0.9198,-0.5038]
+- [visible >= 10 mm] rat_rat rat:chopper × rat:scorer | t 282-282 (6 s, 6 s visible @ default/wide) | 15 mm | chopper / scorer (ear_01R/thighL) | at [-0.2982,0.9634,-0.4594]
+- [visible >= 10 mm] rat_prop prop:stand_noodle_cook × rat:blancher | t 66-66 (6 s, 6 s visible @ default) | 15 mm | stand_noodle_cook_body / blancher (tail_11) | at [1.6408,0.9617,-0.2835]
+- [visible >= 10 mm] rat_prop obj:skins_1 × rat:peeler_2 | t 192-192 (6 s, 6 s visible @ default/counter/wide) | 15 mm | dyn_tomato_skin_merged_FOOD_atlas_24 / peeler_2 (hips) | at [0.0688,0.9269,-0.0905]
+- [visible >= 10 mm] rat_prop kitchen × rat:peeler_1 | t 630-630 (6 s, 6 s visible @ default/wide) | 14 mm | kitchen_counter / peeler_1 (finger_1_02R) | at [-0.3853,0.9198,-0.0885]
+- [visible >= 10 mm] rat_rat rat:chopper × rat:taster | t 90-90 (6 s, 6 s visible @ default/wide) | 14 mm | chopper / taster (thighR/thighL) | at [0.8014,0.9609,-0.3347]
+- [float/sunk >= 10 mm] rat_sunk rat:scallion_cut × kitchen | t 42-42 (6 s, hidden) | 14 mm |  / kitchen_counter | at [-1.5452,0.9054,-0.0927]
+- [visible >= 10 mm] rat_prop obj:tasting_spoon × rat:cracker_1 | t 342-384 (48 s, 12 s visible @ default) | 13 mm | tasting_spoon / cracker_1 (tail_01) | at [0.8376,0.9461,-0.2714]
+- [visible >= 10 mm] rat_prop obj:bowl_2 × rat:blancher | t 528-528 (6 s, 6 s visible @ wide) | 14 mm | bowl_2 / blancher (head) | at [0.335,0.9665,-0.3716]
+- [visible >= 10 mm] rat_rat rat:porter_a × rat:porter_b | t 618-630 (18 s, 18 s visible @ wide) | 14 mm | porter_a / porter_b (tail_03/hips) | at [-0.5046,0.9592,-0.0492]
+- [visible >= 10 mm] poke:rat_prop obj:brush × rat:scorer | t 26-27.5 (7.5 s, 12 s visible @ default/wide) | 14 mm | brush / scorer (thighR) | at [-0.295,0.9776,-0.2]
+- [visible >= 10 mm] rat_prop obj:tomato_1 × rat:peeler_2 | t 150-150 (6 s, 6 s visible @ default/counter/wide) | 14 mm | tom_peeling_skin / peeler_2 (upper_armL) | at [0.1439,0.9516,-0.1149]
+- [visible >= 10 mm] needle:rat_prop obj:egg_bowl × rat:taster | t 338-338 (6 s, 6 s visible @ default/wide) | 14 mm | egg_bowl / taster (head) | at [1.0481,1.0328,-0.2118]
+- [visible >= 10 mm] rat_prop prop:stand_porters_group × rat:cracker_1 | t 258-264 (12 s, 12 s visible @ wide) | 14 mm | stand_porter_a_merged_MAT_atlas_2 / cracker_1 (finger_4_01R) | at [-1.1479,0.9498,-0.1028]
+- [visible >= 10 mm] rat_prop prop:prop_oil × rat:scorer | t 114-114 (6 s, 6 s visible @ default/wide) | 14 mm | prop_oil_merged_MAT_atlas_2 / scorer (spine_01) | at [1.0131,0.977,-0.5693]
+- [visible >= 10 mm] rat_float rat:blancher × prop:prop_fruit_bowl | t 624-624 (6 s, 6 s visible @ wide) | 14 mm |  / prop_fruit_bowl_merged_FOOD_atlas_16 | at [-0.7319,1.0054,-0.4447]
+- [visible >= 10 mm] held_vs_holder obj:wok_spoon × rat:chef | t 366-366 (6 s, 6 s visible @ default/wide) | 14 mm | spoon / chef (head) | at [1.0587,1.03,-0.1433]
+- [visible >= 10 mm] rat_prop obj:bowl_3 × rat:scallion_cut | t 612-624 (18 s, 6 s visible @ default/counter/wide) | 13 mm | bowl_3 / scallion_cut (thighR) | at [0.1728,0.9615,-0.1519]
+- [visible >= 10 mm] rat_float rat:peeler_2 × kitchen | t 168-168 (6 s, 6 s visible @ default/wide) | 13 mm |  / kitchen_counter | at [-0.2337,0.933,-0.1553]
+- [visible >= 10 mm] needle:rat_prop obj:ice_bath × rat:peeler_1 | t 128-188 (66 s, 54 s visible @ default/wide) | 13 mm | prop_ice_bath_merged_MAT_atlas_2 / peeler_1 (spine_02) | at [0.7083,0.976,-0.4361] | episodes/22_needle-rat_prop_obj-ice_bath_rat-peeler_1_t146.jpg
+- [visible >= 10 mm] rat_prop prop:prop_board × rat:chopper | t 270-270 (6 s, 6 s visible @ default/wide) | 13 mm | prop_board_merged_MAT_atlas_2 / chopper (forearmR) | at [-0.235,0.9577,-0.3651]
+- [visible >= 10 mm] rat_sunk rat:porter_b × prop:prop_mug | t 270-270 (6 s, 6 s visible @ counter/wide) | 13 mm |  / prop_mug_merged_MAT_atlas_2 | at [0.1248,0.9451,-0.2957]
+- [visible >= 10 mm] rat_prop prop:prop_garlic × rat:plater | t 402-402 (6 s, 6 s visible @ default/wide) | 13 mm | prop_garlic_merged_FOOD_atlas_6 / plater (forearmR) | at [-0.0679,0.9543,-0.2303]
+- [visible >= 10 mm] rat_prop kitchen × rat:porter_a | t 498-516 (24 s, 18 s visible @ wide/default) | 13 mm | kitchen_counter / porter_a (forearmR) | at [0.6153,0.9198,-0.2105]
+- [visible >= 10 mm] rat_prop kitchen × rat:peeler_1 | t 498-510 (18 s, 12 s visible @ default/wide) | 13 mm | kitchen_counter / peeler_1 (finger_1_02R) | at [-0.3898,0.9198,-0.0798]
+- [visible >= 10 mm] rat_rat rat:cracker_2 × rat:seasoner | t 36-36 (6 s, 6 s visible @ default/counter/wide) | 13 mm | cracker_2 / seasoner (head/head) | at [0.3499,0.9697,-0.4475]
+- [visible >= 10 mm] prop_prop obj:tomato_1 × obj:tomato_2 | t 300-300 (6 s, 6 s visible @ default/wide) | 13 mm | tom_quartered_1_2 / tom_quartered_0_1 | at [-0.3529,0.9799,-0.3758]
+- [visible >= 10 mm] held_vs_surface obj:knife × obj:tomato_2 | t 42-42 (6 s, 6 s visible @ counter) | 13 mm | dyn_knife_merged_MAT_atlas_2 / tom_whole_skin | at [0.0332,0.9543,-0.3538]
+- [visible >= 10 mm] rat_prop kitchen × rat:porter_b | t 516-516 (6 s, 6 s visible @ default/wide) | 13 mm | kitchen_counter / porter_b (upper_armL) | at [-0.1109,0.9194,-0.0357]
+- [visible >= 10 mm] held_vs_holder obj:skins_2 × rat:peeler_2 | t 198-198 (6 s, 6 s visible @ default/counter/wide) | 13 mm | dyn_tomato_skin_merged_FOOD_atlas_24 / peeler_2 (spine_01) | at [0.2666,0.9765,-0.0616]
+- [visible >= 10 mm] rat_rat rat:chopper × rat:porter_a | t 546-546 (6 s, 6 s visible @ default/counter/wide) | 13 mm | chopper / porter_a (chest/tail_03) | at [0.2346,0.9439,-0.4108]
+- [visible >= 10 mm] held_vs_surface obj:knife × prop:prop_board | t 24-24 (6 s, 6 s visible @ default/wide) | 13 mm | dyn_knife_merged_MAT_atlas_2 / prop_board_merged_MAT_atlas_2 | at [-0.2327,0.9577,-0.2671]
+- [visible >= 10 mm] rat_rat rat:chef × rat:chopper | t 426-432 (12 s, 12 s visible @ default/wide) | 12 mm | chef / chopper (head/head) | at [0.9779,1.0173,-0.0925]
+- [prop inside furniture] static_prop_prop kitchen × prop:prop_basil | t 0-0 (6 s, hidden) | 12 mm | kitchen_wall / prop_basil_merged_FOOD_atlas_ds_8 | at [-1.1117,1.0765,-0.8311]
+- [prop inside furniture] prop_prop obj:bowl_1 × prop:stand_porters_group | t 540-546 (12 s, hidden) | 12 mm | bowl_1 / stand_porter_a_merged_MAT_atlas_2 | at [-1.2285,0.9578,-0.1048]
+- [visible >= 10 mm] obj_float obj:plate_egg ×  | t 402-636 (240 s, 240 s visible @ default) | 12 mm |  | at [0.815,0.9414,-0.115] | episodes/07_obj_float_obj-plate_egg__t636.jpg
+- [visible >= 10 mm] needle:obj_float obj:plate_egg ×  | t 512-572 (66 s, 66 s visible @ default) | 12 mm |  | at [0.815,0.9414,-0.115] | episodes/19_needle-obj_float_obj-plate_egg__t572.jpg
+- [visible >= 10 mm] needle:rat_prop obj:ice_bath × rat:taster | t 134-188 (60 s, 18 s visible @ default/wide) | 11 mm | prop_ice_bath_merged_MAT_atlas_2 / taster (spine_01) | at [0.8108,0.9754,-0.365]
+- [visible >= 10 mm] rat_prop kitchen × rat:porter_b | t 594-594 (6 s, 6 s visible @ wide) | 12 mm | kitchen_counter / porter_b (finger_3_02R) | at [-0.4994,0.9198,-0.1293]
+- [visible >= 10 mm] rat_prop obj:bowl_3 × rat:scallion_cut | t 78-90 (18 s, 6 s visible @ wide) | 12 mm | bowl_3 / scallion_cut (ear_01L) | at [-0.8053,1.0175,-0.2094]
+- [visible >= 10 mm] rat_float rat:scallion_cut × kitchen | t 300-300 (6 s, 6 s visible @ default/wide) | 12 mm |  / kitchen_counter | at [-0.3784,0.932,-0.0365]
+- [visible >= 10 mm] poke:rat_rat rat:cracker_1 × rat:porter_b | t 26-26 (6 s, 6 s visible @ wide) | 12 mm | cracker_1 / porter_b (tail_14/head) | at [-1.129,0.9653,-0.1091]
+- [prop inside furniture] static_prop_prop kitchen × prop:prop_rainwear | t 0-0 (6 s, hidden) | 12 mm | kitchen_wall / prop_rainwear_merged_MAT_atlas_2 | at [-2.2046,0.8174,-0.6716]
+- [visible >= 10 mm] needle:rat_rat rat:chef × rat:chopper | t 350-380 (36 s, 30 s visible @ default/wide) | 12 mm | chef / chopper (footR/spine_01) | at [0.978,1.0225,-0.1102]
+- [visible >= 10 mm] poke:rat_rat rat:cracker_1 × rat:peeler_2 | t 27.5-27.5 (6 s, 6 s visible @ default/wide) | 12 mm | cracker_1 / peeler_2 (shinR/spine_01) | at [-0.1883,0.9561,-0.1227]
+- [visible >= 10 mm] rat_float rat:chopper × kitchen | t 114-114 (6 s, 6 s visible @ default/wide) | 12 mm |  / kitchen_cabinets | at [1.0767,0.967,-0.4015]
+- [visible >= 10 mm] rat_float rat:porter_a × kitchen | t 294-294 (6 s, 6 s visible @ wide) | 12 mm |  / kitchen_counter | at [-0.4661,0.9318,-0.0044]
+- [visible >= 10 mm] rat_prop prop:prop_board × rat:scallion_cut | t 618-618 (6 s, 6 s visible @ default/wide) | 12 mm | prop_board_merged_MAT_atlas_2 / scallion_cut (footR) | at [-0.3654,0.9426,-0.1949]
+- [visible >= 10 mm] poke:rat_float rat:scallion_wash × kitchen | t 70.5-70.5 (6 s, 6 s visible @ wide) | 12 mm |  / kitchen_counter | at [-0.9708,0.9318,-0.162]
+- [prop inside furniture] held_vs_surface kitchen × obj:spider | t 186-186 (6 s, hidden) | 12 mm | kitchen_counter / spider_basket | at [1.4422,1.2357,-0.6523]
+- [visible >= 10 mm] rat_prop kitchen × rat:porter_b | t 348-366 (24 s, 12 s visible @ default) | 12 mm | kitchen_counter / porter_b (upper_armR) | at [1.2082,1.0888,-0.6523]
+- [visible >= 10 mm] rat_prop kitchen × rat:taster | t 492-492 (6 s, 6 s visible @ default) | 12 mm | kitchen_counter / taster (upper_armL) | at [0.8363,0.9198,-0.3066]
+- [visible >= 10 mm] rat_rat rat:porter_b × rat:scallion_wash | t 54-54 (6 s, 6 s visible @ wide) | 12 mm | porter_b / scallion_wash (head/tail_08) | at [-1.1497,0.9785,-0.0628]
+- [visible >= 10 mm] rat_rat rat:cracker_1 × rat:scallion_cut | t 342-348 (12 s, 12 s visible @ default/wide) | 12 mm | cracker_1 / scallion_cut (head/handR) | at [0.9133,1.0199,-0.306]
+- [visible >= 10 mm] rat_rat rat:porter_a × rat:scallion_wash | t 408-420 (18 s, 6 s visible @ wide) | 12 mm | porter_a / scallion_wash (spine_01/finger_3_02R) | at [-1.2301,1.0116,-0.174]
+- [visible >= 10 mm] rat_prop prop:prop_fruit_bowl × rat:scallion_wash | t 558-558 (6 s, 6 s visible @ wide) | 12 mm | prop_fruit_bowl_merged_FOOD_atlas_16 / scallion_wash (head) | at [-0.7433,1.0061,-0.4594]
+- [visible >= 10 mm] rat_prop obj:bowl_1 × rat:scallion_cut | t 132-174 (48 s, 18 s visible @ wide) | 12 mm | bowl_1 / scallion_cut (forearmL) | at [-0.8048,0.9781,-0.2073]
+- [visible >= 10 mm] rat_prop obj:wok × rat:porter_a | t 360-360 (6 s, 6 s visible @ default/wide) | 12 mm | prop_wok_merged_MAT_atlas_2 / porter_a (thighR) | at [1.2349,0.9994,-0.2787]
+- [visible >= 10 mm] poke:rat_prop kitchen × rat:peeler_2 | t 70.4-82.4 (18 s, 36 s visible @ default/wide) | 11 mm | kitchen_counter / peeler_2 (finger_3_02R) | at [-0.214,0.9198,-0.0865]
+- [visible >= 10 mm] rat_rat rat:chef × rat:taster | t 396-396 (6 s, 6 s visible @ default/wide) | 11 mm | chef / taster (hips/forearmL) | at [0.9432,0.9995,-0.2329]
+- [visible >= 10 mm] held_vs_holder obj:compost × rat:porter_a | t 552-558 (12 s, 12 s visible @ default/wide) | 11 mm | compost_bowl / porter_a (head) | at [-0.0322,0.9686,-0.2043]
+- [visible >= 10 mm] held_vs_holder obj:knife × rat:scorer | t 24-24 (6 s, 6 s visible @ default/wide) | 11 mm | dyn_knife_merged_MAT_atlas_2 / scorer (head) | at [-0.2331,0.9909,-0.2659]
+- [visible >= 10 mm] rat_prop kitchen × rat:seasoner | t 384-384 (6 s, 6 s visible @ default) | 11 mm | kitchen_counter / seasoner (finger_2_02R) | at [0.335,0.9198,-0.4965]
+- [visible >= 10 mm] poke:held_vs_holder obj:knife × rat:scorer | t 25.4-26 (6.6 s, 12 s visible @ default/wide) | 11 mm | dyn_knife_merged_MAT_atlas_2 / scorer (head) | at [-0.2695,0.9936,-0.1719]
+- [visible >= 10 mm] rat_prop kitchen × rat:seasoner | t 258-258 (6 s, 6 s visible @ default/counter) | 11 mm | kitchen_counter / seasoner (finger_4_02R) | at [0.4129,0.9198,-0.4927]
+- [visible >= 10 mm] rat_prop kitchen × rat:scorer | t 60-60 (6 s, 6 s visible @ wide) | 11 mm | kitchen_counter / scorer (finger_1_02R) | at [-0.0411,0.9198,-0.15]
+- [visible >= 10 mm] rat_prop kitchen × rat:noodle_cook | t 48-60 (18 s, 6 s visible @ default/wide) | 11 mm | kitchen_counter / noodle_cook (ear_01L) | at [1.3961,1.0773,-0.6523]
+- [visible >= 10 mm] rat_rat rat:chopper × rat:scorer | t 36-36 (6 s, 6 s visible @ default/wide) | 11 mm | chopper / scorer (thighL/thighR) | at [-0.0839,0.956,-0.5196]
+- [prop inside furniture] prop_prop kitchen × obj:tomato_3 | t 186-186 (6 s, hidden) | 11 mm | kitchen_wall / tom_scored_skin | at [1.452,1.2091,-0.6595]
+- [prop inside furniture] prop_prop kitchen × obj:noodle_clump_3 | t 432-432 (6 s, hidden) | 11 mm | kitchen_counter / dyn_noodles_cooked_merged_FOOD_atlas_18 | at [0.1612,0.9198,-0.1808]
+- [visible >= 10 mm] rat_prop prop:prop_candle × rat:seasoner | t 576-588 (18 s, 18 s visible @ default/counter/wide) | 11 mm | candle_wax / seasoner (head) | at [0.3366,0.9689,-0.5628]
+- [visible >= 10 mm] rat_prop prop:prop_candle × rat:seasoner | t 546-558 (18 s, 18 s visible @ wide/default/counter) | 11 mm | candle_wax / seasoner (head) | at [0.3367,0.9684,-0.5628]
+- [visible >= 10 mm] rat_prop prop:prop_candle × rat:seasoner | t 612-636 (30 s, 18 s visible @ counter/wide) | 11 mm | candle_wax / seasoner (head) | at [0.3391,0.969,-0.5673]
+- [prop inside furniture] held_vs_surface obj:compost × prop:prop_garlic | t 552-552 (6 s, hidden) | 11 mm | compost_contents / prop_garlic_merged_FOOD_atlas_6 | at [-0.0479,0.9313,-0.2437]
+- [visible >= 10 mm] poke:rat_prop obj:bowl_1 × rat:scallion_wash | t 69.5-70.4 (6.9 s, 6 s visible @ wide) | 11 mm | bowl_1 / scallion_wash (ear_01R) | at [-0.8155,0.9845,-0.162]
+- [visible >= 10 mm] rat_prop kitchen × rat:scorer | t 84-114 (36 s, 24 s visible @ default/counter/wide) | 10 mm | kitchen_cabinets / scorer (ear_01L) | at [0.5528,1.0281,-0.5416]
+- [visible >= 10 mm] rat_prop kitchen × rat:blancher | t 60-102 (48 s, 6 s visible @ default/wide) | 10 mm | kitchen_cabinets / blancher (finger_4_02L) | at [1.0682,0.9658,-0.5852]
+- [prop inside furniture] held_vs_surface obj:bowl_2 × prop:prop_fruit_bowl | t 588-588 (6 s, hidden) | 10 mm | bowl_2 / prop_fruit_bowl_merged_MAT_atlas_2 | at [-0.71,0.9774,-0.3605]
+- [visible >= 10 mm] poke:rat_prop kitchen × rat:scorer | t 84-86.5 (8.5 s, 18 s visible @ default/counter/wide) | 10 mm | kitchen_cabinets / scorer (ear_01L) | at [0.5165,1.028,-0.5388]
+- [visible >= 10 mm] rat_prop kitchen × rat:seasoner | t 432-444 (18 s, 12 s visible @ default) | 10 mm | kitchen_counter / seasoner (finger_4_02R) | at [0.3462,0.9198,-0.5099]
+- [visible >= 10 mm] rat_prop kitchen × rat:porter_a | t 216-222 (12 s, 12 s visible @ default/counter/wide) | 10 mm | kitchen_counter / porter_a (finger_4_02R) | at [0.52,0.9198,-0.1913]
+- [visible >= 10 mm] rat_rat rat:chopper × rat:cracker_1 | t 84-84 (6 s, 6 s visible @ default/counter/wide) | 10 mm | chopper / cracker_1 (head/thighR) | at [0.3238,0.9723,-0.3044]
+- [visible >= 10 mm] poke:rat_prop kitchen × rat:porter_a | t 66.4-85.5 (25.1 s, 54 s visible @ default/counter/wide) | 10 mm | kitchen_counter / porter_a (finger_4_02R) | at [0.5168,0.9198,-0.1868] | episodes/35_poke-rat_prop_kitchen_rat-porter_a_t77.5.jpg
+- [visible >= 10 mm] needle:rat_prop kitchen × rat:seasoner | t 134-188 (60 s, 48 s visible @ default/counter/wide) | 10 mm | kitchen_cabinets / seasoner (chest) | at [0.3636,1.0432,-0.5399] | episodes/40_needle-rat_prop_kitchen_rat-seasoner_t182.jpg
+- [visible >= 10 mm] poke:rat_rat rat:blancher × rat:cracker_1 | t 25.4-26 (6.6 s, 12 s visible @ wide) | 10 mm | blancher / cracker_1 (tail_14/thighL) | at [-1.1377,0.9751,-0.1114]
+- [visible >= 10 mm] poke:rat_prop kitchen × rat:chopper | t 69-76 (13 s, 30 s visible @ default/counter/wide) | 10 mm | kitchen_counter / chopper (finger_3_02R) | at [-0.0004,0.9198,-0.5447]
+- [visible >= 10 mm] rat_prop kitchen × rat:peeler_1 | t 444-444 (6 s, 6 s visible @ default/wide) | 10 mm | kitchen_counter / peeler_1 (finger_2_02R) | at [-0.4413,0.9198,-0.0894]
+- [visible >= 10 mm] poke:rat_prop misc:letterboard × rat:chopper | t 69-77.5 (14.5 s, 72 s visible @ default/counter/wide) | 10 mm | ? / chopper (ear_01L) | at [0.0175,0.9668,-0.5934] | episodes/27_poke-rat_prop_misc-letterboard_rat-chopper_t73.5.jpg
+- [visible >= 10 mm] rat_prop misc:letterboard × rat:scorer | t 36-36 (6 s, 6 s visible @ default/wide) | 10 mm | ? / scorer (tail_14) | at [-0.1207,0.9288,-0.5842]
