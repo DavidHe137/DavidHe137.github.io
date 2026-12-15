@@ -805,6 +805,13 @@ export async function createDirector(opts) {
 				const fwd = opt.hopFwd ?? hm.fwd; // a lane hop onto the range ledge is one longer diagonal leap (head clear of the ledge face)
 				const dir = b.clone().sub(a).setY(0);
 				const dl = dir.length();
+				// §24c: going DOWN to a far spot, hop off first and walk on the lower level (walking at the tin's or the
+				// ledge's height to 6 cm short of a target 1.7 m away floated the noodle cook 81 mm across the hob)
+				if (dy < 0 && dl - fwd > 0.02 && cfg.hopFirst !== false) {
+					const L = a.clone().add(dir.clone().setLength(fwd));
+					const g = ground(L.x, L.z, a.y - 0.02, 0.25);
+					if (g > 0 && a.y - g > 0.03) { L.y = g; pts.splice(i, 0, L); i--; continue; }
+				}
 				const edge = a.clone().add(dir.clone().setLength(Math.max(0, dl - fwd)));
 				if (dl - fwd > 0.01) walkLeg(id, a, edge, opt);
 				if (QUAD && S.posture === "reared" && hasClip("settle")) act(id, "settle", { start: opt.start });
@@ -955,14 +962,15 @@ export async function createDirector(opts) {
 		}
 		return out;
 	}
-	function route(a, b, t, infl = RAT_R, skipObj = null, strict = false) {
-		const boxes = blockersAt(t, a.y, infl, skipObj).concat(looseBlockers(t, a.y, infl * 0.8, skipObj)).filter((bx) => !inBox(a, bx) && !inBox(b, bx));
+	function route(a, b, t, infl = RAT_R, skipObj = null, strict = false, noLoose = false) {
+		const boxes = blockersAt(t, a.y, infl, skipObj).concat(noLoose ? [] : looseBlockers(t, a.y, infl * 0.8, skipObj)).filter((bx) => !inBox(a, bx) && !inBox(b, bx));
+		const ZB = cfg.routeZ || [-0.665, -0.005]; // §24c: detour corners stay on the counter's depth (a pot carry went round by the window sill, a carry off the counter front)
 		const clear = (p, q) => boxes.every((bx) => !segHits(p, q, bx));
 		if (!boxes.length || clear(a, b)) return [a, b];
 		const m = 0.006, nodes = [a, b];
 		for (const bx of boxes) for (const [x, z] of [[bx[0] - m, bx[1] - m], [bx[2] + m, bx[1] - m], [bx[0] - m, bx[3] + m], [bx[2] + m, bx[3] + m]]) {
 			const q = new THREE.Vector3(x, a.y, z);
-			if (!boxes.some((o) => inBox(q, o)) && Math.abs(ground(x, z, a.y, 0.02) - a.y) < 0.02) nodes.push(q);
+			if ((z >= ZB[0] && z <= ZB[1] || Math.abs(x) > 2.1) && !boxes.some((o) => inBox(q, o)) && Math.abs(ground(x, z, a.y, 0.02) - a.y) < 0.02) nodes.push(q);
 		}
 		const N = nodes.length, dist = new Array(N).fill(Infinity), prev = new Array(N).fill(-1), done = new Array(N).fill(false);
 		dist[0] = 0;
@@ -978,7 +986,8 @@ export async function createDirector(opts) {
 			}
 		}
 		if (prev[1] < 0) { // boxed in: first squeeze through with less clearance (§24c: the fallback walked rats straight through the ice bath)
-			if (cfg.routeSqueeze !== false && infl > RAT_R * 0.4) return route(a, b, t, infl * 0.6, skipObj, strict);
+			if (cfg.routeSqueeze !== false && infl > RAT_R * 0.4) return route(a, b, t, infl * 0.6, skipObj, strict, noLoose);
+			if (!noLoose && cfg.routeNoLoose !== false) return route(a, b, t, RAT_R, skipObj, strict, true); // loose things (jars, salt) fence it in: at least go round the fixed ones (the ice-bath glass)
 			return strict ? null : [a, b]; // still boxed in: walk straight, better than standing still
 		}
 		const path = [];
