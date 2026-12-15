@@ -3444,6 +3444,99 @@
    "dyaw": 15,
    "lift": 0,
    "note": "touchup_search: rat_float vs kitchen"
+  },
+  {
+   "rat": "taster",
+   "t0": 380,
+   "t1": 384,
+   "dpos": [
+    0,
+    0,
+    0
+   ],
+   "dyaw": -15,
+   "lift": 0,
+   "note": "touchup_search: rat_float vs obj:oil_dish"
+  },
+  {
+   "obj": "oil_dish",
+   "t0": 380,
+   "t1": 384,
+   "dpos": [
+    0.05,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: rat_float (other side of rat:taster)"
+  },
+  {
+   "rat": "taster",
+   "t0": 434,
+   "t1": 452,
+   "dpos": [
+    0.015,
+    0,
+    -0.015
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_rat/rat_prop/rat_rat/rat_prop vs rat:seasoner"
+  },
+  {
+   "rat": "plater",
+   "t0": 476,
+   "t1": 480,
+   "dpos": [
+    0.015,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": -0.01,
+   "note": "touchup_search: rat_prop vs obj:bowl_3"
+  },
+  {
+   "obj": "bowl_3",
+   "t0": 476,
+   "t1": 480,
+   "dpos": [
+    -0.07,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "ease": 0.6,
+   "note": "touchup_search: rat_prop (other side of rat:plater)"
+  },
+  {
+   "rat": "noodle_cook",
+   "t0": 372,
+   "t1": 376,
+   "dpos": [
+    -0.035,
+    0,
+    0.015
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs obj:pot"
+  },
+  {
+   "rat": "porter_b",
+   "t0": 364,
+   "t1": 370,
+   "dpos": [
+    0,
+    0,
+    -0.015
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_sunk/rat_rat vs kitchen"
   }
  ]
 }
