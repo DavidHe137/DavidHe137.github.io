@@ -770,7 +770,7 @@ def guitar(parent, loc, rot_z=0.0):
     return g
 
 
-def pothos(parent, loc, seed=7, n_vines=5, drop=0.55):
+def pothos(parent, loc, seed=7, n_vines=5, drop=0.55, edge=0.13, clear=0.03):
     g = L.empty("pothos", loc, parent)
     pm = glaze("CERAMIC_pothos_pot", "#d8d2c6", 0.35, speck=0.4, seed=2601)
     lathe_m("pothos_pot", L.fillet([(0.0, 0.0), (0.05, 0.0), (0.056, 0.005), (0.062, 0.085), (0.058, 0.088), (0.055, 0.08), (0.0, 0.078)], [0, 0.003, 0.003, 0.002, 0.001, 0.003, 0], 4), pm, g, step=0.003, seg=48)
@@ -781,23 +781,30 @@ def pothos(parent, loc, seed=7, n_vines=5, drop=0.55):
     for v in range(n_vines):
         a = (v / n_vines) * math.pi * 1.2 - math.pi * 0.1 + rnd.uniform(-0.2, 0.2)  # mostly toward the room (-y)
         dirv = Vector((math.cos(a) * 0.4, -abs(math.sin(a)) - 0.2, 0)).normalized()
+        if abs(dirv.y) < 0.75:  # mostly toward the room, so the reach to the shelf edge stays short (no sideways arms)
+            dirv = Vector((math.copysign(math.sqrt(1 - 0.75 ** 2), dirv.x), -0.75, 0))
         start = Vector((0, 0, 0.082))
         pts = [start]
         ln = rnd.uniform(0.6, 1.0) * drop
-        # over the pot lip and the shelf edge, then hang
+        # over the pot lip and the shelf edge, then hang. The reach is measured ALONG dirv: a slanted vine needs
+        # edge / |dirv.y| to clear the shelf front, plus `clear` so hanging leaves (~5 cm) stay off the board
+        # (QA zero-defect gate: a fixed 0.13 m reach dropped slanted vines 18 mm through the shelf).
+        reach = (edge + clear) / max(0.35, abs(dirv.y))
         p = start.copy()
         for k in range(60):
             t = k / 59
             if t < 0.15:
-                p = start + dirv * (0.13 * t / 0.15) + Vector((0, 0, 0.01 * math.sin(t / 0.15 * math.pi)))
+                p = start + dirv * (reach * t / 0.15) + Vector((0, 0, 0.01 * math.sin(t / 0.15 * math.pi)))
             else:
                 hang = (t - 0.15) / 0.85
-                p = start + dirv * (0.13 + 0.03 * hang) + Vector((0.02 * math.sin(hang * 5 + v), 0, -ln * hang ** 1.2))
+                p = start + dirv * (reach + 0.03 * hang) + Vector((0.02 * math.sin(hang * 5 + v), 0, -ln * hang ** 1.2))
             pts.append(p.copy())
         st, _ = L.sweep(f"vine{v}", pts, 0.0016, seg=6)
         stems.append(st)
         for k in range(6, len(pts) - 1, 5):
             q = pts[k]
+            if k < 14:  # still on top of the shelf: no leaf that could tip through the board
+                continue
             size = rnd.uniform(0.75, 1.15) * (1.0 - 0.3 * k / len(pts))
             lf = PM.leaf_geo("pl", None, length=0.05 * size, width=0.04 * size, cup=0.004, curl=0.006, seed=rnd.randint(0, 9999), nu=10, nv=8)
             side = 1 if (k // 5) % 2 else -1
@@ -1018,13 +1025,13 @@ def build_rainwear():
             fold = (0.01 * math.sin(a * 6 + t * 7) + 0.006 * math.sin(a * 11 - t * 13)) * T.smoothstep(0.15, 1.0, t)
             x = (hw + fold) * math.cos(a)
             y = (dep + fold * 0.6) * math.sin(a)
-            ring.append((hx + x, -0.085 + y - 0.02 * sh, z))
+            ring.append((hx + x, -0.085 + y - 0.035 * sh - 0.012 * t, z))  # lower body stands off the wall as it widens (QA: 12 mm into the wall)
         rings.append(ring)
         vs.append(t * 0.74)
     jk, _ = L.loft("rain_jacket", rings, None, uv_v=vs, cap_start=True)
     parts = [jk]
     for sx in (-1, 1):
-        path = [(hx + sx * 0.15, -0.1, hz0 - 0.10), (hx + sx * 0.185, -0.11, hz0 - 0.2), (hx + sx * 0.19, -0.12, hz0 - 0.38), (hx + sx * 0.18, -0.125, hz0 - 0.56)]
+        path = [(hx + sx * 0.15, -0.105, hz0 - 0.10), (hx + sx * 0.185, -0.12, hz0 - 0.2), (hx + sx * 0.19, -0.135, hz0 - 0.38), (hx + sx * 0.18, -0.142, hz0 - 0.56)]
         sl, _ = L.sweep("sleeve", L.resample(path, 0.01), lambda t: (0.045 - 0.008 * t, 0.04 - 0.006 * t), seg=20, shape=lambda th, t: 1 + 0.06 * math.sin(th * 5 + t * 12))
         parts.append(sl)
     # hood: a soft cowl draped behind the collar, over the hook
