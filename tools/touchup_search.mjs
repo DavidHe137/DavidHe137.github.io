@@ -27,7 +27,10 @@ const _unusedParse = (r) => String(r || "").split(",").filter(Boolean).flatMap((
 const mag = (w) => w?.depth ?? w?.gap ?? (w?.kind === "rat_overlap" || w?.kind === "rat_stacked" ? 0.02 : 0);
 // --needle T: the needle-drop rows of the break at T (recipe time frozen at T: an entry on [T-0.5, T+0.5] holds through the dance)
 const NEEDLE = opt.needle ? Number(opt.needle) : null;
-const rows = (A.episodes?.list || []).filter((e) => e.why && !/^(static_|zfight|no_director|nan|outside|audit_)/.test(e.kind) && (NEEDLE != null ? e.kind.startsWith("needle:") && String(e.worst?.scenario || "").startsWith(`needle@${NEEDLE}`) : !/^(needle|poke):/.test(e.kind))).map((e) => (NEEDLE != null ? { ...e, kind: e.kind.slice(7) } : e));
+// --pokes 1: the poke-scenario rows, replayed with QA's fixed poke plan (absolute times, named rats; qa 57ac6bc)
+const POKES = !!opt.pokes;
+const PLAN = [[47, "porter_b", 1], [94, "cracker_2", 1], [101, "plater", 1], [108, "scallion_wash", 1], [116, "porter_a", 1], [124, "scorer", 1], [131, "cracker_1", 4]];
+const rows = (A.episodes?.list || []).filter((e) => e.why && !/^(static_|zfight|no_director|nan|outside|audit_)/.test(e.kind) && (NEEDLE != null ? e.kind.startsWith("needle:") && String(e.worst?.scenario || "").startsWith(`needle@${NEEDLE}`) : POKES ? e.kind.startsWith("poke:") : !/^(needle|poke):/.test(e.kind))).map((e) => (NEEDLE != null ? { ...e, kind: e.kind.slice(7) } : POKES ? { ...e, kind: e.kind.slice(5) } : e));
 const focusOf = (e) => {
 	const ents = [e.a, e.b].filter(Boolean);
 	const rat = ents.find((x) => /^rat:/.test(x)), obj = ents.find((x) => /^obj:/.test(x));
@@ -41,6 +44,13 @@ for (const e of rows) {
 	if (!f) continue;
 	// off-grid: score every opt.scoreStep (default 2 s) across the window incl. the 2 s ease margins, not just the audit's step grid
 	const times = []; for (let t = Math.max(0, e.t0 - 2); t <= e.t1 + 2 + 1e-6; t += opt.scoreStep || 2) times.push(+t.toFixed(2));
+	if (POKES) { // the plan entry whose poke window holds this row: replay it whole
+		const pl = PLAN.find(([pt, , n]) => e.t0 >= pt - 1 && e.t0 <= pt + n + 4);
+		if (!pl) continue;
+		const [pt, prat, pn] = pl;
+		wins.push({ focus: f, kind: e.kind, other: e.a === f ? e.b : e.a, times: [], poke: { t: pt, rat: prat, n: pn }, t0: pt, t1: pt + pn + 3.5, e0: pt - 1, e1: pt + pn + 3.5 });
+		continue;
+	}
 	wins.push({ focus: f, kind: e.kind, other: e.a === f ? e.b : e.a, times: NEEDLE != null ? times.filter((t) => t >= NEEDLE) : times, t0: e.t0, t1: e.t1, ...(NEEDLE != null ? { e0: NEEDLE - 0.5, e1: NEEDLE + 0.5 } : {}) });
 }
 // merge windows of the same entity that overlap
@@ -62,7 +72,7 @@ await new Promise((r) => server.listen(0, r));
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 400, height: 250 } });
 page.on("pageerror", (e) => console.error("PAGEERROR", e.message));
-await page.goto(`http://127.0.0.1:${server.address().port}/kitchen.html?t=${NEEDLE ?? 0}${NEEDLE != null ? "&song=0" : ""}&quality=low&nointro=1&dynres=0&post=0&batch=0`, { waitUntil: "load" });
+await page.goto(`http://127.0.0.1:${server.address().port}/kitchen.html?t=${NEEDLE ?? (POKES ? 140 : 0)}${NEEDLE != null || POKES ? "&song=0" : ""}&quality=low&nointro=1&dynres=0&post=0&batch=0`, { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 900000, polling: 500 });
 await page.evaluate(async (o) => {
 	window.__T = await import("/tools/web/touchup_page.mjs");
@@ -74,7 +84,15 @@ const score = (cand, w, base) => page.evaluate(async ({ cand, w, base, focusR })
 	const D = window.__engine.director;
 	D.setTouchups(cand ? base.concat([cand]) : base);
 	let s = 0, n = 0;
-	for (const t of w.times) {
+	const sampleTimes = [];
+	if (w.poke) { // replay the plan entry: poke n times 1 s apart, sample each reaction at +0.4/+1.0 and the settle at +2.5/+3.5
+		const R = D.rats.includes(w.poke.rat) ? w.poke.rat : D.rats.slice().sort().find((r) => r > w.poke.rat) || D.rats[0];
+		for (let j = 0; j < w.poke.n; j++) { const tp = w.poke.t + j; sampleTimes.push({ poke: R, tp }); sampleTimes.push({ t: tp + 0.4 }); sampleTimes.push({ t: tp + 1.0 }); }
+		sampleTimes.push({ t: w.poke.t + w.poke.n - 1 + 2.5 }); sampleTimes.push({ t: w.poke.t + w.poke.n - 1 + 3.5 });
+	} else for (const t of w.times) sampleTimes.push({ t });
+	for (const st of sampleTimes) {
+		if (st.poke) { await window.__seek(st.tp, 1); D.poke(st.poke, { point: window.__engine.camera.position.clone() }); continue; }
+		const t = st.t;
 		await window.__seek(t, 1);
 		const r = window.__T.sample(t, { focus: w.focus, focusR });
 		// hard constraint: a rat's root stays over its own support (a push past the counter front read as no_support)
