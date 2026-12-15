@@ -977,7 +977,10 @@ export async function createDirector(opts) {
 				if (w < dist[v] && clear(nodes[u], nodes[v])) { dist[v] = w; prev[v] = u; }
 			}
 		}
-		if (prev[1] < 0) return strict ? null : [a, b]; // boxed in: walk straight, better than standing still
+		if (prev[1] < 0) { // boxed in: first squeeze through with less clearance (§24c: the fallback walked rats straight through the ice bath)
+			if (infl > RAT_R * 0.4) return route(a, b, t, infl * 0.6, skipObj, strict);
+			return strict ? null : [a, b]; // still boxed in: walk straight, better than standing still
+		}
 		const path = [];
 		for (let i = 1; i >= 0; i = prev[i]) path.unshift(nodes[i]);
 		return path;

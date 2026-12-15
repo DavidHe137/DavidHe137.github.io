@@ -3243,5 +3243,9 @@
    "lane_dn"
   ],
   "note": "§24c: a walk from the left counter to the right deck (or back) follows these lane spots; the hob between the grate bars is no support"
+ },
+ "fill": {
+  "min": 4,
+  "note": "§24c: static runs over 4 s become in-place beats (busy_table min busy at once >= 3)"
  }
 }
