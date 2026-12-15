@@ -1050,6 +1050,13 @@ export async function createDirector(opts) {
 		return null;
 	}
 
+	// §24c: a crew partner stands cfg.crewGap (or step.gap) further from the lead than the clip authored: the
+	// partner's paws are IK'd onto the tool grips anyway, and the bodies overlapped by 20-29 mm
+	function crewGap(spot, leadP, st) {
+		const g = st.gap ?? cfg.crewGap ?? 0.03;
+		const v = spot.clone().sub(leadP).setY(0), L = v.length();
+		if (g > 0 && L > 1e-4) spot.addScaledVector(v, g / L);
+	}
 	const taskEnd = {};
 	// compile order: repeatedly the ready task (dependencies compiled) with the earliest start, so a
 	// fragment's at:0 task is not queued behind the whole base recipe. Ties keep file order.
@@ -1178,6 +1185,7 @@ export async function createDirector(opts) {
 					const at = pAt ? (Array.isArray(pAt[0]) ? pAt[i] || pAt[0] : pAt) : null;
 					if (at) {
 						const spot = leadP.clone().add(new THREE.Vector3(at[0], 0, -(at[1] ?? 0)).applyAxisAngle(new THREE.Vector3(0, 1, 0), leadYaw));
+						crewGap(spot, leadP, st);
 						const gy = ground(spot.x, spot.z, rs[r].p.y);
 						spot.y = gy > 0 ? gy : leadP.y;
 						walk(r, spot, { start, allowInside: true });
@@ -1185,6 +1193,7 @@ export async function createDirector(opts) {
 					}
 					const along = tool ? gripLocal(objects[tool].type, g, objects[tool]).y : 0.04 * (i + 1);
 					const spot = leadP.clone().addScaledVector(axis, Math.max(0.02, along * 0.7)).addScaledVector(side, (i % 2 ? -1 : 1) * 0.05);
+					crewGap(spot, leadP, st);
 					const gy = ground(spot.x, spot.z, rs[r].p.y);
 					spot.y = gy > 0 ? gy : leadP.y;
 					walk(r, spot, { start });
@@ -1221,8 +1230,9 @@ export async function createDirector(opts) {
 				const dir = B.p.clone().sub(A.p).setY(0).normalize();
 				// each rat stands on its own support (a counter rat can hand up to the chef on the crate)
 				const onGround = (q, r) => { const g = ground(q.x, q.z, rs[r].p.y, 0.015); q.y = g > 0 ? g : rs[r].p.y; return q; };
-				walk(st.from, onGround(meet.clone().addScaledVector(dir, -0.045), st.from), { start });
-				walk(st.to, onGround(meet.clone().addScaledVector(dir, 0.045), st.to), { start });
+				const gh = cfg.giveGap ?? 0.055; // §24c: half the hand-over distance (0.045 put the bodies 20-24 mm into each other)
+				walk(st.from, onGround(meet.clone().addScaledVector(dir, -gh), st.from), { start });
+				walk(st.to, onGround(meet.clone().addScaledVector(dir, gh), st.to), { start });
 				const t0 = Math.max(A.t, B.t);
 				for (const r of [st.from, st.to]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
 				const g = act(st.from, "give", { face: B.p });
