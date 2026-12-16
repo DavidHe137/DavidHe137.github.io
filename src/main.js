@@ -528,7 +528,7 @@ if (debug) { dbgEl = document.createElement("pre"); dbgEl.className = "debug"; d
 let ema = 16.7, frames = 0, lastScaleChange = -1e9, upAfter = 0;
 // dynres window: wall-clock frame times since the last check (time.realDt is capped at 100 ms, which used to hide
 // exactly the slow machines: under 10 fps no frame fed the average and the scale never dropped)
-let dynLast = 0, dynT = 0, dynN = 0, dynSkip = 10;
+let dynLast = 0, dynT = 0, dynN = 0, dynSkip = 6;
 const dynres = params.get("dynres") !== "0" && !frozen;
 
 function renderFrame(realDt) {
@@ -596,8 +596,8 @@ function loop() {
 		const now = performance.now(), d = dynLast ? now - dynLast : 0;
 		dynLast = now;
 		if (dynSkip > 0) dynSkip--; // the frames right after a target reallocation (and the first) are not the GPU's speed
-		else if (d > 0 && d < 400) { dynT += d; dynN++; }
-		if (dynN >= 12 && dynT >= 500) {
+		else if (d > 0 && d < 1000) { dynT += d; dynN++; } // (longer: a stall or a background tab)
+		if ((dynN >= 12 && dynT >= 500) || (dynN >= 3 && dynT >= 1200)) { // (very slow GPUs: 3 frames are enough)
 			const avg = dynT / dynN;
 			dynT = dynN = 0;
 			if (avg > 20) {
