@@ -185,7 +185,9 @@ float clearAt(vec2 c) {
 
 // Big drops (rare, heavy, often merged blobs). Their cell layout is shared so smaller drops can avoid them.
 const float BIG = .026;
-vec4 bigDrop(vec2 id, out vec3 lobe, out float ph) {     // -> (centre, radius, alive)
+// p, reach: the caller only uses a drop with length(p - centre) <= r * reach, so farther ones are returned dead early
+// minR: drops this small are returned dead (consider() fades drops under 1 px to nothing: bigBeads passes gPx)
+vec4 bigDrop(vec2 id, vec2 p, float reach, float minR, out vec3 lobe, out float ph) {     // -> (centre, radius, alive)
 	vec2 h0 = hash22(id + gSeed * 1.7);
 	float period = 380.;
 	float cyc = uTime / period + h0.x * 7.;
@@ -194,10 +196,11 @@ vec4 bigDrop(vec2 id, out vec3 lobe, out float ph) {     // -> (centre, radius, 
 	vec2 c = (id + .5 + (h.zw - .5) * .38) * BIG;
 	ph = h0.y; lobe = vec3(0.);
 	if (h.x > .62 * uDensity * gPaneDens * 1.7 * 1.15) return vec4(c, 0., 0.);   // exact: dead whatever the cluster
-	float cluster = smoothstep(.28, .72, vnoise(c * 2.6 + gSeed) * .6 + vnoise(c * 9. + gSeed) * .4);
-	float alive = step(h.x, .62 * uDensity * gPaneDens * mix(.15, 1.7, cluster) * mix(1.15, .85, clamp(c.y / gWH.y, 0., 1.)));
 	float r = mix(.0026, .0062, pow(h.y, 1.6));
 	r *= smoothstep(0., .12, u * period) * (1. - step(.985, u));
+	if (r <= minR || length(p - c) > r * reach) return vec4(c, r, 0.);                              // exact: out of the caller's reach
+	float cluster = smoothstep(.28, .72, vnoise(c * 2.6 + gSeed) * .6 + vnoise(c * 9. + gSeed) * .4);
+	float alive = step(h.x, .62 * uDensity * gPaneDens * mix(.15, 1.7, cluster) * mix(1.15, .85, clamp(c.y / gWH.y, 0., 1.)));
 	vec4 h2 = hash42(id * 1.31 + k + gSeed);
 	float a = h2.x * 6.2831;
 	lobe = h2.y < .55 ? vec3(vec2(cos(a), sin(a) * .7 - .25) * mix(.55, .85, h2.z), mix(.5, .8, h2.w)) : vec3(0.);
@@ -206,12 +209,13 @@ vec4 bigDrop(vec2 id, out vec3 lobe, out float ph) {     // -> (centre, radius, 
 }
 
 void bigBeads(inout Drop best, vec2 p) {
+	if (.0062 <= gPx) return;   // exact: every big drop is under 1 px (consider() would give it m = 0)
 	vec2 g = p / BIG;
 	vec2 base = floor(g - .5);
 	for (int j = 0; j < 4; j++) {
 		vec2 id = base + vec2(float(j & 1), float(j >> 1));
 		vec3 lobe; float ph;
-		vec4 b = bigDrop(id, lobe, ph);
+		vec4 b = bigDrop(id, p, 2.4, gPx, lobe, ph);
 		if (b.w < .5 || length(p - b.xy) > b.z * 2.4) continue;
 		vec2 eb = min(b.xy, gWH - b.xy);
 		if (min(eb.x, eb.y) < b.z * 1.6) continue;
@@ -223,12 +227,16 @@ void bigBeads(inout Drop best, vec2 p) {
 }
 bool nearBig(vec2 c) {
 	vec3 lobe; float ph;
-	vec4 b = bigDrop(floor(c / BIG), lobe, ph);
+	vec4 b = bigDrop(floor(c / BIG), c, 1.9, 0., lobe, ph);
 	return b.w > .5 && length(c - b.xy) < b.z * 1.9;
 }
 
 // Beaded drops: one per cell, born by an impact, living for a while, wiped by passing rivulets.
 void beads(inout Drop best, vec2 p, float cell, float rMin, float rMax, float dens, float period, float lseed, bool useClear, float clearPx) {
+	// r below is at most mix(rMin, rMax, pow(h.y, 1.8)) * 1.1 * 1.25; consider() ignores drops under 1 px and, for a
+	// bead (sag .94..1.12, no lobe), pixels farther than 1.3 * 1.12 * r + 1.12 * blur. Both bounds are exact.
+	if (rMax * 1.375 <= gPx) return;
+	float blurR = uDropCoc * .5 * gPx;
 	vec2 off = vec2(31.7, 17.3) * lseed;
 	vec2 g = p / cell + off;
 	vec2 base = floor(g - .5);                 // the 2x2 block of cells whose drops can reach p (r < cell / 2)
@@ -248,6 +256,8 @@ void beads(inout Drop best, vec2 p, float cell, float rMin, float rMax, float de
 		c = (id + h.zw) * cell - off * cell;
 #endif
 		if (length(p - c) > rMax * 1.5) continue;
+		float rUb = mix(rMin, rMax, pow(h.y, 1.8)) * 1.375;
+		if (rUb <= gPx || length(p - c) > rUb * 1.456 + blurR * 1.12) continue;
 		if (h.x > dens * uDensity * gPaneDens * 2.) continue;   // exact: the test below can only be stricter
 		float cluster = smoothstep(.28, .72, vnoise(c * 2.6 + gSeed) * .6 + vnoise(c * 9. - lseed) * .4);
 		if (h.x > dens * uDensity * gPaneDens * mix(.0, 2., cluster) * mix(.65, 1., smoothstep(.1, .5, c.y / gWH.y))) continue;
@@ -414,11 +424,13 @@ void main() {
 				float fi = float(i) + .5;
 				float rr = sqrt(fi / float(__PTAPS__)) * .82, a = fi * 2.39996 + rot;
 				vec2 qi = vec2(cos(a), sin(a)) * rr;
+				float dql = length(best.q - qi);
+				if (dql >= pr) continue;   // exact: dotm below is 0 past pr (most taps: skips their fetch)
 				vec2 dq = Jmp * qi; dq = dot(dq, dq) > 1e-12 ? normalize(dq) : vec2(0.);
 				float devi = .34 * asin(rr * .94) * 1.6 * uLens;
 				vec3 si = bgLod(uvC - dq * devi * pixPerRad / uRes, clamp(lodBase + 3.5, 0., 6.));   // a light's energy, gathered
 				float ex = max(dot(si, vec3(.3, .6, .1)) - la * 1.05 - .003, 0.);
-				float dotm = smoothstep(pr, pr * .3, length(best.q - qi));
+				float dotm = smoothstep(pr, pr * .3, dql);
 				dropCol += si / max(dot(si, vec3(.3, .6, .1)), 1e-3) * min(ex * 40., 3.) * mix(1., .45, step(0., qi.y)) * dotm * smoothstep(3., 8., rPix) / (1. + uDropCoc * .15);   // ...re-concentrated into a pinpoint
 			}
 		}
