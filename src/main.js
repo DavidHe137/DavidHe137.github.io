@@ -525,7 +525,10 @@ document.querySelectorAll("#content article[id^=paper-]").forEach((a) => {
 // ------------------------------------------------------------------ loop
 let dbgEl = null;
 if (debug) { dbgEl = document.createElement("pre"); dbgEl.className = "debug"; document.body.appendChild(dbgEl); }
-let ema = 16.7, frames = 0, lastScaleCheck = 0, lastScaleChange = -1e9, upAfter = 0;
+let ema = 16.7, frames = 0, lastScaleChange = -1e9, upAfter = 0;
+// dynres window: wall-clock frame times since the last check (time.realDt is capped at 100 ms, which used to hide
+// exactly the slow machines: under 10 fps no frame fed the average and the scale never dropped)
+let dynLast = 0, dynT = 0, dynN = 0, dynSkip = 10;
 const dynres = params.get("dynres") !== "0" && !frozen;
 
 function renderFrame(realDt) {
@@ -586,11 +589,23 @@ function loop() {
 	// §24d: every scale change reallocates the render targets and resets TAA / the sky cache (a visible pop). It used
 	// to flip every ~0.75 s on a GPU hovering near 16 ms. Now: a wider band, a cooldown, and no stepping back up for
 	// 20 s after a step down.
-	if (dynres && frames - lastScaleCheck > 45 && frames > 90) {
-		lastScaleCheck = frames;
-		const now = performance.now();
-		if (ema > 20 && now - lastScaleChange > 1500) { post.setScale(post.scale - 0.1); lastScaleChange = now; upAfter = now + 20000; }
-		else if (ema < 13 && post.scale < 1 && now > upAfter && now - lastScaleChange > 4000) { post.setScale(post.scale + 0.05); lastScaleChange = now; }
+	// 2026-12-16: adapts from the first second instead of after 90 frames + 45-frame checks (at 10 fps that was ~20 s of
+	// lag before reaching the floor): every >= 0.5 s / 12 frames, a slow window steps straight toward the scale that
+	// would hit 60 Hz (pixel cost ~ scale^2: scale * sqrt(16.7 / avg)), at most 0.25 per step; up-steps stay slow.
+	if (dynres) {
+		const now = performance.now(), d = dynLast ? now - dynLast : 0;
+		dynLast = now;
+		if (dynSkip > 0) dynSkip--; // the frames right after a target reallocation (and the first) are not the GPU's speed
+		else if (d > 0 && d < 400) { dynT += d; dynN++; }
+		if (dynN >= 12 && dynT >= 500) {
+			const avg = dynT / dynN;
+			dynT = dynN = 0;
+			if (avg > 20) {
+				const s0 = post.scale;
+				post.setScale(Math.max(s0 - 0.25, Math.min(s0 - 0.05, s0 * Math.sqrt(16.7 / avg))));
+				if (post.scale !== s0) { lastScaleChange = now; upAfter = now + 20000; dynSkip = 3; }
+			} else if (avg < 13 && post.scale < 1 && now > upAfter && now - lastScaleChange > 4000) { post.setScale(post.scale + 0.05); lastScaleChange = now; dynSkip = 3; }
+		}
 	}
 	if (frames % 30 === 0 || frames < 5) {
 		const info = renderer.info;

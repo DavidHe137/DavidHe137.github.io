@@ -192,6 +192,8 @@ vec4 bigDrop(vec2 id, out vec3 lobe, out float ph) {     // -> (centre, radius, 
 	float k = floor(cyc), u = fract(cyc);
 	vec4 h = hash42(id + k * vec2(5.13, 2.71) + gSeed);
 	vec2 c = (id + .5 + (h.zw - .5) * .38) * BIG;
+	ph = h0.y; lobe = vec3(0.);
+	if (h.x > .62 * uDensity * gPaneDens * 1.7 * 1.15) return vec4(c, 0., 0.);   // exact: dead whatever the cluster
 	float cluster = smoothstep(.28, .72, vnoise(c * 2.6 + gSeed) * .6 + vnoise(c * 9. + gSeed) * .4);
 	float alive = step(h.x, .62 * uDensity * gPaneDens * mix(.15, 1.7, cluster) * mix(1.15, .85, clamp(c.y / gWH.y, 0., 1.)));
 	float r = mix(.0026, .0062, pow(h.y, 1.6));
@@ -246,6 +248,7 @@ void beads(inout Drop best, vec2 p, float cell, float rMin, float rMax, float de
 		c = (id + h.zw) * cell - off * cell;
 #endif
 		if (length(p - c) > rMax * 1.5) continue;
+		if (h.x > dens * uDensity * gPaneDens * 2.) continue;   // exact: the test below can only be stricter
 		float cluster = smoothstep(.28, .72, vnoise(c * 2.6 + gSeed) * .6 + vnoise(c * 9. - lseed) * .4);
 		if (h.x > dens * uDensity * gPaneDens * mix(.0, 2., cluster) * mix(.65, 1., smoothstep(.1, .5, c.y / gWH.y))) continue;
 		float r = mix(rMin, rMax, pow(h.y, 3. - cluster * 1.2)) * mix(1.1, .92, clamp(c.y / gWH.y, 0., 1.));
@@ -286,6 +289,8 @@ vec3 bgDof(vec2 uv, float coc, float lodBase) {
 }
 
 float fogMask(vec2 p) {
+	vec2 e0 = min(p, gWH - p);
+	if (p.y > .116 && min(e0.x, e0.y) > .181) return 0.;   // exact: no term reaches the interior (skips 8 noise lookups)
 	float n = fbm(p * vec2(3.5, 5.) + vec2(uTime * .002, uTime * .003));
 	float n2 = fbm(p * 11. + 3.1);
 	float bottom = clamp((.035 + .06 * n + .02 * n2 - p.y) / .07, 0., 1.);
@@ -399,7 +404,7 @@ void main() {
 		vec3 dropCol = refr * vec3(.96, .98, 1.) * 1.08 * uDropGain * mix(1.35, 1., smoothstep(3., 12., rPix));
 		// point lights in the drop's (inverted) field of view, drawn as crisp pinpoints: a mip-averaged lens would
 		// smear them to grey. Taps are fixed per drop (from its centre's screen position), rotated per drop.
-		{
+		if (rPix > 3.) {   // (every tap below is scaled by smoothstep(3., 8., rPix): zero under 3 px)
 			vec2 uvC = uv - (Jmp * (p - best.c)) / uRes;
 			vec3 avgF = bgLod(uvC, 6.5);
 			float la = dot(avgF, vec3(.3, .6, .1));
