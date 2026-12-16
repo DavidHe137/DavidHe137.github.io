@@ -381,6 +381,7 @@ export async function createCollide(ctx) {
 			const st = S[id], o = ratObjects[id], s = segOf(id, t);
 			st.P0.copy(o.position); st.Q.copy(o.position);
 			st.skip = !s || s.kind === "hop" || tucked(id, t);
+			st.kind = s ? s.kind : null;
 			st.pinned = pinned(id); // never moved sideways (the chef on its crate); still stands on what is under it
 			st.mob = pinned(id) ? 0 : mobility(id, t);
 			// what it holds is never a wall for it
@@ -429,6 +430,7 @@ export async function createCollide(ctx) {
 			if (ma + mb < 1e-4) continue;
 			if (ctx.handover(A, B, t)) continue;
 			if (sa.small && sb.small && [...sa.small].some((k) => sb.small.has(k))) continue; // one load, two carriers: they hold it together
+			if (MODE.has("walkidle") && !(/^(walk|idle)$/.test(sa.kind) && /^(walk|idle)$/.test(sb.kind))) continue; // only rats free to step aside (not at work, not in a crew)
 			const da = D[A], db = D[B], list = [];
 			for (let p = 0; p < sa.sph.length; p++) for (let q = 0; q < sb.sph.length; q++) {
 				const qa = sa.sph[p], qb = sb.sph[q];
