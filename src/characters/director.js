@@ -55,6 +55,7 @@
 //   Tasks: {id, after?: [taskIds], at?: s, steps: [...]}; a rat with no task idles at home.
 import * as THREE from "three";
 import { createRig, readAnimMeta, retargetClips, rng, propCorrection } from "./rig.js";
+import { createCollide } from "./collide.js";
 
 const V3 = (a) => new THREE.Vector3(a?.[0] ?? 0, a?.[1] ?? 0, a?.[2] ?? 0);
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -1658,6 +1659,8 @@ export async function createDirector(opts) {
 	// Entry: {rat|obj, t0, t1, dpos:[x,y,z], dyaw (deg), lift (m)}; eased in/out over `ease` (default 0.3 s) outside [t0, t1]
 	let TOUCH = [];
 	if (typeof fetch !== "undefined" && opts.touchups !== false) { try { const r = await fetch(opts.touchupsUrl || "/content/scene/touchups.json"); if (r.ok) { const j = await r.json(); TOUCH = Array.isArray(j) ? j : j.entries || []; } } catch {} }
+	if (typeof location !== "undefined" && /[?&]objtouch=0/.test(location.search)) TOUCH = TOUCH.filter((e) => !e.obj);
+	if (typeof location !== "undefined" && /[?&]objtouch=held/.test(location.search)) TOUCH = TOUCH.filter((e) => { if (!e.obj || !OBJ[e.obj]) return true; const r = e.ease ?? 0.3; const still = (t) => { const iv = ivAt(e.obj, ((t % CYCLE) + CYCLE) % CYCLE); return iv.mode === "at" || iv.mode === "in"; }; return !(still(e.t0 - r / 2) || still(e.t1 + r / 2)); });
 	const tuW = (e, tt) => { const r = e.ease ?? 0.3; if (tt < e.t0 - r || tt > e.t1 + r) return 0; return Math.min(smooth((tt - (e.t0 - r)) / r), smooth((e.t1 + r - tt) / r)); };
 	function applyRatTouchups(tt) {
 		for (const e of TOUCH) {
@@ -1969,6 +1972,7 @@ export async function createDirector(opts) {
 		if (userLook && rigs[LOOK_RAT]) rigs[LOOK_RAT].lookAt(userLook);
 		for (const id of ids) rigs[id].mixer.update(0);
 		for (const id of ids) ratObjects[id].updateMatrixWorld(true);
+		if (COLLIDE) COLLIDE.rats(tt, dt); // runtime collision response on the clip pose (src/characters/collide.js)
 		const crewNow = CREW.filter((c) => tt >= c.t0 - 0.3 && tt < c.t1 + 0.3);
 		if (crewNow.length) placeObjects(tt); // tools first, so partner paws can land on them
 		for (const id of ids) { rigs[id].setHandTarget("L", null); rigs[id].setHandTarget("R", null); }
@@ -1983,6 +1987,7 @@ export async function createDirector(opts) {
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
 		placeObjects(tt);
 		if (TOUCH.length) applyObjTouchups(tt);
+		if (COLLIDE) COLLIDE.objects(tt);
 		if (DRIVES.length) applyDrives(tt);
 		if (ropes.length) updateRopes(tt);
 	}
@@ -2327,6 +2332,7 @@ export async function createDirector(opts) {
 	let time = 0;
 	function setTime(t) {
 		if (Math.abs(t - time) > 0.5) for (const k in LASTC) delete LASTC[k]; // a seek, not a frozen-clock step
+		COLLIDE?.reset();
 		time = t;
 		const dt = 1 / 60;
 		for (const id of ids) rigs[id].reset();
@@ -2496,11 +2502,35 @@ export async function createDirector(opts) {
 		}
 	}
 	const ratOf = (obj) => { for (let n = obj; n; n = n.parent) for (const id of ids) if (ratObjects[id] === n) return id; return null; };
+	// runtime collision response (game-style, after the bake and touch-ups): ?collide=0 or cfg.collide === false turns it off;
+	// the bake's own sampling page (?resolve=1) never runs it
+	const COLLIDE = await (async () => {
+		const flag = typeof location !== "undefined" ? new URLSearchParams(location.search).get("collide") : null;
+		if (RESOLVE || flag === "0" || cfg.collide === false || opts.collide === false) return null;
+		const contain = (k, t) => { const out = new Set(); let iv = ivAt(k, t), g = 0; while (iv && iv.mode === "in" && iv.in && g++ < 6) { out.add(iv.in); iv = ivAt(iv.in, t); } for (const j in OBJ) { let jv = ivAt(j, t), h = 0, x = j; while (jv && jv.mode === "in" && jv.in && h++ < 6) { if (jv.in === k) { out.add(j); break; } x = jv.in; jv = ivAt(x, t); } } return out; };
+		const _bb = new THREE.Box3();
+		return await createCollide({
+			scene, ids, ratObjects, rigs, objects, ivAt, cfg, mode: typeof location !== "undefined" ? new URLSearchParams(location.search).get("collidemode") : null, maxv: typeof location !== "undefined" ? new URLSearchParams(location.search).get("maxv") : null, db: typeof location !== "undefined" ? new URLSearchParams(location.search).get("db") : null, rrm: typeof location !== "undefined" ? new URLSearchParams(location.search).get("rrm") : null, pmax: typeof location !== "undefined" ? new URLSearchParams(location.search).get("pmax") : null, ret: typeof location !== "undefined" ? new URLSearchParams(location.search).get("ret") : null,
+			segOf: (id, t) => SEG[id][segAt(id, t)],
+			mobility, onLevel, pinned: (id) => !!R_[id].pinned,
+			tucked: (id, t) => { const s = SEG[id][segAt(id, t)]; return s.kind === "idle" && !!place(R_[id].home || id).inside; },
+			handover: (a, b, t) => /^(give|take)/.test(SEG[a][segAt(a, t)]?.clip || "") && /^(give|take)/.test(SEG[b][segAt(b, t)]?.clip || ""),
+			smallObj: (k) => !footOf(k),
+			boxOf: (k) => (objects[k]?.holder ? solidBox(objects[k].holder, _bb).clone() : null),
+			flatBroad: (k) => { const b = solidBox(objects[k].holder, _bb); return Math.min(b.max.x - b.min.x, b.max.z - b.min.z) >= 0.1 && b.max.y - b.min.y < 0.045; },
+			related: contain,
+			stateKey: (k, t) => objStateAt(k, t),
+			restingAt: (k, t) => ivAt(k, t)?.mode === "at",
+			ground,
+			stands,
+		});
+	})();
 	// load perf (engine boot): with opts.yield (async fn), the initial seek is setTime's exact steps with
 	// `await opts.yield()` between warm-up steps, so its 2.5 s warm-up (~0.5 s of CPU) does not freeze the page.
 	if (typeof opts.yield === "function") {
 		const t = opts.t ?? 0;
 		if (Math.abs(t - time) > 0.5) for (const k in LASTC) delete LASTC[k];
+		COLLIDE?.reset();
 		time = t;
 		const dt = 1 / 60;
 		for (const id of ids) rigs[id].reset();
@@ -2542,6 +2572,7 @@ export async function createDirector(opts) {
 		_resolveProbe(id, t) { evaluate(t, 0, false); buildSettleCache(t); const o = ratObjects[id], b = new THREE.Box3(o.position.clone().addScalar(-0.13), o.position.clone().addScalar(0.13)); return (resolveBoxes = null, settleCache.targets.filter((n) => { n.updateWorldMatrix(true, false); if (!n.geometry.boundingBox) n.geometry.computeBoundingBox(); return n.geometry.boundingBox.clone().applyMatrix4(n.matrixWorld).intersectsBox(b); }).map((n) => [n.name, !!n.geometry.boundsTree, settleCache.owner.get(n) || null])); },
 		setTouchups(list) { TOUCH = Array.isArray(list) ? list.slice() : []; },
 		get touchups() { return TOUCH.slice(); },
+		collide: COLLIDE,
 		bake: { fingerprint, get active() { return !!BAKE; }, sample: bakeSample, collisionData: () => ({
 			hf: HF && { x0: HF.x0, z0: HF.z0, cell: HF.cell, nx: HF.nx, nz: HF.nz, L: HF_L, levels: Array.from(HF.levels) },
 			surfaces: surfaces.map((x) => ({ ...x })),
