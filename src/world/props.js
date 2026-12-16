@@ -399,12 +399,73 @@ function makeWater(water, tier, shared, disposables) {
 }
 
 // ------------------------------------------------------------------------------------------ steam
+// 2026-12-16 (render perf): the steam's two 5-octave procedural fbm3 per fragment (~80 hashes) were the single biggest
+// cost at the close framings (308 ms of the window bookmark's scene pass in SwiftShader). They are now read from one
+// small periodic 3D texture (64^3 R8, 256 KB): R = octaves 1..4 of the same gradient noise (amplitudes .5 .. .0625,
+// frequency x2 per octave, period 4 noise units = 16 texels per unit), one fetch per fbm. Octave 5 (amplitude .03) is
+// dropped. Built once on the CPU and shared by every steam emitter.
+const STEAM_NOISE = { P: 4, N: 64 };
+let _steamNoise = null;
+function steamNoiseTexture() {
+	if (_steamNoise) return _steamNoise;
+	const { P, N } = STEAM_NOISE;
+	const fr = (x) => x - Math.floor(x);
+	// gradients on the integer lattice, periodic in each axis (period = P * f lattice cells for octave frequency f)
+	const grads = (per) => {
+		const g = new Float32Array(per * per * per * 3);
+		for (let z = 0; z < per; z++) for (let y = 0; y < per; y++) for (let x = 0; x < per; x++) {
+			// hash33 as in the shader (vec3 -> [-1, 1]^3)
+			let px = fr(x * 0.1031), py = fr(y * 0.103), pz = fr(z * 0.0973);
+			const d = px * (py + 33.33) + py * (px + 33.33) + pz * (pz + 33.33); // dot(p, p.yxz + 33.33)
+			px += d; py += d; pz += d;
+			const i = ((z * per + y) * per + x) * 3;
+			g[i] = fr((px + py) * pz) * 2 - 1; g[i + 1] = fr((px + px) * py) * 2 - 1; g[i + 2] = fr((py + px) * px) * 2 - 1;
+		}
+		return g;
+	};
+	const q5 = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+	const noise = (g, per, x, y, z) => {
+		const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
+		const ux = q5(fx), uy = q5(fy), uz = q5(fz);
+		let acc = 0;
+		for (let c = 0; c < 8; c++) {
+			const dx = c & 1, dy = (c >> 1) & 1, dz = c >> 2;
+			const i = ((((iz + dz) % per) * per + ((iy + dy) % per)) * per + ((ix + dx) % per)) * 3;
+			const v = g[i] * (fx - dx) + g[i + 1] * (fy - dy) + g[i + 2] * (fz - dz);
+			acc += v * (dx ? ux : 1 - ux) * (dy ? uy : 1 - uy) * (dz ? uz : 1 - uz);
+		}
+		return acc;
+	};
+	const g = [1, 2, 4, 8].map((f) => grads(P * f));
+	const data = new Uint8Array(N * N * N);
+	const k = P / N;
+	for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
+		let v = 0;
+		for (let j = 0, f = 1, a = 0.5; j < 4; j++, f *= 2, a *= 0.5) v += a * noise(g[j], P * f, x * k * f + 0.37 * j, y * k * f + 0.71 * j, z * k * f + 0.13 * j);
+		data[o] = Math.max(0, Math.min(255, Math.round((v + 0.5) * 255))); // |v| < 0.45: [-0.5, 0.5] in 8 bits
+	}
+	const tex = new THREE.Data3DTexture(data, N, N, N);
+	tex.format = THREE.RedFormat; tex.type = THREE.UnsignedByteType;
+	tex.minFilter = tex.magFilter = THREE.LinearFilter;
+	tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping;
+	tex.unpackAlignment = 1; tex.generateMipmaps = false; tex.needsUpdate = true;
+	return (_steamNoise = tex);
+}
+const STEAM_FBM = `
+uniform highp sampler3D tNoise;
+float snz(vec3 p){ return texture(tNoise, p * ${(1 / STEAM_NOISE.P).toFixed(6)}).r - 0.5; }
+// (octaves at 1, 2, 4, 8 baked in; the procedural fbm3 used 2.03 per octave and a 5th octave of amplitude .03)
+#define sfbm snz
+`;
 function makeSteam(anchor, tier, shared, disposables, o) {
 	const count = Math.max(4, o.count);
 	const life = o.life || 4.2;
 	const geo = new THREE.InstancedBufferGeometry();
-	geo.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-	geo.setIndex([0, 1, 2, 0, 2, 3]);
+	// an octagon around the unit disc (the shader discards r > 1): 17% fewer fragments than the square
+	const oct = [], R8 = 1 / Math.cos(Math.PI / 8);
+	for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * Math.PI * 2; oct.push(Math.cos(a) * R8, Math.sin(a) * R8, 0); }
+	geo.setAttribute("position", new THREE.Float32BufferAttribute(oct, 3));
+	geo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]);
 	const seeds = new Float32Array(count);
 	for (let i = 0; i < count; i++) seeds[i] = (i + hash(i * 1.37) * 0.8) / count;
 	geo.setAttribute("seed", new THREE.InstancedBufferAttribute(seeds, 1));
@@ -415,6 +476,7 @@ function makeSteam(anchor, tier, shared, disposables, o) {
 			uTime: shared.time, keyDir: shared.keyDir, keyColor: shared.keyColor, ambient: shared.ambient,
 			uOrigin: { value: new THREE.Vector3() }, uLife: { value: life }, uRise: { value: o.rise }, uRad: { value: o.radius },
 			uSize: { value: new THREE.Vector2(...o.size) }, uOpacity: { value: o.opacity }, uLean: { value: (o.lean || new THREE.Vector3(0.15, 1, 0.05)).clone().normalize() },
+			tNoise: { value: steamNoiseTexture() },
 		},
 		vertexShader: `
 			attribute float seed; uniform float uTime, uLife, uRise, uRad, uOpacity; uniform vec2 uSize; uniform vec3 uOrigin, uLean;
@@ -441,15 +503,17 @@ function makeSteam(anchor, tier, shared, disposables, o) {
 				vSeed = s2;
 				vA = smoothstep(0.08, 0.3, age) * (1.0 - smoothstep(0.5, 1.0, age)) * uOpacity;
 				gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+				if (vA < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // a (nearly) faded puff: off-screen, no fragments
 			}`,
-		fragmentShader: NOISE + `
+		fragmentShader: STEAM_FBM + `
 			uniform float uTime; uniform vec3 keyDir, keyColor, ambient;
 			varying vec2 vUv; varying float vA; varying float vSeed; varying vec3 vWorld;
 			void main(){
 				float r = length(vUv);
 				if (r > 1.0) discard;
-				float n = fbm3(vec3(vUv * 1.4 + vSeed, uTime * 0.25 + vSeed * 0.37));
-				float n2 = fbm3(vec3(vUv * 3.1 - vSeed, uTime * 0.4));
+				float n = sfbm(vec3(vUv * 1.4 + vSeed, uTime * 0.25 + vSeed * 0.37));
+				if (r + n * 0.7 >= 1.0) discard; // d below is 0 there
+				float n2 = sfbm(vec3(vUv * 3.1 - vSeed, uTime * 0.4));
 				float d = smoothstep(1.0, 0.1, r + n * 0.7) * smoothstep(-0.1, 0.5, n2 + 0.12);
 				d = pow(d, 1.8);
 				vec3 V = normalize(cameraPosition - vWorld);
