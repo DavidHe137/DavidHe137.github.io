@@ -55,3 +55,33 @@ in the night sky), tilt-shift at integer lod (-30 ms, but grain/banding in the b
 (drops refract from far outside it), no gl_FragDepth on the glass (it is what masks clear glass to where nothing is
 behind it: visible), steam (src/world/props.js fx_steam: 308 ms of the window framing's scene pass, ~90% of it the
 two 5-octave 3D fbm per fragment; exact early-outs gained nothing, cheaper noise would change the plume).
+
+## Round 3: where the default view's time goes now (SwiftShader, 960x600, synced per pass)
+
+| pass / group | default ms | wide ms |
+|---|---:|---:|
+| full frame (synced mean) | 320 | 413 |
+| scene, no glass, MSAA 4x | 184 | 219 |
+| ... of which MSAA (vs no MSAA) | 48 | 87 |
+| ... room (baked kitchen) | 73 | 94 |
+| ... batched props (gpu_batches) | 40 | 53 |
+| ... rats | 21 | 30 |
+| ... steam | ~0 | 25 |
+| ... posters / other transparents | 7 / 7.5 | 6 / 18 |
+| ... clear + resolve floor | 13 | 15 |
+| rain glass | 65 | 123 |
+| uber pass (tilt-shift ~40, AgX + LUT ~10, copy floor 10) | 68 | 80 |
+| sky (every 2nd frame) | 32 | 46 |
+| mip chain / bloom quarter-res | 4 / 3 | 4 / 3 |
+
+Done this round: anisotropy 4 -> 2 (look diff <= 0.09% of pixels over 4/255), one NaN guard on the tilt-shift average.
+Half-res steam does not pay at default (steam ~0 ms there).
+
+MSAA 4x -> 2x: SwiftShader only offers 4 samples, so 2x was emulated (jittered 2- vs 4-sample supersampling, run
+through the real post). `msaa/*_edges_3x.jpg` (3x zoom: no AA | 2 samples | 4 samples | real MSAA 4x): 2 samples leave
+visible 2-level steps on near-vertical high-contrast edges (window mullions, frame, lamp rim). Kept at 4x. (Real 4x
+leaves the window glass's own edge unsmoothed, since the glass writes gl_FragDepth / masks itself: a separate issue.)
+
+Left, each with a look cost: MSAA 2x (~half of 48..87 ms on a real GPU, visible steps), tilt-shift at integer lod
+(-30 ms, grain/banding in the blur), sky at 20 Hz (-5 ms avg, steppier rain streaks), high maxDpr 1.25 -> 1.0 (-36%
+pixels, softer on retina). dynres already trades resolution for speed on slow GPUs.

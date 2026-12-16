@@ -49,7 +49,8 @@ void main(){
 		vec2 r = texel * exp2(b) * 0.6;
 		float a = ign(gl_FragCoord.xy, frame) * 6.2831853;
 		vec2 d0 = vec2(cos(a), sin(a)) * r, d1 = vec2(-d0.y, d0.x);
-		c = (at(vUv + d0, lod) + at(vUv - d0, lod) + at(vUv + d1, lod) + at(vUv - d1, lod)) * 0.25;
+		// one NaN/Inf guard on the average instead of one per tap (differs only where the frame already holds NaN/Inf)
+		c = safe((textureLod(tColor, vUv + d0, lod).rgb + textureLod(tColor, vUv - d0, lod).rgb + textureLod(tColor, vUv + d1, lod).rgb + textureLod(tColor, vUv - d1, lod).rgb) * 0.25);
 	}
 	// bloom from the coarse mips (1/4, 1/8, 1/16, 1/32 res), summed once at quarter res (BLOOM)
 	if (bloom > 0.0) c += max(texture(tBloom, vUv).rgb - 0.6, 0.0) * bloom;
