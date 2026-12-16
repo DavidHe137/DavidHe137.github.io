@@ -44,8 +44,10 @@ export async function prepareDirectorDance(env, animGltf, rigMod) {
 			let clips = dg.animations;
 			// rat_dances.glb is authored on the rat.glb rest; the director retargets anims.animations from
 			// anims.scene, so bring the dance clips onto that skeleton first (a no-op when the rests match).
+			// (load perf: in slices when the boot provides env.slice; same result)
 			if (rigMod?.retargetClips) {
-				try { clips = rigMod.retargetClips(clips, dg.scene, animGltf.scene); } catch (e) { console.warn("[engine] dance retarget failed, using raw clips", e); }
+				try { clips = rigMod.retargetClipsAsync && env.slice ? await rigMod.retargetClipsAsync(clips, dg.scene, animGltf.scene, env.slice) : rigMod.retargetClips(clips, dg.scene, animGltf.scene); }
+				catch (e) { console.warn("[engine] dance retarget failed, using raw clips", e); }
 			}
 			const have = new Set(animGltf.animations.map((c) => c.name));
 			out.anims = { ...animGltf, animations: [...animGltf.animations, ...clips.filter((c) => !have.has(c.name))] };

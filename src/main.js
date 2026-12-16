@@ -117,7 +117,7 @@ const quality = detectQuality(renderer, params);
 stats.quality = quality.name;
 stats.gpu = quality.gpu;
 initLoaders(renderer);
-onProgress((p) => loader.progress(0.15 + p * 0.75));
+onProgress((p) => loader.progress(0.1 + p * 0.5)); // downloads: 10-60 %; the boot steps below fill the rest
 
 const scene = new THREE.Scene();
 scene.background = null;
@@ -179,8 +179,27 @@ async function runHook(mod, root, label, extra = {}) {
 	} catch (e) { console.error(`[engine] ${label} hook failed`, e); return false; }
 }
 const standins = [];
+// Load perf: the boot runs behind the veil in slices of ~SLICE_MS. slice() ends the current slice once its budget is
+// spent (a task boundary: input, the loader bar), so no single task freezes the page; the veil lifts when the scene is
+// live (window.__ready), with every program compiled and the first frames drawn. stats.boot: slice count, longest slice.
+const SLICE_MS = 40;
+const bootSlices = (stats.boot = { slices: 0, maxSliceMs: 0 });
+let sliceStart = performance.now();
+const yieldTask = (() => {
+	if (globalThis.scheduler?.yield) return () => globalThis.scheduler.yield();
+	const ch = new MessageChannel(), q = [];
+	ch.port1.onmessage = () => q.shift()?.();
+	return () => new Promise((r) => { q.push(r); ch.port2.postMessage(0); });
+})();
+async function slice() {
+	const d = performance.now() - sliceStart;
+	if (d < SLICE_MS) return;
+	if (bootSlices.slices++) bootSlices.maxSliceMs = Math.max(bootSlices.maxSliceMs, Math.round(d)); // (the 1st: the unsliced room boot)
+	await yieldTask();
+	sliceStart = performance.now();
+}
 // Everything the unit-owned modules (brigade, dance_bridge, fx) need. They push to env.updaters.
-const env = { THREE, ctx, scene, skyScene, renderer, camera, post, quality, params, time, frozen, updaters, furLod, stats, standins, json, tryGLTF, tryImport, prepare, STATIONS, buildRatStandin, runHook, propsRoot: null };
+const env = { THREE, ctx, scene, skyScene, renderer, camera, post, quality, params, time, frozen, updaters, furLod, stats, standins, json, tryGLTF, tryImport, prepare, STATIONS, buildRatStandin, runHook, propsRoot: null, slice, progress: (p) => loader.progress(p) };
 let fx = null;
 
 // ------------------------------------------------------------------ 1) environment (priority)
@@ -329,17 +348,25 @@ if (lean) {
 	stats.leanMaterials = leanify(scene);
 	mark("lean");
 }
-await precompile("room", { visibleOnly: true }); mark("compileRoom");
-for (let i = 0; i < 2; i++) renderFrame(0);
+// load perf: not awaited here. With KHR_parallel_shader_compile the room's programs link on driver threads while the
+// characters build below (awaited before the cast pass); without it compile() is synchronous as before.
+const roomCompiled = precompile("room", { visibleOnly: true }).then(() => mark("compileRoom"));
+// Load perf: the veil now stays up until the scene is live. It used to lift here after two room frames, over a page
+// then frozen for seconds while the characters loaded; it lifts (and the intro starts) once the loop has drawn its
+// first frames. Those two hidden frames are gone too: their texture uploads and first-draw shader work happen once
+// either way (in the loop's first frames, still behind the veil), and the characters no longer wait for them
+// (SwiftShader: ready -1 s). `firstRoomFrame` stays in __stats.load (= compileRoom) for the tools that read it.
 mark("firstRoomFrame");
-loader.done();
-if (!frozen && params.get("nointro") !== "1" && !params.has("cam")) rig.intro(BOOKMARKS[startCam], 4.2);
+loader.progress(0.62);
+await slice();
 
 // ------------------------------------------------------------------ 3) characters (stream in)
 stats.phase = "characters";
 // Characters (owned by the brigade unit: src/engine/brigade.js)
 await loadBrigade(env); mark("rats");
+await slice();
 fx = await setupFX(env); mark("fx");
+await slice();
 stats.standins = standins;
 // bookmarks that follow live objects (only when the user hasn't moved off the start pose yet)
 resolveBookmarkTargets(engineData, scene);
@@ -347,6 +374,8 @@ if (!film && !params.has("campos") && startCam !== "default" && !rig.anim) rig.s
 
 // ------------------------------------------------------------------ record player + music + dance (owned by the dance-wiring unit)
 const dance = await setupDance(env); mark("dance");
+loader.progress(0.93);
+await slice();
 // static batching + cached static shadows (engine perf unit: assets.js batchStatic, post.js ShadowCache). ?batch=0 for A/B
 capTextures(scene.getObjectByName("record_player"), quality.texMax);
 if (params.get("batch") !== "0") {
@@ -359,6 +388,8 @@ if (params.get("batch") !== "0") {
 		updaters.push(rigid);
 		stats.rigid = rigid.stats;
 	}
+	mark("batch");
+	await slice();
 }
 stats.shadowCache = post.shadowCache?.stats;
 if (lean) {
@@ -376,8 +407,28 @@ if (lean) {
 	const blobs = blobShadows(scene, () => pickables().map((p) => p.object));
 	const pre = post.preRender;
 	post.preRender = () => { pre?.(); blobs.update(); };
+	mark("gpuBatch");
+	await slice();
 }
+await roomCompiled;
 await precompile("cast"); mark("compileCast"); // rats, record player, batches: before the loop's first frame
+loader.progress(0.95);
+await slice();
+// load perf: upload every texture now, in slices behind the veil, instead of inside whichever frame first draws it
+// (the intro camera and the first drag used to hitch on uploads of things the first frames had not drawn)
+{
+	const seen = new Set();
+	const add = (t) => { if (t?.isTexture && !t.isRenderTargetTexture && !seen.has(t)) seen.add(t); };
+	scene.traverse((o) => {
+		for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
+			for (const k in m) if (m[k]?.isTexture) add(m[k]);
+			if (m.uniforms) for (const k in m.uniforms) add(m.uniforms[k]?.value);
+		}
+	});
+	for (const t of seen) { try { renderer.initTexture(t); } catch {} await slice(); }
+	mark("textures");
+}
+loader.progress(0.98);
 
 // ------------------------------------------------------------------ interaction: posters
 const overlay = new Overlay(() => closePoster());
@@ -491,19 +542,38 @@ orbit.onChange = (active) => homeBtn.classList.toggle("show", active);
 const focusRay = new THREE.Raycaster();
 focusRay.firstHitOnly = true;
 let focusMeshes = null;
+const focusable = (o) => {
+	if (!o.isMesh || o.isSkinnedMesh || !o.visible || !o.layers.test(focusRay.layers) || o.userData.winReflOverlay) return false;
+	if (o.material?.transparent && !o.material.depthWrite) return false; // fx sprites, steam
+	for (let p = o; p; p = p.parent) if (/^(rat_|fx_)/.test(p.name)) return false;
+	return true;
+};
+const needsBvh = (o) => { const g = o.geometry; return g && !g.boundsTree && g.computeBoundsTree && g.attributes.position && !o.morphTargetInfluences; };
 function focusTargets() {
 	const list = [];
 	const t0 = performance.now();
 	scene.traverse((o) => {
-		if (!o.isMesh || o.isSkinnedMesh || !o.visible || !o.layers.test(focusRay.layers) || o.userData.winReflOverlay) return;
-		if (o.material?.transparent && !o.material.depthWrite) return; // fx sprites, steam
-		for (let p = o; p; p = p.parent) if (/^(rat_|fx_)/.test(p.name)) return;
-		const g = o.geometry;
-		if (g && !g.boundsTree && g.computeBoundsTree && g.attributes.position && !o.morphTargetInfluences) { try { g.computeBoundsTree(); } catch {} }
+		if (!focusable(o)) return;
+		if (needsBvh(o)) { try { o.geometry.computeBoundsTree(); } catch {} }
 		list.push(o);
 	});
 	stats.focusBvhMs = Math.round(performance.now() - t0);
 	return list;
+}
+// Load perf: the first drag used to build every focus BVH in one frame (~200 ms on SwiftShader). Build them after
+// ready instead, one mesh per idle callback (live pages only: ?t= tools keep the exact old raycast state).
+function prebuildFocusBvh() {
+	if (frozen) return;
+	const todo = [];
+	scene.traverse((o) => { if (focusable(o) && needsBvh(o)) todo.push(o.geometry); });
+	todo.sort((a, b) => a.attributes.position.count - b.attributes.position.count); // small first
+	const idle = globalThis.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 50));
+	const step = (dl) => {
+		const until = performance.now() + (dl.didTimeout ? 8 : Math.max(2, dl.timeRemaining() - 2)); // a busy page still gets ~8 ms/60 ms
+		do { const g = todo.shift(); if (g && !g.boundsTree) { try { g.computeBoundsTree(); } catch {} } } while (todo.length && performance.now() < until);
+		if (todo.length) idle(step, { timeout: 60 });
+	};
+	idle(step, { timeout: 60 });
 }
 const _c0 = new THREE.Vector2(0, 0);
 function autoFocus() {
@@ -604,6 +674,16 @@ renderer.info.autoReset = false;
 const origRender = post.render.bind(post);
 post.render = () => { renderer.info.reset(); origRender(); };
 renderer.setAnimationLoop(loop);
+// load perf: lift the veil (and start the camera intro) once the loop has drawn its first frames (window.__ready)
+{
+	const reveal = () => {
+		if (!window.__ready) return requestAnimationFrame(reveal);
+		loader.done();
+		if (!frozen && params.get("nointro") !== "1" && !params.has("cam")) rig.intro(BOOKMARKS[startCam], 4.2);
+		setTimeout(prebuildFocusBvh, 1500); // after the veil's fade
+	};
+	requestAnimationFrame(reveal);
+}
 // Deterministic seek for tools/film.mjs: freeze at t, render `frames` frames (TAA settles), resolve.
 window.__seek = (t, frames = 6) => new Promise((resolve) => {
 	time.frozen = t; time.t = t;

@@ -62,7 +62,22 @@ function rotateWorld(bone, q) {
 // bone names. Rotations transfer as armature-space deltas over rest (roll independent),
 // hips translation scales by hip height.
 // ---------------------------------------------------------------------------------
-export function retargetClips(clips, srcScene, dstRoot, { force = false } = {}) {
+export function retargetClips(clips, srcScene, dstRoot, opts) {
+	const g = retargetSteps(clips, srcScene, dstRoot, opts);
+	let r;
+	while (!(r = g.next()).done);
+	return r.value;
+}
+// Load perf (engine boot): the same computation with `await yieldFn()` after every clip, so a long uncached retarget
+// (114 clips, ~0.4 s) does not freeze the page. Fills the same cache: a later retargetClips() with the same inputs
+// returns this result. The source skeleton must not be touched by anyone else until it resolves.
+export async function retargetClipsAsync(clips, srcScene, dstRoot, yieldFn, opts) {
+	const g = retargetSteps(clips, srcScene, dstRoot, opts);
+	let r;
+	while (!(r = g.next()).done) if (yieldFn) await yieldFn();
+	return r.value;
+}
+function* retargetSteps(clips, srcScene, dstRoot, { force = false } = {}) {
 	const find = (root, n) => root.getObjectByName(n);
 	const names = new Set();
 	for (const c of clips) for (const t of c.tracks) names.add(t.name.split(".")[0]);
@@ -87,12 +102,12 @@ export function retargetClips(clips, srcScene, dstRoot, { force = false } = {}) 
 	if (!perClips) _retargetCache.set(clips, (perClips = new Map()));
 	const hit = perClips.get(sig);
 	if (hit && hit.src === srcScene) return hit.out;
-	const result = retargetUncached(clips, srcScene, srcArm, S, D, names, force);
+	const result = yield* retargetUncached(clips, srcScene, srcArm, S, D, names, force);
 	perClips.set(sig, { src: srcScene, out: result });
 	return result;
 }
 const _retargetCache = new WeakMap();
-function retargetUncached(clips, srcScene, srcArm, S, D, names, force) {
+function* retargetUncached(clips, srcScene, srcArm, S, D, names, force) {
 	let same = !force;
 	// raw clips are only safe when every animated bone AND its parent have the same LOCAL rest
 	// (an unanimated root carrying the Y-up correction on one rig but not the other broke this)
@@ -107,6 +122,14 @@ function retargetUncached(clips, srcScene, srcArm, S, D, names, force) {
 	// order bones parent-first
 	const order = [];
 	srcArm.traverse((o) => { if (o !== srcArm && names.has(o.name) && D[o.name]) order.push(o.name); });
+	// perf (load): per bone, its armature-space rotation this sample (reused) and where its parent's comes from:
+	// the parent's animated rotation when the parent is in `order` (parent-first, so already computed this sample),
+	// else the parent's rest, else identity. Same operations, in the same order, as the allocating version.
+	const inOrder = new Set(order);
+	const W = {}, PQ = {};
+	for (const n of order) W[n] = Q();
+	for (const n of order) { const pn = D[n].o.parent.name; PQ[n] = inOrder.has(pn) ? W[pn] : D[pn]?.q || Q(); }
+	const _mm = new THREE.Matrix4(), _p = V(), _q = Q(), _s = V(), _inv = Q(), _pqi = Q(), _loc = Q();
 	const mixer = new THREE.AnimationMixer(srcArm);
 	const out = [];
 	const saved = {};
@@ -119,46 +142,45 @@ function retargetUncached(clips, srcScene, srcArm, S, D, names, force) {
 		all.sort((a, b) => a - b);
 		const times = [];
 		for (const t of all) if (!times.length || t - times[times.length - 1] > 1e-4) times.push(t);
+		const nt = times.length;
 		const tracks = {};
-		for (const n of order) tracks[n] = { q: [], p: [] };
+		for (const n of order) tracks[n] = { q: new Float32Array(nt * 4), p: n === "hips" ? new Float32Array(nt * 3) : null };
 		const act = mixer.clipAction(clip);
 		act.setLoop(THREE.LoopOnce, 1);
 		act.clampWhenFinished = true;
 		act.play();
-		const inv = Q();
-		for (const t of times) {
-			mixer.setTime(t);
+		for (let k = 0; k < nt; k++) {
+			mixer.setTime(times[k]);
 			srcArm.updateMatrixWorld(true);
 			const armInv = _m1.copy(srcArm.matrixWorld).invert();
-			const dstWorld = {}; // armature-space rotation of each dst bone (animated)
 			for (const n of order) {
-				const so = S[n].o;
-				const m = armInv.clone().multiply(so.matrixWorld);
-				const p = V(), q = Q(), s = V();
-				m.decompose(p, q, s);
-				const delta = q.clone().multiply(inv.copy(S[n].q).invert()); // D_total
-				const wq = delta.multiply(D[n].q);
-				dstWorld[n] = wq;
-				const parent = D[n].o.parent;
-				const pq = dstWorld[parent.name] || D[parent.name]?.q || Q();
-				const local = pq.clone().invert().multiply(wq);
-				tracks[n].q.push(local.x, local.y, local.z, local.w);
+				_mm.multiplyMatrices(armInv, S[n].o.matrixWorld);
+				_mm.decompose(_p, _q, _s);
+				const wq = W[n].multiplyQuaternions(_q, _inv.copy(S[n].q).invert()).multiply(D[n].q); // D_total, then onto the dst rest
+				const pq = PQ[n];
+				const local = _loc.multiplyQuaternions(_pqi.copy(pq).invert(), wq);
+				const tq = tracks[n].q;
+				tq[k * 4] = local.x; tq[k * 4 + 1] = local.y; tq[k * 4 + 2] = local.z; tq[k * 4 + 3] = local.w;
 				if (n === "hips") {
-					const dp = p.sub(S[n].p).multiplyScalar(hipScale).add(D[n].p);
-					const pp = D[parent.name]?.p || V();
-					const lp = dp.sub(pp).applyQuaternion(pq.clone().invert());
-					tracks[n].p.push(lp.x, lp.y, lp.z);
+					const parentName = D[n].o.parent.name;
+					const dp = _p.sub(S[n].p).multiplyScalar(hipScale).add(D[n].p);
+					const pp = D[parentName]?.p || V();
+					const lp = dp.sub(pp).applyQuaternion(_pqi.copy(pq).invert());
+					const tp = tracks[n].p;
+					tp[k * 3] = lp.x; tp[k * 3 + 1] = lp.y; tp[k * 3 + 2] = lp.z;
 				}
 			}
 		}
 		act.stop();
 		mixer.uncacheAction(clip);
 		const tr = [];
+		const t32 = new Float32Array(times);
 		for (const n of order) {
-			tr.push(new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, times, tracks[n].q));
-			if (tracks[n].p.length) tr.push(new THREE.VectorKeyframeTrack(`${n}.position`, times, tracks[n].p));
+			tr.push(new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, t32.slice(), tracks[n].q));
+			if (tracks[n].p) tr.push(new THREE.VectorKeyframeTrack(`${n}.position`, t32.slice(), tracks[n].p));
 		}
 		out.push(new THREE.AnimationClip(clip.name, clip.duration, tr));
+		yield;
 	}
 	srcArm.traverse((o) => { if (saved[o.name]) { o.position.copy(saved[o.name][0]); o.quaternion.copy(saved[o.name][1]); } });
 	return out;

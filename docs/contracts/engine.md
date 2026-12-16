@@ -16,7 +16,7 @@
 - `window.__engine` holds the hook context below (debugging).
 - `window.__orbit` is the explorable camera (§24e, `src/engine/orbit.js`). `__orbit.setOrbit({yaw, pitch, dist, target:[x,y,z]})` puts the camera at an orbit clamped exactly like user input, and returns `{pos, yaw, pitch, dist, target}`. `__orbit.active` is true while the user has the camera. Audit and shot tools can use it for extra viewpoints.
 - `?shadowkey=0` lets dynamic casters draw into every shadow light (A/B; default: key light only).
-- `__stats.load` per-stage ms: `kitchen, environment, sky+rain+reflection, posters, props, compileRoom, firstRoomFrame, rats, fx, dance, compileCast, firstFrames`. `__stats.compile.{room,cast} = {ms, programs}`.
+- `__stats.load` per-stage ms: `kitchen, environment, sky+rain+reflection, posters, props, firstRoomFrame, compileRoom, rats, fx, dance, batch, gpuBatch, compileCast, textures, firstFrames` (`firstRoomFrame` now marks the end of the room boot: no room frames are drawn before the loop). `__stats.compile.{room,cast} = {ms, programs}`. `__stats.boot = {slices, maxSliceMs}`: the character boot runs in ~40 ms slices behind the veil; the veil lifts at `__ready` (docs/agent-notes/boot.md).
 
 **Hook context** passed to track modules:
 `ctx = { THREE, scene, skyScene, renderer, camera, quality, tier, time, post, sockets, props, propsApi, skyline, director }`

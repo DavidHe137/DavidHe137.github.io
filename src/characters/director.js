@@ -2496,7 +2496,17 @@ export async function createDirector(opts) {
 		}
 	}
 	const ratOf = (obj) => { for (let n = obj; n; n = n.parent) for (const id of ids) if (ratObjects[id] === n) return id; return null; };
-	setTime(opts.t ?? 0);
+	// load perf (engine boot): with opts.yield (async fn), the initial seek is setTime's exact steps with
+	// `await opts.yield()` between warm-up steps, so its 2.5 s warm-up (~0.5 s of CPU) does not freeze the page.
+	if (typeof opts.yield === "function") {
+		const t = opts.t ?? 0;
+		if (Math.abs(t - time) > 0.5) for (const k in LASTC) delete LASTC[k];
+		time = t;
+		const dt = 1 / 60;
+		for (const id of ids) rigs[id].reset();
+		for (let s = t - 2.5; s < t - 1e-6; s += dt) { evaluate(s, dt, true, true); await opts.yield(); }
+		evaluate(t, dt, true);
+	} else setTime(opts.t ?? 0);
 
 	return {
 		update, setTime,

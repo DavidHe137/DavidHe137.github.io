@@ -28,6 +28,8 @@ const DEFAULTS = {
 export async function loadBrigade(env) {
 	const { THREE, ctx, scene, renderer, camera, time, updaters, furLod, stats, standins, json, tryGLTF, tryImport, STATIONS, buildRatStandin, runHook } = env;
 	const quality = env.quality, propsRoot = env.propsRoot;
+	// load perf: env.slice() ends the current work slice when its time budget is spent; env.progress(p) feeds the veil
+	const slice = env.slice || (() => undefined), progress = env.progress || (() => {});
 	const bcfg = (await json("/content/scene/engine.json").catch(() => null))?.rats;
 	const tier = { ...DEFAULTS.tiers[quality.name], ...(bcfg?.tiers?.[quality.name] || {}) };
 	const look = env.params.get("ratlook") || bcfg?.look || DEFAULTS.look;
@@ -60,6 +62,13 @@ export async function loadBrigade(env) {
 		try {
 			if (dirMod?.createDirector && animGltf) {
 				const cfg = await json("/content/scene/animation.json").catch(() => null);
+				renderer.localClippingEnabled = true; // director contract
+				const pa = ctx.propsApi;
+				const dh = await prepareDirectorDance(env, animGltf, rigMod); // dance-wiring unit: dance clips + late-bound driver
+				// Load perf: the director builds the rats one by one through ratFactory (one slice each), and the first
+				// rat's retarget (every clip, ~0.4 s, shared by all rats through rig.js's cache) runs here in slices, with
+				// the rat in the scene and its matrices updated exactly as createDirector does right before its own call.
+				const nRats = Math.max(1, Math.min(maxRats, cfg?.roster?.length || maxRats));
 				let k = 0;
 				const ratFactory = async (id) => {
 					if (k >= maxRats) return null;
@@ -67,12 +76,22 @@ export async function loadBrigade(env) {
 					rat.object.name = "rat_" + id;
 					ratObjs.push(rat);
 					if (rat.look !== "lowpoly") furLod.add(rat);
+					progress(0.62 + 0.1 * Math.min(1, k / nRats));
+					if (k === 1 && rigMod?.retargetClipsAsync) {
+						scene.add(rat.object);
+						rat.object.updateMatrixWorld(true);
+						const n = dh.anims.animations.length;
+						let c = 0;
+						try { await rigMod.retargetClipsAsync(dh.anims.animations, dh.anims.scene, rat.object, () => { progress(0.72 + 0.08 * (++c / n)); return slice(); }); }
+						catch (e) { console.warn("[brigade] retarget prewarm failed (the director retargets itself)", e); }
+					}
+					await slice();
 					return rat.object;
 				};
-				renderer.localClippingEnabled = true; // director contract
-				const pa = ctx.propsApi;
-				const dh = await prepareDirectorDance(env, animGltf, rigMod); // dance-wiring unit: dance clips + late-bound driver
-				const director = await dirMod.createDirector({ ...dh.opts, scene, anims: dh.anims, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: env.quality.name, seed: 7, t: time.t });
+				let steps = 0;
+				const seekYield = () => { progress(0.82 + 0.08 * Math.min(1, ++steps / 150)); return slice(); };
+				const director = await dirMod.createDirector({ ...dh.opts, scene, anims: dh.anims, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: env.quality.name, seed: 7, t: time.t, yield: seekYield });
+				progress(0.9);
 				ctx.director = director;
 				stats.rats = director.count ?? ratObjs.length;
 				// (createDirector already seeks to opts.t: a second setTime here repeated its 2.5 s warm-up, ~0.5 s of load)
