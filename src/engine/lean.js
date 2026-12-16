@@ -20,8 +20,17 @@ const mat = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, f
 
 const SKY_COPY = HEADER + /* glsl */ `uniform sampler2D tSrc; void main(){ outColor = vec4(safe(texture(tSrc, vUv).rgb), 1.0); }`;
 
-const UBER = HEADER + /* glsl */ `
+// bloom source, once at quarter res (the size of mip 2): the four coarse-mip taps the uber pass used to take per
+// full-res pixel. Sampled at its texel centres, mip 2 is exact and mips 3..5 are bilinear (smooth) as before; the uber
+// pass then reads this with one bilinear tap and applies the threshold (the threshold is after the sum, so it stays exact).
+const BLOOM = HEADER + /* glsl */ `
 uniform sampler2D tColor;
+uniform float maxLod;
+vec3 at(vec2 uv, float lod){ return safe(textureLod(tColor, uv, lod).rgb); }
+void main(){ outColor = vec4(at(vUv, 2.0) * 0.4 + at(vUv, 3.0) * 0.3 + at(vUv, 4.0) * 0.2 + at(vUv, min(5.0, maxLod)) * 0.1, 1.0); }`;
+
+const UBER = HEADER + /* glsl */ `
+uniform sampler2D tColor, tBloom;
 uniform highp sampler3D tLut;
 uniform vec3 wb;
 uniform float exposure, bloom, vignette, frame, lutSize, lutMix, tiltY, tiltBand, tiltMax, maxLod;
@@ -42,11 +51,8 @@ void main(){
 		vec2 d0 = vec2(cos(a), sin(a)) * r, d1 = vec2(-d0.y, d0.x);
 		c = (at(vUv + d0, lod) + at(vUv - d0, lod) + at(vUv + d1, lod) + at(vUv - d1, lod)) * 0.25;
 	}
-	// bloom from the coarse mips (1/4, 1/8, 1/16, 1/32 res): no extra passes
-	if (bloom > 0.0) {
-		vec3 bl = at(vUv, 2.0) * 0.4 + at(vUv, 3.0) * 0.3 + at(vUv, 4.0) * 0.2 + at(vUv, min(5.0, maxLod)) * 0.1;
-		c += max(bl - 0.6, 0.0) * bloom;
-	}
+	// bloom from the coarse mips (1/4, 1/8, 1/16, 1/32 res), summed once at quarter res (BLOOM)
+	if (bloom > 0.0) c += max(texture(tBloom, vUv).rgb - 0.6, 0.0) * bloom;
 	c *= exposure * wb;
 	c = agx(c);
 	vec3 enc = srgbEncode(c);
@@ -73,9 +79,14 @@ export class LeanPost {
 		this.frame = 0; this.resetHistory = true;
 		this.scale = quality.scale; this.width = this.height = 1;
 		this.quad = new FullScreenQuad(null);
+		const qp = new URLSearchParams(location.search);
+		this.skyCopy = qp.get("skycopy") === "1";
+		// look checks: pin the dither / tilt-shift tap rotation (else it depends on how many frames ran before a capture)
+		if (qp.has("noiseframe")) this.noiseFrame = +qp.get("noiseframe") % 64;
 		this.m = {
 			sky: mat(SKY_COPY, { tSrc: { value: null } }),
-			uber: mat(UBER, { tColor: { value: null }, tLut: { value: makeGradeLUT(32) }, wb: { value: new THREE.Vector3(1, 1, 1) }, lutSize: { value: 32 }, lutMix: { value: 1 }, exposure: { value: 1 }, bloom: { value: 0.3 }, vignette: { value: 0.4 }, frame: { value: 0 }, tiltY: { value: 0.46 }, tiltBand: { value: 0.16 }, tiltMax: { value: 2.6 }, maxLod: { value: 6 }, texel: { value: new THREE.Vector2() }, aspect: { value: new THREE.Vector2(1, 1) } }),
+			bloom: mat(BLOOM, { tColor: { value: null }, maxLod: { value: 6 } }),
+			uber: mat(UBER, { tColor: { value: null }, tBloom: { value: null }, tLut: { value: makeGradeLUT(32) }, wb: { value: new THREE.Vector3(1, 1, 1) }, lutSize: { value: 32 }, lutMix: { value: 1 }, exposure: { value: 1 }, bloom: { value: 0.3 }, vignette: { value: 0.4 }, frame: { value: 0 }, tiltY: { value: 0.46 }, tiltBand: { value: 0.16 }, tiltMax: { value: 2.6 }, maxLod: { value: 6 }, texel: { value: new THREE.Vector2() }, aspect: { value: new THREE.Vector2(1, 1) } }),
 		};
 		this._build(2, 2);
 		const sc = new URLSearchParams(location.search).get("shadowcache");
@@ -88,6 +99,8 @@ export class LeanPost {
 		this.sceneRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.q.msaa ?? 4, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
 		const ss = this.q.skyScale ?? 0.5;
 		this.skyRT = new THREE.WebGLRenderTarget(Math.max(2, Math.round(w * ss)), Math.max(2, Math.round(h * ss)), { type: THREE.HalfFloatType, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+		// quarter res = mip 2 of sceneRT exactly (WebGL mip sizes floor), so its texel centres land on mip 2's
+		this.bloomRT = new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
 		this.bgRT = this.skyRT; // rain.js samples the backdrop directly (main.js hands it post.bgRT.texture)
 		this.onRebuild?.(this.bgRT.texture);
 		this.resetHistory = true;
@@ -148,7 +161,10 @@ export class LeanPost {
 		// --- the room, MSAA, glass included (the glass layer draws with everything else; rain sorts last)
 		renderer.setRenderTarget(this.sceneRT);
 		renderer.clear();
-		if (this.background) { m.sky.uniforms.tSrc.value = this.skyRT.texture; this.quad.material = m.sky; this.quad.render(renderer); renderer.clearDepth(); }
+		// The far city is only ever seen through the window glass, and rain.js samples skyRT itself and writes the final,
+		// opaque colour there: a full-screen copy of the sky into the frame behind it is never visible (pixel-identical
+		// without it, all bookmarks). Kept only when there is no rain glass (rain.js failed) or with ?skycopy=1.
+		if (this.background && (!this.glassLayer || this.skyCopy)) { m.sky.uniforms.tSrc.value = this.skyRT.texture; this.quad.material = m.sky; this.quad.render(renderer); renderer.clearDepth(); }
 		const mask = camera.layers.mask;
 		if (this.glassLayer) camera.layers.enable(this.glassLayer);
 		renderer.render(scene, camera);
@@ -161,8 +177,13 @@ export class LeanPost {
 		u.exposure.value = P.exposure; u.bloom.value = P.enabled.bloom ? P.bloom : 0; u.vignette.value = P.vignette; u.lutMix.value = P.lutMix;
 		// tilt-shift strength follows the rig's f-stop (wide bookmarks: miniature; close-ups: shallow focus band)
 		u.tiltY.value = P.tiltY; u.tiltBand.value = P.tiltBand; u.tiltMax.value = P.tiltMax * THREE.MathUtils.clamp(2.8 / Math.max(P.fStop, 1), 0.35, 1.4);
-		u.frame.value = f % 64;
+		u.frame.value = this.noiseFrame ?? f % 64;
 		u.maxLod.value = Math.floor(Math.log2(Math.max(this.width, this.height)));
+		if (u.bloom.value > 0) {
+			m.bloom.uniforms.tColor.value = this.sceneRT.texture; m.bloom.uniforms.maxLod.value = u.maxLod.value;
+			this._pass(m.bloom, this.bloomRT);
+		}
+		u.tBloom.value = this.bloomRT.texture;
 		u.texel.value.set(1 / this.width, 1 / this.height);
 		const a = this.cssW / this.cssH;
 		u.aspect.value.set(a > 1 ? a : 1, a > 1 ? 1 : 1 / a);
@@ -170,7 +191,7 @@ export class LeanPost {
 		this.resetHistory = false;
 	}
 	dispose(keepMaterials) {
-		this.sceneRT?.dispose(); this.skyRT?.dispose();
+		this.sceneRT?.dispose(); this.skyRT?.dispose(); this.bloomRT?.dispose();
 		if (!keepMaterials) Object.values(this.m).forEach((x) => x.dispose());
 	}
 }
