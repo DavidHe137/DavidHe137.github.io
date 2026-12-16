@@ -202,7 +202,7 @@ if (lean) post.key = leanLights(scene, lights);
 
 // skyline (skyline track: createSkyline() from src/world/skyline.js + assets/models/skyline.glb), far scene
 // (lean: the assets track's layered backdrop, src/engine/backdrop.js, 6 draws and ~320 KB instead of skyline.glb)
-const skyMod = await tryImport(lean ? "/src/engine/backdrop.js" : "/src/world/skyline.js");
+const skyMod = lean ? await tryImport("/src/engine/backdrop.js") : await tryImport("/src/world/skyline.js");
 let skylineOk = false;
 if (skyMod?.createSkyline && (await head(lean ? "/assets/backdrop/backdrop.json" : "/assets/models/skyline.glb"))) {
 	try {

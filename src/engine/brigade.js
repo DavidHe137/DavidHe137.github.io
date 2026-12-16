@@ -72,10 +72,11 @@ export async function loadBrigade(env) {
 				renderer.localClippingEnabled = true; // director contract
 				const pa = ctx.propsApi;
 				const dh = await prepareDirectorDance(env, animGltf, rigMod); // dance-wiring unit: dance clips + late-bound driver
-				const director = await dirMod.createDirector({ ...dh.opts, scene, anims: dh.anims, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: env.quality.name, seed: 7 });
+				const director = await dirMod.createDirector({ ...dh.opts, scene, anims: dh.anims, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: env.quality.name, seed: 7, t: time.t });
 				ctx.director = director;
 				stats.rats = director.count ?? ratObjs.length;
-				director.setTime(time.t);
+				// (createDirector already seeks to opts.t: a second setTime here repeated its 2.5 s warm-up, ~0.5 s of load)
+				if (director.time !== time.t) director.setTime(time.t);
 				let lastT = time.t;
 				updaters.push({ update: (dt, t) => {
 					if (time.frozen !== null) { if (t !== lastT) director.setTime(t); }

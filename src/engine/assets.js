@@ -19,7 +19,12 @@ export function initLoaders(renderer) {
 }
 
 const exists = new Map();
+// Bundled build (tools/build.mjs): the served asset/content/src files are known at build time, so existence checks
+// are answered locally instead of costing one HEAD round trip each (the boot sequence is serial: ~10 of them).
+// eslint-disable-next-line no-undef
+const BUILD_FILES = typeof __BUILD_FILES__ !== "undefined" ? new Set(__BUILD_FILES__) : null;
 export async function head(url) {
+	if (BUILD_FILES) { const u = new URL(url, location.href); if (u.origin === location.origin) return BUILD_FILES.has(decodeURIComponent(u.pathname)); }
 	if (exists.has(url)) return exists.get(url);
 	const p = fetch(url, { method: "HEAD" }).then((r) => r.ok && !/text\/html/.test(r.headers.get("content-type") || "")).catch(() => false);
 	exists.set(url, p);
@@ -75,9 +80,10 @@ export function loadImage(src) {
 }
 
 // Optional module import (other tracks' src/ files). Resolves null if missing or broken.
-export async function tryImport(url) {
-	if (!(await head(url))) return null;
-	try { return await import(url); }
+// (tools/build.mjs passes a static import() thunk for each literal "/src/..." url: bundled, no HEAD probe)
+export async function tryImport(url, bundled) {
+	if (!bundled && !(await head(url))) return null;
+	try { return await (bundled ? bundled() : import(url)); }
 	catch (e) { console.error(`[assets] module ${url} failed to import`, e); return null; }
 }
 

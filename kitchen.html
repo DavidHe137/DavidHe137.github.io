@@ -10,13 +10,60 @@
 		<meta property="og:description" content="A small brigade of rats cooking dinner in a Brooklyn kitchen. Also: papers." />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-		<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 		<link href="/stylesheet.css" rel="stylesheet" type="text/css" />
 		<link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png" />
 		<link rel="icon" type="image/png" sizes="32x32" href="/favicon/favicon-32x32.png" />
 		<link rel="icon" type="image/png" sizes="16x16" href="/favicon/favicon-16x16.png" />
 		<link rel="manifest" href="/favicon/site.webmanifest" />
-		<link rel="modulepreload" href="/src/main.js" />
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+					"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+					"three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.10.1/build/index.module.js"
+				}
+			}
+		</script>
+		<!-- Boot (perf): every file the lean boot needs starts downloading NOW, in parallel, instead of each one after
+		     the previous step's processing (the boot is serial: kitchen -> sky -> props -> rats -> dance, ~25 round
+		     trips). fetch() is wrapped so the engine's own requests pick up these responses (each one once; later
+		     requests go to the network / HTTP cache as usual). Not for ?render=full (other files) or ?lofi=1.
+		     The page script: dist/kitchen.js (tools/build.mjs: one minified bundle with three.js) on the live site;
+		     src/main.js (the import map below) on localhost, with ?dev=1 or ?render=full. ?bundle=1 forces the bundle. -->
+		<script>
+			(() => {
+				const q = location.search, h = location.hostname, has = (k) => new RegExp("[?&]" + k + "(&|$)").test(q);
+				const local = h === "localhost" || h === "127.0.0.1" || h === "[::1]";
+				const dev = has("dev=1") || has("render=full") || (local && !has("bundle=1"));
+				const s = document.createElement("script");
+				s.type = "module";
+				s.src = dev ? "/src/main.js" : "/dist/kitchen.js";
+				document.head.appendChild(s);
+				if (has("render=full") || has("lofi=1")) return;
+				const M = "/assets/models/", A = "/content/scene/", B = "/assets/backdrop/";
+				const high = [M + "kitchen_lean.glb", "/content/site.json", "/content/papers.json", A + "engine.json", "/assets/env/kitchen_probe_128.hdr", "/assets/textures/lightmaps/lightmaps.json", "/assets/textures/lightmaps/lights.json",
+					B + "backdrop.json", B + "sky.webp", B + "far.webp", B + "masks.webp", B + "water.webp", B + "mid.webp", B + "near.webp", B + "veil.webp", M + "props_lean.glb", "/assets/env/env.json"];
+				const low = [M + "rat.glb", M + "rat_anims.glb", "/content/scene/animation.json", A + "animation/eggs.json", A + "animation/tomato.json", A + "animation/noodles.json", A + "animation/wok.json", A + "animation/household.json",
+					A + "animation.collision.bin", A + "touchups.json", A + "animation.bake.bin", A + "fx.json", M + "record_player_lean.glb", M + "rat_dances.glb", "/content/music/playlist.json", "/content/music/worlds_end_rhapsody.beats.json", "/content/music/worlds_end_rhapsody.choreo.json", "/docs/contracts/character.json"];
+				const F = window.fetch.bind(window), P = new Map();
+				const go = (u, priority) => P.set(u, F(u, { credentials: "same-origin", priority }).catch(() => null));
+				high.forEach((u) => go(u, "high"));
+				low.forEach((u) => go(u, "low"));
+				window.fetch = function (input, init) {
+					try {
+						const req = input instanceof Request ? input : null;
+						if (((init && init.method) || (req && req.method) || "GET").toUpperCase() === "GET") {
+							const u = new URL(req ? req.url : String(input), location.href);
+							const p = u.origin === location.origin && !u.search && P.get(u.pathname);
+							if (p) { P.delete(u.pathname); return p.then((r) => (r && r.ok ? r : F(input, init))); }
+						}
+					} catch (e) {}
+					return F(input, init);
+				};
+			})();
+		</script>
+		<link rel="preload" as="image" href="/assets/papers/cdgs.webp" crossorigin="anonymous" fetchpriority="low" />
+		<link rel="preload" as="image" href="/assets/papers/acs.webp" crossorigin="anonymous" fetchpriority="low" />
 		<style>
 			/* §24e explorable camera: the canvas takes drags and pinches (no browser pan/zoom on it) */
 			.stage { touch-action: none; cursor: grab; }
@@ -27,16 +74,6 @@
 			.home-view:hover, .home-view:focus-visible { color: var(--cream); border-color: rgba(245, 236, 217, 0.4); outline: none; }
 			body.reading .home-view, body.lofi .home-view { opacity: 0; pointer-events: none; }
 		</style>
-		<script type="importmap">
-			{
-				"imports": {
-					"three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-					"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-					"three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.10.1/build/index.module.js"
-				}
-			}
-		</script>
-		<script type="module" src="/src/main.js"></script>
 	</head>
 	<body>
 		<div id="loader" role="status" aria-live="polite">
