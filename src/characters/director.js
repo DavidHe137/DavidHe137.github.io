@@ -2520,6 +2520,8 @@ export async function createDirector(opts) {
 			flatBroad: (k) => { const b = solidBox(objects[k].holder, _bb); return Math.min(b.max.x - b.min.x, b.max.z - b.min.z) >= 0.1 && b.max.y - b.min.y < 0.045; },
 			related: contain,
 			stateKey: (k, t) => objStateAt(k, t),
+			restingAt: (k, t) => ivAt(k, t)?.mode === "at",
+			ground,
 			stands,
 		});
 	})();

@@ -76,15 +76,24 @@ export async function createCollide(ctx) {
 		// adopted objects (a prop node the director moves) also hang outside holders: re-home their meshes
 		for (const k in objects) { const ad = objects[k].adopted; if (ad && !holderOf.has(ad)) ad.traverse((m) => { const i = statics.findIndex((e) => e.n === m); if (i >= 0) { statics.splice(i, 1); (objMeshes[k] ||= []).push(m); } }); }
 	}
+	// an object's solid meshes, re-read from its holder (state meshes are created lazily: the quartered tomato)
+	const _om = [];
+	function meshesOf(k) {
+		_om.length = 0;
+		const h = objects[k].holder;
+		if (h) h.traverse((n) => { if (n.isMesh && !n.isSkinnedMesh && !n.isInstancedMesh && !n.morphTargetInfluences && !FX_RE.test(n.name || "") && solidMat(n.material) && n.visible && bvhOk(n.geometry)) _om.push(n); });
+		for (const m of objMeshes[k] || []) if (!h || !_om.includes(m)) { let under = false; for (let p = m; p; p = p.parent) if (p === h) { under = true; break; } if (!under) _om.push(m); }
+		return _om;
+	}
 	// resting objects (mode at / in) this frame: their meshes with fresh world boxes
 	let dyn = [];
 	function gatherObjects(t) {
 		dyn = [];
 		let h = 0;
-		for (const k in objMeshes) {
+		for (const k in objects) {
 			const iv = ivAt(k, t);
 			if (!iv || (iv.mode !== "at" && iv.mode !== "in")) continue;
-			for (const m of objMeshes[k]) {
+			for (const m of meshesOf(k)) {
 				if (!worldVisible(m)) continue;
 				m.updateWorldMatrix(true, false);
 				if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
@@ -386,13 +395,13 @@ export async function createCollide(ctx) {
 			if (L > 1e-9) d.multiplyScalar(Math.max(0, L - back) / L);
 			const x = st.P0.x + d.x, z = st.P0.z + d.z;
 			if (L > 1e-9 && (!onLevel(x, z, st.yb) || !sameLevel(id, x, z))) d.set(0, 0, 0); // the old offset is off this level now: start from the pose
-			if (st.block && st.block.k) { // the root is in / under a small resting thing: out of its footprint the short way
-				const bb = ctx.boxOf(st.block.k);
-				if (bb) {
-					const m = FOOT_R + 0.004, x = st.P0.x + d.x, z = st.P0.z + d.z;
-					const opts = [[bb.min.x - m - x, 0], [bb.max.x + m - x, 0], [0, bb.min.z - m - z], [0, bb.max.z + m - z]].sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
-					for (const [ox, oz] of opts) { if (Math.hypot(d.x + ox, d.z + oz) > PUSH_MAX) continue; if (onLevel(x + ox, z + oz, st.yb) && sameLevel(id, x + ox, z + oz)) { d.x += ox; d.z += oz; break; } }
+			if (st.block && (d.x === 0 && d.z === 0 || !sameLevel(id, st.P0.x + d.x, st.P0.z + d.z))) { // the root is in / under something it cannot stand on (a tomato, a glass): the nearest clear footing
+				let best = null;
+				for (let r = 0.008; r <= PUSH_MAX + 1e-6 && !best; r += 0.006) for (let k = 0; k < 12; k++) {
+					const a = (k / 12) * Math.PI * 2, x = st.P0.x + Math.cos(a) * r, z = st.P0.z + Math.sin(a) * r;
+					if (onLevel(x, z, st.yb) && sameLevel(id, x, z)) { best = [x - st.P0.x, z - st.P0.z]; break; }
 				}
+				if (best) { d.x = best[0]; d.z = best[1]; }
 			}
 			st.d0 = d.clone();
 			if (MODE.has("static")) gatherContacts(id, d);
@@ -478,7 +487,12 @@ export async function createCollide(ctx) {
 			if (ctx.trace && id === ctx.trace.id) ctx.trace.log.push([+t.toFixed(3), +d.x.toFixed(4), +d.y.toFixed(4), +d.z.toFixed(4)]);
 			// bounded speed: a correction never pops (it is caught up over a few frames)
 			const lim = MAXV * Math.max(dt, 1 / 120), lx = d.x - off.x, lz = d.z - off.z, ll = Math.hypot(lx, lz);
-			if (ll > lim) { off.x += (lx / ll) * lim; off.z += (lz / ll) * lim; } else { off.x = d.x; off.z = d.z; }
+			if (ll > lim) {
+				const ox = off.x + (lx / ll) * lim, oz = off.z + (lz / ll) * lim;
+				// the in-between spot must be clear footing too (else the solved one now: a small pop beats a rat in a tomato)
+				if (st.yb !== null && !st.skip && !(onLevel(st.P0.x + ox, st.P0.z + oz, st.yb) && sameLevel(id, st.P0.x + ox, st.P0.z + oz))) { off.x = d.x; off.z = d.z; }
+				else { off.x = ox; off.z = oz; }
+			} else { off.x = d.x; off.z = d.z; }
 			off.y += Math.max(-0.015, Math.min(0.015, d.y - off.y)); // vertical: the footing (the animation moves it every frame)
 			if (off.lengthSq() < 1e-12) continue;
 			ratObjects[id].position.add(off);
@@ -489,63 +503,96 @@ export async function createCollide(ctx) {
 		stats.ms = ms; stats.n++; stats.avg += (ms - stats.avg) / Math.min(stats.n, 120); stats.max = Math.max(stats.max * 0.995, ms);
 	}
 
-	// ---------- resting objects: on the surface below ----------
+	// ---------- objects: resting ones sit on the surface below, held ones stay out of it ----------
 	const SETTLE = {}; // id -> {key, dy}
 	const _ray = new THREE.Raycaster(); _ray.layers.enableAll(); _ray.firstHitOnly = true;
+	const LIFT = MODE.has("lift");
+	const HELD = new Set(["held", "carried", "carried2", "front"]);
 	function objects_(t) {
-		if (!cfg.settleObjects) return;
-		if (!statics) build();
-		for (const k in objMeshes) {
+		if (cfg.settleObjects === false || MODE.has("noobj")) return;
+		if (!statics || scene.children.length !== builtN) build();
+		let dynT = null;
+		for (const k in objects) {
 			const iv = ivAt(k, t);
 			const o = objects[k], h = o.holder;
-			if (!iv || iv.mode !== "at" || !h || ctx.noSettle?.(k)) { delete SETTLE[k]; continue; }
-			const own = objMeshes[k].filter(worldVisible);
-			if (!own.length) continue;
+			if (!iv || !h) continue;
+			if (HELD.has(iv.mode)) { heldLift(k, h); continue; }
+			if (iv.mode !== "at") { delete SETTLE[k]; continue; }
 			h.updateMatrixWorld(true);
 			const key = `${iv.t0}|${h.position.x.toFixed(4)}|${h.position.y.toFixed(4)}|${h.position.z.toFixed(4)}|${h.quaternion.y.toFixed(4)}|${ctx.stateKey?.(k, t) ?? ""}`;
 			let e = SETTLE[k];
-			if (!e || e.key !== key) e = SETTLE[k] = { key, dy: settleDy(k, own, t) };
+			if (!e || e.key !== key) {
+				if (dynT !== t) { gatherObjects(t); dynT = t; }
+				const own = meshesOf(k).filter(worldVisible).slice();
+				e = SETTLE[k] = { key, dy: own.length ? settleDy(k, own, t) : 0 };
+			}
 			if (e.dy) { h.position.y += e.dy; h.updateMatrixWorld(true); }
 		}
 	}
-	// lift (>0) or drop (<0) that puts the object's lowest points on the support under them
+	// a held thing never dips into the counter / hob / a stand (the baked height grid: no rays)
+	const _hv = V();
+	function heldLift(k, h) {
+		if (!ctx.ground) return;
+		h.updateMatrixWorld(true);
+		let need = 0;
+		for (const m of meshesOf(k)) {
+			if (!worldVisible(m)) continue;
+			const P = m.geometry.attributes.position, step = Math.max(1, Math.floor(P.count / 48));
+			for (let i = 0; i < P.count; i += step) {
+				_hv.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld);
+				const g = ctx.ground(_hv.x, _hv.z, _hv.y + 0.03, 0);
+				if (g > 0 && g > _hv.y && g - _hv.y > need) need = g - _hv.y;
+			}
+		}
+		if (need > 0.002 && need < 0.03) { h.position.y += need + 0.001; h.updateMatrixWorld(true); }
+	}
+	// lift (>0) or drop (<0) that puts a resting object on what is under it (QA's float rule; sunk: its lowest skin)
 	function settleDy(k, own, t) {
 		const bb = new THREE.Box3();
 		for (const m of own) bb.expandByObject(m);
 		if (bb.isEmpty()) return 0;
-		const sz = bb.getSize(V());
-		if (sz.y < 0.004) return 0;
-		// colliders below: statics + other resting objects (not the ones inside this one, nor its container)
+		const sz = bb.getSize(V()), c = bb.getCenter(V());
+		if (sz.y < 0.003) return 0;
 		const rel = ctx.related(k, t);
-		const box = bb.clone(); box.min.y -= 0.06;
+		const box = bb.clone(); box.min.y -= 0.5;
 		const ms = [];
 		for (const e of statics) if (e.b.intersectsBox(box)) ms.push(e.n);
-		gatherObjects(t);
-		for (const e of dyn) if (e.k !== k && !rel.has(e.k) && e.b.intersectsBox(box)) ms.push(e.n);
+		for (const e of glass) if (e.b.intersectsBox(box)) ms.push(e.n);
+		for (const e of dyn) if (e.k !== k && !rel.has(e.k) && ctx.restingAt(e.k, t) && e.b.intersectsBox(box)) ms.push(e.n);
 		if (!ms.length) return 0;
-		// sample the object's own vertices in its lower third; per sample, the support right under it
-		let need = -Infinity, gap = Infinity, n = 0;
-		const yCut = bb.min.y + Math.max(0.006, sz.y * 0.35);
+		// sunk: the lowest skin points inside a surface that faces up below the object's middle
+		const needs = [];
+		const yCut = bb.min.y + Math.max(0.004, sz.y * 0.15);
 		for (const m of own) {
-			const P = m.geometry.attributes.position, step = Math.max(1, Math.floor(P.count / 160));
+			const P = m.geometry.attributes.position, step = Math.max(1, Math.floor(P.count / 300));
 			for (let i = 0; i < P.count; i += step) {
 				_v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld);
 				if (_v.y > yCut) continue;
-				_ray.set(_w.set(_v.x, bb.min.y + sz.y * 0.5 + 0.01, _v.z), DOWN); _ray.far = sz.y * 0.5 + 0.07;
+				_ray.set(_w.set(_v.x, _v.y + 0.02, _v.z), DOWN); _ray.far = 0.05;
 				const hit = _ray.intersectObjects(ms, false)[0];
-				if (!hit) continue;
-				n++;
-				const d = _v.y - hit.point.y; // >0 air under this point, <0 inside the support
-				if (-d > need) need = -d;
-				if (d < gap) gap = d;
+				if (!hit || hit.point.y >= c.y) { needs.push(0); continue; }
+				_n.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+				needs.push(_n.y > 0.5 && hit.point.y > _v.y ? hit.point.y - _v.y : 0);
 			}
 		}
-		if (!n) return 0;
-		if (need > 0.002 && need < 0.035) return need + 0.0005; // sunk: lift onto the surface
-		if (gap > 0.004 && gap < 0.05) return -gap + 0.0005; // floating: drop onto it
+		needs.sort((a, b) => a - b);
+		const lift = needs.length >= 3 ? needs[Math.floor(needs.length * 0.85)] : 0;
+		if (LIFT && lift > 0.003 && lift < 0.03) return lift + 0.0005;
+		// floating: QA's rule, 5 rays down from the box (centre and +-30 % of its size)
+		let best = -Infinity, hits = 0;
+		for (const [fx, fz] of [[0, 0], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) {
+			_ray.set(_w.set(c.x + fx * sz.x, Math.max(bb.min.y + 0.02, c.y), c.z + fz * sz.z), DOWN); _ray.far = 0.5 + sz.y;
+			const hit = _ray.intersectObjects(ms, false)[0];
+			if (hit) { hits++; best = Math.max(best, hit.point.y); }
+		}
+		for (const sb of stands) if (c.x > sb.x[0] && c.x < sb.x[1] && c.z > sb.z[0] && c.z < sb.z[1] && Math.abs(bb.min.y - sb.top) < 0.02) { hits++; best = Math.max(best, sb.top); }
+		if (!hits) return 0;
+		const gap = bb.min.y - best;
+		if (gap > 0.004 && gap < 0.06) return -(gap - 0.001);
 		return 0;
 	}
 	const debug = (id) => { const st = S[id]; return { fitMs: stats.fitMs, body: BODY[id].map((e) => [e.a.name, +(e.r * 1000).toFixed(1)]), skip: st.skip, mob: st.mob, yb: st.yb, P0: st.P0.toArray(), want: st.want.toArray(), off: st.off.toArray(), cand: st.cand.map((e) => e.n.name + (e.k ? '@' + e.k : '')), sup: { ...probe(id, st.P0.x, st.P0.z) }, contacts: st.contacts.filter((c) => c.r - c.gap0 > 0).map((c) => [c.si, c.name, +(c.r - c.gap0).toFixed(4)]) }; };
 	const trace = (id) => { ctx.trace = id ? { id, log: [] } : null; return ctx.trace; };
-	return { rats, objects: objects_, reset, stats, debug, trace, get colliders() { return statics?.length || 0; } };
+	const debugObj = (k, t) => ({ mode: ivAt(k, t)?.mode, meshes: meshesOf(k).map((n) => n.name), inDyn: dyn.filter((e) => e.k === k).map((e) => e.n.name) });
+	return { rats, objects: objects_, reset, stats, debug, debugObj, trace, get colliders() { return statics?.length || 0; } };
 }
