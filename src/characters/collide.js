@@ -264,7 +264,7 @@ export async function createCollide(ctx) {
 		return odd >= 2;
 	}
 	// summed penetration of rat `id`'s spheres at offset d (fresh contacts there; the deepest few count)
-	const _pd = V(), _dc = V();
+	const _pd = V(), _dc = V(), _F = V(), _S = V();
 	function penetration(id, d) {
 		_pd.copy(d);
 		gatherContacts(id, _pd);
@@ -347,9 +347,9 @@ export async function createCollide(ctx) {
 		return P.y;
 	}
 	let lastT = null;
-	function reset() { for (const id of ids) S[id].off.set(0, 0, 0); lastT = null; }
+	function reset() { for (const id of ids) { S[id].off.set(0, 0, 0); S[id].prevF = null; } lastT = null; }
 	const PUSH_MAX = cfg.collideMax ?? (Number(ctx.pmax) || 0.035); // m, total solved offset per rat
-	const MAXV = cfg.collideSpeed ?? (Number(ctx.maxv) || 0.3); // m/s: the fastest a correction moves a root
+	const MAXV = cfg.collideSpeed ?? (Number(ctx.maxv) || 0.15); // m/s: the fastest a correction moves a root
 	const RETURN = cfg.collideReturn ?? (Number(ctx.ret) || 0.12); // m/s a pushed rat eases back onto its animated path
 	const ITER = cfg.collideIter ?? 4;
 	const _pp = [0, 0];
@@ -370,7 +370,8 @@ export async function createCollide(ctx) {
 		for (const id of ids) {
 			const st = S[id], o = ratObjects[id], s = segOf(id, t);
 			st.P0.copy(o.position); st.Q.copy(o.position);
-			st.skip = !s || s.kind === "hop" || pinned(id) || tucked(id, t);
+			st.skip = !s || s.kind === "hop" || tucked(id, t);
+			st.pinned = pinned(id); // never moved sideways (the chef on its crate); still stands on what is under it
 			st.mob = pinned(id) ? 0 : mobility(id, t);
 			// what it holds is never a wall for it
 			st.small = held[id] || null;
@@ -390,6 +391,7 @@ export async function createCollide(ctx) {
 		for (const id of ids) {
 			const st = S[id], d = (D[id] = V());
 			if (st.skip || st.yb === null) continue;
+			if (st.pinned) { st.d0 = d.clone(); continue; }
 			d.copy(st.off); d.y = 0;
 			const L = Math.hypot(d.x, d.z);
 			if (L > 1e-9) d.multiplyScalar(Math.max(0, L - back) / L);
@@ -470,6 +472,7 @@ export async function createCollide(ctx) {
 		for (const id of ids) {
 			const st = S[id], d = D[id];
 			if (st.skip || st.yb === null) { d.set(0, 0, 0); if (st.skip && st.hopUp) d.y = st.hopUp; continue; }
+			if (st.pinned) { d.set(0, st.yb - st.P0.y, 0); continue; }
 			let ok = false;
 			for (const f of [1, 0.6, 0.3, 0]) {
 				const x = st.P0.x + st.d0.x + (d.x - st.d0.x) * f, z = st.P0.z + st.d0.z + (d.z - st.d0.z) * f;
@@ -481,19 +484,28 @@ export async function createCollide(ctx) {
 			d.y = st.yb - st.P0.y;
 			if (!MODE.has("support")) d.y = 0;
 		}
+		const seek = lastT === null || Math.abs(t - lastT) > 0.5;
 		for (const id of ids) {
 			const st = S[id], d = D[id], off = st.off;
 			st.want.copy(d);
 			if (ctx.trace && id === ctx.trace.id) ctx.trace.log.push([+t.toFixed(3), +d.x.toFixed(4), +d.y.toFixed(4), +d.z.toFixed(4)]);
-			// bounded speed: a correction never pops (it is caught up over a few frames)
-			const lim = MAXV * Math.max(dt, 1 / 120), lx = d.x - off.x, lz = d.z - off.z, ll = Math.hypot(lx, lz);
-			if (ll > lim) {
-				const ox = off.x + (lx / ll) * lim, oz = off.z + (lz / ll) * lim;
-				// the in-between spot must be clear footing too (else the solved one now: a small pop beats a rat in a tomato)
-				if (st.yb !== null && !st.skip && !(onLevel(st.P0.x + ox, st.P0.z + oz, st.yb) && sameLevel(id, st.P0.x + ox, st.P0.z + oz))) { off.x = d.x; off.z = d.z; }
-				else { off.x = ox; off.z = oz; }
-			} else { off.x = d.x; off.z = d.z; }
-			off.y += Math.max(-0.015, Math.min(0.015, d.y - off.y)); // vertical: the footing (the animation moves it every frame)
+			// bounded speed: the root never moves faster than its own animation plus MAXV (a correction is caught
+			// up over a few frames, never a pop); the in-between spot must be clear footing too
+			const F = _F.copy(st.P0).add(d);
+			if (st.prevF && dt > 0 && !seek) {
+				// the step may turn the animation's own step, not lengthen it (a walk already moves ~1.4 cm a frame)
+				// horizontal; the height follows the footing (up to 1 cm a frame)
+				const fy = F.y, step = _S.copy(F).sub(st.prevF).setY(0), L = step.length(), allow = Math.max(Math.hypot(st.P0.x - st.prevP0.x, st.P0.z - st.prevP0.z), MAXV * dt);
+				if (L > allow) {
+					F.copy(st.prevF).addScaledVector(step, allow / L);
+					if (st.yb !== null && !st.skip && !(onLevel(F.x, F.z, st.yb) && sameLevel(id, F.x, F.z))) F.copy(st.prevF).addScaledVector(step, Math.min(1, Math.max(allow, Math.min(0.012, L)) / L)); // not clear footing: hurry, up to 1.2 cm
+				}
+				// the 3D step stays within the animation's own (or MAXV): the height gets what the horizontal leaves, >= 3 mm
+				const h = Math.hypot(F.x - st.prevF.x, F.z - st.prevF.z), B = Math.max(st.P0.distanceTo(st.prevP0), MAXV * dt), vy = Math.max(0.003, Math.sqrt(Math.max(0, B * B - h * h)));
+				F.y = st.prevF.y + Math.max(-vy, Math.min(vy, fy - st.prevF.y));
+			}
+			off.copy(F).sub(st.P0);
+			(st.prevF ||= V()).copy(F); (st.prevP0 ||= V()).copy(st.P0);
 			if (off.lengthSq() < 1e-12) continue;
 			ratObjects[id].position.add(off);
 			ratObjects[id].updateMatrixWorld(true);
@@ -506,7 +518,6 @@ export async function createCollide(ctx) {
 	// ---------- objects: resting ones sit on the surface below, held ones stay out of it ----------
 	const SETTLE = {}; // id -> {key, dy}
 	const _ray = new THREE.Raycaster(); _ray.layers.enableAll(); _ray.firstHitOnly = true;
-	const LIFT = MODE.has("lift");
 	const HELD = new Set(["held", "carried", "carried2", "front"]);
 	function objects_(t) {
 		if (cfg.settleObjects === false || MODE.has("noobj")) return;
@@ -537,14 +548,14 @@ export async function createCollide(ctx) {
 		let need = 0;
 		for (const m of meshesOf(k)) {
 			if (!worldVisible(m)) continue;
-			const P = m.geometry.attributes.position, step = Math.max(1, Math.floor(P.count / 48));
+			const P = m.geometry.attributes.position, step = Math.max(1, Math.floor(P.count / 160));
 			for (let i = 0; i < P.count; i += step) {
 				_hv.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld);
 				const g = ctx.ground(_hv.x, _hv.z, _hv.y + 0.03, 0);
 				if (g > 0 && g > _hv.y && g - _hv.y > need) need = g - _hv.y;
 			}
 		}
-		if (need > 0.002 && need < 0.03) { h.position.y += need + 0.001; h.updateMatrixWorld(true); }
+		if (need > 0.001 && need < 0.035) { h.position.y += need + 0.0015; h.updateMatrixWorld(true); }
 	}
 	// lift (>0) or drop (<0) that puts a resting object on what is under it (QA's float rule; sunk: its lowest skin)
 	function settleDy(k, own, t) {
@@ -577,18 +588,20 @@ export async function createCollide(ctx) {
 		}
 		needs.sort((a, b) => a - b);
 		const lift = needs.length >= 3 ? needs[Math.floor(needs.length * 0.85)] : 0;
-		if (LIFT && lift > 0.003 && lift < 0.03) return lift + 0.0005;
 		// floating: QA's rule, 5 rays down from the box (centre and +-30 % of its size)
-		let best = -Infinity, hits = 0;
-		for (const [fx, fz] of [[0, 0], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) {
-			_ray.set(_w.set(c.x + fx * sz.x, Math.max(bb.min.y + 0.02, c.y), c.z + fz * sz.z), DOWN); _ray.far = 0.5 + sz.y;
-			const hit = _ray.intersectObjects(ms, false)[0];
-			if (hit) { hits++; best = Math.max(best, hit.point.y); }
-		}
-		for (const sb of stands) if (c.x > sb.x[0] && c.x < sb.x[1] && c.z > sb.z[0] && c.z < sb.z[1] && Math.abs(bb.min.y - sb.top) < 0.02) { hits++; best = Math.max(best, sb.top); }
-		if (!hits) return 0;
-		const gap = bb.min.y - best;
-		if (gap > 0.004 && gap < 0.06) return -(gap - 0.001);
+		const floatGap = (dy) => {
+			let best = -Infinity, hits = 0;
+			for (const [fx, fz] of [[0, 0], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) {
+				_ray.set(_w.set(c.x + fx * sz.x, Math.max(bb.min.y + dy + 0.02, c.y + dy), c.z + fz * sz.z), DOWN); _ray.far = 0.5 + sz.y;
+				const hit = _ray.intersectObjects(ms, false)[0];
+				if (hit) { hits++; best = Math.max(best, hit.point.y); }
+			}
+			for (const sb of stands) if (c.x > sb.x[0] && c.x < sb.x[1] && c.z > sb.z[0] && c.z < sb.z[1] && Math.abs(bb.min.y + dy - sb.top) < 0.02) { hits++; best = Math.max(best, sb.top); }
+			return hits ? bb.min.y + dy - best : null;
+		};
+		if (MODE.has("lift") && lift > 0.003 && lift < 0.03) { const g = floatGap(lift + 0.0005); if (g !== null && g < 0.005) return lift + 0.0005; } // sunk into a bowl / a stand: up onto it, if that does not leave it hanging
+		const gap = floatGap(0);
+		if (gap !== null && gap > 0.004 && gap < 0.06) return -(gap - 0.001);
 		return 0;
 	}
 	const debug = (id) => { const st = S[id]; return { fitMs: stats.fitMs, body: BODY[id].map((e) => [e.a.name, +(e.r * 1000).toFixed(1)]), skip: st.skip, mob: st.mob, yb: st.yb, P0: st.P0.toArray(), want: st.want.toArray(), off: st.off.toArray(), cand: st.cand.map((e) => e.n.name + (e.k ? '@' + e.k : '')), sup: { ...probe(id, st.P0.x, st.P0.z) }, contacts: st.contacts.filter((c) => c.r - c.gap0 > 0).map((c) => [c.si, c.name, +(c.r - c.gap0).toFixed(4)]) }; };
