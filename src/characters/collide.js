@@ -32,7 +32,7 @@ export async function createCollide(ctx) {
 	const { scene, ids, ratObjects, rigs, objects, ivAt, segOf, mobility, pinned, tucked, onLevel, cfg = {} } = ctx;
 	const DB = (ctx.db != null && ctx.db !== "" ? Number(ctx.db) : 8) / 1000; // dead band: the fitted spheres may sit this much inside a contact before it pushes (they are only an estimate of the skin)
 	const RRM = (ctx.rrm != null && ctx.rrm !== "" ? Number(ctx.rrm) : 2) / 1000;
-	const MODE = new Set(String(ctx.mode || "support,rats").split(","));
+	const MODE = new Set(String(ctx.mode || "support").split(",")); // "rats": rat x rat separation (sphere pairs + a do-no-harm barrier); "static": pushes out of props. Both measured worse on QA's camera-visible count than support alone, so off by default
 	const ratSet = new Set(Object.values(ratObjects));
 	const holderOf = new Map();
 	for (const k in objects) if (objects[k].holder) holderOf.set(objects[k].holder, k);
@@ -81,10 +81,13 @@ export async function createCollide(ctx) {
 	function meshesOf(k) {
 		_om.length = 0;
 		const h = objects[k].holder;
-		if (h) h.traverse((n) => { if (n.isMesh && !n.isSkinnedMesh && !n.isInstancedMesh && !n.morphTargetInfluences && !FX_RE.test(n.name || "") && solidMat(n.material) && n.visible && bvhOk(n.geometry)) _om.push(n); });
+		if (h) h.traverse((n) => { if (n.isMesh && n.visible && solidOk(n)) _om.push(n); });
 		for (const m of objMeshes[k] || []) if (!h || !_om.includes(m)) { let under = false; for (let p = m; p; p = p.parent) if (p === h) { under = true; break; } if (!under) _om.push(m); }
 		return _om;
 	}
+	const SOLID = new WeakMap(); // mesh -> eligible as a collider (checked once)
+	const solidOk = (n) => { let v = SOLID.get(n); if (v === undefined) SOLID.set(n, (v = !n.isSkinnedMesh && !n.isInstancedMesh && !n.morphTargetInfluences && !FX_RE.test(n.name || "") && solidMat(n.material) && bvhOk(n.geometry))); return v; };
+	const BOXES = new WeakMap(); // mesh -> {e: matrix key, b: world box}: recomputed only when the mesh moved
 	// resting objects (mode at / in) this frame: their meshes with fresh world boxes
 	let dyn = [];
 	function gatherObjects(t) {
@@ -94,12 +97,14 @@ export async function createCollide(ctx) {
 			const iv = ivAt(k, t);
 			if (!iv || (iv.mode !== "at" && iv.mode !== "in")) continue;
 			for (const m of meshesOf(k)) {
-				if (!worldVisible(m)) continue;
-				m.updateWorldMatrix(true, false);
+				if (!worldVisible(m)) continue; // world matrices: placed last frame (resting things do not move)
 				if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
 				const e = m.matrixWorld.elements;
-				h = (h * 31 + Math.round(e[12] * 2000) * 7 + Math.round(e[13] * 2000) * 13 + Math.round(e[14] * 2000) * 17 + Math.round(e[0] * 1000)) | 0;
-				dyn.push({ n: m, b: m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), s: m.matrixWorld.getMaxScaleOnAxis(), k });
+				const mk = (Math.round(e[12] * 2000) * 7 + Math.round(e[13] * 2000) * 13 + Math.round(e[14] * 2000) * 17 + Math.round(e[0] * 1000) * 3 + Math.round(e[2] * 1000)) | 0;
+				h = (h * 31 + mk) | 0;
+				let c = BOXES.get(m);
+				if (!c || c.e !== mk || c.g !== m.geometry) BOXES.set(m, (c = { e: mk, g: m.geometry, b: m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), s: m.matrixWorld.getMaxScaleOnAxis() }));
+				dyn.push({ n: m, b: c.b, s: c.s, k });
 			}
 		}
 		dynVer = h;
@@ -187,7 +192,7 @@ export async function createCollide(ctx) {
 		if (fk && FIT[fk]) {
 			const bonesByName = {}; for (const b of bm.skeleton.bones) bonesByName[b.name] = b;
 			fit = FIT[fk].map((e) => ({ a: bonesByName[e.name], name: e.name, local: e.local, r: e.r })).filter((e) => e.a);
-		} else { fit = fitBody(id); if (fit && fk) FIT[fk] = fit; }
+		} else if (MODE.has("rats") || MODE.has("static")) { fit = fitBody(id); if (fit && fk) FIT[fk] = fit; } // the fitted body only matters to the push modes (load time)
 		if (fit) { BODY[id] = fit; continue; }
 		const list = [];
 		for (const [bn, r] of SPHERES) {
@@ -222,11 +227,12 @@ export async function createCollide(ctx) {
 	// contacts of rat `id` (spheres at offset d0 from the posed root) with the colliders near it: one BVH query per
 	// sphere and mesh per frame; the iterations then push against these cached contact planes
 	const CQ = 0.012; // contacts within this much air are kept (the push can bring them closer within the frame)
-	function gatherContacts(id, d0) {
+	function gatherContacts(id, d0, rMin = 0) {
 		const st = S[id], baseY = st.yb ?? st.P0.y, C = st.contacts;
 		C.length = 0;
 		for (let si = 0; si < st.sph.length; si++) {
 			const s = st.sph[si], r = s.r + ST_MARGIN, q = r + CQ;
+			if (s.r < rMin) continue;
 			_v.copy(s.c).add(d0);
 			for (const e of st.cand) {
 				if (_v.x < e.b.min.x - q || _v.x > e.b.max.x + q || _v.y < e.b.min.y - q || _v.y > e.b.max.y + q || _v.z < e.b.min.z - q || _v.z > e.b.max.z + q) continue;
@@ -267,7 +273,7 @@ export async function createCollide(ctx) {
 	const _pd = V(), _dc = V(), _F = V(), _S = V();
 	function penetration(id, d) {
 		_pd.copy(d);
-		gatherContacts(id, _pd);
+		gatherContacts(id, _pd, 0.006);
 		let sum = 0;
 		for (const c of S[id].contacts) { const dep = c.r - c.gap0; if (dep > 0) sum += dep; }
 		return sum;
@@ -296,7 +302,7 @@ export async function createCollide(ctx) {
 	// probe results are cached per rat while nothing near it moves (rats that idle or work in place cost no rays)
 	let dynVer = 0;
 	function probe(id, x, z) {
-		const st = S[id], key = Math.round(x * 2000) * 73856093 ^ Math.round(z * 2000) * 19349663 ^ Math.round(st.P0.y * 2000) * 83492791 ^ dynVer;
+		const st = S[id], key = Math.round(x * 1000) * 73856093 ^ Math.round(z * 1000) * 19349663 ^ Math.round(st.P0.y * 1000) * 83492791 ^ dynVer;
 		const C = (st.pc ||= []);
 		for (const e of C) if (e.key === key) { Object.assign(_pr0, e.v); return _pr0; }
 		const v = probe_(id, x, z);
@@ -351,21 +357,25 @@ export async function createCollide(ctx) {
 	const PUSH_MAX = cfg.collideMax ?? (Number(ctx.pmax) || 0.035); // m, total solved offset per rat
 	const MAXV = cfg.collideSpeed ?? (Number(ctx.maxv) || 0.15); // m/s: the fastest a correction moves a root
 	const RETURN = cfg.collideReturn ?? (Number(ctx.ret) || 0.12); // m/s a pushed rat eases back onto its animated path
-	const ITER = cfg.collideIter ?? 4;
+	const ITER = cfg.collideIter ?? 8;
 	const _pp = [0, 0];
+	const HELD_MODES = new Set(["held", "carried", "carried2", "front", "frames"]);
 
 	// stands: open-top tins and slatted crates let a ray through; a root over a stand's footprint near its top stands on it
 	function rats(t, dt) {
 		const t0 = performance.now();
 		if (!statics || scene.children.length !== builtN) build();
+		const _p0 = performance.now();
 		gatherObjects(t);
+		const _p1 = performance.now();
 		// setup
 		const held = {}, small = new Set();
 		for (const k in objects) {
 			if (ctx.smallObj(k)) small.add(k);
 			const iv = ivAt(k, t);
-			if (iv?.rat) (held[iv.rat] ||= new Set()).add(k);
-			if (iv?.rats) for (const r of iv.rats) (held[r] ||= new Set()).add(k);
+			if (!iv || !HELD_MODES.has(iv.mode)) continue; // in paws now (an object a rat put down keeps its iv.rat)
+			if (iv.rat) (held[iv.rat] ||= new Set()).add(k);
+			if (iv.rats) for (const r of iv.rats) (held[r] ||= new Set()).add(k);
 		}
 		for (const id of ids) {
 			const st = S[id], o = ratObjects[id], s = segOf(id, t);
@@ -386,6 +396,7 @@ export async function createCollide(ctx) {
 			st.hopUp = 0;
 			if (s && s.kind === "hop") { const p = probe(id, o.position.x, o.position.z); if (p.centre !== null && !p.k && !p.stand && p.centre > o.position.y && p.centre - o.position.y < 0.045) st.hopUp = p.centre - o.position.y; } // mid-hop below a static ledge edge: over it, never through
 		}
+		const _p2 = performance.now();
 		// warm start: last frame's offset, eased back toward the animation (free rats return to their path)
 		const D = {}, back = RETURN * Math.max(dt, 0);
 		for (const id of ids) {
@@ -408,7 +419,26 @@ export async function createCollide(ctx) {
 			st.d0 = d.clone();
 			if (MODE.has("static")) gatherContacts(id, d);
 		}
-		// Jacobi iterations on the cached contacts + rat x rat
+		const _p3 = performance.now();
+		// rat x rat: the sphere pairs that can meet this frame (within 3 cm of touching), found once
+		const PAIRS = [];
+		if (MODE.has("rats")) for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+			const A = ids[i], B = ids[j], sa = S[A], sb = S[B];
+			if (!sa.box.intersectsBox(sb.box)) continue;
+			const ma = sa.skip || sa.yb === null ? 0 : sa.mob, mb = sb.skip || sb.yb === null ? 0 : sb.mob;
+			if (ma + mb < 1e-4) continue;
+			if (ctx.handover(A, B, t)) continue;
+			if (sa.small && sb.small && [...sa.small].some((k) => sb.small.has(k))) continue; // one load, two carriers: they hold it together
+			const da = D[A], db = D[B], list = [];
+			for (let p = 0; p < sa.sph.length; p++) for (let q = 0; q < sb.sph.length; q++) {
+				const qa = sa.sph[p], qb = sb.sph[q];
+				const dx = qa.c.x + da.x - qb.c.x - db.x, dy = qa.c.y - qb.c.y, dz = qa.c.z + da.z - qb.c.z - db.z, reach = qa.r + qb.r + RRM + 0.03;
+				if (dx * dx + dy * dy + dz * dz < reach * reach) list.push(p, q);
+			}
+			if (list.length) PAIRS.push({ A, B, sa, sb, wa: ma / (ma + mb), wb: mb / (ma + mb), list });
+		}
+		// Jacobi iterations on the cached contacts + rat x rat (per pair: the direction of the summed push, the
+		// size of its deepest sphere pair; summing every pair's depth over-shoves)
 		for (let it = 0; it < ITER; it++) {
 			const acc = {};
 			for (const id of ids) acc[id] = V();
@@ -418,16 +448,11 @@ export async function createCollide(ctx) {
 				staticPush(id, D[id], _pp);
 				acc[id].x += _pp[0]; acc[id].z += _pp[1];
 			}
-			if (MODE.has("rats")) for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
-				const A = ids[i], B = ids[j], sa = S[A], sb = S[B];
-				if (!sa.box.intersectsBox(sb.box)) continue;
-				const ma = sa.skip || sa.yb === null ? 0 : sa.mob, mb = sb.skip || sb.yb === null ? 0 : sb.mob;
-				if (ma + mb < 1e-4) continue;
-				if (ctx.handover(A, B, t)) continue;
-				if (sa.small && sb.small && [...sa.small].some((k) => sb.small.has(k))) continue; // one load, two carriers: they hold it together
-				let px = 0, pz = 0;
-				const da = D[A], db = D[B];
-				for (const qa of sa.sph) for (const qb of sb.sph) {
+			for (const P of PAIRS) {
+				const { A, B, sa, sb, list } = P, da = D[A], db = D[B];
+				let px = 0, pz = 0, kmax = 0;
+				for (let n = 0; n < list.length; n += 2) {
+					const qa = sa.sph[list[n]], qb = sb.sph[list[n + 1]];
 					const dx = qa.c.x + da.x - qb.c.x - db.x, dy = qa.c.y - qb.c.y, dz = qa.c.z + da.z - qb.c.z - db.z;
 					const need = qa.r + qb.r + RRM;
 					if (dx * dx + dy * dy + dz * dz >= need * need) continue;
@@ -436,23 +461,32 @@ export async function createCollide(ctx) {
 					if (hl < 1e-4) { hx = sa.P0.x - sb.P0.x; hz = sa.P0.z - sb.P0.z; hl = Math.hypot(hx, hz); if (hl < 1e-6) { hx = 1; hz = 0; hl = 1; } }
 					const k = (need - d) / Math.max(0.3, hl / Math.max(d, 1e-6)); // horizontal move that clears it
 					px += (hx / hl) * k; pz += (hz / hl) * k;
+					if (k > kmax) kmax = k;
 				}
-				if (Math.abs(px) + Math.abs(pz) < 1e-5) continue;
-				const wa = ma / (ma + mb), wb = mb / (ma + mb);
-				acc[A].x += px * wa; acc[A].z += pz * wa;
-				acc[B].x -= px * wb; acc[B].z -= pz * wb;
+				let L = Math.hypot(px, pz);
+				if (L < 1e-5) continue;
+				// crossing bodies: local sphere normals point through the other rat; never push toward its side
+				let rx = sa.P0.x + da.x - sb.P0.x - db.x, rz = sa.P0.z + da.z - sb.P0.z - db.z;
+				const rl = Math.hypot(rx, rz);
+				if (rl > 1e-4) { rx /= rl; rz /= rl; const dot = (px * rx + pz * rz) / L; if (dot < 0.3) { px = rx * L; pz = rz * L; } }
+				L = Math.hypot(px, pz);
+				px *= kmax / L; pz *= kmax / L;
+				if (ctx.trace && it === 0) (ctx.trace.pairs ||= []).push([A, B, +px.toFixed(4), +pz.toFixed(4), P.wa, P.wb]);
+				acc[A].x += px * P.wa; acc[A].z += pz * P.wa;
+				acc[B].x -= px * P.wb; acc[B].z -= pz * P.wb;
 			}
 			for (const id of ids) {
 				const st = S[id];
-				if (st.skip || st.yb === null) continue;
+				if (st.skip || st.yb === null || st.pinned) continue;
 				const a = acc[id], L = Math.hypot(a.x, a.z);
 				if (L < 1e-6) continue;
-				const k = 0.8 * Math.min(1, 0.012 / L); // <= 1.2 cm per iteration
+				const k = 0.6 * Math.min(1, 0.01 / L); // relaxed, <= 6 mm per iteration
 				const d = D[id];
 				d.x += a.x * k; d.z += a.z * k;
 				const nl = Math.hypot(d.x, d.z); if (nl > PUSH_MAX) { d.x *= PUSH_MAX / nl; d.z *= PUSH_MAX / nl; }
 			}
 		}
+		const _p4 = performance.now();
 		// props and furniture win (do no harm): a rat moved this frame (by a neighbour) may not end up deeper in a
 		// bowl, a jar or the wall than it started; the move is scaled back until it is not
 		for (const id of ids) {
@@ -460,7 +494,7 @@ export async function createCollide(ctx) {
 			if (st.skip || st.yb === null || Math.hypot(d.x - st.d0.x, d.z - st.d0.z) < 0.002) continue;
 			const p0 = penetration(id, st.d0);
 			let ok = false;
-			for (const f of [1, 0.5, 0.25]) {
+			for (const f of [1, 0.4]) {
 				const cx = st.d0.x + (d.x - st.d0.x) * f, cz = st.d0.z + (d.z - st.d0.z) * f;
 				_dc.set(cx, 0, cz);
 				if (penetration(id, _dc) <= p0 + 0.001) { d.x = cx; d.z = cz; ok = true; break; }
@@ -484,6 +518,7 @@ export async function createCollide(ctx) {
 			d.y = st.yb - st.P0.y;
 			if (!MODE.has("support")) d.y = 0;
 		}
+		const _p5 = performance.now();
 		const seek = lastT === null || Math.abs(t - lastT) > 0.5;
 		for (const id of ids) {
 			const st = S[id], d = D[id], off = st.off;
@@ -511,6 +546,8 @@ export async function createCollide(ctx) {
 			ratObjects[id].updateMatrixWorld(true);
 		}
 		lastT = t;
+		const _p6 = performance.now();
+		const PR = (stats.prof ||= [0, 0, 0, 0, 0, 0]); [_p1 - _p0, _p2 - _p1, _p3 - _p2, _p4 - _p3, _p5 - _p4, _p6 - _p5].forEach((v, i) => (PR[i] += (v - PR[i]) * 0.02));
 		const ms = performance.now() - t0;
 		stats.ms = ms; stats.n++; stats.avg += (ms - stats.avg) / Math.min(stats.n, 120); stats.max = Math.max(stats.max * 0.995, ms);
 	}
