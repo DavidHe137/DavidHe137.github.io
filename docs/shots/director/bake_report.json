@@ -3,13 +3,13 @@
  "hz": 10,
  "frames": 7200,
  "rats": 16,
- "fingerprint": "p1e4d0bca",
- "bytes": 328084,
- "runs": 1225,
- "correctedFramesPct": 44.2,
+ "fingerprint": "pbed73671",
+ "bytes": 321222,
+ "runs": 1262,
+ "correctedFramesPct": 43.1,
  "maxCorrection": 0.1835,
- "overlap": 24,
- "smoothedFrames": 3907,
+ "overlap": 25,
+ "smoothedFrames": 3906,
  "smoothedAt": [
   "chef@425",
   "chef@426",
@@ -73,6 +73,12 @@
   "taster@352"
  ],
  "overlapSamples": [
+  {
+   "t": 0,
+   "a": "noodle_cook",
+   "b": "plater",
+   "dist": 0.03
+  },
   {
    "t": 0.5,
    "a": "peeler_1",

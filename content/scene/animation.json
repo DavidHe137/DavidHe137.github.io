@@ -364,7 +364,7 @@
     0.92,
     -0.55
    ],
-   "note": "§24c: clear of the egg crew (0.45..0.6, z -0.33), the fruit bowl and the ice bath; the gap by the salt is narrower than a rat"
+   "note": "§24c: clear of the egg crew (0.45..0.6, z -0.33), the fruit bowl and the ice bath; the gap by the salt is narrower than a rat. The seasoner faces along the counter (roster faceYaw 90): facing the camera its hindquarters sat in the candle glass (x 0.29..0.37, z < -0.543) and rear_up met the poster ledge (z < -0.53)"
   },
   "noodle_spot": {
    "ref": "burner_pot",
@@ -843,7 +843,8 @@
   {
    "id": "seasoner",
    "home": "season_spot",
-   "idle": "idle"
+   "idle": "idle",
+   "faceYaw": 90
   },
   {
    "id": "cracker_1",

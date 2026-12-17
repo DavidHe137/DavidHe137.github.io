@@ -1964,7 +1964,7 @@ export async function createDirector(opts) {
 				ratObjects[id].position.add(L);
 			}
 		}
-		if (TOUCH.length) applyRatTouchups(tt);
+		if (TOUCH.length && !RESOLVE) applyRatTouchups(tt); // the bake samples the runtime passes only: touch-ups go on top of the bake at playback (baking them in applied them twice)
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
 		for (const id in LOOK_DANCE) rigs[id]?.lookAt(LOOK_DANCE[id]);
 		applyPointerLooks(tt);
@@ -1986,7 +1986,7 @@ export async function createDirector(opts) {
 		}
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
 		placeObjects(tt);
-		if (TOUCH.length) applyObjTouchups(tt);
+		if (TOUCH.length && !RESOLVE) applyObjTouchups(tt);
 		if (COLLIDE) COLLIDE.objects(tt);
 		if (DRIVES.length) applyDrives(tt);
 		if (ropes.length) updateRopes(tt);

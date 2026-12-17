@@ -124,3 +124,23 @@ visible solid mesh (statics + resting objects; small food/tools skipped while th
 same spheres (give/take exempt, push split by mobility). Pushes are horizontal, capped 5 cm, rejected when they leave
 the rat's level (the sink), ignore the support under a sphere, and are eased by the bake (0.13 m/s). Self-audit
 (geo, step 3): 212 -> 155. Blancher home moved off the new cookbooks.
+
+## Re-bake fix + seasoner (2026-12-17)
+
+- **Re-baking was silently broken by the touch-up layer.** `bakeSample` runs the full `evaluate`, which applied
+  `touchups.json` after the runtime passes, so every re-bake since c5408df baked the touch-ups into the correction and
+  playback applied them a second time. Re-baking an unchanged HEAD went 328084 -> 353852 bytes and the QA gate (geo,
+  step 3) 89 -> 180. → *Touch-ups are skipped on the bake's sampling page (`?resolve=1`).* With that, re-baking HEAD
+  reproduces the committed bake byte for byte (gate 89). → Any future re-bake.
+- **Seasoner in the candle glass** (visible at the default camera from t=0): its home faced the camera with the
+  hindquarters in `prop_candle` (x 0.29..0.37, z < -0.543), rear_up under the poster ledge (z < -0.53, 11 cm up).
+  `faceYaw: 90` (along the counter, toward the egg crew). Candle samples 62 -> 23 (none before t=50); gate 89 -> 92
+  (two short bowl brushes at t=108-114, one 10 mm sample at t=75). Moving the spot instead (0.39, -0.47) put it among
+  the reader perch, recipe card and bowls later in the cycle (gate 108).
+- **Tried and dropped: re-routing walks round stationary rats** (a post-compile pass that re-planned walk legs
+  through other rats' act/idle spots, same t0/t1, speed or idle time absorbing the detour). Gate 91 off vs 93 on, and
+  it did not clear the t~45 pile (both egg crackers scurry through the scoring pair while the peelers idle in the
+  front lane at z -0.09): with the peelers there, the only way round is the back strip over the 4.5 cm sill lip. That
+  pile needs a schedule change (crackers' timing or the peelers' waiting spot), which invalidates touch-ups.
+- Doing it at plan time (inside `walkLeg`) cannot work at all: tasks compile in start order, so a walk compiled early
+  does not know about the crew a later task parks across it.
