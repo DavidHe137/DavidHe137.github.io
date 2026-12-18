@@ -5,7 +5,7 @@
 // content/scene/touchups.json. The schedule and the bake are never touched; the director applies touch-ups after the
 // bake as a pure function of cycle time.
 //
-//   node tools/touchup_search.mjs --audit <dir with audit.json> [--allow <audit_allow.json>] [--max 200] [--dry 1]
+//   node tools/touchup_search.mjs --audit <dir with audit.json> [--allow <audit_allow.json>] [--max 200] [--dry 1] [--objs 0]
 import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
@@ -34,6 +34,7 @@ const rows = (A.episodes?.list || []).filter((e) => e.why && !/^(static_|zfight|
 const focusOf = (e) => {
 	const ents = [e.a, e.b].filter(Boolean);
 	const rat = ents.find((x) => /^rat:/.test(x)), obj = ents.find((x) => /^obj:/.test(x));
+	if (opt.objs === 0) return rat || null; // --objs 0: rats only (the director ignores resting-object entries; a held one only slips out of the paw)
 	if (/obj_float|prop_prop|held_vs_surface/.test(e.kind) && obj) return obj;
 	if (opt.swap && /^rat_(rat|overlap|stacked)/.test(e.kind) && /^rat:/.test(e.a) && /^rat:/.test(e.b)) return e.b === rat ? e.a : e.b; // --swap: move the other rat of the pair
 	return rat || obj || null;
@@ -139,7 +140,7 @@ for (const [wi, w] of mine.slice(0, opt.max).entries()) {
 	if (r1.entry) { accepted.push(r1.entry); base = base.concat([r1.entry]); }
 	let line = `${w.focus} ${(r1.b0 * 1000).toFixed(0)}->${(r1.best * 1000).toFixed(0)}`;
 	// both sides of a pair: the object (bowl, dish, jar, slid up to 12 cm / turned) or the other rat, from the improved state
-	if (r1.best > 1e-4 && w.other && /^(rat|obj):/.test(w.other)) {
+	if (r1.best > 1e-4 && w.other && (opt.objs === 0 ? /^rat:/ : /^(rat|obj):/).test(w.other)) {
 		const r2 = await searchOne(w, w.other, base, `(other side of ${w.focus})`);
 		if (r2.entry) accepted.push(r2.entry);
 		line += `; ${w.other} ${(r2.b0 * 1000).toFixed(0)}->${(r2.best * 1000).toFixed(0)}`;

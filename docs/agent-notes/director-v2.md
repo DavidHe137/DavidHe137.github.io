@@ -193,3 +193,8 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
 - Looked at and left: the two-handed knife carry is upright by design (carry clip tool frame); the candle sits 2 cm
   under the poster ledge (props_dress SPOTS.candle, needs a Blender re-bake to move); ~75 % of rat-time is waiting,
   already broken into watch / rear-up / look-around beats (§24b fill); sniff and idle_breathe stay out (they clip).
+- **Resting objects never move by themselves.** 9 of the n4 gate failures were "teleports": object touch-ups slid a
+  resting spoon / wok / recipe card 5-12 cm with nobody touching it. The director now applies an object entry only if
+  the object is in someone's paws at both ramp ends (`?objtouch=all` restores the old behaviour), and touchups.json
+  lost every object entry that was at rest at a ramp end or moved a held tool more than 2.5 cm out of the paw (68
+  entries). `touchup_search --objs 0` searches rats only. Gate 53 (with teleports) -> 71 -> 63 after a rats-only round.

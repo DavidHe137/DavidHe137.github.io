@@ -1673,7 +1673,11 @@ export async function createDirector(opts) {
 	let TOUCH = [];
 	if (typeof fetch !== "undefined" && opts.touchups !== false) { try { const r = await fetch(opts.touchupsUrl || "/content/scene/touchups.json"); if (r.ok) { const j = await r.json(); TOUCH = Array.isArray(j) ? j : j.entries || []; } } catch {} }
 	if (typeof location !== "undefined" && /[?&]objtouch=0/.test(location.search)) TOUCH = TOUCH.filter((e) => !e.obj);
-	if (typeof location !== "undefined" && /[?&]objtouch=held/.test(location.search)) TOUCH = TOUCH.filter((e) => { if (!e.obj || !OBJ[e.obj]) return true; const r = e.ease ?? 0.3; const still = (t) => { const iv = ivAt(e.obj, ((t % CYCLE) + CYCLE) % CYCLE); return iv.mode === "at" || iv.mode === "in"; }; return !(still(e.t0 - r / 2) || still(e.t1 + r / 2)); });
+	// a resting object never moves by itself: an object entry applies only if the object is in someone's paws at both ends
+	// of its ramps (the spoon slid 12 cm across the counter on its own; QA saw those as teleports). ?objtouch=all: every entry
+	const OBJ_TOUCH_ALL = typeof location !== "undefined" && /[?&]objtouch=all/.test(location.search);
+	const OBJ_TOUCH_OK = new WeakMap();
+	const objTouchOk = (e) => { if (OBJ_TOUCH_ALL || !OBJ[e.obj]) return true; const r = e.ease ?? 0.3; const still = (t) => { const iv = ivAt(e.obj, ((t % CYCLE) + CYCLE) % CYCLE); return !HELD.has(iv.mode); }; return !(still(e.t0 - r / 2) || still(e.t1 + r / 2)); };
 	const tuW = (e, tt) => { const r = e.ease ?? 0.3; if (tt < e.t0 - r || tt > e.t1 + r) return 0; return Math.min(smooth((tt - (e.t0 - r)) / r), smooth((e.t1 + r - tt) / r)); };
 	function applyRatTouchups(tt) {
 		for (const e of TOUCH) {
@@ -1688,6 +1692,7 @@ export async function createDirector(opts) {
 	function applyObjTouchups(tt) {
 		for (const e of TOUCH) {
 			if (!e.obj || !objects[e.obj]?.holder) continue;
+			let ok = OBJ_TOUCH_OK.get(e); if (ok === undefined) OBJ_TOUCH_OK.set(e, (ok = objTouchOk(e))); if (!ok) continue;
 			const w = tuW(e, tt);
 			if (w <= 0) continue;
 			const h = objects[e.obj].holder, d = e.dpos || [0, 0, 0];
