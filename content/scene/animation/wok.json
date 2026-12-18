@@ -127,6 +127,14 @@
     -0.115
    ],
    "note": "\u00a724c: rests on the serving plate (it shared the oil dish spot and floated 67 mm on the dish)"
+  },
+  "cracker_1_wait": {
+   "at": [
+    -0.04,
+    0.92,
+    -0.5
+   ],
+   "note": "after racking the spoon (front, at the spoon rest) cracker_1 waits here at the back of the counter until supper (~460-568 s); was standing in the front lane beside the rest"
   }
  },
  "objects": [
@@ -733,6 +741,10 @@
      "rat": "cracker_1",
      "put": "wok_spoon",
      "at": "spoon_rest"
+    },
+    {
+     "rat": "cracker_1",
+     "walk": "cracker_1_wait"
     },
     {
      "rat": "taster",

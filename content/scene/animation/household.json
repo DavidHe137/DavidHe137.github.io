@@ -159,11 +159,11 @@
   },
   "eat_blancher": {
    "at": [
-    0.3736,
+    0.4941,
     0.92,
-    -0.4587
+    -0.47
    ],
-   "note": "§24c: meal seats evenly spaced on an ellipse around the bowls (the inner seats were 10.5 cm from a bowl centre)"
+   "note": "§24c: meal seats evenly spaced on an ellipse around the bowls. The blancher eats in the second sitting and waits at its seat from ~580 s: moved to the spare seat at the back right (was 0.37,-0.46, 5 cm from the seasoner's home, which it walks back to at ~610 s)"
   },
   "eat_scallion_cut": {
    "at": [

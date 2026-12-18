@@ -144,3 +144,23 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
   pile needs a schedule change (crackers' timing or the peelers' waiting spot), which invalidates touch-ups.
 - Doing it at plan time (inside `walkLeg`) cannot work at all: tasks compile in start order, so a walk compiled early
   does not know about the crew a later task parks across it.
+
+## Schedule unfrozen: waiting spots out of the walkways (2026-12-18)
+
+- **Crowd metric on the compiled plan** (`bake=0&collision=0&render=full`, every 0.5 s over the cycle; `collision=0`
+  because places are read from the collision file and a place edit is invisible until a re-bake): cluster-seconds
+  (3+ rats linked within 12 cm) and close pair-seconds (< 8 cm). HEAD: 230.5 / 475. After the moves below: 118 / 331,
+  all 16 rats kept. Most of what remains is crews by design (crackers, peeler_2+porter_a on the compost bin, the
+  wok pair).
+- Moves (each was measured on its own; the scorer counts crowding seconds within 12 cm, obstacle clearance, footing,
+  14 cm headroom and a front-lane penalty for z > -0.16):
+  - `rest_scorer` (-0.02, -0.17) -> (-0.88, -0.36), `rest_peeler_1` (-0.42, -0.09) -> (0.14, -0.52): the t~45 pile
+    (both crackers scurrying through the scoring pair while the peelers idled in the front lane) is gone. Moving
+    `rest_peeler_2` too, to (0.68, -0.16), made it worse (it sat next to the taster): it stays.
+  - `eat_blancher` onto the spare eat_dryer seat (0.494, -0.47).
+  - `plater_home` (1.92, -0.5) -> (1.97, -0.545): it was 8 cm from the blancher's home from t=0. The right deck is
+    full (bowl stack, cookbooks, the three deck rests), so the porters cannot live there.
+  - cracker_1 walks to `cracker_1_wait` (-0.04, -0.5) after racking the wok spoon instead of standing at the front
+    spoon rest for 106 s.
+- Left alone: porter_a's 248 s wait at the egg station after the carton (the best spot found was 3 cm away).
+- Touch-ups were regenerated afterwards (the old ones key on cycle time, so a schedule change moves the faults).

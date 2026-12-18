@@ -278,9 +278,9 @@
   },
   "rest_peeler_1": {
    "at": [
-    -0.42,
+    0.14,
     0.92,
-    -0.09
+    -0.52
    ],
    "yaw": 0,
    "note": "§24c: out of the plating zone (bowls/colander x 0.1..0.55 from ~270 s)"
@@ -291,7 +291,7 @@
     0.92,
     -0.09
    ],
-   "yaw": 0
+   "yaw": 0.0
   },
   "stand_approach": {
    "at": [
@@ -321,9 +321,9 @@
   },
   "rest_scorer": {
    "at": [
-    -0.02,
+    -0.88,
     0.92,
-    -0.17
+    -0.36
    ],
    "yaw": 0,
    "note": "§24c: rest spots >= 0.15 m apart and >= 9 cm back from the edge (rats are 15 cm long)"
