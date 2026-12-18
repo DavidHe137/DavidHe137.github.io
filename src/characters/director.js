@@ -88,6 +88,8 @@ const _basis = (x, y, z) => new THREE.Quaternion().setFromRotationMatrix(new THR
 const TOOL_AXES = _basis([-1, 0, 0], [0, 0, 1], [0, 1, 0]);
 // holder frame of a tool lying on the counter: tip (+Y) forward, spine (+Z) sideways, +X up
 const LAY_FLAT = _basis([0, 1, 0], [0, 0, 1], [1, 0, 0]);
+// layRoll (deg, per object): a laid-down tool turned about its long axis (holder +Y, the tool axis), e.g. a pastry brush flat on its bristle face
+const layRollQ = (o) => (o._layRollQ ||= new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(o.layRoll)));
 export const PROP_AXES = { knife: TOOL_AXES, paring_knife: TOOL_AXES, spoon: TOOL_AXES, chopsticks: TOOL_AXES, spider: TOOL_AXES, ladle: TOOL_AXES, tasting_spoon: TOOL_AXES, chopsticks_long: TOOL_AXES, scallion: TOOL_AXES, spatula: TOOL_AXES, egg: TOOL_AXES, egg_shell: TOOL_AXES, salt_cellar: TOOL_AXES, sponge: TOOL_AXES, towel: TOOL_AXES, brush: TOOL_AXES, pastry_brush: TOOL_AXES };
 // Object3D.clone JSON-copies userData; engine batching leaves object references there (circular), which
 // threw "Converting circular structure to JSON" when a template was cloned. Clone with userData set aside
@@ -147,7 +149,18 @@ export function standIn(type, state) {
 			if (state === "shells") { add(new THREE.SphereGeometry(0.011, 12, 8, 0, 6.28, 0, 1.6), mat("#efe6d6", { side: 2 }), [0.006, 0.006, 0], [0.4, 0, 2.6]); add(new THREE.SphereGeometry(0.011, 12, 8, 0, 6.28, 0, 1.6), mat("#efe6d6", { side: 2 }), [-0.008, 0.005, 0.004], [-0.3, 0, 2.4]); }
 			else add(new THREE.SphereGeometry(0.0115, 16, 12), mat("#f2e7d4"), [0, 0.0145, 0], [0, 0, 0], [1, 1.28, 1]);
 			break;
-		case "carton": add(new THREE.BoxGeometry(0.08, 0.035, 0.11), mat("#b9a98a"), [0, 0.0175, 0]); break;
+		case "carton": { // a 2 x 2 pulp egg carton in the old 0.08 x 0.035 x 0.11 box (the plan's footprint and grips are unchanged)
+			const pulp = mat("#cdbfa3", { roughness: 1, side: 2 }), W = 0.08, D = 0.11, top = 0.022, cells = [[-0.022, -0.029], [0.022, -0.029], [-0.022, 0.029], [0.022, 0.029]];
+			const deck = new THREE.Shape(); deck.moveTo(-W / 2, -D / 2); deck.lineTo(W / 2, -D / 2); deck.lineTo(W / 2, D / 2); deck.lineTo(-W / 2, D / 2); deck.closePath();
+			for (const [x, z] of cells) { const h = new THREE.Path(); h.absarc(x, -z, 0.0175, 0, Math.PI * 2, true); deck.holes.push(h); }
+			add(new THREE.ExtrudeGeometry(deck, { depth: 0.002, bevelEnabled: false, curveSegments: 20 }).rotateX(-Math.PI / 2), pulp, [0, top - 0.002, 0]);
+			const cup = new THREE.LatheGeometry([[0.0001, 0.001], [0.009, 0.0012], [0.0135, 0.006], [0.0165, 0.014], [0.0175, top]].map(([r, y]) => new THREE.Vector2(r, y)), 20);
+			for (const [x, z] of cells) add(cup, pulp, [x, 0, z]);
+			add(new THREE.BoxGeometry(W, top - 0.004, 0.002), pulp, [0, (top - 0.004) / 2, -D / 2 + 0.001]); add(new THREE.BoxGeometry(W, top - 0.004, 0.002), pulp, [0, (top - 0.004) / 2, D / 2 - 0.001]); // end walls
+			add(new THREE.BoxGeometry(0.002, top - 0.004, D), pulp, [-W / 2 + 0.001, (top - 0.004) / 2, 0]); add(new THREE.BoxGeometry(0.002, top - 0.004, D), pulp, [W / 2 - 0.001, (top - 0.004) / 2, 0]); // side walls
+			add(new THREE.CylinderGeometry(0.0028, 0.006, 0.013, 10), pulp, [0, top + 0.0065, 0]); // the centre post between the cups
+			break;
+		}
 		case "bowl": case "egg_bowl": case "serving_bowl": case "ice_bath": case "compost": case "dish": case "colander": {
 			const r = { egg_bowl: 0.045, serving_bowl: 0.06, ice_bath: 0.06, compost: 0.05, dish: 0.03, colander: 0.07, bowl: 0.05 }[type];
 			const col = { egg_bowl: "#e9e4da", serving_bowl: "#3d5f8f", ice_bath: "#cfdde6", compost: "#7a5c3c", dish: "#e8e0d0", colander: "#9aa0a6", bowl: "#d8d0c0" }[type];
@@ -664,7 +677,7 @@ export async function createDirector(opts) {
 	}
 	for (const o of Object.values(objects)) {
 		const at = o.in ? null : o.at ? place(o.at) : o.anchor ? { p: o.anchor, yaw: 0 } : place("nowhere");
-		OBJ[o.id] = [{ t0: 0, mode: o.in ? "in" : "at", in: o.in, slot: o.slot, p: at ? at.p.clone().add(V3(o.slot)) : null, yaw: at?.yaw || 0 }];
+		OBJ[o.id] = [{ t0: 0, mode: o.in ? "in" : "at", in: o.in, slot: o.slot, rot: o.in && o.slotRot ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.slotRot.map((v) => (v * Math.PI) / 180))) : null, p: at ? at.p.clone().add(V3(o.slot)) : null, yaw: at?.yaw || 0 }]; // slotRot (deg): how it sits in its container (eggs upright in the carton cups)
 		OST[o.id] = [{ t: 0, state: o.state }];
 	}
 	// homes inside a prop's box start at its edge instead (unless the place says inside: true)
@@ -2162,7 +2175,7 @@ export async function createDirector(opts) {
 						const c = h.position.clone(), y0 = iv.yaw || 0, g0 = ground(c.x, c.z, c.y + 0.02, 0.03) || c.y;
 						let pick = null;
 						for (const d of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
-							h.position.copy(c); h.quaternion.setFromAxisAngle(_up, y0 + d).multiply(LAY_FLAT);
+							h.position.copy(c); h.quaternion.setFromAxisAngle(_up, y0 + d).multiply(LAY_FLAT); if (o.layRoll) h.quaternion.multiply(layRollQ(o));
 							const bx = solidBox(h);
 							if (bx.isEmpty()) { pick ??= { yaw: y0 + d, seat: 0 }; break; }
 							const m = 0.004, foot = [[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]];
@@ -2176,7 +2189,7 @@ export async function createDirector(opts) {
 						h.position.copy(c);
 						iv._restYaw = pick.yaw; iv._restSeat = pick.seat;
 					}
-					h.quaternion.setFromAxisAngle(_up, iv._restYaw).multiply(LAY_FLAT); h.position.y += (o.restLift ?? 0.003) - (iv._restSeat || 0); // lowest point on the support
+					h.quaternion.setFromAxisAngle(_up, iv._restYaw).multiply(LAY_FLAT); if (o.layRoll) h.quaternion.multiply(layRollQ(o)); h.position.y += (o.restLift ?? 0.003) - (iv._restSeat || 0); // lowest point on the support
 				}
 				else {
 					h.rotation.set(0, iv.yaw || 0, 0);
@@ -2204,7 +2217,7 @@ export async function createDirector(opts) {
 					}
 				}
 			}
-			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); } }
+			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); if (iv.rot) h.quaternion.multiply(iv.rot); } }
 			else if (iv.mode === "held") {
 				const L = SEG[iv.rat], si = segAt(iv.rat, t);
 				heldPose(o, iv, L[si], t, h.position, h.quaternion);
@@ -2548,6 +2561,7 @@ export async function createDirector(opts) {
 		onEvent(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
 		eventsBetween: (a, b) => CLIP_EVENTS.filter((e) => e.t > a && e.t <= b),
 		get dancing() { return curW > 0; },
+		objectState: (id, t = time) => (OST[id] ? objStateAt(id, t) : null), // an object's state at cycle time t (fx: the wok steams only with food in it)
 		// what a rat is doing at cycle time t (checks exempt airborne hops and deliberate tuck-ins)
 		stateOf(id, t = time) {
 			if (!SEG[id]) return null;

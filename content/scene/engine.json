@@ -29,6 +29,8 @@
 	"_doc": "Engine look and camera data (SPEC \u00a721). Units: metres, degrees. Edit here, not in code. Missing keys fall back to src/engine defaults.",
 	"exposure": {
 		"baked": 1.45,
+		"leanBaked": 1.34,
+		"_leanNote": "2026-12-18: the lean path's baked statics read brighter and flatter than the full path (drawer fronts 81/37/17 vs 43/14/10 sRGB at the default camera)",
 		"standin": 1.0
 	},
 	"post": {
@@ -46,11 +48,11 @@
 		"taaBlend": 0.1,
 		"catEye": 0.35,
 		"whiteBalance": [
-			0.8,
-			1.017,
-			1.41
+			0.76,
+			1.02,
+			1.5
 		],
-		"_whiteBalanceNote": "~70% of a 3600K->neutral correction (env lightmaps README 'Grade note'); full = [0.72,1.02,1.59] would lose the cosy warmth"
+		"_whiteBalanceNote": "2026-12-18: ~85% (was 0.8,1.017,1.41 = ~70%: the whole frame read orange) of a 3600K->neutral correction (env lightmaps README 'Grade note'); full = [0.72,1.02,1.59] would lose the cosy warmth"
 	},
 	"grade": {
 		"lift": [
@@ -75,12 +77,12 @@
 		],
 		"contrast": 1.12,
 		"pivot": 0.42,
-		"saturation": 1.04,
+		"saturation": 1.0,
 		"shadowDesat": 0.25,
 		"hueVibrance": {
 			"center": 44,
 			"width": 18,
-			"amount": 0.6,
+			"amount": 0.3,
 			"satGate": [
 				0.3,
 				0.45
@@ -91,16 +93,17 @@
 	"bookmarks": {
 		"default": {
 			"pos": [
-				-0.33,
-				1.53,
-				0.86
+				-0.42,
+				1.43,
+				0.92
 			],
 			"target": [
-				0.37,
-				0.99,
-				-0.35
+				0.3,
+				1.065,
+				-0.38
 			],
-			"fov": 46,
+			"fov": 44,
+			"_note": "2026-12-18: lower and flatter (was pos -0.33,1.53,0.86 -> 0.37,0.99,-0.35, fov 46): a third of the frame was drawer fronts, the wine glass was cut by the left edge and the posters were small",
 			"fStop": 5.6,
 			"focus": 1.3,
 			"portrait": {

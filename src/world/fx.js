@@ -392,7 +392,10 @@ export async function createFX(ctx = {}) {
 		effects = 0;
 		// ambient wok steam (engine time)
 		const wp = presets[amb.preset || "wok_steam"];
-		if (wp && wokHeat > 0) { wokOrigin(_wok); ambient(wp, makeBase(_wok, new THREE.Vector3(0, 0, 1), -Infinity, null, null, wokBaseSeed, 1), now, wokHeat); }
+		// an empty (dry or oiled) wok only shimmers: the full plume is for food in it (amb.emptyHeat x the burner heat, default none)
+		const wst = director?.objectState?.(amb.object || "wok");
+		const heat = wokHeat * (wst == null || !/^(empty|dry|_)$/.test(wst) ? 1 : amb.emptyHeat ?? 0);
+		if (wp && heat > 0.01) { wokOrigin(_wok); ambient(wp, makeBase(_wok, new THREE.Vector3(0, 0, 1), -Infinity, null, null, wokBaseSeed, 1), now, heat); }
 		// director clip events (recipe time, wrapped on the cycle)
 		if (director && !director.dancing) {
 			const T = director.duration || Infinity;

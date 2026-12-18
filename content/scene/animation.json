@@ -950,8 +950,13 @@
    "in": "carton",
    "slot": [
     -0.022,
-    0.02,
+    0.039,
     -0.029
+   ],
+   "slotRot": [
+    90,
+    0,
+    0
    ]
   },
   {
@@ -961,8 +966,13 @@
    "in": "carton",
    "slot": [
     0.022,
-    0.02,
+    0.039,
     -0.029
+   ],
+   "slotRot": [
+    90,
+    0,
+    0
    ]
   },
   {
@@ -972,8 +982,13 @@
    "in": "carton",
    "slot": [
     -0.022,
-    0.02,
+    0.039,
     0.029
+   ],
+   "slotRot": [
+    90,
+    0,
+    0
    ]
   },
   {
@@ -983,8 +998,13 @@
    "in": "carton",
    "slot": [
     0.022,
-    0.02,
+    0.039,
     0.029
+   ],
+   "slotRot": [
+    90,
+    0,
+    0
    ]
   },
   {
@@ -1016,6 +1036,9 @@
    "id": "tomato_1",
    "type": "tomato",
    "state": "whole",
+   "show": {
+    "wedges": "quartered"
+   },
    "at": "fruit_bowl",
    "slot": [
     -0.04,
@@ -1027,6 +1050,9 @@
    "id": "tomato_2",
    "type": "tomato",
    "state": "whole",
+   "show": {
+    "wedges": "quartered"
+   },
    "at": "fruit_bowl",
    "slot": [
     0.0,
@@ -1038,6 +1064,9 @@
    "id": "tomato_3",
    "type": "tomato",
    "state": "whole",
+   "show": {
+    "wedges": "quartered"
+   },
    "at": "fruit_bowl",
    "slot": [
     0.04,
@@ -1209,6 +1238,9 @@
    "type": "sugar_jar",
    "state": "_",
    "node": "prop_sugar_jar",
+   "show": {
+    "_": "closed"
+   },
    "at": "sugar_landing",
    "note": "§24a: no rope team; the jar lives on the counter by the seasoner"
   },
@@ -1225,7 +1257,9 @@
   },
   {
    "id": "brush",
-   "type": "brush",
+   "type": "pastry_brush",
+   "layRoll": 90,
+   "note": "the real dyn_pastry_brush (type 'brush' had no model: a stand-in block on a stick); laid flat on the bristle face",
    "state": "_",
    "at": "sweep_a",
    "slot": [

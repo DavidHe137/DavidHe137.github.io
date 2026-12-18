@@ -215,7 +215,7 @@ if (kitchen.standin) standins.push("kitchen");
 if (!lean) await initRectAreaLights(); // lean hides rect lights (leanLights) and never loads the LTC tables
 const lights = setupLights(scene, quality, kitchen.gltfLights, { pendantPositions: kitchen.pendants, manifest: kitchen.lightsManifest });
 post.spots = lights.spots;
-post.params.exposure = lights.baked ? engineData.exposure?.baked ?? 1.7 : engineData.exposure?.standin ?? 1.0; // bake is graded at AgX +1 stop
+post.params.exposure = lights.baked ? (lean ? engineData.exposure?.leanBaked : null) ?? engineData.exposure?.baked ?? 1.7 : engineData.exposure?.standin ?? 1.0; // bake is graded at AgX +1 stop (lean: its own, the baked statics read brighter)
 post.points = lights.points;
 if (lean) post.key = leanLights(scene, lights);
 

@@ -164,3 +164,24 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
     spoon rest for 106 s.
 - Left alone: porter_a's 248 s wait at the egg station after the carton (the best spot found was 3 cm away).
 - Touch-ups were regenerated afterwards (the old ones key on cycle time, so a schedule change moves the faults).
+
+## Props, look and framing pass (2026-12-18)
+
+- **Lean recipe card**: props_diet's 0.6 mm simplify collapsed the 0.3 mm solidified card (1496 -> 24 tris) so its two
+  shells crossed (big triangles through the card). `recipe_card|jar_label` are on the diet's thin list now; any other
+  solidified sheet thinner than `--error` needs the same.
+- **Object types must match a dyn_ node**: `brush` had no model (stand-in block on a stick) while `dyn_pastry_brush`
+  existed. A dyn node whose `state_*` children lack the object's state shows them all at their default visibility:
+  tomato `wedges` rendered the whole tomato in the wok. → `show: {wedges: quartered}`; sugar jar `_` -> `closed`.
+  Check with: every object state over the cycle vs its node's `state_*` names (only egg_bowl empty / wok dry remain,
+  correctly showing nothing).
+- New object fields: `layRoll` (deg about the tool axis when laid down; the brush lay on its edge), `slotRot` (deg,
+  how an `in` object sits in its container; eggs upright in the carton). The carton stand-in is a 2x2 pulp carton in
+  the old box footprint. Adopting the real dozen `prop_egg_carton` instead was tried: 22 cm, lid open, it buried the
+  porter and the egg bowl; the fridge shelf is behind the curtain at the default camera anyway.
+- `director.objectState(id, t?)` (public): fx.js scales the ambient wok steam by it (`ambient.wok.emptyHeat`, 0): no
+  plume over an empty or dry wok.
+- Look: white balance ~85 % of the 3600 K correction (was 70 %), orange hueVibrance 0.6 -> 0.3, saturation 1.0; the
+  lean path's exposure was always overwritten by `exposure.baked` (main.js), so it has its own `exposure.leanBaked`
+  (1.34). Default camera lower and flatter (wine glass in frame, a third less drawer front). The audit's "visible"
+  set follows the default camera, so a framing change moves the gate a little (68 -> 70 here with the prop changes).

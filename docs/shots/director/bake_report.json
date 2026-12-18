@@ -3,13 +3,13 @@
  "hz": 10,
  "frames": 7200,
  "rats": 16,
- "fingerprint": "pad45538c",
- "bytes": 329498,
+ "fingerprint": "pf3f236d8",
+ "bytes": 329420,
  "runs": 1230,
  "correctedFramesPct": 44.4,
  "maxCorrection": 0.1839,
- "overlap": 24,
- "smoothedFrames": 4053,
+ "overlap": 25,
+ "smoothedFrames": 4069,
  "smoothedAt": [
   "chef@427",
   "chef@428",
@@ -56,6 +56,7 @@
   "taster@426",
   "taster@428",
   "taster@438",
+  "taster@439",
   "taster@440",
   "taster@442",
   "taster@443",
@@ -69,8 +70,7 @@
   "taster@451",
   "taster@452",
   "taster@453",
-  "taster@454",
-  "taster@455"
+  "taster@454"
  ],
  "overlapSamples": [
   {
@@ -84,12 +84,6 @@
    "a": "cracker_1",
    "b": "peeler_1",
    "dist": 0.03
-  },
-  {
-   "t": 86,
-   "a": "blancher",
-   "b": "porter_a",
-   "dist": 0.032
   },
   {
    "t": 98,
@@ -125,7 +119,7 @@
    "t": 381,
    "a": "cracker_1",
    "b": "porter_a",
-   "dist": 0.037
+   "dist": 0.03
   },
   {
    "t": 382,
@@ -180,6 +174,18 @@
    "a": "chef",
    "b": "taster",
    "dist": 0.01
+  },
+  {
+   "t": 439,
+   "a": "taster",
+   "b": "seasoner",
+   "dist": 0.035
+  },
+  {
+   "t": 440,
+   "a": "taster",
+   "b": "seasoner",
+   "dist": 0.033
   },
   {
    "t": 441,
