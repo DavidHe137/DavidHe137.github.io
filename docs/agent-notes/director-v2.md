@@ -198,3 +198,8 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
   the object is in someone's paws at both ramp ends (`?objtouch=all` restores the old behaviour), and touchups.json
   lost every object entry that was at rest at a ramp end or moved a held tool more than 2.5 cm out of the paw (68
   entries). `touchup_search --objs 0` searches rats only. Gate 53 (with teleports) -> 71 -> 63 after a rats-only round.
+- **Seasoner trotted through cracker_1 (rats stacked, 432 s, default camera).** The salt -> wok leg runs along the
+  crate's west side, the only lane, right over `wok_side` where cracker_1 waits between handing the egg plate up and
+  taking it back. cracker_1 now steps to `cracker_1_aside` (0.86, -0.29) and syncs with the taster before the return
+  hand-off. 0.82 cost the chain 1.5 s (every later touch-up of chef/taster/cracker_1 off); 0.86 moves it < 0.5 s.
+  Closest approach 0 -> 6 cm; a targeted rats-only round (`--tmin 425 --tmax 620`) re-fit the shifted window.

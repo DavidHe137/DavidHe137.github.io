@@ -3,24 +3,24 @@
  "hz": 10,
  "frames": 7200,
  "rats": 16,
- "fingerprint": "pf3f236d8",
- "bytes": 329420,
- "runs": 1230,
+ "fingerprint": "p9521ba89",
+ "bytes": 329398,
+ "runs": 1229,
  "correctedFramesPct": 44.4,
  "maxCorrection": 0.1839,
- "overlap": 25,
- "smoothedFrames": 4069,
+ "overlap": 22,
+ "smoothedFrames": 4079,
  "smoothedAt": [
   "chef@427",
   "chef@428",
   "chef@433",
   "chef@434",
+  "chef@454",
   "chef@455",
-  "chef@457",
+  "chef@456",
   "chef@425",
   "chef@435",
   "chef@453",
-  "chef@454",
   "chef@571",
   "chef@572",
   "chef@612",
@@ -55,11 +55,11 @@
   "taster@425",
   "taster@426",
   "taster@428",
-  "taster@438",
-  "taster@439",
+  "taster@431",
+  "taster@436",
+  "taster@437",
   "taster@440",
-  "taster@442",
-  "taster@443",
+  "taster@441",
   "taster@444",
   "taster@445",
   "taster@446",
@@ -167,43 +167,25 @@
    "t": 437.5,
    "a": "chef",
    "b": "taster",
-   "dist": 0.011
+   "dist": 0.012
   },
   {
    "t": 438,
    "a": "chef",
    "b": "taster",
-   "dist": 0.01
-  },
-  {
-   "t": 439,
-   "a": "taster",
-   "b": "seasoner",
-   "dist": 0.035
-  },
-  {
-   "t": 440,
-   "a": "taster",
-   "b": "seasoner",
-   "dist": 0.033
+   "dist": 0.011
   },
   {
    "t": 441,
-   "a": "taster",
+   "a": "chef",
    "b": "seasoner",
-   "dist": 0.016
+   "dist": 0.012
   },
   {
    "t": 442,
    "a": "seasoner",
    "b": "chopper",
    "dist": 0.035
-  },
-  {
-   "t": 453.5,
-   "a": "chef",
-   "b": "taster",
-   "dist": 0.036
   },
   {
    "t": 572,

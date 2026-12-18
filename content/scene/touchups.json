@@ -4449,6 +4449,97 @@
    "dyaw": 0,
    "lift": 0,
    "note": "touchup_search: held_vs_holder vs obj:knife"
+  },
+  {
+   "rat": "taster",
+   "t0": 439,
+   "t1": 446,
+   "dpos": [
+    -0.015,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": -0.01,
+   "note": "touchup_search: rat_prop vs obj:oil_dish"
+  },
+  {
+   "rat": "taster",
+   "t0": 448,
+   "t1": 452,
+   "dpos": [
+    0.015,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs obj:ice_bath"
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 430,
+   "t1": 437,
+   "dpos": [
+    -0.05,
+    0,
+    0.015
+   ],
+   "dyaw": 0,
+   "lift": 0.01,
+   "note": "touchup_search: rat_rat/rat_prop vs rat:seasoner"
+  },
+  {
+   "rat": "seasoner",
+   "t0": 430,
+   "t1": 437,
+   "dpos": [
+    -0.015,
+    0,
+    -0.015
+   ],
+   "dyaw": -15,
+   "lift": 0.04,
+   "note": "touchup_search: rat_rat/rat_prop (other side of rat:cracker_1)"
+  },
+  {
+   "rat": "taster",
+   "t0": 448,
+   "t1": 464,
+   "dpos": [
+    0.015,
+    0,
+    0.015
+   ],
+   "dyaw": -15,
+   "lift": -0.02,
+   "note": "touchup_search: rat_rat/held_vs_holder (other side of rat:cracker_1)"
+  },
+  {
+   "rat": "plater",
+   "t0": 559,
+   "t1": 563,
+   "dpos": [
+    0.05,
+    0,
+    0.05
+   ],
+   "dyaw": 15,
+   "lift": 0.04,
+   "note": "touchup_search: rat_sunk vs obj:spider"
+  },
+  {
+   "rat": "chopper",
+   "t0": 427,
+   "t1": 431,
+   "dpos": [
+    -0.06,
+    0,
+    0
+   ],
+   "dyaw": -15,
+   "lift": -0.01,
+   "note": "touchup_search: rat_prop vs obj:wok_eggs"
   }
  ]
 }

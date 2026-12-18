@@ -135,6 +135,14 @@
     -0.5
    ],
    "note": "after racking the spoon (front, at the spoon rest) cracker_1 waits here at the back of the counter until supper (~460-568 s); was standing in the front lane beside the rest"
+  },
+  "cracker_1_aside": {
+   "at": [
+    0.86,
+    0.92,
+    -0.29
+   ],
+   "note": "while the taster tips the eggs, cracker_1 steps off wok_side: the seasoner's salt -> wok trot runs right through it (rats stacked at 432 s)"
   }
  },
  "objects": [
@@ -633,6 +641,10 @@
      "at": "handup_t"
     },
     {
+     "rat": "cracker_1",
+     "walk": "cracker_1_aside"
+    },
+    {
      "crew": [
       "taster",
       "chef"
@@ -674,6 +686,12 @@
      "to": "gone",
      "rat": "taster",
      "on": "landed"
+    },
+    {
+     "sync": [
+      "cracker_1",
+      "taster"
+     ]
     },
     {
      "give": "plate_egg",
