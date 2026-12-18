@@ -3,16 +3,15 @@
  "hz": 10,
  "frames": 7200,
  "rats": 16,
- "fingerprint": "p9521ba89",
- "bytes": 329398,
- "runs": 1229,
- "correctedFramesPct": 44.4,
+ "fingerprint": "p12bc2012",
+ "bytes": 329892,
+ "runs": 1234,
+ "correctedFramesPct": 44.5,
  "maxCorrection": 0.1839,
  "overlap": 22,
- "smoothedFrames": 4079,
+ "smoothedFrames": 4062,
  "smoothedAt": [
   "chef@427",
-  "chef@428",
   "chef@433",
   "chef@434",
   "chef@454",
@@ -24,6 +23,7 @@
   "chef@571",
   "chef@572",
   "chef@612",
+  "chef@428",
   "taster@3",
   "taster@4",
   "taster@10",
@@ -55,6 +55,7 @@
   "taster@425",
   "taster@426",
   "taster@428",
+  "taster@429",
   "taster@431",
   "taster@436",
   "taster@437",
@@ -69,8 +70,7 @@
   "taster@450",
   "taster@451",
   "taster@452",
-  "taster@453",
-  "taster@454"
+  "taster@453"
  ],
  "overlapSamples": [
   {
@@ -117,15 +117,15 @@
   },
   {
    "t": 381,
+   "a": "scallion_cut",
+   "b": "porter_a",
+   "dist": 0.033
+  },
+  {
+   "t": 383,
    "a": "cracker_1",
    "b": "porter_a",
    "dist": 0.03
-  },
-  {
-   "t": 382,
-   "a": "cracker_1",
-   "b": "porter_a",
-   "dist": 0.038
   },
   {
    "t": 388.5,
@@ -137,7 +137,7 @@
    "t": 400,
    "a": "cracker_1",
    "b": "scallion_cut",
-   "dist": 0.012
+   "dist": 0.015
   },
   {
    "t": 427,
@@ -149,7 +149,7 @@
    "t": 428,
    "a": "chef",
    "b": "plater",
-   "dist": 0.026
+   "dist": 0.031
   },
   {
    "t": 429,

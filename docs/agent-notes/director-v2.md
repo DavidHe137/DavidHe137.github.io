@@ -203,3 +203,13 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
   taking it back. cracker_1 now steps to `cracker_1_aside` (0.86, -0.29) and syncs with the taster before the return
   hand-off. 0.82 cost the chain 1.5 s (every later touch-up of chef/taster/cracker_1 off); 0.86 moves it < 0.5 s.
   Closest approach 0 -> 6 cm; a targeted rats-only round (`--tmin 425 --tmax 620`) re-fit the shifted window.
+- **Pair carries stay on the counter.** The noodle pot's centre route (64-105 s) hugged the back ledge, a single rat's
+  lane, so the far carrier walked 18 cm inside the backsplash and the pot went half through it (very visible behind
+  the poster ledge), and near the sink the front carrier walked off the counter edge. Each interior centre point now
+  slides sideways, away from the side with no support (nothing within 4.5 cm below, body radius included), until both
+  carriers stand on something. To keep the cycle's timing (every touch-up depends on it) the carriers walk the slid
+  route at speed x new/planned length and set the load down at the planned end spots: the schedule is identical to
+  the frame (checked segment by segment).
+- Tomato wedges: `slide_2` moved to the front of the board (the three 11.7 cm spreads in a line overlapped). The
+  plating spider rides the pot at local +z (+x faced the backsplash during the carry). Steam colours warmed
+  (#fff3e4 / #f7ecdf): the 85 % white balance turned the pure-white puffs blue.

@@ -1316,19 +1316,47 @@ export async function createDirector(opts) {
 					if (centre) break;
 				}
 				if (!centre) centre = route(p0.clone(), to.clone(), tLift, RAT_R, st.carry);
-				const offsetPath = (sideSign) => centre.map((c, i) => {
-					const pv = centre[Math.max(0, i - 1)], nx = centre[Math.min(centre.length - 1, i + 1)];
+				// both rats must stand on something: the centre route hugs the back ledge (a single rat's lane), which put
+				// the far rat of the noodle pot 18 cm inside the backsplash and the pot half through it (86-102 s). Slide
+				// each centre point sideways, away from the side with no support, until both offsets are on the counter
+				const centre0 = centre.map((c) => c.clone()); // the route as planned, before the support slide (timing reference)
+				{
+					// supported = something at most 4.5 cm below (a prop underfoot is still support), body width included
+					const supp1 = (q, y) => ground(q.x, q.z, y + 0.08, 0.02) > y - 0.045;
+					const supp = (q, y, side) => supp1(q, y) && supp1(q.clone().addScaledVector(side, RAT_R), y);
+					for (let i = 1; i < centre.length - 1; i++) {
+						const c = centre[i], pv = centre[i - 1], nx = centre[i + 1];
+						const dir = nx.clone().sub(pv).setY(0);
+						if (dir.lengthSq() < 1e-8) continue;
+						dir.normalize();
+						const perp = new THREE.Vector3(dir.z, 0, -dir.x), dA = out(A).length(), dB = out(B).length();
+						for (let k = 0; k <= 30; k++) {
+							const qa = c.clone().addScaledVector(perp, dA), qb = c.clone().addScaledVector(perp, -dB);
+							const okA = supp(qa, c.y, perp), okB = supp(qb, c.y, perp.clone().negate());
+							if ((okA && okB) || (!okA && !okB)) break;
+							c.addScaledVector(perp, okA ? 0.01 : -0.01);
+						}
+					}
+				}
+				const offsetPathOf = (cen, sideSign) => cen.map((c, i) => {
+					const pv = cen[Math.max(0, i - 1)], nx = cen[Math.min(cen.length - 1, i + 1)];
 					const dir = nx.clone().sub(pv).setY(0).normalize();
 					const perp = new THREE.Vector3(dir.z, 0, -dir.x).multiplyScalar(sideSign);
 					const q = c.clone().addScaledVector(perp, sideSign > 0 ? out(A).length() : out(B).length());
 					q.y = ground(q.x, q.z, c.y + 0.02) || c.y;
 					return q;
 				});
+				const offsetPath = (sideSign) => { const P = offsetPathOf(centre, sideSign); P[P.length - 1] = offsetPathOf(centre0, sideSign)[P.length - 1]; return P; }; // set down where planned
 				// which side is A? the sign that puts the offset closest to rat a's current spot
 				const sA = rs[a].p.distanceTo(offsetPath(1)[0]) <= rs[a].p.distanceTo(offsetPath(-1)[0]) ? 1 : -1;
 				const pathA = offsetPath(sA), pathB = offsetPath(-sA);
-				walk(a, pathA[pathA.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: [rs[a].p.clone(), ...pathA.slice(1)], speed: st.speed, allowInside: true });
-				walk(b, pathB[pathB.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: [rs[b].p.clone(), ...pathB.slice(1)], speed: st.speed, allowInside: true });
+				// keep each rat's walk as long as on the planned route (the slide shortened the pot carry 0.7 s and moved the
+				// rest of the cycle, and every touch-up with it): speed x new length / planned length
+				const plen = (r, P) => { let L = rs[r].p.distanceTo(P[1] || P[0]); for (let i = 2; i < P.length; i++) L += P[i].distanceTo(P[i - 1]); return L; };
+				const keep = (r, P, P0) => { const l0 = plen(r, P0); return l0 > 1e-3 ? Math.min(1, plen(r, P) / l0) : 1; };
+				const kA = keep(a, pathA, offsetPathOf(centre0, sA)), kB = keep(b, pathB, offsetPathOf(centre0, -sA));
+				walk(a, pathA[pathA.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: [rs[a].p.clone(), ...pathA.slice(1)], speed: (st.speed || 1) * kA, allowInside: true });
+				walk(b, pathB[pathB.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: [rs[b].p.clone(), ...pathB.slice(1)], speed: (st.speed || 1) * kB, allowInside: true });
 				const t1 = Math.max(rs[a].t, rs[b].t);
 				for (const r of [a, b]) if (rs[r].t < t1) act(r, "carry_pair", { for: t1 - rs[r].t, offset: 0 });
 				const eA = pathA[pathA.length - 1], eB = pathB[pathB.length - 1];

@@ -1,5 +1,5 @@
 {
- "note": "\u00a724c post-bake touch-ups: eased per-entity corrections (rat|obj, t0, t1, dpos, dyaw deg, lift m), applied after the bake as a pure function of cycle time. Written by tools/touchup_search.mjs; never changes the schedule.",
+ "note": "§24c post-bake touch-ups: eased per-entity corrections (rat|obj, t0, t1, dpos, dyaw deg, lift m), applied after the bake as a pure function of cycle time. Written by tools/touchup_search.mjs; never changes the schedule.",
  "entries": [
   {
    "rat": "peeler_2",
@@ -12,7 +12,7 @@
    ],
    "dyaw": -15,
    "lift": 0.0,
-   "note": "touchup_search: 84 -> 36 mm\u00b7n"
+   "note": "touchup_search: 84 -> 36 mm·n"
   },
   {
    "rat": "peeler_2",
@@ -25,7 +25,7 @@
    ],
    "dyaw": -15,
    "lift": 0.0,
-   "note": "touchup_search: 17 -> 0 mm\u00b7n"
+   "note": "touchup_search: 17 -> 0 mm·n"
   },
   {
    "rat": "taster",
@@ -38,7 +38,7 @@
    ],
    "dyaw": 0,
    "lift": 0.0,
-   "note": "touchup_search: 47 -> 8 mm\u00b7n"
+   "note": "touchup_search: 47 -> 8 mm·n"
   },
   {
    "rat": "taster",
@@ -51,7 +51,7 @@
    ],
    "dyaw": 0,
    "lift": 0.0,
-   "note": "touchup_search: 22 -> 0 mm\u00b7n"
+   "note": "touchup_search: 22 -> 0 mm·n"
   },
   {
    "rat": "taster",
@@ -64,7 +64,7 @@
    ],
    "dyaw": 15,
    "lift": 0.0,
-   "note": "touchup_search: 52 -> 23 mm\u00b7n"
+   "note": "touchup_search: 52 -> 23 mm·n"
   },
   {
    "rat": "taster",
@@ -77,7 +77,7 @@
    ],
    "dyaw": -15,
    "lift": 0.0,
-   "note": "touchup_search: 19 -> 7 mm\u00b7n"
+   "note": "touchup_search: 19 -> 7 mm·n"
   },
   {
    "rat": "chef",
@@ -90,7 +90,7 @@
    ],
    "dyaw": 15,
    "lift": 0.0,
-   "note": "touchup_search: 107 -> 20 mm\u00b7n"
+   "note": "touchup_search: 107 -> 20 mm·n"
   },
   {
    "rat": "cracker_1",
@@ -103,7 +103,7 @@
    ],
    "dyaw": -15,
    "lift": 0.0,
-   "note": "touchup_search: 195 -> 94 mm\u00b7n"
+   "note": "touchup_search: 195 -> 94 mm·n"
   },
   {
    "rat": "plater",
@@ -116,7 +116,7 @@
    ],
    "dyaw": 0,
    "lift": 0.0,
-   "note": "touchup_search: 33 -> 0 mm\u00b7n"
+   "note": "touchup_search: 33 -> 0 mm·n"
   },
   {
    "rat": "porter_a",
@@ -129,7 +129,7 @@
    ],
    "dyaw": 0,
    "lift": 0.0,
-   "note": "touchup_search: 101 -> 42 mm\u00b7n"
+   "note": "touchup_search: 101 -> 42 mm·n"
   },
   {
    "rat": "porter_a",
@@ -142,7 +142,7 @@
    ],
    "dyaw": 0,
    "lift": 0.0,
-   "note": "touchup_search: 424 -> 138 mm\u00b7n"
+   "note": "touchup_search: 424 -> 138 mm·n"
   },
   {
    "rat": "porter_a",
@@ -155,7 +155,7 @@
    ],
    "dyaw": -15,
    "lift": 0.0,
-   "note": "touchup_search: 104 -> 29 mm\u00b7n"
+   "note": "touchup_search: 104 -> 29 mm·n"
   },
   {
    "rat": "scallion_cut",
@@ -168,7 +168,7 @@
    ],
    "dyaw": 15,
    "lift": 0.0,
-   "note": "touchup_search: 39 -> 0 mm\u00b7n"
+   "note": "touchup_search: 39 -> 0 mm·n"
   },
   {
    "rat": "scallion_cut",
@@ -181,7 +181,7 @@
    ],
    "dyaw": -15,
    "lift": 0.0,
-   "note": "touchup_search: 66 -> 29 mm\u00b7n"
+   "note": "touchup_search: 66 -> 29 mm·n"
   },
   {
    "rat": "scallion_cut",
@@ -194,7 +194,7 @@
    ],
    "dyaw": 15,
    "lift": 0.0,
-   "note": "touchup_search: 192 -> 0 mm\u00b7n"
+   "note": "touchup_search: 192 -> 0 mm·n"
   },
   {
    "rat": "blancher",
@@ -207,7 +207,7 @@
    ],
    "dyaw": 15,
    "lift": 0.0,
-   "note": "touchup_search: 53 -> 12 mm\u00b7n"
+   "note": "touchup_search: 53 -> 12 mm·n"
   },
   {
    "rat": "blancher",
@@ -220,7 +220,7 @@
    ],
    "dyaw": 15,
    "lift": 0.0,
-   "note": "touchup_search: 25 -> 0 mm\u00b7n"
+   "note": "touchup_search: 25 -> 0 mm·n"
   },
   {
    "rat": "blancher",
@@ -233,7 +233,7 @@
    ],
    "dyaw": 0,
    "lift": 0.025,
-   "note": "touchup_search: 40 -> 11 mm\u00b7n"
+   "note": "touchup_search: 40 -> 11 mm·n"
   },
   {
    "rat": "chopper",
@@ -246,7 +246,7 @@
    ],
    "dyaw": 0,
    "lift": 0.0,
-   "note": "touchup_search: 17 -> 4 mm\u00b7n"
+   "note": "touchup_search: 17 -> 4 mm·n"
   },
   {
    "rat": "cracker_2",
@@ -259,7 +259,7 @@
    ],
    "dyaw": 15,
    "lift": 0.0,
-   "note": "touchup_search: 25 -> 0 mm\u00b7n"
+   "note": "touchup_search: 25 -> 0 mm·n"
   },
   {
    "rat": "peeler_2",
@@ -4540,6 +4540,71 @@
    "dyaw": -15,
    "lift": -0.01,
    "note": "touchup_search: rat_prop vs obj:wok_eggs"
+  },
+  {
+   "rat": "chopper",
+   "t0": 427,
+   "t1": 431,
+   "dpos": [
+    -0.02,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_rat vs rat:cracker_1"
+  },
+  {
+   "rat": "scallion_cut",
+   "t0": 73,
+   "t1": 77,
+   "dpos": [
+    0.06,
+    0,
+    -0.08
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs kitchen"
+  },
+  {
+   "rat": "blancher",
+   "t0": 88,
+   "t1": 95,
+   "dpos": [
+    0.015,
+    0,
+    0.015
+   ],
+   "dyaw": 15,
+   "lift": 0,
+   "note": "touchup_search: rat_prop/rat_prop vs obj:egg_bowl"
+  },
+  {
+   "rat": "blancher",
+   "t0": 97,
+   "t1": 104,
+   "dpos": [
+    0.035,
+    0,
+    0.08
+   ],
+   "dyaw": 15,
+   "lift": 0.025,
+   "note": "touchup_search: rat_float/held_vs_holder vs kitchen"
+  },
+  {
+   "rat": "peeler_1",
+   "t0": 82,
+   "t1": 86,
+   "dpos": [
+    -0.015,
+    0,
+    0.015
+   ],
+   "dyaw": -15,
+   "lift": -0.02,
+   "note": "touchup_search: rat_rat (other side of rat:noodle_cook)"
   }
  ]
 }

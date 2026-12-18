@@ -1,5 +1,5 @@
 {
- "note": "wok unit fragment (animation-wok), \u00a720b quadruped rats. Places, objects and tasks here replace/extend content/scene/animation.json by id. Station geometry matches the constants at the top of tools/blender/anim_clips_wok.py (WOK, PARTNER_AT). Chef and taster stand side by side on the crate and work the real tools as crews (lead clip carries the tool frame; partner paws IK'd to socket_grip_<g>); helpers on the counter hand things up (give at handup places). Wok states are props.glb state_* names: dry -> empty (oil film) -> scramble -> empty -> saucy -> final.",
+ "note": "wok unit fragment (animation-wok), §20b quadruped rats. Places, objects and tasks here replace/extend content/scene/animation.json by id. Station geometry matches the constants at the top of tools/blender/anim_clips_wok.py (WOK, PARTNER_AT). Chef and taster stand side by side on the crate and work the real tools as crews (lead clip carries the tool frame; partner paws IK'd to socket_grip_<g>); helpers on the counter hand things up (give at handup places). Wok states are props.glb state_* names: dry -> empty (oil film) -> scramble -> empty -> saucy -> final.",
  "places": {
   "wok_crate": {
    "stand": "chef",
@@ -126,7 +126,7 @@
     0.94,
     -0.115
    ],
-   "note": "\u00a724c: rests on the serving plate (it shared the oil dish spot and floated 67 mm on the dish)"
+   "note": "§24c: rests on the serving plate (it shared the oil dish spot and floated 67 mm on the dish)"
   },
   "cracker_1_wait": {
    "at": [
@@ -498,12 +498,12 @@
        0
       ]
      },
-     "note": "\u00a724c: the used dish stacks into the used egg bowl (it lay inside the crate footprint, under the chef's tail)"
+     "note": "§24c: the used dish stacks into the used egg bowl (it lay inside the crate footprint, under the chef's tail)"
     },
     {
      "rat": "scallion_cut",
      "home": true,
-     "note": "\u00a724c: out of the hand-up area once its dish is down (it waited 7 cm from cracker_1 for ~60 s)"
+     "note": "§24c: out of the hand-up area once its dish is down (it waited 7 cm from cracker_1 for ~60 s)"
     },
     {
      "rat": "chopper",
