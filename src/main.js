@@ -404,7 +404,9 @@ if (lean) {
 		post.preRender = () => gb.update();
 		stats.gpuBatch = gb.stats;
 	}
-	const blobs = blobShadows(scene, () => pickables().map((p) => p.object));
+	// rats and the director's loose objects (bowls, eggs, tools: adopted props_* nodes have their shadow in the bake)
+	const objRoots = () => Object.values(ctx.director?.objects || {}).filter((o) => !o.adopted).map((o) => o.holder);
+	const blobs = blobShadows(scene, () => [...pickables().map((p) => p.object), ...objRoots()], { max: 96, ground: ctx.director?.ground ? (x, z, y) => ctx.director.ground(x, z, y, 0) : null });
 	const pre = post.preRender;
 	post.preRender = () => { pre?.(); blobs.update(); };
 	mark("gpuBatch");

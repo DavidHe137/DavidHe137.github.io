@@ -358,7 +358,9 @@ export function addProbe(scene, { sh9 = null, intensity = 1 } = {}) {
 
 // §25c blob shadows (lean): one soft dark disc under each rat, ONE instanced draw for all of them. The baked room is
 // unlit, so a shadow map would never land on it; the bake already holds the static shadows.
-export function blobShadows(scene, getRoots, { max = 32, opacity = 0.55 } = {}) {
+// getRoots() -> Object3D[]; ground(x, z, yFrom) -> support height or null (optional): the blob sits on the support under
+// the object and shrinks as the object rises off it (gone above `lift`), so a held or tossed object leaves no disc in mid-air.
+export function blobShadows(scene, getRoots, { max = 32, opacity = 0.7, ground = null, lift = 0.06 } = {}) {
 	const cv = document.createElement("canvas");
 	cv.width = cv.height = 64;
 	const g = cv.getContext("2d");
@@ -375,18 +377,25 @@ export function blobShadows(scene, getRoots, { max = 32, opacity = 0.55 } = {}) 
 	im.renderOrder = 1;
 	im.count = 0;
 	scene.add(im);
-	const box = new THREE.Box3(), size = new THREE.Vector3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+	const box = new THREE.Box3(), bb = new THREE.Box3(), size = new THREE.Vector3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+	// visible meshes only: director holders also carry their hidden state variants
+	const visBox = (o) => { box.makeEmpty(); const walk = (n) => { if (!n.visible) return; if (n.isMesh && n.geometry && n.material !== mat) { if (!n.geometry.boundingBox) n.geometry.computeBoundingBox(); bb.copy(n.geometry.boundingBox).applyMatrix4(n.matrixWorld); box.union(bb); } for (const c of n.children) walk(c); }; walk(o); return box; };
 	return {
 		mesh: im,
 		update() {
 			let n = 0;
 			for (const o of getRoots()) {
 				if (n >= max || !o?.visible || !o.parent) continue;
-				box.setFromObject(o);
+				visBox(o);
 				if (box.isEmpty()) continue;
 				box.getSize(size);
-				const r = Math.max(size.x, size.z) * 0.62 + 0.02;
-				p.set((box.min.x + box.max.x) / 2, box.min.y + 0.003, (box.min.z + box.max.z) / 2);
+				let r = Math.max(size.x, size.z) * 0.62 + 0.02, y = box.min.y;
+				const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+				if (ground) {
+					const g = ground(cx, cz, box.min.y + 0.01);
+					if (g != null && g > -1) { const gap = Math.max(0, box.min.y - g); if (gap > lift) continue; r *= 1 - 0.6 * (gap / lift); y = Math.min(y, g); }
+				}
+				p.set(cx, y + 0.008, cz); // 8 mm: the drawn counter top sits a few mm above the collision surface, which buried the disc
 				m.compose(p, q, sc.set(r, 1, r));
 				im.setMatrixAt(n++, m);
 			}
