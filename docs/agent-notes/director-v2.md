@@ -185,3 +185,11 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
   lean path's exposure was always overwritten by `exposure.baked` (main.js), so it has its own `exposure.leanBaked`
   (1.34). Default camera lower and flatter (wine glass in frame, a third less drawer front). The audit's "visible"
   set follows the default camera, so a framing change moves the gate a little (68 -> 70 here with the prop changes).
+- Lean blob shadows (`lean.js blobShadows`) now take the director's loose objects too (not adopted props_* nodes:
+  their shadow is in the bake), boxed from visible meshes only (holders carry hidden state variants), seated on
+  `director.ground` below and shrunk to nothing 6 cm off it (held tools, tossed eggs). The disc must sit 8 mm over the
+  collision height: the drawn counter top is a few mm above it and buried the 3 mm disc (rat shadows were mostly
+  invisible before this). Opacity 0.7.
+- Looked at and left: the two-handed knife carry is upright by design (carry clip tool frame); the candle sits 2 cm
+  under the poster ledge (props_dress SPOTS.candle, needs a Blender re-bake to move); ~75 % of rat-time is waiting,
+  already broken into watch / rear-up / look-around beats (§24b fill); sniff and idle_breathe stay out (they clip).
