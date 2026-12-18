@@ -50,7 +50,7 @@ const { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } = require("meshoptim
 const sharp = require("sharp");
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const pos = [], opt = { qpos: 12, error: 0.0006, thin: "spider|strainer|whisk|wire|rack|grate|grille|lattice|spoke|chopstick|whisker|colander|mesh_|string|twine|tonearm",  atlas: 2048, q: 80, tile: 128, label: 256, report: "" };
+const pos = [], opt = { qpos: 12, error: 0.0006, thin: "spider|strainer|whisk|wire|rack|grate|grille|lattice|spoke|chopstick|whisker|colander|mesh_|string|twine|tonearm|recipe_card|jar_label",  atlas: 2048, q: 80, tile: 128, label: 256, report: "" };
 const a = process.argv.slice(2);
 for (let i = 0; i < a.length; i++) { if (a[i].startsWith("--")) { const k = a[i].slice(2); opt[k] = isNaN(Number(a[i + 1])) ? a[i + 1] : Number(a[i + 1]); i++; } else pos.push(a[i]); }
 const IN = path.resolve(root, pos[0] || "assets/models/props.glb"), OUT = path.resolve(root, pos[1] || "assets/models/props_lean.glb");
