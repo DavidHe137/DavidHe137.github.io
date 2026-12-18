@@ -485,6 +485,7 @@ export async function createFX(ctx = {}) {
 	// wok steam follows the wok burner: props.setBurner("prop_wok", v) is called by the director
 	const offBurner = propsApi?.onBurner?.((vessel, v) => { if (vessel === "prop_wok") api.setWokHeat(v); });
 	const disposeAll = () => { offBurner?.(); dispose(); };
+	if (cfg.tint) api.setTint(cfg.tint); // unlit FX under the warm room light (fx.json tint): pure white turned blue after the grade's white balance
 	return { api, update, dispose: disposeAll };
 }
 
