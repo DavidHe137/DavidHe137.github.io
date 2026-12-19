@@ -4930,6 +4930,32 @@
    "dyaw": -15,
    "lift": 0.01,
    "note": "touchup_search: rat_prop vs kitchen"
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 460,
+   "t1": 464,
+   "dpos": [
+    0.015,
+    0,
+    -0.015
+   ],
+   "dyaw": 0,
+   "lift": -0.01,
+   "note": "touchup_search: held_vs_holder vs obj:wok_spoon"
+  },
+  {
+   "rat": "porter_b",
+   "t0": 31,
+   "t1": 35,
+   "dpos": [
+    0.05,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": -0.02,
+   "note": "touchup_search: rat_sunk vs kitchen"
   }
  ]
 }
