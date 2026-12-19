@@ -211,14 +211,23 @@ export function propCorrection(animScene, modelRoot, side) {
 // ---------------------------------------------------------------------------------
 // small dynamics helpers
 // ---------------------------------------------------------------------------------
+// semi-implicit Euler on x'' = -k x - c x' is stable only for small steps (omega*h < 2, and less with heavy
+// damping): substep so omega*h <= 1 and c*h <= 1.5. At 60 fps every spring here takes one step, as before;
+// at 30 fps and below the stiff ones take 2-3 (they had diverged to NaN: eyes, whiskers; tools/check_cycle.mjs)
+function stableSteps(k, c, dt) { return Math.max(1, Math.ceil(dt * Math.max(Math.sqrt(k), c / 1.5))); }
 class Spring3 {
 	// critically-ish damped vector spring toward a target
 	constructor(freq = 4, damp = 0.8) { this.x = V(); this.v = V(); this.k = (2 * Math.PI * freq) ** 2; this.c = 2 * damp * Math.sqrt(this.k); this.init = false; }
 	step(target, dt) {
 		if (!this.init) { this.x.copy(target); this.init = true; return this.x; }
-		_v4.copy(target).sub(this.x).multiplyScalar(this.k).addScaledVector(this.v, -this.c);
-		this.v.addScaledVector(_v4, dt);
-		this.x.addScaledVector(this.v, dt);
+		// substeps keep semi-implicit Euler stable (see stableSteps): the 7 Hz eye spring went NaN at 30 fps
+		const n = stableSteps(this.k, this.c, dt), h = dt / n;
+		for (let i = 0; i < n; i++) {
+			_v4.copy(target).sub(this.x).multiplyScalar(this.k).addScaledVector(this.v, -this.c);
+			this.v.addScaledVector(_v4, h);
+			this.x.addScaledVector(this.v, h);
+		}
+		if (!Number.isFinite(this.x.x + this.x.y + this.x.z + this.v.x + this.v.y + this.v.z)) { this.x.copy(target); this.v.set(0, 0, 0); }
 		return this.x;
 	}
 	reset() { this.init = false; this.v.set(0, 0, 0); }
@@ -227,10 +236,15 @@ class Spring3 {
 class Osc {
 	// damped angular oscillator driven by an external acceleration
 	constructor(freq, damp) { this.k = (2 * Math.PI * freq) ** 2; this.c = 2 * damp * Math.sqrt(this.k); this.x = V(); this.v = V(); }
+	// the 9.5 Hz whisker spring at 30 fps (omega*dt 1.99) grew without bound and went NaN: substeps (stableSteps)
 	step(force, dt) {
-		_v4.copy(this.x).multiplyScalar(-this.k).addScaledVector(this.v, -this.c).add(force);
-		this.v.addScaledVector(_v4, dt);
-		this.x.addScaledVector(this.v, dt);
+		const n = stableSteps(this.k, this.c, dt), h = dt / n;
+		for (let i = 0; i < n; i++) {
+			_v4.copy(this.x).multiplyScalar(-this.k).addScaledVector(this.v, -this.c).add(force);
+			this.v.addScaledVector(_v4, h);
+			this.x.addScaledVector(this.v, h);
+		}
+		if (!Number.isFinite(this.x.x + this.x.y + this.x.z + this.v.x + this.v.y + this.v.z)) this.reset();
 		return this.x;
 	}
 	reset() { this.x.set(0, 0, 0); this.v.set(0, 0, 0); }

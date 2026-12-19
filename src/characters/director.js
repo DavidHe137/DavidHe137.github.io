@@ -737,11 +737,13 @@ export async function createDirector(opts) {
 		if (iv.mode === "frames") return rs[iv.rat].p.clone();
 		return iv.p1 ? iv.p1.clone() : objPosAt(iv.inTo, t);
 	}
+	let SRC = null; // provenance: "<task>#<step index>" of the step being compiled (tools/check_cycle.mjs names it)
 	function addSeg(id, seg) {
 		const S = rs[id];
+		if (SRC && !seg.src) seg.src = SRC;
 		// fill any gap since the last segment (S.t can be bumped to a step's start with no segment)
 		const L = SEG[id], tEnd = L.length ? L[L.length - 1].t1 : 0;
-		if (seg.t0 > tEnd + 1e-6) L.push({ t0: tEnd, t1: seg.t0, kind: "idle", clip: idleClip(id), p: S.p.clone(), yaw: S.yaw });
+		if (seg.t0 > tEnd + 1e-6) L.push({ t0: tEnd, t1: seg.t0, kind: "idle", clip: idleClip(id), p: S.p.clone(), yaw: S.yaw, src: SRC });
 		SEG[id].push(seg);
 		S.t = seg.t1;
 	}
@@ -1101,7 +1103,9 @@ export async function createDirector(opts) {
 	const runTask = (task) => {
 		const start = Math.max(0, ...(task.after || []).map((a) => taskEnd[a] ?? (warn(`task ${task.id}: unknown dependency ${a}`), 0)), task.at ?? 0);
 		const touched = new Set();
+		let stepIx = 0;
 		for (const st of task.steps || []) {
+			SRC = task.id + "#" + stepIx++;
 			const rat = st.rat;
 			if (rat && !rs[rat]) { warn(`task ${task.id}: rat '${rat}' missing`); continue; }
 			const S = rat ? rs[rat] : null;
@@ -1430,11 +1434,13 @@ export async function createDirector(opts) {
 		runTask(task);
 	}
 	// loop closure: everybody walks home and idles until the cycle ends
+	SRC = "loop_close";
 	for (const id of ids) {
 		const S = rs[id];
 		if (S.t < CYCLE - 3) walk(id, place(R_[id].home || id).p, { allowInside: place(R_[id].home || id).inside });
 		if (S.t < CYCLE) act(id, idleClip(id), { for: CYCLE - S.t });
 	}
+	SRC = null;
 	const lastEnd = Math.max(0, ...Object.values(taskEnd));
 	if (lastEnd > CYCLE) warn(`recipe runs ${lastEnd.toFixed(0)} s, longer than the ${CYCLE} s cycle`);
 	for (const L of Object.values(OBJ)) L[L.length - 1].t1 = Infinity;
@@ -1510,7 +1516,7 @@ export async function createDirector(opts) {
 			const riseLen = (meta.rear_up?.length || 0.5) + (meta.settle?.length || 0.5);
 			const beat = (clip, dur, look) => {
 				const t0 = t, c = hasClip(clip) ? clip : restClip;
-				out.push({ t0, t1: t0 + dur, kind: "act", clip: c, once: meta[c]?.loop === false, tau: (tt) => tt - t0, p, yaw, fill: true });
+				out.push({ t0, t1: t0 + dur, kind: "act", clip: c, once: meta[c]?.loop === false, tau: (tt) => tt - t0, p, yaw, fill: true, src: first.src });
 				if (look) { const w = watchTarget(id, p, yaw, t0 + dur * 0.5); if (w) LOOK.push({ id, t0, t1: t0 + dur, at: lookTarget(w) }); }
 				t += dur;
 			};

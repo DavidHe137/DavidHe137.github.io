@@ -1,0 +1,44 @@
+[
+ {
+  "a": "^obj:(egg_\\d+b?|skins_\\d|tomato_\\d)$",
+  "b": "^obj:(egg_\\d+b?|skins_\\d|tomato_\\d)$",
+  "kind": "^prop_prop$",
+  "within": "compost",
+  "reason": "§gate (b): authored hand/tool contact only: food piled in the compost bowl"
+ },
+ {
+  "a": "^obj:(tomato_\\d|wok_eggs)$",
+  "b": "^obj:(tomato_\\d|wok_eggs)$",
+  "kind": "^prop_prop$",
+  "within": "wok",
+  "reason": "§gate (b): authored hand/tool contact only: food together in the wok"
+ },
+ {
+  "a": "^obj:(egg_\\d+b?|skins_\\d|tomato_\\d|noodles|noodle_clump_\\d|wok_eggs|scallions)$",
+  "b": "^obj:(pot|wok|colander|bowl_[123]|egg_bowl|ice_bath|compost|plate_egg|dish_whites|dish_greens|oil_dish)$",
+  "kind": "^(prop_prop|held_vs_surface)$",
+  "withinOther": true,
+  "reason": "§gate (b): authored hand/tool contact only: food in its vessel"
+ },
+ {
+  "a": "^obj:(spider|plating_spider|ladle|wok_spoon|long_chopsticks|chopsticks|tasting_spoon|brush|knife|paring_knife|scallion_knife|sponge)$",
+  "b": "^obj:(pot|wok|colander|bowl_[123]|egg_bowl|ice_bath|compost|plate_egg|dish_whites|dish_greens|oil_dish)$",
+  "kind": "^(prop_prop|held_vs_surface)$",
+  "withinOther": true,
+  "reason": "§gate (b): authored hand/tool contact only: tool tip in its vessel"
+ },
+ {
+  "a": "^obj:",
+  "b": "^rat:",
+  "kind": "^(rat_prop|held_vs_holder)$",
+  "bones": "^(hand|finger)",
+  "reason": "§gate (b): authored hand/tool contact only: paws on a handle/object (incl. the two-rat carry hand-off)"
+ },
+ {
+  "a": "^obj:(egg_\\d+b?|skins_\\d|tomato_\\d)$",
+  "b": "^kitchen$",
+  "kind": "^(prop_prop|held_vs_surface)$",
+  "mesh": "^compost_bin",
+  "reason": "§gate (b): food waste inside the kitchen compost bin (food in its vessel; director 2026-12-15)"
+ }
+]

@@ -6,6 +6,9 @@
 // Usage: node tools/bake_cycle.mjs [--hz 10] [--out content/scene/animation.bake.bin] [--report docs/shots/director/bake_report.json]
 // Format: "RBK1" u32 headerLen, JSON header {v, hz, cycle, fingerprint, q, rats, runs:[[ratIdx, f0, count, offset]]},
 // pad to 4, Int16 triples (dx, dy, dz) * q metres. Re-run after any change to animation.json, props or the director.
+// Afterwards it runs the fast checker (tools/check_cycle.mjs) on the new bake against the committed
+// docs/shots/director/check_report.json and lists NEW visible clipping/float/sink episodes with the task step that
+// caused each (--check 0 skips it; --strict 1 exits 1 on new ones).
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -131,3 +134,14 @@ const report = { cycle: info.cycle, hz: opt.hz, frames: N, rats: info.rats.lengt
 fs.mkdirSync(path.dirname(path.join(root, opt.report)), { recursive: true });
 fs.writeFileSync(path.join(root, opt.report), JSON.stringify(report, null, 1));
 console.log(JSON.stringify({ ...report, overlapSamples: report.overlapSamples.slice(0, 8) }, null, 1));
+// fast checker on the new bake, compared with the committed report (what this change made better or worse)
+if (opt.check !== 0) {
+	const { execFileSync, spawnSync } = await import("node:child_process");
+	const rel = "docs/shots/director/check_report.json", basePath = path.join(root, ".cache", "check_baseline.json");
+	let base = null;
+	try { fs.mkdirSync(path.dirname(basePath), { recursive: true }); fs.writeFileSync(basePath, execFileSync("git", ["show", "HEAD:" + rel], { cwd: root, maxBuffer: 1 << 26 })); base = basePath; } catch { console.error("check: no committed report yet (first run writes one)"); }
+	const args = [path.join(root, "tools/check_cycle.mjs"), "--out", rel, "--fail", opt.strict ? "new" : "none", ...(base ? ["--baseline", base] : [])];
+	const r = spawnSync(process.execPath, args, { cwd: root, stdio: "inherit" });
+	if (opt.strict && r.status) process.exit(1);
+}
+

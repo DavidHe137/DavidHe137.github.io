@@ -6,3 +6,4 @@ assets/src/
 assets/build/
 .shots/
 __pycache__/
+.cache/
