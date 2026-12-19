@@ -217,3 +217,5 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
 - `tasting_spoon` is out (state `gone`): animation.json's season_taste, the only task using it, is replaced by
   wok.json's, so it lay all cycle with its 19 cm handle across wok_side (cracker_1 on it 369-381 s, 15 s visible).
 - Touch-up rounds 8-10: rats only with `--minGain 0.3` (partial fixes kept; 0.5 had dried up): gate 55 -> 43.
+
+- noodle_clump_3 (plating): its gone/bowl_3 state flips now fire on the scoop's release like clumps 1-2; before, they waited for the spider's put back in the pot, so the clump rode the spider and dipped 18 mm into the counter at 465 s. Touch-up round 11 (+3 entries, 379). Gate 43 (visible 20 -> 19).

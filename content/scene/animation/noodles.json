@@ -844,6 +844,18 @@
      "dur": 0.05
     },
     {
+     "state": "noodle_clump_3",
+     "to": "gone",
+     "rat": "plater",
+     "on": "release"
+    },
+    {
+     "state": "bowl_3",
+     "to": "noodles",
+     "rat": "plater",
+     "on": "release"
+    },
+    {
      "rat": "plater",
      "pick": "plating_spider"
     },
@@ -859,18 +871,6 @@
       ]
      },
      "note": "§24c: back in the pot right after the last scoop (it lay at the plating spot through the meal, under the plater and cracker_1)"
-    },
-    {
-     "state": "noodle_clump_3",
-     "to": "gone",
-     "rat": "plater",
-     "on": "release"
-    },
-    {
-     "state": "bowl_3",
-     "to": "noodles",
-     "rat": "plater",
-     "on": "release"
     },
     {
      "state": "noodles",
