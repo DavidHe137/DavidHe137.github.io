@@ -214,3 +214,6 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
   plating spider rides the pot at local +z (+x faced the backsplash during the carry). FX warmed
   via `fx.json tint` (#ffd6a8, applied with `api.setTint`, which nothing called): every FX particle is unlit, so
   under the 85 % white balance pure-white steam came out blue.
+- `tasting_spoon` is out (state `gone`): animation.json's season_taste, the only task using it, is replaced by
+  wok.json's, so it lay all cycle with its 19 cm handle across wok_side (cracker_1 on it 369-381 s, 15 s visible).
+- Touch-up rounds 8-10: rats only with `--minGain 0.3` (partial fixes kept; 0.5 had dried up): gate 55 -> 43.

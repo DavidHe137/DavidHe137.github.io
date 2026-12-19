@@ -1247,7 +1247,8 @@
   {
    "id": "tasting_spoon",
    "type": "tasting_spoon",
-   "state": "_",
+   "state": "gone",
+   "note": "out of the scene: its taste step was replaced by the wok-spoon taste (wok.json season_taste), so it lay all cycle with its 19 cm handle across the wok_side station (cracker_1 stood on it 369-381 s)",
    "at": "taster_spot",
    "slot": [
     0.04,

@@ -4787,6 +4787,110 @@
    "dyaw": 0,
    "lift": 0,
    "note": "touchup_search: held_vs_holder vs obj:bowl_1"
+  },
+  {
+   "rat": "chef",
+   "t0": 448,
+   "t1": 452,
+   "dpos": [
+    -0.02,
+    0,
+    -0.015
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_prop vs prop:prop_serving_plate"
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 451,
+   "t1": 455,
+   "dpos": [
+    -0.05,
+    0,
+    0.015
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_rat vs rat:taster"
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 457,
+   "t1": 464,
+   "dpos": [
+    0.035,
+    0,
+    0.06
+   ],
+   "dyaw": 15,
+   "lift": 0.025,
+   "note": "touchup_search: held_vs_holder vs obj:wok_spoon"
+  },
+  {
+   "rat": "taster",
+   "t0": 334,
+   "t1": 338,
+   "dpos": [
+    0.015,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0.01,
+   "note": "touchup_search: rat_prop vs obj:oil_dish"
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 379,
+   "t1": 389,
+   "dpos": [
+    -0.08,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": -0.01,
+   "note": "touchup_search: rat_prop vs obj:wok_eggs"
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 403,
+   "t1": 407,
+   "dpos": [
+    -0.05,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "touchup_search: rat_rat vs rat:scallion_cut"
+  },
+  {
+   "rat": "scallion_cut",
+   "t0": 385,
+   "t1": 389,
+   "dpos": [
+    0.015,
+    0,
+    -0.015
+   ],
+   "dyaw": -15,
+   "lift": -0.01,
+   "note": "touchup_search: rat_prop vs obj:plating_spider"
+  },
+  {
+   "rat": "scallion_cut",
+   "t0": 403,
+   "t1": 407,
+   "dpos": [
+    -0.015,
+    0,
+    0.05
+   ],
+   "dyaw": 15,
+   "lift": 0.01,
+   "note": "touchup_search: rat_prop vs obj:oil_dish"
   }
  ]
 }
