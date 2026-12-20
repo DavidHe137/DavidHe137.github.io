@@ -12354,6 +12354,348 @@
     "src": "gather#32",
     "t": 582.7962
    }
+  },
+  {
+   "rat": "noodle_cook",
+   "t0": 3.5,
+   "t1": 4.5,
+   "ease": 0.3,
+   "dpos": [
+    0,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": -0.027,
+   "note": "resolve_cycle: rat_float rat:noodle_cook x kitchen 25 mm; window penalty 0.089 -> 0.024",
+   "anchor": {
+    "src": "pot_to_tap#0",
+    "t": 0
+   }
+  },
+  {
+   "rat": "chopper",
+   "t0": 97.5,
+   "t1": 98.5,
+   "ease": 0.3,
+   "dpos": [
+    -0.017,
+    0,
+    -0.0247
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_rat rat:cracker_2 x rat:chopper 22 mm; window penalty 0.034 -> 0.000",
+   "anchor": {
+    "src": "wedges#0",
+    "t": 54.0127
+   }
+  },
+  {
+   "rat": "blancher",
+   "t0": 139.5,
+   "t1": 140.5,
+   "ease": 0.3,
+   "dpos": [
+    0.0077,
+    0,
+    0.0392
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_prop kitchen x rat:blancher 19 mm; window penalty 0.053 -> 0.031",
+   "anchor": {
+    "src": "blanch#6",
+    "t": 128.7288
+   }
+  },
+  {
+   "rat": "blancher",
+   "t0": 166.5,
+   "t1": 167.5,
+   "ease": 0.3,
+   "dpos": [
+    -0.03,
+    0,
+    -0.0002
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_rat rat:blancher x rat:peeler_1 14 mm; window penalty 0.049 -> 0.022",
+   "anchor": {
+    "src": "blanch#28",
+    "t": 165.5169
+   }
+  },
+  {
+   "rat": "porter_a",
+   "t0": 383.5,
+   "t1": 384.5,
+   "ease": 0.3,
+   "dpos": [
+    -0.0399,
+    0,
+    -0.0026
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_prop obj:wok_eggs x rat:porter_a 24 mm; window penalty 0.215 -> 0.125",
+   "anchor": {
+    "src": "drain#2",
+    "t": 369.1013
+   }
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 376.5,
+   "t1": 379.5,
+   "ease": 0.3,
+   "dpos": [
+    0.0084,
+    0,
+    0.0288
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_rat rat:cracker_1 x rat:scallion_cut 20 mm; window penalty 0.053 -> 0.000",
+   "anchor": {
+    "src": "wok#28",
+    "t": 374.9285
+   }
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 405.5,
+   "t1": 407.5,
+   "ease": 0.3,
+   "dpos": [
+    -0.0447,
+    0,
+    -0.0056
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_rat rat:cracker_1 x rat:scallion_cut 20 mm; window penalty 0.061 -> 0.026",
+   "anchor": {
+    "src": "season_taste#8",
+    "t": 389.5944
+   }
+  },
+  {
+   "rat": "taster",
+   "t0": 356.5,
+   "t1": 357.5,
+   "ease": 0.3,
+   "dpos": [
+    0.0088,
+    0,
+    -0.0121
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_rat rat:taster x rat:cracker_1 14 mm; window penalty 0.008 -> 0.000",
+   "anchor": {
+    "src": "wok#14",
+    "t": 352.3343
+   }
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 428.5,
+   "t1": 429.5,
+   "ease": 0.3,
+   "dpos": [
+    -0.0399,
+    0,
+    -0.003
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_sunk rat:cracker_1 x prop:prop_serving_plate 13 mm; window penalty 0.057 -> 0.021",
+   "anchor": {
+    "src": "season_taste#10",
+    "t": 428.4762
+   }
+  },
+  {
+   "rat": "cracker_1",
+   "t0": 357.5,
+   "t1": 358.5,
+   "ease": 0.3,
+   "dpos": [
+    -0.007,
+    0,
+    -0.0097
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_prop prop:stand_chef x rat:cracker_1 13 mm; window penalty 0.014 -> 0.000",
+   "anchor": {
+    "src": "wok#17",
+    "t": 352.0021
+   }
+  },
+  {
+   "rat": "scallion_cut",
+   "t0": 682.5,
+   "t1": 683.5,
+   "ease": 0.3,
+   "dpos": [
+    0.0154,
+    0,
+    -0.0402
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_prop obj:bowl_3 x rat:scallion_cut 31 mm; window penalty 0.083 -> 0.029",
+   "anchor": {
+    "src": "restock_b#2",
+    "t": 680.8494
+   }
+  },
+  {
+   "rat": "scallion_wash",
+   "t0": 633.5,
+   "t1": 634.5,
+   "ease": 0.3,
+   "dpos": [
+    0,
+    0,
+    0
+   ],
+   "dyaw": 0,
+   "lift": 0.008,
+   "note": "resolve_cycle: held_vs_surface obj:bowl_1 x obj:bowl_2 28 mm; window penalty 0.098 -> 0.037",
+   "anchor": {
+    "src": "wash#7",
+    "t": 615.696
+   }
+  },
+  {
+   "rat": "chopper",
+   "t0": 632.5,
+   "t1": 633.5,
+   "ease": 0.3,
+   "dpos": [
+    -0.0439,
+    0,
+    -0.0101
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_rat rat:chopper x rat:scallion_wash 22 mm; window penalty 0.042 -> 0.014",
+   "anchor": {
+    "src": "gather#32",
+    "t": 573.9241
+   }
+  },
+  {
+   "rat": "plater",
+   "t0": 492.5,
+   "t1": 493.5,
+   "ease": 0.3,
+   "dpos": [
+    -0.0026,
+    0,
+    0.0117
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_prop obj:bowl_3 x rat:plater 18 mm; window penalty 0.018 -> 0.005",
+   "anchor": {
+    "src": "plate#0",
+    "t": 488.4516
+   }
+  },
+  {
+   "rat": "scorer",
+   "t0": 610.5,
+   "t1": 611.5,
+   "ease": 0.3,
+   "dpos": [
+    -0.0004,
+    0,
+    -0.012
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_prop obj:compost x rat:scorer 17 mm; window penalty 0.025 -> 0.000",
+   "anchor": {
+    "src": "eat#3",
+    "t": 586.2167
+   }
+  },
+  {
+   "rat": "seasoner",
+   "t0": 663.5,
+   "t1": 664.5,
+   "ease": 0.3,
+   "dpos": [
+    -0.0031,
+    0,
+    -0.0116
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_prop obj:bowl_2 x rat:seasoner 16 mm; window penalty 0.019 -> 0.009",
+   "anchor": {
+    "src": "loop_close",
+    "t": 611.7501
+   }
+  },
+  {
+   "rat": "peeler_2",
+   "t0": 609.5,
+   "t1": 610.5,
+   "ease": 0.3,
+   "dpos": [
+    0.0177,
+    0,
+    0.0242
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_rat rat:peeler_2 x rat:porter_a 14 mm; window penalty 0.024 -> 0.000",
+   "anchor": {
+    "src": "clean#2",
+    "t": 598.7501
+   }
+  },
+  {
+   "rat": "blancher",
+   "t0": 638.5,
+   "t1": 639.5,
+   "ease": 0.3,
+   "dpos": [
+    0,
+    0,
+    0
+   ],
+   "dyaw": 10,
+   "lift": 0,
+   "note": "resolve_cycle: rat_rat rat:blancher x rat:peeler_1 13 mm; window penalty 0.010 -> 0.000",
+   "anchor": {
+    "src": "gather#32",
+    "t": 582.7962
+   }
+  },
+  {
+   "rat": "seasoner",
+   "t0": 695.5,
+   "t1": 696.5,
+   "ease": 0.3,
+   "dpos": [
+    0.0398,
+    0,
+    0.0041
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "resolve_cycle: rat_prop prop:prop_candle x rat:seasoner 11 mm; window penalty 0.027 -> 0.000",
+   "anchor": {
+    "src": "loop_close",
+    "t": 611.7501
+   }
   }
  ]
 }
