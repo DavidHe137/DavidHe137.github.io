@@ -1294,8 +1294,26 @@ export async function createDirector(opts) {
 				const bb = solidBox(o.holder);
 				const half = bb.isEmpty() ? 0.06 : Math.max(0.03, (bb.max.x - bb.min.x) / 2);
 				const A = sockLocal("socket_carry_a", new THREE.Vector3(half, 0.05, 0)), B = sockLocal("socket_carry_b", new THREE.Vector3(-half, 0.05, 0));
-				const rotO = (v) => v.clone().setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yawO);
-				const out = (v) => rotO(v).setLength(rotO(v).length() + (meta.carry_pair?.carry?.side ?? 0.03));
+				let yawF = yawO; // the formation's heading (yawO unless a carrier's spot is over a drop, below)
+				const rotO = (v, y = yawF) => v.clone().setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), y);
+				const out = (v, y = yawF) => rotO(v, y).setLength(rotO(v, y).length() + (meta.carry_pair?.carry?.side ?? 0.03));
+				// a carrier's spot over a drop (the sink basin beside the wash bowl, 23 cm down) left the rat standing on
+				// air at counter height (618-620 s, tools/check_cycle.mjs): turn the formation round the load by the least
+				// angle that puts both spots on the load's level. Only that case: turning formations whose spot was
+				// merely higher (a ledge, a board) made those carries worse.
+				{
+					const baseY = ground(p0.x, p0.z, p0.y + 0.005, 0) || p0.y;
+					const g1 = (x, z) => { const g = ground(x, z, baseY + 0.02, 0.01); return g > 0 || !(ground(x, z) > 0) ? g : baseY; }; // only higher surfaces there: not a drop
+					const lvl = (q) => Math.min(...[[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([u, v]) => g1(q.x + u * RAT_R * 0.5, q.z + v * RAT_R * 0.5)));
+					const low = (y) => Math.min(lvl(p0.clone().add(out(A, y))), lvl(p0.clone().add(out(B, y))));
+					const level = (y) => [A, B].every((v) => Math.abs(lvl(p0.clone().add(out(v, y))) - baseY) < 0.01);
+					if (low(yawO) < baseY - 0.03) {
+						for (const dd of [15, -15, 30, -30, 45, -45, 60, -60, 75, -75, 90]) {
+							const y = yawO + THREE.MathUtils.degToRad(dd);
+							if (level(y)) { yawF = y; break; }
+						}
+					}
+				}
 				const spotA = (c) => { const q = c.clone().add(out(A)); q.y = ground(q.x, q.z, c.y + 0.02) || c.y; return q; };
 				const spotB = (c) => { const q = c.clone().add(out(B)); q.y = ground(q.x, q.z, c.y + 0.02) || c.y; return q; };
 				walk(a, spotA(p0), { start: tS, allowInside: true });
@@ -1305,7 +1323,7 @@ export async function createDirector(opts) {
 				for (const r of [a, b]) act(r, "reared_idle", { for: 0.6, face: rs[r].p.clone().add(new THREE.Vector3(Math.sin(yawO), 0, Math.cos(yawO))) }); // grip and lift
 				const tLift = Math.max(rs[a].t, rs[b].t) - 0.3;
 				const pawH = meta.carry_pair?.carry?.pawHeight ?? 0.09;
-				objPush(st.carry, { t0: tLift, mode: "carried2", rats: [a, b], A: A.clone(), B: B.clone(), yaw: yawO, pawH });
+				objPush(st.carry, { t0: tLift, mode: "carried2", rats: [a, b], A: A.clone(), B: B.clone(), yaw: yawF, pawH });
 				// route the PAIR: the centre path keeps the whole formation (load + both rats) clear of props;
 				// each rat follows it offset to its side, so the load turns with the path
 				const span = Math.max(out(A).length(), out(B).length()) + RAT_R;

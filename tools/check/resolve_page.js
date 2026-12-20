@@ -48,6 +48,7 @@ function candidates(ep, rat) {
 	const base = away.lengthSq() > 1e-8 ? Math.atan2(away.z, away.x) : 0;
 	const dirs = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, Math.PI].map((a) => base + a);
 	const mags = ep.kind === "rat_rat" ? [0.015, 0.03, 0.045] : [0.012, 0.025, 0.04];
+	if ((ep.depth || 0) > 0.03) mags.push(+Math.min(0.08, ep.depth * 1.4).toFixed(3)); // deep clashes (a bowl 5 cm into a walker) need more than 4 cm
 	for (const a of dirs) for (const m of mags) out.push({ dpos: [+(Math.cos(a) * m).toFixed(4), 0, +(Math.sin(a) * m).toFixed(4)], dyaw: 0, lift: 0 });
 	for (const y of [-20, -10, 10, 20]) out.push({ dpos: [0, 0, 0], dyaw: y, lift: 0 });
 	if (ep.kind === "rat_sunk") for (const l of [ep.depth + 0.003, ep.depth * 0.6]) out.push({ dpos: [0, 0, 0], dyaw: 0, lift: +l.toFixed(4) });
