@@ -327,7 +327,9 @@ let sampleId = 0;
 function boneOfPoint(R, p) { let best = null, bd = Infinity; for (const c of R.caps) { const d = new THREE.Line3(c.a, c.b).closestPointToPoint(p, true, _w).distanceTo(p) - c.r; if (d < bd) { bd = d; best = c.name; } } return best; }
 const _seg = new THREE.Line3(), _pt = new THREE.Vector3();
 
-export function sample(t) {
+// opts.only: check just that rat (its props, its rat pairs, objects it holds, its support), uncached
+export function sample(t, { only = null } = {}) {
+	const noCache = !!only;
 	const issues = [];
 	crossCache = new Map();
 	sampleId++;
@@ -339,7 +341,7 @@ export function sample(t) {
 	const heldBy = (oid) => holdersOf(oid, rt);
 	TM.rig = (TM.rig || 0) + performance.now() - _tm; _tm = performance.now();
 	// rig sanity: a bone whose world matrix is not finite collapses its vertices (or hides them) in the render
-	for (const R of rats) {
+	for (const R of only ? [] : rats) {
 		const bad = [];
 		R.root.traverse((o) => { if (o.isBone && !o.matrixWorld.elements.every(Number.isFinite)) bad.push(o.name); });
 		if (bad.length) push({ kind: "rig_nan", a: "rat:" + R.id, rat: R.id, depth: 0, bone: bad.slice(0, 4).join(","), at: arr(R.root.getWorldPosition(new THREE.Vector3())) });
@@ -349,12 +351,12 @@ export function sample(t) {
 	// a refitted BVH and depth is measured both ways (rat vertices inside the prop, prop vertices inside the
 	// rat), as the audit does with the real meshes. A held object ignores the holder's paw vertices.
 	for (const R of rats) {
-		if (R.root.visible === false) continue;
+		if (R.root.visible === false || (only && R.id !== only)) continue;
 		// cache: same pose (every bone matrix) + same nearby objects (matrices, held state) = same answer
 		R.hash = poseHash(R);
 		const near = objs.filter((P) => R.box.intersectsBox(P.box));
 		const ck = "rp|" + R.id + "|" + R.hash + "|" + near.map((P) => P.sid + ":" + matSig(P.mw) + (heldBy(P.key).includes(R.id) ? "h" : "")).join(",");
-		const hitC = CACHE.get(ck);
+		const hitC = noCache ? null : CACHE.get(ck);
 		if (hitC) { STATS.hit++; for (const x of hitC) push({ ...x }); continue; }
 		STATS.miss++;
 		const worst = new Map();
@@ -381,26 +383,27 @@ export function sample(t) {
 			const kind = held ? "held_vs_holder" : "rat_prop", me = "rat:" + R.id, key = kind + "|" + P.ent, w = worst.get(key);
 			if (!w || w.depth < r.d) worst.set(key, { kind, a: P.ent < me ? P.ent : me, b: P.ent < me ? me : P.ent, rat: R.id, obj: isObj ? P.key : null, aMesh: P.label, bMesh: R.id, depth: r3(Math.min(r.d, CAP)), at: arr(r.at), bone });
 		}
-		CACHE.set(ck, [...worst.values()]);
+		if (!noCache) CACHE.set(ck, [...worst.values()]);
 		for (const x of worst.values()) push({ ...x });
 	}
 	TM.ratprop = (TM.ratprop || 0) + performance.now() - _tm; _tm = performance.now();
 	// rat vs rat: fat capsules for candidates, exact skinned depth both ways
 	for (let i = 0; i < rats.length; i++) for (let j = i + 1; j < rats.length; j++) {
 		const A = rats[i], B = rats[j];
+		if (only && A.id !== only && B.id !== only) continue;
 		if (!A.box.intersectsBox(B.box)) continue;
 		let cand = false;
 		for (const ca of A.caps) { for (const cb of B.caps) { if (ca.box.intersectsBox(cb.box) && segSeg(ca.a, ca.b, cb.a, cb.b) < Math.max(ca.rCore + cb.rCore, ca.r + cb.r - O.tol * O.gateK)) { cand = true; break; } } if (cand) break; }
 		if (!cand) continue;
 		const ck = "rr|" + A.id + "|" + A.hash + "|" + B.id + "|" + B.hash;
-		let x = CACHE.get(ck);
+		let x = noCache ? undefined : CACHE.get(ck);
 		if (x === undefined) {
 			STATS.miss++;
 			const SA = skinRat(A), SB = skinRat(B);
 			const r1 = pairDepth(SA, SB.part, null), r2 = pairDepth(SB, SA.part, null);
 			const r = !r1 ? r2 : !r2 ? r1 : r1.d >= r2.d ? r1 : r2;
 			x = !r || r.d <= O.tol || !crosses(SA.part, SB.part) ? null : { kind: "rat_rat", a: "rat:" + A.id, b: "rat:" + B.id, rats: [A.id, B.id], depth: r3(Math.min(r.d, CAP)), at: arr(r.at), bone: boneOfPoint(A, r.at) + "/" + boneOfPoint(B, r.at) };
-			CACHE.set(ck, x);
+			if (!noCache) CACHE.set(ck, x);
 		} else STATS.hit++;
 		if (!x) continue;
 		x = { ...x };
@@ -426,9 +429,10 @@ export function sample(t) {
 		for (const [oid, parts] of byObj) {
 			const box = new THREE.Box3(); for (const p of parts) box.union(p.box);
 			const chain = containerChain(oid, rt), holders = heldBy(oid);
+			if (only && !holders.includes(only)) continue;
 			const worst = new Map();
 			for (const B of statics.concat(objs)) {
-				if (B.kind === "obj" && B.key <= oid) continue; // each object pair once (and not itself)
+				if (B.kind === "obj" && (only ? B.key === oid : B.key <= oid)) continue; // each object pair once (and not itself)
 				if (!box.intersectsBox(B.box)) continue;
 				if (B.kind === "obj" && (chain.includes(B.key) || containerChain(B.key, rt).includes(oid))) continue; // food in its bowl
 				for (const A of parts) {
@@ -436,7 +440,7 @@ export function sample(t) {
 					// memo: a pair whose two world matrices did not change since it was last measured (resting
 					// objects, statics) gives the same answer
 					const mk = "pp|" + A.sid + "|" + B.sid + "|" + matSig(A.mw) + "|" + matSig(B.mw);
-					let m = CACHE.get(mk);
+					let m = noCache ? null : CACHE.get(mk);
 					if (!m) {
 						let r = null;
 						if (crosses(A, B)) { // no seam: apart, or wholly inside a closed shell (a room box)
@@ -445,7 +449,7 @@ export function sample(t) {
 							r = !r1 ? r2 : !r2 ? r1 : r1.d >= r2.d ? r1 : r2;
 							if (r) r = { d: r.d, p: arr(r.p) };
 						}
-						CACHE.set(mk, (m = { r }));
+						m = { r }; if (!noCache) CACHE.set(mk, m);
 					}
 					const r = m.r;
 					if (!r) continue;
@@ -465,6 +469,7 @@ export function sample(t) {
 		for (const p of objs) if (ivAt(p.key, rt)?.mode === "at") targets.push(p.mesh);
 		const rc = rcAll();
 		for (const R of rats) {
+			if (only && R.id !== only) continue;
 			const p = R.root.getWorldPosition(new THREE.Vector3()), st = D.stateOf?.(R.id, t) || {};
 			let hit = null, gyMax = -Infinity;
 			for (const [dx, dz] of [[0, 0], [0.015, 0], [-0.015, 0], [0, 0.015], [0, -0.015]]) {

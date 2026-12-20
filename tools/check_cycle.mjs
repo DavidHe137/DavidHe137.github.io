@@ -38,7 +38,7 @@ page.on("pageerror", (e) => logs.push("pageerror: " + e.message));
 const t0 = opt.t0 ?? 0;
 await page.goto(`http://127.0.0.1:${server.address().port}/kitchen.html?t=${t0}&batch=0&still=1&quality=${opt.quality}&nointro=1&dynres=0&post=0${opt.query}`, { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.timeout, polling: 250 });
-const allow = fs.existsSync(path.join(root, opt.allow)) ? JSON.parse(fs.readFileSync(path.join(root, opt.allow), "utf8")).filter((x) => x.reason) : [];
+const allow = fs.existsSync(path.resolve(root, opt.allow)) ? JSON.parse(fs.readFileSync(path.resolve(root, opt.allow), "utf8")).filter((x) => x.reason) : [];
 const init = await page.evaluate(async ({ allow, tol }) => {
 	window.__C = await import("/tools/check/check_page.js");
 	const d = window.__engine.director;
@@ -47,7 +47,7 @@ const init = await page.evaluate(async ({ allow, tol }) => {
 // result cache: valid while the checker code, its options and the static scene are unchanged
 import crypto from "node:crypto";
 const cacheKey = crypto.createHash("sha1").update(fs.readFileSync(path.join(root, "tools/check/check_page.js"))).update(JSON.stringify([opt.tol, allow, init.statics, init.staticSig])).digest("hex").slice(0, 16);
-const cachePath = opt.cache ? path.join(root, opt.cache) : null;
+const cachePath = opt.cache ? path.resolve(root, opt.cache) : null;
 let cacheIn = 0;
 if (cachePath && fs.existsSync(cachePath)) {
 	try { const c = JSON.parse(fs.readFileSync(cachePath, "utf8")); if (c.key === cacheKey) { await page.evaluate((e) => window.__C.importCache(e), c.entries); cacheIn = c.entries.length; } } catch {}
@@ -131,7 +131,7 @@ const full = opt.t0 == null && opt.t1 == null;
 // one episode per line: the committed report diffs readably
 const lines = (L) => "[\n" + L.map((e) => JSON.stringify(e)).join(",\n") + "\n]";
 const text = "{" + Object.entries(report).map(([k, v]) => JSON.stringify(k) + ": " + (k === "visible" || k === "hidden" ? lines(v) : JSON.stringify(v))).join(",\n") + "}\n";
-if (opt.out && (full || opt.outWindow)) { fs.mkdirSync(path.dirname(path.join(root, opt.out)), { recursive: true }); fs.writeFileSync(path.join(root, opt.out), text); }
+if (opt.out && (full || opt.outWindow)) { fs.mkdirSync(path.dirname(path.resolve(root, opt.out)), { recursive: true }); fs.writeFileSync(path.resolve(root, opt.out), text); }
 console.log(`\ncache: ${stats.hit} reused, ${stats.miss} computed (${cacheIn} entries loaded)`);
 console.log(`${visible.length} visible, ${hidden.length} hidden, ${report.counts.allowed} allowed  (${report.seconds} s; window ${t0}-${t1.toFixed(0)} s, step ${opt.step} s, tol ${opt.tol * 1000} mm)`);
 if (base) console.log(`vs baseline: ${report.counts.new} new, ${report.counts.fixed} fixed`);

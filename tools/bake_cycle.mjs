@@ -4,7 +4,7 @@
 // director plays back (no per-frame raycasts at runtime), and an audit of the baked roots.
 // Also writes content/scene/animation.collision.bin (the plan's height grid, surfaces, obstacles, places).
 // Usage: node tools/bake_cycle.mjs [--hz 10] [--out content/scene/animation.bake.bin] [--report docs/shots/director/bake_report.json]
-// Format: "RBK1" u32 headerLen, JSON header {v, hz, cycle, fingerprint, q, rats, runs:[[ratIdx, f0, count, offset]]},
+// Format: "RBK1" u32 headerLen, JSON header {v, hz, cycle, fingerprint, plan, q, rats, runs:[[ratIdx, f0, count, offset]]},
 // pad to 4, Int16 triples (dx, dy, dz) * q metres. Re-run after any change to animation.json, props or the director.
 // Afterwards it runs the fast checker (tools/check_cycle.mjs) on the new bake against the committed
 // docs/shots/director/check_report.json and lists NEW visible clipping/float/sink episodes with the task step that
@@ -51,14 +51,15 @@ await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.t
 	buf.write("RCL1", 0, "ascii"); buf.writeUInt32LE(head.length, 4); head.copy(buf, 8);
 	Buffer.from(counts.buffer).copy(buf, cOff);
 	Buffer.from(new Int16Array(vals).buffer).copy(buf, off);
-	fs.writeFileSync(path.join(root, opt.collisionOut), buf);
+	fs.writeFileSync(path.resolve(root, opt.collisionOut), buf);
 	console.error(`collision: ${(buf.length / 1024).toFixed(0)} KB, ${vals.length} levels, fp ${fp}`);
 }
-// 2. the cycle, planned on that file, with the runtime passes on
+// 2. the cycle, planned on that file, with the runtime passes on (FULL path: sampling the support passes on
+//    the lean scene gave 2x the clashes)
 await page.goto(url(""), { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.timeout, polling: 500 });
 if (!(await page.evaluate(() => window.__engine.director.bake.collisionData().fromCollision))) throw new Error("the director did not load the collision file (cfg.collision)");
-const info = await page.evaluate(() => { const d = window.__engine.director; return { cycle: d.duration, rats: d.rats, fingerprint: d.bake.fingerprint, active: d.bake.active }; });
+const info = await page.evaluate(() => { const d = window.__engine.director; return { cycle: d.duration, rats: d.rats, fingerprint: d.bake.fingerprint, active: d.bake.active, plan: d.bake.planDigest() }; });
 if (info.active) throw new Error("bake playback is active; the bake must sample the runtime passes (?bake=0)");
 const N = Math.ceil(info.cycle * opt.hz);
 const frames = []; // frames[f][rat] = [dx,dy,dz]
@@ -120,19 +121,19 @@ info.rats.forEach((id, ri) => {
 		f = last + 1;
 	}
 });
-const head = { v: 1, hz: opt.hz, cycle: info.cycle, fingerprint: info.fingerprint, q, rats: info.rats, runs };
+const head = { v: 1, hz: opt.hz, cycle: info.cycle, fingerprint: info.fingerprint, plan: info.plan, q, rats: info.rats, runs }; // plan: the compiled plan in brief; a page whose plan moved past a tolerance treats the bake as stale
 const hb = Buffer.from(JSON.stringify(head));
 const pad = (4 - ((8 + hb.length) % 4)) % 4;
 const buf = Buffer.alloc(8 + hb.length + pad + data.length * 2);
 buf.write("RBK1", 0, "ascii"); buf.writeUInt32LE(hb.length, 4); hb.copy(buf, 8);
 const i16 = new Int16Array(data);
 Buffer.from(i16.buffer).copy(buf, 8 + hb.length + pad);
-fs.mkdirSync(path.dirname(path.join(root, opt.out)), { recursive: true });
-fs.writeFileSync(path.join(root, opt.out), buf);
+fs.mkdirSync(path.dirname(path.resolve(root, opt.out)), { recursive: true });
+fs.writeFileSync(path.resolve(root, opt.out), buf);
 const maxCorr = Math.max(0, ...frames.flat().map((v) => Math.hypot(...v)));
 const report = { cycle: info.cycle, hz: opt.hz, frames: N, rats: info.rats.length, fingerprint: info.fingerprint, bytes: buf.length, runs: runs.length, correctedFramesPct: +(100 * data.length / 3 / (N * info.rats.length)).toFixed(1), maxCorrection: +maxCorr.toFixed(4), overlap: audit.overlap.length, smoothedFrames: spikes.length, smoothedAt: [...new Set(spikes.map(([id, t]) => `${id}@${Math.round(t)}`))].slice(0, 60), overlapSamples: audit.overlap.slice(0, 40), directorWarnings: [...new Set(warnings)] };
-fs.mkdirSync(path.dirname(path.join(root, opt.report)), { recursive: true });
-fs.writeFileSync(path.join(root, opt.report), JSON.stringify(report, null, 1));
+fs.mkdirSync(path.dirname(path.resolve(root, opt.report)), { recursive: true });
+fs.writeFileSync(path.resolve(root, opt.report), JSON.stringify(report, null, 1));
 console.log(JSON.stringify({ ...report, overlapSamples: report.overlapSamples.slice(0, 8) }, null, 1));
 // fast checker on the new bake, compared with the committed report (what this change made better or worse)
 if (opt.check !== 0) {

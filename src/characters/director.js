@@ -1359,8 +1359,33 @@ export async function createDirector(opts) {
 				const plen = (r, P) => { let L = rs[r].p.distanceTo(P[1] || P[0]); for (let i = 2; i < P.length; i++) L += P[i].distanceTo(P[i - 1]); return L; };
 				const keep = (r, P, P0) => { const l0 = plen(r, P0); return l0 > 1e-3 ? Math.min(1, plen(r, P) / l0) : 1; };
 				const kA = keep(a, pathA, offsetPathOf(centre0, sA)), kB = keep(b, pathB, offsetPathOf(centre0, -sA));
-				walk(a, pathA[pathA.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: [rs[a].p.clone(), ...pathA.slice(1)], speed: (st.speed || 1) * kA, allowInside: true });
-				walk(b, pathB[pathB.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: [rs[b].p.clone(), ...pathB.slice(1)], speed: (st.speed || 1) * kB, allowInside: true });
+				// a carrier that starts above the next point's level walks to its support's edge and steps down there:
+				// the carry walk interpolates height along each leg, so porter_b, lifted onto the hutch board's base
+				// beside the bowl stack, glided 11 cm down through the air over 40 cm (290-296 s, tools/check_cycle.mjs)
+				const edgeDrop = (P) => {
+					const Q = [P[0]];
+					for (let i = 1; i < P.length; i++) {
+						const p = Q[Q.length - 1], q = P[i];
+						const L = Math.hypot(q.x - p.x, q.z - p.z);
+						if (p.y - q.y > 0.03 && L > 0.04) {
+							let e = null;
+							for (let s = 0.01; s < L - 0.02; s += 0.01) {
+								const x = p.x + ((q.x - p.x) * s) / L, z = p.z + ((q.z - p.z) * s) / L;
+								if (ground(x, z, p.y + 0.01, 0.02) < p.y - 0.02) { e = s; break; }
+							}
+							if (e !== null && e > 0.01) {
+								const at = (s, y) => new THREE.Vector3(p.x + ((q.x - p.x) * s) / L, y, p.z + ((q.z - p.z) * s) / L);
+								const d = at(Math.min(L, e + 0.025), 0);
+								d.y = ground(d.x, d.z, q.y + 0.02) || q.y;
+								Q.push(at(e - 0.005, p.y), d);
+							}
+						}
+						Q.push(q);
+					}
+					return Q;
+				};
+				walk(a, pathA[pathA.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: edgeDrop([rs[a].p.clone(), ...pathA.slice(1)]), speed: (st.speed || 1) * kA, allowInside: true });
+				walk(b, pathB[pathB.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: edgeDrop([rs[b].p.clone(), ...pathB.slice(1)]), speed: (st.speed || 1) * kB, allowInside: true });
 				const t1 = Math.max(rs[a].t, rs[b].t);
 				for (const r of [a, b]) if (rs[r].t < t1) act(r, "carry_pair", { for: t1 - rs[r].t, offset: 0 });
 				const eA = pathA[pathA.length - 1], eB = pathB[pathB.length - 1];
@@ -1704,8 +1729,22 @@ export async function createDirector(opts) {
 	// §24c touch-up layer (content/scene/touchups.json): small eased per-entity corrections applied AFTER the bake, as a
 	// pure function of cycle time (so seeks, needle drops and pokes see the same thing), never changing the schedule.
 	// Entry: {rat|obj, t0, t1, dpos:[x,y,z], dyaw (deg), lift (m)}; eased in/out over `ease` (default 0.3 s) outside [t0, t1]
+	// Entries may carry anchor: {src, t}: written when step `src` ("<task>#<i>", see addSeg) started at t for that rat.
+	// If the step now starts elsewhere (a retime upstream), the entry moves with it. If the step is gone, so is the entry.
+	// tools/resolve_cycle.mjs writes anchored entries, so they survive schedule edits.
+	const anchorTouch = (L) => {
+		const out = [];
+		for (const e of L) {
+			if (!e.anchor || !e.rat || !SEG[e.rat]) { out.push(e); continue; }
+			const seg = SEG[e.rat].find((g) => g.src === e.anchor.src && !g.fill);
+			if (!seg) continue;
+			const sh = seg.t0 - e.anchor.t;
+			out.push(Math.abs(sh) < 1e-6 ? e : { ...e, t0: e.t0 + sh, t1: e.t1 + sh });
+		}
+		return out;
+	};
 	let TOUCH = [];
-	if (typeof fetch !== "undefined" && opts.touchups !== false) { try { const r = await fetch(opts.touchupsUrl || "/content/scene/touchups.json"); if (r.ok) { const j = await r.json(); TOUCH = Array.isArray(j) ? j : j.entries || []; } } catch {} }
+	if (typeof fetch !== "undefined" && opts.touchups !== false) { try { const r = await fetch(opts.touchupsUrl || "/content/scene/touchups.json"); if (r.ok) { const j = await r.json(); TOUCH = anchorTouch(Array.isArray(j) ? j : j.entries || []); } } catch {} }
 	if (typeof location !== "undefined" && /[?&]objtouch=0/.test(location.search)) TOUCH = TOUCH.filter((e) => !e.obj);
 	// a resting object never moves by itself: an object entry applies only if the object is in someone's paws at both ends
 	// of its ramps (the spoon slid 12 cm across the counter on its own; QA saw those as teleports). ?objtouch=all: every entry
@@ -2137,18 +2176,56 @@ export async function createDirector(opts) {
 			nose.getWorldPosition(pos);
 			pos.y -= 0.006 * ratObjects[iv.rat].scale.y;
 			quat.setFromAxisAngle(_up, ratObjects[iv.rat].rotation.y);
+			return "mouth";
 		} else if (own || iv.hand === "R" || iv.hand === "L") {
 			const side = own ? tm.side || "R" : iv.hand;
 			_pm.multiplyMatrices(rig.bone(`prop.${side}`).matrixWorld, propCorr[iv.rat][side]);
 			if (own) _pm.multiply(sampleTool(tm, seg.tau ? seg.tau(t) : t - seg.t0, 30, meta[seg.clip].loop !== false));
 			_pm.decompose(pos, quat, _hs);
+			return own ? "own" : "hand";
 		} else {
 			rig.bone("prop.L").getWorldPosition(tmpA);
 			rig.bone("prop.R").getWorldPosition(tmpB);
 			pos.copy(tmpA).add(tmpB).multiplyScalar(0.5);
 			pos.y -= 0.012;
 			quat.setFromAxisAngle(_up, ratObjects[iv.rat].rotation.y);
+			return "both";
 		}
+	}
+	// held body clearance: a thing carried in the mouth or between both paws sits ahead of its holder's head
+	// and chest, never inside them. The mouth socket is the nose, so a tomato's back half was 24 mm into the
+	// snout; a dish held up in both paws went 28 mm into the chin (tools/check_cycle.mjs held_vs_holder).
+	// Body = spheres along the head bone's snout axis plus the spine, in bone units (fitted to the rig's
+	// dominant vertices); the object is slid forward along the holder's heading until its back face clears.
+	const BODY = [["head", 0, 0.021], ["head", 0.013, 0.019], ["head", 0.025, 0.015], ["head", 0.034, 0.009], ["neck", 0, 0.022], ["chest", 0, 0.027], ["spine_02", 0, 0.028], ["spine_01", 0.012, 0.027]];
+	const _bc = new THREE.Vector3(), _byaw = new THREE.Quaternion();
+	function heldBodyClear(o, h, rat, bite, vis) {
+		if (!o._lb || o._lb.vis !== vis) { // the object's own box, at identity (its frame = the holder's heading)
+			const p = h.position.clone(), q = h.quaternion.clone();
+			h.position.set(0, 0, 0); h.quaternion.identity();
+			o._lb = { vis, box: solidBox(h, new THREE.Box3()) };
+			h.position.copy(p); h.quaternion.copy(q); h.updateMatrixWorld(true);
+		}
+		const L = o._lb.box;
+		if (L.isEmpty()) return 0;
+		const rig = rigs[rat], yaw = ratObjects[rat].rotation.y;
+		_byaw.setFromAxisAngle(_up, -yaw);
+		let s = 0;
+		for (const [bn, off, r0] of BODY) {
+			const b = rig.bone(bn);
+			if (!b) continue;
+			b.updateWorldMatrix(true, false);
+			_bc.set(0, off, 0).applyMatrix4(b.matrixWorld);
+			const r = r0 * ratObjects[rat].scale.y;
+			_bc.sub(h.position).applyQuaternion(_byaw); // into the object's (heading) frame: +z is forward
+			const dx = Math.max(L.min.x - _bc.x, 0, _bc.x - L.max.x), dy = Math.max(L.min.y - _bc.y, 0, _bc.y - L.max.y);
+			const dxy = Math.hypot(dx, dy);
+			if (dxy >= r || _bc.z - r > L.max.z) continue;
+			s = Math.max(s, _bc.z + Math.sqrt(r * r - dxy * dxy) - L.min.z - bite);
+		}
+		s = Math.min(Math.max(0, s), 0.05);
+		if (s > 0) { h.position.x += Math.sin(yaw) * s; h.position.z += Math.cos(yaw) * s; }
+		return s;
 	}
 	// extras.parts = {<part>: {node: "dyn_egg_shell_b" | child name, bone: "prop.L", from: event, to: event,
 	//   local: [x,y,z, qx,qy,qz,qw] (relative to that bone), offset?: [x,y,z, qx,qy,qz,qw] (relative to
@@ -2259,7 +2336,7 @@ export async function createDirector(opts) {
 			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); if (iv.rot) h.quaternion.multiply(iv.rot); } }
 			else if (iv.mode === "held") {
 				const L = SEG[iv.rat], si = segAt(iv.rat, t);
-				heldPose(o, iv, L[si], t, h.position, h.quaternion);
+				const hm = heldPose(o, iv, L[si], t, h.position, h.quaternion);
 				// crossfading into/out of a clip with its own tool frame: blend the held transform too
 				const w = FADE > 0 && si > 0 ? smooth((t - L[si].t0) / FADE) : 1;
 				if (w < 1) {
@@ -2268,6 +2345,7 @@ export async function createDirector(opts) {
 					h.quaternion.slerp(_hq, 1 - w);
 				}
 				h.scale.set(1, 1, 1);
+				if (cfg.heldBodyClear !== false && (hm === "mouth" || hm === "both")) heldBodyClear(o, h, iv.rat, hm === "mouth" ? 0.005 : 0, vis);
 				// §24c held clearance: carried along (walk/hop/idle beats), a held thing never dips into the surface under
 				// it (the spider's basket dragged 20-35 mm through the counter and the range ledge); authored tool clips
 				// (scoop, dip, cut) keep their own frames
@@ -2447,6 +2525,28 @@ export async function createDirector(opts) {
 		for (const id of ids) { for (const c of id) mix(c.charCodeAt(0)); for (const g of SEG[id]) { mix(g.t0); mix(g.t1); const q = g.p || g.from; if (q) { mix(q.x); mix(q.y); mix(q.z); } } }
 		return h.toString(16);
 	})();
+	// the compiled plan in brief (per rat: segment count, and each walk's start time and end x/z): the bake
+	// stores it, and a plan that moved past the tolerance makes the bake stale. The fingerprint hashes only the
+	// plan's inputs, so a planner change in this file used to leave the old table shifting the re-planned rats
+	// by offsets meant for other paths. A tolerance, not a hash: the full and lean render paths compile plans
+	// up to 1 cm / 10 ms apart (the plan reads object meshes), and the bake samples on the full path.
+	function planDigest() {
+		const out = {};
+		for (const id of ids) { const w = []; for (const g of SEG[id]) { const q = g.path?.[g.path.length - 1]; if (g.kind === "walk" && q) w.push(+g.t0.toFixed(3), +q.x.toFixed(3), +q.z.toFixed(3)); } out[id] = [SEG[id].length, w]; }
+		return out;
+	}
+	function planDrift(plan, dt = 0.06, dp = 0.03) {
+		const now = planDigest();
+		for (const id of ids) {
+			const a = plan[id], b = now[id];
+			if (!a) return `${id}: not in the bake`;
+			if (a[0] !== b[0] || a[1].length !== b[1].length) return `${id}: ${a[0]} -> ${b[0]} segments`;
+			for (let i = 0; i < a[1].length; i += 3) {
+				if (Math.abs(a[1][i] - b[1][i]) > dt || Math.abs(a[1][i + 1] - b[1][i + 1]) > dp || Math.abs(a[1][i + 2] - b[1][i + 2]) > dp) return `${id}: walk at ${b[1][i].toFixed(1)} s`;
+			}
+		}
+		return null;
+	}
 	function parseBake(buf) {
 		const dv = new DataView(buf), n = dv.getUint32(4, true);
 		const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
@@ -2480,7 +2580,9 @@ export async function createDirector(opts) {
 			try {
 				const buf = src instanceof ArrayBuffer ? src : await (await fetch(src)).arrayBuffer();
 				const b = parseBake(buf);
+				const drift = b.head.plan ? planDrift(b.head.plan) : null;
 				if (b.head.fingerprint !== fingerprint || b.head.cycle !== CYCLE) console.info(`[director:bake] stale bake (${b.head.fingerprint} != ${fingerprint}); runtime passes on. Re-run node tools/bake_cycle.mjs`);
+				else if (drift) console.info(`[director:bake] stale bake: the compiled plan moved (${drift}); runtime passes on. Re-run node tools/bake_cycle.mjs`);
 				else BAKE = b;
 			} catch (e) { console.info("[director:bake] no baked cycle, runtime passes on:", e.message); }
 		}
@@ -2623,10 +2725,10 @@ export async function createDirector(opts) {
 		place,
 		config: cfg,
 		_resolveProbe(id, t) { evaluate(t, 0, false); buildSettleCache(t); const o = ratObjects[id], b = new THREE.Box3(o.position.clone().addScalar(-0.13), o.position.clone().addScalar(0.13)); return (resolveBoxes = null, settleCache.targets.filter((n) => { n.updateWorldMatrix(true, false); if (!n.geometry.boundingBox) n.geometry.computeBoundingBox(); return n.geometry.boundingBox.clone().applyMatrix4(n.matrixWorld).intersectsBox(b); }).map((n) => [n.name, !!n.geometry.boundsTree, settleCache.owner.get(n) || null])); },
-		setTouchups(list) { TOUCH = Array.isArray(list) ? list.slice() : []; },
+		setTouchups(list) { TOUCH = Array.isArray(list) ? anchorTouch(list) : []; },
 		get touchups() { return TOUCH.slice(); },
 		collide: COLLIDE,
-		bake: { fingerprint, get active() { return !!BAKE; }, sample: bakeSample, collisionData: () => ({
+		bake: { fingerprint, get active() { return !!BAKE; }, sample: bakeSample, planDigest, collisionData: () => ({
 			hf: HF && { x0: HF.x0, z0: HF.z0, cell: HF.cell, nx: HF.nx, nz: HF.nz, L: HF_L, levels: Array.from(HF.levels) },
 			surfaces: surfaces.map((x) => ({ ...x })),
 			obstacles: obstacles.map((o) => ({ name: o.name, obj: o.obj || null, anchor: o.anchor.toArray(), min: o.min.toArray(), max: o.max.toArray() })),
