@@ -360,7 +360,7 @@ export function addProbe(scene, { sh9 = null, intensity = 1 } = {}) {
 // unlit, so a shadow map would never land on it; the bake already holds the static shadows.
 // getRoots() -> Object3D[]; ground(x, z, yFrom) -> support height or null (optional): the blob sits on the support under
 // the object and shrinks as the object rises off it (gone above `lift`), so a held or tossed object leaves no disc in mid-air.
-export function blobShadows(scene, getRoots, { max = 32, opacity = 0.7, ground = null, lift = 0.06 } = {}) {
+export function blobShadows(scene, getRoots, { max = 32, opacity = 0.7, ground = null, lift = 0.06, skip = null } = {}) {
 	const cv = document.createElement("canvas");
 	cv.width = cv.height = 64;
 	const g = cv.getContext("2d");
@@ -393,6 +393,7 @@ export function blobShadows(scene, getRoots, { max = 32, opacity = 0.7, ground =
 				const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
 				if (ground) {
 					const g = ground(cx, cz, box.min.y + 0.01);
+					if (g != null && skip?.(cx, cz, g)) continue;
 					if (g != null && g > -1) { const gap = Math.max(0, box.min.y - g); if (gap > lift) continue; r *= 1 - 0.6 * (gap / lift); y = Math.min(y, g); }
 				}
 				p.set(cx, y + 0.008, cz); // 8 mm: the drawn counter top sits a few mm above the collision surface, which buried the disc

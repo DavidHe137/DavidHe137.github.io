@@ -26,3 +26,7 @@ Format: **Problem → Workaround → Where it applies.**
 - **Transparent + DoubleSide makes three draw in two passes (back, then front)** with a second, flipSided program per material. → *Set `forceSinglePass` on transparent double-sided materials (lean: −5 programs).*
 - **An unlit baked room can't receive shadow maps.** In lean, shadow maps cost passes and programs and showed nowhere but on props. → *Use blob shadows under the rats: one InstancedMesh.*
 - **Count programs by their cache key:** `renderer.info.programs[i].cacheKey`. The two bitmasks near the end are three's parameter layers: batching, vertexColors, alphaTest, doubleSided, flipSided, opaque… Diffing them shows why two "identical" materials compile twice.
+
+## Contact shadows on the worktop (2026-12-21)
+`src/engine/contact.js`: one ortho render looking up from the counter plane (1536 px over 4.08 m, casters = meshes inside a 12 cm slab) gives the height of the lowest surface above the counter; two blurred falloffs multiply the `BAKED_counter` material. `blobShadows` now only serves supports that are not the worktop (boards, crate, stove). `?contact=0` turns it off. Weak tiers refresh it every 2nd frame.
+The rat window rim had its fresnel sign flipped (`dot(n, -v)`): it was a full-strength blue fill on every visible facet and turned black coats bright blue. Fixed in `lighting.js`.

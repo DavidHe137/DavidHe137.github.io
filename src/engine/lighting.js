@@ -381,9 +381,9 @@ export function createLightingFX(scene, camera, opts = {}) {
 				.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
 	{
 		vec3 rV = normalize(vViewPosition);
-		float rimF = pow(1.0 - clamp(dot(normal, -rV), 0.0, 1.0), uRimPow);
+		float rimF = pow(1.0 - clamp(dot(normal, rV), 0.0, 1.0), uRimPow);
 		float toward = clamp(dot(normal, uRimDir) * 0.75 + 0.25, 0.0, 1.0);
-		reflectedLight.directDiffuse += uRimCol * rimF * toward * mix(vec3(1.0), diffuseColor.rgb, 0.35);
+		reflectedLight.directDiffuse += uRimCol * rimF * toward * mix(vec3(1.0), diffuseColor.rgb, 0.6);
 	}`);
 		};
 		m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|rim";
