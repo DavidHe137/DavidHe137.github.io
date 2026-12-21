@@ -52,7 +52,7 @@
 - Loop: edit → bake (if the plan changed) → `check_cycle --baseline` → prune → resolve → check → commit the report.
 
 ### Plan-time gap fill (§24b)
-- After compile, every run of static segments (idle gaps, waits, syncs, end-of-cycle rest) longer than `cfg.fill.min` (6 s) becomes in-place beats: watch (idle + look-at at the nearest busy rat), rear_up → reared_idle/sniff → settle, look_around. Same spot, yaw and posture at both ends; paws busy → watch only. Fill segments have `fill: true` in `schedule.segments`. `cfg.fill = {min, beat:[lo, hi]}`; `min: 0` disables.
+- After compile, every run of static segments (idle gaps, waits, syncs, end-of-cycle rest) longer than `cfg.fill.min` (6 s) becomes in-place beats: watch (idle + look-at at the nearest busy rat), rear_up → reared_idle/sniff → settle, look_around. Same spot, yaw and posture at both ends; paws busy → watch only. Fill segments have `fill: true` in `schedule.segments`. `cfg.fill = {min, beat:[lo, hi]}`; `min: 0` disables. Waits also use the built-in grooming, sniffing, stretching and napping clips (`src/characters/idle_clips.js`; at most `fill.asleep`, default 3, asleep at once; `?idleclips=0` leaves them out).
 - Measure with `node tools/web/busy_table.mjs --md docs/shots/director/busy.md`.
 
 ### Held objects and parts
@@ -62,6 +62,8 @@
 - Objects may give `show: {state: childStateName}` to alias adopted `state_*` children (e.g. raw1..raw4 → state_raw, plus `levels`). Non-adopted dyn clones with `state_*` children also toggle them.
 - Clip `extras.parts = {name: {node, bone, from, to, local:[x,y,z,qx,qy,qz,qw], offset:[...]}}`: between the `from` and `to` events the part rides `bone` at `local`; otherwise it follows the object at `offset`.
 - A tool at rest (`at` a place) lies flat: tip along the place yaw, spine sideways, its lowest point on the support plus `restLift` (0.6 mm). The yaw is turned in 90° steps until the whole laid-flat footprint is on the support. A `put` at a place that declares a `yaw` uses it (not the rat's facing), so the rest pose matches the object's start pose across the cycle wrap. Objects with `restUpright: true` (a utensil in a crock) stay upright.
+- `{carry: obj, rats: [a, b], to: place}`: two reared rats either side of the load, facing it, single file on trips over 45 cm. Object fields: `carryAt: [[x,y,z],[x,y,z]]` (paw points in object space; default `socket_carry_a/b`, else the flanks 5 cm up) and `carryReach` (metres from rat root to that point, default 0.045).
+- `{state, ..., delay: seconds}` shifts a state flip. `cfg.followGround: false` turns off ground-following walks; `cfg.routeRadius` (0.045) and `cfg.edgeClear` (-0.05, z of the front limit) set how far walks keep from things and from the edge.
 - A release event may carry `at: [x, y, z]`, the object's position in rat-local axes (x left, y up, z forward). The following `move` starts exactly there.
 - PROP_AXES also covers egg, egg_shell and salt_cellar (dyn +Z tip / +Y top → clip +Y / +Z).
 

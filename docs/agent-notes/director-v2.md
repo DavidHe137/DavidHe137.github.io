@@ -239,3 +239,12 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
 - **Everyone eats together** (household.json): the four late eaters used to eat from washed, empty bowls 50 s after the rest, and bowl_1 was carried off under two rats' noses. Bowls go noodles → served → garnished → half → eaten → empty.
 - **Recipe order:** chopper waited for nobody, so the tomatoes were in the wok 40 s before the eggs were cooked. It now joins the sync before the scallion whites. `{state, delay}` shifts a state flip by seconds.
 - **State models are built at the end of createDirector.** Built on first use, a served bowl missed the engine's material, batching and contact-shadow passes.
+
+## Two rats, one load (2026-12-21)
+- **`pairPlan` / `pairMove`** (director.js) replace the old offset-path pair carry. The formation angle is a function of distance: hold (level, clear angle, the handles' own angle if the object has any) → single file for the trip → set-down angle. Both ends are the best of 24 angles by `stand()`; lead rat and end angle are picked by scoring the whole path. Both rats face the load and move on one shared time base (before, each walked its own path at constant speed, so the load drifted between them).
+- **Why single file:** side by side a pot and its carriers are ~36 cm wide, wider than any lane on this counter. Every route went through the wok, the ice bath or the mug.
+- **Standing height comes from the level under the load** (`floorAt`), never from the load's own height. The top bowl of a stack put a carrier on the poster ledge (1.07 m) and the bowl flew up with it: the 290-304 s float.
+- **`route()` accepts corners at either end's level.** From the hob (0.955) no counter corner (0.92) counted, so every hob-to-counter trip fell back to a straight line. Pair routes also take a depth `band`, because a big load needs more room to the wall and to the front edge.
+- **Object fields:** `carryAt: [[x,y,z],[x,y,z]]` = where the paws go, for a model without `socket_carry_a/b` (the pot's handles); `carryReach` = rat root to that point.
+- **Props rest 0.6 mm above the support**, not 3 mm (`restLift`): with contact shadows the old gap read as hovering.
+- **Bake from a frozen copy of the repo.** Editing the planner while the bake or the resolver runs makes the result stale without any error (runtime only warns "stale bake").
