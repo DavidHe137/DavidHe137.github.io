@@ -65,7 +65,7 @@ export function contactShadows(renderer, scene, { every = 1 } = {}) {
 	};
 	const clear = new THREE.Color();
 	// a caster counts only while (part of) it is inside the slab over the worktop: the fridge, shelf and far props cost nothing
-	const casters = [], bb = new THREE.Box3(), slab = new THREE.Box3(new THREE.Vector3(W.x0, W.y - 0.02, W.z0), new THREE.Vector3(W.x1, W.y + REACH, W.z1));
+	const casters = new Set(), bb = new THREE.Box3(), slab = new THREE.Box3(new THREE.Vector3(W.x0, W.y - 0.02, W.z0), new THREE.Vector3(W.x1, W.y + REACH, W.z1));
 	const near = (o) => { const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); return bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld).intersectsBox(slab); };
 	const drawn = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
 	let frame = 0;
@@ -94,16 +94,18 @@ export function contactShadows(renderer, scene, { every = 1 } = {}) {
 			});
 		},
 		// casters: every opaque lit mesh that draws itself (batches, rats, unbatched props); never the baked room, fx or glass
+		// (run again now and then: the director builds an object's state models, a served bowl, when the state first shows)
 		collect() {
 			scene.traverse((o) => {
 				const m = o.material;
-				if (!o.isMesh || Array.isArray(m) || !m || o.layers.mask !== 1) return;
+				if (!o.isMesh || Array.isArray(m) || !m || o.layers.mask !== 1 || casters.has(o)) return;
 				if (m.transparent || m.isShaderMaterial || /^(BAKED_|EMIT_|GLASS|FX_|LIQUID|lean_)/.test(m.name || "")) return;
-				casters.push(o);
+				casters.add(o);
 			});
 		},
 		update() {
 			if (frame++ % every) return;
+			if (frame % (15 * every) === 1) this.collect();
 			for (const o of casters) {
 				const inst = o.userData.inst;
 				const on = o.isSkinnedMesh ? true : inst ? inst.some(([s, , , vis, out]) => vis && !out && near(s)) : o.layers.isEnabled(0) && drawn(o) && near(o);

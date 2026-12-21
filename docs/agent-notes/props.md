@@ -73,3 +73,8 @@
 - **Draw calls:** props.js merges at load; lab low = 75 props meshes.
   - Engine reported about 50 textured static meshes on low. Check whether that count includes shadow-pass calls and whether engine has pulled ≥03a749d.
   - The next real lever is an atlas + join of static dressing by material in the generator. Not done (§23c: only if cheap).
+
+## Tableware and wok food in code (2026-12-21)
+- `src/world/dishes.js`: serving bowls (empty/noodles/served/garnished/half/eaten), prep dishes, egg plate, dry noodles, pastry brush and `wokFood(state)`. One vertex-coloured material. Same envelopes as the old stand-ins, so grips, nesting and the collision grid did not move. Colours are per face (`tint`), or a 60-segment lathe blurs painted bands.
+- The atlas wok food rendered as black egg in the lean path and the cut tomatoes stayed in the wok as sliced loaves: `props.js` swaps in `wokFood`, and tomato_1..3 go `gone` when the sauce appears.
+- Two sequences with the golden ratio (angle and "is it tomato") correlate: all the tomato landed on one side. Use another irrational for the second.

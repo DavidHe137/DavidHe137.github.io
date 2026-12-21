@@ -453,8 +453,10 @@
     {
      "sync": [
       "taster",
-      "chef"
-     ]
+      "chef",
+      "chopper"
+     ],
+     "note": "the tomatoes wait for the eggs to come out (they used to go in 40 s before them)"
     },
     {
      "rat": "chef",
@@ -560,7 +562,26 @@
     {
      "state": "wok",
      "to": "saucy",
-     "rat": "chopper"
+     "rat": "chopper",
+     "delay": 0.5
+    },
+    {
+     "state": "tomato_1",
+     "to": "gone",
+     "rat": "chopper",
+     "delay": 0.55
+    },
+    {
+     "state": "tomato_2",
+     "to": "gone",
+     "rat": "chopper",
+     "delay": 0.55
+    },
+    {
+     "state": "tomato_3",
+     "to": "gone",
+     "rat": "chopper",
+     "delay": 0.55
     },
     {
      "crew": [

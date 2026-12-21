@@ -55,6 +55,11 @@ export async function loadBrigade(env) {
 		tryImport("/src/characters/rat.js"), tryImport("/src/characters/fur.js"), tryImport("/src/characters/rig.js"), tryImport("/src/characters/director.js"),
 	]);
 	let charactersReal = false;
+	// grooming, naps, stretches for the rats that wait (built from the skeleton; ?idleclips=0 for A/B)
+	if (animGltf && env.params?.get("idleclips") !== "0") {
+		try { const t0 = performance.now(), n = (await import("../characters/idle_clips.js")).addIdleClips(animGltf).length; stats.idleClips = { n, ms: Math.round(performance.now() - t0) }; }
+		catch (e) { console.warn("[brigade] idle clips failed", e); }
+	}
 	const clips = animGltf?.animations || [];
 	const ratObjs = [];
 	if (ratMod?.createRat) {

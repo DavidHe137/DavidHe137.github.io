@@ -957,6 +957,12 @@
      "on": "pour"
     },
     {
+     "state": "wok",
+     "to": "low",
+     "rat": "plater",
+     "on": "pour"
+    },
+    {
      "crew": [
       "plater"
      ],
@@ -991,6 +997,12 @@
      "on": "pour"
     },
     {
+     "state": "wok",
+     "to": "empty",
+     "rat": "plater",
+     "on": "pour"
+    },
+    {
      "rat": "plater",
      "put": "ladle",
      "at": "ladle_rest"
@@ -1011,6 +1023,12 @@
      "face": "bowl_1"
     },
     {
+     "state": "bowl_1",
+     "to": "garnished",
+     "rat": "scallion_cut",
+     "frac": 0.5
+    },
+    {
      "rat": "scallion_cut",
      "pick": "dish_greens"
     },
@@ -1026,6 +1044,12 @@
      "face": "bowl_2"
     },
     {
+     "state": "bowl_2",
+     "to": "garnished",
+     "rat": "scallion_cut",
+     "frac": 0.5
+    },
+    {
      "rat": "scallion_cut",
      "pick": "dish_greens"
     },
@@ -1039,6 +1063,12 @@
      "do": "sprinkle",
      "at": "sprinkle_3",
      "face": "bowl_3"
+    },
+    {
+     "state": "bowl_3",
+     "to": "garnished",
+     "rat": "scallion_cut",
+     "frac": 0.5
     },
     {
      "rat": "scallion_cut",

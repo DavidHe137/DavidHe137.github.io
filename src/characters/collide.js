@@ -332,6 +332,7 @@ export async function createCollide(ctx) {
 	// may the root stand at (x, z) on level yb? (not over an edge / a hole, not in or on something small)
 	function sameLevel(id, x, z) {
 		const p = probe(id, x, z), yb = S[id].yb;
+		if (z > -0.035 && z > S[id].P0.z + 1e-4 && x > -2.04 && x < 1.05 && Math.abs(yb - 0.92) < 0.015) return false; // never pushed on toward the worktop's front edge
 		if (p.stand) return Math.abs(p.top - yb) < 0.008;
 		if (p.centre === null || p.centre > yb + 0.008) return false;
 		return p.top >= yb - 0.006;

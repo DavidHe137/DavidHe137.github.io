@@ -604,20 +604,19 @@ function makeAtlas() {
 	const radial = (x, y, r, stops) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); for (const [o, c] of stops) gr.addColorStop(o, c); return gr; };
 	// soft fluffy puff: a cluster of small gaussian-ish lobes around a denser core
 	cell("puff", () => {
-		for (const [x, y, r, a] of [[0, 3, R * 0.8, 0.55], [-11, -2, R * 0.5, 0.5], [11, 0, R * 0.48, 0.5], [-4, -12, R * 0.46, 0.5], [7, -10, R * 0.42, 0.45], [-8, 10, R * 0.4, 0.4], [9, 11, R * 0.38, 0.4]]) {
+		for (const [x, y, r, a] of [[0, 3, R * 0.8, 0.3], [-11, -2, R * 0.5, 0.26], [11, 0, R * 0.48, 0.22], [-4, -12, R * 0.46, 0.28], [7, -10, R * 0.42, 0.2], [-8, 10, R * 0.4, 0.22], [9, 11, R * 0.38, 0.18]]) {
 			g.fillStyle = radial(x, y, r, [[0, `rgba(255,255,255,${a})`], [0.5, `rgba(255,255,255,${a * 0.55})`], [1, "rgba(255,255,255,0)"]]);
 			circle(x, y, r); g.fill();
 		}
 	});
-	// cartoon cloud: three bumps on a flat-ish base, soft edged, a touch of shading underneath
+	// a wisp: many faint lobes along a loose curl, no solid middle (a cartoon cloud of three bumps read as a white blob)
 	cell("cloud", () => {
-		g.filter = "blur(2.5px)";
-		g.fillStyle = "rgba(255,255,255,0.9)";
-		for (const [x, y, r] of [[-12, 4, 11], [0, -4, 15], [13, 3, 11], [0, 8, 12]]) { circle(x, y, r); g.fill(); }
-		g.filter = "blur(4px)";
-		g.fillStyle = "rgba(205,212,224,0.45)";
-		g.beginPath(); g.ellipse(0, 13, 20, 5, 0, 0, Math.PI * 2); g.fill();
-		g.filter = "none";
+		for (let i = 0; i < 26; i++) {
+			const u = i / 25, a = u * 5.2 + 0.6, d = R * (0.12 + 0.5 * u), r = R * (0.2 + 0.16 * ((i * 0.618) % 1));
+			const x = Math.cos(a) * d + ((i * 7) % 5) - 2, y = Math.sin(a) * d * 0.8 + ((i * 5) % 7) - 3;
+			g.fillStyle = radial(x, y, r, [[0, "rgba(255,255,255,0.2)"], [0.5, "rgba(255,255,255,0.1)"], [1, "rgba(255,255,255,0)"]]);
+			circle(x, y, r); g.fill();
+		}
 	});
 	// liquid bead: a cylinder-shaded disc (shading varies across x only), so beads stretched along the
 	// velocity overlap into one continuous glossy ribbon

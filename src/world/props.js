@@ -37,6 +37,7 @@
 // GLASS_* (transmission/volume from extras), HELPER_* (hidden). Effects: pot steam (noise-advected lit
 // billboards), blue gas flames + flicker light, simmer bubbles, bobbing stew chunks, tea-mug and kettle
 // wisps, candle flame + flicker light. Everything animates only from the t passed in (deterministic).
+import { wokFood } from "./dishes.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -71,6 +72,18 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		ambient: { value: new THREE.Color("#4a4f66").multiplyScalar(0.55) },
 		boil: 1, burst: 0, burstEnd: -1, burstStart: 0, lastT: 0, wokSteam: 0, burners: {}, uBoil: { value: 1 },
 	};
+	// the wok's food: modelled in code (dishes.js); the atlas versions read as slabs of tomato and black egg
+	{
+		const wok = object.getObjectByName("prop_wok");
+		const box = wok?.getObjectByName("wok_contents");
+		if (box && !box.getObjectByName("state_low")) { const g = new THREE.Group(); g.name = "state_low"; box.add(g); } // mostly ladled out
+		for (const st of ["low", "scramble", "saucy", "final"]) {
+			const g = wok?.getObjectByName("state_" + st), food = g && wokFood(st);
+			if (!food) continue;
+			for (const c of [...g.children]) if (c.isMesh && !/oil/.test(c.name)) g.remove(c);
+			g.add(food);
+		}
+	}
 	object.traverse((o) => {
 		if (o.name.startsWith("socket_")) sockets[o.name] ??= o;
 		if (o.name.startsWith("state_")) o.visible = /^state_(whole|empty|raw|closed)(_\d+)?$/.test(o.name) || !o.parent.children.some((c) => /^state_(whole|empty|raw|closed)(_\d+)?$/.test(c.name));

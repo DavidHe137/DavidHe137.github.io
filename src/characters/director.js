@@ -53,6 +53,7 @@
 //   {move: obj, to: place|{in, slot}, rat?, dur?} object travels (pour, drop, slide) after an event
 //   {rat, wait: s} | {sync: [rats]} | {rat, home: true}
 //   Tasks: {id, after?: [taskIds], at?: s, steps: [...]}; a rat with no task idles at home.
+import { dishModel } from "../world/dishes.js";
 import * as THREE from "three";
 import { createRig, readAnimMeta, retargetClips, rng, propCorrection } from "./rig.js";
 import { createCollide } from "./collide.js";
@@ -148,6 +149,8 @@ export function makeStandIns(types = ["knife", "paring_knife", "spoon", "chopsti
 	return new Proxy(Object.fromEntries(types.map((t) => [t, mk(t)])), { get: (o, k) => (typeof k === "string" && !(k in o) ? (o[k] = mk(k)) : o[k]) });
 }
 export function standIn(type, state) {
+	const made = dishModel(type, state);
+	if (made) return made;
 	const g = new THREE.Group();
 	const add = (geo, m, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]) => { const x = new THREE.Mesh(geo, m); x.position.set(...p); x.rotation.set(...r); x.scale.set(...s); g.add(x); return x; };
 	switch (type) {
@@ -399,7 +402,12 @@ export async function createDirector(opts) {
 		for (let k = 0; k < HF_L; k++) { const v = HF.levels[o + k]; if (v > y0 && v <= y1) return true; }
 		return false;
 	}
+	// the worktop's front edge: a root this close to it leaves the hips, or a whole sprawl, in the air (tools/check_cycle.mjs rat_edge)
+	const EDGE_Z = cfg.edgeClear ?? -0.05;
+	const nearEdge = (x, y, z, m = EDGE_Z) => z > m && z < 0.1 && x > -2.04 && x < 1.05 && Math.abs(y - 0.92) < 0.015;
+	const offEdge = (p) => (nearEdge(p.x, p.y, p.z) ? new THREE.Vector3(p.x, p.y, EDGE_Z) : p);
 	function onLevel(x, z, y, r = 0) {
+		if (r > 0 && nearEdge(x, y, z, EDGE_Z + 0.001)) return false;
 		if (Math.abs(ground(x, z, y + 0.02, 0.03) - y) > 0.02) return false;
 		if (solidAbove(x, z, y + 0.02, y + 0.09)) return false; // inside a raised block (hob, crate wall)
 		if (r > 0) for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; if (Math.abs(ground(x + Math.cos(a) * r, z + Math.sin(a) * r, y + 0.02, 0.03) - y) > 0.02) return false; }
@@ -687,7 +695,7 @@ export async function createDirector(opts) {
 		OST[o.id] = [{ t: 0, state: o.state }];
 	}
 	// homes inside a prop's box start at its edge instead (unless the place says inside: true)
-	for (const id of ids) if (!R_[id].pinned && !place(R_[id].home || id).inside) rs[id].p.copy(footing(clearSpot(rs[id].p, 0), 0));
+	for (const id of ids) if (!R_[id].pinned && !place(R_[id].home || id).inside) rs[id].p.copy(footing(clearSpot(offEdge(rs[id].p), 0), 0));
 	// §23a: waiting rats spread out (no herds): relax homes to >= HOME_GAP apart on their support,
 	// out of props; then a little seeded variety in facing so they do not all stare the same way
 	{
@@ -788,10 +796,56 @@ export async function createDirector(opts) {
 		return { p, yaw: yawTo(p, target) };
 	}
 	let curWalker = null;
+	// something the director places (a tin, a bowl's rim, a folded towel) holds a rat at this height
+	const onLooseTop = (p, t) => obstacles.some((o) => {
+		if (!o.obj) return false; // (fixed things are in the height grid)
+		const iv = ivAt(o.obj, t);
+		if (iv.mode !== "at" && iv.mode !== "in") return false;
+		const c = objPosAt(o.obj, t);
+		return Math.abs(c.y + o.max.y - p.y) < 0.02 && p.x > c.x + o.min.x - 0.01 && p.x < c.x + o.max.x + 0.01 && p.z > c.z + o.min.z - 0.01 && p.z < c.z + o.max.z + 0.01;
+	});
+	// the height of the support under a walk, by arclength: a leg between two heights (or between two spots on a crate with
+	// a gap in between) used to be a straight line through the air. The rat stays on its level, steps down where that
+	// ends and up onto a lip of up to 4.5 cm (the cutting board); slots under 4.5 cm wide are walked over. It costs no
+	// time, so the schedule does not move. null: the ground is not known here, keep the straight line.
+	const STEP_UP = 0.045, MAX_DROP = 0.16;
+	function groundProfile(at, d, t, loose) {
+		const ds = 0.01, n = Math.max(1, Math.ceil(d / ds)), P = [], G = [];
+		for (let i = 0; i <= n; i++) P.push(at((d * i) / n));
+		for (const q of [P[0], P[n]]) if (Math.abs(ground(q.x, q.z, q.y + 0.012, 0) - q.y) > 0.012 && loose(q, t)) return null;
+		let y = P[0].y;
+		{ const g = ground(P[0].x, P[0].z, y + 0.012, 0); if (!(g > 0) || y - g > MAX_DROP) return null; }
+		const cap = Math.max(P[0].y, P[n].y) + STEP_UP; // one lip, never a stack of them
+		const sup = (i) => ground(P[i].x, P[i].z, Math.min(cap, y + STEP_UP), 0);
+		for (let i = 0; i <= n; i++) {
+			const g = sup(i);
+			if (g > y + 0.004) y = g;
+			else if (g < y - 0.004) {
+				let j = i; // a slot between two bars, or the end of this level?
+				while (j <= n && j - i < 5 && sup(j) < y - 0.004) j++;
+				const slot = j <= n && j - i < 5;
+				if (!slot && g > 0 && y - g < MAX_DROP) y = g;
+			}
+			G.push(y);
+		}
+		if (Math.max(...G) - Math.min(...G) < 0.004 && Math.abs(G[0] - P[0].y) < 0.004 && Math.abs(G[n] - P[n].y) < 0.004) return null;
+		// steps: up before the lip, down after the edge, eased over a stride
+		const H = G.slice();
+		for (let i = 1; i <= n; i++) {
+			const dy = G[i] - G[i - 1];
+			if (Math.abs(dy) < 0.004) continue;
+			const w = Math.min(8, Math.max(4, Math.round(Math.abs(dy) * 80)));
+			if (dy > 0) for (let k = 1; k <= w && i - k >= 0; k++) H[i - k] = Math.max(H[i - k], G[i - 1] + dy * smooth(1 - k / (w + 1)));
+			else for (let k = 0; k < w && i + k <= n; k++) H[i + k] = Math.max(H[i + k], G[i] - dy * (1 - smooth((k + 1) / (w + 1))));
+		}
+		H[n] = G[n];
+		return (s) => { const f = THREE.MathUtils.clamp((s / d) * n, 0, n), i = Math.min(n - 1, Math.floor(f)); return H[i] + (H[i + 1] - H[i]) * (f - i); };
+	}
 	function walk(id, to, opt = {}) {
 		const S = rs[id];
 		curWalker = id;
 		const req = to.clone();
+		if (!R_[id].pinned) to = offEdge(to);
 		if (!opt.allowInside && !R_[id].pinned && !opt.straight) to = spaceOut(id, clearSpot(to, Math.max(S.t, opt.start ?? 0)), Math.max(S.t, opt.start ?? 0));
 		{ const g = ground(to.x, to.z, to.y + 0.045, 0); if (g > to.y + 0.004 && g < to.y + 0.045 && !R_[id].pinned) to = to.clone().setY(g); } // §24c: up to 4.5 cm (a spot on the cutting board, 3.8 cm, had the rat standing inside it) // stand ON the support: a small raise only (places are snapped already; a jar beside the spot is not a step)
 		const wantY = to.y;
@@ -821,7 +875,7 @@ export async function createDirector(opts) {
 		for (let i = 1; i < pts.length; i++) {
 			const a = S.p.clone(), b = pts[i];
 			const dy = b.y - a.y;
-			if (Math.abs(dy) > 0.03) {
+			if (Math.abs(dy) > 0.03 && !opt.pts) { // (a given path, a pair carry, is walked whole: no hop with a bowl between two rats)
 				const clip = dy > 0 ? "hop_up" : "hop_down";
 				const hm = meta[clip]?.hop || { fwd: 0.06, takeoff: 0.33, land: 0.63 };
 				const fwd = opt.hopFwd ?? hm.fwd; // a lane hop onto the range ledge is one longer diagonal leap (head clear of the ledge face)
@@ -984,9 +1038,20 @@ export async function createDirector(opts) {
 		}
 		return out;
 	}
-	function route(a, b, t, infl = RAT_R, skipObj = null, strict = false, noLoose = false) {
-		const boxes = blockersAt(t, a.y, infl, skipObj).concat(noLoose ? [] : looseBlockers(t, a.y, infl * 0.8, skipObj)).filter((bx) => !inBox(a, bx) && !inBox(b, bx));
-		const ZB = cfg.routeZ || [-0.665, -0.005]; // §24c: detour corners stay on the counter's depth (a pot carry went round by the window sill, a carry off the counter front)
+	// a box whose padding reaches the start or the end used to be dropped, so a rat stationed beside a bowl walked
+	// straight through it: pull the padding in on that box only, until both ends are outside it (null: an end is truly inside)
+	const fitBox = (a, b, bx, pad) => {
+		for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+			const q = [bx[0] + pad * f, bx[1] + pad * f, bx[2] - pad * f, bx[3] - pad * f];
+			if (!inBox(a, q) && !inBox(b, q)) return q;
+		}
+		return null;
+	};
+	const ROUTE_R = cfg.routeRadius ?? 0.045; // a walking rat is ~10 cm long and swings round corners: more room than its standing radius where there is any
+	function route(a, b, t, infl = ROUTE_R, skipObj = null, strict = false, noLoose = false) {
+		const near = (bx, pad) => (strict || cfg.routeFit === false ? (inBox(a, bx) || inBox(b, bx) ? null : bx) : fitBox(a, b, bx, pad));
+		const boxes = blockersAt(t, a.y, infl, skipObj).map((bx) => near(bx, infl)).concat(noLoose ? [] : looseBlockers(t, a.y, infl * 0.8, skipObj).map((bx) => near(bx, infl * 0.8))).filter(Boolean);
+		const ZB = cfg.routeZ || [-0.665, strict ? -0.005 : -0.03]; // §24c: detour corners stay on the counter's depth (a pot carry went round by the window sill, a carry off the counter front)
 		const clear = (p, q) => boxes.every((bx) => !segHits(p, q, bx));
 		if (!boxes.length || clear(a, b)) return [a, b];
 		const m = 0.006, nodes = [a, b];
@@ -1008,8 +1073,8 @@ export async function createDirector(opts) {
 			}
 		}
 		if (prev[1] < 0) { // boxed in: first squeeze through with less clearance (§24c: the fallback walked rats straight through the ice bath)
-			if (cfg.routeSqueeze !== false && infl > RAT_R * 0.4) return route(a, b, t, infl * 0.6, skipObj, strict, noLoose);
-			if (!noLoose && cfg.routeNoLoose !== false) return route(a, b, t, RAT_R, skipObj, strict, true); // loose things (jars, salt) fence it in: at least go round the fixed ones (the ice-bath glass)
+			if (cfg.routeSqueeze !== false && infl > RAT_R * 0.4) return route(a, b, t, infl * (strict ? 0.6 : 0.75), skipObj, strict, noLoose);
+			if (!noLoose && cfg.routeNoLoose !== false) return route(a, b, t, strict ? RAT_R : ROUTE_R, skipObj, strict, true); // loose things (jars, salt) fence it in: at least go round the fixed ones (the ice-bath glass)
 			return strict ? null : [a, b]; // still boxed in: walk straight, better than standing still
 		}
 		const path = [];
@@ -1035,6 +1100,8 @@ export async function createDirector(opts) {
 			const u = (s - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]);
 			return pts[i - 1].clone().lerp(pts[i], u);
 		};
+		const prof = cfg.followGround === false ? null : groundProfile(at, d, t0, onLooseTop);
+		if (prof) { b = b.clone().setY(prof(d)); pts[pts.length - 1].y = b.y; }
 		const turn = 0.25, R = 0.03; // corners are rounded over +-R of arclength
 		const t1 = t0 + d / v + turn;
 		const yaw0 = S.yaw, yawEnd = yawTo(pts[pts.length - 2], pts[pts.length - 1]);
@@ -1044,7 +1111,8 @@ export async function createDirector(opts) {
 		addSeg(id, {
 			t0, t1, kind: "walk", clip, path: pts,
 			tau: (t) => sOf(t) / speedOf(clip),
-			pos: (t) => at(sOf(t)),
+			pos: prof ? (t) => { const p = at(sOf(t)); p.y = prof(Math.min(d, sOf(t))); return p; } : (t) => at(sOf(t)),
+			grounded: !!prof,
 			yaw: (t) => (t - t0 < turn + 0.05 ? lerpAngle(yaw0, yaw1, smooth((t - t0) / 0.3)) : heading(sOf(t))),
 		});
 		S.p.copy(b);
@@ -1383,33 +1451,8 @@ export async function createDirector(opts) {
 				const plen = (r, P) => { let L = rs[r].p.distanceTo(P[1] || P[0]); for (let i = 2; i < P.length; i++) L += P[i].distanceTo(P[i - 1]); return L; };
 				const keep = (r, P, P0) => { const l0 = plen(r, P0); return l0 > 1e-3 ? Math.min(1, plen(r, P) / l0) : 1; };
 				const kA = keep(a, pathA, offsetPathOf(centre0, sA)), kB = keep(b, pathB, offsetPathOf(centre0, -sA));
-				// a carrier that starts above the next point's level walks to its support's edge and steps down there:
-				// the carry walk interpolates height along each leg, so porter_b, lifted onto the hutch board's base
-				// beside the bowl stack, glided 11 cm down through the air over 40 cm (290-296 s, tools/check_cycle.mjs)
-				const edgeDrop = (P) => {
-					const Q = [P[0]];
-					for (let i = 1; i < P.length; i++) {
-						const p = Q[Q.length - 1], q = P[i];
-						const L = Math.hypot(q.x - p.x, q.z - p.z);
-						if (p.y - q.y > 0.03 && L > 0.04) {
-							let e = null;
-							for (let s = 0.01; s < L - 0.02; s += 0.01) {
-								const x = p.x + ((q.x - p.x) * s) / L, z = p.z + ((q.z - p.z) * s) / L;
-								if (ground(x, z, p.y + 0.01, 0.02) < p.y - 0.02) { e = s; break; }
-							}
-							if (e !== null && e > 0.01) {
-								const at = (s, y) => new THREE.Vector3(p.x + ((q.x - p.x) * s) / L, y, p.z + ((q.z - p.z) * s) / L);
-								const d = at(Math.min(L, e + 0.025), 0);
-								d.y = ground(d.x, d.z, q.y + 0.02) || q.y;
-								Q.push(at(e - 0.005, p.y), d);
-							}
-						}
-						Q.push(q);
-					}
-					return Q;
-				};
-				walk(a, pathA[pathA.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: edgeDrop([rs[a].p.clone(), ...pathA.slice(1)]), speed: (st.speed || 1) * kA, allowInside: true });
-				walk(b, pathB[pathB.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: edgeDrop([rs[b].p.clone(), ...pathB.slice(1)]), speed: (st.speed || 1) * kB, allowInside: true });
+				walk(a, pathA[pathA.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: [rs[a].p.clone(), ...pathA.slice(1)], speed: (st.speed || 1) * kA, allowInside: true });
+				walk(b, pathB[pathB.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: [rs[b].p.clone(), ...pathB.slice(1)], speed: (st.speed || 1) * kB, allowInside: true });
 				const t1 = Math.max(rs[a].t, rs[b].t);
 				for (const r of [a, b]) if (rs[r].t < t1) act(r, "carry_pair", { for: t1 - rs[r].t, offset: 0 });
 				const eA = pathA[pathA.length - 1], eB = pathB[pathB.length - 1];
@@ -1438,7 +1481,7 @@ export async function createDirector(opts) {
 			} else if (st.state) {
 				const R0 = st.rat ? rs[st.rat] : null;
 				const t = R0 ? (lastActOf(st.rat) ? evTime(R0.lastAct, st.on || "contact", st.frac ?? 0.6) : Math.max(R0.t, start)) : start;
-				(OST[st.state] ||= [{ t: 0 }]).push({ t, state: st.to });
+				(OST[st.state] ||= [{ t: 0 }]).push({ t: t + (st.delay || 0), state: st.to });
 			} else if (st.move) {
 				const R0 = st.rat ? rs[st.rat] : null;
 				const t0 = R0 ? (lastActOf(st.rat) ? evTime(R0.lastAct, st.on || "release", st.frac ?? 0.5) : Math.max(R0.t, start)) : start;
@@ -1545,6 +1588,13 @@ export async function createDirector(opts) {
 		}
 		return best;
 	}
+	// what a waiting rat does with itself (idle_clips.js): grooming and sniffing on its haunches, a stretch or a scratch on
+	// four feet, a nap when it has nothing to do for a long time. Never the same thing twice running; at most FILL.asleep
+	// rats nap at once, so the kitchen always looks staffed.
+	const REAR_ACTS = [["groom_face", 3], ["groom_flank_L", 1.1], ["groom_flank_R", 1.1], ["groom_belly", 0.9], ["sniff_air", 2.2], ["look_around", 2]].filter(([c]) => hasClip(c));
+	const FOUR_ACTS = [["stretch", 1], ["scratch_L", 1], ["scratch_R", 1]].filter(([c]) => hasClip(c));
+	const NAPS = [], CAN_NAP = hasClip("nap") && hasClip("nap_in") && hasClip("nap_out"), napEdge = (meta.nap_in?.length || 0) + (meta.nap_out?.length || 0);
+	const asleep = (a, b) => NAPS.filter(([x, y]) => x < b && y > a).length;
 	let fillCount = 0;
 	if (FILL.min > 0 && QUAD) for (const id of ids) {
 		const L = SEG[id], out = [];
@@ -1560,6 +1610,18 @@ export async function createDirector(opts) {
 			out.push({ ...first, t1: a });
 			const p = first.p.clone(), yaw = yawAt(first, a), P0 = postureOf(first.clip) || "fours", paws = holdsDuring(id, a, b);
 			const restClip = P0 === "reared" ? "reared_idle" : "fours_idle";
+			const roomAhead = (...ts) => ts.every((q) => { // a stretch reaches 2 cm further than standing
+				const bx = blockersAt(q, p.y, 0.012).concat(looseBlockers(q, p.y, 0.012));
+				return [0.05, 0.07, 0.085].every((d) => { const x = p.x + Math.sin(yaw) * d, z = p.z + Math.cos(yaw) * d; return !bx.some((o) => x > o[0] && x < o[2] && z > o[1] && z < o[3]) && onLevel(x, z, p.y); })
+					&& ids.every((o) => { if (o === id) return true; const w = ratPose(SEG[o][segAt(o, q)], q).p; return Math.hypot(w.x - p.x - Math.sin(yaw) * 0.07, w.z - p.z - Math.cos(yaw) * 0.07) > 0.07; });
+			});
+			let lastAct = null, awake = a + 6 + R() * 40; // no nap before this
+			const choose = (list, r) => { // weighted, that fits, not the one just done
+				const c = list.filter(([n]) => n !== lastAct && (n !== "stretch" || roomAhead(t, t + 4)) && (n === "look_around" ? 2.2 : clipLen(n)) <= r);
+				let k = R() * c.reduce((q, x) => q + x[1], 0);
+				for (const [n, w] of c) if ((k -= w) <= 0) return n;
+				return c.length ? c[c.length - 1][0] : null;
+			};
 			let t = a, lastWatch = true; // the authored half second reads as a watch
 			const lo = FILL.beat[0], hi = FILL.beat[1], up = P0 === "fours";
 			const riseLen = (meta.rear_up?.length || 0.5) + (meta.settle?.length || 0.5);
@@ -1570,10 +1632,14 @@ export async function createDirector(opts) {
 				t += dur;
 			};
 			const move = (dur) => { // a move that starts and ends in the run's posture
-				const k = R();
-				const body = "look_around"; // §24c: a reared_idle beat reads as static (busy_table) // §24c: no sniff beats -- the sniff clip puts the shoulders 6 mm over the counter (upper arm 17 mm through it)
+				const calm = up && R() < 0.34 ? choose(FOUR_ACTS, dur) : null; // stays on its feet
+				if (calm) { beat(calm, clipLen(calm), false); lastAct = calm; lastWatch = false; return; }
+				// (no sniff beats: that clip puts the shoulders 6 mm over the counter)
+				let left = dur - (up ? riseLen : 0);
+				const body = choose(REAR_ACTS, left) || "look_around";
 				if (up) beat("rear_up", meta.rear_up?.length || 0.5, false);
-				beat(body, dur - (up ? riseLen : 0), body !== "look_around");
+				beat(body, body === "look_around" ? Math.min(left, 2.2 + R() * 2.4) : clipLen(body), false);
+				lastAct = body;
 				if (up) beat("settle", meta.settle?.length || 0.5, false);
 				lastWatch = false;
 			};
@@ -1583,7 +1649,17 @@ export async function createDirector(opts) {
 					if (lastWatch && !up && r >= 2.2 && hasClip("look_around")) { beat("look_around", Math.min(r, 2.2 * (1 + (r > 6))), true); lastWatch = false; continue; }
 					beat(restClip, Math.min(r, rest), true); lastWatch = true; continue;
 				}
-				if (lastWatch && r >= (up ? riseLen + 1.6 : 2.2)) { move(Math.min(r, (up ? riseLen : 0) + 2.2 + R() * 2.8)); continue; }
+				if (CAN_NAP && up && t > awake && r > 26) {
+					const d = Math.min(r - 3, 16 + R() * 26), loops = Math.max(3, Math.floor((d - napEdge) / clipLen("nap")));
+					const D = napEdge + loops * clipLen("nap");
+					if (D < r - 1 && asleep(t, t + D) < (FILL.asleep ?? 3)) {
+						NAPS.push([t, t + D]);
+						beat("nap_in", clipLen("nap_in"), false); beat("nap", loops * clipLen("nap"), false); beat("nap_out", clipLen("nap_out"), false);
+						if (b - t > clipLen("stretch") + 1 && hasClip("stretch") && roomAhead(t, t + 4)) { beat("stretch", clipLen("stretch"), false); lastAct = "stretch"; }
+						awake = t + 45 + R() * 60; lastWatch = false; continue;
+					}
+				}
+				if (lastWatch && r >= (up ? riseLen + 1.6 : 2.2)) { move(Math.min(r, (up ? riseLen : 0) + 6)); continue; }
 				// watch; never leave a remainder too short for the next move
 				const w = r - rest < (up ? riseLen + 1.6 : 2.2) ? r : rest;
 				beat(restClip, w, true);
@@ -2463,6 +2539,13 @@ export async function createDirector(opts) {
 			h.updateMatrixWorld(true);
 		};
 		for (const id of Object.keys(objects)) placeOne(id);
+	}
+
+	// every state model an object goes through in the cycle, built now (hidden): made on first use, a served bowl appeared
+	// after the engine's material, batching and shadow passes had run, so it kept its own look and cast no contact shadow
+	for (const id of Object.keys(objects)) if (!objects[id].adopted) for (const e of [...(OST[id] || [])].reverse()) {
+		const v = visualFor(objects[id], e.state);
+		if (v?.isObject3D) v.visible = false;
 	}
 
 	// ---------- clip events -> FX (§18 Rule 0: splashes, steam, pours, falling greens) ----------

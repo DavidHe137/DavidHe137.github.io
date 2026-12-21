@@ -757,22 +757,80 @@
      "offset": 2.49
     },
     {
+     "rat": "porter_b",
+     "do": "eat_b",
+     "for": 25,
+     "face": "bowl_1",
+     "offset": 1.59
+    },
+    {
+     "rat": "chopper",
+     "do": "eat",
+     "for": 25,
+     "face": "bowl_1",
+     "offset": 3.71
+    },
+    {
+     "rat": "scallion_cut",
+     "do": "eat_c",
+     "for": 25,
+     "face": "bowl_2",
+     "offset": 0.37
+    },
+    {
+     "rat": "blancher",
+     "do": "eat_c",
+     "for": 25,
+     "face": "bowl_2",
+     "offset": 4.24
+    },
+    {
      "state": "bowl_1",
-     "to": "empty",
+     "to": "half",
      "rat": "chef",
-     "on": "pick"
+     "frac": 0.3
+    },
+    {
+     "state": "bowl_2",
+     "to": "half",
+     "rat": "chef",
+     "frac": 0.3
+    },
+    {
+     "state": "bowl_3",
+     "to": "half",
+     "rat": "chef",
+     "frac": 0.3
+    },
+    {
+     "state": "bowl_1",
+     "to": "eaten",
+     "rat": "chef",
+     "frac": 0.72
+    },
+    {
+     "state": "bowl_2",
+     "to": "eaten",
+     "rat": "chef",
+     "frac": 0.72
+    },
+    {
+     "state": "bowl_3",
+     "to": "eaten",
+     "rat": "chef",
+     "frac": 0.72
     },
     {
      "state": "bowl_2",
      "to": "empty",
      "rat": "chef",
-     "on": "pick"
+     "frac": 0.99
     },
     {
      "state": "bowl_3",
      "to": "empty",
      "rat": "chef",
-     "on": "pick"
+     "frac": 0.99
     }
    ]
   },
@@ -785,14 +843,14 @@
     {
      "rat": "scallion_wash",
      "do": "eat",
-     "for": 5,
+     "for": 21,
      "face": "bowl_1",
      "offset": 0.0
     },
     {
      "rat": "peeler_1",
      "do": "eat",
-     "for": 5,
+     "for": 21,
      "face": "bowl_3",
      "offset": 0.9
     },
@@ -815,6 +873,12 @@
      "do": "scrub",
      "loops": 1,
      "face": "hh_wash_bowl"
+    },
+    {
+     "state": "bowl_1",
+     "to": "empty",
+     "rat": "scallion_wash",
+     "frac": 0.6
     },
     {
      "rat": "peeler_1",
@@ -938,24 +1002,11 @@
   {
    "id": "restock",
    "after": [
+    "eat",
     "gather",
     "wash"
    ],
    "steps": [
-    {
-     "rat": "porter_b",
-     "do": "eat_b",
-     "for": 12,
-     "face": "bowl_1",
-     "offset": 1.59
-    },
-    {
-     "rat": "chopper",
-     "do": "eat",
-     "for": 12,
-     "face": "bowl_1",
-     "offset": 3.71
-    },
     {
      "carry": "bowl_2",
      "rats": [
@@ -993,24 +1044,11 @@
   {
    "id": "restock_b",
    "after": [
+    "eat",
     "gather",
     "restock"
    ],
    "steps": [
-    {
-     "rat": "scallion_cut",
-     "do": "eat_c",
-     "for": 12,
-     "face": "bowl_2",
-     "offset": 0.37
-    },
-    {
-     "rat": "blancher",
-     "do": "eat_c",
-     "for": 12,
-     "face": "bowl_2",
-     "offset": 4.24
-    },
     {
      "carry": "bowl_3",
      "rats": [

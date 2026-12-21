@@ -50,7 +50,7 @@ export function rng(seed = 1) {
 
 // rotate a bone by a world-space rotation q (pivot at the bone origin)
 const _rwP = new THREE.Quaternion(), _rwL = new THREE.Quaternion();
-function rotateWorld(bone, q) {
+export function rotateWorld(bone, q) {
 	bone.parent.getWorldQuaternion(_rwP);
 	_rwL.copy(_rwP).invert().multiply(q).multiply(_rwP); // parent-local version of q
 	bone.quaternion.premultiply(_rwL);
@@ -252,7 +252,7 @@ class Osc {
 
 // two-bone IK in world space: rotates upper & lower so `end` reaches target, bending
 // in the plane the clip already had (keeps the animator's knee/elbow direction).
-function twoBoneIK(upper, lower, end, target, poleHint = null) {
+export function twoBoneIK(upper, lower, end, target, poleHint = null) {
 	const a = upper.getWorldPosition(V()), b = lower.getWorldPosition(V()), c = end.getWorldPosition(V());
 	const l1 = a.distanceTo(b), l2 = b.distanceTo(c);
 	const t = target.clone();
