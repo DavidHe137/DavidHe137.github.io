@@ -13,6 +13,7 @@ import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 
 export const CONTACT_LAYER = 29;
 export const WORKTOP = { x0: -2.06, x1: 2.02, z0: -0.7, z1: 0.03, y: 0.92 };
+const SLANT = [0.22, 0.55]; // how far the shade falls right / towards the viewer, per metre of height: the pendants and the window are behind the rats
 const REACH = 0.12; // casters higher than this above the worktop leave no contact shade
 
 const VERT = /* glsl */ `out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -46,7 +47,14 @@ export function contactShadows(renderer, scene, { every = 1 } = {}) {
 	};
 	const depth = new THREE.MeshBasicMaterial({ name: "lean_contact_depth", side: THREE.DoubleSide, toneMapped: false, fog: false });
 	depth.userData.leanConv = true;
+	// slanted, not straight down: each point slides by its height, so the shade is a cast shadow.
+	// (view space of this camera: xy lie in the counter plane, -z is the height above it)
+	const slide = new THREE.Vector3(SLANT[0], 0, SLANT[1]).transformDirection(cam.matrixWorldInverse).multiplyScalar(Math.hypot(...SLANT));
 	depth.onBeforeCompile = (sh) => {
+		sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", /* glsl */ `#include <project_vertex>
+			float hgt = clamp(-mvPosition.z - 0.004, 0.0, ${REACH.toFixed(3)});
+			mvPosition.xy += vec2(${slide.x.toFixed(4)}, ${slide.y.toFixed(4)}) * hgt;
+			gl_Position = projectionMatrix * mvPosition;`);
 		sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", /* glsl */ `
 			float h = max(gl_FragCoord.z * ${(REACH + 0.004).toFixed(4)} - 0.004, 0.0);
 			gl_FragColor = vec4(1.0 - smoothstep(0.002, 0.016, h), exp(-h / 0.075) * (1.0 - smoothstep(${(REACH * 0.6).toFixed(3)}, ${REACH.toFixed(3)}, h)), 0.0, 1.0);`)
@@ -85,7 +93,7 @@ export function contactShadows(renderer, scene, { every = 1 } = {}) {
 							vec2 cuv = (uContactM * vec4(vContactW, 1.0)).xy * 0.5 + 0.5;
 							vec2 cs = texture2D(tContact, cuv).rg * uContactOn * smoothstep(0.914, 0.918, vContactW.y) * (1.0 - smoothstep(0.921, 0.924, vContactW.y));
 							// warm wood bounce: the shade is brown, not grey
-							outgoingLight *= mix(vec3(1.0), vec3(0.30, 0.19, 0.14), 1.0 - exp(-2.6 * cs.r)) * mix(vec3(1.0), vec3(0.20, 0.13, 0.10), 1.0 - exp(-3.6 * cs.g * cs.g - 1.2 * cs.g));
+							outgoingLight *= mix(vec3(1.0), vec3(0.20, 0.11, 0.08), 1.0 - exp(-2.6 * cs.r)) * mix(vec3(1.0), vec3(0.10, 0.06, 0.05), 1.0 - exp(-3.6 * cs.g * cs.g - 1.8 * cs.g));
 						}
 						#include <opaque_fragment>`);
 				};
