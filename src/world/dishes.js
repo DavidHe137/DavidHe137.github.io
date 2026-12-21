@@ -130,7 +130,7 @@ function build(type, state) {
 	}
 	if (type === "plate") {
 		const white = C("#f1ebdf"), blue = C("#34568c");
-		g.add(mesh([tint(lathe([[0.032, 0], [0.034, 0.0015], [0.05, 0.004], [0.06, 0.0075], [0.0598, 0.0085], [0.05, 0.0055], [0.038, 0.003], [0, 0.0026]], 48), (p) => { const d = Math.hypot(p.x, p.z); return d > 0.0585 ? blue : white; })]));
+		g.add(mesh([tint(lathe([[0.032, 0], [0.034, 0.0015], [0.05, 0.004], [0.06, 0.0075], [0.0598, 0.0085], [0.0565, 0.0077], [0.05, 0.0055], [0.038, 0.003], [0, 0.0026]], 48), (p) => { const d = Math.hypot(p.x, p.z); return d > 0.0565 ? blue : white; })]));
 		return g;
 	}
 	if (type === "noodles" && state !== "cooked" && state !== "gone") { // a dry bundle, tied in the middle
@@ -172,4 +172,31 @@ export function wokFood(state) {
 	const m = mesh(parts);
 	m.name = `wok_food_${state}`;
 	return m;
+}
+
+// the skimmer's basket: a shallow bowl of woven brass wire hung from the rim (centre x 0, y 0, z 0.190, radius 48 mm),
+// in the frame of spider_basket. The atlas version was an alpha-masked cap that dropped out at normal viewing distance.
+export function skimmerBasket() {
+	const R = 0.0485, D = 0.024, wires = 9, cols = [C("#c9a764"), C("#b8944f")], parts = [];
+	const sag = (x, z) => -0.002 - D * (1 - (x * x + z * z) / (R * R));
+	for (let dir = 0; dir < 2; dir++) for (let i = 0; i < wires; i++) {
+		const a = ((i + 1) / (wires + 1)) * 2 - 1, half = R * Math.sqrt(1 - a * a), P = [];
+		for (let k = 0; k <= 8; k++) {
+			const s = (k / 8) * 2 - 1, x = dir ? a * R : s * half, z = dir ? s * half : a * R;
+			P.push(new THREE.Vector3(x, sag(x, z) + (dir ? 0.0006 : -0.0006), 0.19 + z));
+		}
+		parts.push(tint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), 12, 0.00085, 4, false), cols[dir]));
+	}
+	return mesh(parts);
+}
+
+// the scrambled eggs waiting on their plate: a heap of soft curds in the envelope of dyn_scrambled_egg (y -17..18 mm)
+export const eggHeap = () => mesh(topping(0.047, -0.013, 31, { n: 38, size: 1.35, tomato: 0, h: 0.02 }));
+
+// the big serving plate (envelope of prop_serving_plate: radius 106 mm, 18 mm high, well at 5.2 mm)
+export function servingPlate() {
+	const white = C("#f1ebdf"), blue = C("#34568c"), mm = (P) => P.map(([r, y]) => [r / 1000, y / 1000]);
+	const line = (p) => { const d = Math.hypot(p.x, p.z) * 1000; return p.y > 0.014 && d > 98.5 && d < 101.5 ? blue : white; };
+	const g = tint(lathe(mm([[0, 1.8], [54, 1.8], [56, 0], [61, 0], [66, 3.4], [96, 14], [106, 17.1], [105, 18.4], [102, 17.7], [98, 16.5], [93, 12.2], [86, 8.4], [78, 6.2], [68, 5.4], [0, 5.2]]), 72), line);
+	return mesh([g]);
 }

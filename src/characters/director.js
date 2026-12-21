@@ -2411,7 +2411,7 @@ export async function createDirector(opts) {
 						h.position.copy(c);
 						iv._restYaw = pick.yaw; iv._restSeat = pick.seat;
 					}
-					h.quaternion.setFromAxisAngle(_up, iv._restYaw).multiply(LAY_FLAT); if (o.layRoll) h.quaternion.multiply(layRollQ(o)); h.position.y += (o.restLift ?? 0.003) - (iv._restSeat || 0); // lowest point on the support
+					h.quaternion.setFromAxisAngle(_up, iv._restYaw).multiply(LAY_FLAT); if (o.layRoll) h.quaternion.multiply(layRollQ(o)); h.position.y += (o.restLift ?? 0.0006) - (iv._restSeat || 0); // lowest point on the support
 				}
 				else {
 					h.rotation.set(0, iv.yaw || 0, 0);
@@ -2461,7 +2461,7 @@ export async function createDirector(opts) {
 					if (!bx.isEmpty()) {
 						const m = 0.006, y0 = bx.min.y;
 						const gy = Math.max(...[[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]].map(([x, z]) => ground(x, z, y0 + 0.05, 0.09)));
-						if (gy > 0 && y0 < gy + 0.003) h.position.y += Math.min(0.05, gy + 0.003 - y0);
+						if (gy > 0 && y0 < gy + 0.0006) h.position.y += Math.min(0.05, gy + 0.0006 - y0);
 					}
 				}
 				// parts (meta extras.parts): e.g. the egg's bottom shell rides prop.L between 'split' and 'nest'
