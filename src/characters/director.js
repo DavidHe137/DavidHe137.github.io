@@ -1048,16 +1048,20 @@ export async function createDirector(opts) {
 		return null;
 	};
 	const ROUTE_R = cfg.routeRadius ?? 0.045; // a walking rat is ~10 cm long and swings round corners: more room than its standing radius where there is any
-	function route(a, b, t, infl = ROUTE_R, skipObj = null, strict = false, noLoose = false) {
-		const near = (bx, pad) => (strict || cfg.routeFit === false ? (inBox(a, bx) || inBox(b, bx) ? null : bx) : fitBox(a, b, bx, pad));
+	function route(a, b, t, infl = ROUTE_R, skipObj = null, strict = false, noLoose = false, band = [-0.665, EDGE_Z - 0.015]) { // band: the depths a strict route may use (a big load needs more room to the wall and to the edge)
+		const near = (bx, pad) => (strict === true || cfg.routeFit === false ? (inBox(a, bx) || inBox(b, bx) ? null : bx) : fitBox(a, b, bx, pad));
 		const boxes = blockersAt(t, a.y, infl, skipObj).map((bx) => near(bx, infl)).concat(noLoose ? [] : looseBlockers(t, a.y, infl * 0.8, skipObj).map((bx) => near(bx, infl * 0.8))).filter(Boolean);
-		const ZB = cfg.routeZ || [-0.665, strict ? -0.005 : -0.03]; // §24c: detour corners stay on the counter's depth (a pot carry went round by the window sill, a carry off the counter front)
+		const ZB = cfg.routeZ || (strict ? band : [-0.665, -0.03]); // §24c: detour corners stay on the counter's depth (a pot carry went round by the window sill, a carry off the counter front)
 		const clear = (p, q) => boxes.every((bx) => !segHits(p, q, bx));
 		if (!boxes.length || clear(a, b)) return [a, b];
 		const m = 0.006, nodes = [a, b];
+		// a corner is usable at the level of either end: from the hob to the counter only the hob's own height counted, no
+		// corner was left, and the pot went home in a straight line through the wok (378-412 s)
+		const lv = [a.y, b.y], up = Math.max(...lv);
+		const onWay = (x, z) => { const g = ground(x, z, up, 0.02); return lv.some((y) => Math.abs(g - y) < 0.02); };
 		for (const bx of boxes) for (const [x, z] of [[bx[0] - m, bx[1] - m], [bx[2] + m, bx[1] - m], [bx[0] - m, bx[3] + m], [bx[2] + m, bx[3] + m]]) {
 			const q = new THREE.Vector3(x, a.y, z);
-			if ((z >= ZB[0] && z <= ZB[1] || Math.abs(x) > 2.1) && !boxes.some((o) => inBox(q, o)) && Math.abs(ground(x, z, a.y, 0.02) - a.y) < 0.02) nodes.push(q);
+			if ((z >= ZB[0] && z <= ZB[1] || Math.abs(x) > 2.1) && !boxes.some((o) => inBox(q, o)) && onWay(x, z)) nodes.push(q);
 		}
 		const N = nodes.length, dist = new Array(N).fill(Infinity), prev = new Array(N).fill(-1), done = new Array(N).fill(false);
 		dist[0] = 0;
@@ -1073,13 +1077,101 @@ export async function createDirector(opts) {
 			}
 		}
 		if (prev[1] < 0) { // boxed in: first squeeze through with less clearance (§24c: the fallback walked rats straight through the ice bath)
-			if (cfg.routeSqueeze !== false && infl > RAT_R * 0.4) return route(a, b, t, infl * (strict ? 0.6 : 0.75), skipObj, strict, noLoose);
-			if (!noLoose && cfg.routeNoLoose !== false) return route(a, b, t, strict ? RAT_R : ROUTE_R, skipObj, strict, true); // loose things (jars, salt) fence it in: at least go round the fixed ones (the ice-bath glass)
+			if (cfg.routeSqueeze !== false && infl > RAT_R * 0.4) return route(a, b, t, infl * (strict ? 0.9 : 0.75), skipObj, strict, noLoose, band);
+			if (!noLoose && cfg.routeNoLoose !== false) return route(a, b, t, strict ? RAT_R : ROUTE_R, skipObj, strict, true, band); // loose things (jars, salt) fence it in: at least go round the fixed ones (the ice-bath glass)
 			return strict ? null : [a, b]; // still boxed in: walk straight, better than standing still
 		}
 		const path = [];
 		for (let i = 1; i >= 0; i = prev[i]) path.unshift(nodes[i]);
 		return path;
+	}
+	// --- two rats carrying a load between them (carry: obj, rats: [a, b]) --------------------------------------------
+	// Like movers: they take hold on level ground either side of it, facing it, turn to single file for the trip (side by
+	// side a pot and its carriers are 36 cm wide, wider than any lane on this counter: they went through the wok, the ice
+	// bath and the mug), and turn again to set it down where both of them stand level.
+	// -> { a: [Vector3], b: [Vector3], c: [Vector3] }: the three paths, sampled together
+	function pairPlan(obj, a, b, p0, to, D, half, t, handles) { // handles: the world angle of its handles, if it has any (taken hold of there)
+		const floorAt = (c) => ground(c.x, c.z, c.y + 0.005, 0) || c.y; // the level under the load, not the load's own height (the top bowl of a stack)
+		const boxesAt = (y, infl) => blockersAt(t, y, infl, obj).concat(looseBlockers(t, y, infl, obj));
+		const front = EDGE_Z + 0.02, V = (c, ang, d) => new THREE.Vector3(c.x + Math.cos(ang) * d, c.y, c.z + Math.sin(ang) * d);
+		const R = RAT_R * 0.7, ring = [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]];
+		// how badly a carrier stands at q, for a load over floor f (0: level and clear)
+		const stand = (q, f, boxes) => {
+			let w = 0;
+			for (const [u, v] of ring) {
+				const g = ground(q.x + u, q.z + v, f + 0.1, 0);
+				if (!(g > 0) || g < f - 0.045) w += 3; else if (Math.abs(g - f) > 0.012) w += 0.4 + Math.abs(g - f) * 15;
+			}
+			if (q.z > front - 0.02) w += 6 + (q.z - front) * 100;
+			for (const bx of boxes) if (inBox(q, bx)) w += 3;
+			return w;
+		};
+		const angs = Array.from({ length: 24 }, (_, i) => (i * Math.PI) / 12);
+		const turnTo = (x, y) => { let d = (y - x) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+		// the load's own way: a lane for the load and one rat in front of it
+		let cen = null;
+		for (const k of [1.25, 1.1, 1, 0.9, 0.8, 0.7, 0.6, 0.5]) {
+			if ((cen = route(p0.clone(), to.clone(), t, Math.max(half, RAT_R) * k, obj, "fit", false, [-0.68 + half, Math.min(EDGE_Z - 0.015, -half)]))) break;
+		}
+		if (!cen) cen = route(p0.clone(), to.clone(), t, RAT_R, obj);
+		const cum = [0]; for (let i = 1; i < cen.length; i++) cum.push(cum[i - 1] + Math.hypot(cen[i].x - cen[i - 1].x, cen[i].z - cen[i - 1].z));
+		const L = cum[cum.length - 1], at = (s) => { s = THREE.MathUtils.clamp(s, 0, L); let i = 1; while (i < cen.length - 1 && cum[i] < s) i++; return cen[i - 1].clone().lerp(cen[i], cum[i] > cum[i - 1] ? (s - cum[i - 1]) / (cum[i] - cum[i - 1]) : 0); };
+		const N = Math.max(8, Math.ceil(L / 0.015)), C = [], TH = [];
+		for (let i = 0; i <= N; i++) { // corners rounded over 8 cm (less near the ends, which stay put)
+			const s = (L * i) / N, r = Math.min(0.08, s, L - s), q = new THREE.Vector3();
+			for (let k = -4; k <= 4; k++) q.add(at(s + (r * k) / 4));
+			C.push(q.multiplyScalar(1 / 9));
+		}
+		for (let i = 0; i <= N; i++) { const p = C[Math.max(0, i - 4)], q = C[Math.min(N, i + 4)]; TH.push(Math.atan2(q.z - p.z, q.x - p.x)); }
+		for (let i = 1; i <= N; i++) TH[i] = TH[i - 1] + turnTo(TH[i - 1], TH[i]);
+		const F = C.map((c) => floorAt(c.clone().setY(p0.y + ((to.y - p0.y) * C.indexOf(c)) / N)));
+		const bx0 = boxesAt(F[0], RAT_R * 0.8), near = (c, d) => (bx) => c.x > bx[0] - d && c.x < bx[2] + d && c.z > bx[1] - d && c.z < bx[3] + d;
+		// the ends: every formation angle by how level and clear both stand
+		const ends = (c, f, away) => angs.map((x) => ({ x, w: stand(V(c, x, D), f, bx0) + stand(V(c, x, -D), f, bx0) + away(x) })).sort((p, q) => p.w - q.w);
+		const S0 = ends(C[0], F[0], (x) => (handles === null ? 0 : 5 * Math.abs(Math.sin(x - handles))) + 0.6 * (rs[a].p.distanceTo(V(C[0], x, D)) + rs[b].p.distanceTo(V(C[0], x, -D)))).slice(0, 4);
+		const S1 = ends(C[N], F[N], () => 0).slice(0, 6);
+		const file = L > 0.45, Lt = file ? Math.min(0.3, L * 0.4) : L;
+		let best = null;
+		for (const s0 of S0) for (const s1 of S1) for (const lead of file ? [0, Math.PI] : [0]) {
+			const al = [], d0 = turnTo(s0.x, TH[0] + lead), base = TH.map((x) => x + lead);
+			const k0 = base[0] - (s0.x + d0), d1 = turnTo(base[N] - k0, s1.x), dd = turnTo(s0.x, s1.x);
+			for (let i = 0; i <= N; i++) {
+				const s = (L * i) / N;
+				al.push(file ? s0.x + d0 + (base[i] - base[0]) - d0 * (1 - smooth(s / Lt)) + d1 * smooth((s - (L - Lt)) / Lt) : s0.x + dd * smooth(s / L));
+			}
+			let w = (s0.w + s1.w) * 8 + 0.8 * (file ? Math.abs(d0) + Math.abs(d1) : Math.abs(dd));
+			for (let i = 0; i <= N; i += 2) {
+				const bxs = bx0.filter(near(C[i], D));
+				w += 0.12 * (stand(V(C[i], al[i], D), F[i], bxs) + stand(V(C[i], al[i], -D), F[i], bxs));
+				if (best && w > best.w) break;
+			}
+			if (!best || w < best.w) best = { w, al };
+		}
+		const lvl = (q, f) => { q.y = ground(q.x, q.z, f + 0.045, 0) || f; if (q.y < f - 0.045) q.y = f; return q; };
+		return { w: best.w, c: C, a: C.map((c, i) => lvl(V(c, best.al[i], D), F[i])), b: C.map((c, i) => lvl(V(c, best.al[i], -D), F[i])) };
+	}
+	// walk the planned pair, in step: the slower of the two (the outside of a turn) sets the pace
+	function pairMove(a, b, plan, t0, speed) {
+		const clip = "carry_pair", v = Math.min(cfg.maxWalkSpeed ?? 0.42, speedOf(clip) * speed), N = plan.c.length - 1, T = [0], flat = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
+		for (let i = 1; i <= N; i++) T.push(T[i - 1] + Math.max(flat(plan.c[i], plan.c[i - 1]), flat(plan.a[i], plan.a[i - 1]), flat(plan.b[i], plan.b[i - 1])) / v);
+		const t1 = t0 + T[N];
+		const idx = (t) => { const u = THREE.MathUtils.clamp(t - t0, 0, T[N]); let i = 1; while (i < N && T[i] < u) i++; return i - 1 + (u - T[i - 1]) / Math.max(1e-9, T[i] - T[i - 1]); };
+		for (const [id, P] of [[a, plan.a], [b, plan.b]]) {
+			const S = rs[id], cum = [0];
+			for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + flat(P[i], P[i - 1]));
+			const lerpP = (Q, x) => { const i = Math.min(N - 1, Math.floor(x)); return Q[i].clone().lerp(Q[i + 1], x - i); };
+			const prof = cfg.followGround === false ? null : groundProfile((s) => lerpP(P, (s / cum[N]) * N), cum[N], t0, onLooseTop);
+			const pos = (t) => { const x = idx(t), p = lerpP(P, x); p.y = prof ? prof((x / N) * cum[N]) : P[0].y + ((P[N].y - P[0].y) * x) / N; return p; };
+			const yaw0 = S.yaw, face = (t) => { const x = idx(t); return yawTo(lerpP(P, x), lerpP(plan.c, x)); };
+			addSeg(id, {
+				t0, t1, kind: "walk", clip, path: P.filter((q, i) => i % 6 === 0 || i === N), grounded: !!prof, pair: true,
+				tau: (t) => { const x = idx(t), i = Math.min(N - 1, Math.floor(x)); return (cum[i] + (cum[i + 1] - cum[i]) * (x - i)) / speedOf(clip); },
+				pos, yaw: (t) => (t - t0 < 0.3 ? lerpAngle(yaw0, face(t), smooth((t - t0) / 0.3)) : face(t)),
+			});
+			S.p.copy(pos(t1)); S.yaw = face(t1); P[N].y = S.p.y;
+			S.holdClip = null; S.posture = postureOf(clip) || S.posture;
+		}
+		return t1;
 	}
 	function walkLeg(id, a, b, opt) {
 		const S = rs[id];
@@ -1362,104 +1454,30 @@ export async function createDirector(opts) {
 				touched.add(a); touched.add(b);
 				const tS = Math.max(rs[a].t, rs[b].t, start);
 				const p0 = objPosAt(st.carry, tS), to = place(st.to).p.clone();
-				const yawO = to.clone().sub(p0).setY(0).lengthSq() > 1e-6 ? yawTo(p0, to) : rs[a].yaw;
 				o.holder.updateWorldMatrix(true, true);
 				const sockLocal = (n, fb) => { const sk = findSocket(o.holder, n); return sk ? o.holder.worldToLocal(sk.getWorldPosition(new THREE.Vector3())) : fb; };
 				const bb = solidBox(o.holder);
 				const half = bb.isEmpty() ? 0.06 : Math.max(0.03, (bb.max.x - bb.min.x) / 2);
-				const A = sockLocal("socket_carry_a", new THREE.Vector3(half, 0.05, 0)), B = sockLocal("socket_carry_b", new THREE.Vector3(-half, 0.05, 0));
-				let yawF = yawO; // the formation's heading (yawO unless a carrier's spot is over a drop, below)
-				const rotO = (v, y = yawF) => v.clone().setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), y);
-				const out = (v, y = yawF) => rotO(v, y).setLength(rotO(v, y).length() + (meta.carry_pair?.carry?.side ?? 0.03));
-				// a carrier's spot over a drop (the sink basin beside the wash bowl, 23 cm down) left the rat standing on
-				// air at counter height (618-620 s, tools/check_cycle.mjs): turn the formation round the load by the least
-				// angle that puts both spots on the load's level. Only that case: turning formations whose spot was
-				// merely higher (a ledge, a board) made those carries worse.
-				{
-					const baseY = ground(p0.x, p0.z, p0.y + 0.005, 0) || p0.y;
-					const g1 = (x, z) => { const g = ground(x, z, baseY + 0.02, 0.01); return g > 0 || !(ground(x, z) > 0) ? g : baseY; }; // only higher surfaces there: not a drop
-					const lvl = (q) => Math.min(...[[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([u, v]) => g1(q.x + u * RAT_R * 0.5, q.z + v * RAT_R * 0.5)));
-					const low = (y) => Math.min(lvl(p0.clone().add(out(A, y))), lvl(p0.clone().add(out(B, y))));
-					const level = (y) => [A, B].every((v) => Math.abs(lvl(p0.clone().add(out(v, y))) - baseY) < 0.01);
-					if (low(yawO) < baseY - 0.03) {
-						for (const dd of [15, -15, 30, -30, 45, -45, 60, -60, 75, -75, 90]) {
-							const y = yawO + THREE.MathUtils.degToRad(dd);
-							if (level(y)) { yawF = y; break; }
-						}
-					}
-				}
-				const spotA = (c) => { const q = c.clone().add(out(A)); q.y = ground(q.x, q.z, c.y + 0.02) || c.y; return q; };
-				const spotB = (c) => { const q = c.clone().add(out(B)); q.y = ground(q.x, q.z, c.y + 0.02) || c.y; return q; };
-				walk(a, spotA(p0), { start: tS, allowInside: true });
-				walk(b, spotB(p0), { start: tS, allowInside: true });
+				// where the paws go: the model's carry sockets, the object's `carryAt` (its handles), else its flanks 5 cm up
+				const hold = (n, i, fb) => (o.carryAt ? new THREE.Vector3(...o.carryAt[i]) : sockLocal(n, fb));
+				const A = hold("socket_carry_a", 0, new THREE.Vector3(half, 0.05, 0)), B = hold("socket_carry_b", 1, new THREE.Vector3(-half, 0.05, 0));
+				const D = (Math.hypot(A.x, A.z) + Math.hypot(B.x, B.z)) / 2 + (o.carryReach ?? cfg.carryReach ?? 0.045);
+				const plan = pairPlan(st.carry, a, b, p0, to, D, half, tS, o.carryAt || findSocket(o.holder, "socket_carry_a") ? Math.atan2(A.z, A.x) - (ivAt(st.carry, tS).yaw || 0) : null);
+				walk(a, plan.a[0], { start: tS, allowInside: true });
+				walk(b, plan.b[0], { start: tS, allowInside: true });
 				const t0 = Math.max(rs[a].t, rs[b].t);
 				for (const r of [a, b]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
-				for (const r of [a, b]) act(r, "reared_idle", { for: 0.6, face: rs[r].p.clone().add(new THREE.Vector3(Math.sin(yawO), 0, Math.cos(yawO))) }); // grip and lift
+				for (const r of [a, b]) act(r, "reared_idle", { for: 0.6, face: p0.clone().setY(rs[r].p.y) }); // grip and lift
 				const tLift = Math.max(rs[a].t, rs[b].t) - 0.3;
 				const pawH = meta.carry_pair?.carry?.pawHeight ?? 0.09;
-				objPush(st.carry, { t0: tLift, mode: "carried2", rats: [a, b], A: A.clone(), B: B.clone(), yaw: yawF, pawH });
-				// route the PAIR: the centre path keeps the whole formation (load + both rats) clear of props;
-				// each rat follows it offset to its side, so the load turns with the path
-				const span = Math.max(out(A).length(), out(B).length()) + RAT_R;
-				// the largest clearance (down to a single rat's) for which neither end sits inside a box:
-				// boxes containing an endpoint would otherwise be ignored and walked straight through
-				let centre = null;
-				for (const k of [1, 0.8, 0.6, 0.45]) {
-					const infl = Math.max(RAT_R, span * k);
-					const bxs = blockersAt(tLift, p0.y, infl, st.carry);
-					if (bxs.some((bx) => inBox(p0, bx) || inBox(to, bx))) continue;
-					centre = route(p0.clone(), to.clone(), tLift, infl, st.carry, true);
-					if (centre) break;
-				}
-				if (!centre) centre = route(p0.clone(), to.clone(), tLift, RAT_R, st.carry);
-				// both rats must stand on something: the centre route hugs the back ledge (a single rat's lane), which put
-				// the far rat of the noodle pot 18 cm inside the backsplash and the pot half through it (86-102 s). Slide
-				// each centre point sideways, away from the side with no support, until both offsets are on the counter
-				const centre0 = centre.map((c) => c.clone()); // the route as planned, before the support slide (timing reference)
-				{
-					// supported = something at most 4.5 cm below (a prop underfoot is still support), body width included
-					const supp1 = (q, y) => ground(q.x, q.z, y + 0.08, 0.02) > y - 0.045;
-					const supp = (q, y, side) => supp1(q, y) && supp1(q.clone().addScaledVector(side, RAT_R), y);
-					for (let i = 1; i < centre.length - 1; i++) {
-						const c = centre[i], pv = centre[i - 1], nx = centre[i + 1];
-						const dir = nx.clone().sub(pv).setY(0);
-						if (dir.lengthSq() < 1e-8) continue;
-						dir.normalize();
-						const perp = new THREE.Vector3(dir.z, 0, -dir.x), dA = out(A).length(), dB = out(B).length();
-						for (let k = 0; k <= 30; k++) {
-							const qa = c.clone().addScaledVector(perp, dA), qb = c.clone().addScaledVector(perp, -dB);
-							const okA = supp(qa, c.y, perp), okB = supp(qb, c.y, perp.clone().negate());
-							if ((okA && okB) || (!okA && !okB)) break;
-							c.addScaledVector(perp, okA ? 0.01 : -0.01);
-						}
-					}
-				}
-				const offsetPathOf = (cen, sideSign) => cen.map((c, i) => {
-					const pv = cen[Math.max(0, i - 1)], nx = cen[Math.min(cen.length - 1, i + 1)];
-					const dir = nx.clone().sub(pv).setY(0).normalize();
-					const perp = new THREE.Vector3(dir.z, 0, -dir.x).multiplyScalar(sideSign);
-					const q = c.clone().addScaledVector(perp, sideSign > 0 ? out(A).length() : out(B).length());
-					q.y = ground(q.x, q.z, c.y + 0.02) || c.y;
-					return q;
-				});
-				const offsetPath = (sideSign) => { const P = offsetPathOf(centre, sideSign); P[P.length - 1] = offsetPathOf(centre0, sideSign)[P.length - 1]; return P; }; // set down where planned
-				// which side is A? the sign that puts the offset closest to rat a's current spot
-				const sA = rs[a].p.distanceTo(offsetPath(1)[0]) <= rs[a].p.distanceTo(offsetPath(-1)[0]) ? 1 : -1;
-				const pathA = offsetPath(sA), pathB = offsetPath(-sA);
-				// keep each rat's walk as long as on the planned route (the slide shortened the pot carry 0.7 s and moved the
-				// rest of the cycle, and every touch-up with it): speed x new length / planned length
-				const plen = (r, P) => { let L = rs[r].p.distanceTo(P[1] || P[0]); for (let i = 2; i < P.length; i++) L += P[i].distanceTo(P[i - 1]); return L; };
-				const keep = (r, P, P0) => { const l0 = plen(r, P0); return l0 > 1e-3 ? Math.min(1, plen(r, P) / l0) : 1; };
-				const kA = keep(a, pathA, offsetPathOf(centre0, sA)), kB = keep(b, pathB, offsetPathOf(centre0, -sA));
-				walk(a, pathA[pathA.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: [rs[a].p.clone(), ...pathA.slice(1)], speed: (st.speed || 1) * kA, allowInside: true });
-				walk(b, pathB[pathB.length - 1], { start: tLift + 0.3, clip: "carry_pair", pts: [rs[b].p.clone(), ...pathB.slice(1)], speed: (st.speed || 1) * kB, allowInside: true });
-				const t1 = Math.max(rs[a].t, rs[b].t);
-				for (const r of [a, b]) if (rs[r].t < t1) act(r, "carry_pair", { for: t1 - rs[r].t, offset: 0 });
-				const eA = pathA[pathA.length - 1], eB = pathB[pathB.length - 1];
+				objPush(st.carry, { t0: tLift, mode: "carried2", rats: [a, b], A: A.clone(), B: B.clone(), yaw: yawTo(p0, to), pawH });
+				const t1 = pairMove(a, b, plan, tLift + 0.3, st.speed || 1);
+				const eA = plan.a[plan.a.length - 1], eB = plan.b[plan.b.length - 1];
 				const yawEnd = Math.atan2(-(eA.z - eB.z), eA.x - eB.x) - Math.atan2(-(A.z - B.z), A.x - B.x);
 				objPush(st.carry, { t0: t1 + 0.3, mode: "at", p: eA.clone().add(eB).multiplyScalar(0.5).setY(to.y), yaw: yawEnd });
-				CREW.push({ rat: a, t0: tLift - 0.2, t1: t1 + 0.2, tool: st.carry, paws: [A.clone().add(new THREE.Vector3(0, 0, 0.008)), A.clone().add(new THREE.Vector3(0, 0, -0.008))] });
-				CREW.push({ rat: b, t0: tLift - 0.2, t1: t1 + 0.2, tool: st.carry, paws: [B.clone().add(new THREE.Vector3(0, 0, -0.008)), B.clone().add(new THREE.Vector3(0, 0, 0.008))] });
+				const g = cfg.carryPaws ?? 0.014;
+				CREW.push({ rat: a, t0: tLift - 0.2, t1: t1 + 0.2, tool: st.carry, paws: [A.clone().add(new THREE.Vector3(0, 0, g)), A.clone().add(new THREE.Vector3(0, 0, -g))] });
+				CREW.push({ rat: b, t0: tLift - 0.2, t1: t1 + 0.2, tool: st.carry, paws: [B.clone().add(new THREE.Vector3(0, 0, -g)), B.clone().add(new THREE.Vector3(0, 0, g))] });
 				for (const r of [a, b]) act(r, "reared_idle", { for: 0.5 }); // set it down
 			} else if (st.carry) {
 				const [a, b] = st.rats;
@@ -2494,7 +2512,10 @@ export async function createDirector(opts) {
 				// clear of it (the paws reach up to the handles as far as the arms allow)
 				if (o.carryMinY === undefined) { h.position.set(0, 0, 0); h.updateMatrixWorld(true); const bx = solidBox(h); o.carryMinY = bx.isEmpty() ? 0 : bx.min.y; h.position.copy(pa).add(pb).multiplyScalar(0.5); }
 				const floor = Math.max(pa.y, pb.y); // §24c: the higher carrier's support (one on the range ledge, one on the hob: the pot dragged through the ledge)
-				h.position.y = Math.max(floor + iv.pawH * sc - (iv.A.y + iv.B.y) / 2, floor + 0.004 - o.carryMinY);
+				// ...and never through what lies under it (a plate, a board, the crate's corner)
+				if (o.carryR === undefined) { const bx = solidBox(h); o.carryR = bx.isEmpty() ? 0 : 0.3 * (bx.max.x - bx.min.x + bx.max.z - bx.min.z) / 2; }
+				let under = 0; for (const [u, v] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) under = Math.max(under, ground(h.position.x + u * o.carryR, h.position.z + v * o.carryR, floor + 0.04, 0));
+				h.position.y = Math.max(under + 0.004 - o.carryMinY, floor + iv.pawH * sc - (iv.A.y + iv.B.y) / 2, floor + 0.004 - o.carryMinY);
 			} else if (iv.mode === "carried") {
 				// biped rats carried loads on their heads; quadrupeds carry them on their backs
 				const hs = iv.rats.map((r) => QUAD

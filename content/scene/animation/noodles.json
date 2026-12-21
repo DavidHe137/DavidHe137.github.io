@@ -385,6 +385,11 @@
    "state": "empty",
    "at": "pot_drain",
    "node": "prop_pot",
+   "carryReach": 0.032,
+   "carryAt": [
+    [0.147, 0.117, 0],
+    [-0.147, 0.117, 0]
+   ],
    "levels": {
     "empty": 0,
     "full": 1,
