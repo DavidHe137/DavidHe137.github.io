@@ -450,11 +450,12 @@ export function createFurShells(body, maps, pal, opts = {}) {
 // and every rat shares one shader program (all per-rat values are uniforms).
 export function makeLowpolyMaterial(pal, opts = {}) {
 	const merged = !!opts.merged;
-	const m = new THREE.MeshPhysicalMaterial({ roughness: 0.78, sheen: 0.5, sheenRoughness: 0.7, sheenColor: new THREE.Color(pal.light), specularIntensity: 0.3, clearcoat: merged ? 1 : 0, clearcoatRoughness: 0.15 });
+	const m = new THREE.MeshPhysicalMaterial({ roughness: 0.78, sheen: 0.3, sheenRoughness: 0.7, sheenColor: new THREE.Color(pal.light), specularIntensity: 0.3, clearcoat: merged ? 1 : 0, clearcoatRoughness: 0.15 });
 	if (merged) m.defines = { ...m.defines, RAT_MERGED: "" };
 	const c = (h) => new THREE.Color(h);
+	// (white fur reflects about two thirds of the light; at the palette's paper white the pale rats burned out and lost their facets)
 	const U = {
-		cMain: { value: c(pal.main) }, cLight: { value: c(pal.light) }, cSkin: { value: c(pal.skin) }, uPattern: { value: pal.pattern ?? 0 }, uSeed: { value: pal.seed ?? 0 }, uFlat: { value: opts.flat ?? 0.5 },
+		cMain: { value: c(pal.main) }, cLight: { value: c(pal.light).multiplyScalar(0.76) }, cSkin: { value: c(pal.skin) }, uPattern: { value: pal.pattern ?? 0 }, uSeed: { value: pal.seed ?? 0 }, uFlat: { value: opts.flat ?? 0.5 },
 		cEarBack: { value: c(opts.earBack || pal.main) }, cWhisker: { value: c(opts.whisker || "#e4e0d8") },
 	};
 	m.userData.uniforms = U;

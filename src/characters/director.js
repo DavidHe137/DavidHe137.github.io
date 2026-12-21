@@ -1694,7 +1694,7 @@ export async function createDirector(opts) {
 	// three minutes with its rump in the egg bowl. Now the whole plan is known: a wait of ASIDE.min seconds or more that
 	// has a bowl, a wall of the counter or somebody else's way in it moves to the nearest clear spot (or only turns), and
 	// the rat is back, facing as before, when its next step starts. The schedule does not move.
-	const ASIDE = { min: 9, reach: 0.34, far: 0.7, ...(cfg.aside || {}) };
+	const ASIDE = { min: 6.5, reach: 0.34, far: 0.7, ...(cfg.aside || {}) };
 	const asides = [], found = []; // found: every long wait and where it goes ([id, t0, t1, [w, x, z, yaw, r] | null]), saved by the bake: the search takes a second or two
 	const planKey = () => {
 		const { bake, collision, ...plan } = cfg, str = JSON.stringify(plan) + COLL.head.fp + ids.join(",");
@@ -1703,6 +1703,25 @@ export async function createDirector(opts) {
 		return "p" + h.toString(16);
 	};
 	const saved = COLL?.head.asides?.plan === (COLL && planKey()) ? COLL.head.asides.list : null;
+	// a tool at rest lies on its side, tip along the place's yaw, turned by 90° steps until its whole footprint lies on the
+	// support, and seated on its lowest point (§24c: tools are not centred on their grip, a skimmer is all basket at one end)
+	const _rh = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rb = new THREE.Box3(), _yAxis = new THREE.Vector3(0, 1, 0);
+	function restPick(k, iv) {
+		if (iv._restYaw !== undefined) return iv._restYaw;
+		const o = objects[k], c = iv.p, y0 = iv.yaw || 0, g0 = ground(c.x, c.z, c.y + 0.02, 0.03) || c.y;
+		let pick = null;
+		if (!sizeOf(k).isEmpty()) for (const d of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+			_rq.setFromAxisAngle(_yAxis, y0 + d).multiply(LAY_FLAT); if (o.layRoll) _rq.multiply(layRollQ(o));
+			const bx = _rb.copy(sizeOf(k)).applyMatrix4(_rh.makeRotationFromQuaternion(_rq).setPosition(c)), m = 0.004;
+			const foot = [[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]];
+			const gs = foot.map(([x, z]) => ground(x, z, c.y, 0.045)).filter((g) => g > 0), top = gs.length ? Math.max(...gs) : c.y; // the real support (a board 8 mm under the place height: the knife floated)
+			const seat = bx.min.y - top;
+			if (foot.every(([x, z]) => Math.abs(ground(x, z, c.y + 0.02, 0.03) - g0) < 0.012)) { pick = { yaw: y0 + d, seat }; break; }
+			pick ??= { yaw: y0 + d, seat };
+		}
+		iv._restSeat = pick?.seat ?? 0;
+		return (iv._restYaw = pick?.yaw ?? y0);
+	}
 	// everything lying about counts here, down to a saucer (routes leave the small things out): [along0, along1, across0, across1, top]
 	const LIES = {};
 	const liesOf = (k) => {
@@ -1722,7 +1741,7 @@ export async function createDirector(opts) {
 			if (iv.mode !== "at" && iv.mode !== "in") continue;
 			const c = objPosAt(k, t);
 			if (Math.abs(c.y - y) > 0.06 && (c.y + l[4] < y + 0.006 || c.y > y + 0.12)) continue;
-			const yaw = iv.yaw || 0, sn = Math.sin(yaw), cs = Math.cos(yaw), U = l[1] - l[0], W = l[3] - l[2], w = Math.max(0.012, Math.min(U, W)), nu = Math.min(12, Math.max(1, Math.round(U / w))), nv = Math.min(12, Math.max(1, Math.round(W / w)));
+			const yaw = iv.mode === "at" && PROP_AXES[objects[k].type] && !objects[k].restUpright ? restPick(k, iv) : iv.yaw || 0, sn = Math.sin(yaw), cs = Math.cos(yaw), U = l[1] - l[0], W = l[3] - l[2], w = Math.max(0.012, Math.min(U, W)), nu = Math.min(12, Math.max(1, Math.round(U / w))), nv = Math.min(12, Math.max(1, Math.round(W / w)));
 			for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
 				const u = l[0] + (U * (i + 0.5)) / nu, v = l[2] + (W * (j + 0.5)) / nv, px = c.x + v * cs + u * sn, pz = c.z - v * sn + u * cs, h = w * 0.48;
 				out.push([px - h, pz - h, px + h, pz + h]);
@@ -1747,7 +1766,7 @@ export async function createDirector(opts) {
 			let best = known ? known[3] : null, was = 0, bw = 0;
 			if (!known) {
 			// what is about, every couple of seconds
-			const T = []; for (let t = a + 0.5, dt = Math.max(1.5, (b - a) / 40); t < b; t += dt) T.push(t);
+			const T = []; for (let t = a + 0.5, dt = Math.max(1, (b - a) / 120); t < b; t += dt) T.push(t);
 			const far = ASIDE.far + 0.2;
 			const world = T.map((t) => ({
 				bx: blockersAt(t, y, 0).concat(lying(t, y)).filter((o) => o[0] < p.x + far && o[2] > p.x - far && o[1] < p.z + far && o[3] > p.z - far),
@@ -1761,7 +1780,9 @@ export async function createDirector(opts) {
 				for (const [px, pz, r] of pts) { if (!level(px, pz)) w += 0.03; if (pz + r > EDGE_Z) w += pz + r - EDGE_Z; }
 				if (w > cap) return Infinity;
 				w *= T.length;
+				let worst = 0; // (a rat walked into for six seconds of a three-minute wait counts too)
 				for (const q of world) {
+					const w0 = w;
 					for (const [px, pz, r] of pts) {
 						for (const o of q.bx) {
 							const dx = Math.max(o[0] - px, px - o[2]), dz = Math.max(o[1] - pz, pz - o[3]);
@@ -1770,9 +1791,10 @@ export async function createDirector(opts) {
 						}
 						for (const R of q.rats) for (const [rx, rz] of R) { const d = Math.hypot(rx - px, rz - pz); if (d < r + 0.034) w += (r + 0.034 - d) * 0.6; }
 					}
+					if (w - w0 > worst) worst = w - w0;
 					if (w > cap * T.length) return Infinity;
 				}
-				return w / T.length;
+				return w / T.length + worst * 0.12;
 			};
 			const mid0 = (a + b) / 2, c0 = cost(p.x, p.z, yawAt(L.slice(L.indexOf(first), j + 1).findLast((q) => q.t0 <= mid0), mid0), Infinity);
 			was = c0;
@@ -2617,26 +2639,7 @@ export async function createDirector(opts) {
 			if (iv.mode === "at") {
 				h.position.copy(iv.p);
 				if (PROP_AXES[o.type] && !o.restUpright) { // a tool at rest lies on its side, tip along the place yaw...
-					if (iv._restYaw === undefined) { // ...turned (90° steps) until its whole footprint lies on the support (no sticks off the edge)
-						// §24c: tools are not centred on their grip (a spider is all basket at one end), so test the real
-						// laid-flat box at each candidate yaw, and seat it on its lowest point (the basket sank 4.5 cm)
-						const c = h.position.clone(), y0 = iv.yaw || 0, g0 = ground(c.x, c.z, c.y + 0.02, 0.03) || c.y;
-						let pick = null;
-						for (const d of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
-							h.position.copy(c); h.quaternion.setFromAxisAngle(_up, y0 + d).multiply(LAY_FLAT); if (o.layRoll) h.quaternion.multiply(layRollQ(o));
-							const bx = solidBox(h);
-							if (bx.isEmpty()) { pick ??= { yaw: y0 + d, seat: 0 }; break; }
-							const m = 0.004, foot = [[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]];
-							const gs = foot.map(([x, z]) => ground(x, z, c.y, 0.045)).filter((g) => g > 0), top = gs.length ? Math.max(...gs) : c.y; // the real support (a board 8 mm under the place height: the knife floated) // §24c: the range deck is 3.5 cm above the snapped place height
-							const seat = bx.min.y - top;
-							const ok = [[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]].every(([x, z]) => Math.abs(ground(x, z, c.y + 0.02, 0.03) - g0) < 0.012);
-							if (ok) { pick = { yaw: y0 + d, seat }; break; }
-							void foot;
-							pick ??= { yaw: y0 + d, seat };
-						}
-						h.position.copy(c);
-						iv._restYaw = pick.yaw; iv._restSeat = pick.seat;
-					}
+					restPick(id, iv);
 					h.quaternion.setFromAxisAngle(_up, iv._restYaw).multiply(LAY_FLAT); if (o.layRoll) h.quaternion.multiply(layRollQ(o)); h.position.y += (o.restLift ?? 0.0006) - (iv._restSeat || 0); // lowest point on the support
 				}
 				else {
