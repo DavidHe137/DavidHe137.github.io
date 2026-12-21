@@ -751,6 +751,11 @@
      "face": "chef"
     },
     {
+     "rat": "chef",
+     "walk": "wok_crate",
+     "note": "back up on the crate to stir: tasting left it on the counter beside it, and the hand-up stood it inside the crate"
+    },
+    {
      "crew": [
       "chef",
       "taster"

@@ -43,8 +43,8 @@ await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.t
 	const { x0, z0, cell, nx, nz, L, levels } = C.hf, q = 0.0002;
 	const counts = new Uint8Array(nx * nz), vals = [];
 	for (let c = 0; c < nx * nz; c++) { let k = 0; while (k < L && levels[c * L + k] > 0) { vals.push(Math.round(levels[c * L + k] / q)); k++; } counts[c] = k; }
-	const fp = (() => { let h = 2166136261; const mix = (v) => { h ^= v | 0; h = Math.imul(h, 16777619) >>> 0; }; for (const v of vals) mix(v); for (const c of counts) mix(c); const str = JSON.stringify([C.surfaces, C.obstacles, C.places]); for (let i = 0; i < str.length; i++) mix(str.charCodeAt(i)); return h.toString(16); })();
-	const head = Buffer.from(JSON.stringify({ v: 1, fp, hf: { x0, z0, cell, nx, nz, L, q }, surfaces: C.surfaces, obstacles: C.obstacles, places: C.places }));
+	const fp = (() => { let h = 2166136261; const mix = (v) => { h ^= v | 0; h = Math.imul(h, 16777619) >>> 0; }; for (const v of vals) mix(v); for (const c of counts) mix(c); const str = JSON.stringify([C.surfaces, C.obstacles, C.places, C.sizes]); for (let i = 0; i < str.length; i++) mix(str.charCodeAt(i)); return h.toString(16); })();
+	const head = Buffer.from(JSON.stringify({ v: 1, fp, hf: { x0, z0, cell, nx, nz, L, q }, surfaces: C.surfaces, obstacles: C.obstacles, sizes: C.sizes, places: C.places }));
 	let off = 8 + head.length; const pad1 = (4 - (off % 4)) % 4; off += pad1;
 	const cOff = off; off += counts.length; const pad2 = off % 2; off += pad2;
 	const buf = Buffer.alloc(off + vals.length * 2);

@@ -390,6 +390,7 @@ export function blobShadows(scene, getRoots, { max = 32, opacity = 0.7, ground =
 				if (box.isEmpty()) continue;
 				box.getSize(size);
 				if (Math.max(size.x, size.z) < 0.006) continue; // shrunk to nothing (eggs not cooked yet): it left a smudge on its empty plate
+				if (size.y < 0.012 && Math.max(size.x, size.z) > 0.08) continue; // a flat plate: the disc, 8 mm up, lay on top of it like a stain
 				let r = Math.max(size.x, size.z) * 0.62 + 0.02, y = box.min.y;
 				const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
 				if (ground) {
