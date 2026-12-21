@@ -875,19 +875,52 @@ export async function createDirector(opts) {
 		for (let i = 1; i < pts.length; i++) {
 			const a = S.p.clone(), b = pts[i];
 			const dy = b.y - a.y;
+			// how far from a perch at height y (going along dir) its edge and a landing below it are: [distance, landing height]
+			const leap = (p, dir, y, f0, drop) => {
+				let first = null;
+				for (let f = f0; f <= 0.17; f += 0.01) {
+					const x = p.x + dir.x * f, z = p.z + dir.z * f, g = ground(x, z, y + 0.01, 0);
+					if (!(g > 0) || y - g < drop) continue;
+					first ??= [f, g];
+					// room to land: nothing much higher or lower round the spot (grate bars, 3.5 cm, are ground enough)
+					if ([0, 1, 2, 3, 4, 5].every((k) => Math.abs(ground(x + Math.cos(k * 1.047) * RAT_R, z + Math.sin(k * 1.047) * RAT_R, y + 0.01, 0) - g) < 0.04)) return [f, g, true];
+				}
+				return first;
+			};
+			// from one perch to another of much the same height with lower ground between them: down, across, and a hop up at
+			// the end (the walk came down off the books, could not climb the box by the wok and hung off the range, 533 s)
+			if (Math.abs(dy) <= 0.03 && !opt.pts && !opt.straight && !opt.via && cfg.followGround !== false) {
+				const dir = b.clone().sub(a).setY(0), dl = dir.length();
+				if (dl > 0.2 && Math.abs(ground(b.x, b.z, b.y + 0.005, 0) - b.y) < 0.012) {
+					dir.normalize();
+					const A = leap(a, dir, a.y, meta.hop_down?.hop?.fwd ?? 0.06, 0.04), B = leap(b, dir.clone().negate(), b.y, meta.hop_up?.hop?.fwd ?? 0.06, 0.04);
+					if (A && B && A[0] + B[0] < dl - 0.03) {
+						pts.splice(i, 0, a.clone().addScaledVector(dir, A[0]).setY(A[1]), b.clone().addScaledVector(dir, -B[0]).setY(B[1]));
+						i--; continue;
+					}
+				}
+			}
 			if (Math.abs(dy) > 0.03 && !opt.pts) { // (a given path, a pair carry, is walked whole: no hop with a bowl between two rats)
 				const clip = dy > 0 ? "hop_up" : "hop_down";
 				const hm = meta[clip]?.hop || { fwd: 0.06, takeoff: 0.33, land: 0.63 };
-				const fwd = opt.hopFwd ?? hm.fwd; // a lane hop onto the range ledge is one longer diagonal leap (head clear of the ledge face)
+				let fwd = opt.hopFwd ?? hm.fwd; // a lane hop onto the range ledge is one longer diagonal leap (head clear of the ledge face)
 				const dir = b.clone().sub(a).setY(0);
 				const dl = dir.length();
 				// §24c: going DOWN to a far spot, hop off first and walk on the lower level (walking at the tin's or the
 				// ledge's height to 6 cm short of a target 1.7 m away floated the noodle cook 81 mm across the hob)
 				if (dy < 0 && dl - fwd > 0.02 && cfg.hopFirst !== false) {
-					const L = a.clone().add(dir.clone().setLength(fwd));
-					const g = ground(L.x, L.z, a.y - 0.02, 0.25);
-					if (g > 0 && a.y - g > 0.03) { L.y = g; pts.splice(i, 0, L); i--; continue; }
+					// past the edge, not onto the same box again; if the way ahead is blocked (the wok), off another side
+					let L = null;
+					for (const deg of dl > 0.2 ? [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180] : [0]) {
+						const u = dir.clone().normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg)), q = leap(a, u, a.y, fwd, 0.03);
+						if (!q || (!q[2] && dl > 0.2)) continue;
+						const c = a.clone().addScaledVector(u, q[0]).setY(q[1]);
+						if (nearEdge(c.x, c.y, c.z)) continue;
+						L = c; break;
+					}
+					if (L && (dl > 0.2 || dl - L.distanceTo(a) > 0.02)) { pts.splice(i, 0, L); i--; continue; }
 				}
+				if (dy > 0 && !opt.hopFwd) { const q = leap(b, dir.clone().normalize().negate(), b.y, fwd, 0.03); if (q && q[0] < dl) fwd = q[0]; } // take off before the box, not inside it
 				const edge = a.clone().add(dir.clone().setLength(Math.max(0, dl - fwd)));
 				if (dl - fwd > 0.01) walkLeg(id, a, edge, opt);
 				if (QUAD && S.posture === "reared" && hasClip("settle")) act(id, "settle", { start: opt.start });

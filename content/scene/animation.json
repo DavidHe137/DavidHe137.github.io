@@ -3284,6 +3284,6 @@
   "min": 4,
   "note": "§24c: static runs over 4 s become in-place beats (busy_table min busy at once >= 3)"
  },
- "hopFirst": false,
+ "hopFirst": true,
  "routeNoLoose": false
 }
