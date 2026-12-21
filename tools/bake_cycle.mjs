@@ -59,6 +59,16 @@ await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.t
 await page.goto(url(""), { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.timeout, polling: 500 });
 if (!(await page.evaluate(() => window.__engine.director.bake.collisionData().fromCollision))) throw new Error("the director did not load the collision file (cfg.collision)");
+// where the long waits go (director.js stepAside): searched here once, looked up by every page after
+{
+	const asides = await page.evaluate(() => window.__engine.director.bake.collisionData().asides), f = path.resolve(root, opt.collisionOut);
+	const old = fs.readFileSync(f), n = old.readUInt32LE(4), pad = (k) => (4 - (k % 4)) % 4;
+	const head = Buffer.from(JSON.stringify({ ...JSON.parse(old.subarray(8, 8 + n).toString()), asides }));
+	const rest = old.subarray(8 + n + pad(8 + n)), out = Buffer.alloc(8 + head.length + pad(8 + head.length) + rest.length);
+	out.write("RCL1", 0, "ascii"); out.writeUInt32LE(head.length, 4); head.copy(out, 8); rest.copy(out, out.length - rest.length);
+	fs.writeFileSync(f, out);
+	console.error(`asides: ${asides.list.length} long waits, ${asides.list.filter((v) => v[3]).length} moved`);
+}
 const info = await page.evaluate(() => { const d = window.__engine.director; return { cycle: d.duration, rats: d.rats, fingerprint: d.bake.fingerprint, active: d.bake.active, plan: d.bake.planDigest() }; });
 if (info.active) throw new Error("bake playback is active; the bake must sample the runtime passes (?bake=0)");
 const N = Math.ceil(info.cycle * opt.hz);

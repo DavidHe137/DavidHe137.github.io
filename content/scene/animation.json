@@ -286,7 +286,8 @@
     0.92,
     -0.48
    ],
-   "socket": "socket_dish_rack"
+   "socket": "socket_dish_rack",
+   "note": "props.js moves the rack (MOVED): the soup pot stood inside it"
   },
   "shelf_edge": {
    "ref": "shelf_jar",
@@ -360,9 +361,9 @@
   },
   "season_spot": {
    "at": [
-    0.36,
+    0.27,
     0.92,
-    -0.55
+    -0.466
    ],
    "note": "§24c: clear of the egg crew (0.45..0.6, z -0.33), the fruit bowl and the ice bath; the gap by the salt is narrower than a rat. The seasoner faces along the counter (roster faceYaw 90): facing the camera its hindquarters sat in the candle glass (x 0.29..0.37, z < -0.543) and rear_up met the poster ledge (z < -0.53)"
   },
@@ -433,7 +434,7 @@
    "at": [
     -0.78,
     0.92,
-    -0.15
+    -0.115
    ]
   },
   "nowhere": {
@@ -667,9 +668,9 @@
   },
   "rack_right": {
    "at": [
-    -0.86,
+    -0.66,
     0.92,
-    -0.2
+    -0.24
    ],
    "note": "§24c: carriers set bowls down beside the dish rack, then slide them in"
   },
@@ -683,17 +684,17 @@
   },
   "cracker_2_home": {
    "at": [
-    -0.64,
+    -0.56,
     0.92,
-    -0.26
+    -0.24
    ],
    "note": "§24c: free spot (tools: clear of every prop/object box by 6 cm over the cycle and 16 cm from other homes); crack_b put it in the salt cellar and against cracker_1"
   },
   "cracker_1_home": {
    "at": [
-    -1.08,
+    -1.05,
     0.92,
-    -0.1
+    -0.165
    ],
    "note": "§24c: free spot; crack_a left it standing where the seasoner sets the salt down (t~140)"
   },
@@ -826,6 +827,15 @@
    ],
    "inside": true,
    "note": "§24c hob walk lane: left counter -> left frame bar (0.955) -> back ledge (1.01) -> right deck; the grate pans between the bars are no support"
+  },
+  "noodles_home": {
+   "at": [
+    -0.7,
+    0.92,
+    -0.315
+   ],
+   "yaw": 90,
+   "note": "the dry noodles, just under the fruit bowl's rim"
   }
  },
  "roster": [
@@ -1094,7 +1104,8 @@
     0.0,
     0,
     0.06
-   ]
+   ],
+   "layRoll": 90
   },
   {
    "id": "ice_bath",
@@ -1162,22 +1173,11 @@
    "id": "noodles",
    "type": "noodles",
    "state": "dry",
-   "at": "pantry_jars",
+   "at": "noodles_home",
    "slot": [
-    0.06,
-    0.0,
-    0.06
-   ]
-  },
-  {
-   "id": "long_chopsticks",
-   "type": "chopsticks",
-   "state": "_",
-   "at": "noodle_spot",
-   "slot": [
-    -0.05,
     0,
-    0.0
+    0,
+    0
    ]
   },
   {
@@ -1270,25 +1270,14 @@
    ]
   },
   {
-   "id": "towel",
-   "type": "towel",
-   "state": "_",
-   "at": "towel_home",
-   "slot": [
-    -0.06,
-    0.0,
-    0.0
-   ]
-  },
-  {
    "id": "sponge",
    "type": "sponge",
    "state": "_",
    "at": "sink_edge",
    "slot": [
-    0.0,
+    -0.06,
     0,
-    0.06
+    -0.285
    ]
   },
   {
@@ -3043,9 +3032,9 @@
      "put": "sponge",
      "at": "sink_edge",
      "slot": [
-      0.0,
+      -0.06,
       0,
-      0.06
+      -0.285
      ]
     },
     {

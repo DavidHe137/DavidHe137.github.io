@@ -346,7 +346,7 @@
   "colander_drain": {
    "at": [
     -1.47,
-    0.67,
+    0.69,
     -0.31
    ],
    "inside": true
@@ -387,8 +387,16 @@
    "node": "prop_pot",
    "carryReach": 0.032,
    "carryAt": [
-    [0.147, 0.117, 0],
-    [-0.147, 0.117, 0]
+    [
+     0.147,
+     0.117,
+     0
+    ],
+    [
+     -0.147,
+     0.117,
+     0
+    ]
    ],
    "levels": {
     "empty": 0,
@@ -426,11 +434,16 @@
    "state": "_",
    "in": "pot",
    "slot": [
-    0.0,
-    0.07,
-    0.05
+    0,
+    0.19,
+    0.117
    ],
-   "note": "§24c (layout call): stands upright in the noodle pot (rides the pot from the sink to the burner), off the full counter; taken out at the noodle stir, back in the pot at restock; slot on the pot's local +z: +x faced the backsplash while the pot is carried along it (handle 15 mm into the wall, 93-99 s)"
+   "note": "basket down in the noodle pot, handle leaning on the rim (it stood on its handle, basket in the air). It rides the pot from the sink to the burner, off the full counter; taken out at the noodle stir, back in the pot at restock. The slot is on the pot's local +z: +x faced the backsplash while the pot is carried along it",
+   "slotRot": [
+    221,
+    0,
+    0
+   ]
   }
  ],
  "tasks": [
@@ -870,9 +883,9 @@
      "at": {
       "in": "pot",
       "slot": [
-       0.05,
-       0.07,
-       0.0
+       0,
+       0.19,
+       0.117
       ]
      },
      "note": "§24c: back in the pot right after the last scoop (it lay at the plating spot through the meal, under the plater and cracker_1)"

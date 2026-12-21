@@ -96,6 +96,9 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 			if (stand && !box.isEmpty()) stand.add(standLabel(kind, box));
 		}
 	}
+	// the soup pot is filled and drained beside the sink: that is where the dish rack stood, so its plates came up through
+	// the pot. The rack goes to the right of it, the scallion board a little forward. (Offsets on the authored places.)
+	for (const [name, d] of Object.entries(MOVED)) object.getObjectByName(name)?.position.add(new THREE.Vector3(...d));
 	object.traverse((o) => {
 		if (o.name.startsWith("socket_")) sockets[o.name] ??= o;
 		if (o.name.startsWith("state_")) o.visible = /^state_(whole|empty|raw|closed)(_\d+)?$/.test(o.name) || !o.parent.children.some((c) => /^state_(whole|empty|raw|closed)(_\d+)?$/.test(c.name));
@@ -795,6 +798,7 @@ function makeShaft({ from, to, radius0 = 0.15, radius1 = 0.6, color = "#ffd8a8",
 // flaps (animated), GLASS_/LIQUID_/HELPER_/emissive/transparent materials, and anything under a node with
 // userData.rides_on (fridge doors). high/medium: one mesh per material per prop. low: textures are flattened to
 // vertex colour (material.color x extras.avg_color); pure dressing merges into ONE mesh, other props into one each.
+export const MOVED = { prop_dish_rack: [0.145, 0, -0.035], prop_scallion_board: [0, 0, 0.035] };
 const DRESSING = /^(prop_shelf_dressing|prop_rainwear|prop_cookbooks|prop_jars|prop_wine|prop_crock|prop_pepper|prop_garlic|prop_mug|prop_letterboard|prop_dish_rack|prop_napper_towel|prop_towel|prop_basil|prop_oil|prop_candle|prop_scallion_board)$/;
 // props the director moves as a whole (kept as their own merged mesh on low); every other static prop joins the
 // single low-tier mesh

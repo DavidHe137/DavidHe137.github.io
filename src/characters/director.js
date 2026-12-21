@@ -256,7 +256,7 @@ async function loadConfig(opts) {
 
 // ---------------------------------------------------------------------------------
 // content/scene/animation.collision.bin (tools/bake_cycle.mjs): "RCL1", u32 header length, JSON header
-// {v, fp, hf:{x0,z0,cell,nx,nz,L,q}, surfaces, obstacles, sizes, places}, pad to 4, Uint8 level count per cell,
+// {v, fp, hf:{x0,z0,cell,nx,nz,L,q}, surfaces, obstacles, sizes, places, asides}, pad to 4, Uint8 level count per cell,
 // pad to 2, Int16 levels (highest first per cell) * hf.q metres
 export function parseCollision(buf) {
 	const dv = new DataView(buf), n = dv.getUint32(4, true);
@@ -1377,7 +1377,8 @@ export async function createDirector(opts) {
 				const seg = act(rat, st.clip || "put_down", { face: tgt });
 				const tr = evTime(seg, "release");
 				const pyaw = typeof st.at === "string" && cfg.places?.[st.at]?.yaw != null ? place(st.at).yaw : null; // §24c: a place with a yaw sets the rest pose (not the rat's facing)
-				objPush(st.put, inObj ? { t0: tr, mode: "in", in: inObj, slot } : { t0: tr, mode: "at", p: tgt.clone().add(V3(slot)), yaw: st.yaw != null ? THREE.MathUtils.degToRad(st.yaw) : pyaw ?? S.yaw, rot: st.rot });
+				const r0 = OBJ[st.put]?.[0]; // back where it began (the skimmer in its pot): the same way up
+				objPush(st.put, inObj ? { t0: tr, mode: "in", in: inObj, slot, rot: r0?.in === inObj ? r0.rot : null } : { t0: tr, mode: "at", p: tgt.clone().add(V3(slot)), yaw: st.yaw != null ? THREE.MathUtils.degToRad(st.yaw) : pyaw ?? S.yaw, rot: st.rot });
 				if (S.holding === st.put) S.holding = null;
 			} else if (st.fill) {
 				// {fill: obj, rat?, from: 1, to: 0, on: 'contact', until: 'drained', dur?}: animate the
@@ -1678,24 +1679,41 @@ export async function createDirector(opts) {
 		}
 		return best;
 	}
+	// a burner grate is a floor at its bar tops, also between the bars (and between the grates, which stand edge to edge:
+	// their boxes cover only the middles)
+	let GRATES = null;
+	const grateAt = (x, z, y, reach = 0.03) => {
+		if (!GRATES) {
+			GRATES = obstacles.filter((o) => /burner_grate/.test(o.name)).map((o) => ({ x0: o.anchor.x + o.min.x, x1: o.anchor.x + o.max.x, z0: o.anchor.z + o.min.z, z1: o.anchor.z + o.max.z, top: o.anchor.y + o.max.y }));
+			if (GRATES.length > 1) GRATES.push({ x0: Math.min(...GRATES.map((q) => q.x0)), x1: Math.max(...GRATES.map((q) => q.x1)), z0: Math.min(...GRATES.map((q) => q.z0)), z1: Math.max(...GRATES.map((q) => q.z1)), top: GRATES[0].top });
+		}
+		return GRATES.find((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && Math.abs(q.top - y) < reach);
+	};
 	// ---------- a long wait is spent somewhere with room ----------
 	// A step leaves its rat where the work was, which says nothing about how long it will stand there: a porter groomed for
 	// three minutes with its rump in the egg bowl. Now the whole plan is known: a wait of ASIDE.min seconds or more that
 	// has a bowl, a wall of the counter or somebody else's way in it moves to the nearest clear spot (or only turns), and
 	// the rat is back, facing as before, when its next step starts. The schedule does not move.
-	const ASIDE = { min: 9, reach: 0.34, ...(cfg.aside || {}) };
-	const asides = [];
-	// everything lying about counts here, down to a saucer (routes leave the small things out)
+	const ASIDE = { min: 9, reach: 0.34, far: 0.7, ...(cfg.aside || {}) };
+	const asides = [], found = []; // found: every long wait and where it goes ([id, t0, t1, [w, x, z, yaw, r] | null]), saved by the bake: the search takes a second or two
+	const planKey = () => {
+		const { bake, collision, ...plan } = cfg, str = JSON.stringify(plan) + COLL.head.fp + ids.join(",");
+		let h = 2166136261;
+		for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+		return "p" + h.toString(16);
+	};
+	const saved = COLL?.head.asides?.plan === (COLL && planKey()) ? COLL.head.asides.list : null;
+	// everything lying about counts here, down to a saucer (routes leave the small things out): [along0, along1, across0, across1, top]
 	const LIES = {};
 	const liesOf = (k) => {
 		if (LIES[k] !== undefined) return LIES[k];
 		const o = objects[k];
 		if (!o?.holder) return (LIES[k] = null);
-		const bx = sizeOf(k);
-		const w = bx.max.x - bx.min.x, dp = bx.max.z - bx.min.z, h = bx.isEmpty() ? 0 : Math.min(Math.max(w, dp), Math.min(w, dp) * 1.6) / 2; // (a pair of chopsticks is not a 23 cm square)
-		return (LIES[k] = h > 0.008 && h < 0.2 && bx.max.y - bx.min.y > 0.008 ? { h, y0: bx.min.y, y1: bx.max.y } : null);
+		const { min: n, max: x } = sizeOf(k), tool = PROP_AXES[o.type] && !o.restUpright; // (a tool lies on its side, its length along its yaw)
+		const l = sizeOf(k).isEmpty() ? null : tool ? [n.y, x.y, n.z, x.z, x.x - n.x] : [n.z, x.z, n.x, x.x, x.y - n.y];
+		return (LIES[k] = l && Math.max(l[1] - l[0], l[3] - l[2]) > 0.016 && Math.max(l[1] - l[0], l[3] - l[2]) < 0.4 && l[4] > 0.008 ? l : null);
 	};
-	const lying = (t, y) => {
+	const lying = (t, y) => { // as boxes about as long as they are wide
 		const out = [];
 		for (const k in objects) {
 			const l = OBJ[k]?.[0]?.mode === undefined ? null : liesOf(k);
@@ -1703,8 +1721,12 @@ export async function createDirector(opts) {
 			const iv = ivAt(k, t);
 			if (iv.mode !== "at" && iv.mode !== "in") continue;
 			const c = objPosAt(k, t);
-			if (c.y + l.y1 < y + 0.006 || c.y + l.y0 > y + 0.12) continue;
-			out.push([c.x - l.h, c.z - l.h, c.x + l.h, c.z + l.h]);
+			if (Math.abs(c.y - y) > 0.06 && (c.y + l[4] < y + 0.006 || c.y > y + 0.12)) continue;
+			const yaw = iv.yaw || 0, sn = Math.sin(yaw), cs = Math.cos(yaw), U = l[1] - l[0], W = l[3] - l[2], w = Math.max(0.012, Math.min(U, W)), nu = Math.min(12, Math.max(1, Math.round(U / w))), nv = Math.min(12, Math.max(1, Math.round(W / w)));
+			for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+				const u = l[0] + (U * (i + 0.5)) / nu, v = l[2] + (W * (j + 0.5)) / nv, px = c.x + v * cs + u * sn, pz = c.z - v * sn + u * cs, h = w * 0.48;
+				out.push([px - h, pz - h, px + h, pz + h]);
+			}
 		}
 		return out;
 	};
@@ -1717,15 +1739,22 @@ export async function createDirector(opts) {
 			while (j + 1 < L.length && isStatic(L[j + 1]) && L[j + 1].p && L[j + 1].p.distanceTo(L[i].p) < 1e-4) j++;
 			const first = L[i], last = L[j], a = first.t0, b = last.t1, p = first.p, next = j + 1;
 			i = next;
-			if (b - a < ASIDE.min || a < 0.01 || b > CYCLE - 0.01 || holdsDuring(id, a, b)) continue;
+			if (b - a < ASIDE.min || holdsDuring(id, a, b)) continue;
+			// already worked out by the bake?
+			const known = saved?.find((v) => v[0] === id && Math.abs(v[1] - a) < 0.05 && Math.abs(v[2] - b) < 0.05);
+			const y = grateAt(p.x, p.z, p.y, 0.06)?.top ?? Math.max(p.y, ground(p.x, p.z, p.y + 0.02, 0) || p.y); // what it really stands on
+			const yawB = yawAt(last, b);
+			let best = known ? known[3] : null, was = 0, bw = 0;
+			if (!known) {
 			// what is about, every couple of seconds
 			const T = []; for (let t = a + 0.5, dt = Math.max(1.5, (b - a) / 40); t < b; t += dt) T.push(t);
-			const far = ASIDE.reach + 0.2;
+			const far = ASIDE.far + 0.2;
 			const world = T.map((t) => ({
-				bx: blockersAt(t, p.y, 0).concat(lying(t, p.y)).filter((o) => o[0] < p.x + far && o[2] > p.x - far && o[1] < p.z + far && o[3] > p.z - far),
+				bx: blockersAt(t, y, 0).concat(lying(t, y)).filter((o) => o[0] < p.x + far && o[2] > p.x - far && o[1] < p.z + far && o[3] > p.z - far),
 				rats: ids.filter((o) => o !== id).map((o) => ratPose(SEG[o][segAt(o, t)], t)).filter((q) => Math.abs(q.p.y - p.y) < 0.08 && Math.hypot(q.p.x - p.x, q.p.z - p.z) < far + 0.1).map((q) => [-0.06, 0, 0.06].map((f) => [q.p.x + Math.sin(q.yaw) * f, q.p.z + Math.cos(q.yaw) * f])),
 			}));
-			const LV = new Map(), level = (x, z) => { const k = Math.round(x * 100) * 4096 + Math.round(z * 100); let v = LV.get(k); if (v === undefined) LV.set(k, (v = onLevel(Math.round(x * 100) / 100, Math.round(z * 100) / 100, p.y))); return v; };
+			const flat = (x, z) => !!grateAt(x, z, y) || onLevel(x, z, y);
+			const LV = new Map(), level = (x, z) => { const k = Math.round(x * 100) * 4096 + Math.round(z * 100); let v = LV.get(k); if (v === undefined) LV.set(k, (v = flat(Math.round(x * 100) / 100, Math.round(z * 100) / 100))); return v; };
 			const cost = (x, z, yaw, cap) => { // mean depth (m) of the body in things, edges and other rats
 				const sx = Math.sin(yaw), sz = Math.cos(yaw), pts = BODY.map(([f, r]) => [x + sx * f, z + sz * f, r]);
 				let w = 0;
@@ -1745,18 +1774,26 @@ export async function createDirector(opts) {
 				}
 				return w / T.length;
 			};
-			const yawB = yawAt(last, b), mid0 = (a + b) / 2, c0 = cost(p.x, p.z, yawAt(L.slice(L.indexOf(first), j + 1).findLast((q) => q.t0 <= mid0), mid0), Infinity);
-			if (c0 < 0.004) continue;
-			const cands = [];
+			const mid0 = (a + b) / 2, c0 = cost(p.x, p.z, yawAt(L.slice(L.indexOf(first), j + 1).findLast((q) => q.t0 <= mid0), mid0), Infinity);
+			was = c0;
+			if (c0 >= 0.004) {
 			const homeward = [yawB, ...[1, -1, 2, -2, 3, -3, 4].map((k) => yawB + (k * Math.PI) / 4)];
-			for (let r = 0; r <= ASIDE.reach; r += 0.034) for (let k = 0; k < (r ? 16 : 1); k++) {
-				const an = (k / 16) * Math.PI * 2, x = p.x + Math.cos(an) * r, z = p.z + Math.sin(an) * r;
-				if (r && !onLevel(x, z, p.y, RAT_R)) continue;
-				homeward.forEach((yaw, n) => cands.push([r * 0.02 + (n ? 0.0006 : 0), x, z, yaw, r]));
+			bw = c0 * 0.5;
+			const search = (r0, r1, dr) => {
+				const cands = [];
+				for (let r = r0; r <= r1; r += dr) for (let k = 0; k < (r ? 16 : 1); k++) {
+					const an = (k / 16) * Math.PI * 2, x = p.x + Math.cos(an) * r, z = p.z + Math.sin(an) * r;
+					if (r && !(grateAt(x, z, y) || onLevel(x, z, y, RAT_R))) continue;
+					homeward.forEach((yaw, n) => cands.push([r * 0.02 + (n ? 0.0006 : 0), x, z, yaw, r]));
+				}
+				cands.sort((u, v) => u[0] - v[0]);
+				for (const c of cands) { if (c[0] >= bw) break; const w = c[0] + cost(c[1], c[2], c[3], bw - c[0]); if (w < bw) { bw = w; best = c; } }
+			};
+			search(0, ASIDE.reach, 0.034);
+			if (bw > 0.02 && b - a > 20) search(ASIDE.reach + 0.03, ASIDE.far, 0.06); // crowded: a longer way off, if there is time
 			}
-			cands.sort((u, v) => u[0] - v[0]);
-			let best = null, bw = c0 * 0.5;
-			for (const c of cands) { if (c[0] >= bw) break; const w = c[0] + cost(c[1], c[2], c[3], bw - c[0]); if (w < bw) { bw = w; best = c; } }
+			found.push([id, a, b, best && best.map((v) => +v.toFixed(5))]);
+			}
 			if (!best) continue;
 			// there and back, compiled by the ordinary walk and act on a scratch track
 			const keep = { ...rs[id] }, all = SEG[id], P0 = postureOf(first.clip) || "fours", q = new THREE.Vector3(best[1], ground(best[1], best[2], p.y + 0.012, 0.02) || p.y, best[2]), clip0 = first.clip;
@@ -1771,7 +1808,7 @@ export async function createDirector(opts) {
 				put[put.length - 1].t1 = b;
 				all.splice(n0, all.indexOf(last) - n0 + 1, ...put);
 				i = n0 + put.length;
-				asides.push({ id, src: SRC, t: [a, b].map((v) => +v.toFixed(1)), by: +best[4].toFixed(3), was: +c0.toFixed(4), now: +(bw - best[0]).toFixed(4), at: [q.x, q.z].map((v) => +v.toFixed(3)) });
+				asides.push({ id, src: SRC, t: [a, b].map((v) => +v.toFixed(1)), by: +best[4].toFixed(3), was: +was.toFixed(4), now: +(bw - best[0]).toFixed(4), at: [q.x, q.z].map((v) => +v.toFixed(3)) });
 			}
 			SRC = src0; SEG[id] = all; Object.assign(rs[id], keep);
 		}
@@ -2002,7 +2039,7 @@ export async function createDirector(opts) {
 	// height grid. Resting objects (board, towel, tomato, mug ...): a broad flat one under the root is
 	// stood on; a small one is stepped out of. Stateless (a function of the poses at t); hops skipped.
 	const _rc = Object.assign(new THREE.Raycaster(), { firstHitOnly: true }), _dn = new THREE.Vector3(0, -1, 0), _o = new THREE.Vector3(), _sb = new THREE.Box3();
-	let ratRoots = null, settleCache = null, GRATES = null;
+	let ratRoots = null, settleCache = null;
 	// §24c generic contact resolver (bake + unbaked runtime; the bake rate-limits the result, so nothing pops):
 	// each rat is a few spheres off its root by posture (head, chest, belly, hips). Every sphere is tested
 	// against the BVH of every rendered solid mesh (statics and resting objects) near it; a penetration pushes
@@ -2191,12 +2228,11 @@ export async function createDirector(opts) {
 		const { targets, owner } = settleCache;
 		// §24c: a burner grate is a support at its bar tops (rays and the 2 cm grid fall between the bars:
 		// the blancher scooping on the back-left burner sank to the pan with only its head above the bars)
-		GRATES ||= obstacles.filter((o) => /burner_grate/.test(o.name)).map((o) => ({ x0: o.anchor.x + o.min.x, x1: o.anchor.x + o.max.x, z0: o.anchor.z + o.min.z, z1: o.anchor.z + o.max.z, top: o.anchor.y + o.max.y }));
 		for (const id of ids) {
 			const s = SEG[id][segAt(id, t)];
 			if (s.kind === "hop") continue;
 			const P = ratObjects[id].position;
-			const gr = GRATES.find((q) => P.x > q.x0 && P.x < q.x1 && P.z > q.z0 && P.z < q.z1 && Math.abs(q.top - P.y) < 0.03);
+			const gr = grateAt(P.x, P.z, P.y);
 			if (gr) { P.y = gr.top; continue; }
 			const g = ground(P.x, P.z, P.y + 0.045, 0);
 			if (g > P.y + 0.004 && g < P.y + 0.045) P.y = g; // §24c: up to 4.5 cm (the 3.8 cm cutting board: rats stood inside it)
@@ -2352,6 +2388,7 @@ export async function createDirector(opts) {
 		if (userLook && rigs[LOOK_RAT]) rigs[LOOK_RAT].lookAt(userLook);
 		for (const id of ids) rigs[id].mixer.update(0);
 		for (const id of ids) ratObjects[id].updateMatrixWorld(true);
+		heatPot(tt);
 		if (COLLIDE) COLLIDE.rats(tt, dt); // runtime collision response on the clip pose (src/characters/collide.js)
 		const crewNow = CREW.filter((c) => tt >= c.t0 - 0.3 && tt < c.t1 + 0.3);
 		if (crewNow.length) placeObjects(tt); // tools first, so partner paws can land on them
@@ -2781,18 +2818,33 @@ export async function createDirector(opts) {
 		evaluate(time, dt, true);
 		fireEvents(r0, recipeTime(time));
 	}
+	// the pot's burner is lit while the pot stands on it, and the water comes to the boil and goes off it over some seconds
+	// (it steamed cold beside the sink, and carried its flame about with it)
+	let potOn = null;
+	function heatPot(t) {
+		if (!opts.propsApi?.setBoil || !OBJ.pot || !cfg.places?.burner_pot) return;
+		const at = place("burner_pot").p;
+		potOn ||= OBJ.pot.filter((iv) => iv.mode === "at" && iv.p && Math.hypot(iv.p.x - at.x, iv.p.z - at.z) < 0.15).map((iv) => [iv.t0, iv.t1 ?? Infinity]);
+		let boil = 0, lit = 0;
+		for (const [a, b] of potOn) {
+			if (t >= a && t < b) { lit = 1; boil = Math.max(boil, 0.05 + 0.95 * smooth((t - a) / 28)); }
+			else if (t >= b) boil = Math.max(boil, 1 - smooth((t - b) / 30));
+		}
+		opts.propsApi.setBoil(boil);
+		if (!burnerSaved) opts.propsApi.setBurner?.("prop_pot", lit);
+	}
 	let burnerSaved = null;
 	function enterDance(beatClock) {
 		const open = breaks.find((b) => b.end === Infinity && !b.scripted);
 		if (open) { open.liveClock = beatClock || open.liveClock; return; }
 		breaks.push({ start: time, end: Infinity, liveClock: beatClock || null });
-		if (opts.propsApi?.setBurner) { burnerSaved = 1; for (const n of ["prop_wok", "prop_pot"]) try { opts.propsApi.setBurner(n, 0.2); } catch {} } // turned to low
+		if (opts.propsApi?.setBurner) { burnerSaved = 1; try { opts.propsApi.setBurner("prop_wok", 0.2); } catch {} opts.propsApi.setBurner("prop_pot", 0.2 * (opts.propsApi.getBurner?.("prop_pot") ?? 1)); } // turned to low
 	}
 	function exitDance() {
 		const open = breaks.find((b) => b.end === Infinity && !b.scripted);
 		if (!open) return;
 		open.end = time;
-		if (burnerSaved && opts.propsApi?.setBurner) { for (const n of ["prop_wok", "prop_pot"]) try { opts.propsApi.setBurner(n, 1); } catch {} burnerSaved = null; }
+		if (burnerSaved && opts.propsApi?.setBurner) { try { opts.propsApi.setBurner("prop_wok", 1); } catch {} burnerSaved = null; }
 	}
 	// plain data for the dance engine (createDance): where everyone stands once things are set down
 	function danceData() {
@@ -2820,10 +2872,7 @@ export async function createDirector(opts) {
 	const fingerprint = (() => {
 		let h = 2166136261;
 		if (COLL) { // the plan's inputs, not the render geometry (§25d: identical under ?render=lean)
-			const { bake, collision, ...plan } = cfg;
-			const str = JSON.stringify(plan) + COLL.head.fp + ids.join(","); // the rats actually built (a ?rats=8 page plans differently)
-			for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
-			return "p" + h.toString(16);
+			return planKey();
 		}
 		const mix = (v) => { h ^= Math.round(v * 1e3) | 0; h = Math.imul(h, 16777619) >>> 0; };
 		mix(CYCLE);
@@ -3039,6 +3088,7 @@ export async function createDirector(opts) {
 			obstacles: obstacles.map((o) => ({ name: o.name, obj: o.obj || null, anchor: o.anchor.toArray(), min: o.min.toArray(), max: o.max.toArray() })),
 			places: Object.fromEntries(Object.keys(cfg.places || {}).map((k) => { const r = place(k); return [k, { p: r.p.toArray(), yaw: r.yaw, src: r.src }]; })),
 			sizes: Object.fromEntries(Object.keys(objects).map((k) => [k, objects[k].holder ? measure(k) : null]).filter(([, b]) => b && !b.isEmpty()).map(([k, b]) => [k, { min: b.min.toArray().map((v) => +v.toFixed(4)), max: b.max.toArray().map((v) => +v.toFixed(4)) }])),
+			asides: COLL ? { plan: planKey(), list: saved || found } : null,
 			fromCollision: !!COLL,
 		}) },
 	};

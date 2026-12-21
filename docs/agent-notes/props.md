@@ -78,3 +78,6 @@
 - `src/world/dishes.js`: serving bowls (empty/noodles/served/garnished/half/eaten), prep dishes, egg plate, dry noodles, pastry brush and `wokFood(state)`. One vertex-coloured material. Same envelopes as the old stand-ins, so grips, nesting and the collision grid did not move. Colours are per face (`tint`), or a 60-segment lathe blurs painted bands.
 - The atlas wok food rendered as black egg in the lean path and the cut tomatoes stayed in the wok as sliced loaves: `props.js` swaps in `wokFood`, and tomato_1..3 go `gone` when the sauce appears.
 - Two sequences with the golden ratio (angle and "is it tomato") correlate: all the tomato landed on one side. Use another irrational for the second.
+- `standLabel` in `dishes.js` prints the matchbox and the tea tin (stands the rats stand on). `skimmerBasket`, `eggHeap` and `servingPlate` replace placeholder parts. Build a replacement in the parent's frame: copying a quantized mesh's scale made them a few millimetres big.
+- `mergeStatic` keeps vertex colours when the material uses them. It used to bake them to flat white.
+- Lean blob shadows skip flat plates (< 12 mm high): the disc is drawn 8 mm up and lay on the plate like a stain.
