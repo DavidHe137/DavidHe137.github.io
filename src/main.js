@@ -10,6 +10,7 @@ import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
 import { OrbitInput } from "./engine/orbit.js";
 import { contactShadows } from "./engine/contact.js";
+import { hoodLight } from "./engine/hood.js";
 import { LeanPost, leanify, leanLights, addProbe, blobShadows } from "./engine/lean.js";
 import { gpuBatch } from "./engine/gpu_batch.js";
 import { setupEnvironment, setupLights, tickShadowNoise, installWindowReflection, initRectAreaLights } from "./engine/lighting.js";
@@ -213,6 +214,7 @@ stats.texCap = capTextures(kitchen.root, quality.texMax); // weak tiers: downsca
 scene.add(kitchen.root);
 const contact = lean && params.get("contact") !== "0" ? contactShadows(renderer, scene, { every: quality.name === "high" ? 1 : 2 }) : null;
 contact?.receive(kitchen.root); // before the room's programs compile
+if (lean && params.get("hood") !== "0") hoodLight(scene, kitchen.root);
 ctx.contact = contact;
 ctx.sockets = kitchen.sockets;
 if (kitchen.standin) standins.push("kitchen");
