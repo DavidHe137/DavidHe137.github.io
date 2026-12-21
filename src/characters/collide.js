@@ -333,6 +333,7 @@ export async function createCollide(ctx) {
 	function sameLevel(id, x, z) {
 		const p = probe(id, x, z), yb = S[id].yb;
 		if (z > -0.035 && z > S[id].P0.z + 1e-4 && x > -2.04 && x < 1.05 && Math.abs(yb - 0.92) < 0.015) return false; // never pushed on toward the worktop's front edge
+		if (z > -0.008 && z > S[id].P0.z + 1e-4 && x >= 1.05 && x < 2.04 && yb > 0.9 && yb < 1.03) return false; // ...nor off the front of the range (the grates end at z 0; the plater hung over the oven towel)
 		if (p.stand) return Math.abs(p.top - yb) < 0.008;
 		if (p.centre === null || p.centre > yb + 0.008) return false;
 		return p.top >= yb - 0.006;
