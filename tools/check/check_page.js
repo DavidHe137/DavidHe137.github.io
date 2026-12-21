@@ -6,7 +6,7 @@
 // Tests per sample: rat capsule vs mesh (closest point + inside test), rat vs rat (capsule pairs), object
 // vertices vs meshes (decimated), rat support (down-rays). Kinds and rules follow the QA audit
 // (tools/web/audit_page.mjs on the QA branch) so results line up with its gate: rat_rat, rat_prop,
-// held_vs_holder, held_vs_surface, prop_prop, rat_sunk, rat_float.
+// held_vs_holder, held_vs_surface, prop_prop, rat_sunk, rat_float. Plus rat_edge: a rat on the worktop whose hips or planted feet are past the counter's front edge.
 import * as THREE from "three";
 import { MeshBVH } from "three-mesh-bvh";
 
@@ -15,6 +15,7 @@ const SKIP_MAT = /^(GLASS|LIQUID|FX_|SHADOW)|shadow|decal|reflection/i;
 const SKIP_BONE = /whisker|eye|lid|brow|^ik_|^root$|tongue|teeth/i;
 const PAW_BONE = /^(hand|finger|prop|thumb)/i;
 const CAP = 0.05;
+const EDGE = { y: 0.92, z: 0, x0: -2.04, x1: 1.05 }; // the worktop's front edge (the stove starts at x1)
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Vector3(), _n = new THREE.Vector3();
 const _cp = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
 const r3 = (x) => +x.toFixed(4);
@@ -471,6 +472,19 @@ export function sample(t, { only = null } = {}) {
 		for (const R of rats) {
 			if (only && R.id !== only) continue;
 			const p = R.root.getWorldPosition(new THREE.Vector3()), st = D.stateOf?.(R.id, t) || {};
+			// past the front edge: the root can stand on the counter while the pose (a tug, a sprawl) hangs in the air
+			if (!st.airborne && !st.inside && Math.abs(p.y - EDGE.y) < 0.012 && p.x > EDGE.x0 && p.x < EDGE.x1) {
+				if (!R.edgeBones) { R.edgeBones = []; R.root.traverse((o) => { if (o.isBone && /^(hips|pelvis|foot|toe)/i.test(o.name)) R.edgeBones.push(o); }); }
+				let d = 0, at = null, bone = null;
+				for (const b of R.edgeBones) {
+					b.getWorldPosition(_v);
+					const hips = /^(hips|pelvis)/i.test(b.name);
+					if (!hips && _v.y > EDGE.y + 0.02) continue; // a foot in the air may be anywhere
+					const over = _v.z - (hips ? EDGE.z - 0.015 : EDGE.z - 0.002);
+					if (over > d) { d = over; at = arr(_v); bone = b.name; }
+				}
+				if (d > O.tol * 0.5) push({ kind: "rat_edge", a: "rat:" + R.id, b: "counter_edge", rat: R.id, bone, depth: r3(d), at });
+			}
 			let hit = null, gyMax = -Infinity;
 			for (const [dx, dz] of [[0, 0], [0.015, 0], [-0.015, 0], [0, 0.015], [0, -0.015]]) {
 				rc.set(new THREE.Vector3(p.x + dx, p.y + 0.06, p.z + dz), new THREE.Vector3(0, -1, 0)); rc.far = 0.6;

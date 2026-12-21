@@ -51,6 +51,7 @@ function candidates(ep, rat) {
 	if ((ep.depth || 0) > 0.03) mags.push(+Math.min(0.08, ep.depth * 1.4).toFixed(3)); // deep clashes (a bowl 5 cm into a walker) need more than 4 cm
 	for (const a of dirs) for (const m of mags) out.push({ dpos: [+(Math.cos(a) * m).toFixed(4), 0, +(Math.sin(a) * m).toFixed(4)], dyaw: 0, lift: 0 });
 	for (const y of [-20, -10, 10, 20]) out.push({ dpos: [0, 0, 0], dyaw: y, lift: 0 });
+	if (ep.kind === "rat_edge") for (const m of [ep.depth + 0.004, ep.depth + 0.02, ep.depth + 0.04]) for (const x of [0, 0.03, -0.03]) out.push({ dpos: [x, 0, -+m.toFixed(4)], dyaw: 0, lift: 0 });
 	if (ep.kind === "rat_sunk") for (const l of [ep.depth + 0.003, ep.depth * 0.6]) out.push({ dpos: [0, 0, 0], dyaw: 0, lift: +l.toFixed(4) });
 	if (ep.kind === "rat_float") for (const l of [-(ep.depth + 0.002), -ep.depth * 0.6]) out.push({ dpos: [0, 0, 0], dyaw: 0, lift: +l.toFixed(4) });
 	if (ep.kind === "rat_prop" || ep.kind === "held_vs_surface") for (const l of [0.008, 0.015]) out.push({ dpos: [0, 0, 0], dyaw: 0, lift: l });

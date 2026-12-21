@@ -91,6 +91,12 @@ const LAY_FLAT = _basis([0, 1, 0], [0, 0, 1], [1, 0, 0]);
 // layRoll (deg, per object): a laid-down tool turned about its long axis (holder +Y, the tool axis), e.g. a pastry brush flat on its bristle face
 const layRollQ = (o) => (o._layRollQ ||= new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(o.layRoll)));
 export const PROP_AXES = { knife: TOOL_AXES, paring_knife: TOOL_AXES, spoon: TOOL_AXES, chopsticks: TOOL_AXES, spider: TOOL_AXES, ladle: TOOL_AXES, tasting_spoon: TOOL_AXES, chopsticks_long: TOOL_AXES, scallion: TOOL_AXES, spatula: TOOL_AXES, egg: TOOL_AXES, egg_shell: TOOL_AXES, salt_cellar: TOOL_AXES, sponge: TOOL_AXES, towel: TOOL_AXES, brush: TOOL_AXES, pastry_brush: TOOL_AXES };
+// a long tool carried (not wielded) points ahead of its carrier and up: with the bare heading its tool axis (+Y) stood
+// on end, a 30 cm ladle held aloft like a flag. deg = tilt above the horizontal.
+const LONG_TOOL = /^(knife|paring_knife|spoon|chopsticks|chopsticks_long|spider|ladle|tasting_spoon|spatula|brush|pastry_brush)$/;
+const _tilt = (deg) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -THREE.MathUtils.degToRad(deg)).multiply(LAY_FLAT);
+const CARRY_TILT = { mouth: _tilt(24), both: _tilt(48) };
+const carryTilt = (o, mode) => (LONG_TOOL.test(o.type) ? CARRY_TILT[mode] : null);
 // Object3D.clone JSON-copies userData; engine batching leaves object references there (circular), which
 // threw "Converting circular structure to JSON" when a template was cloned. Clone with userData set aside
 // (object-valued entries dropped from the copy, primitives kept).
@@ -2194,6 +2200,7 @@ export async function createDirector(opts) {
 			nose.getWorldPosition(pos);
 			pos.y -= 0.006 * ratObjects[iv.rat].scale.y;
 			quat.setFromAxisAngle(_up, ratObjects[iv.rat].rotation.y);
+			if (carryTilt(o, "mouth")) quat.multiply(CARRY_TILT.mouth);
 			return "mouth";
 		} else if (own || iv.hand === "R" || iv.hand === "L") {
 			const side = own ? tm.side || "R" : iv.hand;
@@ -2207,6 +2214,7 @@ export async function createDirector(opts) {
 			pos.copy(tmpA).add(tmpB).multiplyScalar(0.5);
 			pos.y -= 0.012;
 			quat.setFromAxisAngle(_up, ratObjects[iv.rat].rotation.y);
+			if (carryTilt(o, "both")) quat.multiply(CARRY_TILT.both);
 			return "both";
 		}
 	}
@@ -2217,7 +2225,7 @@ export async function createDirector(opts) {
 	// dominant vertices); the object is slid forward along the holder's heading until its back face clears.
 	const BODY = [["head", 0, 0.021], ["head", 0.013, 0.019], ["head", 0.025, 0.015], ["head", 0.034, 0.009], ["neck", 0, 0.022], ["chest", 0, 0.027], ["spine_02", 0, 0.028], ["spine_01", 0.012, 0.027]];
 	const _bc = new THREE.Vector3(), _byaw = new THREE.Quaternion();
-	function heldBodyClear(o, h, rat, bite, vis) {
+	function heldBodyClear(o, h, rat, bite, vis, mode) {
 		if (!o._lb || o._lb.vis !== vis) { // the object's own box, at identity (its frame = the holder's heading)
 			const p = h.position.clone(), q = h.quaternion.clone();
 			h.position.set(0, 0, 0); h.quaternion.identity();
@@ -2226,6 +2234,10 @@ export async function createDirector(opts) {
 		}
 		const L = o._lb.box;
 		if (L.isEmpty()) return 0;
+		if (carryTilt(o, mode)) { // a long tool: held near its butt, so the end behind the grip is not in the carrier's throat or chest
+			h.position.add(_bc.set(0, Math.max(0, -L.min.y) + (mode === "both" ? 0.012 : 0.002), 0).applyQuaternion(h.quaternion));
+			return 0;
+		}
 		const rig = rigs[rat], yaw = ratObjects[rat].rotation.y;
 		_byaw.setFromAxisAngle(_up, -yaw);
 		let s = 0;
@@ -2363,7 +2375,7 @@ export async function createDirector(opts) {
 					h.quaternion.slerp(_hq, 1 - w);
 				}
 				h.scale.set(1, 1, 1);
-				if (cfg.heldBodyClear !== false && (hm === "mouth" || hm === "both")) heldBodyClear(o, h, iv.rat, hm === "mouth" ? 0.005 : 0, vis);
+				if (cfg.heldBodyClear !== false && (hm === "mouth" || hm === "both")) heldBodyClear(o, h, iv.rat, hm === "mouth" ? 0.005 : 0, vis, hm);
 				// §24c held clearance: carried along (walk/hop/idle beats), a held thing never dips into the surface under
 				// it (the spider's basket dragged 20-35 mm through the counter and the range ledge); authored tool clips
 				// (scoop, dip, cut) keep their own frames

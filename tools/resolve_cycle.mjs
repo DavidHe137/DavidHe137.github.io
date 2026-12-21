@@ -5,7 +5,7 @@
 // (anchor: {src, t}), so a retime upstream moves them along. Re-run after schedule edits.
 //
 // Usage: node tools/resolve_cycle.mjs [--limit N] [--minDepth 0.010] [--pad 0.5] [--verify 3] [--dry 1]
-//          [--kinds rat_prop,rat_rat,held_vs_surface,rat_sunk,rat_float] [--report <check report>]
+//          [--kinds rat_prop,rat_rat,held_vs_surface,rat_sunk,rat_float,rat_edge] [--report <check report>]
 //          [--tmin s --tmax s --out new_entries.json]  (a time slice; with --out only the new entries are written
 //          there and touchups.json is left alone: run slices in parallel, then merge)
 import http from "node:http";
@@ -16,7 +16,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const opt = { limit: 1e9, minDepth: 0.010, pad: 0.5, verify: 3, tol: 0.010, kinds: "rat_prop,rat_rat,held_vs_surface,rat_sunk,rat_float", touchups: "content/scene/touchups.json", quality: "low" };
+const opt = { limit: 1e9, minDepth: 0.010, pad: 0.5, verify: 3, tol: 0.010, kinds: "rat_prop,rat_rat,held_vs_surface,rat_sunk,rat_float,rat_edge", touchups: "content/scene/touchups.json", quality: "low" };
 const a = process.argv.slice(2);
 for (let i = 0; i < a.length; i += 2) { const k = a[i].replace(/^--/, ""); opt[k] = isNaN(Number(a[i + 1])) ? a[i + 1] : Number(a[i + 1]); }
 const T0 = Date.now();

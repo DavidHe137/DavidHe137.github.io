@@ -327,6 +327,8 @@ if (propsMod?.createProps && (await head("/assets/models/props.glb"))) {
 	try {
 		const props = await propsMod.createProps({ quality: quality.name, renderer });
 		propsRoot = props.object;
+		// the modelled letterboard has its own frame where buildLetterboard's stands: its bars came through the felt as dotted lines
+		propsRoot.getObjectByName("prop_letterboard")?.traverse((o) => { if (o.isMesh) o.visible = false; });
 		prepare(propsRoot, quality);
 		capTextures(propsRoot, quality.texMax);
 		scene.add(propsRoot);

@@ -115,7 +115,7 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		}
 		const wok = object.getObjectByName("prop_wok");
 		const wokSteam = wok?.getObjectByName("socket_steam");
-		if (wokSteam) updaters.push(makeSteam(wokSteam, tier, shared, disposables, { count: Math.round(tier.steam * 0.4), rise: 0.2, radius: 0.06, size: [0.03, 0.12], opacity: 0.5, life: 2.6, intensity: () => shared.wokSteam }));
+		if (wokSteam) updaters.push(makeSteam(wokSteam, tier, shared, disposables, { count: Math.round(tier.steam * 0.4), rise: 0.2, radius: 0.05, size: [0.03, 0.11], opacity: 0.4, life: 2.8, intensity: () => shared.wokSteam }));
 		const spout = object.getObjectByName("socket_kettle_spout");
 		if (spout) updaters.push(makeSteam(spout, tier, shared, disposables, { count: Math.round(tier.steam * 0.25), rise: 0.14, radius: 0.004, size: [0.012, 0.06], opacity: 0.18, life: 2.4, lean: new THREE.Vector3(0.5, 1, 0.2) }));
 		const mug = object.getObjectByName("socket_mug_steam");
@@ -124,6 +124,16 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		if (wick) updaters.push(makeCandle(wick, tier, shared, disposables));
 	}
 	object.traverse((o) => { if (o.isMesh && o.material?.name?.startsWith("HELPER_")) o.visible = false; });
+	// compost fill: the level morph widened the foot of the heap with its surface, so a full bowl wore its scraps on the
+	// outside. The foot keeps its radius; the surface stops just inside the bowl's wall.
+	{
+		const heap = object.getObjectByName("compost_contents"), g = heap?.geometry, p = g?.attributes.position, d = g?.morphAttributes.position?.[0];
+		if (d) {
+			const lo = new THREE.Box3().setFromBufferAttribute(p).min.y;
+			for (let i = 0; i < p.count; i++) { const k = p.getY(i) - lo < 0.01 ? 0 : 0.8; d.setX(i, d.getX(i) * k); d.setZ(i, d.getZ(i) * k); }
+			d.needsUpdate = true;
+		}
+	}
 
 	return {
 		object, dyn, stands, sockets, quality,
