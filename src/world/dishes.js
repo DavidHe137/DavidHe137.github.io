@@ -76,7 +76,7 @@ function topping(R, y, seed, { n = 15, size = 1, tomato = 0.4, h = 0.007 } = {})
 	const r = rng(seed), out = [], red = [C("#c22a14"), C("#d63a1c"), C("#b32210")], egg = [C("#f3b92e"), C("#f8cc4e"), C("#f0ad24")];
 	for (let i = 0; i < n; i++) {
 		const a = i * 2.4 + r() * 0.5, d = R * 0.74 * Math.sqrt((i + 0.4) / n), t = (i * 0.4142 + 0.1) % 1 < tomato;
-		const g = new THREE.SphereGeometry(t ? 0.0108 : 0.0082 + r() * 0.0028, t ? 14 : 12, t ? 9 : 8), p = g.attributes.position;
+		const g = new THREE.SphereGeometry(t ? 0.0108 : 0.0082 + r() * 0.0028, t ? 12 : 11, t ? 7 : 8), p = g.attributes.position;
 		for (let k = 0; k < p.count; k++) { // a tomato piece: a rounded back and one flat cut face; an egg curd: a soft lump
 			const x = p.getX(k), Y = p.getY(k), z = p.getZ(k);
 			if (t) p.setXYZ(k, x * 1.05, Y * 0.85, Math.min(z, 0.0012) * 0.95);
@@ -199,4 +199,38 @@ export function servingPlate() {
 	const line = (p) => { const d = Math.hypot(p.x, p.z) * 1000; return p.y > 0.014 && d > 98.5 && d < 101.5 ? blue : white; };
 	const g = tint(lathe(mm([[0, 1.8], [54, 1.8], [56, 0], [61, 0], [66, 3.4], [96, 14], [106, 17.1], [105, 18.4], [102, 17.7], [98, 16.5], [93, 12.2], [86, 8.4], [78, 6.2], [68, 5.4], [0, 5.2]]), 72), line);
 	return mesh([g]);
+}
+
+// labels for the two plain boxes the rats stand on at the range: a kitchen matchbox (red) and a tea tin (green). Thin
+// plates on their faces, in the stand's own frame (box = its bounds there), so grips, footing and collision stay the box's own.
+const sheet = (w, h, c, seg = 0) => tint(seg ? new THREE.CircleGeometry(w, seg) : new THREE.PlaneGeometry(w, h), c); // faces +z
+export function standLabel(kind, box) {
+	const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), parts = [], e = 0.0007;
+	const up = (g, dx, dz, k = 1) => parts.push(g.rotateX(-Math.PI / 2).translate(c.x + dx, box.max.y + e * k, c.z + dz));
+	const front = (g, dx, dy, k = 1) => parts.push(g.translate(c.x + dx, c.y + dy, box.max.z + e * k));
+	const left = (g, dz, dy, k = 1) => parts.push(g.rotateY(-Math.PI / 2).translate(box.min.x - e * k, c.y + dy, c.z + dz));
+	const cream = C("#efe2c4"), red = C("#b5301f"), gold = C("#d9a441"), dark = C("#3b2620"), green = C("#28512f");
+	if (kind === "matchbox") {
+		up(sheet(s.x * 0.94, s.z * 0.9, red), 0, 0, 1);
+		up(sheet(s.x * 0.84, s.z * 0.76, cream), 0, 0, 2);
+		up(sheet(s.z * 0.27, 0, gold, 28), 0, 0, 3);
+		up(sheet(s.z * 0.2, 0, red, 28), 0, 0, 4);
+		for (const [x, r] of [[-0.31, 0.5], [0.31, -0.5]]) { // a match either side of the sun
+			up(sheet(0.0024, s.z * 0.44, C("#c99a5b")).rotateZ(r * 0.5), s.x * x, 0.002, 3);
+			up(sheet(0.0032, 0, dark, 12), s.x * x - Math.sin(r * 0.5) * s.z * 0.22, 0.002 - Math.cos(r * 0.5) * s.z * 0.22, 4);
+		}
+		front(sheet(s.x * 0.96, s.y * 0.5, dark), 0, -s.y * 0.06); // the striker
+		left(sheet(s.z * 0.86, s.y * 0.62, cream), 0, -s.y * 0.05); // the drawer's end
+		left(sheet(s.z * 0.12, 0, red, 16), 0, -s.y * 0.05, 2);
+	} else {
+		front(sheet(s.x * 0.74, s.y * 0.56, gold), 0, -s.y * 0.04, 1);
+		front(sheet(s.x * 0.68, s.y * 0.51, cream), 0, -s.y * 0.04, 2);
+		left(sheet(s.z * 0.74, s.y * 0.56, gold), 0, -s.y * 0.04, 1);
+		left(sheet(s.z * 0.68, s.y * 0.51, cream), 0, -s.y * 0.04, 2);
+		const leaf = (put, w) => { for (const a of [0.7, -0.7, 0]) put(tint(new THREE.CircleGeometry(0.0085, 14).scale(0.42, 1.35, 1).translate(0, 0.011, 0).rotateZ(a), green), 0, -s.y * 0.1, 3); put(sheet(w * 0.42, 0.0022, green), 0, s.y * 0.17, 3); put(sheet(w * 0.3, 0.0016, gold), 0, s.y * 0.135, 3); };
+		leaf(front, s.x); leaf(left, s.z);
+	}
+	const m = mesh(parts);
+	m.name = `label_${kind}`; m.castShadow = false;
+	return m;
 }

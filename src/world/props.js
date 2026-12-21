@@ -37,7 +37,7 @@
 // GLASS_* (transmission/volume from extras), HELPER_* (hidden). Effects: pot steam (noise-advected lit
 // billboards), blue gas flames + flicker light, simmer bubbles, bobbing stew chunks, tea-mug and kettle
 // wisps, candle flame + flicker light. Everything animates only from the t passed in (deterministic).
-import { eggHeap, servingPlate, skimmerBasket, wokFood } from "./dishes.js";
+import { eggHeap, servingPlate, skimmerBasket, standLabel, wokFood } from "./dishes.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -88,6 +88,12 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 			if (!old?.isMesh) continue;
 			const m = make(); m.name = name; // built in the parent's frame (the old mesh's own transform only undoes its quantization)
 			old.parent.add(m); old.removeFromParent();
+		}
+		object.updateMatrixWorld(true);
+		for (const [name, kind] of [["stand_ladle", "matchbox"], ["stand_blancher", "tea"]]) {
+			const stand = object.getObjectByName(name), box = new THREE.Box3(), inv = stand?.matrixWorld.clone().invert();
+			stand?.traverse((o) => { if (o.isMesh) box.union(new THREE.Box3().setFromBufferAttribute(o.geometry.attributes.position).applyMatrix4(inv.clone().multiply(o.matrixWorld))); });
+			if (stand && !box.isEmpty()) stand.add(standLabel(kind, box));
 		}
 	}
 	object.traverse((o) => {
@@ -837,7 +843,8 @@ function bake(o, frameInv, flat) {
 		const avg = m.userData?.avg_color;
 		if (m.map && avg) c.multiply(new THREE.Color(avg[0], avg[1], avg[2]));
 		const col = new Float32Array(g.attributes.position.count * 3);
-		for (let i = 0; i < col.length; i += 3) { col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b; }
+		const vc = m.vertexColors && src.attributes.color; // painted per vertex already (dishes.js): keep it
+		for (let i = 0; i < col.length; i += 3) { const k = i / 3; col[i] = c.r * (vc ? vc.getX(k) : 1); col[i + 1] = c.g * (vc ? vc.getY(k) : 1); col[i + 2] = c.b * (vc ? vc.getZ(k) : 1); }
 		g.setAttribute("color", new THREE.BufferAttribute(col, 3));
 	}
 	return g;
