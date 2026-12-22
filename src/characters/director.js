@@ -1366,7 +1366,7 @@ export async function createDirector(opts) {
 				if (!objects[st.pick]) { warn(`pick: unknown object ${st.pick}`); continue; }
 				const op = objPosAt(st.pick, S.t);
 				const tool = st.hand === "R" || st.hand === "L";
-				walk(rat, standoff(rat, op, st.dist ?? (tool ? 0.06 : 0.07)).p, { start, clip: st.walkClip });
+				walk(rat, st.stand ? place(st.stand).p : standoff(rat, op, st.dist ?? (tool ? 0.06 : 0.07)).p, { start, clip: st.walkClip }); // stand: a place to do it from, where the default spot is taken
 				const seg = act(rat, st.clip || (tool ? "take" : "pick_up"), { face: op });
 				objPush(st.pick, { t0: evTime(seg, "grab"), mode: "held", rat, hand: st.hand || "both" });
 				S.holding = st.pick;
@@ -1374,7 +1374,7 @@ export async function createDirector(opts) {
 				let tgt, inObj = null, slot = st.slot;
 				if (typeof st.at === "object" && st.at.in) { inObj = st.at.in; slot = st.at.slot || slot; tgt = objPosAt(inObj, S.t); }
 				else tgt = place(st.at).p.clone();
-				walk(rat, standoff(rat, tgt, st.dist ?? 0.07).p, { start, clip: st.walkClip });
+				walk(rat, st.stand ? place(st.stand).p : standoff(rat, tgt, st.dist ?? 0.07).p, { start, clip: st.walkClip });
 				const seg = act(rat, st.clip || "put_down", { face: tgt });
 				const tr = evTime(seg, "release");
 				const pyaw = typeof st.at === "string" && cfg.places?.[st.at]?.yaw != null ? place(st.at).yaw : null; // §24c: a place with a yaw sets the rest pose (not the rat's facing)
@@ -2818,19 +2818,20 @@ export async function createDirector(opts) {
 	// Runs on the played-through sequence of frames (setTime warms up through evaluate(), so a seek ends the same way)
 	const _gq = new THREE.Quaternion(), _g1 = new THREE.Quaternion();
 	let gliding = true;
-	function glide(o, h, iv, t) {
+	function glide(o, h, iv, t, how) {
 		if (cfg.glide === false) return;
 		const g = (o.glide ||= { t: -1e9, p: new THREE.Vector3(), q: new THREE.Quaternion(), rp: new THREE.Vector3(), rq: new THREE.Quaternion(), dp: new THREE.Vector3(), dq: new THREE.Quaternion(), t0: -1, dur: 0, iv: null, si: -1, left: 0 });
 		const dt = t - g.t, si = iv.rat ? segAt(iv.rat, t) : -1;
 		if (dt < -1e-9 || dt > 0.15) { g.dur = 0; g.left = 0; } // a seek
 		else if (dt > 1e-9) {
-			const edge = iv !== g.iv || si !== g.si, d = h.position.distanceTo(g.rp), a = h.quaternion.angleTo(g.rq);
-			if (o.holder.visible !== false && g.shown && (iv.mode !== "path" || iv !== g.iv) && (d > (edge ? 0.012 : 0.03) + (edge ? 0.6 : 1.5) * dt || a > (edge ? 0.25 : 0.5) + 6 * dt)) {
+			// only at a switch: within one act the fast moves are the act's own (a chop)
+			const edge = iv !== g.iv || si !== g.si || how !== g.how, d = h.position.distanceTo(g.rp), a = h.quaternion.angleTo(g.rq);
+			if (edge && g.shown && d < 1.2 && (iv.mode !== "path" || iv !== g.iv) && (d > 0.012 + 0.6 * dt || a > 0.25 + 6 * dt)) {
 				g.dp.copy(g.p).sub(h.position); g.dq.copy(g.q).multiply(_g1.copy(h.quaternion).invert());
 				g.t0 = g.t; g.dur = THREE.MathUtils.clamp(0.2 + g.dp.length(), 0.24, 0.6);
 			}
 		}
-		g.t = t; g.iv = iv; g.si = si; g.rp.copy(h.position); g.rq.copy(h.quaternion);
+		g.t = t; g.iv = iv; g.si = si; g.how = how; g.rp.copy(h.position); g.rq.copy(h.quaternion);
 		if (g.dur > 0 && t - g.t0 < g.dur) {
 			const u = (t - g.t0) / g.dur, k = 1 - smooth(u); g.left = k;
 			h.position.addScaledVector(g.dp, k); h.position.y += Math.sin(Math.PI * u) * Math.min(0.03, 0.15 * g.dp.length());
@@ -2858,6 +2859,7 @@ export async function createDirector(opts) {
 			let iv = L[0];
 			for (const x of L) if (x.t0 <= t) iv = x;
 			const h = o.holder;
+			let how = null; // held: in the mouth, between the paws, by the clip's own tool frame
 			if (iv.mode !== "held" && o.partNodes) for (const pn of Object.values(o.partNodes)) pn.visible = false;
 			if (iv.mode === "at") {
 				h.position.copy(iv.p);
@@ -2894,7 +2896,7 @@ export async function createDirector(opts) {
 			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); if (iv.rot) h.quaternion.multiply(iv.rot); } }
 			else if (iv.mode === "held") {
 				const L = SEG[iv.rat], si = segAt(iv.rat, t);
-				const hm = heldPose(o, iv, L[si], t, h.position, h.quaternion);
+				const hm = (how = heldPose(o, iv, L[si], t, h.position, h.quaternion));
 				// crossfading into/out of a clip with its own tool frame: blend the held transform too
 				const w = FADE > 0 && si > 0 ? smooth((t - L[si].t0) / FADE) : 1;
 				if (w < 1) {
@@ -2991,7 +2993,7 @@ export async function createDirector(opts) {
 				h.position.lerp(_hp.copy(spot.p).setY(spot.p.y - spot.seat + 0.002), k);
 				h.quaternion.slerp(spot.q, k);
 			}
-			if (gliding) glide(o, h, iv, t);
+			if (gliding) glide(o, h, iv, t, how);
 			if (o.glide) o.glide.shown = st !== "gone";
 			h.updateMatrixWorld(true);
 		};
