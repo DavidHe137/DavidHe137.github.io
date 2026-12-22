@@ -69,7 +69,7 @@ export function prepare(root, quality = { anisotropy: 8 }) {
 				// is reflection-only: additive specular + env, nearly invisible head-on, glinting at grazing angles.
 				o.material = windowGlass(m);
 				(root.userData.windowMeshes ||= []).push(o);
-				o.renderOrder = 10;
+				o.renderOrder = 1.5; // first of the see-through things: it has everything else in the room in front of it (at 10, with the glassware, it painted over the bottle's neck)
 				o.castShadow = false;
 				continue;
 			}

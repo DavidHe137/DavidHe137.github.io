@@ -23,7 +23,7 @@ export class Overlay {
 			<h2>${esc(paper.title)}</h2>
 			<p class="authors">${authors}</p>
 			<p class="links">${(paper.links || []).map((l) => `<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} <span aria-hidden="true">↗</span></a>`).join("")}</p>
-			<p class="hint">esc to step back</p>`;
+			<p class="hint">${matchMedia("(hover: none)").matches ? "tap the kitchen" : "esc"} to step back</p>`;
 		this.el.querySelector(".close").onclick = () => this.close();
 		this.el.setAttribute("aria-hidden", "false");
 		this.el.setAttribute("aria-label", paper.title);

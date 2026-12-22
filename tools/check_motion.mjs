@@ -69,5 +69,15 @@ try {
 		for (const o of L.slice(0, 12)) console.log(`  ${o.id} at ${o.t.toFixed(2)} s: ${o.v.toFixed(k === "root" ? 2 : 0)} ${unit} (${o.text})`);
 		bad += L.length;
 	}
+	// the picture keeps the window's shape, on a phone held upright too (it was stretched to 1:1 for months)
+	for (const [w, h] of [[390, 664], [768, 1024], [844, 390]]) {
+		await page.setViewportSize({ width: w, height: h });
+		await page.waitForFunction((w) => innerWidth === w, w);
+		await page.waitForTimeout(700); // the resize event
+		const got = await page.evaluate(async () => { const c = window.__engine.camera, { CameraRig } = await import("/src/engine/camera.js"); for (let i = 0; i < 3; i++) CameraRig.active.update(0.016); const e = c.projectionMatrix.elements; return e[5] / e[0]; });
+		const off = Math.abs(got / (w / h) - 1) > 0.01;
+		console.log(`picture at ${w}x${h}: ${got.toFixed(3)} wide per high, window ${(w / h).toFixed(3)}${off ? " STRETCHED" : " ok"}`);
+		if (off) bad++;
+	}
 } finally { await browser.close(); server.close(); }
 process.exit(bad ? 1 : 0);

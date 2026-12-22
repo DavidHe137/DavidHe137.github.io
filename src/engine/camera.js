@@ -22,6 +22,13 @@ const _zero2 = new THREE.Vector2();
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const easeOut = (x) => 1 - Math.pow(1 - x, 4);
 
+// portrait / narrow screens: keep the horizontal coverage of a 1.25:1 frame, 1:1 on a phone (vertical fov capped), and
+// lens-shift the frame up so the counter + window band sits centre, not the cabinet fronts
+export function lensFor(fov, aspect) {
+	const minAspect = THREE.MathUtils.mapLinear(THREE.MathUtils.clamp(aspect, 0.7, 1), 0.7, 1, 1, 1.25);
+	if (aspect < minAspect) fov = Math.min(80, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) * minAspect / aspect)));
+	return { fov, shift: aspect < 1 ? Math.min(0.06, (1 - aspect) * 0.15) : 0 };
+}
 export class CameraRig {
 	constructor(camera, dom, { frozen = false } = {}) {
 		this.camera = camera;
@@ -124,15 +131,14 @@ export class CameraRig {
 		const scale = this.parallaxScale ?? 1;
 		cam.position.copy(this.pos).addScaledVector(right, this.parallax.x * this.parallaxAmount.x * scale).addScaledVector(up, this.parallax.y * this.parallaxAmount.y * scale);
 		cam.lookAt(this.target);
-		// portrait / narrow screens: keep the horizontal coverage of a 1.25:1 frame (vertical fov capped)
-		const minAspect = 1.25;
-		let fov = this.fov;
-		if (cam.aspect < minAspect) fov = Math.min(80, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.fov) / 2) * minAspect / cam.aspect)));
-		// and lens-shift the frame up so the counter + window band sits centre, not the cabinet fronts
-		const shift = cam.aspect < 1 ? Math.min(0.22, (1 - cam.aspect) * 0.4) : 0;
-		if (cam.fov !== fov || (cam.view?.offsetY ?? 0) !== -shift * 1000) {
+		const { fov, shift } = lensFor(this.fov, cam.aspect);
+		const off = cam.view?.enabled ? cam.view.offsetY : 0;
+		if (cam.fov !== fov || Math.abs(off + shift * 1000) > 1e-6) {
 			cam.fov = fov;
-			if (shift > 0) cam.setViewOffset(1000, 1000, 0, -shift * 1000, 1000, 1000); else cam.clearViewOffset();
+			// (setViewOffset also sets camera.aspect = full width / full height: a square frame here stretched every phone's
+			// picture to 1:1)
+			const w = 1000 * cam.aspect;
+			if (shift > 0) cam.setViewOffset(w, 1000, 0, -shift * 1000, w, 1000); else cam.clearViewOffset();
 			cam.updateProjectionMatrix();
 		}
 	}

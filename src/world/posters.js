@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { loadImage } from "../engine/assets.js";
+import { lensFor } from "../engine/camera.js";
 
 const FONTS = ["700 80px 'Playfair Display'", "italic 400 60px 'Playfair Display'", "400 60px 'EB Garamond'", "italic 400 60px 'EB Garamond'", "600 60px 'EB Garamond'", "700 60px 'Inter'", "500 60px 'Inter'"];
 async function fontsReady() {
@@ -254,11 +255,18 @@ export function posterPose(item, fov, aspect, side = 0) {
 	const n = new THREE.Vector3(0, 0, 1).applyQuaternion(item.anchor.quaternion);
 	const right = new THREE.Vector3(1, 0, 0).applyQuaternion(item.anchor.quaternion);
 	const c = item.anchor.position.clone().addScaledVector(n, 0.015);
+	if (aspect < 1) { // the card lies over the bottom of the screen: the poster fills the space above it
+		const lens = lensFor(fov, aspect), card = Math.min(0.52, 290 / innerHeight), free = 1 - card;
+		const tv = Math.tan(THREE.MathUtils.degToRad(lens.fov) / 2);
+		const d = Math.max(item.h / (free * 0.8) / 2 / tv, item.w / 0.72 / 2 / (tv * aspect));
+		const target = c.clone(); target.y -= (0.5 + lens.shift - free / 2) * 2 * d * tv;
+		return { pos: target.clone().addScaledVector(n, d), target, fov, focus: d, fStop: 2.8 };
+	}
 	const vfov = THREE.MathUtils.degToRad(fov);
-	const fill = aspect < 1 ? 0.5 : 0.78;
+	const fill = 0.78;
 	let d = (item.h / fill / 2) / Math.tan(vfov / 2);
 	const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
-	d = Math.max(d, (item.w / (aspect < 1 ? 0.8 : 0.45) / 2) / Math.tan(hfov / 2));
+	d = Math.max(d, (item.w / 0.45 / 2) / Math.tan(hfov / 2));
 	const target = c.clone().addScaledVector(right, side * Math.tan(hfov / 2) * d * 0.42);
 	const pos = target.clone().addScaledVector(n, d);
 	pos.y += 0.0;

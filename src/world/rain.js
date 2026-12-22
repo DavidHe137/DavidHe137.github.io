@@ -691,7 +691,7 @@ export async function install(root, ctx = {}) {
 		});
 		o.material = Array.isArray(o.material) ? swapped : swapped[0];
 		handles[handles.length - 1].bind(o);
-		o.renderOrder = Math.max(o.renderOrder, 10);
+		o.renderOrder ||= 1.5;
 	});
 	return {
 		handles,

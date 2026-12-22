@@ -44,13 +44,14 @@ void main(){
 	vec3 c;
 	if (b < 0.05) c = at(vUv, 0.0);
 	else {
-		// 4 rotated taps one lod finer than the blur: smooth discs instead of blocky mips
+		// 8 fixed taps in two rings, one lod finer than the blur. (Four taps turned by per-pixel noise made a flickering
+		// comb of every strong edge in the blurred part: the window frames, the poster frames.)
 		float lod = max(b - 1.0, 0.0);
-		vec2 r = texel * exp2(b) * 0.6;
-		float a = ign(gl_FragCoord.xy, frame) * 6.2831853;
-		vec2 d0 = vec2(cos(a), sin(a)) * r, d1 = vec2(-d0.y, d0.x);
+		vec2 r = texel * exp2(b) * 0.72, e = r * vec2(0.924, 0.383), g = r * vec2(0.383, 0.924), h = r * 0.42;
 		// one NaN/Inf guard on the average instead of one per tap (differs only where the frame already holds NaN/Inf)
-		c = safe((textureLod(tColor, vUv + d0, lod).rgb + textureLod(tColor, vUv - d0, lod).rgb + textureLod(tColor, vUv + d1, lod).rgb + textureLod(tColor, vUv - d1, lod).rgb) * 0.25);
+		c = (textureLod(tColor, vUv + e, lod).rgb + textureLod(tColor, vUv - e, lod).rgb + textureLod(tColor, vUv + vec2(-g.x, g.y), lod).rgb + textureLod(tColor, vUv + vec2(g.x, -g.y), lod).rgb) * 0.125;
+		c += (textureLod(tColor, vUv + vec2(h.x, h.y), lod).rgb + textureLod(tColor, vUv - vec2(h.x, h.y), lod).rgb + textureLod(tColor, vUv + vec2(-h.x, h.y), lod).rgb + textureLod(tColor, vUv + vec2(h.x, -h.y), lod).rgb) * 0.125;
+		c = safe(c);
 	}
 	// bloom from the coarse mips (1/4, 1/8, 1/16, 1/32 res), summed once at quarter res (BLOOM)
 	if (bloom > 0.0) c += max(texture(tBloom, vUv).rgb - 0.6, 0.0) * bloom;
@@ -238,6 +239,7 @@ function convert(m, opts) {
 			// metals: their look is mostly reflection, which Lambert has none of (assets' env_spec later): a dark diffuse
 			// stand-in instead of a white one
 			if (metal) out.color = m.color.clone().multiplyScalar(0.22 + 0.25 * (m.roughness ?? 0.5));
+			if (m.name === "LIQUID_wine") out.color = new THREE.Color("#4a0815"); // near black in the file (light through it did the rest): grey under plain pale glass
 		}
 	}
 	if (out !== m) unify(out, m);
