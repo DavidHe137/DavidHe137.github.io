@@ -84,8 +84,9 @@ const eps = new Map();
 for (const s of samples) for (const x of s.issues) {
 	const key = [x.kind, x.a || "", x.b || ""].join("|");
 	let L = eps.get(key); if (!L) eps.set(key, (L = []));
-	const last = L[L.length - 1];
-	if (last && x.t - last.t1 <= 2 * opt.step + 1e-6) { last.t1 = x.t; last.n++; if (x.depth > last.worst.depth) last.worst = x; if (!x.allowed) last.allowed = false; }
+	// allowed and not-allowed samples are separate episodes: one frame outside its allowance does not drag minutes in
+	const last = L.findLast((e) => e.allowed === !!x.allowed);
+	if (last && x.t - last.t1 <= 2 * opt.step + 1e-6) { last.t1 = x.t; last.n++; if (x.depth > last.worst.depth) last.worst = x; }
 	else L.push({ key, kind: x.kind, a: x.a, b: x.b, t0: x.t, t1: x.t, n: 1, worst: x, allowed: !!x.allowed });
 }
 const episodes = [...eps.values()].flat();
