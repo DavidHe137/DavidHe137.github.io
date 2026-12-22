@@ -377,6 +377,14 @@
     -0.02
    ],
    "note": "past the wok on the outside of its rim"
+  },
+  "sink_edge": {
+   "at": [
+    -1.26,
+    0.92,
+    -0.12
+   ],
+   "note": "by the sink's front corner, clear of the pot: the colander is lifted out and put back from here"
   }
  },
  "objects": [
@@ -756,7 +764,8 @@
    "steps": [
     {
      "rat": "plater",
-     "pick": "colander"
+     "pick": "colander",
+     "stand": "sink_edge"
     },
     {
      "rat": "plater",
@@ -920,12 +929,14 @@
     },
     {
      "rat": "plater",
-     "pick": "colander"
+     "pick": "colander",
+     "stand": "sink_edge"
     },
     {
      "rat": "plater",
      "put": "colander",
-     "at": "colander_drain"
+     "at": "colander_drain",
+     "stand": "sink_edge"
     }
    ]
   },

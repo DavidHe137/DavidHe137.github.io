@@ -299,6 +299,10 @@
      "at": "handup"
     },
     {
+     "rat": "chef",
+     "walk": "wok_crate"
+    },
+    {
      "rat": "cracker_1",
      "put": "egg_bowl",
      "at": "range_left",

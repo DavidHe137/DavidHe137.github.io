@@ -160,19 +160,20 @@
   },
   "cut_3": {
    "at": [
-    -0.26,
+    -0.24,
     0.962,
     -0.4
    ]
   },
   "cut_stand_3": {
    "at": [
-    -0.2971,
+    -0.2771,
     0.92,
     -0.4876
    ],
    "yaw": 0,
-   "inside": true
+   "inside": true,
+   "note": "the one spot behind the board with room for a rat (the crock and the glass stand 4 cm from it further along): all three are cut here"
   },
   "slide_3": {
    "at": [
@@ -188,15 +189,6 @@
     -0.4
    ]
   },
-  "cut_stand_2": {
-   "at": [
-    -0.3871,
-    0.92,
-    -0.4876
-   ],
-   "yaw": 0,
-   "inside": true
-  },
   "slide_2": {
    "at": [
     -0.3,
@@ -211,15 +203,6 @@
     0.962,
     -0.405
    ]
-  },
-  "cut_stand_1": {
-   "at": [
-    -0.4771,
-    0.92,
-    -0.4926
-   ],
-   "yaw": 0,
-   "inside": true
   },
   "slide_1": {
    "at": [
@@ -1219,6 +1202,15 @@
      "arc": 0
     },
     {
+     "rat": "scorer",
+     "pick": "tomato_2"
+    },
+    {
+     "rat": "scorer",
+     "put": "tomato_2",
+     "at": "cut_3"
+    },
+    {
      "crew": [
       "chopper",
       "scorer"
@@ -1232,7 +1224,7 @@
       0,
       "brace_spine"
      ],
-     "at": "cut_stand_2",
+     "at": "cut_stand_3",
      "face": 0,
      "keep": true
     },
@@ -1264,6 +1256,15 @@
      "arc": 0
     },
     {
+     "rat": "scorer",
+     "pick": "tomato_1"
+    },
+    {
+     "rat": "scorer",
+     "put": "tomato_1",
+     "at": "cut_3"
+    },
+    {
      "crew": [
       "chopper",
       "scorer"
@@ -1277,7 +1278,7 @@
       0,
       "brace_spine"
      ],
-     "at": "cut_stand_1",
+     "at": "cut_stand_3",
      "face": 0,
      "keep": true
     },

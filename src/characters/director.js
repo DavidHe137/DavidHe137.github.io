@@ -2757,7 +2757,7 @@ export async function createDirector(opts) {
 		const L = o._lb.box;
 		if (L.isEmpty()) return 0;
 		if (carryTilt(o, mode)) { // a long tool: held near its butt, so the end behind the grip is not in the carrier's throat or chest
-			h.position.add(_bc.set(0, Math.max(0, -L.min.y) + (mode === "both" ? 0.012 : 0.002), 0).applyQuaternion(h.quaternion));
+			h.position.add(_bc.set(0, Math.max(0, -L.min.y) + (mode === "both" ? 0.022 : 0.002), 0).applyQuaternion(h.quaternion));
 			return 0;
 		}
 		const rig = rigs[rat], yaw = ratObjects[rat].rotation.y;
