@@ -30,3 +30,9 @@ Format: **Problem → Workaround → Where it applies.**
 ## Contact shadows on the worktop (2026-12-21)
 `src/engine/contact.js`: one ortho render looking up from the counter plane (1536 px over 4.08 m, casters = meshes inside a 12 cm slab) gives the height of the lowest surface above the counter; two blurred falloffs multiply the `BAKED_counter` material. `blobShadows` now only serves supports that are not the worktop (boards, crate, stove). `?contact=0` turns it off. Weak tiers refresh it every 2nd frame.
 The rat window rim had its fresnel sign flipped (`dot(n, -v)`): it was a full-strength blue fill on every visible facet and turned black coats bright blue. Fixed in `lighting.js`.
+
+## Light and contact touches on the lean path (2026-12)
+
+- **Window rim** (`lighting.js`, RIM_DEFAULTS): scaled by the coat's own colour. With a fixed 40% of plain light the black rats came out bright blue.
+- **Cooker hood lamps** (`hood.js`): reuse the fridge spot, so the light count and the shaders stay the same. `?hood=0` turns them off.
+- **Contact shade** (`contact.js`): leans away from the window (`SLANT`), so it reads as a shadow and not as a halo.

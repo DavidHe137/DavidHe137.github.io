@@ -256,3 +256,14 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
 - **Crew partners stand on the lead's level** (`beside`): the taster stirred from inside the crate the chef stood on, because the height came from the partner's own level.
 - **Hops** (`leap` in `walk`, cfg `hopFirst`): take-off and landing are the real edge and the first level spot past it. Between two perches of like height with lower ground between, the rat hops down, walks and hops up.
 - **Clock-time touch-ups are gone.** 381 entries from `touchup_search` were pinned to seconds of an older schedule and pushed rats about at the wrong moments (the plater 8 cm off the stove). An empty file scored better than all 811. Keep only entries from `resolve_cycle.mjs`, which are anchored to a segment, and empty the file after any large re-plan.
+
+## Waiting rats, errands, saved searches (2026-12)
+
+- **Step aside** (`aside` in the config): a rat that waits where others pass moves to a clear spot. It is judged at the worst moment of the wait, not the average. Waits over 40 s take more room.
+- **Errands** (`errands`): a rat with 18 s or more to spare goes to look at something (`errands.sights` plus whatever lies about), up to four stops, then comes back in time. Every leg is checked in space and time against things, rats and carried loads. At most five rats are out at once.
+- **Both searches are saved** in `animation.collision.bin` (`asides.list`, `asides.outings`), keyed by `planKey()`. A stale key means the browser searches live, which takes a minute: always ship the collision file from the same bake.
+- **Places are cached in the collision file too.** A changed place takes effect after a bake, not on reload.
+- **Pair carries** never bring the load within its own radius of the wall. The pot used to pass behind the wok with its rim in the tiles.
+- **Crew steps**: the lead walks to the tool unless the step has `at`. On the crate give `at`, or the lead hops down and the partner lands in the egg bowl.
+- `heatPot(t)`: the pot boils and its flame burns only while it stands on its burner.
+- `restPick`: the plan and the screen share one choice of how a tool lies.

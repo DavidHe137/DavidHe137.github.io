@@ -37,7 +37,7 @@
 // GLASS_* (transmission/volume from extras), HELPER_* (hidden). Effects: pot steam (noise-advected lit
 // billboards), blue gas flames + flicker light, simmer bubbles, bobbing stew chunks, tea-mug and kettle
 // wisps, candle flame + flicker light. Everything animates only from the t passed in (deterministic).
-import { eggHeap, servingPlate, skimmerBasket, standLabel, wokFood } from "./dishes.js";
+import { compostBowl, compostHeap, eggBowl, eggHeap, servingPlate, skimmerBasket, standLabel, wokFood } from "./dishes.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -83,7 +83,7 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 			for (const c of [...g.children]) if (c.isMesh && !/oil/.test(c.name)) g.remove(c);
 			g.add(food);
 		}
-		for (const [name, make] of [["spider_basket", skimmerBasket], ["scrambled_egg", eggHeap], ["prop_serving_plate_merged_MAT_atlas_2", servingPlate]]) {
+		for (const [name, make] of [["spider_basket", skimmerBasket], ["scrambled_egg", eggHeap], ["prop_serving_plate_merged_MAT_atlas_2", servingPlate], ["egg_bowl", eggBowl], ["compost_bowl", compostBowl], ["compost_contents", compostHeap]]) {
 			const old = object.getObjectByName(name);
 			if (!old?.isMesh) continue;
 			const m = make(); m.name = name; // built in the parent's frame (the old mesh's own transform only undoes its quantization)
@@ -152,17 +152,6 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		if (wick) updaters.push(makeCandle(wick, tier, shared, disposables));
 	}
 	object.traverse((o) => { if (o.isMesh && o.material?.name?.startsWith("HELPER_")) o.visible = false; });
-	// compost fill: the level morph widened the foot of the heap with its surface, so a full bowl wore its scraps on the
-	// outside. The foot keeps its radius; the surface stops just inside the bowl's wall.
-	{
-		const heap = object.getObjectByName("compost_contents"), g = heap?.geometry, p = g?.attributes.position, d = g?.morphAttributes.position?.[0];
-		if (d) {
-			const lo = new THREE.Box3().setFromBufferAttribute(p).min.y;
-			for (let i = 0; i < p.count; i++) { const k = p.getY(i) - lo < 0.01 ? 0 : 0.8; d.setX(i, d.getX(i) * k); d.setZ(i, d.getZ(i) * k); }
-			d.needsUpdate = true;
-		}
-	}
-
 	return {
 		object, dyn, stands, sockets, quality,
 		update(t, camera) {

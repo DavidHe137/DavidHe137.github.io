@@ -55,3 +55,5 @@
 - Only skin and the eye ring still use the vertex masks.
 - **Gotcha:** GLSL `smoothstep(a, b, x)` with a > b is undefined, so the port uses `ssr()`, a reversed-safe smoothstep.
 - **Stretching legs were the mesh, not the animation.** `build_lowpoly` decimated body and legs as one surface, so single triangles ran from knee to elbow and from foot to shin and were pulled to 4x their length in a stride. `tools/rat_limbs.mjs` (needs `pip install bpy numpy`) rebuilds legs, paws and tail as closed shells that overlap at the joints, one bone each. Run it after `rat_diet.mjs`. A leg reads its coat colour at one point (`COAT_AT`), stored in `_COATA`.
+
+- **Tail**: the verlet chain has a bending limit (`BEND` in rig.js) and hangs over drops under 16 cm. Without the limit a reared rat's tail folded back on itself by up to 180 degrees; without the drop rule the chef's tail wound into a coil on the crate.

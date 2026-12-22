@@ -81,3 +81,8 @@
 - `standLabel` in `dishes.js` prints the matchbox and the tea tin (stands the rats stand on). `skimmerBasket`, `eggHeap` and `servingPlate` replace placeholder parts. Build a replacement in the parent's frame: copying a quantized mesh's scale made them a few millimetres big.
 - `mergeStatic` keeps vertex colours when the material uses them. It used to bake them to flat white.
 - Lean blob shadows skip flat plates (< 12 mm high): the disc is drawn 8 mm up and lay on the plate like a stain.
+
+## Corrections at load time (2026-12)
+
+- `MOVED` in `props.js`: offsets on the authored places (dish rack off the soup pot, scallion board, oil bottle out of the pot's way).
+- `dishes.js` replaces meshes that were simplified too far with turned ones in the same envelope: serving plate, egg bowl, compost bowl and its scraps (morph `level`), wok food, skimmer basket.

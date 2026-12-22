@@ -201,6 +201,43 @@ export function servingPlate() {
 	return mesh([g]);
 }
 
+// the mixing bowl the eggs go in (envelope of egg_bowl: radius 79 mm, 68 mm high): cream stoneware, one blue line
+export function eggBowl() {
+	const cream = C("#efe7d8"), blue = C("#34568c"), mm = (P) => P.map(([r, y]) => [r / 1000, y / 1000]);
+	const out = [[30, 1], [31, 0], [37, 0], [38.5, 3], [48.5, 9], [57, 15.5], [64.5, 24], [70, 33], [73, 40], [75.3, 48], [77, 57], [78, 62], [78.8, 65.5], [78.2, 67.4], [76.5, 68]];
+	const inn = [[76.5, 68], [74.8, 67], [74, 62], [71.8, 50], [69.5, 42], [65, 33.5], [59.5, 26], [51, 18.5], [39, 12], [26, 8], [13, 5.8], [0, 5]];
+	const g = lathe(mm([...out, ...inn.slice(1)]), 72);
+	return mesh([tint(g, (p) => (p.y > 0.0555 && p.y < 0.0605 && Math.hypot(p.x, p.z) > 0.0755 ? blue : cream))]);
+}
+
+// the compost bowl (envelope of compost_bowl: radius 88 mm, 65 mm high): plain green enamel, a darker lip
+export function compostBowl() {
+	const green = C("#7f8a45"), lip = C("#59622d"), mm = (P) => P.map(([r, y]) => [r / 1000, y / 1000]);
+	const g = lathe(mm([[0, 1], [47, 1], [48, 0], [51, 0], [52.5, 2], [55, 6], [66, 25], [77.5, 46], [87.5, 63.5], [87.4, 64.8], [86, 65.2], [84.6, 64.4], [81, 60], [70, 42], [59, 23], [53, 13], [50, 11], [0, 9]]), 64);
+	return mesh([tint(g, (p) => (p.y > 0.0632 ? lip : green))]);
+}
+
+// what is in the compost bowl (envelope of compost_contents: radius 52 mm, surface at 11 mm, 55 mm when full): skins, shell, scallion ends
+export function compostHeap() {
+	const r = rng(41), R = 0.05, parts = [disc(0.0515, 0.0095, C("#5d4a2a"), 28)];
+	const kinds = [["#c8371d", 0], ["#eadfc9", 1], ["#7fae4a", 2], ["#dd5a2e", 0], ["#d9a06f", 1], ["#e9eed2", 2], ["#a82a18", 0]].map(([c, k]) => [C(c), k]);
+	for (let i = 0; i < 64; i++) {
+		const [c, k] = kinds[i % kinds.length], a = i * 2.4 + r(), d = R * 0.8 * Math.sqrt((i + 0.3) / 64), y = 0.0105 + 0.0045 * (1 - (d / R) ** 2) * r();
+		// a curl of skin or a piece of shell: part of a sphere; a scallion end: a short round
+		const g = k === 2 ? new THREE.CylinderGeometry(0.0026, 0.003, 0.009, 7) : new THREE.SphereGeometry(k ? 0.0085 : 0.0105, 9, 4, 0, 2.2 + r() * 1.6, 0.5, 0.9 + r() * 0.5);
+		if (k !== 2) g.translate(0, k ? -0.0055 : -0.0075, 0);
+		g.rotateX((k === 2 ? 1.4 : 0) + (r() - 0.5) * 1.1).rotateZ((r() - 0.5) * 1.1).rotateY(r() * 6.28).translate(Math.cos(a) * d, y, Math.sin(a) * d);
+		parts.push(tint(g, c));
+	}
+	const m = mesh(parts), p = m.geometry.attributes.position, d = new Float32Array(p.count * 3);
+	// morph "level" (0 empty .. 1 full): the surface rises 44.5 mm and widens with the bowl
+	for (let i = 0; i < p.count; i++) d.set([p.getX(i) * 0.43, 0.0445, p.getZ(i) * 0.43], i * 3);
+	m.geometry.morphAttributes.position = [Object.assign(new THREE.BufferAttribute(d, 3), { name: "level" })];
+	m.geometry.morphTargetsRelative = true;
+	m.updateMorphTargets();
+	return m;
+}
+
 // labels for the two plain boxes the rats stand on at the range: a kitchen matchbox (red) and a tea tin (green). Thin
 // plates on their faces, in the stand's own frame (box = its bounds there), so grips, footing and collision stay the box's own.
 const sheet = (w, h, c, seg = 0) => tint(seg ? new THREE.CircleGeometry(w, seg) : new THREE.PlaneGeometry(w, h), c); // faces +z

@@ -363,7 +363,7 @@ export async function installWindowReflection(scene, opts = {}) {
 //     (no extra light, no shadow), stylised and consistent, and it separates pale coats from the butcher block.
 //   * candle and burner_glow flicker (lights.json realtime), deterministic in t.
 // createLightingFX(scene, camera, opts) -> { update(dt, t), rim: { color, strength } }
-export const RIM_DEFAULTS = { color: [0.55, 0.68, 1.0], strength: 1.1, power: 2.2, toward: [-0.45, 0.55, -1.0], ratPrefix: "rat_" };
+export const RIM_DEFAULTS = { color: [0.66, 0.74, 0.92], strength: 1.1, power: 2.2, toward: [-0.45, 0.55, -1.0], ratPrefix: "rat_" };
 export function createLightingFX(scene, camera, opts = {}) {
 	const R = { ...RIM_DEFAULTS, ...(opts.rim || {}) };
 	const towardW = new THREE.Vector3(...R.toward).normalize();
@@ -383,7 +383,8 @@ export function createLightingFX(scene, camera, opts = {}) {
 		vec3 rV = normalize(vViewPosition);
 		float rimF = pow(1.0 - clamp(dot(normal, rV), 0.0, 1.0), uRimPow);
 		float toward = clamp(dot(normal, uRimDir) * 0.75 + 0.25, 0.0, 1.0);
-		reflectedLight.directDiffuse += uRimCol * rimF * toward * mix(vec3(1.0), diffuseColor.rgb, 0.6);
+		// mostly the coat's own colour: with 40% plain light the black rats came out bright blue
+		reflectedLight.directDiffuse += uRimCol * rimF * toward * (diffuseColor.rgb * 0.9 + 0.045);
 	}`);
 		};
 		m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|rim";
