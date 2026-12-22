@@ -72,6 +72,8 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		ambient: { value: new THREE.Color("#4a4f66").multiplyScalar(0.55) },
 		boil: 1, burst: 0, burstEnd: -1, burstStart: 0, lastT: 0, wokSteam: 0, burners: {}, uBoil: { value: 1 },
 	};
+	// two dishes of scallions already cut, standing where the rats cut them; the dishes they fill are the director's
+	object.getObjectByName("prop_scallion_dishes")?.removeFromParent();
 	// the wok's food: modelled in code (dishes.js); the atlas versions read as slabs of tomato and black egg
 	{
 		const wok = object.getObjectByName("prop_wok");
