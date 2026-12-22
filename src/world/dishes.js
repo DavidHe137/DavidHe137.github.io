@@ -121,6 +121,13 @@ function build(type, state) {
 		else if (state === "eaten") g.add(fill([disc(0.04, 0.0165, C("#c65a22")), ...strands(5, 0.034, 0.004, 9, NOODLE).map((x) => x.translate(0, 0.0165, 0))], 0.0165));
 		return g;
 	}
+	if (type === "ladle_load") { // what the ladle carries from the wok to a bowl: y up here, the ladle's cup opens to +Z
+		const m = mesh([disc(0.0335, 0, C("#c65a22"), 24), ...topping(0.031, 0.001, 5, { n: 9, size: 0.85 })]);
+		m.geometry.rotateX(Math.PI / 2);
+		m.name = "fx_ladle_load";
+		g.add(m);
+		return g;
+	}
 	if (type === "dish") {
 		const r = 0.03, h = 0.0285;
 		g.add(mesh(bowl(r, h, { out: C("#dcd3bf"), inn: C("#f2ebdc"), line: C("#5f7f8f") })));

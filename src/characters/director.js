@@ -2734,6 +2734,7 @@ export async function createDirector(opts) {
 		Rb.setPosition(t[0], t[1], t[2]);
 		return _Cb.clone().multiply(Rb).multiply(_CbT);
 	}
+	const LADLE_LEVEL = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2); // its cup opens upward on the way (it was carried on its side)
 	function heldPose(o, iv, seg, t, pos, quat) {
 		const rig = rigs[iv.rat];
 		const tm = meta[seg.clip]?.tool;
@@ -2746,6 +2747,7 @@ export async function createDirector(opts) {
 			pos.y -= 0.006 * ratObjects[iv.rat].scale.y;
 			quat.setFromAxisAngle(_up, ratObjects[iv.rat].rotation.y);
 			if (carryTilt(o, "mouth")) quat.multiply(CARRY_TILT.mouth);
+			if (o.type === "ladle") quat.multiply(LADLE_LEVEL);
 			return "mouth";
 		} else if (own || iv.hand === "R" || iv.hand === "L") {
 			const side = own ? tm.side || "R" : iv.hand;
@@ -3022,7 +3024,22 @@ export async function createDirector(opts) {
 			h.updateMatrixWorld(true);
 		};
 		for (const id of Object.keys(objects)) placeOne(id);
+		if (LOAD) {
+			const w = LOAD.runs.find(([a, b]) => t >= a && t < b + 0.35);
+			LOAD.g.visible = !!w;
+			if (w) { const k = Math.min(smooth((t - w[0]) / 0.15), 1 - smooth((t - w[1]) / 0.35)); LOAD.g.scale.setScalar(Math.max(0.01, k)); LOAD.g.position.y = LOAD.y + (1 - k) * 0.02; } // slides out over the lip
+		}
 	}
+	// a portion in the ladle from the scoop to the pour (it went back and forth empty and the noodles dressed themselves)
+	const LOAD = (() => {
+		const o = objects.ladle, m = o && dishModel("ladle_load");
+		if (!m) return null;
+		const at = (clip, name) => ids.flatMap((id) => SEG[id]).filter((g) => g.clip === clip).flatMap((g) => (meta[clip]?.events || []).filter((e) => e.name === name).map((e) => g.t0 + e.t - (g.tau ? g.tau(g.t0) : 0))).sort((a, b) => a - b);
+		const pours = at("ladle_pour_lead", "pour"), runs = at("ladle_lead", "scoop").map((a) => [a, pours.find((b) => b > a)]).filter((r) => r[1]);
+		m.name = "fx_ladle_load"; m.visible = false; m.position.set(0, 0.198, -0.061);
+		o.holder.add(m);
+		return { g: m, y: 0.198, runs };
+	})();
 
 	// every state model an object goes through in the cycle, built now (hidden): made on first use, a served bowl appeared
 	// after the engine's material, batching and shadow passes had run, so it kept its own look and cast no contact shadow
