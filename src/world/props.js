@@ -136,7 +136,7 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		}
 		for (const v of ["prop_pot", "prop_wok"]) {
 			const n = object.getObjectByName(v);
-			if (n && n.getObjectByName("socket_flame")) {
+			if (n && flameSocket(n)) {
 				shared.burners[v] = { level: v === "prop_pot" ? 1 : 0.6 };
 				updaters.push(makeFlames(n, tier, shared, disposables, shared.burners[v]));
 			}
@@ -566,8 +566,10 @@ function makeSteam(anchor, tier, shared, disposables, o) {
 }
 
 // ------------------------------------------------------------------------------------------ flames
+// (GLTFLoader renames the second node of a name: the wok's is "socket_flame_1", so the wok never had a flame)
+function flameSocket(root) { let f = null; root.traverse((o) => { if (!f && /^socket_flame(_\d+)?$/.test(o.name)) f = o; }); return f; }
 function makeFlames(pot, tier, shared, disposables, burner = { level: 1 }) {
-	const sock = pot.getObjectByName("socket_flame");
+	const sock = flameSocket(pot);
 	const anchor = sock || pot;
 	const ringR = anchor.userData.ring_radius ?? 0.038;
 	const n = tier.flames;

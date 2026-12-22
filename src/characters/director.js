@@ -89,6 +89,9 @@ const _basis = (x, y, z) => new THREE.Quaternion().setFromRotationMatrix(new THR
 const TOOL_AXES = _basis([-1, 0, 0], [0, 0, 1], [0, 1, 0]);
 // holder frame of a tool lying on the counter: tip (+Y) forward, spine (+Z) sideways, +X up
 const LAY_FLAT = _basis([0, 1, 0], [0, 0, 1], [1, 0, 0]);
+// the scallions are long along holder +X, flat along Z: laid down, X points forward and Z up (LAY_FLAT stood the bunch on its leaf tips)
+const LAY_LONG_X = _basis([0, 0, 1], [1, 0, 0], [0, 1, 0]);
+const layFlat = (o) => (o.type === "scallion" ? LAY_LONG_X : LAY_FLAT);
 // layRoll (deg, per object): a laid-down tool turned about its long axis (holder +Y, the tool axis), e.g. a pastry brush flat on its bristle face
 const layRollQ = (o) => (o._layRollQ ||= new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(o.layRoll)));
 export const PROP_AXES = { knife: TOOL_AXES, paring_knife: TOOL_AXES, spoon: TOOL_AXES, chopsticks: TOOL_AXES, spider: TOOL_AXES, ladle: TOOL_AXES, tasting_spoon: TOOL_AXES, chopsticks_long: TOOL_AXES, scallion: TOOL_AXES, spatula: TOOL_AXES, egg: TOOL_AXES, egg_shell: TOOL_AXES, salt_cellar: TOOL_AXES, sponge: TOOL_AXES, towel: TOOL_AXES, brush: TOOL_AXES, pastry_brush: TOOL_AXES };
@@ -597,6 +600,7 @@ export async function createDirector(opts) {
 			}
 		});
 	};
+	const MODEL = { scallion_rinsed: "scallion_bunch" }; // states drawn by another state's model (the washed bunch fell back to five green tubes)
 	function visualFor(obj, state) {
 		const key = state || "_";
 		if (obj.adopted) {
@@ -610,7 +614,7 @@ export async function createDirector(opts) {
 			return { set visible(v) {}, get visible() { return true; } };
 		}
 		const dyn = props.dyn || props;
-		const node = (dyn && (dyn[`${obj.type}_${state}`] || dyn[obj.type])) || null;
+		const node = (dyn && (dyn[MODEL[`${obj.type}_${state}`] || `${obj.type}_${state}`] || dyn[obj.type])) || null;
 		// one dyn node serving several states (state_* children inside): ONE clone, its children toggled
 		// per state -- not a full copy per state (the ice bath was cloned once for each of its states)
 		if (node?.isObject3D && !dyn[`${obj.type}_${state}`] && obj.sharedVis) {
@@ -1737,7 +1741,7 @@ export async function createDirector(opts) {
 		const o = objects[k], c = iv.p, y0 = iv.yaw || 0, g0 = ground(c.x, c.z, c.y + 0.02, 0.03) || c.y;
 		let pick = null;
 		if (!sizeOf(k).isEmpty()) for (const d of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
-			_rq.setFromAxisAngle(_yAxis, y0 + d).multiply(LAY_FLAT); if (o.layRoll) _rq.multiply(layRollQ(o));
+			_rq.setFromAxisAngle(_yAxis, y0 + d).multiply(layFlat(o)); if (o.layRoll) _rq.multiply(layRollQ(o));
 			const bx = _rb.copy(sizeOf(k)).applyMatrix4(_rh.makeRotationFromQuaternion(_rq).setPosition(c)), m = 0.004;
 			const foot = [[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]];
 			const gs = foot.map(([x, z]) => ground(x, z, c.y, 0.045)).filter((g) => g > 0), top = gs.length ? Math.max(...gs) : c.y; // the real support (a board 8 mm under the place height: the knife floated)
@@ -1755,7 +1759,7 @@ export async function createDirector(opts) {
 		const o = objects[k];
 		if (!o?.holder) return (LIES[k] = null);
 		const { min: n, max: x } = sizeOf(k), tool = PROP_AXES[o.type] && !o.restUpright; // (a tool lies on its side, its length along its yaw)
-		const l = sizeOf(k).isEmpty() ? null : tool ? [n.y, x.y, n.z, x.z, x.x - n.x] : [n.z, x.z, n.x, x.x, x.y - n.y];
+		const l = sizeOf(k).isEmpty() ? null : tool && o.type === "scallion" ? [n.x, x.x, n.y, x.y, x.z - n.z] : tool ? [n.y, x.y, n.z, x.z, x.x - n.x] : [n.z, x.z, n.x, x.x, x.y - n.y];
 		return (LIES[k] = l && Math.max(l[1] - l[0], l[3] - l[2]) > 0.016 && Math.max(l[1] - l[0], l[3] - l[2]) < 0.4 && l[4] > 0.008 ? l : null);
 	};
 	const lying = (t, y) => { // as boxes about as long as they are wide
@@ -2878,15 +2882,16 @@ export async function createDirector(opts) {
 				h.position.copy(iv.p);
 				if (PROP_AXES[o.type] && !o.restUpright) { // a tool at rest lies on its side, tip along the place yaw...
 					restPick(id, iv);
-					h.quaternion.setFromAxisAngle(_up, iv._restYaw).multiply(LAY_FLAT); if (o.layRoll) h.quaternion.multiply(layRollQ(o)); h.position.y += (o.restLift ?? 0.0006) - (iv._restSeat || 0); // lowest point on the support
+					h.quaternion.setFromAxisAngle(_up, iv._restYaw).multiply(layFlat(o)); if (o.layRoll) h.quaternion.multiply(layRollQ(o)); h.position.y += (o.restLift ?? 0.0006) - (iv._restSeat || 0); // lowest point on the support
 				}
 				else {
 					h.rotation.set(0, iv.yaw || 0, 0);
-					if (iv.rot) h.quaternion.multiply(_qd.setFromEuler(new THREE.Euler(...iv.rot.map((d) => THREE.MathUtils.degToRad(d)), "YXZ"))); // e.g. a jar laid on its side
+					const lean = iv.rot || o.restRot; // restRot (deg, per object): the way it always rests, e.g. a skimmer leaning on the tea tin
+					if (lean) h.quaternion.multiply(_qd.setFromEuler(new THREE.Euler(...lean.map((d) => THREE.MathUtils.degToRad(d)), "YXZ"))); // e.g. a jar laid on its side
 					// seat it on the surface by its lowest point (props food has its origin at the centre
 					// of mass; stand-ins at the bottom). Cached per object and state.
 					if ((!o.adopted || o.seat === true) && o.seat !== false) { // adopted props nodes opt in with seat: true (the salt cellar floated 44 mm)
-						const key = (st || "_") + (iv.rot ? iv.rot.join(",") : "");
+						const key = (st || "_") + (lean ? lean.join(",") : "");
 						o.seatY ||= {};
 						if (o.seatY[key] === undefined) {
 							h.updateMatrixWorld(true);
@@ -2900,7 +2905,7 @@ export async function createDirector(opts) {
 							const m = Math.min(0.01, (bx.max.x - bx.min.x) / 4);
 							const top = bx.isEmpty() ? y0 : Math.max(...[[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]].map(([x, z]) => ground(x, z, y0 + 0.04, 0.05)));
 							// an adopted props node is in the height grid itself at its home: it would stack on its own top (salt +44 mm)
-							iv._lift = !o.adopted && top > y0 + 0.002 && top < y0 + 0.07 ? top - y0 : 0; // up to 7 cm: a bowl on the dish rack's wire
+							iv._lift = !o.adopted && !o.restRot && top > y0 + 0.002 && top < y0 + 0.07 ? top - y0 : 0; // up to 7 cm: a bowl on the dish rack's wire
 						}
 						h.position.y += iv._lift;
 					}
@@ -2994,7 +2999,7 @@ export async function createDirector(opts) {
 					h.position.copy(spot.p);
 					const flat = PROP_AXES[o.type] && !o.restUpright;
 					for (const dy of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) { // the whole footprint on the support (a parked knife's blade stuck past the edge)
-						spot.q = new THREE.Quaternion().setFromAxisAngle(_up, spot.yaw + dy); if (flat) spot.q.multiply(LAY_FLAT);
+						spot.q = new THREE.Quaternion().setFromAxisAngle(_up, spot.yaw + dy); if (flat) spot.q.multiply(layFlat(o));
 						h.quaternion.copy(spot.q);
 						const bx = solidBox(h), m = 0.004;
 						spot.seat = bx.isEmpty() ? 0 : bx.min.y - spot.p.y;
@@ -3063,7 +3068,7 @@ export async function createDirector(opts) {
 	}
 	// the pot's burner is lit while the pot stands on it, and the water comes to the boil and goes off it over some seconds
 	// (it steamed cold beside the sink, and carried its flame about with it)
-	let potOn = null;
+	let potOn = null, wokOn = null;
 	function heatPot(t) {
 		if (!opts.propsApi?.setBoil || !OBJ.pot || !cfg.places?.burner_pot) return;
 		const at = place("burner_pot").p;
@@ -3074,20 +3079,24 @@ export async function createDirector(opts) {
 			else if (t >= b) boil = Math.max(boil, 1 - smooth((t - b) / 30));
 		}
 		opts.propsApi.setBoil(boil);
-		if (!burnerSaved) opts.propsApi.setBurner?.("prop_pot", lit);
+		const low = onLow ? 0.2 : 1; // turned to low while everyone dances
+		opts.propsApi.setBurner?.("prop_pot", lit * low);
+		// the wok's is lit from the oil going in until the food is dished up, else a low flame: its glow is baked into the room
+		wokOn ||= (() => { const L = OST.wok || [], on = L.find((x) => x.state !== "dry"), off = L.find((x) => x.state === "low"); return [on?.t ?? 0, off?.t ?? Infinity]; })();
+		opts.propsApi.setBurner?.("prop_wok", (t >= wokOn[0] && t < wokOn[1] ? 1 : 0.35) * low);
 	}
-	let burnerSaved = null;
+	let onLow = false;
 	function enterDance(beatClock) {
 		const open = breaks.find((b) => b.end === Infinity && !b.scripted);
 		if (open) { open.liveClock = beatClock || open.liveClock; return; }
 		breaks.push({ start: time, end: Infinity, liveClock: beatClock || null });
-		if (opts.propsApi?.setBurner) { burnerSaved = 1; try { opts.propsApi.setBurner("prop_wok", 0.2); } catch {} opts.propsApi.setBurner("prop_pot", 0.2 * (opts.propsApi.getBurner?.("prop_pot") ?? 1)); } // turned to low
+		onLow = true;
 	}
 	function exitDance() {
 		const open = breaks.find((b) => b.end === Infinity && !b.scripted);
 		if (!open) return;
 		open.end = time;
-		if (burnerSaved && opts.propsApi?.setBurner) { try { opts.propsApi.setBurner("prop_wok", 1); } catch {} burnerSaved = null; }
+		onLow = false;
 	}
 	// plain data for the dance engine (createDance): where everyone stands once things are set down
 	function danceData() {

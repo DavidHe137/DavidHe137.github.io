@@ -162,7 +162,8 @@
    "id": "wok_spoon",
    "type": "spoon",
    "state": "_",
-   "at": "spoon_rest"
+   "at": "spoon_rest",
+   "layRoll": 90
   },
   {
    "id": "wok_eggs",

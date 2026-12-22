@@ -76,12 +76,12 @@
   },
   "spider_rest": {
    "at": [
-    1.815,
+    1.8,
     0.92,
-    -0.505
+    -0.545
    ],
-   "yaw": 90,
-   "note": "§24c: the spider rests along the free right deck (basket toward +x), clear of the dish stack and the bottle at the deck back"
+   "yaw": 0,
+   "note": "the skimmer leans on the tiles, handle down (flat, it went through the tea tin or hung beside it: 30 cm long, and rats need this corner)"
   },
   "spider_wait": {
    "at": [
@@ -337,7 +337,13 @@
    "id": "spider",
    "type": "spider",
    "state": "_",
-   "at": "spider_rest"
+   "at": "spider_rest",
+   "restUpright": true,
+   "restRot": [
+    -19,
+    0,
+    0
+   ]
   },
   {
    "id": "knife",

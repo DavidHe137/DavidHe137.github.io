@@ -734,11 +734,12 @@
   },
   "carton_done": {
    "at": [
-    -0.55,
+    -0.36,
     0.92,
-    -0.45
+    -0.465
    ],
-   "note": "§24c: the empty carton goes out of the egg/hand-up area (cracker_1 rested against it)"
+   "note": "behind the cutting board, a strip no rat uses (at -0.55, -0.45 it was lifted onto the tomato bowl's rim and hung 6 cm in the air)",
+   "yaw": 90
   },
   "faucet_pull": {
    "at": [
@@ -1109,12 +1110,12 @@
    "type": "spider",
    "state": "_",
    "at": "pot_side",
-   "slot": [
-    0.0,
+   "restUpright": true,
+   "restRot": [
+    -19,
     0,
-    0.06
-   ],
-   "layRoll": 90
+    0
+   ]
   },
   {
    "id": "ice_bath",
@@ -1154,7 +1155,10 @@
     0.06,
     0,
     0.02
-   ]
+   ],
+   "show": {
+    "bunch": "whole"
+   }
   },
   {
    "id": "dish_whites",
@@ -1240,7 +1244,8 @@
    "id": "ladle",
    "type": "ladle",
    "state": "_",
-   "at": "ladle_rest"
+   "at": "ladle_rest",
+   "restLift": -0.018
   },
   {
    "id": "sugar_jar",
