@@ -94,3 +94,11 @@ Not measured here: the container has no GPU. These are the targets and the reaso
 - **NaN/Inf guard:** `safe(c)` in the post HEADER returns 0 for NaN/Inf and clamps to [0, 64]. It's applied at the COMBINE input and output, to every TAA current/history read (`tm()` and the Catmull-Rom history), and in FINAL. One bad pixel used to become a black DoF/bloom disc, and TAA history kept it forever. **The source material was not found** (time budget). To hunt it, render `?post=0` and read pixels back for NaN around the shelf jars.
 - **Film look:** `filmLook: false` on medium and low sets CA, grain and sharpen to 0. FINAL now skips the 2 CA taps and 4 sharpen taps when they're 0 (uniform branches). Sharpening also rang on flat facets. Medium also loses volumetrics. Low drops to 3 bloom mips.
 - **Measured** (tools/profile_areas.mjs, low, t=30, 1280×800, SwiftShader): frame went from 5742 ms to **2191 ms (−62%)**, calls 293 → 291, tris 1.357M → 1.220M. The window shot holds: see `engine-perf-window-before-after.jpg` (top before, bottom after). Calls are still above 250. Per §23c that's a target, not a blocker; the rest is asset-side (kitchen lightmap atlas, props atlas/join, director objects).
+
+## Dec 22: phones and dynamic resolution
+
+- Phones start at 1.75 px per point (they were at 1: 390 x 664 on a 1170 x 1992 screen), tablets at 1.25. Floors 0.35 / 0.4.
+- The steps moved to `src/engine/dynres.js`. It can go back up on a 60 Hz screen, and it notices when a step down changes
+  nothing (an iPhone in low power mode shows 30 fps whatever is drawn) and goes back to full sharpness.
+- `setViewOffset(w, h, ...)` also sets `camera.aspect = w / h`. Pass a frame of the camera's own shape.
+- The soft focus in lean.js uses 8 fixed taps. Four taps turned by noise made a flickering comb of strong edges.

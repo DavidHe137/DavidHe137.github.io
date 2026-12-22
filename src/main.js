@@ -16,6 +16,7 @@ import { gpuBatch } from "./engine/gpu_batch.js";
 import { setupEnvironment, setupLights, tickShadowNoise, installWindowReflection, initRectAreaLights } from "./engine/lighting.js";
 import { buildSkylineStandin, buildPropsStandin, buildRatStandin, STATIONS } from "./engine/standins.js";
 import { loadKitchen, prepare } from "./world/kitchen.js";
+import { makeDynres } from "./engine/dynres.js";
 import { buildPosters, updatePosters, posterPose, buildLetterboard } from "./world/posters.js";
 import { renderContent } from "./ui/content.js";
 import { Overlay } from "./ui/overlay.js";
@@ -609,7 +610,8 @@ document.querySelectorAll("#content article[id^=paper-]").forEach((a) => {
 // ------------------------------------------------------------------ loop
 let dbgEl = null;
 if (debug) { dbgEl = document.createElement("pre"); dbgEl.className = "debug"; document.body.appendChild(dbgEl); }
-let ema = 16.7, frames = 0, lastScaleChange = -1e9, upAfter = 0;
+let ema = 16.7, frames = 0;
+const dynStep = makeDynres({ top: quality.scale, min: quality.minScale });
 // dynres window: wall-clock frame times since the last check (time.realDt is capped at 100 ms, which used to hide
 // exactly the slow machines: under 10 fps no frame fed the average and the scale never dropped)
 let dynLast = 0, dynT = 0, dynN = 0, dynSkip = 6;
@@ -670,25 +672,16 @@ function loop() {
 	// stats + dynamic resolution
 	// (a stall or a background tab is not a slow GPU: frames over 100 ms don't feed the average)
 	if (time.realDt < 0.1) ema = ema * 0.95 + time.realDt * 1000 * 0.05;
-	// §24d: every scale change reallocates the render targets and resets TAA / the sky cache (a visible pop). It used
-	// to flip every ~0.75 s on a GPU hovering near 16 ms. Now: a wider band, a cooldown, and no stepping back up for
-	// 20 s after a step down.
-	// 2026-12-16: adapts from the first second instead of after 90 frames + 45-frame checks (at 10 fps that was ~20 s of
-	// lag before reaching the floor): every >= 0.5 s / 12 frames, a slow window steps straight toward the scale that
-	// would hit 60 Hz (pixel cost ~ scale^2: scale * sqrt(16.7 / avg)), at most 0.25 per step; up-steps stay slow.
+	// (the steps: engine/dynres.js)
 	if (dynres) {
 		const now = performance.now(), d = dynLast ? now - dynLast : 0;
 		dynLast = now;
 		if (dynSkip > 0) dynSkip--; // the frames right after a target reallocation (and the first) are not the GPU's speed
 		else if (d > 0 && d < 1000) { dynT += d; dynN++; } // (longer: a stall or a background tab)
 		if ((dynN >= 12 && dynT >= 500) || (dynN >= 3 && dynT >= 1200)) { // (very slow GPUs: 3 frames are enough)
-			const avg = dynT / dynN;
+			const s = dynStep(dynT / dynN, post.scale, now);
 			dynT = dynN = 0;
-			if (avg > 20) {
-				const s0 = post.scale;
-				post.setScale(Math.max(s0 - 0.25, Math.min(s0 - 0.05, s0 * Math.sqrt(16.7 / avg))));
-				if (post.scale !== s0) { lastScaleChange = now; upAfter = now + 20000; dynSkip = 3; }
-			} else if (avg < 13 && post.scale < 1 && now > upAfter && now - lastScaleChange > 4000) { post.setScale(post.scale + 0.05); lastScaleChange = now; dynSkip = 3; }
+			if (s !== post.scale) { post.setScale(s); dynSkip = 3; }
 		}
 	}
 	if (frames % 30 === 0 || frames < 5) {
