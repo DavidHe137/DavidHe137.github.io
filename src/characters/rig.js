@@ -640,6 +640,7 @@ export function createRig(root, opts = {}) {
 		if (tail.on && !off.has("tail")) updateTail(sdt);
 	}
 
+	const BEND = [[2, 0.94], [4, 0.8]];
 	function updateTail(dt) {
 		const n = tailBones.length;
 		const anim = [];
@@ -682,14 +683,29 @@ export function createRig(root, opts = {}) {
 				if (i === 1) b.addScaledVector(d, -corr);
 				else { a.addScaledVector(d, corr * 0.5); b.addScaledVector(d, -corr * 0.5); }
 			}
+			// a tail does not fold: any three points in a row stay at least 94% as far apart as their two segments are
+			// long (a bend of 40 deg), five in a row 80%. Without it a tail squeezed under a reared rat lay in a zigzag
+			for (const [gap, open] of BEND) for (let i = gap; i < m; i++) {
+				const a = tail.p[i - gap], b = tail.p[i];
+				let least = 0;
+				for (let k = i - gap; k < i; k++) least += tail.len[k];
+				least *= open;
+				const d = _v1.copy(b).sub(a), L = d.length() || 1e-6;
+				if (L >= least) continue;
+				d.multiplyScalar((least - L) / L);
+				if (i === gap) b.add(d);
+				else { b.addScaledVector(d, 0.65); a.addScaledVector(d, -0.35); }
+			}
 			// ground collision with friction (the tail drags on the counter)
 			for (let i = 1; i < m; i++) {
 				const p = tail.p[i];
 				// §24c: past the counter's back edge (the backsplash) the height lookup returns the floor and
 				// the tail used to fall through the wall: a point over a drop of > 6 cm is pulled back toward
 				// its parent until it is over the rat's own support again (3 cm: off the range's back ledge the tail hung
-				// 5.5 cm down through the ledge's front face)
-				for (let k = 0; k < 4 && ground(p.x, p.z, root.position.y) < root.position.y - 0.03; k++) { const a = tail.p[i - 1]; p.x = (p.x + a.x) * 0.5; p.z = (p.z + a.z) * 0.5; }
+				// 5.5 cm down through the ledge's front face). A low drop (crate, grate, board: under 16 cm) it hangs over:
+				// held on top of the crate, the chef's tail was wound into a coil
+				const low = (q) => { const y = ground(q.x, q.z, root.position.y); return y < root.position.y - 0.16; };
+				for (let k = 0; k < 4 && low(p); k++) { const a = tail.p[i - 1]; p.x = (p.x + a.x) * 0.5; p.z = (p.z + a.z) * 0.5; }
 				const gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
 				if (p.y < gy) {
 					p.y = gy;

@@ -322,12 +322,12 @@
   },
   "rest_scorer": {
    "at": [
-    -0.7,
+    -0.42,
     0.92,
-    -0.24
+    -0.08
    ],
-   "yaw": 0,
-   "note": "§24c: rest spots >= 0.15 m apart and >= 9 cm back from the edge (rats are 15 cm long)"
+   "yaw": 90,
+   "note": "in front of the big board: by the dish rack it shut the scallion cutter in"
   },
   "stand_off": {
    "at": [

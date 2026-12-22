@@ -798,7 +798,7 @@ function makeShaft({ from, to, radius0 = 0.15, radius1 = 0.6, color = "#ffd8a8",
 // flaps (animated), GLASS_/LIQUID_/HELPER_/emissive/transparent materials, and anything under a node with
 // userData.rides_on (fridge doors). high/medium: one mesh per material per prop. low: textures are flattened to
 // vertex colour (material.color x extras.avg_color); pure dressing merges into ONE mesh, other props into one each.
-export const MOVED = { prop_dish_rack: [0.145, 0, -0.035], prop_scallion_board: [0, 0, 0.035] };
+export const MOVED = { prop_oil: [0.85, 0, -0.045], prop_dish_rack: [0.145, 0, -0.035], prop_scallion_board: [0, 0, 0.035] };
 const DRESSING = /^(prop_shelf_dressing|prop_rainwear|prop_cookbooks|prop_jars|prop_wine|prop_crock|prop_pepper|prop_garlic|prop_mug|prop_letterboard|prop_dish_rack|prop_napper_towel|prop_towel|prop_basil|prop_oil|prop_candle|prop_scallion_board)$/;
 // props the director moves as a whole (kept as their own merged mesh on low); every other static prop joins the
 // single low-tier mesh

@@ -36,7 +36,7 @@
 	"post": {
 		"bloom": 0.055,
 		"ca": 0.0022,
-		"vignette": 0.5,
+		"vignette": 0.42,
 		"grain": 0.03,
 		"sharpen": 0.15,
 		"aoIntensity": 0.85,

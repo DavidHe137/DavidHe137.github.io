@@ -642,10 +642,6 @@
      "face": "wok"
     },
     {
-     "rat": "seasoner",
-     "home": true
-    },
-    {
      "rat": "cracker_1",
      "pick": "plate_egg",
      "clip": "wok_pick_low",
@@ -667,8 +663,8 @@
     },
     {
      "crew": [
-      "taster",
-      "chef"
+      "chef",
+      "taster"
      ],
      "do": {
       "lead": "plate_tip",
@@ -679,7 +675,8 @@
       0,
       1
      ],
-     "face": "wok"
+     "face": "wok",
+     "at": "wok_crate"
     },
     {
      "move": "wok_eggs",
@@ -691,7 +688,7 @@
        0
       ]
      },
-     "rat": "taster",
+     "rat": "chef",
      "on": "release",
      "dur": 0.45,
      "arc": 0.02
@@ -699,13 +696,13 @@
     {
      "state": "wok",
      "to": "final",
-     "rat": "taster",
+     "rat": "chef",
      "on": "landed"
     },
     {
      "state": "wok_eggs",
      "to": "gone",
-     "rat": "taster",
+     "rat": "chef",
      "on": "landed"
     },
     {
@@ -726,9 +723,19 @@
      "at": "plate_egg"
     },
     {
+     "sync": [
+      "seasoner",
+      "taster"
+     ]
+    },
+    {
+     "rat": "seasoner",
+     "home": true
+    },
+    {
      "crew": [
-      "taster",
-      "chef"
+      "chef",
+      "taster"
      ],
      "do": {
       "lead": "taste_lead",
@@ -738,7 +745,8 @@
      "grips": [
       0
      ],
-     "face": "wok"
+     "face": "wok",
+     "at": "wok_crate"
     },
     {
      "rat": "chef",

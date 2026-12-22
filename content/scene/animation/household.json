@@ -321,11 +321,11 @@
   },
   "hh_compost_tip": {
    "at": [
-    0.0,
+    0.02,
     0.92,
-    -0.12
+    -0.115
    ],
-   "note": "the compost bowl is shoved here, to the counter front",
+   "note": "the compost bowl is carried here, to the counter front, between the garlic and the mug",
    "inside": true
   },
   "hh_bin": {
@@ -926,25 +926,24 @@
     {
      "rat": "peeler_2",
      "do": "eat_c",
-     "for": 12,
+     "for": 24,
      "face": "bowl_3",
      "offset": 1.43
     },
     {
      "rat": "porter_a",
      "do": "eat_b",
-     "for": 12,
+     "for": 24,
      "face": "bowl_3",
      "offset": 1.96
     },
     {
-     "push": "compost",
+     "carry": "compost",
      "rats": [
       "peeler_2",
       "porter_a"
      ],
-     "to": "hh_compost_tip",
-     "clip": "tip_bin"
+     "to": "hh_compost_tip"
     },
     {
      "rat": "peeler_2",
@@ -981,13 +980,12 @@
      "dur": 0.7
     },
     {
-     "push": "compost",
+     "carry": "compost",
      "rats": [
       "peeler_2",
       "porter_a"
      ],
-     "to": "compost_home",
-     "clip": "tip_bin"
+     "to": "compost_home"
     },
     {
      "rat": "peeler_2",

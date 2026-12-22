@@ -1172,6 +1172,7 @@ export async function createDirector(opts) {
 				if (!(g > 0) || g < f - 0.045) w += 3; else if (Math.abs(g - f) > 0.012) w += 0.4 + Math.abs(g - f) * 15;
 			}
 			if (q.z > front - 0.02) w += 6 + (q.z - front) * 100;
+			if (q.z < -0.645) w += 6 + (-0.645 - q.z) * 100; // the wall
 			for (const bx of boxes) if (inBox(q, bx)) w += 3;
 			return w;
 		};
@@ -1182,7 +1183,8 @@ export async function createDirector(opts) {
 		for (const k of [1.25, 1.1, 1, 0.9, 0.8, 0.7, 0.6, 0.5]) {
 			if ((cen = route(p0.clone(), to.clone(), t, Math.max(half, RAT_R) * k, obj, "fit", false, [-0.68 + half, Math.min(EDGE_Z - 0.015, -half)]))) break;
 		}
-		if (!cen) cen = route(p0.clone(), to.clone(), t, RAT_R, obj);
+		// no lane that wide: the load may brush things, but never the wall (the pot went round the wok with its rim in the tiles)
+		if (!cen) cen = route(p0.clone(), to.clone(), t, RAT_R, obj).map((q, i, l) => (i && i < l.length - 1 && q.z < half - 0.68 ? q.clone().setZ(half - 0.68) : q));
 		const cum = [0]; for (let i = 1; i < cen.length; i++) cum.push(cum[i - 1] + Math.hypot(cen[i].x - cen[i - 1].x, cen[i].z - cen[i - 1].z));
 		const L = cum[cum.length - 1], at = (s) => { s = THREE.MathUtils.clamp(s, 0, L); let i = 1; while (i < cen.length - 1 && cum[i] < s) i++; return cen[i - 1].clone().lerp(cen[i], cum[i] > cum[i - 1] ? (s - cum[i - 1]) / (cum[i] - cum[i - 1]) : 0); };
 		const N = Math.max(8, Math.ceil(L / 0.015)), C = [], TH = [];
@@ -1774,6 +1776,7 @@ export async function createDirector(opts) {
 			}));
 			const flat = (x, z) => !!grateAt(x, z, y) || onLevel(x, z, y);
 			const LV = new Map(), level = (x, z) => { const k = Math.round(x * 100) * 4096 + Math.round(z * 100); let v = LV.get(k); if (v === undefined) LV.set(k, (v = flat(Math.round(x * 100) / 100, Math.round(z * 100) / 100))); return v; };
+			const room = b - a > 40 ? 0.062 : 0.034; // a long waiter needs room to turn and leave (errands)
 			const cost = (x, z, yaw, cap) => { // mean depth (m) of the body in things, edges and other rats
 				const sx = Math.sin(yaw), sz = Math.cos(yaw), pts = BODY.map(([f, r]) => [x + sx * f, z + sz * f, r]);
 				let w = 0;
@@ -1789,7 +1792,7 @@ export async function createDirector(opts) {
 							const d = dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz);
 							if (d < r) w += r - d;
 						}
-						for (const R of q.rats) for (const [rx, rz] of R) { const d = Math.hypot(rx - px, rz - pz); if (d < r + 0.034) w += (r + 0.034 - d) * 0.6; }
+						for (const R of q.rats) for (const [rx, rz] of R) { const d = Math.hypot(rx - px, rz - pz); if (d < r + room) w += (r + room - d) * 0.6; }
 					}
 					if (w - w0 > worst) worst = w - w0;
 					if (w > cap * T.length) return Infinity;
@@ -1836,6 +1839,170 @@ export async function createDirector(opts) {
 		}
 	}
 	{ const ms = performance.now(); if (QUAD && ASIDE.min > 0) for (const id of ids) if (!R_[id].pinned) stepAside(id); asides.ms = performance.now() - ms; }
+	// ---------- errands ----------
+	// The recipe is a chain (eggs, tomatoes, wok), so a cook waits its turn four minutes in five: sixteen rats, twelve of them
+	// standing about. A long wait is now broken up by short outings with a reason (cfg.errands.sights: read the recipe card, peer into the
+	// ice bath, warm the paws at the candle; or a look in on a colleague at work) and the rat is back at its post, facing as before.
+	// Each outing is compiled by the ordinary walk and act, then checked against everything and everybody along its whole
+	// way and time; one that would touch anything is dropped and another tried. At most `atOnce` rats are out together.
+	// The search is slow (the bake does it and saves the outings beside the asides); replaying them is not.
+	const ERR = { min: 18, rest: [13, 30], stay: [2.5, 5.5], atOnce: 5, far: 0.95, tries: 14, visit: 1, sights: [], ...(cfg.errands || {}) };
+	const outings = [], savedOut = saved && COLL.head.asides.outings;
+	const tripsAt = (a, b) => outings.reduce((n, o) => n + (o[1] < b && o[2] > a ? 1 : 0), 0);
+	const BODY5 = [[0.075, 0.027], [0.035, 0.034], [0, 0.036], [-0.04, 0.036], [-0.075, 0.024]];
+	const thingsAt = (() => { // what is about at height y, by the half second
+		const M = new Map();
+		return (t, y) => { const k = Math.round(t * 2) * 1000 + Math.round(y * 100); let v = M.get(k); if (!v) M.set(k, (v = blockersAt(Math.round(t * 2) / 2, y, 0).concat(lying(Math.round(t * 2) / 2, y)))); return v; };
+	})();
+	const loads = (t, id) => { // things on the move, as circles
+		const out = [];
+		for (const k in OBJ) {
+			const iv = ivAt(k, t);
+			if (!iv || !HELD.has(iv.mode)) continue;
+			const who = iv.rats || (iv.rat ? [iv.rat] : []), r = footOf(k);
+			if (!who.length || !r || who.includes(id)) continue;
+			let x = 0, z = 0, y = 0;
+			for (const o of who) { const q = ratPose(SEG[o][segAt(o, t)], t); const f = who.length > 1 ? 0 : 0.07; x += q.p.x + Math.sin(q.yaw) * f; z += q.p.z + Math.cos(q.yaw) * f; y += q.p.y; }
+			out.push([x / who.length, z / who.length, r, y / who.length]);
+		}
+		return out;
+	};
+	const clearOf = (id, p, yaw, t, slack, edge, post = null) => { // does a rat standing so touch anything?
+		const sx = Math.sin(yaw), sz = Math.cos(yaw), pts = BODY5.map(([f, r]) => [p.x + sx * f, p.z + sz * f, r]);
+		if (edge && p.z > EDGE_Z) return false;
+		if (edge) for (const [x, z, r] of pts) if (z + r > 0.012 || !(grateAt(x, z, p.y) || onLevel(x, z, p.y))) return false;
+		if (slack < 1) for (const o of thingsAt(t, p.y)) for (const [x, z, r] of pts) {
+			const dx = Math.max(o[0] - x, x - o[2]), dz = Math.max(o[1] - z, z - o[3]);
+			if ((dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz)) < r - slack) return false;
+		}
+		for (const o of ids) {
+			if (o === id) continue;
+			const q = ratPose(SEG[o][segAt(o, t)], t);
+			if (Math.abs(q.p.y - p.y) > 0.12 || Math.hypot(q.p.x - p.x, q.p.z - p.z) > 0.24) continue;
+			const gapTo = (P) => { let g = Infinity; for (const f of [-0.07, 0, 0.07]) { const rx = q.p.x + Math.sin(q.yaw) * f, rz = q.p.z + Math.cos(q.yaw) * f; for (const [x, z, r] of P) g = Math.min(g, Math.hypot(rx - x, rz - z) - r); } return g; };
+			const g = gapTo(pts);
+			if (g >= (slack > 0.02 ? 0.012 : slack > 0.01 ? 0.028 : 0.036)) continue;
+			if (post && g >= gapTo(post) - 0.006) continue; // a neighbour at its own post: no closer than it already stood
+			return false;
+		}
+		for (const [lx, lz, lr, ly] of loads(t, id)) if (Math.abs(ly - p.y) < 0.12) for (const [x, z, r] of pts) if (Math.hypot(lx - x, lz - z) < lr + r) return false;
+		return true;
+	};
+	function errands(id, pass) {
+		const L = SEG[id], R = rng(seed * 57 + id.length * 389 + id.charCodeAt(id.length - 1) * 7 + id.charCodeAt(0) + pass * 101);
+		const between = ([u, v]) => u + R() * (v - u), seen = [];
+		for (let i = 0; i < L.length;) {
+			if (!isStatic(L[i]) || !L[i].p) { i++; continue; }
+			let j = i;
+			while (j + 1 < L.length && isStatic(L[j + 1]) && L[j + 1].p && L[j + 1].p.distanceTo(L[i].p) < 1e-4) j++;
+			const n0 = i, first = L[i], last = L[j], a = first.t0, b = last.t1, home = first.p.clone();
+			i = j + 1;
+			if (b - a < ERR.min || holdsDuring(id, a, b)) continue;
+			const known = savedOut?.filter((o) => o[0] === id && o[1] > a - 0.05 && o[2] < b + 0.05).sort((u, v) => u[1] - v[1]);
+			const P0 = postureOf(first.clip) || "fours", rest = P0 === "reared" ? "reared_idle" : "fours_idle", yawB = yawAt(last, b);
+			const keep = { ...rs[id] }, src0 = SRC, put = [];
+			SRC = first.src || null;
+			const compile = (t0, yaw0, stops) => { // the whole outing on a scratch track -> { segs, end }
+				const all = SEG[id];
+				SEG[id] = []; Object.assign(rs[id], { t: t0, p: home.clone(), yaw: yaw0, posture: P0, holding: null, lastAct: null, holdClip: null });
+				for (const [x, y, z, deg, clip, dur, who] of stops) {
+					walk(id, new THREE.Vector3(x, y, z), { allowInside: true });
+					act(id, "fours_idle", { for: 0.6, face: deg });
+					act(id, clip, { for: dur, look: who ? lookTarget(who) : undefined });
+				}
+				walk(id, home.clone(), { allowInside: true });
+				act(id, rest, { for: 0.6, face: THREE.MathUtils.radToDeg(yawB) });
+				const segs = SEG[id].filter((q) => q.t0 > t0 - 1e-6), end = rs[id].t, back = rs[id].p.distanceTo(home) < 0.004;
+				SEG[id] = all;
+				return { segs, end, back };
+			};
+			const post = BODY5.map(([f, r]) => [home.x + Math.sin(yawB) * f, home.z + Math.cos(yawB) * f, r]);
+			const clear = (segs) => {
+				for (const q of segs) for (let t = q.t0; t < q.t1; t += q.kind === "act" ? 0.5 : 0.12) {
+					const w = ratPose(q, t);
+					const dh = Math.hypot(w.p.x - home.x, w.p.z - home.z), near = dh < 0.17;
+					const atHome = Math.hypot(w.p.x - home.x, w.p.z - home.z) < 0.08; // (its own post may be a tight one)
+					if (q.kind === "hop") { if (!clearOf(id, w.p, w.yaw, t, near || Math.hypot(q.to.x - home.x, q.to.z - home.z) < 0.01 ? 1 : 0.03, false, near ? post : null)) return false; }
+					else if (!clearOf(id, w.p, w.yaw, t, atHome ? 1 : q.kind === "act" ? 0.006 : near ? 0.03 : 0.016, q.kind === "act" && !atHome, near ? post : null)) return false;
+				}
+				return true;
+			};
+			const sights = (t) => { // where one might go: [weight, stops maker, name]
+				const out = [];
+				for (const g of ERR.sights) {
+					const c = g.obj ? (["at", "in"].includes(ivAt(g.obj, t).mode) ? objPosAt(g.obj, t) : null) : new THREE.Vector3(g.at[0], cfg.counterY ?? 0.92, g.at[1]);
+					if (c && Math.hypot(c.x - home.x, c.z - home.z) < ERR.far) out.push([(g.w ?? 1) * (seen.includes(g.id) ? 0.12 : 1), c, g.r ?? 0.05, g.do, g.id, null]);
+				}
+				for (const o of ids) { // a colleague hard at it
+					if (o === id || !busyAt(o, t + 4) || !busyAt(o, t + 8)) continue;
+					const q = ratPose(SEG[o][segAt(o, t + 6)], t + 6).p;
+					if (Math.abs(q.y - 0.92) < 0.08 && Math.hypot(q.x - home.x, q.z - home.z) < ERR.far) out.push([ERR.visit * (seen.includes(o) ? 0.2 : 1), q, 0.075, ["look_around", "sniff_air", "reared_idle"], o, o]);
+				}
+				return out;
+			};
+			const stopAt = (c, r, t, clips, who) => { // a clear spot beside it, facing it
+				const y = cfg.counterY ?? 0.92, spots = [];
+				for (let k = 0; k < 16; k++) for (const d of [r + 0.085, r + 0.11, r + 0.14, r + 0.17]) {
+					const an = (k / 16) * Math.PI * 2, x = c.x + Math.sin(an) * d, z = c.z + Math.cos(an) * d;
+					spots.push([Math.hypot(x - home.x, z - home.z) * 0.5 + R() * 0.4, x, z]);
+				}
+				spots.sort((u, v) => u[0] - v[0]);
+				for (const [, x, z] of spots) {
+					const g = ground(x, z, y + 0.02, 0);
+					if (!(Math.abs(g - y) < 0.012)) continue;
+					const p = new THREE.Vector3(x, g, z), yaw = Math.atan2(c.x - x, c.z - z);
+					if (!clearOf(id, p, yaw, t, 0.004, true) || !clearOf(id, p, yaw, t + 5, 0.004, true)) continue;
+					const clip = clips[Math.floor(R() * clips.length)], L1 = clipLen(clip);
+					const dur = meta[clip]?.loop === false ? L1 : Math.max(L1 > 5 ? 3 : L1, between(ERR.stay));
+					return [x, g, z, THREE.MathUtils.radToDeg(yaw), hasClip(clip) ? clip : rest, dur, who];
+				}
+				return null;
+			};
+			let t = a, yaw = yawAt(first, a), n = 0;
+			const stand = (t1) => { if (t1 > t + 1e-6) put.push(t === a && first.t1 >= t1 ? { ...first, t1 } : { t0: t, t1, kind: "idle", clip: rest, p: home.clone(), yaw: t === a ? first.yaw : yaw, src: SRC }); t = t1; };
+			const go = (t0, stops) => {
+				const c = compile(t0, t0 > a ? (t === a ? yawAt(first, a) : yaw) : yawAt(first, a), stops);
+				return c;
+			};
+			const accept = (t0, c, stops) => { stand(t0); put.push(...c.segs); t = c.end; yaw = yawB; outings.push([id, t0, c.end, stops]); n++; };
+			if (known) for (const o of known) accept(o[1], go(o[1], o[3]), o[3]);
+			else {
+				let looksN = LOOK.length;
+				let t0 = a + between([3, ERR.rest[1]]) * (b - a > 60 ? 1 : 0.4);
+				while (t0 < b - 9) {
+					let ok = false;
+					if (tripsAt(t0, t0 + 10) < ERR.atOnce) {
+						const pool = sights(t0), looks0 = LOOK.length;
+						for (let k = 0; k < ERR.tries && pool.length && !ok; k++) {
+							let q = R() * pool.reduce((u, v) => u + v[0], 0), m = 0;
+							while (m < pool.length - 1 && (q -= pool[m][0]) > 0) m++;
+							const [, c, r, clips, name, who] = pool.splice(m, 1)[0];
+							const walkT = Math.hypot(c.x - home.x, c.z - home.z) / 0.25 + 1.5, s1 = stopAt(c, r, t0 + walkT, clips, who);
+							if (!s1) continue;
+							let stops = [s1], trip = go(t0, stops);
+							const fits = (u) => u.back && u.end < b - 1.5 && clear(u.segs);
+							if (!fits(trip)) continue;
+							// while it is out: something else on the way?
+							for (let more = 0; more < 3 && pool.length && R() < 0.75; more++) {
+								const near = pool.map((u, i2) => [Math.hypot(u[1].x - s1[0], u[1].z - s1[2]) + R() * 0.3, i2]).sort((u, v) => u[0] - v[0])[0][1];
+								const [, c2, r2, clips2, , who2] = pool.splice(near, 1)[0], s2 = stopAt(c2, r2, trip.end, clips2, who2);
+								if (!s2) continue;
+								const longer = go(t0, [...stops, s2]);
+								if (fits(longer)) { stops = [...stops, s2]; trip = longer; }
+							}
+							LOOK.length = looks0; trip = go(t0, stops); // (compiled once more: only this one's glances stay)
+							accept(t0, trip, stops); seen.push(name); if (seen.length > 5) seen.shift(); ok = true;
+						}
+					}
+					if (!ok) LOOK.length = Math.min(LOOK.length, looksN); else looksN = LOOK.length;
+					t0 = ok ? t + between(ERR.rest) : t0 + 4;
+				}
+			}
+			if (n) { stand(b); L.splice(n0, j - n0 + 1, ...put); i = n0 + put.length; }
+			SRC = src0; Object.assign(rs[id], keep);
+		}
+	}
+	{ const ms = performance.now(); if (QUAD && ERR.sights.length && ASIDE.min > 0) for (let pass = 0; pass < (savedOut ? 1 : 2); pass++) for (const id of ids) errands(id, pass); outings.ms = performance.now() - ms; }
 	// what a waiting rat does with itself (idle_clips.js): grooming and sniffing on its haunches, a stretch or a scratch on
 	// four feet, a nap when it has nothing to do for a long time. Never the same thing twice running; at most FILL.asleep
 	// rats nap at once, so the kitchen always looks staffed.
@@ -3074,7 +3241,7 @@ export async function createDirector(opts) {
 		ratObjects,
 		rigs,
 		objects,
-		schedule: { segments: SEG, objects: OBJ, states: OST, tasks: taskEnd, asides },
+		schedule: { segments: SEG, objects: OBJ, states: OST, tasks: taskEnd, asides, outings },
 		// world-space XZ boxes of the props at cycle time t (for dance paths, the engine, debugging)
 		obstacles: (t = 0) => obstacles.map((o) => { const c = o.obj ? objPosAt(o.obj, t) : o.anchor; return { name: o.name, obj: o.obj, min: c.clone().add(o.min), max: c.clone().add(o.max) }; }),
 		events: { tasks: taskEnd },
@@ -3091,7 +3258,7 @@ export async function createDirector(opts) {
 			obstacles: obstacles.map((o) => ({ name: o.name, obj: o.obj || null, anchor: o.anchor.toArray(), min: o.min.toArray(), max: o.max.toArray() })),
 			places: Object.fromEntries(Object.keys(cfg.places || {}).map((k) => { const r = place(k); return [k, { p: r.p.toArray(), yaw: r.yaw, src: r.src }]; })),
 			sizes: Object.fromEntries(Object.keys(objects).map((k) => [k, objects[k].holder ? measure(k) : null]).filter(([, b]) => b && !b.isEmpty()).map(([k, b]) => [k, { min: b.min.toArray().map((v) => +v.toFixed(4)), max: b.max.toArray().map((v) => +v.toFixed(4)) }])),
-			asides: COLL ? { plan: planKey(), list: saved || found } : null,
+			asides: COLL ? { plan: planKey(), list: saved || found, outings: [...outings] } : null,
 			fromCollision: !!COLL,
 		}) },
 	};

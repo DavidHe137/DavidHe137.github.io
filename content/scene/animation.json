@@ -836,6 +836,15 @@
    ],
    "yaw": 90,
    "note": "the dry noodles, just under the fruit bowl's rim"
+  },
+  "taster_wait": {
+   "at": [
+    0.655,
+    0.92,
+    -0.3
+   ],
+   "yaw": 60,
+   "note": "out of the way of the chef's hop down from the crate"
   }
  },
  "roster": [
@@ -847,7 +856,7 @@
   },
   {
    "id": "taster",
-   "home": "taster_spot",
+   "home": "taster_wait",
    "idle": "look_around"
   },
   {
@@ -1275,7 +1284,7 @@
    "state": "_",
    "at": "sink_edge",
    "slot": [
-    -0.06,
+    -0.42,
     0,
     -0.285
    ]
@@ -3032,7 +3041,7 @@
      "put": "sponge",
      "at": "sink_edge",
      "slot": [
-      -0.06,
+      -0.42,
       0,
       -0.285
      ]
@@ -3274,5 +3283,247 @@
   "note": "§24c: static runs over 4 s become in-place beats (busy_table min busy at once >= 3)"
  },
  "hopFirst": true,
- "routeNoLoose": false
+ "routeNoLoose": false,
+ "errands": {
+  "note": "what a waiting rat goes to look at (director.js: errands). r: half size; do: clips, one is picked",
+  "sights": [
+   {
+    "id": "recipe",
+    "obj": "recipe_card",
+    "r": 0.045,
+    "do": [
+     "look_around",
+     "reared_idle"
+    ],
+    "w": 1.6
+   },
+   {
+    "id": "mug",
+    "at": [
+     0.13,
+     -0.33
+    ],
+    "r": 0.045,
+    "do": [
+     "sniff_air"
+    ]
+   },
+   {
+    "id": "garlic",
+    "at": [
+     -0.09,
+     -0.225
+    ],
+    "r": 0.05,
+    "do": [
+     "sniff_air",
+     "scratch_L"
+    ]
+   },
+   {
+    "id": "candle",
+    "at": [
+     0.33,
+     -0.58
+    ],
+    "r": 0.035,
+    "do": [
+     "groom_face",
+     "groom_belly"
+    ],
+    "w": 1.4
+   },
+   {
+    "id": "board",
+    "at": [
+     0.02,
+     -0.585
+    ],
+    "r": 0.06,
+    "do": [
+     "look_around"
+    ]
+   },
+   {
+    "id": "fruit",
+    "at": [
+     -0.7,
+     -0.48
+    ],
+    "r": 0.13,
+    "do": [
+     "look_around",
+     "sniff_air"
+    ],
+    "w": 1.3
+   },
+   {
+    "id": "wine",
+    "at": [
+     -0.52,
+     -0.58
+    ],
+    "r": 0.05,
+    "do": [
+     "sniff_air"
+    ]
+   },
+   {
+    "id": "jars",
+    "at": [
+     -1.05,
+     -0.5
+    ],
+    "r": 0.09,
+    "do": [
+     "look_around",
+     "sniff_air"
+    ]
+   },
+   {
+    "id": "ice",
+    "at": [
+     0.8,
+     -0.46
+    ],
+    "r": 0.09,
+    "do": [
+     "look_around",
+     "sniff_air"
+    ],
+    "w": 1.2
+   },
+   {
+    "id": "egg_bowl",
+    "obj": "egg_bowl",
+    "r": 0.075,
+    "do": [
+     "look_around",
+     "sniff_air"
+    ],
+    "w": 1.2
+   },
+   {
+    "id": "compost",
+    "obj": "compost",
+    "r": 0.07,
+    "do": [
+     "sniff_air"
+    ]
+   },
+   {
+    "id": "oil",
+    "at": [
+     1.01,
+     -0.6
+    ],
+    "r": 0.035,
+    "do": [
+     "look_around",
+     "sniff_air"
+    ]
+   },
+   {
+    "id": "salt",
+    "obj": "salt",
+    "r": 0.035,
+    "do": [
+     "sniff_air"
+    ]
+   },
+   {
+    "id": "plate",
+    "at": [
+     0.81,
+     -0.12
+    ],
+    "r": 0.1,
+    "do": [
+     "groom_face",
+     "look_around"
+    ]
+   },
+   {
+    "id": "seeds",
+    "at": [
+     -0.62,
+     -0.12
+    ],
+    "r": 0.075,
+    "do": [
+     "sniff_air"
+    ]
+   },
+   {
+    "id": "rack",
+    "at": [
+     -0.94,
+     -0.33
+    ],
+    "r": 0.12,
+    "do": [
+     "look_around"
+    ]
+   },
+   {
+    "id": "pot",
+    "obj": "pot",
+    "r": 0.12,
+    "do": [
+     "look_around",
+     "sniff_air"
+    ]
+   },
+   {
+    "id": "bowl_1",
+    "obj": "bowl_1",
+    "r": 0.06,
+    "do": [
+     "sniff_air"
+    ]
+   },
+   {
+    "id": "bowl_2",
+    "obj": "bowl_2",
+    "r": 0.06,
+    "do": [
+     "sniff_air"
+    ]
+   },
+   {
+    "id": "pepper",
+    "at": [
+     1.85,
+     -0.6
+    ],
+    "r": 0.03,
+    "do": [
+     "look_around",
+     "sniff_air"
+    ]
+   },
+   {
+    "id": "books",
+    "at": [
+     1.91,
+     -0.1
+    ],
+    "r": 0.09,
+    "do": [
+     "look_around"
+    ]
+   },
+   {
+    "id": "stack",
+    "at": [
+     1.9,
+     -0.28
+    ],
+    "r": 0.08,
+    "do": [
+     "look_around"
+    ]
+   }
+  ]
+ }
 }
