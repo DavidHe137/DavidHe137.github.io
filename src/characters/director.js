@@ -1510,8 +1510,12 @@ export async function createDirector(opts) {
 				// each rat stands on its own support (a counter rat can hand up to the chef on the crate)
 				const onGround = (q, r) => { const g = ground(q.x, q.z, rs[r].p.y, 0.015); q.y = g > 0 ? g : rs[r].p.y; return q; };
 				const gh = cfg.giveGap ?? 0.055; // §24c: half the hand-over distance (0.045 put the bodies 20-24 mm into each other)
-				walk(st.from, onGround(meet.clone().addScaledVector(dir, -gh), st.from), { start });
-				walk(st.to, onGround(meet.clone().addScaledVector(dir, gh), st.to), { start });
+				// whoever has further to go sets the time; the other stays where it is and leaves so as to arrive with it (it
+				// used to go at once and wait at the meeting point, up against whoever worked there)
+				const way = [[st.from, onGround(meet.clone().addScaledVector(dir, -gh), st.from)], [st.to, onGround(meet.clone().addScaledVector(dir, gh), st.to)]]
+					.map(([r, q]) => ({ r, q, d: q.distanceTo(rs[r].p) / 0.2 + 1 })).sort((u, v) => rs[v.r].t + v.d - rs[u.r].t - u.d);
+				walk(way[0].r, way[0].q, { start });
+				walk(way[1].r, way[1].q, { start: Math.max(start, rs[way[0].r].t - way[1].d) });
 				const t0 = Math.max(A.t, B.t);
 				for (const r of [st.from, st.to]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
 				const g = act(st.from, "give", { face: B.p });
