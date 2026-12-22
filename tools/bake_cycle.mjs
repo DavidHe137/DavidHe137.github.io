@@ -101,6 +101,31 @@ for (let f0 = 0; f0 < N; f0 += 200) {
 	process.stderr.write(`\rbaked ${frames.length}/${N}`);
 }
 process.stderr.write("\n");
+// A rat that stays put gets ONE correction for the whole stay. The passes answer every sample on its own, and a rat
+// between two things was pushed left, right, left: +-2 cm, ten times a second, feet planted, legs dragged along (found
+// with tools/check_limbs.mjs, "rats at rest that move"). While it walks the correction is smoothed, and blends from
+// the one stay's value to the next one's. The stay's value is its medoid: a correction the passes really returned.
+const medoid = (V) => { const st = Math.max(1, Math.floor(V.length / 80)), C = V.filter((_, i) => i % st === 0); let best = null, bd = Infinity; for (const a of C) { let d = 0; for (const b of C) d += Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (d < bd) { bd = d; best = a; } } return best.slice(0, 3); };
+info.rats.forEach((id, ri) => {
+	const R = frames.map((fr) => fr[ri]), moved = (a, b) => Math.hypot(a[3] - b[3], a[4] - b[4], a[5] - b[5]) > 0.0008;
+	const still = R.map((v, f) => !(f > 0 && moved(v, R[f - 1])) && !(f < N - 1 && moved(v, R[f + 1])));
+	const out = R.map((v) => v.slice(0, 3)), spans = [];
+	for (let f = 0; f < N;) { let g = f; while (g < N && still[g] === still[f]) g++; spans.push([f, g, still[f] && g - f >= 3]); f = g; }
+	for (const s of spans) if (s[2]) { s[3] = medoid(R.slice(s[0], s[1])); for (let f = s[0]; f < s[1]; f++) out[f] = s[3].slice(); }
+	const G = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map((k) => [k, Math.exp(-k * k / 18)]);
+	for (let k = 0; k < spans.length; k++) {
+		const [f0, f1, st] = spans[k];
+		if (st) continue;
+		const n = f1 - f0, sm = [], A = spans[k - 1]?.[3], B = spans[k + 1]?.[3];
+		for (let f = f0; f < f1; f++) { const v = [0, R[f][1], 0]; for (const c of [0, 2]) { let s = 0, w = 0; for (const [d, g] of G) { const h = Math.max(f0, Math.min(f1 - 1, f + d)); s += g * R[h][c]; w += g; } v[c] = s / w; } sm.push(v); }
+		const ramp = Math.min(8, n / 2);
+		for (let i = 0; i < n; i++) for (const c of [0, 2]) {
+			const wa = A ? Math.max(0, 1 - (i + 1) / (ramp + 1)) : 0, wb = B ? Math.max(0, 1 - (n - i) / (ramp + 1)) : 0;
+			out[f0 + i][c] = sm[i][c] + (A ? A[c] - sm[0][c] : 0) * wa + (B ? B[c] - sm[n - 1][c] : 0) * wb;
+		}
+	}
+	for (let f = 0; f < N; f++) frames[f][ri] = out[f];
+});
 // No teleports: the runtime passes could shove a root 10-45 cm for a frame or two (a walk path crossing a
 // tomato, the edge-footing search). Offline we can look ahead: rate-limit each correction (forward then
 // backward pass, so it eases in before and out after) to --vmax m/s. A one-frame shove becomes a small

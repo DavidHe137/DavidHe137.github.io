@@ -3114,7 +3114,7 @@ export async function createDirector(opts) {
 	// offline: sample the runtime passes' root corrections at cycle time t (BAKE must be off)
 	function bakeSample(t) {
 		evaluate(t, 0, false);
-		return ids.map((id) => { const a = ratObjects[id].position, b = poseP[id]; return [a.x - b.x, a.y - b.y, a.z - b.z]; });
+		return ids.map((id) => { const a = ratObjects[id].position, b = poseP[id]; return [a.x - b.x, a.y - b.y, a.z - b.z, b.x, b.y, b.z]; }); // correction, planned root
 	}
 
 	// ---------- §25f reactive layer: poke a rat ----------

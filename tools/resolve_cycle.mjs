@@ -72,7 +72,7 @@ for (const e of eps) {
 	if (!rats.length) { stats.skipped++; continue; }
 	let done = null;
 	for (const rat of rats) {
-		const ep = { kind: e.kind, t0: e.t0, t1: e.t1, at: e.at, depth: e.depth };
+		const ep = { kind: e.kind, t0: e.t0, t1: e.t1, tWorst: e.tWorst, at: e.at, depth: e.depth };
 		const r = await page.evaluate(({ ep, rat, base, opt }) => window.__R.resolve(ep, rat, base, opt), { ep, rat, base, opt: { pad: opt.pad, verify: opt.verify, tol: opt.tol } });
 		if (r.status === "fixed") {
 			const anchor = await page.evaluate(({ rat, t }) => window.__R.anchorOf(rat, t), { rat, t: e.tWorst ?? e.t0 });

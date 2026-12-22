@@ -65,15 +65,34 @@ function walkWindow(w0, w1, dt, fn) {
 	const n = Math.round((w1 - w0) / 0.1);
 	for (let k = 0; k <= n; k++) { if (k) D.update(0.1); const t = w0 + k * 0.1; if (k % Math.round(dt / 0.1) === 0) fn(t); }
 }
+// the span around t in which the rat stays put (or, walking or hopping, the span in which it does not): [t0, t1, still]
+export function spanAt(rat, t) {
+	const rt = recipeT(t), L = D.schedule.segments[rat], moving = (g) => g.kind === "walk" || g.kind === "hop";
+	let i = L.findIndex((g) => g.t0 <= rt && rt < g.t1); if (i < 0) i = L.length - 1;
+	const p = (g) => g.p || g.path?.[0], far = (a, b) => { const u = p(a), v = p(b); return u && v && Math.hypot(u.x - v.x, u.z - v.z) > 0.002; };
+	const same = (a, b) => moving(a) === moving(b) && (moving(a) || !far(a, b));
+	let a = i, b = i;
+	while (a > 0 && same(L[a - 1], L[i])) a--;
+	while (b < L.length - 1 && same(L[b + 1], L[i])) b++;
+	return [L[a].t0, L[b].t1, !moving(L[i]), a > 0 && moving(L[a - 1]) ? L[a - 1].t1 - L[a - 1].t0 : 0, b < L.length - 1 && moving(L[b + 1]) ? L[b + 1].t1 - L[b + 1].t0 : 0];
+}
 export function resolve(ep, rat, base, opt) {
 	const tol = opt.tol ?? 0.010;
-	const entry = (c) => ({ rat, t0: ep.t0 - opt.pad, t1: ep.t1 + opt.pad, ease: 0.3, ...c });
-	const w0 = ep.t0 - opt.pad - 0.3, w1 = ep.t1 + opt.pad + 0.3;
+	// a rat that stays put is nudged for its whole stay, and slips into the nudge during the walks before and after; a
+	// walking one is nudged within the walk. (A one-second nudge of a standing rat was a 4 cm slide there and back.)
+	const [s0, s1, still, wa, wb] = spanAt(rat, ep.tWorst ?? ep.t0);
+	let t0 = ep.t0 - opt.pad, t1 = ep.t1 + opt.pad, ease = 0.3;
+	if (still) { t0 = s0; t1 = s1; ease = Math.max(0.1, Math.min(0.5, (wa || 0.5) * 0.9, (wb || 0.5) * 0.9)); }
+	else { ease = Math.max(0.1, Math.min(0.3, (s1 - s0) / 3)); t0 = Math.max(t0, s0 + ease); t1 = Math.max(t0, Math.min(t1, s1 - ease)); }
+	t0 = +t0.toFixed(2); t1 = +t1.toFixed(2);
+	const entry = (c) => ({ rat, t0, t1, ease: +ease.toFixed(2), ...c });
+	const w0 = Math.max(0, t0 - ease), w1 = Math.min(D.duration, t1 + ease), long = w1 - w0;
+	const ds = Math.max(0.3, Math.round(long / 24 * 10) / 10), dv = Math.max(0.2, Math.round(long / 60 * 10) / 10);
 	// screen
 	const cands = candidates(ep, rat);
 	const S = cands.map(() => ({ pen: 0, keys: {} }));
 	let B0 = { pen: 0, keys: {} };
-	walkWindow(w0, w1, 0.3, (t) => {
+	walkWindow(w0, w1, ds, (t) => {
 		const b = measure(rat, t, tol); B0.pen += b.pen; for (const k in b.keys) B0.keys[k] = Math.max(B0.keys[k] || 0, b.keys[k]);
 		cands.forEach((c, i) => {
 			const w = tuW(entry(c), t); if (w <= 0) { S[i].pen += b.pen; return; }
@@ -91,7 +110,7 @@ export function resolve(ep, rat, base, opt) {
 	const verifyOne = (list) => {
 		D.setTouchups(list);
 		const R = { pen: 0, keys: {} };
-		walkWindow(w0, w1, 0.2, (t) => { const m = measure(rat, t, tol); R.pen += m.pen; for (const k in m.keys) R.keys[k] = Math.max(R.keys[k] || 0, m.keys[k]); });
+		walkWindow(w0, w1, dv, (t) => { const m = measure(rat, t, tol); R.pen += m.pen; for (const k in m.keys) R.keys[k] = Math.max(R.keys[k] || 0, m.keys[k]); });
 		return R;
 	};
 	const V0 = verifyOne(base);
