@@ -640,7 +640,22 @@ export async function createCollide(ctx) {
 		};
 		if (MODE.has("lift") && lift > 0.003 && lift < 0.03) { const g = floatGap(lift + 0.0005); if (g !== null && g < 0.005) return lift + 0.0005; } // sunk into a bowl / a stand: up onto it, if that does not leave it hanging
 		const gap = floatGap(0);
-		if (gap !== null && gap > 0.004 && gap < 0.06) return -(gap - 0.001);
+		if (gap !== null && gap > 0.004 && gap < 0.06) {
+			// down to the first thing it touches: the five rays can all fall between the bars of the hob's grate (it came up
+			// through the egg bowl for six minutes)
+			let clear = gap;
+			if (!/scallion/.test(k)) for (const m of own) { // (scallions: their soft leaf tips droop below what they lie on)
+				const P = m.geometry.attributes.position, step = Math.max(1, Math.floor(P.count / 1200));
+				for (let i = 0; i < P.count; i += step) {
+					_v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld);
+					if (_v.y > bb.min.y + gap + 0.01 || Math.abs(_v.x - c.x) > 0.3 * sz.x || Math.abs(_v.z - c.z) > 0.3 * sz.z) continue; // under its middle: an end over a bowl's rim holds nothing up
+					_ray.set(_w.set(_v.x, _v.y + 0.002, _v.z), DOWN); _ray.far = clear + 0.002;
+					const hit = _ray.intersectObjects(ms, false)[0];
+					if (hit) clear = Math.min(clear, hit.distance - 0.002);
+				}
+			}
+			return clear > 0.002 ? -(clear - 0.001) : 0;
+		}
 		return 0;
 	}
 	const debug = (id) => { const st = S[id]; return { fitMs: stats.fitMs, body: BODY[id].map((e) => [e.a.name, +(e.r * 1000).toFixed(1)]), skip: st.skip, mob: st.mob, yb: st.yb, P0: st.P0.toArray(), want: st.want.toArray(), off: st.off.toArray(), cand: st.cand.map((e) => e.n.name + (e.k ? '@' + e.k : '')), sup: { ...probe(id, st.P0.x, st.P0.z) }, contacts: st.contacts.filter((c) => c.r - c.gap0 > 0).map((c) => [c.si, c.name, +(c.r - c.gap0).toFixed(4)]) }; };

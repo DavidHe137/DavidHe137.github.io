@@ -991,6 +991,34 @@
      "walk": "wok_front"
     },
     {
+     "sync": [
+      "scallion_cut",
+      "plater"
+     ],
+     "note": "greens go on after the sauce: the bowls were dressed before the ladle came"
+    },
+    {
+     "rat": "scallion_cut",
+     "pick": "dish_greens"
+    },
+    {
+     "rat": "scallion_cut",
+     "put": "dish_greens",
+     "at": "sprinkle_dish_1"
+    },
+    {
+     "rat": "scallion_cut",
+     "do": "sprinkle",
+     "at": "sprinkle_1",
+     "face": "bowl_1"
+    },
+    {
+     "state": "bowl_1",
+     "to": "garnished",
+     "rat": "scallion_cut",
+     "frac": 0.5
+    },
+    {
      "crew": [
       "plater"
      ],
@@ -1031,6 +1059,34 @@
     {
      "rat": "plater",
      "walk": "wok_front"
+    },
+    {
+     "sync": [
+      "scallion_cut",
+      "plater"
+     ],
+     "note": "bowl 2 sauced"
+    },
+    {
+     "rat": "scallion_cut",
+     "pick": "dish_greens"
+    },
+    {
+     "rat": "scallion_cut",
+     "put": "dish_greens",
+     "at": "sprinkle_dish_2"
+    },
+    {
+     "rat": "scallion_cut",
+     "do": "sprinkle",
+     "at": "sprinkle_2",
+     "face": "bowl_2"
+    },
+    {
+     "state": "bowl_2",
+     "to": "garnished",
+     "rat": "scallion_cut",
+     "frac": 0.5
     },
     {
      "crew": [
@@ -1082,46 +1138,11 @@
      "at": "ladle_rest"
     },
     {
-     "rat": "scallion_cut",
-     "pick": "dish_greens"
-    },
-    {
-     "rat": "scallion_cut",
-     "put": "dish_greens",
-     "at": "sprinkle_dish_1"
-    },
-    {
-     "rat": "scallion_cut",
-     "do": "sprinkle",
-     "at": "sprinkle_1",
-     "face": "bowl_1"
-    },
-    {
-     "state": "bowl_1",
-     "to": "garnished",
-     "rat": "scallion_cut",
-     "frac": 0.5
-    },
-    {
-     "rat": "scallion_cut",
-     "pick": "dish_greens"
-    },
-    {
-     "rat": "scallion_cut",
-     "put": "dish_greens",
-     "at": "sprinkle_dish_2"
-    },
-    {
-     "rat": "scallion_cut",
-     "do": "sprinkle",
-     "at": "sprinkle_2",
-     "face": "bowl_2"
-    },
-    {
-     "state": "bowl_2",
-     "to": "garnished",
-     "rat": "scallion_cut",
-     "frac": 0.5
+     "sync": [
+      "scallion_cut",
+      "plater"
+     ],
+     "note": "bowl 3 sauced"
     },
     {
      "rat": "scallion_cut",

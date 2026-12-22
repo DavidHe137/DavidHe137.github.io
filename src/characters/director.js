@@ -610,6 +610,9 @@ export async function createDirector(opts) {
 			const want = obj.show?.[state] || state; // alias: e.g. raw1..raw4 -> state_raw (+ levels)
 			if (obj.stateNodes.length) for (const [c, nm] of obj.stateNodes) c.visible = nm === want;
 			if (obj.levels && obj.levels[state] != null) setLevel(n, obj.levels[state]);
+			const eggs = +/^raw(\d)$/.exec(state)?.[1] || 9; // as many yolks as eggs cracked so far (the first egg put four in the bowl)
+			for (const y of (obj.yolks ||= [0, 1, 2, 3].map((i) => n.getObjectByName("yolk_" + i)).filter(Boolean))) { y.visible = +y.name.slice(5) < eggs; y.position.y = (y.userData.y0 ??= y.position.y) - ([0, 0.0155, 0.0122, 0.0065][eggs] || 0); if (eggs < 9) setLevel(y, 0.85 + 0.0375 * eggs); } // (each its full size, sunk in the white: they swelled with the level)
+			if (obj.type === "compost") { const c = (obj.heap ??= n.getObjectByName("compost_contents") || false); if (c) c.visible = state !== "empty"; } // (level 0 still drew a small heap: it came back from the bin with scraps in it)
 			n.visible = state !== "gone";
 			return { set visible(v) {}, get visible() { return true; } };
 		}
@@ -1837,6 +1840,9 @@ export async function createDirector(opts) {
 				for (let r = r0; r <= r1; r += dr) for (let k = 0; k < (r ? 16 : 1); k++) {
 					const an = (k / 16) * Math.PI * 2, x = p.x + Math.cos(an) * r, z = p.z + Math.sin(an) * r;
 					if (r && !(grateAt(x, z, y) || onLevel(x, z, y, RAT_R))) continue;
+					let hole = 0, wide = 0; // the same level all the way (a rat on a crate chose the window sill and walked there over the pot, through the air)
+					for (let q = 0.02; q < r; q += 0.02) { hole = level(p.x + Math.cos(an) * q, p.z + Math.sin(an) * q) ? 0 : hole + 0.02; if (hole > wide) wide = hole; }
+					if (wide > 0.05) continue;
 					homeward.forEach((yaw, n) => cands.push([r * 0.02 + (n ? 0.0006 : 0), x, z, yaw, r]));
 				}
 				cands.sort((u, v) => u[0] - v[0]);

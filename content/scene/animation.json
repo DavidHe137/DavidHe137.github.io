@@ -312,9 +312,9 @@
   },
   "sugar_landing": {
    "at": [
-    1.0,
+    0.965,
     0.92,
-    -0.42
+    -0.45
    ],
    "note": "clear of the ice bath, salt and crate (wok unit)"
   },
@@ -1050,6 +1050,7 @@
    "state": "_",
    "node": "prop_salt",
    "seat": true,
+   "restUpright": true,
    "note": "§24c: seated on its lowest point (the props node origin left it 44 mm up)"
   },
   {
@@ -1694,7 +1695,7 @@
      "slot": [
       0.07,
       0,
-      -0.06
+      -0.072
      ]
     }
    ],

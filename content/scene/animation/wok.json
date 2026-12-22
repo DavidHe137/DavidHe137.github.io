@@ -309,9 +309,10 @@
      "at": "range_left",
      "slot": [
       0.06,
-      0,
-      0.0
-     ]
+      0.037,
+      -0.05
+     ],
+     "note": "on the hob's grate, not through it"
     },
     {
      "rat": "cracker_1",
@@ -501,7 +502,7 @@
       "in": "egg_bowl",
       "slot": [
        0,
-       0.03,
+       0.011,
        0
       ]
      },

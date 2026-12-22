@@ -189,12 +189,12 @@
   "hh_wash_bowl": {
    "ref": "sink_rim",
    "at": [
-    -1.28,
+    -1.31,
     0.92,
     -0.09
    ],
    "offset": [
-    0.3,
+    0.27,
     0,
     -0.04
    ],
@@ -984,6 +984,31 @@
      "rat": "peeler_2",
      "on": "shove",
      "dur": 0.7
+    },
+    {
+     "state": "compost",
+     "to": "empty",
+     "rat": "peeler_2",
+     "on": "shove",
+     "note": "it came back from the bin still full"
+    },
+    {
+     "state": "skins_1",
+     "to": "gone",
+     "rat": "peeler_2",
+     "on": "shove"
+    },
+    {
+     "state": "skins_2",
+     "to": "gone",
+     "rat": "peeler_2",
+     "on": "shove"
+    },
+    {
+     "state": "skins_3",
+     "to": "gone",
+     "rat": "peeler_2",
+     "on": "shove"
     },
     {
      "carry": "compost",
