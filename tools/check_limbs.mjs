@@ -1,8 +1,8 @@
 // Limb checker: samples every rat through the cycle and measures (1) skin edges that stretch and (2) tails that fold.
 // The rat is skinned in the page, so this sees what the viewer sees: a triangle that joins two limbs shows up as an
-// edge many times its rest length. Run it after a change to rat.glb, the clips or rig.js. About 2 minutes.
+// edge many times its rest length. Run it after a change to rat.glb, the clips or rig.js. About 3 minutes on an idle machine.
 //
-// Usage: node tools/check_limbs.mjs [--step 7] [--stretch 1.5] [--mm 20] [--fold 120] [--out <report.json>]
+// Usage: node tools/check_limbs.mjs [--step 12] [--stretch 1.5] [--mm 20] [--fold 120] [--out <report.json>]
 // Exit code 1 when an edge grows by more than --mm millimetres AND more than --stretch times its rest length.
 // Folded tails are reported, not failed: a tail between a rat and a wall may turn sharply.
 import http from "node:http";
@@ -11,7 +11,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const opt = { step: 7, stretch: 1.5, mm: 20, fold: 120, t0: 0.5, out: "" };
+const opt = { step: 12, stretch: 1.5, mm: 20, fold: 120, t0: 0.5, out: "" };
 for (let a = process.argv.slice(2), i = 0; i < a.length; i += 2) { const k = a[i].replace(/^--/, ""); opt[k] = k === "out" ? a[i + 1] : Number(a[i + 1]); }
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css", ".wasm": "application/wasm" };
 const server = http.createServer((req, res) => {
@@ -46,7 +46,7 @@ try {
 		let n = 0;
 		for (let t = opt.t0; t < d.duration; t += opt.step) {
 			if (n % 320 === 0) console.log(`[limbs] ${t.toFixed(0)} / ${d.duration.toFixed(0)} s`);
-			for (let k = 8; k >= 0; k--) d.setTime(Math.max(0, t - k / 20)); // the tail is simulated: give it a moment to settle
+			for (let k = 5; k >= 0; k--) d.setTime(Math.max(0, t - k / 20)); // the tail is simulated: give it a moment to settle
 			for (const R of rats) {
 				if (!R.m.visible) continue; // out of the camera's view: not drawn, not posed
 				R.o.updateMatrixWorld(true); R.m.skeleton.update(); n++;

@@ -640,7 +640,7 @@ export function createRig(root, opts = {}) {
 		if (tail.on && !off.has("tail")) updateTail(sdt);
 	}
 
-	const BEND = [[2, 0.94], [4, 0.8]];
+	const BEND = [[2, 0.96], [4, 0.86], [8, 0.62]], STIFF = 0.22;
 	function updateTail(dt) {
 		const n = tailBones.length;
 		const anim = [];
@@ -683,8 +683,8 @@ export function createRig(root, opts = {}) {
 				if (i === 1) b.addScaledVector(d, -corr);
 				else { a.addScaledVector(d, corr * 0.5); b.addScaledVector(d, -corr * 0.5); }
 			}
-			// a tail does not fold: any three points in a row stay at least 94% as far apart as their two segments are
-			// long (a bend of 40 deg), five in a row 80%. Without it a tail squeezed under a reared rat lay in a zigzag
+			// a tail does not fold: any three points in a row stay at least 96% as far apart as their two segments are
+			// long (a bend of 33 deg), five in a row 86%. Without it a tail squeezed under a reared rat lay in a zigzag
 			for (const [gap, open] of BEND) for (let i = gap; i < m; i++) {
 				const a = tail.p[i - gap], b = tail.p[i];
 				let least = 0;
@@ -695,6 +695,14 @@ export function createRig(root, opts = {}) {
 				d.multiplyScalar((least - L) / L);
 				if (i === gap) b.add(d);
 				else { b.addScaledVector(d, 0.65); a.addScaledVector(d, -0.35); }
+			}
+			// ... and it is springy: each joint is drawn to the line between its neighbours. That takes out the crimp (left,
+			// right, left at every joint) that friction kept in the tail of a rat that sat back on it; long curves stay
+			for (let i = 2; i < m - 1; i++) {
+				const a = tail.p[i - 1], b = tail.p[i], c = tail.p[i + 1];
+				_v1.copy(a).add(c).multiplyScalar(0.5).sub(b).multiplyScalar(STIFF);
+				b.add(_v1);
+				a.addScaledVector(_v1, i === 2 ? 0 : -0.5); c.addScaledVector(_v1, -0.5);
 			}
 			// ground collision with friction (the tail drags on the counter)
 			for (let i = 1; i < m; i++) {
