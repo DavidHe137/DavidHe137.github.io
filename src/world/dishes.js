@@ -128,6 +128,18 @@ function build(type, state) {
 		g.add(m);
 		return g;
 	}
+	if (type === "wok_raw_egg") { // the beaten egg just poured in: a ragged pool, thicker and paler where it starts to set
+		const q = new THREE.RingGeometry(0.0001, 0.076, 44, 7).rotateX(-Math.PI / 2), p = q.attributes.position;
+		for (let i = 0; i < p.count; i++) {
+			const x = p.getX(i), z = p.getZ(i), an = Math.atan2(z, x), u = Math.hypot(x, z) / 0.076;
+			const k = 1 + u * u * (0.05 * Math.sin(an * 3 + 1) + 0.04 * Math.sin(an * 7) + 0.02 * Math.sin(an * 13 + 2));
+			p.setXYZ(i, x * k, 0.0012 + 0.0022 * Math.sin(u * 11 + 2 * Math.sin(an * 4)) * u + 0.005 * u ** 4, z * k);
+		}
+		q.computeVertexNormals();
+		g.add(mesh([tint(q, (v) => C("#f4b52a").lerp(C("#fbe08a"), Math.max(0, Math.hypot(v.x, v.z) / 0.076 - 0.55) * 1.6 + Math.max(0, v.y - 0.002) * 60))]));
+		return g;
+	}
+	if (type === "wok_whites") { g.add(mesh(rings(70, 0.058, 0.004, 9, WHITES))); return g; }
 	if (type === "dish") {
 		const r = 0.03, h = 0.0285;
 		g.add(mesh(bowl(r, h, { out: C("#dcd3bf"), inn: C("#f2ebdc"), line: C("#5f7f8f") })));

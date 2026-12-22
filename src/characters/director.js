@@ -3024,19 +3024,33 @@ export async function createDirector(opts) {
 			h.updateMatrixWorld(true);
 		};
 		for (const id of Object.keys(objects)) placeOne(id);
+		for (const w of INWOK) if ((w.m.visible = t >= w.t0 - 0.7 && t < w.t1)) { const k = smooth(Math.min(1, (t - w.t0 + 0.7) / 1.6)); w.m.scale.set(0.15 + 0.85 * k, 0.4 + 0.6 * k, 0.15 + 0.85 * k); } // spreads as it is poured
 		if (LOAD) {
 			const w = LOAD.runs.find(([a, b]) => t >= a && t < b + 0.35);
 			LOAD.g.visible = !!w;
 			if (w) { const k = Math.min(smooth((t - w[0]) / 0.15), 1 - smooth((t - w[1]) / 0.35)); LOAD.g.scale.setScalar(Math.max(0.01, k)); LOAD.g.position.y = LOAD.y + (1 - k) * 0.02; } // slides out over the lip
 		}
 	}
+	// what lies in the wok between being tipped in and the next state (the egg was gone for 16 seconds, the scallion whites for 10)
+	const INWOK = (() => {
+		const at = (id, st, after = 0) => (OST[id] || []).filter((e) => e.state === st && e.t > after).sort((x, y) => x.t - y.t)[0]?.t;
+		if (!objects.wok) return [];
+		return [["wok_raw_egg", at("egg_bowl", "empty"), "scramble", 0.0095], ["wok_whites", at("dish_whites", "empty"), "saucy", 0.0065]].map(([model, t0, next, y]) => {
+			const t1 = t0 && at("wok", next, t0), m = t1 && dishModel(model);
+			if (!m) return null;
+			m.name = "fx_" + model; m.traverse((c) => { if (c.isMesh) { c.name = "fx_" + model; c.castShadow = false; c.userData.noBatch = true; } }); m.visible = false; m.position.set(0, y, 0);
+			objects.wok.holder.add(m);
+			return { m, t0, t1 };
+		}).filter(Boolean);
+	})();
 	// a portion in the ladle from the scoop to the pour (it went back and forth empty and the noodles dressed themselves)
 	const LOAD = (() => {
 		const o = objects.ladle, m = o && dishModel("ladle_load");
 		if (!m) return null;
 		const at = (clip, name) => ids.flatMap((id) => SEG[id]).filter((g) => g.clip === clip).flatMap((g) => (meta[clip]?.events || []).filter((e) => e.name === name).map((e) => g.t0 + e.t - (g.tau ? g.tau(g.t0) : 0))).sort((a, b) => a - b);
 		const pours = at("ladle_pour_lead", "pour"), runs = at("ladle_lead", "scoop").map((a) => [a, pours.find((b) => b > a)]).filter((r) => r[1]);
-		m.name = "fx_ladle_load"; m.visible = false; m.position.set(0, 0.198, -0.061);
+		m.name = "fx_ladle_load"; m.visible = false; m.traverse((c) => { c.userData.noBatch = true; }); // (alone in a batch of three the vertex ranges got mixed)
+		 m.position.set(0, 0.198, -0.061);
 		o.holder.add(m);
 		return { g: m, y: 0.198, runs };
 	})();
