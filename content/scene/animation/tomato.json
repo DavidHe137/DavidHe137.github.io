@@ -162,25 +162,27 @@
    "at": [
     -0.24,
     0.962,
-    -0.4
-   ]
+    -0.37
+   ],
+   "note": "the cutting spot: far enough in for the wedges (11.7 cm across) to stay on the board"
   },
   "cut_stand_3": {
    "at": [
-    -0.2771,
+    -0.1524,
     0.92,
-    -0.4876
+    -0.4071
    ],
-   "yaw": 0,
+   "yaw": -90,
    "inside": true,
-   "note": "the one spot behind the board with room for a rat (the crock and the glass stand 4 cm from it further along): all three are cut here"
+   "note": "at the board's right end, side-on to the camera; behind the board the compost bowl takes the partner's place"
   },
   "slide_3": {
    "at": [
-    -0.21,
+    -0.375,
     0.962,
-    -0.4
-   ]
+    -0.235
+   ],
+   "note": "the three spreads side by side on the board, clear of the knife's rest"
   },
   "cut_2": {
    "at": [
@@ -191,11 +193,10 @@
   },
   "slide_2": {
    "at": [
-    -0.3,
+    -0.25,
     0.962,
-    -0.29
-   ],
-   "note": "wedges slid toward the front of the board: in line at z -0.40, the three 11.7 cm wedge spreads 9 cm apart overlapped 13 mm (tomato_1 x tomato_2, 327-336 s)"
+    -0.235
+   ]
   },
   "cut_1": {
    "at": [
@@ -206,9 +207,9 @@
   },
   "slide_1": {
    "at": [
-    -0.39,
+    -0.415,
     0.962,
-    -0.405
+    -0.365
    ]
   },
   "knife_rest_t": {
@@ -1171,7 +1172,7 @@
       "brace_spine"
      ],
      "at": "cut_stand_3",
-     "face": 0,
+     "face": -90,
      "keep": true
     },
     {
@@ -1198,7 +1199,7 @@
      "to": "slide_3",
      "rat": "chopper",
      "on": "slide",
-     "dur": 0.4,
+     "dur": 0.5,
      "arc": 0
     },
     {
@@ -1225,7 +1226,7 @@
       "brace_spine"
      ],
      "at": "cut_stand_3",
-     "face": 0,
+     "face": -90,
      "keep": true
     },
     {
@@ -1252,7 +1253,7 @@
      "to": "slide_2",
      "rat": "chopper",
      "on": "slide",
-     "dur": 0.4,
+     "dur": 0.5,
      "arc": 0
     },
     {
@@ -1279,7 +1280,7 @@
       "brace_spine"
      ],
      "at": "cut_stand_3",
-     "face": 0,
+     "face": -90,
      "keep": true
     },
     {
@@ -1306,7 +1307,7 @@
      "to": "slide_1",
      "rat": "chopper",
      "on": "slide",
-     "dur": 0.4,
+     "dur": 0.5,
      "arc": 0
     },
     {

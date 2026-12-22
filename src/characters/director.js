@@ -690,7 +690,7 @@ export async function createDirector(opts) {
 	}
 	for (const o of Object.values(objects)) {
 		const at = o.in ? null : o.at ? place(o.at) : o.anchor ? { p: o.anchor, yaw: 0 } : place("nowhere");
-		OBJ[o.id] = [{ t0: 0, mode: o.in ? "in" : "at", in: o.in, slot: o.slot, rot: o.in && o.slotRot ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.slotRot.map((v) => (v * Math.PI) / 180))) : null, p: at ? at.p.clone().add(V3(o.slot)) : null, yaw: at?.yaw || 0 }]; // slotRot (deg): how it sits in its container (eggs upright in the carton cups)
+		OBJ[o.id] = [{ t0: 0, mode: o.in ? "in" : "at", in: o.in, slot: o.slot, rot: o.in && o.slotRot ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.slotRot.map((v) => (v * Math.PI) / 180))) : null, p: at ? at.p.clone().add(V3(o.slot)) : null, yaw: o.yaw != null ? THREE.MathUtils.degToRad(o.yaw) : at?.yaw || 0 }]; // slotRot (deg): how it sits in its container (eggs upright in the carton cups)
 		OST[o.id] = [{ t: 0, state: o.state }];
 	}
 	// homes inside a prop's box start at its edge instead (unless the place says inside: true)
