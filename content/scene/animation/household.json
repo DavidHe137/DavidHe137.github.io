@@ -491,6 +491,12 @@
    "after": [],
    "steps": [
     {
+     "rat": "porter_b",
+     "do": "look_around",
+     "for": 1.6,
+     "note": "a body length behind porter_a: they ran along the ledge inside each other"
+    },
+    {
      "rat": "porter_a",
      "walk": "hh_door_a"
     },

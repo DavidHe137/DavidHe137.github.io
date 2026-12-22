@@ -369,6 +369,14 @@
    ],
    "yaw": 90,
    "note": "§24c: was plating + 0.16 z (past the counter edge); the plating zone x 0.1..0.55 fills with bowls and the colander"
+  },
+  "wok_front": {
+   "at": [
+    1.2,
+    0.92,
+    -0.02
+   ],
+   "note": "past the wok on the outside of its rim"
   }
  },
  "objects": [
@@ -930,6 +938,10 @@
      "face": "wok"
     },
     {
+     "rat": "plater",
+     "walk": "wok_front"
+    },
+    {
      "crew": [
       "plater"
      ],
@@ -947,6 +959,10 @@
      "on": "pour"
     },
     {
+     "rat": "plater",
+     "walk": "wok_front"
+    },
+    {
      "crew": [
       "plater"
      ],
@@ -956,6 +972,10 @@
      "tool": "ladle",
      "at": "ladle_spot",
      "face": "wok"
+    },
+    {
+     "rat": "plater",
+     "walk": "wok_front"
     },
     {
      "crew": [
@@ -981,6 +1001,10 @@
      "on": "pour"
     },
     {
+     "rat": "plater",
+     "walk": "wok_front"
+    },
+    {
      "crew": [
       "plater"
      ],
@@ -996,6 +1020,10 @@
      "to": "empty",
      "rat": "plater",
      "on": "scoop"
+    },
+    {
+     "rat": "plater",
+     "walk": "wok_front"
     },
     {
      "crew": [

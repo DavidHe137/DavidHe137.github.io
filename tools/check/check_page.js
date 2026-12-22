@@ -194,7 +194,7 @@ function allowed(x, t) {
 		if (r.bones && !(x.bone && x.bone.split("/").every((y) => new RegExp(r.bones).test(y || "")))) continue;
 		if (r.t && (t < r.t[0] || t > r.t[1])) continue;
 		if (r.clips) { const rs = [a, b].filter((e) => /^rat:/.test(e)).map((e) => e.slice(4)); if (!rs.some((id) => r.clips.includes(D.stateOf?.(id, t)?.clip))) continue; }
-		const inObj = (oid, pad) => { const o = D.objects?.[oid]; if (!o || !x.at) return false; return new THREE.Box3().setFromObject(o.holder).expandByScalar(pad).containsPoint(new THREE.Vector3(...x.at)); };
+		const inObj = (oid, pad) => { const o = D.objects?.[oid]; if (!o || !x.at) return false; o.holder.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(o.holder).expandByScalar(pad).containsPoint(new THREE.Vector3(...x.at)); };
 		if (r.within && !inObj(r.within, 0.02)) continue;
 		if (r.withinOther) { const ob = [a, b].find((e) => /^obj:/.test(e) && r.B.test(e)); if (!ob || !inObj(ob.slice(4), 0.01)) continue; }
 		return r.reason || true;

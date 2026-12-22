@@ -12,13 +12,13 @@
   },
   "scoop_1": {
    "at": [
-    -0.223,
+    -0.15,
     0.92,
-    -0.481
+    -0.207
    ],
-   "yaw": 30,
+   "yaw": 120,
    "inside": true,
-   "note": "§24c: the spider scoops the scored tomato where it lies (score station), from the west in order 1-2-3; staging on the hob put the blancher on the grate pans (QA floats)"
+   "note": "from the front: the spot to the west is inside the compost bowl"
   },
   "score_2": {
    "at": [
@@ -552,7 +552,7 @@
       0
      ],
      "at": "scoop_1",
-     "face": 30
+     "face": 120
     },
     {
      "move": "tomato_1",

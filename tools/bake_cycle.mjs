@@ -69,6 +69,10 @@ if (!(await page.evaluate(() => window.__engine.director.bake.collisionData().fr
 	fs.writeFileSync(f, out);
 	console.error(`asides: ${asides.list.length} long waits, ${asides.list.filter((v) => v[3]).length} moved`);
 }
+// plan again from the saved search: replaying it may cut a wait into one piece more than searching did, and the bake must
+// describe the plan a visitor's page compiles (a different count of segments makes the page drop the bake)
+await page.goto(url(""), { waitUntil: "load" });
+await page.waitForFunction(() => window.__ready === true, null, { timeout: opt.timeout, polling: 500 });
 const info = await page.evaluate(() => { const d = window.__engine.director; return { cycle: d.duration, rats: d.rats, fingerprint: d.bake.fingerprint, active: d.bake.active, plan: d.bake.planDigest() }; });
 if (info.active) throw new Error("bake playback is active; the bake must sample the runtime passes (?bake=0)");
 const N = Math.ceil(info.cycle * opt.hz);
@@ -97,8 +101,6 @@ for (let f0 = 0; f0 < N; f0 += 200) {
 	process.stderr.write(`\rbaked ${frames.length}/${N}`);
 }
 process.stderr.write("\n");
-await browser.close();
-server.close();
 // No teleports: the runtime passes could shove a root 10-45 cm for a frame or two (a walk path crossing a
 // tomato, the edge-footing search). Offline we can look ahead: rate-limit each correction (forward then
 // backward pass, so it eases in before and out after) to --vmax m/s. A one-frame shove becomes a small
@@ -145,6 +147,16 @@ const report = { cycle: info.cycle, hz: opt.hz, frames: N, rats: info.rats.lengt
 fs.mkdirSync(path.dirname(path.resolve(root, opt.report)), { recursive: true });
 fs.writeFileSync(path.resolve(root, opt.report), JSON.stringify(report, null, 1));
 console.log(JSON.stringify({ ...report, overlapSamples: report.overlapSamples.slice(0, 8) }, null, 1));
+// the page as visitors get it must accept this bake: a dropped one costs seconds of planning and other positions
+if (opt.out === "content/scene/animation.bake.bin") {
+	const stale = [], p2 = await browser.newPage({ viewport: { width: 320, height: 200 } });
+	p2.on("console", (m) => { if (/\[director:bake\]/.test(m.text())) stale.push(m.text()); });
+	await p2.goto(`http://127.0.0.1:${server.address().port}/kitchen.html?t=0&still=1&nointro=1`, { waitUntil: "load" });
+	await p2.waitForFunction(() => window.__ready === true, null, { timeout: opt.timeout, polling: 500 });
+	if (!(await p2.evaluate(() => window.__engine.director.bake.active))) { console.error("BAKE NOT ACCEPTED by the normal page: " + stale.join(" ")); process.exitCode = 2; } else console.error("bake accepted by the normal page");
+}
+await browser.close();
+server.close();
 // fast checker on the new bake, compared with the committed report (what this change made better or worse)
 if (opt.check !== 0) {
 	const { execFileSync, spawnSync } = await import("node:child_process");
