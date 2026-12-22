@@ -286,3 +286,9 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
 - Tails bend round walls and tall things (rig.js) instead of being lifted over them.
 - If a rat is shoved to the wrong side of its partner, look for a prop in its place first (the compost bowl took the
   knife partner's): the passes only push, they cannot know that the plan has no room.
+
+### Stale nudges and stale bakes (Dec 22)
+
+- `anchorTouch` drops a nudge of more than 1 cm whose ramps no longer fall inside a walk (a re-plan moved the walk). Before,
+  the rat slid that far on planted feet. Re-run `tools/resolve_cycle.mjs` after a re-plan to fill the gaps.
+- The bake is stale when the walks moved, not when a wait was merely cut in two.

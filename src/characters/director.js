@@ -2271,14 +2271,23 @@ export async function createDirector(opts) {
 	// Entries may carry anchor: {src, t}: written when step `src` ("<task>#<i>", see addSeg) started at t for that rat.
 	// If the step now starts elsewhere (a retime upstream), the entry moves with it. If the step is gone, so is the entry.
 	// tools/resolve_cycle.mjs writes anchored entries, so they survive schedule edits.
+	// A nudge eases in and out while its rat walks. After a re-plan the walk may be elsewhere, and the nudge would drag a
+	// rat across the counter on planted feet: such an entry is dropped (more than 1 cm sideways, ramp mostly at rest).
+	const inWalk = (e, a, b) => {
+		if (Math.hypot(e.dpos?.[0] || 0, e.dpos?.[2] || 0) < 0.01) return true;
+		let w = 0;
+		for (const g of SEG[e.rat]) if (g.kind === "walk" || g.kind === "hop") for (const s of [0, CYCLE, -CYCLE]) w += Math.max(0, Math.min(b, g.t1 + s) - Math.max(a, g.t0 + s));
+		return w > (b - a) * 0.5;
+	};
 	const anchorTouch = (L) => {
 		const out = [];
 		for (const e of L) {
 			if (!e.anchor || !e.rat || !SEG[e.rat]) { out.push(e); continue; }
 			const seg = SEG[e.rat].find((g) => g.src === e.anchor.src && !g.fill);
 			if (!seg) continue;
-			const sh = seg.t0 - e.anchor.t;
-			out.push(Math.abs(sh) < 1e-6 ? e : { ...e, t0: e.t0 + sh, t1: e.t1 + sh });
+			const sh = seg.t0 - e.anchor.t, m = Math.abs(sh) < 1e-6 ? e : { ...e, t0: e.t0 + sh, t1: e.t1 + sh };
+			if (!inWalk(m, m.t0 - (m.ease ?? 0.3), m.t0) || !inWalk(m, m.t1, m.t1 + (m.ease ?? 0.3))) continue;
+			out.push(m);
 		}
 		return out;
 	};
