@@ -442,7 +442,7 @@ export function createFurShells(body, maps, pal, opts = {}) {
 
 // ------------------------------------------------------------------------------- low-poly look (c)
 // The chosen look (SPEC §20b): deliberate facets. Each facet carries its own coat masks (exported per
-// face from Blender: _coata = back, light, hood; _coatb = stripe, skin; _fc = facet centre; _sn = the
+// face from Blender, then tools/rat_limbs.mjs: _coata = the bind point whose markings show here / 0.2; _coatb = leg, skin, eye ring; _fc = facet centre; _sn = the
 // smooth normal), so coat patterns follow facet edges crisply. Shading blends the flat facet normal
 // with the smooth normal ("gently flat") so the forms still read soft and round.
 // Low-poly coat material. With opts.merged it also shades the face parts of the single merged rat mesh
@@ -505,8 +505,11 @@ export function makeLowpolyMaterial(pal, opts = {}) {
 				isBody = 1.0 - step(0.5, pid); isEar = 1.0 - step(0.5, abs(pid - 1.0)); isEye = 1.0 - step(0.5, abs(pid - 2.0)); isNose = 1.0 - step(0.5, abs(pid - 3.0));
 				// coat masks evaluated PER PIXEL from bind-space position + smooth normal (same rules as
 				// rat_build.coat_masks), so marking edges are clean curves instead of following the big facets
-				vec3 bp = vec3(vBindP.x, -vBindP.z, vBindP.y);
-				vec3 bn = normalize(vec3(vBindN.x, -vBindN.z, vBindN.y));
+				// the body reads them at its own bind position; each leg at one point on the flank (tools/rat_limbs.mjs), so
+				// a leg is one colour and a marking edge never runs across a joint
+				vec3 cp = vCoatA * 0.2;
+				vec3 bp = vec3(cp.x, -cp.z, cp.y);
+				vec3 bn = vCoatB.x > 0.5 ? vec3(sign(cp.x), 0.0, 0.15) : normalize(vec3(vBindN.x, -vBindN.z, vBindN.y));
 				float axb = abs(bp.x);
 				float muzzleM = ssr(0.0155, 0.006, length(bp - vec3(0.0, -0.0808, 0.0458)));
 				float dorsM = clamp(0.5 + 0.9 * bn.z + 0.25 * ssr(0.030, 0.050, bp.z), 0.0, 1.0);

@@ -54,3 +54,4 @@
 - The marking masks (back/hood/stripe/light) are now evaluated per pixel in the shader from bind-space position and the (fixed) smooth normal, using the same rules as `rat_build.coat_masks`. Edges are clean curves instead of stair-steps along the facets.
 - Only skin and the eye ring still use the vertex masks.
 - **Gotcha:** GLSL `smoothstep(a, b, x)` with a > b is undefined, so the port uses `ssr()`, a reversed-safe smoothstep.
+- **Stretching legs were the mesh, not the animation.** `build_lowpoly` decimated body and legs as one surface, so single triangles ran from knee to elbow and from foot to shin and were pulled to 4x their length in a stride. `tools/rat_limbs.mjs` (needs `pip install bpy numpy`) rebuilds legs, paws and tail as closed shells that overlap at the joints, one bone each. Run it after `rat_diet.mjs`. A leg reads its coat colour at one point (`COAT_AT`), stored in `_COATA`.
