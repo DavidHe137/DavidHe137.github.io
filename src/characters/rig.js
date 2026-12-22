@@ -735,6 +735,25 @@ export function createRig(root, opts = {}) {
 			// ground collision with friction (the tail drags on the counter)
 			for (let i = 1; i < m; i++) {
 				const p = tail.p[i];
+				// a wall, the drop behind the counter, or something taller than 2 cm in the way is gone round: the segment is
+				// turned about its parent until it lies free, trying the side it took last time first. (Pulled straight back, or
+				// lifted to the thing's top, the tail stood up behind the rat like an aerial.)
+				if (i > 1) {
+					const q = tail.p[i - 1], top = Math.max(q.y, root.position.y) + 0.02, bot = root.position.y - 0.16;
+					const shut = (x, z) => { const y = ground(x, z, root.position.y); return y > top || y < bot; };
+					if (shut(p.x, p.z) && !shut(q.x, q.z)) {
+						let dx = p.x - q.x, dz = p.z - q.z, l = Math.hypot(dx, dz); const len = tail.len[i - 1];
+						if (l < 0.4 * len) { const o = tail.p[i - 2]; dx = q.x - o.x; dz = q.z - o.z; l = Math.hypot(dx, dz) || 1; }
+						dx *= len / l; dz *= len / l;
+						const side = tail.side || 1;
+						for (const an of [0.35, 0.7, 1.05, 1.4, 1.75, -0.35, -0.7, -1.05, -1.4, -1.75, 2.2, -2.2]) {
+							const c = Math.cos(an * side), s = Math.sin(an * side), x = q.x + dx * c - dz * s, z = q.z + dx * s + dz * c;
+							if (shut(x, z)) continue;
+							p.x = x; p.z = z; p.y = Math.min(p.y, q.y); if (an < 0) tail.side = -side;
+							break;
+						}
+					}
+				}
 				// §24c: past the counter's back edge (the backsplash) the height lookup returns the floor and
 				// the tail used to fall through the wall: a point over a drop of > 6 cm is pulled back toward
 				// its parent until it is over the rat's own support again (3 cm: off the range's back ledge the tail hung
