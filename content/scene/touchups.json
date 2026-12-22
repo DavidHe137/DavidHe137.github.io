@@ -1046,24 +1046,6 @@
    }
   },
   {
-   "rat": "scallion_wash",
-   "t0": 624.71,
-   "t1": 625.5,
-   "ease": 0.3,
-   "dpos": [
-    -0.0089,
-    0,
-    0.0441
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:scallion_wash x rat:noodle_cook 18 mm; window penalty 0.023 -> 0.000",
-   "anchor": {
-    "src": "wash#2",
-    "t": 619.429
-   }
-  },
-  {
    "rat": "porter_b",
    "t0": 592.5,
    "t1": 593.06,
@@ -5219,6 +5201,24 @@
    "anchor": {
     "src": "restock_b#0",
     "t": 642.4265
+   }
+  },
+  {
+   "rat": "scallion_wash",
+   "t0": 616.1,
+   "t1": 639.4,
+   "ease": 1.2,
+   "dpos": [
+    0.035,
+    0,
+    0.0
+   ],
+   "dyaw": 0,
+   "lift": 0,
+   "note": "elbow room between two diners for the whole meal",
+   "anchor": {
+    "src": "gather#32",
+    "t": 605.3073
    }
   }
  ]
