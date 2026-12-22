@@ -1236,7 +1236,7 @@ export async function createDirector(opts) {
 			const yaw0 = S.yaw, face = (t) => { const x = idx(t); return yawTo(lerpP(P, x), lerpP(plan.c, x)); };
 			addSeg(id, {
 				t0, t1, kind: "walk", clip, path: P.filter((q, i) => i % 6 === 0 || i === N), grounded: !!prof, pair: true,
-				tau: (t) => { const x = idx(t), i = Math.min(N - 1, Math.floor(x)); return (cum[i] + (cum[i + 1] - cum[i]) * (x - i)) / speedOf(clip); },
+				tau: (t) => { const x = idx(t), i = Math.min(N - 1, Math.floor(x)); return (cum[i] + (cum[i + 1] - cum[i]) * (x - i)) / (speedOf(clip) * 0.806); }, // a planted foot goes back 0.5 stride in 0.62 of a step: at the clip's own speed it would slide by a fifth
 				pos, yaw: (t) => (t - t0 < 0.3 ? lerpAngle(yaw0, face(t), smooth((t - t0) / 0.3)) : face(t)),
 			});
 			S.p.copy(pos(t1)); S.yaw = face(t1); P[N].y = S.p.y;
@@ -2533,6 +2533,10 @@ export async function createDirector(opts) {
 			ratObjects[id].position.copy(pose.p);
 			ratObjects[id].rotation.set(0, pose.yaw, 0);
 			rigs[id].setPlanting(planting);
+			if (s.pair && s.pos && dw < 0.5) {
+				const p0 = s.pos(Math.max(s.t0, tt - 0.05)), p1 = s.pos(Math.min(s.t1, tt + 0.05)), l = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+				if (l > 1e-4) rigs[id].setStride({ clip: s.clip, t: s.tau(tt), x: (p1.x - p0.x) / l, z: (p1.z - p0.z) / l, w });
+			} else rigs[id].setStride(null);
 			rigs[id].lookAt(null);
 		}
 		if (!BAKE) { // §25d: a baked cycle already holds these (no per-frame raycasts)

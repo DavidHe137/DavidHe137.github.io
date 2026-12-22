@@ -367,7 +367,8 @@ export function createRig(root, opts = {}) {
 	const hipPrev = { p: V(), v: V(), init: false };
 	const feet = { L: { lock: null, w: 0 }, R: { lock: null, w: 0 } };
 	const handTargets = { L: null, R: null };
-	let plantEnabled = true;
+	let plantEnabled = true, stride = null; // stride: {clip, t, x, z (unit, world: where the body goes), w}
+	const strideDir = { x: 0, z: 0 }, STANCE = 0.62;
 	let simTime = 0;
 
 	function reset() {
@@ -462,6 +463,27 @@ export function createRig(root, opts = {}) {
 			sp1.scale.set(bulge, 1 + sq, bulge);
 			sp2.scale.set(1 / bulge, 1 / (1 + sq), 1 / bulge);
 			sp1.updateMatrixWorld(true);
+		}
+
+		// 2b. a rat that carries with another faces the load and walks backwards or sideways, but the clip only steps
+		// forwards: its feet slid along with the body. The clip's stride (known: anim_clips_quad.py carry_pair, `foot`) is
+		// taken out of each foot and put back along the way the body really goes
+		if (stride) {
+			const k = Math.min(1, dt * 7), dur = clipByName[stride.clip]?.duration || 1, len = ((meta[stride.clip]?.rootSpeed || 0.1) * dur) / 2;
+			strideDir.x += (stride.x - strideDir.x) * k; strideDir.z += (stride.z - strideDir.z) * k;
+			const fw = V().set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(Q()));
+			for (const [s, off0] of [["L", 0], ["R", 0.5]]) {
+				const thigh = bone(`thigh.${s}`), shin = bone(`shin.${s}`), foot = bone(`foot.${s}`);
+				if (!thigh || !foot) continue;
+				const ph = (((stride.t / dur + off0) % 1) + 1) % 1, u = ph < STANCE ? ph / STANCE : (ph - STANCE) / (1 - STANCE);
+				const d = (ph < STANCE ? 0.5 - u : -0.5 + u * u * (3 - 2 * u)) * len * stride.w * root.getWorldScale(_v4).y;
+				const fq = foot.getWorldQuaternion(Q()), target = foot.getWorldPosition(V());
+				target.x += d * (strideDir.x - fw.x); target.z += d * (strideDir.z - fw.z);
+				twoBoneIK(thigh, shin, foot, target);
+				foot.parent.getWorldQuaternion(_q2);
+				foot.quaternion.copy(_q2.invert().multiply(fq));
+				foot.updateMatrixWorld(true);
+			}
 		}
 
 		// 3. foot IK + planting
@@ -745,6 +767,7 @@ export function createRig(root, opts = {}) {
 		lookAt(p) { look.target = p ? (look.target || V()).copy(p) : null; },
 		setHandTarget(side, p, w = 1) { handTargets[side] = p ? { p: p.clone(), w } : null; },
 		setPlanting(on) { plantEnabled = on; },
+		setStride(v) { if (v && !stride) { strideDir.x = v.x; strideDir.z = v.z; } stride = v; },
 		setFace(v, w = 1) { faceOverride = v ? { v, w } : null; },
 		bone,
 		state: S,

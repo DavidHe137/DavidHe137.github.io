@@ -267,3 +267,5 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
 - **Crew steps**: the lead walks to the tool unless the step has `at`. On the crate give `at`, or the lead hops down and the partner lands in the egg bowl.
 - `heatPot(t)`: the pot boils and its flame burns only while it stands on its burner.
 - `restPick`: the plan and the screen share one choice of how a tool lies.
+- **One correction per stay** (`tools/bake_cycle.mjs`): the support and contact passes answer each sample on its own, so a rat between two things was shaken by 1-4 cm for as long as it stood there. The bake keeps one value (the medoid) per stay and smooths it over walks. Touch-ups made by `resolve_cycle.mjs` cover the whole stay for the same reason. `tools/check_limbs.mjs` measures it ("rats at rest slide").
+- **Pair carry steps** (`rig.setStride`): the clip steps forwards only; the feet's stride is turned to where the body goes, because one of the two always walks backwards or sideways.
