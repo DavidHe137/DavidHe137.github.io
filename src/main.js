@@ -617,6 +617,7 @@ const dynStep = makeDynres({ top: quality.scale, min: quality.minScale });
 let dynLast = 0, dynT = 0, dynN = 0, dynSkip = 6;
 const dynres = params.get("dynres") !== "0" && !frozen;
 
+let exposure0 = null;
 function renderFrame(realDt) {
 	if (film) rig.set(filmPose(time.t));
 	rig.update(realDt);
@@ -635,6 +636,14 @@ function renderFrame(realDt) {
 	if (lodStats) Object.assign(stats, lodStats);
 	post.params.focus = rig.focus;
 	post.params.fStop = rig.fStop;
+	// The evening starts over every 12 minutes: tomatoes back in the bowl, eggs back on the fridge, a cook at another door. A short
+	// dip to dark covers it (everything used to jump in plain sight). Not on the first start: the veil does that.
+	const dir = ctx.director;
+	if (exposure0 === null) exposure0 = post.params.exposure;
+	if (dir?.duration && !frozen && dir.time > 3) {
+		const r = dir.recipeTime % dir.duration, d = Math.min(r, dir.duration - r), k = Math.min(1, Math.max(0, (d - 0.15) / 1.3));
+		post.params.exposure = exposure0 * k * k * (3 - 2 * k);
+	}
 	if (usePost) post.render();
 	else { renderer.setRenderTarget(null); renderer.autoClear = false; renderer.clear(); renderer.render(skyScene, skyCam); renderer.clearDepth(); renderer.render(scene, camera); renderer.autoClear = true; }
 }
