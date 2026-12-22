@@ -3128,7 +3128,8 @@ export async function createDirector(opts) {
 		for (const id of ids) {
 			const a = plan[id], b = now[id];
 			if (!a) return `${id}: not in the bake`;
-			if (a[0] !== b[0] || a[1].length !== b[1].length) return `${id}: ${a[0]} -> ${b[0]} segments`;
+			// (the number of segments alone does not matter: a wait cut in two is still the same place at the same time)
+			if (a[1].length !== b[1].length) return `${id}: ${a[1].length / 3} -> ${b[1].length / 3} walks`;
 			for (let i = 0; i < a[1].length; i += 3) {
 				if (Math.abs(a[1][i] - b[1][i]) > dt || Math.abs(a[1][i + 1] - b[1][i + 1]) > dp || Math.abs(a[1][i + 2] - b[1][i + 2]) > dp) return `${id}: walk at ${b[1][i].toFixed(1)} s`;
 			}
