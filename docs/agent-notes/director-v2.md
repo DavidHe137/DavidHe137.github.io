@@ -269,3 +269,20 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
 - `restPick`: the plan and the screen share one choice of how a tool lies.
 - **One correction per stay** (`tools/bake_cycle.mjs`): the support and contact passes answer each sample on its own, so a rat between two things was shaken by 1-4 cm for as long as it stood there. The bake keeps one value (the medoid) per stay and smooths it over walks. Touch-ups made by `resolve_cycle.mjs` cover the whole stay for the same reason. `tools/check_limbs.mjs` measures it ("rats at rest slide").
 - **Pair carry steps** (`rig.setStride`): the clip steps forwards only; the feet's stride is turned to where the body goes, because one of the two always walks backwards or sideways.
+
+## Continuity (Dec 22)
+
+- `tools/check_motion.mjs` plays the cycle at 20 Hz and fails on objects that jump more than 14 cm, rats that spin on the
+  spot over 560 deg/s, and roots that jump. Run it with `check_limbs.mjs` after every bake: the clash checker looks at
+  single moments and sees none of these.
+- `glide()` eases what is left over when an object changes frames (counter to hand, hand to hand). Only at handovers, so
+  the strokes of a tool in the hand stay sharp.
+- `keep: true` on a crew or wield step leaves the tool in the rat's hand afterwards. Put it down with a `put` step.
+- `stand: "<place>"` on a pick or put step says where the rat stands. Do not give the same one to a pair that then
+  carries the thing: the hand-over to the pair starts somewhere else and the object jumps.
+- `headingAt()` averages the heading over half a second either side and steps while turning on the spot.
+- `give`: whoever has the shorter way leaves late, so both arrive together.
+- The bake gives each stay one correction. Two stays a step apart share one when there is no time to change between them.
+- Tails bend round walls and tall things (rig.js) instead of being lifted over them.
+- If a rat is shoved to the wrong side of its partner, look for a prop in its place first (the compost bowl took the
+  knife partner's): the passes only push, they cannot know that the plan has no room.
