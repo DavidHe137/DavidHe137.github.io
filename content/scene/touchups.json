@@ -75,24 +75,6 @@
   },
   {
    "rat": "cracker_1",
-   "t0": 26.62,
-   "t1": 43.4,
-   "ease": 0.5,
-   "dpos": [
-    0.0111,
-    0,
-    0.0279
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:cracker_1 x rat:porter_b 20 mm; window penalty 0.041 -> 0.016",
-   "anchor": {
-    "src": "crack_eggs#0",
-    "t": 0
-   }
-  },
-  {
-   "rat": "cracker_1",
    "t0": 48.25,
    "t1": 50.32,
    "ease": 0.5,
@@ -107,24 +89,6 @@
    "anchor": {
     "src": "crack_eggs#1",
     "t": 49.8491
-   }
-  },
-  {
-   "rat": "peeler_1",
-   "t0": 138.17,
-   "t1": 145.77,
-   "ease": 0.5,
-   "dpos": [
-    -0.019,
-    0,
-    -0.0232
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:cracker_2 x rat:peeler_1 19 mm; window penalty 0.066 -> 0.020",
-   "anchor": {
-    "src": "blanch#13",
-    "t": 0
    }
   },
   {
@@ -164,24 +128,6 @@
    }
   },
   {
-   "rat": "scallion_cut",
-   "t0": 76.3,
-   "t1": 76.5,
-   "ease": 0.3,
-   "dpos": [
-    0.0184,
-    0,
-    -0.0411
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:scallion_cut x rat:noodle_cook 18 mm; window penalty 0.047 -> 0.012",
-   "anchor": {
-    "src": "scallions#8",
-    "t": 75.5326
-   }
-  },
-  {
    "rat": "cracker_2",
    "t0": 91.5,
    "t1": 92.5,
@@ -197,24 +143,6 @@
    "anchor": {
     "src": "crack_eggs#22",
     "t": 90.3826
-   }
-  },
-  {
-   "rat": "blancher",
-   "t0": 124.17,
-   "t1": 127.57,
-   "ease": 0.5,
-   "dpos": [
-    -0.012,
-    0,
-    -0.0007
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: held_vs_surface obj:spider x obj:tomato_2 17 mm; window penalty 0.091 -> 0.048",
-   "anchor": {
-    "src": "blanch#4",
-    "t": 110.9582
    }
   },
   {
@@ -269,24 +197,6 @@
    "anchor": {
     "src": "crack_eggs#8",
     "t": 65.5551
-   }
-  },
-  {
-   "rat": "peeler_1",
-   "t0": 83.17,
-   "t1": 99.76,
-   "ease": 0.5,
-   "dpos": [
-    0.0132,
-    0,
-    -0.043
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:cracker_2 x rat:peeler_1 15 mm; window penalty 0.045 -> 0.019",
-   "anchor": {
-    "src": "blanch#13",
-    "t": 0
    }
   },
   {
@@ -434,24 +344,6 @@
    }
   },
   {
-   "rat": "taster",
-   "t0": 78.87,
-   "t1": 96.8,
-   "ease": 0.5,
-   "dpos": [
-    -0.01,
-    0,
-    0.0066
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_prop obj:pot x rat:taster 12 mm; window penalty 0.049 -> 0.013",
-   "anchor": {
-    "src": "wok#0",
-    "t": 0
-   }
-  },
-  {
    "rat": "cracker_2",
    "t0": 127.5,
    "t1": 128.5,
@@ -467,24 +359,6 @@
    "anchor": {
     "src": "crack_eggs#43",
     "t": 125.9222
-   }
-  },
-  {
-   "rat": "peeler_1",
-   "t0": 163.41,
-   "t1": 166.37,
-   "ease": 0.5,
-   "dpos": [
-    0.0164,
-    0,
-    -0.0251
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:blancher x rat:peeler_1 12 mm; window penalty 0.011 -> 0.000",
-   "anchor": {
-    "src": "blanch#13",
-    "t": 0
    }
   },
   {
@@ -647,24 +521,6 @@
    "anchor": {
     "src": "drain#2",
     "t": 371.7272
-   }
-  },
-  {
-   "rat": "chopper",
-   "t0": 290.5,
-   "t1": 291.5,
-   "ease": 0.3,
-   "dpos": [
-    0.0396,
-    0,
-    0.0214
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:chopper x rat:porter_b 21 mm; window penalty 0.085 -> 0.021",
-   "anchor": {
-    "src": "wedges#0",
-    "t": 44.8183
    }
   },
   {
@@ -848,24 +704,6 @@
    }
   },
   {
-   "rat": "chopper",
-   "t0": 418.73,
-   "t1": 438.45,
-   "ease": 0.5,
-   "dpos": [
-    -0.006,
-    0,
-    -0.0395
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_prop obj:bowl_1 x rat:chopper 18 mm; window penalty 0.130 -> 0.035",
-   "anchor": {
-    "src": "gather#22",
-    "t": 415.5801
-   }
-  },
-  {
    "rat": "peeler_1",
    "t0": 258.12,
    "t1": 260.12,
@@ -971,24 +809,6 @@
    "anchor": {
     "src": "wok#22",
     "t": 374.474
-   }
-  },
-  {
-   "rat": "chef",
-   "t0": 346.07,
-   "t1": 348.53,
-   "ease": 0.5,
-   "dpos": [
-    0.0053,
-    0,
-    0.0244
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_prop obj:egg_bowl x rat:chef 15 mm; window penalty 0.048 -> 0.006",
-   "anchor": {
-    "src": "wok#2",
-    "t": 0
    }
   },
   {
@@ -1187,24 +1007,6 @@
    "anchor": {
     "src": "gather#16",
     "t": 425.2372
-   }
-  },
-  {
-   "rat": "chef",
-   "t0": 472.49,
-   "t1": 585.04,
-   "ease": 0.5,
-   "dpos": [
-    -0.0142,
-    0,
-    -0.0048
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:chef x rat:plater 20 mm; window penalty 0.027 -> 0.014",
-   "anchor": {
-    "src": "gather#10",
-    "t": 472.487
    }
   },
   {
@@ -1460,24 +1262,6 @@
    }
   },
   {
-   "rat": "noodle_cook",
-   "t0": 596.5,
-   "t1": 597,
-   "ease": 0.3,
-   "dpos": [
-    -0.0124,
-    0,
-    0.0432
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:scallion_wash x rat:noodle_cook 15 mm; window penalty 0.034 -> 0.007",
-   "anchor": {
-    "src": "gather#32",
-    "t": 586.5948
-   }
-  },
-  {
    "rat": "cracker_2",
    "t0": 586.54,
    "t1": 623.9,
@@ -1712,24 +1496,6 @@
    }
   },
   {
-   "rat": "cracker_1",
-   "t0": 717.79,
-   "t1": 718.5,
-   "ease": 0.3,
-   "dpos": [
-    0.0125,
-    0,
-    -0.0083
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:cracker_1 x rat:porter_a 10 mm; window penalty 0.026 -> 0.015",
-   "anchor": {
-    "src": "loop_close",
-    "t": 623.429
-   }
-  },
-  {
    "rat": "plater",
    "t0": 555.5,
    "t1": 556.5,
@@ -1763,60 +1529,6 @@
    "anchor": {
     "src": "plate#15",
     "t": 557.0571
-   }
-  },
-  {
-   "rat": "scallion_wash",
-   "t0": 44.12,
-   "t1": 47.79,
-   "ease": 0.5,
-   "dpos": [
-    -0.0239,
-    0,
-    0.0182
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:scallion_wash x rat:noodle_cook 20 mm; window penalty 0.067 -> 0.039",
-   "anchor": {
-    "src": "scallions#1",
-    "t": 46.3213
-   }
-  },
-  {
-   "rat": "scallion_wash",
-   "t0": 82.5,
-   "t1": 83.27,
-   "ease": 0.3,
-   "dpos": [
-    -0.0335,
-    0,
-    -0.0219
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_prop prop:prop_fruit_bowl x rat:scallion_wash 19 mm; window penalty 0.084 -> 0.045",
-   "anchor": {
-    "src": "scallions#8",
-    "t": 79.9851
-   }
-  },
-  {
-   "rat": "peeler_1",
-   "t0": 138.17,
-   "t1": 145.77,
-   "ease": 0.5,
-   "dpos": [
-    0.0082,
-    0,
-    -0.0442
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:cracker_2 x rat:peeler_1 18 mm; window penalty 0.028 -> 0.006",
-   "anchor": {
-    "src": "blanch#13",
-    "t": 0
    }
   },
   {
@@ -2126,78 +1838,6 @@
    }
   },
   {
-   "rat": "seasoner",
-   "t0": 388.13,
-   "t1": 404.17,
-   "ease": 0.5,
-   "dpos": [
-    0.0221,
-    0,
-    0.0334
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_prop obj:noodles x rat:seasoner 14 mm; window penalty 0.125 -> 0.049",
-   "anchor": {
-    "src": "season_taste#0",
-    "t": 200.672
-   }
-  },
-  {
-   "rat": "chopper",
-   "t0": 447.24,
-   "t1": 467.56,
-   "ease": 0.5,
-   "dpos": [
-    0.0224,
-    0,
-    0.011
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_prop obj:bowl_1 x rat:chopper 14 mm; window penalty 0.053 -> 0.017",
-   "anchor": {
-    "src": "gather#22",
-    "t": 415.5801
-   }
-  },
-  {
-   "rat": "seasoner",
-   "t0": 288.01,
-   "t1": 312.76,
-   "ease": 0.36,
-   "dpos": [
-    -0.027,
-    0,
-    0.0131
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:seasoner x rat:porter_a 14 mm; window penalty 0.037 -> 0.017",
-   "anchor": {
-    "src": "season_taste#0",
-    "t": 200.672
-   }
-  },
-  {
-   "rat": "peeler_2",
-   "t0": 412.39,
-   "t1": 436.99,
-   "ease": 0.5,
-   "dpos": [
-    -0.0175,
-    0,
-    -0.0243
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:peeler_2 x rat:scallion_cut 13 mm; window penalty 0.013 -> 0.000",
-   "anchor": {
-    "src": "gather#20",
-    "t": 286.1684
-   }
-  },
-  {
    "rat": "cracker_1",
    "t0": 444.29,
    "t1": 446.29,
@@ -2267,24 +1907,6 @@
    "anchor": {
     "src": "noodles#3",
     "t": 315.8581
-   }
-  },
-  {
-   "rat": "chopper",
-   "t0": 296.54,
-   "t1": 332.14,
-   "ease": 0.5,
-   "dpos": [
-    0.0237,
-    0,
-    -0.0079
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: held_vs_surface obj:knife x obj:tomato_2 11 mm; window penalty 0.350 -> 0.199",
-   "anchor": {
-    "src": "wedges#8",
-    "t": 302.0739
    }
   },
   {
@@ -2396,24 +2018,6 @@
    }
   },
   {
-   "rat": "chopper",
-   "t0": 597.3,
-   "t1": 637.12,
-   "ease": 0.5,
-   "dpos": [
-    -0.0007,
-    0,
-    0.04
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_prop obj:egg_3 x rat:chopper 24 mm; window penalty 0.166 -> 0.077",
-   "anchor": {
-    "src": "restock#0",
-    "t": 623.429
-   }
-  },
-  {
    "rat": "scallion_cut",
    "t0": 597.27,
    "t1": 673.62,
@@ -2468,24 +2072,6 @@
    }
   },
   {
-   "rat": "chopper",
-   "t0": 477.58,
-   "t1": 506.08,
-   "ease": 0.5,
-   "dpos": [
-    -0.0108,
-    0,
-    0.0225
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_prop obj:dish_greens x rat:chopper 18 mm; window penalty 0.088 -> 0.051",
-   "anchor": {
-    "src": "gather#22",
-    "t": 415.5801
-   }
-  },
-  {
    "rat": "plater",
    "t0": 547.5,
    "t1": 548.5,
@@ -2501,60 +2087,6 @@
    "anchor": {
     "src": "plate#11",
     "t": 544.9203
-   }
-  },
-  {
-   "rat": "cracker_2",
-   "t0": 645.04,
-   "t1": 649.81,
-   "ease": 0.5,
-   "dpos": [
-    0.0101,
-    0,
-    -0.0111
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:cracker_2 x rat:peeler_1 16 mm; window penalty 0.012 -> 0.000",
-   "anchor": {
-    "src": "loop_close",
-    "t": 623.429
-   }
-  },
-  {
-   "rat": "chopper",
-   "t0": 477.58,
-   "t1": 506.08,
-   "ease": 0.5,
-   "dpos": [
-    0.0112,
-    0,
-    0.01
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:chopper x rat:plater 15 mm; window penalty 0.051 -> 0.027",
-   "anchor": {
-    "src": "gather#22",
-    "t": 415.5801
-   }
-  },
-  {
-   "rat": "peeler_2",
-   "t0": 467.31,
-   "t1": 493.16,
-   "ease": 0.5,
-   "dpos": [
-    -0.0023,
-    0,
-    -0.0249
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_prop obj:colander x rat:peeler_2 14 mm; window penalty 0.067 -> 0.038",
-   "anchor": {
-    "src": "gather#20",
-    "t": 286.1684
    }
   },
   {
@@ -2663,60 +2195,6 @@
    "anchor": {
     "src": "loop_close",
     "t": 623.429
-   }
-  },
-  {
-   "rat": "taster",
-   "t0": 676.94,
-   "t1": 694.38,
-   "ease": 0.5,
-   "dpos": [
-    -0.0126,
-    0,
-    0.0081
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_rat rat:taster x rat:blancher 12 mm; window penalty 0.015 -> 0.007",
-   "anchor": {
-    "src": "loop_close",
-    "t": 623.429
-   }
-  },
-  {
-   "rat": "porter_b",
-   "t0": 626.52,
-   "t1": 633.75,
-   "ease": 0.5,
-   "dpos": [
-    0.0012,
-    0,
-    0.0119
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_prop obj:compost x rat:porter_b 12 mm; window penalty 0.016 -> 0.000",
-   "anchor": {
-    "src": "restock#0",
-    "t": 623.429
-   }
-  },
-  {
-   "rat": "seasoner",
-   "t0": 481.63,
-   "t1": 530.56,
-   "ease": 0.5,
-   "dpos": [
-    -0.0041,
-    0,
-    -0.0113
-   ],
-   "dyaw": 0,
-   "lift": 0,
-   "note": "resolve_cycle: rat_prop kitchen x rat:seasoner 11 mm; window penalty 0.046 -> 0.013",
-   "anchor": {
-    "src": "gather#6",
-    "t": 451.235
    }
   },
   {

@@ -2895,7 +2895,7 @@ export async function createDirector(opts) {
 						o.seatY ||= {};
 						if (o.seatY[key] === undefined) {
 							h.updateMatrixWorld(true);
-							const bx = solidBox(vis.isObject3D ? vis : h);
+							const bx = lean && !iv.rot ? new THREE.Box3().setFromObject(h, true) : solidBox(vis.isObject3D ? vis : h); // (tilted: by its points, a box's corner is lower)
 							o.seatY[key] = bx.isEmpty() ? 0 : bx.min.y - h.position.y;
 						}
 						h.position.y -= o.seatY[key];

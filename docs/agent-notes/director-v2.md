@@ -292,3 +292,12 @@ the rat's level (the sink), ignore the support under a sphere, and are eased by 
 - `anchorTouch` drops a nudge of more than 1 cm whose ramps no longer fall inside a walk (a re-plan moved the walk). Before,
   the rat slid that far on planted feet. Re-run `tools/resolve_cycle.mjs` after a re-plan to fill the gaps.
 - The bake is stale when the walks moved, not when a wait was merely cut in two.
+
+### Resting objects (Dec 22)
+
+- `node tools/check_rest.mjs`: every object at rest, through the full renderer (the lean one merges fixed props). It found an egg
+  carton 6 cm in the air for nine minutes, a skimmer through the tea tin and a scallion bunch standing on its leaf tips.
+- `restRot` (object, with `restUpright`): the way it always leans. `LAY_LONG_X`: objects long along holder +X (scallions).
+- An edit to `animation.json` makes the bake stale, even one with no effect on the plan. Put render-only tweaks in code.
+- `prop_scallion_dishes` is removed at load: already-cut scallions stood where the rats cut them.
+- GLTFLoader renames the second node of a name (`socket_flame_1`): look sockets up with a pattern.

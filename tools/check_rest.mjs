@@ -2,8 +2,8 @@
 //   floats    nothing within --gap mm under its lowest part (it hung 6 cm over the counter for nine minutes and no checker saw it)
 //   balances  a contact patch narrower than 4 mm under something more than twice as high as the patch is long (a spoon on its edge)
 // Usage: node tools/check_rest.mjs [--gap 6] [--all 1]      Exit code 1 when something floats. 1-3 minutes.
-// Objects in a closed cupboard or the fridge are skipped (nothing visible under them). "leans": true in an object's
-// definition, or restRot, marks one that is meant to stand on a point (the skimmer on the tea tin).
+// Objects in a closed cupboard or the fridge are skipped (nothing visible under them). MEANT lists those that rest on a point by
+// nature: the skimmer leans on the wall, the ladle hangs over the bowls, the scallions lie on their leaf tips.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -21,6 +21,7 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const MEANT = /^(spider|ladle|scallions|salt)$/;
 let bad = 0;
 try {
 	const page = await browser.newPage({ viewport: { width: 320, height: 200 } });
@@ -57,12 +58,12 @@ try {
 			let gap = Infinity;
 			const step = Math.max(1, Math.floor(pts.length / 200));
 			for (let i = 0; i < pts.length && gap > 0.001; i += i < 60 ? 1 : step) { rc.set(v.set(pts[i][0], pts[i][1] + 0.012, pts[i][2]), down); rc.far = 0.25; const h = rc.intersectObjects(near, false)[0]; if (h) gap = Math.min(gap, h.distance - 0.012); }
-			out.push({ k, t0, t1, gap: gap * 1000, h: hi - lo, long, thin, leans: !!(O[k].restRot || O[k].leans), at: O[k].holder.position.toArray().map((x) => +x.toFixed(2)) });
+			out.push({ k, t0, t1, gap: gap * 1000, h: hi - lo, long, thin, at: O[k].holder.position.toArray().map((x) => +x.toFixed(2)) });
 		}
 		return out;
 	});
 	for (const r of rows) {
-		const floats = isFinite(r.gap) && r.gap > opt.gap, balances = !r.leans && r.thin < 0.004 && r.h > 0.02 && r.h > 0.5 * r.long && r.h > 6 * r.thin;
+		const floats = isFinite(r.gap) && r.gap > opt.gap, balances = !MEANT.test(r.k) && r.thin < 0.004 && r.h > 0.02 && r.h > 0.5 * r.long && r.h > 6 * r.thin;
 		if (floats) bad++;
 		if (floats || balances || opt.all) console.log(`${floats ? "FLOATS  " : balances ? "balances" : "ok      "} ${r.k} ${r.t0.toFixed(0)}-${r.t1.toFixed(0)} s at ${r.at.join(", ")}: ${isFinite(r.gap) ? r.gap.toFixed(0) + " mm over its support" : "nothing under it (stored away)"}, ${(r.h * 100).toFixed(1)} cm high on ${(r.long * 100).toFixed(1)} x ${(r.thin * 100).toFixed(1)} cm`);
 	}
