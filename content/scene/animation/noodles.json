@@ -513,6 +513,10 @@
      "at": "slice_bunch"
     },
     {
+     "rat": "scallion_cut",
+     "pick": "scallion_knife"
+    },
+    {
      "crew": [
       "scallion_cut",
       "scallion_wash"
@@ -529,7 +533,12 @@
      "at": "slice_spot",
      "face": 180,
      "loops": 5,
-     "to": "slice_knife"
+     "keep": true
+    },
+    {
+     "rat": "scallion_cut",
+     "put": "scallion_knife",
+     "at": "slice_knife"
     },
     {
      "rat": "scallion_cut",
@@ -654,8 +663,13 @@
      "at": "pot_step",
      "face": 180,
      "loops": 10,
-     "to": "plating_spider",
-     "note": "§24c: the spider stays in the pot until the stir and is laid at its plating spot afterwards (the chopsticks rest is where bowl_3 is set down)"
+     "note": "the spider stays in the pot until the stir, then the cook carries it to its plating spot",
+     "keep": true
+    },
+    {
+     "rat": "noodle_cook",
+     "put": "plating_spider",
+     "at": "plating_spider"
     }
    ]
   },
@@ -750,6 +764,10 @@
      "at": "plating"
     },
     {
+     "rat": "plater",
+     "pick": "plating_spider"
+    },
+    {
      "crew": [
       "plater"
      ],
@@ -759,7 +777,7 @@
      "tool": "plating_spider",
      "at": "portion_1",
      "face": 218.8,
-     "to": "plating_spider"
+     "keep": true
     },
     {
      "state": "noodle_clump_1",
@@ -803,7 +821,7 @@
      "tool": "plating_spider",
      "at": "portion_2",
      "face": 278.8,
-     "to": "plating_spider"
+     "keep": true
     },
     {
      "state": "noodle_clump_2",
@@ -847,7 +865,7 @@
      "tool": "plating_spider",
      "at": "portion_3",
      "face": 338.8,
-     "to": "plating_spider"
+     "keep": true
     },
     {
      "state": "noodle_clump_3",
@@ -880,10 +898,6 @@
      "to": "noodles",
      "rat": "plater",
      "on": "release"
-    },
-    {
-     "rat": "plater",
-     "pick": "plating_spider"
     },
     {
      "rat": "plater",

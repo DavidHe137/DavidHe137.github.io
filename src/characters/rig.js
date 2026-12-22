@@ -48,10 +48,15 @@ export function rng(seed = 1) {
 	return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1e9) / 1e9; };
 }
 
+// where a node is, read off its world matrix as it stands: during update() every change is followed by updateMatrixWorld,
+// and Object3D.getWorldPosition() recomputes the whole chain up to the scene each time (a third of the frame's CPU time)
+const _wp = new THREE.Vector3(), _ws = new THREE.Vector3();
+const wpos = (n, v) => v.setFromMatrixPosition(n.matrixWorld), wquat = (n, q) => { n.matrixWorld.decompose(_wp, q, _ws); return q; };
+
 // rotate a bone by a world-space rotation q (pivot at the bone origin)
 const _rwP = new THREE.Quaternion(), _rwL = new THREE.Quaternion();
 export function rotateWorld(bone, q) {
-	bone.parent.getWorldQuaternion(_rwP);
+	wquat(bone.parent, _rwP);
 	_rwL.copy(_rwP).invert().multiply(q).multiply(_rwP); // parent-local version of q
 	bone.quaternion.premultiply(_rwL);
 	bone.updateMatrixWorld(true);
@@ -253,7 +258,7 @@ class Osc {
 // two-bone IK in world space: rotates upper & lower so `end` reaches target, bending
 // in the plane the clip already had (keeps the animator's knee/elbow direction).
 export function twoBoneIK(upper, lower, end, target, poleHint = null) {
-	const a = upper.getWorldPosition(V()), b = lower.getWorldPosition(V()), c = end.getWorldPosition(V());
+	const a = wpos(upper, V()), b = wpos(lower, V()), c = wpos(end, V());
 	const l1 = a.distanceTo(b), l2 = b.distanceTo(c);
 	const t = target.clone();
 	const at = t.clone().sub(a);
@@ -273,7 +278,7 @@ export function twoBoneIK(upper, lower, end, target, poleHint = null) {
 	// rotate upper so a->b points to a->knee
 	_q1.setFromUnitVectors(ab.normalize(), knee.clone().sub(a).normalize());
 	rotateWorld(upper, _q1);
-	const b2 = lower.getWorldPosition(V()), c2 = end.getWorldPosition(V());
+	const b2 = wpos(lower, V()), c2 = wpos(end, V());
 	_q1.setFromUnitVectors(c2.sub(b2).normalize(), a.clone().add(at).sub(b2).normalize());
 	rotateWorld(lower, _q1);
 }
@@ -444,14 +449,14 @@ export function createRig(root, opts = {}) {
 		// 2. breathing + belly
 		const br = breath.step(dt);
 		const chest = bone("chest"), sp1 = bone("spine_01"), sp2 = bone("spine_02"), hips = bone("hips");
-		root.getWorldQuaternion(_q1);
+		wquat(root, _q1);
 		const right = V().set(1, 0, 0).applyQuaternion(_q1);
 		if (chest && !off.has("breath")) {
 			rotateWorld(chest, _q2.setFromAxisAngle(right, -0.035 * br));
 			for (const s of ["L", "R"]) { const sh = bone(`shoulder.${s}`); if (sh) sh.position.y += 0; }
 		}
 		if (hips && sp1 && sp2 && !off.has("belly")) {
-			const hp = hips.getWorldPosition(V());
+			const hp = wpos(hips, V());
 			if (!hipPrev.init) { hipPrev.p.copy(hp); hipPrev.init = true; }
 			const v = hp.clone().sub(hipPrev.p).divideScalar(Math.max(dt, 1e-4));
 			const acc = v.clone().sub(hipPrev.v).divideScalar(Math.max(dt, 1e-4));
@@ -471,16 +476,16 @@ export function createRig(root, opts = {}) {
 		if (stride) {
 			const k = Math.min(1, dt * 7), dur = clipByName[stride.clip]?.duration || 1, len = ((meta[stride.clip]?.rootSpeed || 0.1) * dur) / 2;
 			strideDir.x += (stride.x - strideDir.x) * k; strideDir.z += (stride.z - strideDir.z) * k;
-			const fw = V().set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(Q()));
+			const fw = V().set(0, 0, 1).applyQuaternion(wquat(root, Q()));
 			for (const [s, off0] of [["L", 0], ["R", 0.5]]) {
 				const thigh = bone(`thigh.${s}`), shin = bone(`shin.${s}`), foot = bone(`foot.${s}`);
 				if (!thigh || !foot) continue;
 				const ph = (((stride.t / dur + off0) % 1) + 1) % 1, u = ph < STANCE ? ph / STANCE : (ph - STANCE) / (1 - STANCE);
 				const d = (ph < STANCE ? 0.5 - u : -0.5 + u * u * (3 - 2 * u)) * len * stride.w * root.getWorldScale(_v4).y;
-				const fq = foot.getWorldQuaternion(Q()), target = foot.getWorldPosition(V());
+				const fq = wquat(foot, Q()), target = wpos(foot, V());
 				target.x += d * (strideDir.x - fw.x); target.z += d * (strideDir.z - fw.z);
 				twoBoneIK(thigh, shin, foot, target);
-				foot.parent.getWorldQuaternion(_q2);
+				wquat(foot.parent, _q2);
 				foot.quaternion.copy(_q2.invert().multiply(fq));
 				foot.updateMatrixWorld(true);
 			}
@@ -491,11 +496,11 @@ export function createRig(root, opts = {}) {
 		// (tiptoe) feet and stretched the legs, so it only runs for them when a clip asks (plant: true)
 		const seated = meta[current]?.noPlant || (meta[current]?.posture === "reared" && !meta[current]?.plant);
 		if (plantEnabled && !seated && !off.has("feet")) {
-			const rootY = root.getWorldPosition(_v3).y;
+			const rootY = wpos(root, _v3).y;
 			for (const s of ["L", "R"]) {
 				const thigh = bone(`thigh.${s}`), shin = bone(`shin.${s}`), foot = bone(`foot.${s}`), toe = bone(`toe.${s}`);
 				if (!thigh || !toe) continue;
-				const fp = foot.getWorldPosition(V()), tp = toe.getWorldPosition(V());
+				const fp = wpos(foot, V()), tp = wpos(toe, V());
 				const scaleY = root.getWorldScale(_v4).y;
 				const hToe = (tp.y - rootY) / scaleY, hFoot = (fp.y - rootY) / scaleY;
 				const contact = hToe < 0.0035 && hFoot < 0.019;
@@ -517,9 +522,9 @@ export function createRig(root, opts = {}) {
 					target.z += (F.lock.z - fp.z) * F.w;
 				}
 				if (target.distanceToSquared(fp) > 1e-10) {
-					const fq = foot.getWorldQuaternion(Q()); // keep the animated foot orientation
+					const fq = wquat(foot, Q()); // keep the animated foot orientation
 					twoBoneIK(thigh, shin, foot, target);
-					foot.parent.getWorldQuaternion(_q2);
+					wquat(foot.parent, _q2);
 					foot.quaternion.copy(_q2.invert().multiply(fq));
 					foot.updateMatrixWorld(true);
 				}
@@ -531,8 +536,8 @@ export function createRig(root, opts = {}) {
 			const h = handTargets[s];
 			if (!h || h.w <= 0) continue;
 			const ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`), pr = bone(`prop.${s}`) || hd;
-			const cur = pr.getWorldPosition(V());
-			const wrist = hd.getWorldPosition(V());
+			const cur = wpos(pr, V());
+			const wrist = wpos(hd, V());
 			const goal = h.p.clone().sub(cur).multiplyScalar(h.w).add(wrist);
 			twoBoneIK(ua, fa, hd, goal);
 		}
@@ -542,7 +547,7 @@ export function createRig(root, opts = {}) {
 			if (handTargets[s]?.w > 0) continue;
 			const ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`);
 			if (!ua || !fa || !hd) continue;
-			const wrist = hd.getWorldPosition(V()), elbow = fa.getWorldPosition(V()), ry = root.position.y;
+			const wrist = wpos(hd, V()), elbow = wpos(fa, V()), ry = root.position.y;
 			const gw = ground(wrist.x, wrist.z, ry + 0.03), ge = ground(elbow.x, elbow.z, ry + 0.03);
 			const need = Math.max(gw > 0 && gw > ry - 0.05 ? gw + 0.008 - wrist.y : 0, ge > 0 && ge > ry - 0.05 ? ge + 0.01 - elbow.y : 0);
 			if (need > 0.001) twoBoneIK(ua, fa, hd, wrist.setY(wrist.y + need));
@@ -552,9 +557,9 @@ export function createRig(root, opts = {}) {
 		// the (lagged) target direction; eyes lead with a faster spring and micro-saccades.
 		const head = bone("head"), neck = bone("neck");
 		if (head && neck && !off.has("look")) {
-			const rq = root.getWorldQuaternion(Q()), rqi = rq.clone().invert();
-			const hp = head.getWorldPosition(V());
-			const headFwd = () => V().set(0, 0, 1).applyQuaternion(rqi.clone().multiply(head.getWorldQuaternion(Q())).multiply(headRestInv));
+			const rq = wquat(root, Q()), rqi = rq.clone().invert();
+			const hp = wpos(head, V());
+			const headFwd = () => V().set(0, 0, 1).applyQuaternion(rqi.clone().multiply(wquat(head, Q())).multiply(headRestInv));
 			look.weight += ((look.target ? 1 : 0) - look.weight) * Math.min(1, dt * 2.5);
 			const upw = V().set(0, 1, 0).applyQuaternion(rq), rgt = V().set(1, 0, 0).applyQuaternion(rq);
 			if (look.weight > 0.001 && look.target) look.goal.copy(look.target);
@@ -587,7 +592,7 @@ export function createRig(root, opts = {}) {
 				ey += THREE.MathUtils.clamp(dy, -0.55, 0.55) * look.weight;
 				ep += THREE.MathUtils.clamp(dp, -0.35, 0.35) * look.weight;
 			}
-			const hq = rqi.clone().multiply(head.getWorldQuaternion(Q())).multiply(headRestInv);
+			const hq = rqi.clone().multiply(wquat(head, Q())).multiply(headRestInv);
 			const hup = V().set(0, 1, 0).applyQuaternion(hq).applyQuaternion(rq), hr = V().set(1, 0, 0).applyQuaternion(hq).applyQuaternion(rq);
 			for (const s of ["L", "R"]) {
 				const e = bone(`eye.${s}`);
@@ -629,19 +634,19 @@ export function createRig(root, opts = {}) {
 			for (const s of ["L", "R"]) {
 				const lid = bone(`lid_upper.${s}`);
 				if (!lid) continue;
-				rotateWorld(lid, _q1.setFromAxisAngle(V().set(1, 0, 0).applyQuaternion(root.getWorldQuaternion(Q())), 1.35 * face[`blink_${s}`]));
+				rotateWorld(lid, _q1.setFromAxisAngle(V().set(1, 0, 0).applyQuaternion(wquat(root, Q())), 1.35 * face[`blink_${s}`]));
 			}
 		}
 		S.face = face;
 
 		// 9. ear + whisker springs from head acceleration (head-local)
 		if (head && !off.has("ears")) {
-			const hp = head.getWorldPosition(V());
+			const hp = wpos(head, V());
 			if (!headPrev.init) { headPrev.p.copy(hp); headPrev.init = true; }
 			const v = hp.clone().sub(headPrev.p).divideScalar(Math.max(dt, 1e-4));
 			const acc = v.clone().sub(headPrev.v).divideScalar(Math.max(dt, 1e-4)).clampLength(0, 30);
 			headPrev.v.copy(v); headPrev.p.copy(hp);
-			const rq = root.getWorldQuaternion(Q());
+			const rq = wquat(root, Q());
 			const la = acc.applyQuaternion(rq.clone().invert()); // character frame: x right(left), y up, z fwd
 			const right = V().set(1, 0, 0).applyQuaternion(rq), fw = V().set(0, 0, 1).applyQuaternion(rq);
 			for (const s of ["L", "R"]) {
@@ -663,13 +668,14 @@ export function createRig(root, opts = {}) {
 	}
 
 	const BEND = [[2, 0.96], [4, 0.86], [8, 0.62]], STIFF = 0.22;
+	const _tH = V(), _tC = V(), _tW = V();
 	function updateTail(dt) {
 		const n = tailBones.length;
 		const anim = [];
-		for (let i = 0; i < n; i++) anim.push(tailBones[i].getWorldPosition(V()));
+		for (let i = 0; i < n; i++) anim.push(wpos(tailBones[i], V()));
 		// tip = last bone head + its direction * segment length
 		const lastLen = anim[n - 1].distanceTo(anim[n - 2]);
-		const tipDir = V().set(0, 1, 0).applyQuaternion(tailBones[n - 1].getWorldQuaternion(Q()));
+		const tipDir = V().set(0, 1, 0).applyQuaternion(wquat(tailBones[n - 1], Q()));
 		anim.push(anim[n - 1].clone().addScaledVector(tipDir, lastLen));
 		const m = anim.length;
 		if (tail.p.length !== m) {
@@ -746,14 +752,21 @@ export function createRig(root, opts = {}) {
 			}
 		}
 		// write bones: align each bone's direction with its particle segment, base to tip
+		// (one pass: each bone's world matrix is made once, from its parent's finished one)
 		for (let i = 0; i < n; i++) {
 			const b = tailBones[i];
-			const h = b.getWorldPosition(V());
-			const c = i + 1 < n ? tailBones[i + 1].getWorldPosition(V()) : h.clone().add(V().set(0, 1, 0).applyQuaternion(b.getWorldQuaternion(Q())).multiplyScalar(tail.len[i]));
-			const cur = c.sub(h).normalize();
-			const want = tail.p[i + 1].clone().sub(h).normalize();
-			if (cur.dot(want) < 0.99999) rotateWorld(b, _q1.setFromUnitVectors(cur, want));
+			b.matrixWorld.multiplyMatrices(b.parent.matrixWorld, b.matrix);
+			const h = _tH.setFromMatrixPosition(b.matrixWorld);
+			const cur = i + 1 < n ? _tC.copy(tailBones[i + 1].position).applyMatrix4(b.matrixWorld).sub(h).normalize() : _tC.set(0, 1, 0).applyQuaternion(wquat(b, _q2));
+			const want = _tW.copy(tail.p[i + 1]).sub(h).normalize();
+			if (cur.dot(want) < 0.99999) {
+				wquat(b.parent, _rwP);
+				b.quaternion.premultiply(_rwL.copy(_rwP).invert().multiply(_q1.setFromUnitVectors(cur, want)).multiply(_rwP));
+				b.updateMatrix();
+				b.matrixWorld.multiplyMatrices(b.parent.matrixWorld, b.matrix);
+			}
 		}
+		for (const b of tailBones) for (const c of b.children) if (!tailBones.includes(c)) c.updateMatrixWorld(true);
 	}
 
 	var faceOverride = null;

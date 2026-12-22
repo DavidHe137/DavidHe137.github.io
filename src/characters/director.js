@@ -198,7 +198,6 @@ export function standIn(type, state) {
 		case "plate": add(new THREE.CylinderGeometry(0.06, 0.05, 0.008, 28), mat("#f2efe8"), [0, 0.004, 0]); if (state === "egg") add(new THREE.SphereGeometry(0.03, 12, 6), mat("#f2c64a"), [0, 0.01, 0], [0, 0, 0], [1, 0.3, 1]); break;
 		case "knife": case "paring_knife": add(new THREE.BoxGeometry(0.008, 0.012, type === "knife" ? 0.2 : 0.11), mat("#c9ccd1", { metalness: 1, roughness: 0.2 }), [0, 0, type === "knife" ? 0.06 : 0.03]); break;
 		case "chopsticks_long": add(new THREE.CylinderGeometry(0.002, 0.003, 0.3, 6).rotateX(1.57), mat("#c49a6c"), [0.003, 0, 0.11]); add(new THREE.CylinderGeometry(0.002, 0.003, 0.3, 6).rotateX(1.57), mat("#c49a6c"), [-0.003, 0, 0.11]); break;
-		case "scallion": for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.003, 0.0035, 0.2, 6).rotateX(1.57), mat(i % 2 ? "#6aa84a" : "#7fbf5a"), [(i - 1.5) * 0.004, 0, 0.09]); add(new THREE.CylinderGeometry(0.009, 0.009, 0.03, 8).rotateX(1.57), mat("#eef2dd"), [0, 0, 0.0]); break;
 		case "chopsticks": add(new THREE.CylinderGeometry(0.0018, 0.0025, 0.2, 6).rotateX(1.57), mat("#c49a6c"), [0.003, 0, 0.07]); add(new THREE.CylinderGeometry(0.0018, 0.0025, 0.2, 6).rotateX(1.57), mat("#c49a6c"), [-0.003, 0, 0.07]); break;
 		case "spider": case "ladle": case "spoon": case "tasting_spoon": add(new THREE.CylinderGeometry(0.003, 0.003, 0.16, 6).rotateX(1.57), mat("#8a6a4a"), [0, 0, 0.05]); add(new THREE.SphereGeometry(type === "spider" ? 0.03 : 0.018, 12, 6, 0, 6.28, 1.57, 1.57), mat(type === "spider" ? "#c9a85c" : "#8a6a4a", { side: 2 }), [0, 0.005, 0.14]); break;
 		case "sugar_jar": case "salt_cellar": add(new THREE.CylinderGeometry(0.025, 0.025, 0.06, 16), mat("#eef4f6", { transparent: true, opacity: 0.6 }), [0, 0.03, 0]); break;
@@ -1359,7 +1358,7 @@ export async function createDirector(opts) {
 				// adopted nodes included); afterwards it rests at `to` (a place) or where it was before
 				if (st.wield && objects[st.wield]) {
 					const before = ivAt(st.wield, seg.t0);
-					const rest = st.to ? { mode: "at", p: place(st.to).p.clone().add(V3(st.slot)), yaw: place(st.to).yaw } : { ...before };
+					const rest = st.keep ? { mode: "held", rat, hand: "both" } : st.to ? { mode: "at", p: place(st.to).p.clone().add(V3(st.slot)), yaw: place(st.to).yaw } : { ...before };
 					objPush(st.wield, { t0: seg.t0, mode: "held", rat, hand: meta[seg.clip]?.tool?.side || "R", wield: true });
 					objPush(st.wield, { ...rest, t0: seg.t1 });
 				}
@@ -1487,7 +1486,7 @@ export async function createDirector(opts) {
 				partners.forEach((r, i) => act(r, clipOf(r, i + 1), { for: dur, face: faceAll ?? leadP, offset: pAt ? 0 : (i + 1) * 0.11 }));
 				if (tool) {
 					const before = ivAt(tool, lseg.t0);
-					const rest = st.to ? { mode: "at", p: place(st.to).p.clone().add(V3(st.slot)), yaw: place(st.to).yaw } : { ...before };
+					const rest = st.keep ? { mode: "held", rat: lead, hand: "both" } : st.to ? { mode: "at", p: place(st.to).p.clone().add(V3(st.slot)), yaw: place(st.to).yaw } : { ...before }; // keep: the lead holds on to it for the next step
 					objPush(tool, { t0: lseg.t0, mode: "held", rat: lead, hand: meta[lc]?.tool?.side || "R", wield: true });
 					objPush(tool, { ...rest, t0: lseg.t1 });
 					// the lead clip may give the partners' paw targets itself (meta.crew.gripLocal: per partner
@@ -1666,6 +1665,27 @@ export async function createDirector(opts) {
 	const STATIC_CLIPS = new Set(["fours_idle", "idle", "reared_idle", "idle_breathe"]);
 	const isStatic = (s) => s.kind === "idle" || (s.kind === "act" && STATIC_CLIPS.has(s.clip) && !s.hold);
 	const yawAt = (s, t) => (typeof s.yaw === "function" ? s.yaw(t) : s.yaw ?? 0);
+	// Headings as planned change at the seams between segments, in 0.3 s whatever the angle: a rat spun half round on the
+	// spot like a weathercock, some 40 times a minute in all. On screen the heading is the plan's, averaged over
+	// +-TURN seconds, so a turn starts a little before the seam and takes as long as a turn takes (evaluate() has the
+	// rat step round meanwhile). Sampled every 0.05 s as time gets there; no cost to speak of
+	const TURN = cfg.turn ?? 0.5, TDT = 0.05, TN = Math.round(CYCLE / TDT), HEAD = {};
+	const plannedYaw = (id, k) => {
+		const A = (HEAD[id] ||= new Float32Array(TN).fill(NaN)); k = ((k % TN) + TN) % TN;
+		if (A[k] !== A[k]) A[k] = yawAt(SEG[id][segAt(id, k * TDT)], k * TDT);
+		return A[k];
+	};
+	function headingAt(id, t) { // -> [yaw, rate rad/s]
+		const k0 = Math.ceil((t - TURN) / TDT), k1 = Math.floor((t + TURN) / TDT);
+		let u = plannedYaw(id, k0), last = u, W = 0, S = 0, D = 0;
+		for (let k = k0; k <= k1; k++) {
+			const y = plannedYaw(id, k), d = y - last; last = y; u += Math.atan2(Math.sin(d), Math.cos(d));
+			const x = (k * TDT - t) / TURN, w = (1 - x * x) ** 2; W += w; S += w * u; D += w * x * u;
+		}
+		const m = S / W; let D0 = 0;
+		for (let k = k0; k <= k1; k++) { const x = (k * TDT - t) / TURN; D0 += (1 - x * x) ** 2 * x; }
+		return [m, ((D - D0 * m) / W) * 7 / TURN]; // slope of the weighted samples (the weight's variance is 1/7)
+	}
 	const HELD = new Set(["held", "carried", "carried2", "front", "frames"]);
 	const holdsDuring = (id, a, b) => Object.values(OBJ).some((L) => L.some((iv) => HELD.has(iv.mode) && (iv.rat === id || iv.rats?.includes(id)) && iv.t0 < b && (iv.t1 ?? Infinity) > a));
 	const busyAt = (id, t) => { const s = SEG[id][segAt(id, t)]; return s && !isStatic(s) && !s.fill; };
@@ -2411,7 +2431,7 @@ export async function createDirector(opts) {
 		// targets: every visible solid mesh that is not a rat (the scene's real geometry, as checks see it);
 		// owner: the object (if any) whose holder it hangs under -- held/carried objects are skipped
 		ratRoots ||= new Set(Object.values(ratObjects));
-		placeObjects(t); // resting objects where they are at t (raycasts read matrixWorld)
+		gliding = false; placeObjects(t); gliding = true; // resting objects where they are at t (raycasts read matrixWorld)
 		for (const k in objects) objects[k].holder?.updateMatrixWorld(true);
 		buildSettleCache(t);
 		const { targets, owner } = settleCache;
@@ -2489,6 +2509,13 @@ export async function createDirector(opts) {
 				if (p.clip !== s.clip) { list[0].weight = w; list.push({ name: p.clip, time: p.tau ? p.tau(tt) : tt - p.t0, weight: 1 - w }); }
 			}
 			const pose = ratPose(s, tt);
+			if (TURN > 0 && !s.pair) {
+				const [y, rate] = headingAt(id, tt), turn = Math.abs(rate);
+				pose.yaw = y;
+				// turning on the spot, on four feet: it steps round (planting keeps a foot where it was set down)
+				const v = s.kind === "walk" || s.kind === "hop" ? 0 : smooth(THREE.MathUtils.clamp((turn - 0.6) / 1.6, 0, 1)) * 0.85;
+				if (v > 0 && postureOf(s.clip) !== "reared" && hasClip("quad_walk")) { for (const l of list) l.weight *= 1 - v; list.push({ name: "quad_walk", time: tt * 1.5, weight: v }); }
+			}
 			if (BAKE) BAKE.add(id, tt, pose.p);
 			else poseP[id] = pose.p;
 			let planting = s.kind !== "hop";
@@ -2589,7 +2616,7 @@ export async function createDirector(opts) {
 		for (const c of crewNow) {
 			const o = objects[c.tool], rig = rigs[c.rat];
 			if (!o || !rig) continue;
-			const w = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.3), 1 - smooth((tt - c.t1) / 0.3));
+			const w = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.3), 1 - smooth((tt - c.t1) / 0.3)) * (1 - (o.glide?.left || 0)); // a tool still on its way is not reached for
 			if (c.paws) { rig.setHandTarget("L", tmpA.copy(c.paws[0]).applyMatrix4(o.holder.matrixWorld), w); rig.setHandTarget("R", tmpA.copy(c.paws[1]).applyMatrix4(o.holder.matrixWorld), w); continue; }
 			const g = gripLocal(o.type, c.grip, o);
 			for (const [hs, dx] of [["L", -0.007], ["R", 0.007]]) rig.setHandTarget(hs, tmpA.set(g.x + dx, g.y, g.z).applyMatrix4(o.holder.matrixWorld), w); // both paws together
@@ -2786,6 +2813,31 @@ export async function createDirector(opts) {
 			_pm.decompose(n.position, n.quaternion, n.scale);
 		}
 	}
+	// A thing changes hands by switching frames (rest place -> paws -> tool frame -> rest place), and the frames can be
+	// 10-40 cm apart: it teleported. Whatever is left over at a switch is eased out over a fraction of a second.
+	// Runs on the played-through sequence of frames (setTime warms up through evaluate(), so a seek ends the same way)
+	const _gq = new THREE.Quaternion(), _g1 = new THREE.Quaternion();
+	let gliding = true;
+	function glide(o, h, iv, t) {
+		if (cfg.glide === false) return;
+		const g = (o.glide ||= { t: -1e9, p: new THREE.Vector3(), q: new THREE.Quaternion(), rp: new THREE.Vector3(), rq: new THREE.Quaternion(), dp: new THREE.Vector3(), dq: new THREE.Quaternion(), t0: -1, dur: 0, iv: null, si: -1, left: 0 });
+		const dt = t - g.t, si = iv.rat ? segAt(iv.rat, t) : -1;
+		if (dt < -1e-9 || dt > 0.15) { g.dur = 0; g.left = 0; } // a seek
+		else if (dt > 1e-9) {
+			const edge = iv !== g.iv || si !== g.si, d = h.position.distanceTo(g.rp), a = h.quaternion.angleTo(g.rq);
+			if (o.holder.visible !== false && g.shown && (iv.mode !== "path" || iv !== g.iv) && (d > (edge ? 0.012 : 0.03) + (edge ? 0.6 : 1.5) * dt || a > (edge ? 0.25 : 0.5) + 6 * dt)) {
+				g.dp.copy(g.p).sub(h.position); g.dq.copy(g.q).multiply(_g1.copy(h.quaternion).invert());
+				g.t0 = g.t; g.dur = THREE.MathUtils.clamp(0.2 + g.dp.length(), 0.24, 0.6);
+			}
+		}
+		g.t = t; g.iv = iv; g.si = si; g.rp.copy(h.position); g.rq.copy(h.quaternion);
+		if (g.dur > 0 && t - g.t0 < g.dur) {
+			const u = (t - g.t0) / g.dur, k = 1 - smooth(u); g.left = k;
+			h.position.addScaledVector(g.dp, k); h.position.y += Math.sin(Math.PI * u) * Math.min(0.03, 0.15 * g.dp.length());
+			h.quaternion.premultiply(_gq.identity().slerp(g.dq, k));
+		} else { g.dur = 0; g.left = 0; }
+		g.p.copy(h.position); g.q.copy(h.quaternion);
+	}
 	function placeObjects(t) {
 		const done = new Set();
 		const placeOne = (id) => {
@@ -2939,6 +2991,8 @@ export async function createDirector(opts) {
 				h.position.lerp(_hp.copy(spot.p).setY(spot.p.y - spot.seat + 0.002), k);
 				h.quaternion.slerp(spot.q, k);
 			}
+			if (gliding) glide(o, h, iv, t);
+			if (o.glide) o.glide.shown = st !== "gone";
 			h.updateMatrixWorld(true);
 		};
 		for (const id of Object.keys(objects)) placeOne(id);

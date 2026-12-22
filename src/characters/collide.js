@@ -208,7 +208,7 @@ export async function createCollide(ctx) {
 		for (let i = 0; i < L.length; i++) {
 			const s = (out[i] ||= { c: V(), r: 0 }), e = L[i];
 			if (e.local) s.c.copy(e.local).applyMatrix4(e.a.matrixWorld);
-			else { e.a.getWorldPosition(s.c); if (e.b) s.c.lerp(e.b.getWorldPosition(_w), 0.5); }
+			else { s.c.setFromMatrixPosition(e.a.matrixWorld); if (e.b) s.c.lerp(_w.setFromMatrixPosition(e.b.matrixWorld), 0.5); } // (matrices are fresh: the rats were just posed)
 			s.r = e.r * sc;
 		}
 		return out;

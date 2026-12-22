@@ -337,6 +337,15 @@
    ],
    "inside": true,
    "note": "§24c: the deck right beside the dip stand: hop straight down here (walking off the 10 cm tin top toward the lane floated 115 mm)"
+  },
+  "wait_chopper": {
+   "at": [
+    -0.28,
+    0.96,
+    -0.27
+   ],
+   "yaw": 160,
+   "note": "on the board next to the tomatoes, between the scoring and the wedges (at rest_chopper the egg shells were flicked past 7 cm away)"
   }
  },
  "objects": [
@@ -402,11 +411,6 @@
      "pick": "knife"
     },
     {
-     "rat": "scorer",
-     "put": "knife",
-     "at": "score_knife"
-    },
-    {
      "crew": [
       "scorer",
       "chopper"
@@ -422,7 +426,7 @@
      ],
      "at": "score_1",
      "face": 15,
-     "to": "score_knife"
+     "keep": true
     },
     {
      "state": "tomato_1",
@@ -446,7 +450,7 @@
      ],
      "at": "score_2",
      "face": 180,
-     "to": "score_knife"
+     "keep": true
     },
     {
      "state": "tomato_2",
@@ -470,7 +474,7 @@
      ],
      "at": "score_3",
      "face": 150,
-     "to": "score_knife"
+     "keep": true
     },
     {
      "state": "tomato_3",
@@ -480,11 +484,16 @@
     },
     {
      "rat": "scorer",
+     "put": "knife",
+     "at": "score_knife"
+    },
+    {
+     "rat": "scorer",
      "walk": "rest_scorer"
     },
     {
      "rat": "chopper",
-     "walk": "rest_chopper"
+     "walk": "wait_chopper"
     }
    ]
   },
@@ -509,7 +518,7 @@
     },
     {
      "rat": "chopper",
-     "walk": "rest_chopper"
+     "walk": "wait_chopper"
     }
    ]
   },
@@ -873,7 +882,7 @@
     },
     {
      "rat": "chopper",
-     "walk": "rest_chopper"
+     "walk": "wait_chopper"
     },
     {
      "sync": [
@@ -1165,11 +1174,6 @@
      "pick": "knife"
     },
     {
-     "rat": "chopper",
-     "put": "knife",
-     "at": "cut_3"
-    },
-    {
      "crew": [
       "chopper",
       "scorer"
@@ -1185,7 +1189,7 @@
      ],
      "at": "cut_stand_3",
      "face": 0,
-     "to": "cut_3"
+     "keep": true
     },
     {
      "state": "tomato_3",
@@ -1230,7 +1234,7 @@
      ],
      "at": "cut_stand_2",
      "face": 0,
-     "to": "cut_2"
+     "keep": true
     },
     {
      "state": "tomato_2",
@@ -1275,7 +1279,7 @@
      ],
      "at": "cut_stand_1",
      "face": 0,
-     "to": "knife_rest_t"
+     "keep": true
     },
     {
      "state": "tomato_1",
@@ -1303,6 +1307,11 @@
      "on": "slide",
      "dur": 0.4,
      "arc": 0
+    },
+    {
+     "rat": "chopper",
+     "put": "knife",
+     "at": "knife_rest_t"
     },
     {
      "rat": "scorer",
