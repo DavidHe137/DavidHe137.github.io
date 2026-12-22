@@ -112,6 +112,17 @@ info.rats.forEach((id, ri) => {
 	const out = R.map((v) => v.slice(0, 3)), spans = [];
 	for (let f = 0; f < N;) { let g = f; while (g < N && still[g] === still[f]) g++; spans.push([f, g, still[f] && g - f >= 3]); f = g; }
 	for (const s of spans) if (s[2]) { s[3] = medoid(R.slice(s[0], s[1])); for (let f = s[0]; f < s[1]; f++) out[f] = s[3].slice(); }
+	// two stays a step apart (under 4 cm) whose corrections differ by more than the step leaves time for: the shorter one
+	// takes the longer one's. (Else the rest of the change happened after the rat had sat down: a 12 cm glide.)
+	for (let pass = 0; pass < 3; pass++) for (let k = 0; k + 2 < spans.length; k++) {
+		const a = spans[k], m = spans[k + 1], b = spans[k + 2];
+		if (!a[3] || m[2] || !b[3]) continue;
+		const pa = R[a[1] - 1], pb = R[b[0]];
+		if (Math.hypot(pa[3] - pb[3], pa[5] - pb[5]) > 0.04 || Math.abs(pa[4] - pb[4]) > 0.01) continue;
+		if (Math.hypot(a[3][0] - b[3][0], a[3][2] - b[3][2]) <= 0.13 * (m[1] - m[0]) / opt.hz + 0.01) continue;
+		const [from, to] = a[1] - a[0] >= b[1] - b[0] ? [a, b] : [b, a];
+		to[3] = from[3].slice(); for (let f = to[0]; f < to[1]; f++) out[f] = to[3].slice();
+	}
 	const G = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map((k) => [k, Math.exp(-k * k / 18)]);
 	for (let k = 0; k < spans.length; k++) {
 		const [f0, f1, st] = spans[k];
