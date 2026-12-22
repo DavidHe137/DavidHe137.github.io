@@ -9,7 +9,7 @@ import { Post } from "./engine/post.js";
 import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
 import { OrbitInput } from "./engine/orbit.js";
-import { contactShadows } from "./engine/contact.js";
+import { BOARD, contactShadows, onBoard } from "./engine/contact.js";
 import { hoodLight } from "./engine/hood.js";
 import { LeanPost, leanify, leanLights, addProbe, blobShadows } from "./engine/lean.js";
 import { gpuBatch } from "./engine/gpu_batch.js";
@@ -213,6 +213,8 @@ const envMap = await setupEnvironment(renderer, scene, kitchen.manifest); mark("
 stats.texCap = capTextures(kitchen.root, quality.texMax); // weak tiers: downscale big textures before first upload
 scene.add(kitchen.root);
 const contact = lean && params.get("contact") !== "0" ? contactShadows(renderer, scene, { every: quality.name === "high" ? 1 : 2 }) : null;
+const contactB = contact && contactShadows(renderer, scene, { every: quality.name === "high" ? 2 : 3, area: BOARD });
+contactB?.overlay();
 contact?.receive(kitchen.root); // before the room's programs compile
 if (lean && params.get("hood") !== "0") hoodLight(scene, kitchen.root);
 ctx.contact = contact;
@@ -414,10 +416,11 @@ if (lean) {
 	}
 	// rats and the director's loose objects (bowls, eggs, tools: adopted props_* nodes have their shadow in the bake)
 	const objRoots = () => Object.values(ctx.director?.objects || {}).filter((o) => !o.adopted).map((o) => o.holder);
-	const blobs = blobShadows(scene, () => [...pickables().map((p) => p.object), ...objRoots()], { max: 96, ground: ctx.director?.ground ? (x, z, y) => ctx.director.ground(x, z, y, 0) : null, skip: contact ? (x, z, g) => Math.abs(g - 0.92) < 0.004 : null }); // the worktop itself: contact.js
+	const blobs = blobShadows(scene, () => [...pickables().map((p) => p.object), ...objRoots()], { max: 96, ground: ctx.director?.ground ? (x, z, y) => ctx.director.ground(x, z, y, 0) : null, skip: contact ? (x, z, g) => Math.abs(g - 0.92) < 0.004 || onBoard(x, z, g) : null }); // the worktop and the board: contact.js
 	const pre = post.preRender;
 	contact?.collect();
-	post.preRender = () => { pre?.(); blobs.update(); contact?.update(); };
+	contactB?.collect();
+	post.preRender = () => { pre?.(); blobs.update(); contact?.update(); contactB?.update(); };
 	mark("gpuBatch");
 	await slice();
 }

@@ -13,8 +13,15 @@ import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 
 export const CONTACT_LAYER = 29;
 export const WORKTOP = { x0: -2.06, x1: 2.02, z0: -0.7, z1: 0.03, y: 0.92 };
+// the chopping board: a second, small pass over its top, drawn as a soft layer on it (its material is shared with half the props)
+export const BOARD = { y: 0.9577, lift: -0.0008, layer: 30, width: 320, corners: [[-0.5195, -0.2055], [-0.2045, -0.1705], [-0.181, -0.3965], [-0.495, -0.4295]] };
+export const onBoard = (x, z, y) => Math.abs(y - BOARD.y) < 0.004 && x > -0.52 && x < -0.18 && z > -0.43 && z < -0.17;
 const SLANT = [0.22, 0.55]; // how far the shade falls right / towards the viewer, per metre of height: the pendants and the window are behind the rats
+const MINE = (1 << CONTACT_LAYER) | (1 << 30); // the layers these passes switch on
 const REACH = 0.12; // casters higher than this above the worktop leave no contact shade
+
+// warm wood bounce: the shade is brown, not grey
+const SHADE = "mix(vec3(1.0), vec3(0.20, 0.11, 0.08), 1.0 - exp(-2.6 * cs.r)) * mix(vec3(1.0), vec3(0.10, 0.06, 0.05), 1.0 - exp(-3.6 * cs.g * cs.g - 1.8 * cs.g))";
 
 const VERT = /* glsl */ `out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const BLUR = /* glsl */ `precision highp float;
@@ -29,18 +36,21 @@ void main(){
 	o = vec4(s / w, 0.0, 1.0);
 }`;
 
-export function contactShadows(renderer, scene, { every = 1 } = {}) {
-	const W = WORKTOP, sx = W.x1 - W.x0, sz = W.z1 - W.z0;
-	const width = 1536, height = Math.round((width * sz) / sx / 4) * 4;
+// `area`: WORKTOP, or BOARD-like { y, corners }; lift: how far below the plane the looking-up camera starts (negative:
+// above it, so that the thing whose top this is does not shade itself)
+export function contactShadows(renderer, scene, { every = 1, area = WORKTOP } = {}) {
+	const C = area.corners, W = C ? { x0: Math.min(...C.map((c) => c[0])), x1: Math.max(...C.map((c) => c[0])), z0: Math.min(...C.map((c) => c[1])), z1: Math.max(...C.map((c) => c[1])), y: area.y } : area, sx = W.x1 - W.x0, sz = W.z1 - W.z0;
+	const LIFT = area.lift ?? 0.004, LAYER = area.layer ?? CONTACT_LAYER, RANGE = REACH + LIFT;
+	const width = area.width ?? 1536, height = Math.round((width * sz) / sx / 4) * 4;
 	const rt = () => new THREE.WebGLRenderTarget(width, height, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
 	const a = rt(), b = rt();
 	a.depthBuffer = true;
-	const cam = new THREE.OrthographicCamera(-sx / 2, sx / 2, sz / 2, -sz / 2, 0, REACH + 0.004);
-	cam.position.set((W.x0 + W.x1) / 2, W.y - 0.004, (W.z0 + W.z1) / 2);
+	const cam = new THREE.OrthographicCamera(-sx / 2, sx / 2, sz / 2, -sz / 2, 0, RANGE);
+	cam.position.set((W.x0 + W.x1) / 2, W.y - LIFT, (W.z0 + W.z1) / 2);
 	cam.up.set(0, 0, 1);
 	cam.lookAt(cam.position.x, 2, cam.position.z);
 	cam.updateMatrixWorld(true);
-	cam.layers.set(CONTACT_LAYER);
+	cam.layers.set(LAYER);
 	const uniforms = {
 		tContact: { value: a.texture }, uContactOn: { value: 0 },
 		uContactM: { value: new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse) },
@@ -52,15 +62,15 @@ export function contactShadows(renderer, scene, { every = 1 } = {}) {
 	const slide = new THREE.Vector3(SLANT[0], 0, SLANT[1]).transformDirection(cam.matrixWorldInverse).multiplyScalar(Math.hypot(...SLANT));
 	depth.onBeforeCompile = (sh) => {
 		sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", /* glsl */ `#include <project_vertex>
-			float hgt = clamp(-mvPosition.z - 0.004, 0.0, ${REACH.toFixed(3)});
+			float hgt = clamp(-mvPosition.z - (${LIFT.toFixed(4)}), 0.0, ${REACH.toFixed(3)});
 			mvPosition.xy += vec2(${slide.x.toFixed(4)}, ${slide.y.toFixed(4)}) * hgt;
 			gl_Position = projectionMatrix * mvPosition;`);
 		sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", /* glsl */ `
-			float h = max(gl_FragCoord.z * ${(REACH + 0.004).toFixed(4)} - 0.004, 0.0);
+			float h = max(gl_FragCoord.z * ${RANGE.toFixed(4)} - (${LIFT.toFixed(4)}), 0.0);
 			gl_FragColor = vec4(1.0 - smoothstep(0.002, 0.016, h), exp(-h / 0.075) * (1.0 - smoothstep(${(REACH * 0.6).toFixed(3)}, ${REACH.toFixed(3)}, h)), 0.0, 1.0);`)
 			.replace("#include <colorspace_fragment>", "");
 	};
-	depth.customProgramCacheKey = () => "lean-contact-depth";
+	depth.customProgramCacheKey = () => "lean-contact-depth" + LIFT;
 	const blur = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: BLUR, glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { tSrc: { value: null }, tight: { value: new THREE.Vector2() }, wide: { value: new THREE.Vector2() } } });
 	const quad = new FullScreenQuad(blur);
 	const TIGHT = 0.0035, WIDE = 0.015; // blur sigmas, metres
@@ -73,7 +83,7 @@ export function contactShadows(renderer, scene, { every = 1 } = {}) {
 	};
 	const clear = new THREE.Color();
 	// a caster counts only while (part of) it is inside the slab over the worktop: the fridge, shelf and far props cost nothing
-	const casters = new Set(), bb = new THREE.Box3(), slab = new THREE.Box3(new THREE.Vector3(W.x0, W.y - 0.02, W.z0), new THREE.Vector3(W.x1, W.y + REACH, W.z1));
+	const casters = new Set(), bb = new THREE.Box3(), slab = new THREE.Box3(new THREE.Vector3(W.x0, W.y - Math.max(LIFT, 0) * 5, W.z0), new THREE.Vector3(W.x1, W.y + REACH, W.z1));
 	const near = (o) => { const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); return bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld).intersectsBox(slab); };
 	const drawn = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
 	let frame = 0;
@@ -92,8 +102,7 @@ export function contactShadows(renderer, scene, { every = 1 } = {}) {
 						.replace("#include <opaque_fragment>", /* glsl */ `{
 							vec2 cuv = (uContactM * vec4(vContactW, 1.0)).xy * 0.5 + 0.5;
 							vec2 cs = texture2D(tContact, cuv).rg * uContactOn * smoothstep(0.914, 0.918, vContactW.y) * (1.0 - smoothstep(0.921, 0.924, vContactW.y));
-							// warm wood bounce: the shade is brown, not grey
-							outgoingLight *= mix(vec3(1.0), vec3(0.20, 0.11, 0.08), 1.0 - exp(-2.6 * cs.r)) * mix(vec3(1.0), vec3(0.10, 0.06, 0.05), 1.0 - exp(-3.6 * cs.g * cs.g - 1.8 * cs.g));
+							outgoingLight *= ${SHADE};
 						}
 						#include <opaque_fragment>`);
 				};
@@ -101,12 +110,29 @@ export function contactShadows(renderer, scene, { every = 1 } = {}) {
 				m.needsUpdate = true;
 			});
 		},
+		// the shade as a layer of its own over a flat top that shares its material with other things (area.corners)
+		overlay() {
+			const g = new THREE.BufferGeometry();
+			g.setAttribute("position", new THREE.Float32BufferAttribute(C.flatMap(([x, z]) => [x, W.y + 0.0004, z]), 3));
+			g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+			g.setIndex([0, 1, 2, 0, 2, 3]);
+			const m = new THREE.ShaderMaterial({ name: "FX_contact_layer", glslVersion: THREE.GLSL3, uniforms, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+				blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+				vertexShader: "uniform mat4 uContactM; out vec2 vUv, vC; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vC = (uContactM * w).xy * 0.5 + 0.5; gl_Position = projectionMatrix * viewMatrix * w; }",
+				fragmentShader: `precision highp float; in vec2 vUv, vC; out vec4 o; uniform sampler2D tContact; uniform float uContactOn;
+					void main(){ vec2 e = smoothstep(vec2(0.0), vec2(0.015), vUv) * smoothstep(vec2(0.0), vec2(0.015), 1.0 - vUv);
+						vec2 cs = texture(tContact, vC).rg * uContactOn * e.x * e.y; o = vec4(${SHADE}, 1.0); }` });
+			const o = new THREE.Mesh(g, m);
+			o.name = "board_contact"; o.renderOrder = -1; o.frustumCulled = false; o.raycast = () => {};
+			scene.add(o);
+			return o;
+		},
 		// casters: every opaque lit mesh that draws itself (batches, rats, unbatched props); never the baked room, fx or glass
 		// (run again now and then: the director builds an object's state models, a served bowl, when the state first shows)
 		collect() {
 			scene.traverse((o) => {
 				const m = o.material;
-				if (!o.isMesh || Array.isArray(m) || !m || o.layers.mask !== 1 || casters.has(o)) return;
+				if (!o.isMesh || Array.isArray(m) || !m || (o.layers.mask & ~MINE) !== 1 || casters.has(o)) return;
 				if (m.transparent || m.isShaderMaterial || /^(BAKED_|EMIT_|GLASS|FX_|LIQUID|lean_)/.test(m.name || "")) return;
 				casters.add(o);
 			});
@@ -117,7 +143,7 @@ export function contactShadows(renderer, scene, { every = 1 } = {}) {
 			for (const o of casters) {
 				const inst = o.userData.inst;
 				const on = o.isSkinnedMesh ? true : inst ? inst.some(([s, , , vis, out]) => vis && !out && near(s)) : o.layers.isEnabled(0) && drawn(o) && near(o);
-				if (on) o.layers.enable(CONTACT_LAYER); else o.layers.disable(CONTACT_LAYER);
+				if (on) o.layers.enable(LAYER); else o.layers.disable(LAYER);
 			}
 			const prev = renderer.getRenderTarget(), over = scene.overrideMaterial, ac = renderer.autoClear, mw = scene.matrixWorldAutoUpdate, al = renderer.getClearAlpha();
 			renderer.getClearColor(clear);
