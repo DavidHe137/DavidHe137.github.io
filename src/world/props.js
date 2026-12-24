@@ -802,7 +802,8 @@ export const MOVED = {
 	prop_candle: [-0.548, 0.0795, -0.12], // on the window sill
 	prop_crock: [0.002, 0, 0.0125], // off the counter's upstand
 	prop_jars: [0, 0, 0.003, 0.78], // (a fourth number: its size)
-	stand_noodle_cook: [0, 0, 0.007], // it stood 6 mm in the pot
+	prop_wok: [0, -0.002, 0], // down on its bars
+	stand_noodle_cook: [0, 0, 0.007, [1, 1.085, 1]], // it stood 6 mm in the pot; as much higher as the pot is
 	prop_rainwear_merged_MAT_atlas_ds: [0.035, 0, 0, [0.82, 1, 1]], // the jacket's sleeve was in the side wall
 	prop_sugar_jar: [0, 0, 0.045], // off the bowls behind it
 	stand_ladle: [-1.777, -0.036, -0.391], // the matchbox: the step of whoever fills the bowls with noodles

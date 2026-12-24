@@ -634,7 +634,7 @@ export function createRig(root, opts = {}) {
 				const an = Math.min(0.14, most - bent, lack / (0.05 * root.getWorldScale(_v4).y)); bent += an;
 				for (const b of back) rotateWorld(b, q.setFromAxisAngle(axis, an / back.length));
 			}
-			const nk = bone("neck"), hd = bone("head"); if (bent && nk) { rotateWorld(nk, q.setFromAxisAngle(axis, -0.7 * bent)); if (hd) rotateWorld(hd, q.setFromAxisAngle(axis, -0.25 * bent)); } // (it looks where it reaches, chin up over the rim)
+			const nk = bone("neck"), hd = bone("head"); if (bent && nk) { rotateWorld(nk, q.setFromAxisAngle(axis, -0.65 * bent)); if (hd) rotateWorld(hd, q.setFromAxisAngle(axis, -0.15 * bent)); } // (it looks where it reaches, chin up over the rim)
 		}
 		for (const s of ["L", "R", "L", "R"]) { // (twice: the wrist turns with the forearm, and takes the paw a few millimetres off)
 			const h = handTargets[s];
@@ -734,7 +734,7 @@ export function createRig(root, opts = {}) {
 				if (best <= 5e-4) { lo = hi - 0.15; for (let i = 0; i < 4; i++) { const m = (lo + hi) / 2; tilt(m); if (deep() > 5e-4) lo = m; else hi = m; } }
 				want = hi;
 			}
-			clear.a += (want - clear.a) * Math.min(1, dt * 14); tilt(clear.a);
+			clear.a += (want - clear.a) * Math.min(1, dt * (want > clear.a ? 26 : 10)); tilt(clear.a);
 		}
 
 		// 6c. its paws and forearms stay out of its own head and body: whatever the clip, the reach or the turned head does, they lie
@@ -900,6 +900,8 @@ export function createRig(root, opts = {}) {
 						const u = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))); return (o.prof ? girthAt(o, y) : o.r) - Math.hypot(x - o.ax - o.dx * u, z - o.az - o.dz * u);
 					};
 					const shut = (x, z) => { for (const o of others) if (inside(o, x, z, p.y) > 0) return true; const y = ground(x, z, root.position.y); return y > top || y < bot || !!opts.solid?.(x, z, root.position.y + 0.03, root.position.y + 0.1); }; // (solid: a wall higher than the ground lookup goes, as the backsplash is behind the tomato board)
+					// from above it hangs over the rim of a bowl, not down into it or through its side
+					for (const o of others) if (o.prof) { const P = o.prof, lip = o.y0 + P[P.length - 1][0] + r * 0.8; if (q.y > lip - 0.004 && p.y < lip && p.y > lip - 0.045 && Math.hypot(p.x - o.ax, p.z - o.az) < P[P.length - 1][1] + 0.004) p.y = lip; }
 					// where its root is in there, too, it is eased out to the nearest side
 					for (const o of others) {
 						const d = inside(o, p.x, p.z, p.y); if (d <= 0 || inside(o, q.x, q.z, q.y) <= 0) continue; const e = 5e-4, gx = inside(o, p.x - e, p.z, p.y) - inside(o, p.x + e, p.z, p.y), gz = inside(o, p.x, p.z - e, p.y) - inside(o, p.x, p.z + e, p.y), l = Math.hypot(gx, gz) || 1, m = Math.min(d + 1e-4, 0.005);
@@ -927,7 +929,7 @@ export function createRig(root, opts = {}) {
 				for (let k = 0; k < 4 && low(p); k++) { const a = tail.p[i - 1]; p.x = (p.x + a.x) * 0.5; p.z = (p.z + a.z) * 0.5; }
 				let gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
 				for (const o of lying) { const L2 = o.dx * o.dx + o.dz * o.dz || 1, u = ((p.x - o.ax) * o.dx + (p.z - o.az) * o.dz) / L2; if (u < -0.03 || u > 1.03) continue; const c = Math.max(0, Math.min(1, u)), off = Math.abs((p.x - o.ax) * o.dz - (p.z - o.az) * o.dx) / Math.sqrt(L2); if (off < o.w + 0.008) gy = Math.max(gy, o.ay + o.dy * c + o.h + r); }
-				if (i > 1) { const q = tail.p[i - 1]; for (const u of [0.25, 0.5, 0.75]) { const y = q.y + (p.y - q.y) * u, g = ground(q.x + (p.x - q.x) * u, q.z + (p.z - q.z) * u, root.position.y) + r * 0.7; if (g > y && g < y + 0.03) gy = Math.max(gy, p.y + (g - y) / u * 0.8); } } // it goes over the edge of a board or a lid, not through its corner
+				if (i > 1) { const q = tail.p[i - 1]; for (const u of [0.25, 0.5, 0.75]) { const y = q.y + (p.y - q.y) * u, g = ground(q.x + (p.x - q.x) * u, q.z + (p.z - q.z) * u, root.position.y) + r * 0.7; if (g > y && g < y + 0.03) gy = Math.max(gy, p.y + (g - y) / u); } } // it goes over the edge of a board or a lid, not through its corner
 				if (p.y < gy) {
 					p.y = gy;
 					const pp = tail.pp[i];

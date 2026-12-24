@@ -119,7 +119,7 @@ function rests(k, parts, W, t, out) {
 	let gap = Infinity; const on = [];
 	for (let i = 0; i < foot.length; i += step) { rc.set(v.set(foot[i].x, foot[i].y + 0.01, foot[i].z), DOWN); const h = rc.intersectObjects(targets, false)[0]; if (!h) continue; const g = foot[i].y - h.point.y; gap = Math.min(gap, g); if (g < 0.005) on.push(foot[i]); }
 	if (gap > LIM.rest) { out.push({ t, kind: "rest", a: "obj:" + k, b: "air", depth: Math.min(1, gap), at: arr(c), note: `lies ${isFinite(gap) ? (gap * 1000).toFixed(0) + " mm" : "far"} above what is under it` }); return; }
-	if (k === "wok") return; // (its round bottom hangs between the bars)
+	if (/^(wok|pot)$/.test(k)) return; // (a round bottom hangs between the bars, a flat one stands on their knobs)
 	rc.set(v.copy(c), DOWN); rc.far = 0.045; if (D.objects[k].holder && rc.intersectObjects(targets, false)[0]) return; // (a ladle lies on its cup and the end of its handle: fine as long as it does not stick out over an edge)
 	for (let a = 0; a < 8; a++) { w.set(Math.cos(a * Math.PI / 4), 0, Math.sin(a * Math.PI / 4)); let far = -Infinity; for (const p of on) far = Math.max(far, v.subVectors(p, c).dot(w)); if (far < -0.006) { out.push({ t, kind: "rest", a: "obj:" + k, b: "edge", depth: -far, at: arr(c), note: `its middle is ${(-far * 1000).toFixed(0)} mm beyond what carries it` }); return; } }
 }

@@ -7,15 +7,15 @@
   "reason": "§gate (b): authored hand/tool contact only: food piled in the compost bowl"
  },
  {
-  "a": "^obj:(tomato_\\d|wok_eggs)$",
-  "b": "^obj:(tomato_\\d|wok_eggs)$",
+  "a": "^obj:(slice(_\\d[abc])?|tomato_\\d|wok_eggs)$",
+  "b": "^obj:(slice(_\\d[abc])?|tomato_\\d|wok_eggs)$",
   "kind": "^prop_prop$",
   "within": "wok",
   "reason": "§gate (b): authored hand/tool contact only: food together in the wok"
  },
  {
-  "a": "^obj:(slice_\\d[abc]|tomato_\\d)$",
-  "b": "^obj:(slice_\\d[abc]|tomato_\\d)$",
+  "a": "^obj:(slice(_\\d[abc])?|tomato_\\d)$",
+  "b": "^obj:(slice(_\\d[abc])?|tomato_\\d)$",
   "kind": "^prop_prop$",
   "within": "egg_bowl",
   "reason": "wedges tumbling over one another in the bowl they are tipped out of"

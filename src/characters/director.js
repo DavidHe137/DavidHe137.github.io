@@ -1097,7 +1097,7 @@ export async function createDirector(opts) {
 		return out.length ? (VERTS[key] = out) : out; // (its model may still be on its way)
 	};
 	// the points of a thing that stick out furthest on every side: the lowest of them is where it touches what it stands or lies on
-	const OUTER = {}, OUT_DIRS = Array.from({ length: 60 }, (_, i) => { const y = 1 - (2 * i + 1) / 60, f = i * 2.39996, w = Math.sqrt(1 - y * y); return new THREE.Vector3(Math.cos(f) * w, y, Math.sin(f) * w); });
+	const OUTER = {}, OUT_DIRS = Array.from({ length: 160 }, (_, i) => { const y = 1 - (2 * i + 1) / 160, f = i * 2.39996, w = Math.sqrt(1 - y * y); return new THREE.Vector3(Math.cos(f) * w, y, Math.sin(f) * w); });
 	const outerOf = (k, st) => { const key = k + ":" + st; if (OUTER[key]) return OUTER[key]; const all = vertsOf(k, st), out = [...new Set(OUT_DIRS.map((d) => { let b = null, m = -Infinity; for (const p of all) { const e = p.dot(d); if (e > m) { m = e; b = p; } } return b; }).filter(Boolean))]; return all.length ? (OUTER[key] = out) : out; };
 	// a tool that is at work in a vessel stays inside it: over the rim, off the walls and the floor. How far it has to come up for that.
 	// cfg.rims: {vessel: [radius, height above its foot]}
@@ -1167,7 +1167,7 @@ export async function createDirector(opts) {
 		const w = (u - 0.7) / 0.3; return out.set(_ol.x + (p1.x - _ol.x) * w, _ol.y + (p1.y - _ol.y) * w * w, _ol.z + (p1.z - _ol.z) * w);
 	}
 	function rimUp(o, k, t, h, iv) { // up at once is a jump: 0.8 m a second at most, and slowly down again
-		const L = (o._rim ||= { y: 0, t: -9 }), dt = t - L.t, want = overRim(k, h.position, h.quaternion, objStateAt(k, t), !!o.staff && iv?.mode === "held" && (!iv.wield || !!o._pass));
+		const L = (o._rim ||= { y: 0, t: -9 }), dt = t - L.t, want = overRim(k, h.position, h.quaternion, objStateAt(k, t), !!o.staff && iv?.mode === "held" && (!iv.wield || !!o._pass)) * (o._pass && t < o._pass.from ? 0 : 1); // (still where it lay)
 		L.y = dt >= 0 && dt < 0.12 ? L.y + Math.max(-0.2 * dt, Math.min(0.8 * dt, want - L.y)) : want; L.t = t; return L.y;
 	}
 	// a long thing turned end over end goes round across the front of whoever holds it, not through its belly. q: to, q0: from
@@ -1381,7 +1381,9 @@ export async function createDirector(opts) {
 		const st = objStateAt(k, 0); if (GIRTH[k]) return GIRTH[k]; const V = vertsOf(k, st); if (!V.length) return null; const L = {}; for (const v of V) { const y = Math.round(v.y / 0.003); L[y] = Math.max(L[y] || 0, Math.hypot(v.x, v.z)); }
 		const out = []; let w = 0; for (const y of Object.keys(L).map(Number).sort((a, b) => a - b)) { w = Math.max(w, L[y]); out.push([y * 0.003, w]); } return (GIRTH[k] = out.length > 1 ? out : null);
 	};
-	const NOSE_IN = /^(eat|sniff|wok_sniff|peel|taste|pinch|dig_in|nose)/, ROUND = Object.keys(objects).filter((k) => /^(egg|egg_shell|egg_bowl|tomato|serving_bowl|compost|salt_cellar|dish)$/.test(objects[k].type) && !objects[k].mouth || objects[k].level), BLOCKS = Object.keys(objects).filter((k) => /^(carton|colander|kettle|recipe_card)$/.test(objects[k].type));
+	const FACING = Object.keys(objects).filter((k) => objects[k].type === "pot"); const NOSE_IN = /^(eat|sniff|wok_sniff|peel|taste|pinch|dig_in|nose)/, ROUND = Object.keys(objects).filter((k) => /^(egg|egg_shell|egg_bowl|tomato|serving_bowl|compost|salt_cellar|dish)$/.test(objects[k].type) && !objects[k].mouth || objects[k].level), BLOCKS = Object.keys(objects).filter((k) => /^(carton|colander|kettle|recipe_card)$/.test(objects[k].type));
+	FACING.unshift(...ROUND); // what its head stays out of
+	const STAFFS = Object.keys(objects).filter((k) => objects[k].staff);
 	function evaluate(m, dt, secondary, warm = false) {
 		const t = recipeTime(m);
 		const tt = ((t % CYCLE) + CYCLE) % CYCLE;
@@ -1473,17 +1475,22 @@ export async function createDirector(opts) {
 			const iv = ivAt(k, tt); if (iv.mode !== "held") continue; const o = objects[k], R = rigs[iv.rat];
 			if (iv.tip) { if (o.track?.t === tt) R.setHandShift(rimShift(k, ratObjects[iv.rat].position, tmpA)); continue; }
 			const G = o.mouth || !holdFrame(k).tool || o.type === "egg" ? null : gripsAt(k, iv, tt);
-			if (G) { if (G.moved || reachedFor(k, iv, tt) < 1 || o.holder.position.distanceToSquared(G.p) > 1e-7 || Math.abs(o.holder.quaternion.dot(G.q)) < 0.99999) for (const hs of ["L", "R"]) R.setHandTarget(hs, tmpA.copy(G[hs]).applyQuaternion(o.holder.quaternion).add(o.holder.position), reachedFor(k, iv, tt), G.moved ? 0.6 : 0.3); continue; }
+			if (G) { if (G.moved || reachedFor(k, iv, tt) < 1 || o.holder.position.distanceToSquared(G.p) > 1e-7 || Math.abs(o.holder.quaternion.dot(G.q)) < 0.99999) { const w = reachedFor(k, iv, tt); for (const hs of ["L", "R"]) R.setHandTarget(hs, tmpA.copy(G[hs]).applyQuaternion(o.holder.quaternion).add(o.holder.position).setY(tmpA.y + (iv._took?.over ? 0.09 * (1 - w) : 0)), w, G.moved ? 0.6 : 0.3); } continue; }
 			if (iv.wield && o.track?.t === tt) R.setHandGrip(o.track.p, o.track.q, o.holder.position, o.holder.quaternion);
 		}
 		for (const id of ids) { // its head stays out of the round things it holds or stands at (unless it eats, smells or peels)
 			const r = ratObjects[id].position, s = SEG[id][segAt(id, tt)], near = [];
-			if (!brk && !NOSE_IN.test(s.clip)) for (const k of ROUND) {
+			if (!brk && !NOSE_IN.test(s.clip)) for (const k of FACING) {
 				const h = objects[k].holder, p = h.position; if (!h.visible || Math.abs(p.x - r.x) > 0.2 || Math.abs(p.z - r.z) > 0.2 || Math.abs(p.y - r.y) > 0.14 || ivAt(k, tt).mode === "in") continue;
 				const b = sizeOf(k), R = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
 				if (/^egg(_shell)?$/.test(objects[k].type) && ivAt(k, tt).mode === "held") { const c = middleOf(k, objStateAt(k, tt), h, tmpA); near.push({ x: c.x, z: c.z, r: R, y0: c.y - R, y1: c.y + R }); continue; } // (it may lie on its side)
 				if (objects[k].level) near.push({ x: p.x, z: p.z, r: Math.min(b.max.x - b.min.x, b.max.y - b.min.y) / 2, y0: p.y + b.min.z, y1: p.y + b.max.z }); // (laid down: its z is up)
 				else near.push({ x: p.x, z: p.z, r: R, y0: p.y + b.min.y, y1: p.y + b.max.y });
+			}
+			for (const k of STAFFS) { // and out of the sticks that stand in a pot, or go back into it
+				const h = objects[k].holder, p = h.position, iv = ivAt(k, tt); if (!h.visible || iv.mode === "held" && !(iv.t1 - tt < 0.4) || p.distanceToSquared(r) > 0.04) continue;
+				const b = sizeOf(k), Y = tmpA.set(0, 1, 0).applyQuaternion(h.quaternion);
+				for (let i = 0; i <= 10; i++) { const y = b.min.y + (b.max.y - b.min.y) * i / 10, c = p.y + Y.y * y; if (c > r.y + 0.05) near.push({ x: p.x + Y.x * y, z: p.z + Y.z * y, r: 0.015, y0: c - 0.018, y1: c + 0.018 }); }
 			}
 			rigs[id].setClear(near);
 			// its tail lies beside whoever is behind it, and beside the bowls, not in them
@@ -1515,7 +1522,7 @@ export async function createDirector(opts) {
 			if (c.sides) { // both paws on whatever it holds, also while it is lifted, handed over and set down: on the rim nearest to the rat
 				const H = holdFrame(c.tool), r = ratObjects[c.rat], bx = sizeOf(c.tool), w2 = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.25), 1 - smooth((tt - c.t1) / 0.25)), hp = o.holder.position;
 				if (H.tool && ivAt(c.tool, tt).mode === "held" && ivAt(c.tool, tt).rat === c.rat) continue; if (H.tool) { for (const [hs, sg] of [["L", 1], ["R", -1]]) paw(c.rat, hs, tmpA.set(0.006 * sg, 0.004 * sg, 0).applyAxisAngle(_up, r.rotation.y).add(hp), w2); continue; }
-				const an = Math.atan2(r.position.x - hp.x, r.position.z - hp.z), ph = Math.asin(Math.min(0.85, 0.023 / H.r)), y = hp.y + bx.min.y + (H.rim ? H.h - 0.004 : H.h * 0.5), R = H.r * (H.rim ? 0.97 : o.type === "egg" ? 0.72 : 0.95);
+				const an = Math.atan2(r.position.x - hp.x, r.position.z - hp.z), ph = Math.asin(Math.min(0.85, 0.023 / H.r)), y = hp.y + bx.min.y + (H.rim ? H.h - 0.004 : H.h * 0.5), R = H.r * (H.rim ? 0.97 : o.type === "egg" ? 0.72 : o.type === "scallion" ? 0.8 : 0.95);
 				for (const [hs, sg] of [["L", -1], ["R", 1]]) paw(c.rat, hs, tmpA.set(hp.x + Math.sin(an + sg * ph) * R, y, hp.z + Math.cos(an + sg * ph) * R), w2, H.rim ? 0.3 + 0.75 * smooth((r.position.y + 0.05 - y) / 0.05) : true); // (bent further over a bowl, its head would be in it)
 				continue;
 			}
@@ -1687,7 +1694,7 @@ export async function createDirector(opts) {
 	const REACH = 0.28, _gpa = new THREE.Vector3(), _gpb = new THREE.Vector3(), gripTo = (k, iv, t) => (iv.wield ? clipGrip(iv.rat, SEG[iv.rat][segAt(iv.rat, t)], t) : holdGrip(k, iv, t));
 	// paws first, then the thing: whoever takes a tool from where it lies reaches for it, and it stays there until they have it (0..1)
 	function reachedFor(k, iv, t) {
-		if (!iv._took) { const L = OBJ[k]; let i = L.indexOf(iv); while (L[i - 1]?.mode === "held" && L[i - 1].rat === iv.rat) i--; iv._took = L[i].lift || i === 0 || L[i - 1].mode === "held" ? { t: -9 } : { t: L[i].t0 }; }
+		if (!iv._took) { const L = OBJ[k]; let i = L.indexOf(iv); while (L[i - 1]?.mode === "held" && L[i - 1].rat === iv.rat) i--; iv._took = L[i].lift || i === 0 || L[i - 1].mode === "held" ? { t: -9 } : { t: L[i].t0, over: L[i - 1].mode === "in" && !!cfg.rims?.[L[i - 1].in] }; }
 		return smooth((t - iv._took.t) / (REACH * 0.9));
 	}
 	function passOn(o, iv, t, seen, h) { // (_pass.base: the height of what it lay on, or is laid on)
@@ -1703,7 +1710,7 @@ export async function createDirector(opts) {
 				o._pass = { m: _hoa.clone(), base: L.iv?.mode === "at" ? L.iv.p.y : iv.mode === "at" ? iv.p.y : null, flip: iv.mode === "held" && L.iv?.rat === iv.rat && !iv.wield !== !L.iv.wield && holdFrame(o.id).tool ? 0.038 * Math.max(0, Math.min(1, L.q.angleTo(h.quaternion) - 1.4)) : 0,
 					from: low ? L.t + 0.25 : tool && !same && L.iv?.mode !== "held" && !iv.lift ? L.t + REACH : Math.max(L.t, old && same ? old.from : 0), u: 0, dur: low ? 0.4 : iv.apart ? 0.18 : tool ? 0.36 + 0.14 * Math.min(1, L.q.angleTo(h.quaternion)) : iv.wield && L.iv?.mode === "in" ? 0.5 : PASS, grip: null };
 				if (tool) { const g = same ? L.iv.wield ? clipGrip(iv.rat, SEG[iv.rat][segAt(iv.rat, iv.t0 - 1e-3)], iv.t0 - 1e-3) : holdGrip(o.id, L.iv, t) : gripTo(o.id, iv, t); if (g) o._pass.grip = g.L.clone().add(g.R).multiplyScalar(0.5);
-					if (g && !same && L.iv?.mode !== "held" && !iv.lift) { const r = ratObjects[iv.rat], b = sizeOf(o.id), Y = _gpa.set(0, 1, 0).applyQuaternion(L.q), C = _gpb.set(0, 0.07, 0.03).applyAxisAngle(_up, r.rotation.y).add(r.position).sub(L.p), most = /chopsticks/.test(o.type) ? 0.12 : 0.02; o._pass.grip.y += Math.max(-most, Math.min(most, Math.max(b.min.y + 0.02, Math.min(b.max.y - 0.02, C.dot(Y))) - o._pass.grip.y)); o._pass.take = true; } }
+					if (g && !same && L.iv?.mode !== "held" && !iv.lift) { const r = ratObjects[iv.rat], b = sizeOf(o.id), Y = _gpa.set(0, 1, 0).applyQuaternion(L.q), C = _gpb.set(0, 0.07, 0.03).applyAxisAngle(_up, r.rotation.y).add(r.position).sub(L.p), rim = L.iv?.mode === "in" && cfg.rims?.[L.iv.in], over = rim && Math.abs(Y.y) > 0.3 ? (objects[L.iv.in].holder.position.y + rim[1] + 0.014 - L.p.y) / Y.y : null, most = /chopsticks/.test(o.type) ? 0.12 : 0.02; let at = C.dot(Y); if (over != null) at = Y.y > 0 ? Math.max(at, over) : Math.min(at, over); /* (above the rim of what it stands in) */ o._pass.grip.y += Math.max(-most, Math.min(most, Math.max(b.min.y + 0.02, Math.min(b.max.y - 0.02, at)) - o._pass.grip.y)); o._pass.take = true; } }
 			}
 		}
 		if (o._pass) {
