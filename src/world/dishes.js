@@ -277,7 +277,7 @@ export function crateLid() {
 const sheet = (w, h, c, seg = 0) => tint(seg ? new THREE.CircleGeometry(w, seg) : new THREE.PlaneGeometry(w, h), c); // faces +z
 export function standLabel(kind, box) {
 	const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), parts = [], e = 0.0007;
-	const [inF, inL] = kind === "matchbox" ? [0.0012, 0.0015] : [0.0007, 0.0011]; // (the lid is wider than the box under it: the labels stick to the box)
+	const [inF, inL] = kind === "matchbox" ? [0.0014, 0.0015] : [0.0007, 0.0011]; // (the lid is wider than the box under it: the labels stick to the box)
 	const up = (g, dx, dz, k = 1) => parts.push(g.rotateX(-Math.PI / 2).translate(c.x + dx, box.max.y + e * k, c.z + dz));
 	const front = (g, dx, dy, k = 1) => parts.push(g.translate(c.x + dx, c.y + dy, box.max.z - inF + e * k));
 	const left = (g, dz, dy, k = 1) => parts.push(g.rotateY(-Math.PI / 2).translate(box.min.x + inL - e * k, c.y + dy, c.z + dz));
