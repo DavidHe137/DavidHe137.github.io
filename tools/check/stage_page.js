@@ -23,12 +23,14 @@
 //             ones (6 mm in front), upright both hind feet more than 2.5 mm, unless it sits on its backside
 //   legs      a rat on its haunches with a hind leg pulled straight (over 85 % of its length): it hangs behind its own feet
 //   neck      a head turned or folded more than 125 degrees against the chest
+//   fold      a tail with a corner in it: more than 52 degrees at one joint
+//   tread     a paw put down on somebody else's tail
 //   spill     what is poured, flicked, sprinkled, cracked open or dropped in with no vessel or dish under the spot where it leaves
 import * as THREE from "three";
 import * as C from "./check_page.js";
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), r3 = (x) => Math.round(x * 1000) / 1000, arr = (p) => [r3(p.x), r3(p.y), r3(p.z)];
-const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.0045, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01, balance: 0.045, shaft: 0.004, rump: 0.003, leg: 0.85, neck: 125 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
+const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.0045, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01, balance: 0.045, shaft: 0.004, rump: 0.003, leg: 0.85, neck: 125, fold: 52, tread: 0.002 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
 let D, E;
 
 export async function setup(opts = {}) {
@@ -254,6 +256,20 @@ export function tailLine(R) { // the middle of the tail every 2 mm, and how thic
 	for (let i = 0; i + 1 < P.length; i++) { const n = Math.max(1, Math.ceil(P[i].p.distanceTo(P[i + 1].p) / 0.002)); for (let j = 0; j < n; j++) out.push({ p: P[i].p.clone().lerp(P[i + 1].p, j / n), r: P[i].r + (P[i + 1].r - P[i].r) * j / n, n: P[i].n }); }
 	return out;
 }
+function foldOf(R) { // the sharpest corner in a tail (its first two joints are in the fur)
+	const P = R.tail.map(([o]) => [o.getWorldPosition(new THREE.Vector3()), o.name]), a = new THREE.Vector3(), b = new THREE.Vector3(); let w = { deg: 0, p: P[0][0], n: "" };
+	for (let i = 3; i + 1 < P.length; i++) { const d = a.subVectors(P[i][0], P[i - 1][0]).angleTo(b.subVectors(P[i + 1][0], P[i][0])) * 180 / Math.PI; if (d > w.deg) w = { deg: d, p: P[i][0], n: P[i][1] }; }
+	return w;
+}
+function treads(Q, line) { // does a paw of Q stand in the tail? (from its ankle or wrist to the tips of its toes, as low as the tail is)
+	const F = (Q.soles ||= [["foot", "toe"], ["hand", "finger"]].flatMap(([a, b]) => ["L", "R"].map((s) => { let h = null, L = []; Q.root.traverse((o) => { if (!o.isBone) return; const n = o.name.replace(/[._]/g, ""); if (new RegExp(`^${a}${s}`).test(n)) h ||= o; if (new RegExp(`^${b}.*${s}\\d*$`).test(n)) L.push(o); }); return h && { h, tip: L[L.length - 1] || h, n: h.name }; })).filter(Boolean)); let w = null;
+	const a = new THREE.Vector3(), b = new THREE.Vector3();
+	for (const { h, tip, n } of F) {
+		h.getWorldPosition(a); tip.getWorldPosition(b); if (Math.min(a.y, b.y) > Q.root.position.y + 0.012) continue; const dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz || 1;
+		for (const { p, r } of line) { if (Math.abs(p.y - Math.min(a.y, b.y)) > 0.007) continue; const u = Math.max(0, Math.min(1.25, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l)), d = 0.0035 + r - Math.hypot(p.x - a.x - dx * u, p.z - a.z - dz * u); if (d > LIM.tread && d > (w?.d ?? 0)) w = { d, p, n }; }
+	}
+	return w;
+}
 const UP = new THREE.Vector3(0, 1, 0);
 export function throughTail(line, P, tool = SHAFT.test(P.key || "")) { // straight above and below the middle of the tail: how far it would have to be lifted (or lowered) to come clear of P
 	let worst = null; const dir = new THREE.Vector3(), a = new THREE.Vector3();
@@ -412,6 +428,8 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 				let w = null; for (const p of line) for (const q of tailLine(Q)) { const d = p.r + q.r - p.p.distanceTo(q.p); if (d > 0.0045 && d > 0.5 * (p.r + q.r) && d > (w?.d ?? 0)) w = { d, p }; }
 				if (w) told.push({ t, kind: "tail", a: "rat:" + Q.id, b: "rat:" + R.id, depth: w.d, at: arr(w.p.p), bone: w.p.n, note: `their tails go through each other (${(w.d * 1000).toFixed(0)} mm)` });
 			}
+			const f = foldOf(R); if (f.deg > LIM.fold) told.push({ t, kind: "fold", a: "rat:" + R.id, b: "itself", depth: Math.min(1, f.deg / 1000), at: arr(f.p), bone: f.n, note: `its tail is folded: a corner of ${f.deg.toFixed(0)} degrees at one joint` });
+			for (const Q of W.rats) if (Q.id !== R.id && Q.root.position.distanceTo(R.root.position) < 0.4) { const w = treads(Q, line); if (w) told.push({ t, kind: "tread", a: "rat:" + R.id, b: "rat:" + Q.id, depth: w.d, at: arr(w.p), bone: w.n, note: `${Q.id} has a paw on its tail` }); }
 			const x = selfHit(R); if (x) told.push({ t, kind: "self", a: "rat:" + R.id, b: "itself", depth: x.d, at: x.at, bone: x.bone, note: x.note });
 			for (const k in by) if (SHAFT.test(k) && by[k].some((p) => p.box.intersectsBox(R.box))) { const y = skewered(k, by[k], R); if (y && y.d > LIM.shaft) told.push({ t, kind: "through", a: "obj:" + k, b: "rat:" + R.id, depth: y.d, at: y.at, note: `its handle runs ${(y.d * 1000).toFixed(0)} mm under the skin` }); }
 		}

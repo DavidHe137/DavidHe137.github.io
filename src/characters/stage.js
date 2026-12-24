@@ -111,6 +111,7 @@ export function compileStage(cx) {
 	const capToThing = (q, o) => { const [ax, az, bx, bz] = cap(q); let d = Infinity; for (let i = 0; i <= 6; i++) d = Math.min(d, toThing(ax + (bx - ax) * i / 6, az + (bz - az) * i / 6, o)); return d - BODY.r; };
 
 	// ---------- finding a way (1 cm grid, A*) ----------
+	const TAIL = { r: 0.036, cost: 5 }; // (half the width of a walker, and the tail)
 	const X0 = -2.02, Z0 = -0.64, NX = 408, NZ = 63, CELL = 0.01, LANE = cfg.laneZ ?? -0.075;
 	const statics = {}; // height -> Uint8Array: is there clear floor at this height for a body's half width?
 	function floorAt(y, H = null) { // H: what is carried has to clear what stands there, too
@@ -157,6 +158,11 @@ export function compileStage(cx) {
 			const q = poseAt(id, t); if (Math.abs(q.p.y - y) > 0.12) continue;
 			const [p0, p1, p2, p3] = cap(q);
 			stamp(Math.min(p0, p2) - BODY.r, Math.min(p1, p3) - BODY.r, Math.max(p0, p2) + BODY.r, Math.max(p1, p3) + BODY.r, (x, z) => segSeg(x, z, x, z, p0, p1, p2, p3) - BODY.r, (e) => e < 0.03, wide);
+			// behind whoever stands there lies its tail: a way over it costs as much as a detour of some hand's breadths
+			const g = segAt(id, t); if (!g || t > rs[id].t || (g.kind !== "walk" && g.kind !== "hop")) {
+				const s = Math.sin(q.yaw), c = Math.cos(q.yaw), T0 = [q.p.x - s * 0.085, q.p.z - c * 0.085], T1 = [q.p.x - s * 0.18, q.p.z - c * 0.18], m = TAIL.r;
+				for (let j = Math.max(0, iz(Math.min(T0[1], T1[1]) - m)); j <= Math.min(NZ - 1, iz(Math.max(T0[1], T1[1]) + m)); j++) for (let i = Math.max(0, ix(Math.min(T0[0], T1[0]) - m)); i <= Math.min(NX - 1, ix(Math.max(T0[0], T1[0]) + m)); i++) { const x = X0 + i * CELL, z = Z0 + j * CELL, d = segSeg(x, z, x, z, ...T0, ...T1); if (d < m) cost[j * NX + i] += TAIL.cost * (1 - 0.6 * d / m); }
+			}
 			const A = armful(id, t); if (A) { const [lx, lz] = load(q, A); stamp(lx - A.r, lz - A.r, lx + A.r, lz + A.r, (x, z) => Math.hypot(x - lx, z - lz) - A.r, (e) => e < 0.03, wide); }
 		}
 		return cost;

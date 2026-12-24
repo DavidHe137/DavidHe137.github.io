@@ -121,6 +121,17 @@ function build(type, state) {
 		else if (state === "eaten") g.add(fill([disc(0.04, 0.0165, C("#c65a22")), ...strands(5, 0.034, 0.004, 9, NOODLE).map((x) => x.translate(0, 0.0165, 0))], 0.0165));
 		return g;
 	}
+	if (type === "morsel") { // what a rat takes out of a bowl: held between its paws (the origin), a noodle hangs down before them
+		if (state === "noodle") {
+			const P = [[-0.002, 0.007, -0.003], [0, 0.001, 0.001], [0.002, -0.009, 0.004], [-0.002, -0.02, 0.005], [0.001, -0.031, 0.003], [0.004, -0.037, 0.005]].map((p) => new THREE.Vector3(...p)), Q = P.map((p, i) => new THREE.Vector3(p.x * -1.3 + 0.0032, p.y * 0.74, p.z + 0.0018 * Math.sin(i * 1.7)));
+			g.add(mesh([P, Q].map((L, i) => tint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(L), 14, 0.0016, 6), NOODLE[i]))));
+		} else {
+			const t = state === "tomato", q = new THREE.SphereGeometry(t ? 0.0085 : 0.0078, 11, 8), p = q.attributes.position;
+			for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), n = 1 + 0.14 * Math.sin(x * 520 + 1) * Math.cos(z * 470) + 0.1 * Math.sin(y * 600); if (t) p.setXYZ(k, x * 1.15, Math.min(y, 0.0024) * 0.95, z * 0.9); else p.setXYZ(k, x * n * 1.2, y * n * 0.75, z * n * 0.9); }
+			q.computeVertexNormals(); g.add(mesh([tint(q, t ? C("#c8301a") : C("#f3b92e"))]));
+		}
+		return g;
+	}
 	if (type === "ladle_load") { // what the ladle carries from the wok to a bowl: y up here, the ladle's cup opens to +Z
 		const m = mesh([disc(0.0335, 0, C("#c65a22"), 24), ...topping(0.031, 0.001, 5, { n: 9, size: 0.85 })]);
 		m.geometry.rotateX(Math.PI / 2);

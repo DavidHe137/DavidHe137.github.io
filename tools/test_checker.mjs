@@ -26,6 +26,8 @@ const page = async (d, e) => {
 		["legs: a rat that sits in the air behind its feet", lies, () => { const p = bone("plater", /^foot[._]?L/).getWorldPosition(new T.Vector3()).add(new T.Vector3(0.06, 0, 0)); K.twoBoneIK(bone("plater", /^thigh[._]?L/), bone("plater", /^shin[._]?L/), bone("plater", /^foot[._]?L/), p); }, /^legs .*plater/],
 		["hover: a rat on all fours with a front paw 5 mm up", four[1], () => { const u = bone(four[0], /^upper_arm[._]?L/), f = bone(four[0], /^forearm[._]?L/), h = bone(four[0], /^hand[._]?L/); K.twoBoneIK(u, f, h, h.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 0.005, 0))); }, new RegExp("^hover .*" + four[0])],
 		["neck: a head turned backwards", lies, () => { bone("plater", /^head/).rotateY(2.4); }, /^neck .*plater/],
+		["fold: a tail with a corner in it", lies, () => { bone("plater", /^tail_08/).rotateX(1.7); }, /^fold .*plater/],
+		["tread: a paw put down on a tail", lies, () => { const p = bone("porter_b", /^foot[._]?L/).getWorldPosition(new T.Vector3()), q = bone("scallion_wash", /^tail_07/).getWorldPosition(new T.Vector3()); R.porter_b.position.x += q.x - p.x; R.porter_b.position.z += q.z - p.z; }, /^tread .*scallion_wash.*porter_b/],
 		["jump: a bowl that is somewhere else all of a sudden", lies, (t) => { if (t > lies + 0.5) O.bowl_2.holder.position.x += 0.08; }, /^jump .*bowl_2/],
 	].filter((f) => f[0].includes(only)), out = [];
 	const look = async (t, fn) => {

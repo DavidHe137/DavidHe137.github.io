@@ -400,6 +400,7 @@ export function createRig(root, opts = {}) {
 	for (let i = 1; i <= 20; i++) { const b = bone(`tail_${String(i).padStart(2, "0")}`); if (b) tailBones.push(b); }
 	let lying = []; // long things that lie about, which the tail goes over: [{ax, az, ay, dx, dz, dy, w, h}], from a to a + d, w to each side, h above its middle (setLying)
 	let others = []; // who and what the tail lies beside: [{ax, az, dx, dz, r}], from a to a + d, r wide; a bowl: {ax, az, dx: 0, dz: 0, y0, prof: [[height, radius]..]}; a box: {ax, az, s, c, hx, hz} (setOthers)
+	let lane = null; // where the tail of a rat that stays here is to lie: {line: [[x, y, z]..], w: 0..1, t} (setTailWay; tails.js)
 	const tail = { p: [], pp: [], len: [], on: tailBones.length > 2 }; // §24c: on every tier (low had the raw clip tail, 30-44 mm through the counter)
 	const breath = new Breath(R, opts.breathRate || 1);
 	// rest orientation of the head relative to the character root (for "where is the head facing")
@@ -879,7 +880,18 @@ export function createRig(root, opts = {}) {
 		if (tail.on && !off.has("tail")) updateTail(sdt);
 	}
 
-	const BEND = [[2, 0.96], [4, 0.86], [8, 0.62]], STIFF = 0.22;
+	const BEND = [[2, 0.96], [4, 0.86], [8, 0.62]], STIFF = 0.22, FOLD = 0.68; // (FOLD: the most that one joint ever bends, rad)
+	const climb = (q) => (q.y < root.position.y - 0.003 ? q.y + 0.016 : Math.max(q.y, root.position.y) + 0.02); // how high the next piece can lie, from one that is at q
+	const laneFrom = (p) => { // how far along its lane the third joint is (the hips move about while it stays)
+		const L = lane.line; let best = 1e9, at = 0, s = 0;
+		for (let i = 1; i < Math.min(L.length, 7); i++) { const [ax, , az] = L[i - 1], dx = L[i][0] - ax, dz = L[i][2] - az, l = Math.hypot(dx, L[i][1] - L[i - 1][1], dz), u = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(p.x - ax - dx * u, p.z - az - dz * u); if (d < best) { best = d; at = s + l * u; } s += l; }
+		return at;
+	};
+	const laneAt = (s, u, out) => { // the point s along it; its end stirs a little
+		const L = lane.line; let i = 1, l = 0; for (; i < L.length; i++) { l = Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1], L[i][2] - L[i - 1][2]); if (s <= l || i === L.length - 1) break; s -= l; }
+		if (i >= L.length) return null; const a = L[i - 1], b = L[i], k = s / (l || 1), dx = b[0] - a[0], dz = b[2] - a[2], q = 0.004 * u * u * u * Math.sin(lane.t * 0.9 + seed * 1.7) / (Math.hypot(dx, dz) || 1);
+		return out.set(a[0] + dx * k + dz * q, a[1] + (b[1] - a[1]) * k, a[2] + dz * k - dx * q);
+	};
 	const _tH = V(), _tC = V(), _tW = V();
 	const girthAt = (o, y) => { const P = o.prof, h = y - o.y0; if (h < P[0][0] - 0.004 || h > P[P.length - 1][0] + 0.003) return 0; for (let i = 1; i < P.length; i++) if (h <= P[i][0]) { const k = Math.max(0, (h - P[i - 1][0]) / (P[i][0] - P[i - 1][0])); return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * k + 0.003; } return P[P.length - 1][1] + 0.003; }; // how wide a bowl is at a height
 	function updateTail(dt) {
@@ -898,16 +910,19 @@ export function createRig(root, opts = {}) {
 		}
 		const g = -9.8 * dt * dt;
 		const scale = root.getWorldScale(_v4).y;
+		const lw = lane?.w || 0; let at = lw ? laneFrom(anim[2]) : 0;
 		for (let i = 1; i < m; i++) {
 			const p = tail.p[i], pp = tail.pp[i];
-			const vel = _v1.copy(p).sub(pp).multiplyScalar(0.94); // air drag
+			const vel = _v1.copy(p).sub(pp).multiplyScalar(0.94 - 0.14 * lw); // air drag
 			pp.copy(p);
 			p.add(vel);
 			p.y += g;
 			// pull toward the animated pose: the clip steers the base and the tail's lateral
 			// S-curve (bending stiffness in the horizontal plane), gravity owns the vertical
-			const kh = i <= 2 ? 0.45 : 0.10 * Math.pow(1 - i / m, 0.8) + 0.02;
-			const kv = i <= 2 ? 0.45 : 0.05 * Math.pow(1 - i / m, 1.5) + 0.003;
+			const own = i <= 2 ? 1 : 1 - lw;
+			const kh = i <= 2 ? 0.45 : own * (0.10 * Math.pow(1 - i / m, 0.8) + 0.02);
+			const kv = i <= 2 ? 0.45 : own * (0.05 * Math.pow(1 - i / m, 1.5) + 0.003);
+			if (lw > 0 && i > 2) laneAt(at += tail.len[i - 1], i / m, _v1) && p.addScaledVector(_v1.sub(p), lw * Math.min(0.2, 0.05 * (i - 2)));
 			p.x += (anim[i].x - p.x) * kh;
 			p.z += (anim[i].z - p.z) * kh;
 			p.y += (anim[i].y - p.y) * kv;
@@ -952,7 +967,7 @@ export function createRig(root, opts = {}) {
 				// turned about its parent until it lies free, trying the side it took last time first. (Pulled straight back, or
 				// lifted to the thing's top, the tail stood up behind the rat like an aerial.)
 				if (i > 1) {
-					const q = tail.p[i - 1], top = Math.max(q.y, root.position.y) + 0.02, bot = root.position.y - 0.16;
+					const q = tail.p[i - 1], top = climb(q), bot = root.position.y - 0.16;
 					const inside = (o, x, z, y) => {
 						if (o.hx) { const X = x - o.ax, Z = z - o.az, u = Math.abs(X * o.c - Z * o.s) - o.hx, v = Math.abs(X * o.s + Z * o.c) - o.hz; return -(u > 0 || v > 0 ? Math.hypot(Math.max(u, 0), Math.max(v, 0)) : Math.max(u, v)); }
 						const u = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))); return (o.prof ? girthAt(o, y) : o.r) - Math.hypot(x - o.ax - o.dx * u, z - o.az - o.dz * u);
@@ -985,9 +1000,11 @@ export function createRig(root, opts = {}) {
 				// held on top of the crate, the chef's tail was wound into a coil
 				const low = (q) => { const y = ground(q.x, q.z, root.position.y); return y < root.position.y - 0.16; };
 				for (let k = 0; k < 4 && low(p); k++) { const a = tail.p[i - 1]; p.x = (p.x + a.x) * 0.5; p.z = (p.z + a.z) * 0.5; }
+				// where it hangs over an edge, what stands beside it down there is no floor to be lifted onto
+				if (i > 1) { const q = tail.p[i - 1], up = climb(q); for (let k = 0; k < 4 && ground(p.x, p.z, root.position.y) > up; k++) { p.x = (p.x + q.x) * 0.5; p.z = (p.z + q.z) * 0.5; } }
 				let gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
 				for (const o of lying) { const L2 = o.dx * o.dx + o.dz * o.dz || 1, u = ((p.x - o.ax) * o.dx + (p.z - o.az) * o.dz) / L2; if (u < -0.03 || u > 1.03) continue; const c = Math.max(0, Math.min(1, u)), off = Math.abs((p.x - o.ax) * o.dz - (p.z - o.az) * o.dx) / Math.sqrt(L2); if (off < o.w + 0.008) gy = Math.max(gy, o.ay + o.dy * c + o.h + r); }
-				if (i > 1) { const q = tail.p[i - 1]; for (const u of [0.25, 0.5, 0.75]) { const y = q.y + (p.y - q.y) * u, v = u - Math.min(0.24, 0.007 / tail.len[i - 1]), gx = q.x + (p.x - q.x) * v, gz = q.z + (p.z - q.z) * v, e = Math.min(p.y, q.y) < root.position.y - 0.003 ? 0.006 : 0; let g = Math.max(ground(q.x + (p.x - q.x) * u, q.z + (p.z - q.z) * u, root.position.y), ground(gx, gz, root.position.y)); if (e) g = Math.max(g, ground(gx + e, gz, root.position.y), ground(gx - e, gz, root.position.y), ground(gx, gz + e, root.position.y), ground(gx, gz - e, root.position.y)); g += r * 0.8; if (g > y && g < y + 0.03) gy = Math.max(gy, p.y + (g - y) / u); } } // it goes over the edge of a board or a lid, not through its corner
+				if (i > 1) { const q = tail.p[i - 1]; for (const u of [0.25, 0.5, 0.75]) { const y = q.y + (p.y - q.y) * u, v = u - Math.min(0.24, 0.007 / tail.len[i - 1]), gx = q.x + (p.x - q.x) * v, gz = q.z + (p.z - q.z) * v, e = Math.min(p.y, q.y) < root.position.y - 0.003 ? 0.006 : 0; let g = Math.max(ground(q.x + (p.x - q.x) * u, q.z + (p.z - q.z) * u, root.position.y), ground(gx, gz, root.position.y)); if (e) g = Math.max(g, ground(gx + e, gz, root.position.y), ground(gx - e, gz, root.position.y), ground(gx, gz + e, root.position.y), ground(gx, gz - e, root.position.y)); if (g > climb(q)) continue; g += r * 0.8; if (g > y && g < y + 0.03) gy = Math.max(gy, p.y + (g - y) / u); } } // it goes over the edge of a board or a lid, not through its corner
 				if (p.y < gy) {
 					p.y = gy;
 					const pp = tail.pp[i];
@@ -995,6 +1012,14 @@ export function createRig(root, opts = {}) {
 					pp.z += (p.z - pp.z) * 0.35;
 				}
 			}
+		}
+		// whatever it was pushed into: no joint is a corner. (From the root out; the length of every piece is right after that, too)
+		for (let i = 2; i < m; i++) {
+			const a = _v1.copy(tail.p[i - 1]).sub(tail.p[i - 2]), b = _v2.copy(tail.p[i]).sub(tail.p[i - 1]), an = a.angleTo(b); if (!(an > FOLD)) continue;
+			const ax = a.clone().cross(b); if (ax.lengthSq() < 1e-14) ax.set(0, 1, 0); // (straight back on itself)
+			tail.p[i].copy(tail.p[i - 1]).add(a.applyAxisAngle(ax.normalize(), FOLD).setLength(tail.len[i - 1]));
+			const p = tail.p[i], q = tail.p[i - 1], gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6); // (and not into the floor: along it)
+			if (p.y < gy && gy < climb(q)) { const l = tail.len[i - 1], dy = Math.min(l * 0.9, gy - q.y), h = Math.hypot(p.x - q.x, p.z - q.z) || 1e-6, k = Math.sqrt(l * l - dy * dy) / h; p.set(q.x + (p.x - q.x) * k, q.y + dy, q.z + (p.z - q.z) * k); }
 		}
 		// write bones: align each bone's direction with its particle segment, base to tip
 		// (one pass: each bone's world matrix is made once, from its parent's finished one)
@@ -1036,6 +1061,7 @@ export function createRig(root, opts = {}) {
 		setHandGrip(fromP, fromQ, toP, toQ) { const q = toQ.clone().multiply(fromQ.clone().invert()); handShift = null; handTurn = fromP.distanceToSquared(toP) > 1e-7 || Math.abs(q.w) < 0.99999 ? { from: fromP.clone(), to: toP.clone(), q } : null; },
 		setOthers(list) { others = list; },
 		setLying(list) { lying = list; },
+		setTailWay(line, w = 0, t = 0) { lane = line && w > 0 ? { line, w, t } : null; },
 		tailLine() { return tail.p; }, // where its tail lay last (world)
 		setPlanting(on) { plantEnabled = on; },
 		setStride(v) { if (v && !stride) { strideDir.x = v.x; strideDir.z = v.z; } stride = v; },

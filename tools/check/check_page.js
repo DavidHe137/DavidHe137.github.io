@@ -205,7 +205,7 @@ function allowed(x, t) {
 
 export async function init(opts = {}) {
 	E = window.__engine; D = E.director;
-	O = { tol: 0.010, pawTol: 0.016, sinkTol: 0.010, floatTol: 0.010, objTol: 0.010, capQ: 0.9, coreQ: 0.5, ratStride: 3, gateK: 1, boneVerts: 80, objVerts: 160, allow: [], viewCams: ["default", "counter", "wide"], ...opts };
+	O = { tol: 0.010, ratTol: 0.005, pawTol: 0.016, sinkTol: 0.010, floatTol: 0.010, objTol: 0.010, capQ: 0.9, coreQ: 0.5, ratStride: 3, gateK: 1, boneVerts: 80, objVerts: 160, allow: [], viewCams: ["default", "counter", "wide"], ...opts };
 	CAP = O.cap || 0.05;
 	O.allowRx = (O.allow || []).map((a) => ({ ...a, A: new RegExp(a.a), B: new RegExp(a.b || ".*"), K: new RegExp(a.kind || ".*") }));
 	propRoot = E.propsApi?.object || E.props?.object || null;
@@ -398,7 +398,7 @@ export function sample(t, { only = null, focus = null } = {}) { // focus: Set of
 		if (focus && !focus.has(A.id) && !focus.has(B.id)) continue;
 		if (!A.box.intersectsBox(B.box)) continue;
 		let cand = false;
-		for (const ca of A.caps) { for (const cb of B.caps) { if (ca.box.intersectsBox(cb.box) && segSeg(ca.a, ca.b, cb.a, cb.b) < Math.max(ca.rCore + cb.rCore, ca.r + cb.r - O.tol * O.gateK)) { cand = true; break; } } if (cand) break; }
+		for (const ca of A.caps) { for (const cb of B.caps) { if (ca.box.intersectsBox(cb.box) && segSeg(ca.a, ca.b, cb.a, cb.b) < Math.max(ca.rCore + cb.rCore, ca.r + cb.r - O.ratTol * O.gateK)) { cand = true; break; } } if (cand) break; }
 		if (!cand) continue;
 		const ck = "rr|" + A.id + "|" + A.hash + "|" + B.id + "|" + B.hash;
 		let x = noCache ? undefined : CACHE.get(ck);
@@ -407,7 +407,7 @@ export function sample(t, { only = null, focus = null } = {}) { // focus: Set of
 			const SA = skinRat(A), SB = skinRat(B);
 			const cut = crosses(SA.part, SB.part), r1 = cut && pairDepth(SA, SB.part, null), r2 = cut && pairDepth(SB, SA.part, null);
 			const r = !r1 ? r2 : !r2 ? r1 : r1.d >= r2.d ? r1 : r2;
-			x = !r || r.d <= O.tol ? null : { kind: "rat_rat", a: "rat:" + A.id, b: "rat:" + B.id, rats: [A.id, B.id], depth: r3(Math.min(r.d, CAP)), at: arr(r.at), bone: boneOfPoint(A, r.at) + "/" + boneOfPoint(B, r.at) };
+			x = !r || r.d <= O.ratTol ? null : { kind: "rat_rat", a: "rat:" + A.id, b: "rat:" + B.id, rats: [A.id, B.id], depth: r3(Math.min(r.d, CAP)), at: arr(r.at), bone: boneOfPoint(A, r.at) + "/" + boneOfPoint(B, r.at) };
 			if (!noCache) CACHE.set(ck, x);
 		} else STATS.hit++;
 		if (!x) continue;

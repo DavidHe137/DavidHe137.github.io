@@ -33,6 +33,8 @@ import { dishModel } from "../world/dishes.js";
 import * as THREE from "three";
 import { createRig, readAnimMeta, retargetClips, rng, propCorrection } from "./rig.js";
 import { compileStage, holdOf } from "./stage.js";
+import { planTails } from "./tails.js";
+import { makeBites } from "./bites.js";
 
 const V3 = (a) => new THREE.Vector3(a?.[0] ?? 0, a?.[1] ?? 0, a?.[2] ?? 0);
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -273,10 +275,10 @@ export async function createDirector(opts) {
 	}
 
 	// the ways that were found when it was last checked: see stage.js, `kept`. ?ways=0: look for them again
-	let WAYS = null;
+	let WAYS = null, LANES = null; // (and the lanes of the tails: tails.js)
 	if (Array.isArray(cfg.ways)) WAYS = cfg.ways; // handed over by another page that has just looked for them (tools/check_stage.mjs)
 	else if (cfg.ways && opts.ways !== null && !(typeof location !== "undefined" && new URLSearchParams(location.search).get("ways") === "0")) {
-		try { const j = await (await fetch(cfg.ways)).json(); if (j.collision === COLL?.head.fp) WAYS = j.ways; else console.info("[director] the kept ways are from another room"); } catch (e) { console.info("[director] no kept ways:", e.message); }
+		try { const j = await (await fetch(cfg.ways)).json(); if (j.collision === COLL?.head.fp) { WAYS = j.ways; LANES = j.tails; } else console.info("[director] the kept ways are from another room"); } catch (e) { console.info("[director] no kept ways:", e.message); }
 	}
 
 	// ---------- places ----------
@@ -1463,6 +1465,26 @@ export async function createDirector(opts) {
 	const onEgg = (r, sg, c, dy, out) => { _oa.set(0.021 * sg, 0, 0.024).applyAxisAngle(_up, r.rotation.y).add(r.position); const dx = _oa.x - c.x, dz = _oa.z - c.z, l = Math.hypot(dx, dz) || 1; return out.set(c.x + dx / l * 0.02, c.y + dy, c.z + dz / l * 0.02); }; // (the side of it that this paw comes from)
 	const FACING = Object.keys(objects).filter((k) => objects[k].type === "pot"); const NOSE_IN = /^(eat|sniff|wok_sniff|peel|taste|pinch|dig_in|nose)/, ROUND = Object.keys(objects).filter((k) => /^(egg|egg_shell|egg_bowl|tomato|serving_bowl|compost|salt_cellar|dish)$/.test(objects[k].type) && !objects[k].mouth || objects[k].level), BLOCKS = Object.keys(objects).filter((k) => /^(carton|colander|kettle|recipe_card)$/.test(objects[k].type));
 	FACING.unshift(...ROUND); // what its head stays out of
+	// what a tail could run into from t0 to t1: everything that stands about during that time, and the wok and the pot
+	const TAILS = STAGE && planTails({ kept: STAGE.kept ? LANES : null, ids, SEG, segAt, poseOf: ratPose, scaleOf: (id) => ratObjects[id].scale.x, postureOf, ground, solidAbove, standing(t0, t1) {
+		const out = [];
+		for (const k in OBJ) {
+			if (objects[k].mouth) continue; const b = sizeOf(k); if (!b || b.isEmpty()) continue; const seen = [];
+			for (const iv of OBJ[k]) {
+				if (iv.t0 >= t1 || iv.t1 <= t0 || iv.mode !== "at" || objStateAt(k, Math.max(t0, iv.t0)) === "gone" || seen.some((p) => p.distanceTo(iv.p) < 0.004)) continue; seen.push(iv.p);
+				const p = iv.p, a = iv.yaw || 0, P = girthOf(k), tool = holdFrame(k).tool, sc = objects[k].type === "scallion", s = Math.sin(a), c = Math.cos(a);
+				if (P && !tool && !sc && (ROUND.includes(k) || cfg.rims?.[k] || cfg.vessels?.[k])) { out.push({ id: k, x: p.x, z: p.z, y0: p.y, y1: p.y + P.at(-1)[0], radiusAt: (h) => { let w = 0; for (const [y, r] of P) { w = r; if (y >= h) break; } return w; } }); continue; }
+				const [a0, a1, c0, c1, h] = sc ? [b.min.x, b.max.x, b.min.y, b.max.y, b.max.z - b.min.z] : tool ? [b.min.y, b.max.y, b.min.z, b.max.z, b.max.x - b.min.x] : [b.min.z, b.max.z, b.min.x, b.max.x, b.max.y - b.min.y], u = (c0 + c1) / 2, v = (a0 + a1) / 2;
+				out.push({ id: k, x: p.x + u * c + v * s, z: p.z - u * s + v * c, y0: p.y, y1: p.y + h, s, c, hx: (c1 - c0) / 2, hz: (a1 - a0) / 2, flat: tool });
+			}
+		}
+		return out;
+	} });
+	// the finished bowls, and how high the food stands in them by now
+	const _bb = new THREE.Box3(), BITES = STAGE && makeBites({ ids, rigs, ratObjects, parent: scene, bowls: () => Object.keys(objects).filter((k) => objects[k].type === "serving_bowl" && /^(garnished|served|half)$/.test(objStateAt(k, now))).map((k) => {
+		const h = objects[k].holder; let top = h.position.y + 0.03; h.traverseVisible((x) => { if (x.name === "fill") top = _bb.setFromObject(x).max.y - 0.006; });
+		return { x: h.position.x, y: h.position.y, z: h.position.z, r: cfg.rims?.[k]?.[0] || 0.06, top };
+	}) }); let now = 0;
 	const STAFFS = Object.keys(objects).filter((k) => objects[k].staff || /chopsticks/.test(objects[k].type));
 	function evaluate(m, dt, secondary, warm = false) {
 		const t = recipeTime(m);
@@ -1599,6 +1621,8 @@ export async function createDirector(opts) {
 				const T = rigs[o].tailLine(); for (let i = 1; i < T.length; i++) { const a = T[i - 1], b = T[i]; if (Math.abs(a.y - r.y) < 0.02 && Math.abs(b.y - r.y) < 0.02) lying.push({ ax: a.x, ay: a.y, az: a.z, dx: b.x - a.x, dy: b.y - a.y, dz: b.z - a.z, w: 0.001, h: 0.004 * (1 - i / T.length) + 0.0012 }); }
 			}
 			rigs[id].setLying(lying);
+			const stay = curBreak ? null : TAILS?.at(id, tt); // where it stays, there is a lane for its tail
+			if (stay) { const a = ratObjects[id].rotation.y - stay.yaw; rigs[id].setTailWay(stay.line, Math.max(0, 1 - Math.hypot(r.x - stay.p.x, r.z - stay.p.z) / 0.035) * Math.max(0, 1 - Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) / 0.45), tt); } else rigs[id].setTailWay(null);
 		}
 		const aim = {}, paw = (id, hs, p, w, lean = true) => { if (w < 1e-3) return; const a = (aim[id + hs] ||= { id, hs, p: new THREE.Vector3(), w: 0, lean: 0 }); if (w >= a.w) a.lean = lean; a.p.addScaledVector(p, w); a.w += w; }; // (from one thing to the next: both count, by their weight)
 		for (const c of crewNow) {
@@ -1646,9 +1670,11 @@ export async function createDirector(opts) {
 			const iv = ivAt(k, tt); if (!iv.tip) continue; const id = iv.rat, h = objects[k].holder, w = Math.min(smooth((tt - iv.t0) / 0.25), 1 - smooth((tt - iv.t1 + 0.25) / 0.25));
 			h.updateMatrixWorld(true); for (const [hs, sg] of [["L", 1], ["R", -1]]) paw(id, hs, onShell(k, h, ratObjects[id], sg, 0.085, tmpA, 0.005), w, 0.5);
 		}
+		now = tt; if (BITES && !curBreak) for (const id of ids) BITES.reach(id, SEG[id][segAt(id, tt)], tt, paw);
 		for (const k in aim) { const a = aim[k]; rigs[a.id].setHandTarget(a.hs, a.p.divideScalar(a.w), Math.min(1, a.w), a.lean); }
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
 		placeObjects(tt);
+		if (BITES) { if (curBreak) BITES.clear(); else BITES.show(); }
 		noteEffects(tt, dt);
 		if (DRIVES.length) applyDrives(tt);
 		if (ropes.length) updateRopes(tt);
@@ -2416,7 +2442,7 @@ export async function createDirector(opts) {
 		rigs,
 		objects,
 		schedule: { segments: SEG, objects: OBJ, states: OST, tasks: STAGE.ends, cues: STAGE.cues, crew: CREW },
-		stage: STAGE,
+		stage: STAGE, tails: TAILS,
 		dispose() { // takes its objects out of the scene again (tools swap the script in a running page: ctx.replan)
 			for (const o of Object.values(objects)) {
 				if (o.adopted) { o.was.parent.add(o.adopted); o.adopted.position.copy(o.was.p); o.adopted.quaternion.copy(o.was.q); o.adopted.scale.copy(o.was.s); o.adopted.visible = true; }
