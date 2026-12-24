@@ -9,6 +9,7 @@
 		"whisk_l": {"at": [0.7825, 0.92, -0.2727], "yaw": 15},
 		"c2_wait": {"at": [0.872, 0.92, -0.38], "yaw": 0},
 		"right_back": {"at": [0.8345, 0.92, -0.404], "yaw": 15},
+		"whisk_close": {"at": [0.8473, 0.92, -0.3128], "yaw": 15},
 		"whisk_r": {"at": [0.8585, 0.92, -0.3138], "yaw": 15},
 		"scrub_at": {"at": [0.8834, 0.92, -0.0585], "yaw": 195},
 		"foot_c": {"at": [0.52, 0.92, -0.375], "yaw": 0},
@@ -44,7 +45,7 @@
 			{"rat": "cracker_1", "go": "c1_turn", "face": 200},
 			{"rat": "cracker_1", "go": "whisk_l"},
 			{"cue": "sticks_there", "rats": ["cracker_1"]},
-			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "whisk_lead", "partner": "whisk_partner"}, "on": "egg_bowl", "face": 15, "partnerAt": [0.084, 0.02], "tool": "chopsticks", "grips": [3, 2], "loops": 8, "keep": true, "after": "shell_2"},
+			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "whisk_lead", "partner": "whisk_partner"}, "on": "egg_bowl", "face": 15, "partnerAt": [0.073, 0.022], "tool": "chopsticks", "grips": [3, 2], "loops": 8, "keep": true, "after": "shell_2"},
 			{"state": "egg_bowl", "is": "beaten", "rat": "cracker_1", "on": "none", "frac": 0.45}
 		]},
 		{"id": "shell_2", "at": 5.2, "steps": [
@@ -54,7 +55,8 @@
 			{"drop": "egg_2", "into": "carton", "slot": [-0.022, 0.03, 0.029], "slotRot": [90, 0, 0], "rat": "cracker_2", "on": "now"},
 			{"rat": "cracker_2", "go": "c2_wait", "clip": "carry_pair"},
 			{"cue": "c2_aside", "rats": ["cracker_2"]},
-			{"rat": "cracker_2", "go": "whisk_r", "clip": "carry_pair", "after": "sticks_there"}
+			{"rat": "cracker_2", "go": "whisk_r", "clip": "carry_pair", "after": "sticks_there"},
+			{"rat": "cracker_2", "go": "whisk_close", "clip": "carry_pair"}
 		]},
 		{"id": "salt", "at": 5.2, "steps": [
 			{"rat": "seasoner", "do": "pinch", "at": "p_seasoner"},
