@@ -12,7 +12,7 @@
 	"objects": [
 		{"id": "noodles", "type": "noodles", "state": "dry", "at": "hand", "rim": true, "holdY": 0.106, "holdZ": 0.041},
 		{"id": "long_chopsticks", "type": "chopsticks", "slip": [0, 0.014, 0], "state": "_", "in": "pot", "slot": [-0.0585, 0.1712, 0.056], "slotRot": [-90, 0, 11]},
-		{"id": "plating_spider", "type": "spider", "state": "_", "layRoll": 90, "in": "colander", "slot": [-0.1623, 0.1167, 0.0794], "slotRot": [-98.12, 16.12, -62.79]},
+		{"id": "plating_spider", "type": "spider", "state": "_", "layRoll": 90, "in": "colander", "slot": [-0.1462, 0.1167, 0.1062], "slotRot": [-100.81, 14.48, -52.62]},
 		{"id": "noodle_clump_1", "type": "noodles", "state": "cooked", "in": "colander", "slot": [-0.03, 0.062, -0.012]},
 		{"id": "noodle_clump_2", "type": "noodles", "state": "cooked", "in": "colander", "slot": [0.0, 0.07, 0.0]},
 		{"id": "noodle_clump_3", "type": "noodles", "state": "cooked", "in": "colander", "slot": [0.03, 0.062, 0.012]}
