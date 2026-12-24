@@ -13,6 +13,7 @@ done is reported as a problem and has to be changed in the script.
 | Where a thing is | in exactly one place: lying `at` a place, `in` a container, `held` in paws, or on its way for a fraction of a second. Its height at rest is found from the meshes |
 | Hand-overs | both rats stand two holds apart, the thing does not move while it changes paws |
 | Walks | go round things and round rats (also those that will come by), wait until the way is free, step back from the work before turning |
+| Tails | wherever a rat stays for a while, a lane for its tail is looked for before the round begins (`tails.js`): beside the things that lie there, out of the ways of the others, not over an edge it need not hang over, without a sharp bend. Whoever walks goes round the tail of a rat that stands (`TAIL` in `stage.js`: it costs as much as a detour, it is no wall) |
 | Waiting | a rat that waits longer than 4 s grooms, scratches, sniffs the air or naps by itself (seeded). At a bowl or pan it waits on its haunches |
 | Heads, hops, reach | the head is lifted out of a bowl, pot, tomato or standing sticks in front of it; paws that have to reach further take the back along; no rat sits up beneath a shelf |
 
@@ -24,9 +25,11 @@ Every contact has one side that is fixed and one that follows, decided here and 
 |---|---|---|
 | taking a tool | the tool stays where it lies | the paws go to it (over the rim, if it stands in a vessel); only when they have it does it move (`REACH`) |
 | holding a tool | the paws keep their places in the tool's own frame | the paws' targets come from the tool, wherever it goes; it turns about the paws, not about its own end; from one hold to the next the paws slide along it |
-| a staff (`"staff": true`: chopsticks) | the paws' height | it is held wherever along its length they are, stands on its lower end at their feet, and is lifted over the rim of a bowl as its holder comes up to it (`rims` in stage.json: [radius, height]) |
+| a staff (`"staff": true`: chopsticks) | the paws' height | it is held wherever along its length they are, stands on its lower end at their feet, and is lifted over the rim of a bowl as its holder comes up to it (`rims` in stage.json: [radius, height]; put away, it stands in a cup, `stick_post`, not loose among the eggs) |
 | paws against its own body | the body | paws and forearms lie against the skin, measured from the mesh (`own.shells`); if they are on a tool, the head gives way instead |
 | tail against things | the thing | the tail lies beside it, at its real width at the height of the tail (`prof`), round its corners, over what lies flat, and hangs outside the rim |
+| a tail and its lane | the lane (`tails.js`, kept in `stage.ways.json`) | the tail is drawn onto it once the rat stands there (`setTailWay`); on the way there it drags behind. No joint bends more than `FOLD` |
+| a bite | the food in the bowl | the paws go into the bowl on the rat's own side, only as far as the arms reach, and bring a noodle, a lump of egg or a piece of tomato to the mouth (`bites.js`, during `eat` and `eat_b`) |
 | a tool that lies down | the ground, a rim | it tips until both of its ends rest on something (`layOn`); a ladle lies on its cup and the end of its handle |
 | a paw on what it holds | the place and the angle of the paw (`putPaw`) | palm against the side of the handle it is on, fingers round it (`setGrasp`); under a heap the palm is up; with `spread` one paw is ahead of the other. The wrist, the elbow, the lean of the back and the turn of the chest follow from that |
 | two rats at one bowl | the bowl | each paw goes to the nearest point of the outside of the bowl (`onShell`), never through the rim |
@@ -61,10 +64,10 @@ of one task follow each other; tasks run side by side, a rat does one step at a 
 | step | |
 |---|---|
 | `{rat, go: place, face?}` | walk there |
-| `{rat, stepBack: m, side?: deg, clip?}` | back from its work, still facing it (`clip: "carry_pair"`: on two legs, when there is something under its nose) |
+| `{rat, stepBack: m, side?: deg, clip?, past?: [things]}` | back from its work, still facing it, or with less than 0 straight up to it (`past`: what it may touch there; `clip: "carry_pair"`: on two legs, when there is something under its nose) |
 | `{rat, do: clip, on?: thing, at?: place, face?, loops? \| for?, look?, back?}` | a clip, at the spot that its station asks for |
 | `{crew: [lead, partner], do: {lead, partner}, on, face, tool?, grips?, loops?, keep?, lean?, to?, level?, partnerAt?: [left, back], gap?}` | two rats at one thing; the partner's spot comes from the lead's clip. `level`: the height they stand at if the thing lies on something. `tool`: goes into the lead's paws by the clip; afterwards it lies where the clip leaves it, or `to` a place, `lean`s in a pan, `keep: "ready"` stays in the paws in the pose of the clip, `keep: true` is held before the chest |
-| `{rat, pick: thing, face?}`, `{rat, put: thing, to: place \| {in, slot}, face?, yaw?}` | bend down and take it, set it down. Serving bowls are not lifted but pushed (`push` on the object) |
+| `{rat, pick: thing, face?, raise?}`, `{rat, put: thing, to: place \| {in, slot}, face?, yaw?}` | bend down and take it, set it down. `raise: seconds`: something long only goes up once its holder has straightened up. Serving bowls are not lifted but pushed (`push` on the object) |
 | `{give: thing, from, to}` | hand over, both on the same floor. From one floor to another a long thing is not handed over (the one above bows into it): `put` it on the edge of the higher floor, and the other one takes it with `pick` |
 | `{swing: bowl, crew: [a, b], from?, face, at \| down: place, way?, wayIn?}` | two rats side by side lift a big bowl and turn round with it; `down`: set it down there. `swing: ""`: they turn without anything. `helpers: [rat]`: more paws on the rim. `by: [x, z]`: the way bulges by that much in the middle. `rest: [x0, x1, z0, z1]`: over this top it is slid along, not carried |
 | `{rat, turn: clip, tau, face, with?: tool}` | keeps the pose of a clip and turns with what it holds |
@@ -107,7 +110,7 @@ board. A measure of depth does not see that, the walls are thinner than what it 
 `support` (it would tip over), `rat_prop`, `rat_rat`, `prop_prop`, `held_vs_holder`, `held_vs_surface` (one mesh inside another, how deep), `rest` (a thing lies on nothing, or over an
 edge), `grip` (nobody's paws at a thing that is carried), `balance` (nobody could carry it like that: its weight is more than 45 mm
 beside the paws that hold it, and it lies on nothing else either), `reach` (a paw stops more than a centimetre short of what it reaches for, for longer than a hand-over takes), `jump` (more than 6 cm in one frame), `hover` (paws that hang above the floor: 2 mm is enough), `rump` (hips past the edge of the stand), `legs` (a hind leg pulled straight),
-`neck` (a head turned too far), `foot`, `rat_float`, `rat_sunk`. What may touch is in `tools/check/allow.json`, with the reason.
+`neck` (a head turned too far), `fold` (a tail with a corner in it), `tread` (a paw put down on somebody's tail), `foot`, `rat_float`, `rat_sunk`. What may touch is in `tools/check/allow.json`, with the reason.
 
 ## Several at once
 

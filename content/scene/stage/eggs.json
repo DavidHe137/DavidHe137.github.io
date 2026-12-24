@@ -38,7 +38,7 @@
 			{"state": "egg_2", "is": "gone"}
 		]},
 		{"id": "eggs", "at": 1.5, "steps": [
-			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "crack_lead", "partner": "crack_partner"}, "on": "egg_bowl", "at": "crack_l", "face": 15, "partnerAt": [0.084, 0.003], "tool": "egg_1", "keep": true},
+			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "crack_lead", "partner": "crack_partner"}, "on": "egg_bowl", "at": "crack_l", "face": 15, "partnerAt": [0.09, 0.003], "tool": "egg_1", "keep": true},
 			{"state": "egg_1", "is": "shell_b", "rat": "cracker_1", "on": "split", "delay": -0.1},
 			{"state": "egg_2", "is": "a", "rat": "cracker_1", "on": "split", "delay": -0.1},
 			{"split": "egg_1", "part": "egg_2", "to": "cracker_2", "rat": "cracker_1", "delay": -0.1},
