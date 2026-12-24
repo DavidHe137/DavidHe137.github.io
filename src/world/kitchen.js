@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { tryGLTF } from "../engine/assets.js";
 import { applyLightmaps, applyLightmapManifest, loadLightsManifest } from "../engine/lighting.js";
 import { buildKitchenStandin } from "../engine/standins.js";
+import { settleKitchen } from "./settle.js";
 
 export async function loadKitchen(quality) {
 	const gltf = await tryGLTF("/assets/models/kitchen.glb");
@@ -11,6 +12,7 @@ export async function loadKitchen(quality) {
 	if (gltf) {
 		root = gltf.scene;
 		root.name = root.name || "kitchen";
+		settleKitchen(root);
 		root.traverse((o) => { if (o.isLight) gltfLights.push(o); });
 		// environment-track contract: assets/textures/lightmaps/{lightmaps,lights}.json (+ per-material extras)
 		manifest = await applyLightmapManifest(root);

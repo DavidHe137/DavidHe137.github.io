@@ -33,6 +33,7 @@ const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return
 
 export function createRecordPlayer(root, { THREE, renderer, scene } = {}) {
 	const object = root.getObjectByName("record_player") || root;
+	if (object !== root) object.position.z += 0.0095; // its open lid stood 9 mm in the post of the window behind it
 	let meta = {};
 	try { meta = JSON.parse(object.userData.rp_meta || "{}"); } catch { meta = {}; }
 	const Y = meta.yaw || { rest: 0.06, lead_in: -0.749, run_out: -1.01 };
