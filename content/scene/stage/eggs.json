@@ -47,7 +47,7 @@
 			{"rat": "cracker_1", "go": "c1_turn", "face": 200},
 			{"rat": "cracker_1", "go": "whisk_l"},
 			{"cue": "sticks_there", "rats": ["cracker_1"]},
-			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "whisk_lead", "partner": "whisk_partner"}, "on": "egg_bowl", "face": 15, "partnerAt": [0.0755, 0.022], "tool": "chopsticks", "grips": [3, 2], "loops": 8, "keep": true, "after": "shell_2"},
+			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "whisk_lead", "partner": "whisk_partner"}, "on": "egg_bowl", "face": 15, "partnerAt": [0.0765, 0.018], "tool": "chopsticks", "grips": [3, 2], "rim": {"on": "egg_bowl", "grip": [-0.006, 0.03, -0.004]}, "loops": 8, "keep": true, "after": "shell_2"},
 			{"state": "egg_bowl", "is": "beaten", "rat": "cracker_1", "on": "none", "frac": 0.45}
 		]},
 		{"id": "shell_2", "at": 5.2, "steps": [

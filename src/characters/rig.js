@@ -404,7 +404,7 @@ export function createRig(root, opts = {}) {
 		for (const [b, p] of pts) { _sp.copy(p).applyMatrix4(b.matrixWorld); if (_sp.y > rootY + 0.02) continue; const g = ground(_sp.x, _sp.z, rootY), e = g - _sp.y; if (e > d && e < 0.03 && g < rootY + 0.014) d = e; } // (a higher step beside it is a wall, not its floor)
 		return d;
 	}
-	const handTargets = { L: null, R: null }; let handShift = null; // handShift: how far both paws are from where the clip has them
+	const handTargets = { L: null, R: null }; let handShift = null, handTurn = null; // handShift: how far both paws are from where the clip has them
 	const clear = { list: [], a: 0 }, HEAD_BALLS = [[0.1, 0.018], [0.55, 0.016], [1, 0.007]]; // the head as three balls between its joint and the nose
 	let plantEnabled = true, stride = null; // stride: {clip, t, x, z (unit, world: where the body goes), w}
 	const strideDir = { x: 0, z: 0 }, STANCE = 0.62;
@@ -584,7 +584,7 @@ export function createRig(root, opts = {}) {
 
 		// 4. hand IK targets. Paws that have to reach further than the arms are long take the back along: it bends forward from
 		// the hips up, a third in each joint, and the neck brings the head up again
-		if (handShift && handShift.lengthSq() > 1e-7) for (const s of ["L", "R"]) { const h = handTargets[s]; if (h?.w >= 1) continue; const p = wpos(bone(`prop.${s}`) || bone(`hand.${s}`), V()).add(handShift); handTargets[s] = { p: h ? p.lerp(h.p, h.w) : p, w: 1, lean: h?.lean ?? 0.3 }; }
+		if (handTurn || (handShift && handShift.lengthSq() > 1e-7)) for (const s of ["L", "R"]) { const h = handTargets[s]; if (h?.w >= 1) continue; const p = wpos(bone(`prop.${s}`) || bone(`hand.${s}`), V()); if (handTurn) p.add(handTurn.to.clone().sub(p).add(p.clone().sub(handTurn.from).applyQuaternion(handTurn.q)).clampLength(0, 0.07)); else p.add(handShift); handTargets[s] = { p: h ? p.lerp(h.p, h.w) : p, w: 1, lean: h?.lean ?? 0.3 }; }
 		const reachers = ["L", "R"].filter((s) => handTargets[s]?.lean && handTargets[s].w > 0);
 		if (reachers.length && !off.has("lean")) {
 			const back = ["spine_01", "spine_02", "chest"].map(bone).filter(Boolean), axis = V().set(1, 0, 0).applyQuaternion(wquat(root, Q())), q = Q(); let bent = 0;
@@ -892,7 +892,9 @@ export function createRig(root, opts = {}) {
 		lookAt(p) { look.target = p ? (look.target || V()).copy(p) : null; },
 		setClear(list) { clear.list = list; }, // [{x, z, r, y0, y1}]: upright cylinders (world) the head stays out of
 		setHandTarget(side, p, w = 1, lean = false) { handTargets[side] = p ? { p: p.clone(), w, lean } : null; },
-		setHandShift(d) { handShift = d ? d.clone().clampLength(0, 0.07) : null; },
+		setHandShift(d) { handShift = d ? d.clone().clampLength(0, 0.07) : null; handTurn = null; },
+		// the tool is not where the clip has it (from: place and turn in the clip; to: as it is): the paws stay where they are on it
+		setHandGrip(fromP, fromQ, toP, toQ) { const q = toQ.clone().multiply(fromQ.clone().invert()); handShift = null; handTurn = fromP.distanceToSquared(toP) > 1e-7 || Math.abs(q.w) < 0.99999 ? { from: fromP.clone(), to: toP.clone(), q } : null; },
 		setOthers(list) { others = list; },
 		setPlanting(on) { plantEnabled = on; },
 		setStride(v) { if (v && !stride) { strideDir.x = v.x; strideDir.z = v.z; } stride = v; },

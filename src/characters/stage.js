@@ -623,7 +623,7 @@ export function compileStage(cx) {
 		else if (st.gone) { /* a drop follows */ }
 		else objPush(k, { ...(st.lean ? lean(k, lead, clip, tau1, p, yaw, st.lean) : st.to ? rest(st) : was.mode === "in" ? was : under(lead, clip, tau1, k, p, yaw)), t0: seg.t1 });
 		const gl = meta[clip]?.crew?.gripLocal;
-		crew.slice(1).forEach((r, i) => { const e = gl?.[i], pw = e ? (Array.isArray(e[0]) ? e : [e, e]).map((a) => V(...a).sub(V(...(objects[k].slip || [0, 0, 0])))) : null; CREW.push({ rat: r, t0: seg.t0 + 0.25, t1: seg.t1 - 0.2, tool: k, grip: [].concat(st.grips?.[i + 1] ?? meta[clip]?.crew?.grips?.[i + 1] ?? i + 1)[0], paws: pw }); });
+		crew.slice(1).forEach((r, i) => { const e = gl?.[i], pw = e ? (Array.isArray(e[0]) ? e : [e, e]).map((a) => V(...a).sub(V(...(objects[k].slip || [0, 0, 0])))) : null; CREW.push({ rat: r, t0: seg.t0 + 0.25, t1: seg.t1 - 0.2, tool: k, rim: st.rim, grip: [].concat(st.grips?.[i + 1] ?? meta[clip]?.crew?.grips?.[i + 1] ?? i + 1)[0], paws: pw }); });
 	}
 	// a tool left in a pan as the clip has it, tipped about its working end until its shaft lies on the rim.
 	// cfg.vessels: {wok: {r: rim radius, h: rim height above its place}}
@@ -711,6 +711,13 @@ export function compileStage(cx) {
 			const oA = A.pos.clone().addScaledVector(dir(A.quat), sA).sub(at(a)), oB = B.pos.clone().addScaledVector(dir(B.quat), sB).sub(at(b));
 			for (let k = a + 1; k < b; k++) { let u = (k - a) / (b - a); u = u * u * (3 - 2 * u); const q = A.quat.clone().slerp(B.quat, u); T[k] = { ...T[k], quat: q, pos: at(k).add(oA.clone().lerp(oB, u)).addScaledVector(dir(q), -(sA + (sB - sA) * u)) }; }
 			i = b;
+		}
+	}
+	// where on the tool its paws are, in the tool's own frame
+	for (const key in tracks) { const [id, clip] = key.split(":"); tracks[key].forEach((x, i) => { if (!x) return; const P = paws(id, clip, Math.min(i / 30, clipLen(clip) - 1e-3)), q = x.quat.clone().invert(); x.L = P.L.clone().sub(x.pos).applyQuaternion(q); x.R = P.R.clone().sub(x.pos).applyQuaternion(q); });
+		for (const hs of ["L", "R"]) { // where a clip whirls a long tool round faster than its paws follow, they stay on the handle
+			const T = tracks[key].filter(Boolean), off = (x) => Math.hypot(x[hs].x, x[hs].z), med = T.map(off).sort((a, b) => a - b)[T.length >> 1]; if (!(med < 0.01)) continue;
+			for (const x of T) { const o = off(x), m = med + 0.005; if (o > m) { x[hs].x *= m / o; x[hs].z *= m / o; x.held = true; } }
 		}
 	}
 	// nobody stands about with its nose in something (what a working clip touches is the business of the mesh check)
