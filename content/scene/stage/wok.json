@@ -11,8 +11,8 @@
 		"t_give": {"at": [1.045, 0.9878, -0.2405], "yaw": 0},
 		"t_off": {"at": [0.98, 0.9878, -0.24], "yaw": 180},
 		"c_ladle": {"at": [1.01, 0.9878, -0.125], "yaw": 101.6},
-		"p_handup": {"at": [1.0, 0.9878, -0.262], "yaw": 180},
-		"t_handup": {"at": [1.0, 0.92, -0.37], "yaw": 0},
+		"p_handup": {"at": [0.985, 0.9878, -0.262], "yaw": 180},
+		"t_handup": {"at": [0.985, 0.92, -0.37], "yaw": 0},
 		"t_watch": {"at": [0.985, 0.92, -0.475], "yaw": 325},
 		"t_nap": {"at": [0.985, 0.92, -0.485], "yaw": 340}
 	},
@@ -191,6 +191,7 @@
 		]},
 		{"id": "tidy", "after": ["serve", "nap"], "steps": [
 			{"rat": "taster", "go": "t_handup"},
+			{"rat": "taster", "do": "reared_idle", "for": 0.4, "look": "chef"},
 			{"rat": "chef", "go": "p_handup", "clip": "carry_pair"},
 			{"give": "ladle", "from": "chef", "to": "taster"},
 			{"rat": "chef", "go": "c_stir", "clip": "carry_pair"},

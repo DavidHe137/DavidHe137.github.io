@@ -1540,6 +1540,12 @@ export async function createDirector(opts) {
 		if (up && t < up[1]) y = THREE.MathUtils.lerp(up[2], y, smooth((t - up[0]) / (up[1] - up[0])));
 		if (dn && t > dn[0]) y = THREE.MathUtils.lerp(y, dn[2], smooth((t - dn[0]) / (dn[1] - dn[0])));
 		pos.y = y - (H.tool ? -0.008 : b.isEmpty() ? 0 : b.min.y);
+		iv._sy = pos.y;
+		if (objects[k].staff) { // too long and heavy to hang in two paws: it stands on its lower end at their feet, and is lifted a little for each walk
+			const L = SEG[iv.rat], i = segAt(iv.rat, t), g = L[i], go = (s) => s && (s.kind === "walk" || s.kind === "hop") ? 1 : 0, foot = ground(pos.x, pos.z, r.position.y + 0.02), here = Math.abs(foot - r.position.y) < 0.02 ? foot : r.position.y;
+			const w = go(g) * (go(L[i - 1]) ? 1 : smooth((t - g.t0) / 0.2)) * (go(L[i + 1]) ? 1 : smooth((g.t1 - t) / 0.2)), stand = here - b.min.y + 0.0015 + 0.014 * w, u = Math.min(up ? smooth((t - up[1]) / 0.35) : iv.t0 > 0 ? smooth((t - iv.t0) / 0.35) : 1, dn ? 1 - smooth((t - dn[0] + 0.35) / 0.35) : 1);
+			pos.y = THREE.MathUtils.lerp(pos.y, stand, u);
+		}
 		quat.setFromAxisAngle(_up, r.rotation.y);
 		if (H.tool) quat.multiply(objects[k].level ? layFlat(objects[k]) : objects[k].tilt != null ? _tilt.setFromEuler(_te.set(objects[k].tilt, Math.PI, 0, "XYZ")) : TOOL_UP); // `level`: it is not stood on end (a heap of cut leaves)
 	}
@@ -1627,9 +1633,18 @@ export async function createDirector(opts) {
 		pos.copy(T[i].pos).lerp(T[i + 1].pos, f - i).applyQuaternion(_tr).add(r.position); quat.copy(T[i].quat).slerp(T[i + 1].quat, f - i).premultiply(_tr);
 		return true;
 	}
+	// a long tool is raised from where it lies, and laid down, by whoever holds it, all the while it bends and comes up again (not in the wink of an eye)
+	const _lp = new THREE.Vector3(), _lq = new THREE.Quaternion(), _v3lay = new THREE.Vector3();
+	function layBy(k, iv, t, h) {
+		const L = OBJ[k], i = L.indexOf(iv), o = objects[k], up = iv.lift && L[i - 1]?.mode === "at" && L[i - 1], dn = iv.lower && L[i + 1]?.mode === "at" && L[i + 1];
+		const lie = (v, u) => { restPick(k, v); _lp.copy(v.p); _lp.y += (o.restLift ?? 0.0006) - (v._restSeat || 0); _lq.setFromAxisAngle(_up, v._restYaw).multiply(layFlat(o)); if (o.layRoll) _lq.multiply(layRollQ(o)); h.position.lerp(_lp, u); h.quaternion.slerp(_lq, u);
+			const r = ratObjects[iv.rat].position, d = _v3lay.set(0, 1, 0).applyQuaternion(_lq), side = Math.sign(d.z * (r.x - v.p.x) - d.x * (r.z - v.p.z)) || 1; h.quaternion.premultiply(_lq.setFromAxisAngle(_up, side * 0.7 * Math.sin(Math.PI * u ** 1.5))); }; // (its far end comes round on the rat's side, clear of the wall and the shelf)
+		if (up && t < iv.lift[1]) lie(up, 1 - smooth((t - iv.lift[0]) / (iv.lift[1] - iv.lift[0])));
+		if (dn && t > iv.lower[0]) lie(dn, smooth((t - iv.lower[0]) / (iv.lower[1] - iv.lower[0])));
+	}
 	// where both paws are on a tool (in its own frame) at a time, and the pose p, q the tool has when they are just as the clip has them
 	const _gpp = new THREE.Vector3(), _gqq = new THREE.Quaternion(), clipGrip = (id, seg, t) => { const T = STAGE?.tracks[id + ":" + seg.clip]; if (!T) return null; const f = Math.max(0, Math.min(T.length - 1.001, (seg.tau ? seg.tau(t) : t - seg.t0) % ((T.length - 1) / 30) * 30)), i = Math.floor(f); return { held: T[i].held || T[i + 1].held, L: T[i].L.clone().lerp(T[i + 1].L, f - i), R: T[i].R.clone().lerp(T[i + 1].R, f - i) }; };
-	function holdGrip(k, iv, t) { holdPose(k, iv, t, _gpp, _gqq); _gqq.invert(); const yaw = ratObjects[iv.rat].rotation.y, at = (sg) => new THREE.Vector3(0.006 * sg, 0.004 * sg, 0).applyAxisAngle(_up, yaw).applyQuaternion(_gqq); return { L: at(1), R: at(-1) }; }
+	function holdGrip(k, iv, t) { holdPose(k, iv, t, _gpp, _gqq); _gqq.invert(); const yaw = ratObjects[iv.rat].rotation.y, staff = objects[k].staff ? iv._sy - _gpp.y : 0, at = (sg) => new THREE.Vector3(0.006 * sg, staff + 0.004 * sg * (staff ? 2 : 1), 0).applyAxisAngle(_up, yaw).applyQuaternion(_gqq); return { L: at(1), R: at(-1) }; }
 	function gripsAt(k, iv, t) {
 		const L = SEG[iv.rat], si = segAt(iv.rat, t), mine = (v) => v && v.mode === "held" && v.rat === iv.rat, was = OBJ[k][OBJ[k].indexOf(iv) - 1];
 		let G, from = null, u = 1;
@@ -1854,7 +1869,7 @@ export async function createDirector(opts) {
 			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); if (iv.rot) h.quaternion.multiply(iv.rot); } }
 			else if (iv.mode === "held") {
 				const L = SEG[iv.rat], si = segAt(iv.rat, t);
-				if (!iv.wield && !o.mouth) { how = "hold"; holdPose(id, iv, t, h.position, h.quaternion); h.scale.set(1, 1, 1); applyParts(o, iv, L[si], t); }
+				if (!iv.wield && !o.mouth) { how = "hold"; holdPose(id, iv, t, h.position, h.quaternion); if (o.staff) layBy(id, iv, t, h); h.scale.set(1, 1, 1); applyParts(o, iv, L[si], t); }
 				else {
 				const hm = (how = heldPose(o, iv, L[si], t, h.position, h.quaternion));
 				// crossfading into/out of a clip with its own tool frame: blend the held transform too

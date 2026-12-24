@@ -642,12 +642,15 @@ export function createRig(root, opts = {}) {
 				let pitch = Math.asin(THREE.MathUtils.clamp(sm.y, -1, 1)) - Math.asin(THREE.MathUtils.clamp(f.y, -1, 1));
 				yaw = THREE.MathUtils.clamp(yaw, -1.2, 1.2) * look.weight;
 				pitch = THREE.MathUtils.clamp(pitch, -0.6, 0.5) * look.weight;
+				const at = ["L", "R"].map((s) => wpos(bone(`prop.${s}`) || bone(`hand.${s}`), V()));
 				for (const [b, ys, ps] of [[chest, 0.18, 0.1], [neck, 0.32, 0.35], [head, 0.5, 0.55]]) {
 					if (!b) continue;
 					_q1.setFromAxisAngle(upw, yaw * ys);
 					_q2.setFromAxisAngle(rgt, -pitch * ps);
 					rotateWorld(b, _q1.multiply(_q2));
 				}
+				// the chest turns with it, the paws stay where they are: on what they hold, or on the floor
+				if (chest) for (const i of [0, 1, 0, 1]) { const s = i ? "R" : "L", hd = bone(`hand.${s}`), pr = bone(`prop.${s}`) || hd; const goal = at[i].clone().sub(wpos(pr, V())); if (goal.lengthSq() > 1e-8) twoBoneIK(bone(`upper_arm.${s}`), bone(`forearm.${s}`), hd, goal.add(wpos(hd, V()))); }
 			}
 			look.saccT -= dt;
 			if (look.saccT <= 0) { look.saccT = 0.25 + R() * 1.4; look.sacc.set((R() - 0.5) * 0.09, (R() - 0.5) * 0.05, 0); }
