@@ -94,16 +94,16 @@
 		"default": {
 			"pos": [
 				-0.42,
-				1.43,
-				0.92
+				1.4,
+				0.97
 			],
 			"target": [
-				0.3,
-				1.065,
-				-0.38
+				0.22,
+				1.085,
+				-0.37
 			],
-			"fov": 44,
-			"_note": "2026-12-18: lower and flatter (was pos -0.33,1.53,0.86 -> 0.37,0.99,-0.35, fov 46): a third of the frame was drawer fronts, the wine glass was cut by the left edge and the posters were small",
+			"fov": 46,
+			"_note": "2026-12-24: from the serving bowls to the pot in one view (the third bowl was cut off)",
 			"fStop": 5.6,
 			"focus": 1.3,
 			"portrait": {
