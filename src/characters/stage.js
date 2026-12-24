@@ -482,6 +482,11 @@ export function compileStage(cx) {
 			if (st.tool) tool(st, crew, seg, lc);
 		},
 		// {rat, pick: thing, face}: stands in front of it, bends down to it, lifts it straight up
+		// {rat, has: thing}: first step of a rat that stands there with something in its paws when the round begins
+		has(st) {
+			const S = rs[st.rat], k = st.has; if (S.t > 0.01) bad(`has: ${st.rat} must begin with it`);
+			Object.assign(OBJ[k][0], { mode: "held", rat: st.rat, hand: "both" }); S.posture = "reared"; S.holding = k; hold(st.rat, k, -1, Infinity);
+		},
 		pick(st, start) {
 			const S = rs[st.rat]; S.t = Math.max(S.t, start);
 			const k = st.pick, H = holdFrame(k), o = posOf(k, S.t), was = ivAt(k, S.t), foot = footOf(k, o);
@@ -662,7 +667,7 @@ export function compileStage(cx) {
 		const start = Math.max(T.t, st?.at0 ?? 0, ...(T.i === 0 ? (T.after || []).map((a) => ends[a] ?? cues[a] ?? 0) : [0]), ...(st?.after ? [].concat(st.after).map((a) => ends[a] ?? cues[a]) : [0]));
 		return { start, key: Math.max(start, ...stepRats(st || {}).map((r) => rs[r].t)) };
 	};
-	const VK = ["swing", "crew", "pick", "put", "give", "turn", "roll", "slide", "drop", "split", "state", "fill", "wait", "sync", "cue", "stepBack", "go", "do"]; // (a crew step also has a `do`)
+	const VK = ["has", "swing", "crew", "pick", "put", "give", "turn", "roll", "slide", "drop", "split", "state", "fill", "wait", "sync", "cue", "stepBack", "go", "do"]; // (a crew step also has a `do`)
 	const T00 = performance.now(), slow = {}; // slow: how long each step was thought about, all tries together (ms)
 	for (;;) {
 		if (performance.now() - T00 > 200000) { SRC = "compile"; bad("took over three minutes: stopped"); break; }

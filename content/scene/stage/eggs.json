@@ -22,7 +22,7 @@
 		"top_b": {"at": [0.61, 0.958, -0.22], "yaw": 0}
 	},
 	"objects": [
-		{"id": "egg_1", "type": "egg", "slip": [-0.012, 0, 0], "state": "whole", "at": "auto", "restUpright": true},
+		{"id": "egg_1", "type": "egg", "slip": [-0.011, 0, 0], "state": "whole", "at": "auto", "restUpright": true},
 		{"id": "egg_2", "type": "egg_shell", "state": "a", "restUpright": true, "in": "egg_1", "slot": [0, 0, 0]},
 		{"id": "egg_4", "type": "egg", "state": "whole", "in": "carton", "slot": [0.022, 0.039, -0.029], "slotRot": [90, 0, 0]},
 		{"id": "egg_3", "type": "egg", "state": "whole", "in": "carton", "slot": [0.022, 0.039, 0.029], "slotRot": [90, 0, 0]},
