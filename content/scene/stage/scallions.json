@@ -127,6 +127,7 @@
 			{"rat": "scallion_wash", "do": "nap_in"},
 			{"rat": "scallion_wash", "do": "nap", "loops": 22},
 			{"rat": "scallion_wash", "do": "nap_out"},
+			{"rat": "scallion_wash", "do": "fours_idle", "for": 0.8},
 			{"rat": "scallion_wash", "pick": "greens_e", "face": 150, "after": "cut_greens_e"},
 			{"rat": "scallion_wash", "go": "at_stock"},
 			{"drop": "greens_e", "into": "dish_stock", "slot": [0, 0.014, 0], "rat": "scallion_wash", "on": "now", "arc": 0.012},
