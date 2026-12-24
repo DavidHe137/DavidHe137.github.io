@@ -127,7 +127,7 @@
 		]},
 		{"id": "take_ladle", "after": ["tomatoes_to_wok"], "steps": [
 			{"rat": "taster", "go": "t_off", "clip": "carry_pair"},
-			{"rat": "taster", "pick": "ladle", "face": 188},
+			{"rat": "taster", "pick": "ladle", "face": 162, "raise": 0.45},
 			{"rat": "taster", "put": "ladle", "to": "ladle_step", "face": 0},
 			{"rat": "taster", "go": "t_watch"},
 			{"cue": "ladle_there", "rats": ["taster"]},
@@ -197,7 +197,7 @@
 			{"rat": "chef", "do": "wok_sniff"},
 			{"rat": "chef", "do": "wok_pick_high", "at": "c_stir"},
 			{"rat": "chef", "do": "groom_face"},
-			{"rat": "taster", "put": "ladle", "to": "ladle_home", "face": 178},
+			{"rat": "taster", "put": "ladle", "to": "ladle_home", "face": 162},
 			{"rat": "taster", "go": "t_off"},
 			{"rat": "taster", "go": "t_wok", "clip": "carry_pair"},
 			{"rat": "taster", "do": "wok_sniff"},

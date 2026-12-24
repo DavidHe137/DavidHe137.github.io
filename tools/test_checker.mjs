@@ -14,6 +14,7 @@ const page = async (d, e) => {
 	const F = [ // [name, when, what is done to it, what has to be said]
 		["skewer_head: a handle through a head", work, shaft("chef", /^head/, new T.Vector3(0, 1, 0)), /^(through|rat_prop) .*ladle.*chef/],
 		["skewer_body: a handle through a belly", work, shaft("chef", /^spine_02/, new T.Vector3(1, 0, 0)), /^(through|rat_prop) .*ladle.*chef/],
+		["skewer_shelf: a handle through the ledge the posters stand on", work, () => { const h = O.ladle.holder; h.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(0, 0.94, -0.34)); h.position.set(0.9, 1.03, -0.56).addScaledVector(new T.Vector3(0, 0.94, -0.34), -0.06); }, /^through kitchen .*ladle/],
 		["float: a bowl one centimetre above the counter", lies, () => { O.bowl_2.holder.position.y += 0.01; }, /^rest .*bowl_2/],
 		["edge: a bowl whose middle is past the edge of the counter", lies, () => { O.bowl_2.holder.position.z = 0.012; }, /^rest .*bowl_2/],
 		["stuck: two bowls that stand in one another", lies, () => { O.bowl_2.holder.position.copy(O.bowl_3.holder.position).x += 0.05; }, /^(stuck|through|obj_obj|held_vs_surface|obj_static|obj_prop) .*bowl_[23].*bowl_[23]/],

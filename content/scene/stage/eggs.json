@@ -10,7 +10,7 @@
 		"c1_back": {"at": [0.7898, 0.92, -0.3154], "yaw": 15},
 		"crack_l": {"at": [0.7937, 0.92, -0.301], "yaw": 15},
 		"whisk_l": {"at": [0.7841, 0.92, -0.3196], "yaw": 15},
-		"c2_wait": {"at": [0.872, 0.92, -0.38], "yaw": 0},
+		"c2_wait": {"at": [0.872, 0.92, -0.38], "yaw": 24},
 		"right_back": {"at": [0.8345, 0.92, -0.404], "yaw": 15},
 		"whisk_close": {"at": [0.8675, 0.92, -0.2999], "yaw": 15},
 		"whisk_r": {"at": [0.8763, 0.92, -0.3002], "yaw": 15},
@@ -30,7 +30,7 @@
 		{"id": "egg_2", "type": "egg_shell", "state": "a", "restUpright": true, "in": "egg_1", "slot": [0, 0, 0]},
 		{"id": "egg_4", "type": "egg", "state": "whole", "in": "carton", "slot": [0.022, 0.039, -0.029], "slotRot": [90, 0, 0]},
 		{"id": "egg_3", "type": "egg", "state": "whole", "in": "carton", "slot": [0.022, 0.039, 0.029], "slotRot": [90, 0, 0]},
-		{"id": "chopsticks", "type": "chopsticks", "state": "_", "staff": true, "tilt": 3.14, "in": "carton", "slot": [-0.0007, 0.1759, 0.0], "slotRot": [90.0, 81.0, 90.0]}
+		{"id": "chopsticks", "type": "chopsticks", "slip": [0, 0.002, 0], "state": "_", "staff": true, "tilt": 3.14, "in": "carton", "slot": [-0.0007, 0.1759, 0.0], "slotRot": [90.0, 81.0, 90.0]}
 	],
 	"tasks": [
 		{"id": "one_egg_yet", "at": 0.02, "steps": [
@@ -75,7 +75,8 @@
 			{"rat": "seasoner", "do": "pinch", "at": "p_seasoner", "at0": 24},
 			{"rat": "seasoner", "do": "reared_idle", "for": 9, "look": "egg_bowl", "hold": true},
 			{"rat": "seasoner", "do": "sniff_air"},
-			{"rat": "seasoner", "do": "reared_idle", "for": 18, "look": "egg_bowl", "hold": true, "at0": 44},
+			{"rat": "seasoner", "do": "groom_belly", "at0": 45, "for": 6},
+			{"rat": "seasoner", "do": "reared_idle", "for": 10, "look": "egg_bowl", "hold": true},
 			{"rat": "seasoner", "do": "pinch", "at": "p_seasoner", "after": "took_2"},
 			{"rat": "seasoner", "do": "reared_idle", "for": 7, "look": "scorer", "hold": true},
 			{"rat": "seasoner", "do": "groom_flank_L"},

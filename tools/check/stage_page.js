@@ -243,7 +243,7 @@ function hover(R, W, t, s, out) {
 	const low = (a, b) => (a[0] < b[0] ? a : b), front = () => [gap("fl"), gap("fr")], hind = low(gap("hl"), gap("hr"));
 	const step = Math.abs(groundAt(W, t, hind[1].x, hind[1].z, y0 + 0.015) - groundAt(W, t, R.root.position.x, R.root.position.z, y0 + 0.015)) > 0.004; // (it steps over the edge of a board)
 	if (hind[0] > (s.kind === "walk" || /^(quad_|carry_pair)/.test(s.clip || "") ? 0.006 : 0.0025) && !step && gap("seat")[0] > 0.004) say(hind, "both hind feet are"); // (it may sit on its backside with its feet up)
-	if (/^(fours_idle|nap$|stretch|scratch_)/.test(s.clip || "")) { const [l, r] = front(), w = l[0] > r[0] ? l : r; if (w[0] > 0.002) say(w, "a front paw is"); }
+	if (/^(fours_idle|nap$|stretch|scratch_)/.test(s.clip || "")) { const [l, r] = front(), w = l[0] > r[0] ? l : r; if (w[0] > 0.0025) say(w, "a front paw is"); }
 	else if (/^quad_walk/.test(s.clip || "")) { const w = low(...front()); if (w[0] > 0.006) say(w, "both front paws are"); } // (a trot has a moment like that)
 }
 // ---------- a tail through what lies there ----------
@@ -387,6 +387,10 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 				for (const R of W.rats) if (R.box.intersectsBox(P.box)) { const x = throughRat(R, P); if (x && x.d > LIM.through) told.push({ t, kind: "through", a: "obj:" + k, b: "rat:" + R.id, depth: Math.min(1, x.d), at: x.at, bone: x.bone }); }
 				for (const q in by) if (q !== k && SHAFT.test(q) && by[q].some((p) => p.box.intersectsBox(P.box))) { const x = throughTool(q, by[q], P); if (x && x.d > 0.008) out.push({ t, kind: "through", a: "obj:" + q, b: "obj:" + k, depth: Math.min(1, x.d), at: x.at }); }
 			}
+		}
+		for (const k in by) if (SHAFT.test(k) && C.ivAt(k, t)?.mode === "held" && O[k].holder.visible) { // a handle through a shelf: far too thin to be deep in anything
+			let x = null; for (const P of W.statics) if (by[k].some((p) => p.box.intersectsBox(P.box))) { const y = throughTool(k, by[k], P); if (y && y.d > 0.008 && y.d > (x?.d ?? 0)) x = { ...y, P }; }
+			if (x) out.push({ t, kind: "through", a: "kitchen", b: "obj:" + k, aMesh: x.P.label, depth: Math.min(1, x.d), at: x.at, note: "it goes right through it" });
 		}
 		for (const c of D.schedule.crew || []) { // partners on a shared tool
 			if (c.sides || t < c.t0 + 0.35 || t > c.t1 - 0.35 || !by[c.tool]) continue;

@@ -507,8 +507,8 @@ export function compileStage(cx) {
 			go(st.rat, onFloor(o.clone().sub(rot(0, objects[k].mouth ? 0.075 : H.z, face * DEG)), S.p.y), { start, face, skip: [k, was.in].filter(Boolean) });
 			if (H.push) { if (S.posture !== "reared") act(st.rat, "rear_up", {}); const t = S.t; act(st.rat, idleClip(st.rat), { for: 0.6, face }); objPush(k, { t0: t + 0.3, mode: "held", rat: st.rat, hand: "both" }); S.holding = k; hold(st.rat, k, t + 0.25, Infinity); return; }
 			const { seg, t } = bend(st.rat, "pick_up", grabY(k, H, foot, S.p.y), { face });
-			objPush(k, { t0: t, mode: "held", rat: st.rat, hand: "both", lift: [t, seg.t1 + 0.1, foot] });
-			S.holding = k;
+			objPush(k, { t0: t, mode: "held", rat: st.rat, hand: "both", lift: [t, seg.t1 + (st.raise ?? 0.1), foot, seg.t1 + 0.1] });
+			S.holding = k; if (st.raise) act(st.rat, idleClip(st.rat), { for: st.raise, face }); // (a long thing goes up once the head is out of its way)
 			hold(st.rat, k, t - 0.2, Infinity);
 		},
 		// {rat, put: thing, to: place | {in, slot}, face}

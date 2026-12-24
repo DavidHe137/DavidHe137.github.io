@@ -1605,7 +1605,7 @@ export async function createDirector(opts) {
 			if (c.sides) { // both paws on whatever it holds, also while it is lifted, handed over and set down: on the rim nearest to the rat
 				const H = holdFrame(c.tool), r = ratObjects[c.rat], bx = sizeOf(c.tool), w2 = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.25), 1 - smooth((tt - c.t1) / 0.25)), hp = o.holder.position;
 				if (H.tool && (ivAt(c.tool, tt).mode === "held" && ivAt(c.tool, tt).rat === c.rat || ivAt(c.tool, tt).lift && ivAt(c.tool, tt).mode === "path")) continue; if (H.tool) { for (const [hs, sg] of [["L", 1], ["R", -1]]) paw(c.rat, hs, tmpA.set(0.006 * sg, 0.004 * sg, 0).applyAxisAngle(_up, r.rotation.y).add(hp), w2); continue; }
-				const an = Math.atan2(r.position.x - hp.x, r.position.z - hp.z), ph = o.type === "tomato" ? 0.86 : Math.asin(Math.min(0.85, 0.023 / H.r)) /* (a ball: round its sides) */, y = hp.y + bx.min.y + (H.rim ? H.h - 0.004 : H.h * 0.5), R = H.r * (H.rim ? 0.97 : o.type === "egg" ? 0.72 : o.type === "scallion" ? 0.8 : 0.95);
+				const an = Math.atan2(r.position.x - hp.x, r.position.z - hp.z), ball = o.type === "tomato", ph = ball ? 1.14 : Math.asin(Math.min(0.85, 0.023 / H.r)) /* (a ball: round its sides) */, y = hp.y + bx.min.y + (H.rim ? H.h - 0.004 : H.h * (ball ? 0.4 : 0.5)), R = H.r * (H.rim ? 0.97 : ball ? 1.02 /* (hugged round its sides, a little below the middle) */ : o.type === "egg" ? 0.72 : o.type === "scallion" ? 0.8 : 0.95);
 				if (o.type === "noodles") { // a bundle across its paws: they are under it, on the rat's side
 					middleOf(c.tool, objStateAt(c.tool, tt), o.holder, tmpB); for (const [hs, sg] of [["L", 1], ["R", -1]]) paw(c.rat, hs, tmpA.set(0.017 * sg, -0.009, -0.011).applyAxisAngle(_up, r.rotation.y).add(tmpB), w2 * (ivAt(c.tool, tt).mode === "path" ? 0 : 1)); continue;
 				}
@@ -1762,16 +1762,21 @@ export async function createDirector(opts) {
 	}
 	// a long tool is raised from where it lies, and laid down, by whoever holds it, all the while it bends and comes up again (not in the wink of an eye)
 	const _lp = new THREE.Vector3(), _lg = new THREE.Vector3(), _lq = new THREE.Quaternion(), _v3lay = new THREE.Vector3();
+	const _lsa = new THREE.Vector3(), _lsb = new THREE.Vector3(), _lsc = new THREE.Vector3(), _lsd = new THREE.Vector3();
 	const laysBy = (k) => objects[k].staff || (!!holdFrame(k).tool && !objects[k].level && !objects[k].mouth && objects[k].type !== "scallion");
 	function layBy(k, iv, t, h) {
 		const L = OBJ[k], i = L.indexOf(iv), o = objects[k], up = iv.lift && L[i - 1]?.mode === "at" && L[i - 1], dn = iv.lower && L[i + 1]?.mode === "at" && L[i + 1];
 		const lie = (v, u, q) => { // (q: it is flat before it is down, and still flat when it comes up: upright, it would stand in the way of the head that bows over it)
 			restPick(k, v); _lp.copy(v.p); _lp.y += (o.restLift ?? 0.0006) - (v._restSeat || 0); layOn(_lq.setFromAxisAngle(_up, v._restYaw), k);
-			const r = ratObjects[iv.rat].position, d = _v3lay.set(0, 1, 0).applyQuaternion(_lq), side = v.p.z < -0.45 ? Math.sign(d.z * (r.x - v.p.x) - d.x * (r.z - v.p.z)) || 1 : 0; // (at the back wall its far end comes round on the rat's side, clear of the wall and the shelf)
+			const r = ratObjects[iv.rat].position, d = _lsd.set(0, 1, 0).applyQuaternion(_lq), side = v.p.z < -0.45 ? Math.sign(d.z * (r.x - v.p.x) - d.x * (r.z - v.p.z)) || 1 : 0; // (at the back wall its far end comes round on the rat's side, clear of the wall and the shelf)
 			const g = _lg.copy(iv._lg || _z0); _lp.add(_v3lay.copy(g).applyQuaternion(_lq)); h.position.add(_v3lay.copy(g).applyQuaternion(h.quaternion)).lerp(_lp, u); h.quaternion.slerp(_lq, q); // it turns about the paws that have it
-			if (side) h.quaternion.premultiply(_lq.setFromAxisAngle(_up, side * 1.1 * Math.sin(Math.PI * q ** 1.5))); h.position.sub(_v3lay.copy(g).applyQuaternion(h.quaternion)); };
+			if (side && q > 0 && q < 1) { // which way its far end points on the way: from where it lies round to whoever has it, and up; never over towards the wall
+				const a = _lsa.set(0, 1, 0).applyQuaternion(h.quaternion), e = (Math.PI / 2) * (1 - q), w = smooth((1 - q) / 0.15) * smooth(q / 0.15), y = _lsc.set(r.x - v.p.x, 0, r.z - v.p.z).normalize(), k = 0.52 * Math.sin(Math.PI * Math.min(1, q + 0.15));
+				_lsb.set(_lsd.x, 0, _lsd.z).normalize().multiplyScalar(1 - k).addScaledVector(y, k).normalize().multiplyScalar(Math.cos(e)).setY(Math.sin(e));
+				_lsc.copy(a).lerp(_lsb, w).normalize(); h.quaternion.premultiply(_lq.setFromUnitVectors(a, _lsc));
+			} h.position.sub(_v3lay.copy(g).applyQuaternion(h.quaternion)); };
 		if (!iv._lg) { const a = (up && t < iv.lift[1]) || (dn && t > iv.lower[0]); if (a) { const G = holdGrip(k, iv, up && t < iv.lift[1] ? iv.lift[0] : iv.lower[1]); iv._lg = G.L.add(G.R).multiplyScalar(0.5); holdPose(k, iv, t, h.position, h.quaternion); } }
-		if (up && t < iv.lift[1]) { const x = (t - iv.lift[0]) / (iv.lift[1] - iv.lift[0]); lie(up, 1 - smooth((x - 0.15) / 0.85), 1 - smooth((x - 0.35) / 0.65)); }
+		if (up && t < iv.lift[1]) { const x = (t - iv.lift[0]) / (iv.lift[1] - iv.lift[0]), w = (t - iv.lift[0]) / ((iv.lift[3] ?? iv.lift[1]) - iv.lift[0]); lie(up, 1 - smooth((w - 0.15) / 0.85), 1 - smooth((x - 0.35) / 0.65)); }
 		if (dn && t > iv.lower[0]) { const x = (t - iv.lower[0]) / (iv.lower[1] - iv.lower[0]); lie(dn, smooth(x), smooth(x / 0.65)); }
 	}
 	// where both paws are on a tool (in its own frame) at a time, and the pose p, q the tool has when they are just as the clip has them
