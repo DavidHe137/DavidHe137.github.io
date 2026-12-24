@@ -4,8 +4,8 @@ export const meta = {
   phases: [{ title: 'Look' }, { title: 'Judge' }],
 }
 // First: node tools/stage.mjs up; node tools/stage.mjs moments <dir> --every 12
-// args: { dir, moments: ["t003.jpg", ...], port: 8810, reviewers: 6, judges: 2, root: "/path/of/the/repository" }
-const { dir, moments, port = 8810, reviewers = 6, judges = 2, root = '.' } = args
+// args: { dir, moments: ["t003.jpg", ...], ports: [8810, 8811] (a judge each: two on one page spoil each other's pictures), reviewers: 6, root: "/path/of/the/repository" }
+const { dir, moments, ports, port = [].concat(ports || args.port || 8810), reviewers = 6, judges = port.length, root = '.' } = args
 const DEFECTS = {
   type: 'object', required: ['defects'], properties: { defects: { type: 'array', items: {
     type: 'object', required: ['t', 'kind', 'what', 'where', 'severity', 'sure'],
@@ -30,7 +30,7 @@ const JUDGED = { type: 'object', required: ['defects', 'patterns'], properties: 
 all.sort((a, b) => a.t - b.t)
 const parts = Array.from({ length: judges }, (_, i) => all.slice(Math.floor(i * all.length / judges), Math.floor((i + 1) * all.length / judges))).filter((p) => p.length)
 const judged = await parallel(parts.map((p, i) => () => agent(
-  `${CONTEXT}\n\nReviewers reported the defects below from pictures (${dir}/tNNN.jpg). Decide for each whether it is REAL. Do not decide from the same picture: take your own, close up and from at least one other side, of that second. In ${root}: STAGE_PORT=${port} node tools/stage.mjs shot <out.jpg in your scratch folder> --t <s> --pos x,y,z --at x,y,z --fov 28 (x to the right, y up, z towards the visitor; the counter is x -2..1.05, z -0.64..0, top y 0.92, the hob to the right of it; node tools/stage.mjs without arguments lists ready-made cameras for --cam). node tools/stage.mjs check <t0> <t1> --step 0.5 measures the meshes against each other in that stretch. Others use the same page: only shot and check, no reload, no plan. Try to refute each report (a shadow, perspective, a thing in front of another, an actual support); merge duplicates; then name the patterns behind the real ones. Change no files in the repository.\n\n${JSON.stringify(p)}`,
+  `${CONTEXT}\n\nReviewers reported the defects below from pictures (${dir}/tNNN.jpg). Decide for each whether it is REAL. Do not decide from the same picture: take your own, close up and from at least one other side, of that second. In ${root}: STAGE_PORT=${port[i % port.length]} node tools/stage.mjs shot <out.jpg in your scratch folder> --t <s> --pos x,y,z --at x,y,z --fov 28 (x to the right, y up, z towards the visitor; the counter is x -2..1.05, z -0.64..0, top y 0.92, the hob to the right of it; node tools/stage.mjs without arguments lists ready-made cameras for --cam). STAGE_PORT=${port[i % port.length]} node tools/stage.mjs check <t0> <t1> --step 0.5 measures the meshes against each other in that stretch. Use only that port (the other judge has its own page), one command at a time; only shot and check, no reload, no plan. Try to refute each report (a shadow, perspective, a thing in front of another, an actual support); merge duplicates; then name the patterns behind the real ones. Change no files in the repository.\n\n${JSON.stringify(p)}`,
   { label: `judge ${i + 1}`, phase: 'Judge', schema: JUDGED })))
 const J = judged.filter(Boolean)
 if (J.length < parts.length) log(`${parts.length - J.length} of ${parts.length} judges gave no answer: their reports are unverified`)

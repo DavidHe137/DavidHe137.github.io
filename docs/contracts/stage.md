@@ -27,6 +27,8 @@ Every contact has one side that is fixed and one that follows, decided here and 
 | a staff (`"staff": true`: chopsticks) | the paws' height | it is held wherever along its length they are, stands on its lower end at their feet, and is lifted over the rim of a bowl as its holder comes up to it (`rims` in stage.json: [radius, height]) |
 | paws against its own body | the body | paws and forearms lie against the skin, measured from the mesh (`own.shells`); if they are on a tool, the head gives way instead |
 | tail against things | the thing | the tail lies beside it, at its real width at the height of the tail (`prof`), round its corners, over what lies flat, and hangs outside the rim |
+| a tool that lies down | the ground, a rim | it tips until both of its ends rest on something (`layOn`); a ladle lies on its cup and the end of its handle |
+| an elbow | its own chest | if the paw has to stay on a handle, the elbow swings out of the chest (`own.swing`) |
 | food that falls | the vessel | it lands inside (`insideOf`), food that is tipped slides over the lip (`tip`, `over`, `delay`) |
 | effects | what was let go, poured or cracked | splashes, drips and steam start from that thing (`at: {"real": ...}` in fx.json), not from a place in a table |
 
@@ -60,7 +62,7 @@ of one task follow each other; tasks run side by side, a rat does one step at a 
 | `{swing: bowl, crew: [a, b], from?, face, at \| down: place, way?, wayIn?}` | two rats side by side lift a big bowl and turn round with it; `down`: set it down there. `swing: ""`: they turn without anything |
 | `{rat, turn: clip, tau, face, with?: tool}` | keeps the pose of a clip and turns with what it holds |
 | `{roll: thing, rat, to}`, `{slide: thing, rat, to}` | push it along the counter |
-| `{drop: thing, into: container, slot \| to: place, rat, on: event \| "now", arc?, dur?, far?, slotRot?}` | lets go of it (at most 16 cm away) |
+| `{drop: thing, into: container, slot \| to: place, rat, on: event \| "now", arc?, dur?, far?, slotRot?}` | lets go of it (at most 16 cm away). With `lift: metres` it is not let go but set down: up, across and down into the slot, the paws staying on it (the chopsticks, back among the eggs) |
 | `{split: egg, part, to: partner, rat, on}` | one half to the partner |
 | `{state: thing, is: state, rat?, on?: event, delay?}`, `{fill: vessel, rat, fromLevel?, toLevel?, on, until}` | looks, levels, at an event of that rat's last clip |
 | `{rat, wait: s}`, `{sync: [rats]}`, `{cue: name, rats: [...]}` | |
@@ -79,6 +81,9 @@ Clips by name: `node tools/stage.mjs eval '(d)=>Object.keys(d.stage.meta).join("
 `node tools/stage.mjs` (its first lines list the commands): `plan` compiles the files on disk in 3 s and says what cannot be done; `check` plays a stretch
 of time and measures the real, skinned meshes against each other; `shot` takes pictures; `map` draws the floor; `does` lists what a rat does.
 `node tools/check_stage.mjs` checks the whole round with several pages at once (about a minute) and fails on any fault.
+`node tools/check_room.mjs` does the same for everything that stands still: each separate piece of every mesh must rest on or hang from something, stand in nothing,
+and share no face with a neighbour (that flickers). What it finds is put right in `src/world/settle.js` (single pieces) or `MOVED` in `src/world/props.js` (whole things).
+What is meant to touch is listed, each with its reason, in `tools/check/allow.json`.
 In this order: plan has no problems, check has no faults, then look at the pictures from two sides: do the paws have hold of the thing, does the
 rat look at what it does, can one see what is going on?
 
