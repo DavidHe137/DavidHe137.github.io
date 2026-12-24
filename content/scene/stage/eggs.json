@@ -18,6 +18,7 @@
 		"scrub_at": {"at": [0.8878, 0.92, -0.0771], "yaw": 195},
 		"c1_read": {"at": [0.467, 0.92, -0.462], "yaw": 180},
 		"c1_nap": {"at": [0.466, 0.92, -0.514], "yaw": -90},
+		"c1_out": {"at": [0.405, 0.92, -0.462], "yaw": -40},
 		"c2_late": {"at": [0.778, 0.92, -0.415], "yaw": 40},
 		"c2_nap": {"at": [0.846, 0.92, -0.546], "yaw": -90},
 		"foot_b": {"at": [0.61, 0.92, -0.375], "yaw": 0},
@@ -154,6 +155,7 @@
 			{"rat": "cracker_1", "do": "nap", "loops": 21},
 			{"rat": "cracker_1", "do": "nap_out"},
 			{"rat": "cracker_1", "do": "stretch"},
+			{"rat": "cracker_1", "go": "c1_out"},
 			{"rat": "cracker_1", "go": "c1_read"},
 			{"rat": "cracker_1", "do": "groom_belly"},
 			{"rat": "cracker_1", "do": "groom_face"}

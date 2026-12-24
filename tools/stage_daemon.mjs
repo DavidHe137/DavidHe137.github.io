@@ -49,7 +49,7 @@ http.createServer(async (req, res) => {
 			const q = Object.fromEntries(u.searchParams), t0 = Date.now(), allow = JSON.parse(fs.readFileSync(path.join(root, "tools/check/allow.json"), "utf8"));
 			const L = await p.evaluate(async ([q, allow]) => {
 				const M = (window.__SP ||= await import("/tools/check/stage_page.js")), d = window.__engine.director;
-				if (window.__SPd !== d) { await M.setup({ allow, cap: 0.025, tol: +(q.tol ?? 0.006), objTol: +(q.tol ?? 0.006), pawTol: 0.014 }); window.__SPd = d; }
+				if (window.__SPd !== d) { await M.setup({ allow, cap: 0.025, tol: +(q.tol ?? 0.006), objTol: +(q.tol ?? 0.006), pawTol: 0.014, ratTol: +(q.rattol ?? 0.005) }); window.__SPd = d; }
 				const step = +(q.step ?? 0.5), t0 = +(q.t0 ?? 0);
 				return M.merge(await M.run({ t0, t1: +(q.t1 ?? d.stage?.last ?? d.duration), step, first: q.first !== "0", mesh: q.mesh !== "0", focus: q.focus ? q.focus.split(",") : null }), step);
 			}, [q, allow]);
