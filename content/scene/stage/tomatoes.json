@@ -51,6 +51,10 @@
 		"by_1b": {"at": [0.52, 0.958, -0.087], "yaw": 180},
 		"by_1d": {"at": [0.5665, 0.958, -0.1905], "yaw": -90},
 		"rest_s": {"at": [0.437, 0.958, -0.118], "yaw": 9},
+		"off_board": {"at": [0.345, 0.92, -0.235], "yaw": 150},
+		"niche": {"at": [0.612, 0.92, -0.505], "yaw": 90},
+		"by_table": {"at": [0.2, 0.92, -0.232], "yaw": 0},
+		"at_table": {"at": [0.2, 0.92, -0.195], "yaw": 0},
 		"see_wok": {"at": [0.705, 0.958, -0.1], "yaw": 75},
 		"rest_c": {"at": [0.698, 0.958, -0.098], "yaw": -28}
 	},
@@ -334,7 +338,14 @@
 		{"id": "after_s", "after": ["load_s"], "steps": [
 			{"rat": "scorer", "do": "reared_idle", "for": 2.5, "look": "egg_bowl"},
 			{"rat": "scorer", "go": "rest_s"},
-			{"cue": "right_free", "rats": ["scorer"]}
+			{"cue": "right_free", "rats": ["scorer"]},
+			{"rat": "scorer", "go": "off_board", "after": "on_table_2"},
+			{"rat": "scorer", "go": "niche"},
+			{"rat": "scorer", "do": "reared_idle", "for": 4, "look": "bowl_3"},
+			{"rat": "scorer", "go": "by_table", "after": "on_table_3"},
+			{"rat": "scorer", "do": "reared_idle", "for": 0.1},
+			{"rat": "scorer", "go": "at_table", "clip": "carry_pair"},
+			{"rat": "scorer", "do": "reared_idle", "for": 1, "look": "bowl_1"}
 		]},
 		{"id": "after_c", "after": ["load_n"], "steps": [
 			{"rat": "chopper", "do": "reared_idle", "for": 1.6, "look": "egg_bowl"},
