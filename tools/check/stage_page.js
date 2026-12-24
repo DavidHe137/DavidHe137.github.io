@@ -12,8 +12,9 @@
 //   support   a tool that lies, leans or stands somewhere (not food) with its weight more than 3 mm outside what it touches (within 3 mm),
 //             or on end with nothing to lean on: 5 degrees tip it, and it touches nothing in the upper half of the way to its weight
 //   overhang  a rat that lies on its belly with chest or head more than 10 mm past the edge of what carries it, 12 mm or more above the next thing
-//   tail      a tail through a thing that lies there: to clear it, it would have to be 3 mm higher or lower (at the thin end 1.2 times
-//             its radius, over at least four points of it); through a board, a box or a crate: its middle more than 4.5 mm inside
+//   tail      a tail through a thing that lies there: to clear it, it would have to be more than 3 mm higher or lower (at a tool that is
+//             thinner than that, 1.2 times the radius of the tail: its middle is in it); through a board, a box or a crate: its middle
+//             more than 4.5 mm inside
 //   self      a paw or the outer half of a forearm in its own body: out again on the far side of head or trunk, or more than 10 mm inside
 //             the head, 12.5 mm inside the trunk (less than that is how the paws are drawn in at the chest; not for a rat that lies down)
 //   spill     what is poured, flicked, sprinkled, cracked open or dropped in with no vessel or dish under the spot where it leaves
@@ -184,16 +185,16 @@ export function tailLine(R) { // the middle of the tail every 2 mm, and how thic
 	return out;
 }
 const UP = new THREE.Vector3(0, 1, 0);
-export function throughTail(line, P) { // straight above and below the middle of the tail: how far it would have to be lifted (or lowered) to come clear of P
-	let worst = null, n = 0; const dir = new THREE.Vector3(), a = new THREE.Vector3();
+export function throughTail(line, P, tool = SHAFT.test(P.key || "")) { // straight above and below the middle of the tail: how far it would have to be lifted (or lowered) to come clear of P
+	let worst = null; const dir = new THREE.Vector3(), a = new THREE.Vector3();
 	for (const { p, r, n: bone } of line) {
 		if (p.x < P.box.min.x || p.x > P.box.max.x || p.z < P.box.min.z || p.z > P.box.max.z || p.y + r < P.box.min.y || p.y - r > P.box.max.y) continue;
 		const y1 = P.box.max.y + 0.002; a.set(p.x, y1, p.z).applyMatrix4(P.inv); dir.copy(DOWN).transformDirection(P.inv); ray.set(a, dir);
 		const ys = [...new Set(P.bvh.raycast(ray, THREE.DoubleSide).map((h) => +(y1 - h.distance * P.scale).toFixed(5)))].sort((i, j) => j - i); let d = 0;
 		for (let i = 0; i + 1 < ys.length; i += ys.length % 2 ? 1 : 2) d = Math.max(d, Math.min(ys[i] - (p.y - r), p.y + r - ys[i + 1]));
-		if (d > Math.min(LIM.tail, 1.2 * r)) { n++; if (d > (worst?.d ?? 0)) worst = { d, at: arr(p), bone }; }
+		if (d > (tool && r > 0.001 ? Math.min(LIM.tail, 1.2 * r) : LIM.tail) && d > (worst?.d ?? 0)) worst = { d, at: arr(p), bone }; // (a handle is no thicker than the tail; the last millimetres of the tip against the foot of a bowl are nothing)
 	}
-	return worst && (worst.d > LIM.tail || n > 3) ? worst : null; // (the last millimetres of the tip against the foot of a bowl are nothing)
+	return worst;
 }
 // ---------- a paw in its own head, neck or chest ----------
 const TRUNK = /^(head|jaw|neck|chest|spine|hips)/, uniq = (m, L) => { const a = m.geometry.attributes.position, seen = new Set(); return L.filter((i) => { const k = [a.getX(i), a.getY(i), a.getZ(i)].map((x) => x.toFixed(5)).join(); return !seen.has(k) && seen.add(k); }); };
