@@ -104,7 +104,7 @@ export async function createFX(ctx = {}) {
 		if (spanCache.has(name)) return spanCache.get(name);
 		const p = presets[name];
 		if (!p || depth > 6) return 0;
-		let s = (p.duration || 0) + (p.life || 0) + (p.type === "stream" ? 1.5 : 0);
+		let s = (p.delay || 0) + (p.duration || 0) + (p.life || 0) + (p.type === "stream" ? 1.5 : 0);
 		for (const w of p.with || []) s = Math.max(s, (w.repeat ? Math.max(w.until ?? 0, w.delay || 0) : w.delay || 0) + span(w.preset, depth + 1));
 		spanCache.set(name, s);
 		return s;
@@ -157,11 +157,19 @@ export async function createFX(ctx = {}) {
 		return { o: o.clone(), f: f.clone(), r: new THREE.Vector3().crossVectors(f, UP).normalize(), floor: floorY, anchor, target: target ? target.clone() : null, seed, scale: scale ?? 1 };
 	}
 	// base for an event at a rat standing at P facing yaw (ground = P.y)
-	function baseFromPose(pname, P, yaw, seed, scale) {
+	// real: where the director saw it happen ({tip, lip, paws, under, tool}: director.js, noteEffects); at.real says which of them
+	function baseFromPose(pname, P, yaw, seed, scale, real) {
 		const p0 = presets[pname];
 		if (!p0) return null;
 		const at = p0.at || {};
 		const f = tmp.f.set(Math.sin(yaw), 0, Math.cos(yaw));
+		if (real?.[at.real]) {
+			const w = at.real, o = tmp.o.copy(real[w]), u = real.under[w];
+			if (at.level) o.y = Math.max(o.y, u.y); // (at the top of what is in there)
+			if (w === "lip") { director.lipOf?.(real.tool, o); o.y -= 0.004; } // (it is still being poured, and moves)
+			const p = presetFor(pname, u.in === "wok" ? "socket_wok_center" : null);
+			return { p, base: makeBase(o, f, p.floor === "none" ? -Infinity : u.y, null, p.type === "stream" ? tmp.tgt.set(o.x + f.x * 0.004, u.y, o.z + f.z * 0.004) : null, seed, scale) };
+		}
 		const hand = tmp.hand.copy(P).addScaledVector(f, at.reach ?? 0.08).addScaledVector(UP, at.height ?? 0.06);
 		const anchor = nearest(at.anchors, hand, at.snap, tmp.a);
 		const top = anchor ? 0 : director?.ground?.(hand.x, hand.z, P.y + 0.06, 0) || 0, on = top > P.y && top < P.y + 0.06 ? top : P.y; // it stands on the counter and cuts on the board before it
@@ -182,7 +190,7 @@ export async function createFX(ctx = {}) {
 	}
 
 	function run(p, base, age, depth = 0) {
-		if (!p || age < 0) return;
+		if (!p || (age -= p.delay || 0) < 0) return;
 		effects++;
 		const own = (p.duration || 0) + (p.life || 0) + (p.type === "stream" ? 2 : 0);
 		if (age <= own) {
@@ -335,7 +343,7 @@ export async function createFX(ctx = {}) {
 			// the head of a fresh stream and the tail of a finished one taper
 			const head = smooth(0, 0.1, (Math.min(age, dur) - j / rate) * speed / len + 0.02);
 			const tail = age > dur ? smooth(0, 0.15, 1 - (age - dur) / travel) : 1;
-			const size = range(p.size, 0.5 + 0.5 * Math.sin(j * 0.45 + (s % 97))) * (1 - 0.25 * u) * (0.5 + 0.5 * head) * (0.6 + 0.4 * tail) * Math.sqrt(base.scale);
+			const size = range(p.size, 0.5 + 0.5 * Math.sin(j * 0.45 + (s % 97))) * (1 - (p.taper ?? 0.25) * u) * (0.5 + 0.5 * head) * (0.6 + 0.4 * tail) * Math.sqrt(base.scale);
 			if (!(p.layer === "soft" ? soft : bits).push(_p, size, p.stretch || 0, 0, cell, col(cols[Math.floor(R(4) * cols.length) % cols.length], p.brightness), p.alpha ?? 1, _v)) return;
 		}
 	}
@@ -410,10 +418,11 @@ export async function createFX(ctx = {}) {
 				if (!pname || !presets[pname]) continue;
 				const et = e.t + shift, age = rt - et;
 				if (age < 0 || age > span(pname)) continue;
+				if (presets[pname].when && !(e.at && new RegExp(presets[pname].when).test(e.at.state))) continue; // (only while that is in the vessel)
 				const pose = poseOf(e);
 				if (!pose) continue;
 				const seed = hashU(strHash(e.rat) ^ Math.imul(Math.round(e.t * 1000), 0x9e3779b1) ^ strHash(e.name));
-				const r = baseFromPose(pname, pose.P, pose.yaw, seed, e.data?.fxScale);
+				const r = baseFromPose(pname, pose.P, pose.yaw, seed, e.data?.fxScale, e.at);
 				if (r) run(r.p, r.base, age);
 			}
 		}

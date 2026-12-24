@@ -124,6 +124,9 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 			}
 			L.p.copy(h.position); L.iv = iv; L.vis = h.visible; L.st = st;
 		}
+		for (const e of i ? D.eventsBetween(t - dt - 1e-6, t - 1e-6) : []) { // what is poured, sprinkled or cracked open goes into something
+			const w = { pour: "lip", sprinkle: "paws", split: "tip" }[e.name] || (e.data?.what === "greens" ? "paws" : null); if (w && e.at?.[w] && !e.at.under[w].in) out.push({ t: e.t, kind: "spill", a: "rat:" + e.rat, b: e.at.tool ? "obj:" + e.at.tool : "", depth: 0.05, at: arr(e.at[w]), note: `${e.clip} ${e.name}: nothing under it to catch it` });
+		}
 		for (const [id, r] of Object.entries(D.ratObjects)) { const L = (last["r" + id] ||= r.position.clone()), d = L.distanceTo(r.position); if (i && d > LIM.jump) out.push({ t, kind: "jump", a: "rat:" + id, b: "", depth: d, at: arr(r.position) }); L.copy(r.position); }
 		const due = todo.length && todo[0][0] <= t;
 		if (i % every && !due) continue;

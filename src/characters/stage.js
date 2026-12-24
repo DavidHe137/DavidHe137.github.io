@@ -573,7 +573,7 @@ export function compileStage(cx) {
 		slide(st, start) { shove(st, start, "slide", "tip_bin", meta.tip_bin.pushDist - meta.tip_bin.station.r, false); },
 		// {drop: thing, into: container, slot | to: place, rat, on: event of its last act | "now"}: let go over a bowl or a pan
 		drop(st, start) {
-			const S = rs[st.rat], now = st.on === "now" ? (S.t = Math.max(S.t, start), act(st.rat, "reared_idle", { for: 0.9 })) : null, t0 = now ? now.t0 + 0.4 : S.lastAct ? evTime(S.lastAct, st.on || "release") : Math.max(S.t, start), was = ivAt(st.drop, t0);
+			const S = rs[st.rat], now = st.on === "now" ? (S.t = Math.max(S.t, start), act(st.rat, "reared_idle", { for: 0.9 })) : null, t0 = now ? now.t0 + 0.4 : S.lastAct ? evTime(S.lastAct, st.on || "release") + (st.delay || 0) : Math.max(S.t, start), was = ivAt(st.drop, t0);
 			const ev = (meta[S.lastAct?.clip]?.events || []).find((e) => e.name === (st.on || "release"));
 			let p0 = was.mode === "held" ? null : objPosAt(st.drop, t0);
 			if (ev?.at) p0 = S.lastAct.p.clone().add(V(...ev.at).applyAxisAngle(UP, S.yaw));
@@ -582,7 +582,7 @@ export function compileStage(cx) {
 			if (far > (st.far ?? DROP_MAX)) bad(`${st.drop} flies ${(far * 100).toFixed(0)} cm into ${st.into || st.to}`);
 			const dur = st.dur ?? Math.max(0.16, Math.sqrt(2 * Math.max(0.01, p0.y - end.y) / 9.8) + far * 1.6);
 			for (const c of CREW) if (c.tool === st.drop && c.t1 === Infinity) c.t1 = t0;
-			if (st.into) { objPush(st.drop, { t0, mode: "path", p0, inTo: st.into, slot: st.slot || [0, 0, 0], dur, arc: st.arc ?? far * 0.35 }); objPush(st.drop, { t0: t0 + dur, mode: "in", in: st.into, slot: st.slot || [0, 0, 0], ...(st.slotRot ? { rot: new THREE.Quaternion().setFromEuler(new THREE.Euler(...st.slotRot.map((v) => v * DEG))) } : {}) }); }
+			if (st.into) { objPush(st.drop, { t0, mode: "path", p0, inTo: st.into, slot: st.slot || [0, 0, 0], dur, arc: st.arc ?? far * 0.35, ...(st.over ? { over: { v: st.over, slot: was.slot || [0, 0, 0] } } : {}) }); objPush(st.drop, { t0: t0 + dur, mode: "in", in: st.into, slot: st.slot || [0, 0, 0], ...(st.slotRot ? { rot: new THREE.Quaternion().setFromEuler(new THREE.Euler(...st.slotRot.map((v) => v * DEG))) } : {}) }); }
 			else { const r = rest(st); objPush(st.drop, { t0, mode: "path", p0, p1: r.p, dur, arc: st.arc ?? far * 0.35 }); objPush(st.drop, { ...r, t0: t0 + dur }); }
 			if (S.holding === st.drop) S.holding = null;
 		},
@@ -617,7 +617,7 @@ export function compileStage(cx) {
 		else if (was.mode === "at") { const T = toolOf(k, lead, clip, tau0), q = T && T.pos.clone().applyAxisAngle(UP, yaw).add(p); if (q) { const d = Math.hypot(q.x - was.p.x, q.z - was.p.z); if (d > (st.reach ?? 0.06)) bad(`${k} lies ${(d * 100).toFixed(0)} cm from the paws that take it (${clip})`); } }
 		if (was.mode === "held" && was.rat !== lead) bad(`${k} is in ${was.rat}'s paws, not ${lead}'s`);
 		for (const c of CREW) if (c.tool === k && c.t1 === Infinity) c.t1 = seg.t0;
-		objPush(k, { t0: seg.t0, mode: "held", rat: lead, hand: side, wield: true });
+		objPush(k, { t0: seg.t0, mode: "held", rat: lead, hand: side, wield: true, ...(st.tip ? { tip: st.tip } : {}) });
 		if (st.keep === "ready") { READY.push({ rat: lead, k, t0: seg.t1, clip, tau: st.readyAt ?? 0 }); S.holding = null; }
 		else if (st.keep) { objPush(k, { t0: seg.t1, mode: "held", rat: lead, hand: "both", ...(was.off ? { off: was.off.clone() } : {}) }); S.holding = k; for (const r of was.off ? crew : [lead]) hold(r, k, seg.t1, Infinity); }
 		else if (st.gone) { /* a drop follows */ }

@@ -1140,6 +1140,27 @@ export async function createDirector(opts) {
 		_rx.set(0, 1, 0).applyQuaternion(vh.quaternion); return within ? Math.min(up, 0.05) : 0;
 	}
 	const _rw = new THREE.Vector3();
+	// a vessel that is poured out is tilted further than in the clip (k times), about the middle of its rim
+	const _to = new THREE.Vector3(), _tc = new THREE.Vector3(), _tq2 = new THREE.Quaternion();
+	function tipOver(v, k, h) {
+		const [R, H] = cfg.rims[v], up = _to.set(0, 1, 0).applyQuaternion(h.quaternion), a = Math.acos(Math.min(1, up.y)); if (a < 0.02) return;
+		_tc.set(0, H, 0).applyQuaternion(h.quaternion).add(h.position); const x = a * (k - 1), l = Math.hypot(up.x, up.z); _tc.y += R * Math.sin(x) * 0.35;
+		_tq2.setFromAxisAngle(_to.set(up.z / l, 0, -up.x / l), x); h.quaternion.premultiply(_tq2); h.position.copy(_tc).sub(_to.set(0, H, 0).applyQuaternion(h.quaternion));
+	}
+	// what is liquid in a vessel stays level when that is tilted: the inside is as good as round, so it turns about the middle of that ball
+	function levelIt(o, [R, H], h) {
+		const n = (o._liquid ??= o.adopted.getObjectByName("state_beaten") || false); if (!n) return; const c = (R * R + H * H) / (2 * H);
+		n.quaternion.setFromUnitVectors(_to.set(0, 1, 0), _tc.set(0, 1, 0).applyQuaternion(_tq2.copy(h.quaternion).invert())); n.position.set(0, c, 0).sub(_to.set(0, c, 0).applyQuaternion(n.quaternion));
+	}
+	// out of a tilted vessel: down its wall to the lowest point of the rim, then it falls. u: 0..1
+	const _oe = new THREE.Vector3(), _ol = new THREE.Vector3();
+	function overLip(iv, u, p1, out) {
+		const v = iv.over.v, h = objects[v].holder, [R, H] = cfg.rims[v]; h.updateMatrixWorld(true);
+		lipOf(v, _oe); h.worldToLocal(_oe); const l = Math.hypot(_oe.x, _oe.z) || 1, dx = _oe.x / l, dz = _oe.z / l, s = iv.over.slot, side = s[0] * -dz + s[2] * dx;
+		_oe.set(dx * R * 0.97 - dz * side * 0.5, H + 0.008, dz * R * 0.97 + dx * side * 0.5); const q = Math.min(1, u / 0.7);
+		_ol.fromArray(s).lerp(_oe, q * q); h.localToWorld(_ol); if (u <= 0.7) return out.copy(_ol);
+		const w = (u - 0.7) / 0.3; return out.set(_ol.x + (p1.x - _ol.x) * w, _ol.y + (p1.y - _ol.y) * w * w, _ol.z + (p1.z - _ol.z) * w);
+	}
 	function rimUp(o, k, t, h) { // up at once is a jump: 0.8 m a second at most, and slowly down again
 		const L = (o._rim ||= { y: 0, t: -9 }), dt = t - L.t, want = overRim(k, h.position, h.quaternion, objStateAt(k, t));
 		L.y = dt >= 0 && dt < 0.12 ? L.y + Math.max(-0.2 * dt, Math.min(0.8 * dt, want - L.y)) : want; L.t = t; return L.y;
@@ -1484,6 +1505,7 @@ export async function createDirector(opts) {
 		for (const k in aim) { const a = aim[k]; rigs[a.id].setHandTarget(a.hs, a.p.divideScalar(a.w), Math.min(1, a.w), a.lean); }
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
 		placeObjects(tt);
+		noteEffects(tt, dt);
 		if (DRIVES.length) applyDrives(tt);
 		if (ropes.length) updateRopes(tt);
 	}
@@ -1748,9 +1770,9 @@ export async function createDirector(opts) {
 			vis.visible = st !== "gone";
 			const fl = FILLS[id];
 			if (fl) { // level = the latest fill animation started (held at its end value)
-				let v = null;
+				let v = fl.first ??= fl.reduce((a, b) => (b.t0 < a.t0 ? b : a)).from; // (before the first of them: as full as that one starts, also in the next round)
 				for (const f of fl) if (t >= f.t0) v = f.from + (f.to - f.from) * smooth((t - f.t0) / (f.t1 - f.t0));
-				if (v !== null) setLevel(o.adopted || vis, v);
+				setLevel(o.adopted || vis, v);
 			}
 			const L = OBJ[id];
 			let iv = L[0];
@@ -1802,6 +1824,7 @@ export async function createDirector(opts) {
 				if (hm === "own") { // along the clip's own track, not on the wrist: that one is between two poses in a crossfade, or drawn to the tool itself
 					if (trackAt(iv.rat, L[si], t, _tp, _tq)) { h.position.copy(_tp); h.quaternion.copy(_tq); if (w < 1 && L[si].t0 > iv.t0 + 1e-6 && trackAt(iv.rat, L[si - 1], t, _hp, _hq)) { h.position.lerp(_hp, 1 - w); h.quaternion.slerp(_hq, 1 - w); } o.track ||= { p: new THREE.Vector3() }; o.track.t = t; o.track.p.copy(h.position); }
 				}
+				if (iv.tip) tipOver(id, iv.tip, h);
 				h.scale.set(1, 1, 1);
 				if (cfg.heldBodyClear !== false && (hm === "mouth" || hm === "both")) heldBodyClear(o, h, iv.rat, hm === "mouth" ? 0.005 : 0, vis, hm);
 				// §24c held clearance: carried along (walk/hop/idle beats), a held thing never dips into the surface under
@@ -1862,10 +1885,11 @@ export async function createDirector(opts) {
 					const rg = rigs[iv.fromHeld.rat];
 					p0 = iv.fromHeld.hand === "L" || iv.fromHeld.hand === "R" ? rg.bone(`prop.${iv.fromHeld.hand}`).getWorldPosition(tmpA) : rg.bone("prop.L").getWorldPosition(tmpA).add(rg.bone("prop.R").getWorldPosition(tmpB)).multiplyScalar(0.5);
 				}
-				h.position.copy(p0).lerp(p1, u);
-				h.position.y += Math.sin(Math.PI * u) * (iv.arc ?? 0.03);
+				if (iv.over) placeOne(iv.over.v), overLip(iv, (t - iv.t0) / iv.dur, p1, h.position);
+				else { h.position.copy(p0).lerp(p1, u); h.position.y += Math.sin(Math.PI * u) * (iv.arc ?? 0.03); }
 			}
 			if (!curBreak) passOn(o, iv, t, vis.visible, h);
+			if (cfg.rims?.[id] && o.adopted) levelIt(o, cfg.rims[id], h);
 			if (!curBreak && cfg.rims && holdFrame(id).tool && (o._pass || iv.mode === "held" || iv.mode === "path")) h.position.y += rimUp(o, id, t, h);
 			if (!curBreak && iv.mode === "path" && !holdFrame(id).tool && vis.visible && st !== "gone") { const b4 = OBJ[id][OBJ[id].indexOf(iv) - 1]; const u = (t - iv.t0) / iv.dur, from = b4?.mode === "in" && b4.in !== iv.inTo ? b4.in : null; if (from) placeOne(from); const a = from ? insideOf(from, id, st, h) : 0, b = !a && iv.inTo ? insideOf(iv.inTo, id, st, h) : 0, L = (o._rim ||= { y: 0, t: -9 }), dt = t - L.t, want = (a || b) * (1 - smooth((u - 0.7) / 0.3)); L.y = dt >= 0 && dt < 0.12 ? L.y + Math.max(-0.7 * dt, Math.min(0.9 * dt, want - L.y)) : t - iv.t0 < 0.1 ? 0 : want; L.t = t; if (L.y) h.position.y += L.y; }
 			// on its way from where it lies to the paws, or back, it turns, and its end would go through what it lay on
@@ -1898,7 +1922,7 @@ export async function createDirector(opts) {
 			h.updateMatrixWorld(true);
 		};
 		for (const id of Object.keys(objects)) placeOne(id);
-		for (const w of INWOK) if ((w.m.visible = t >= w.t0 - 0.7 && t < w.t1)) { const k = smooth(Math.min(1, (t - w.t0 + 0.7) / 1.6)); w.m.scale.set(0.15 + 0.85 * k, 0.4 + 0.6 * k, 0.15 + 0.85 * k); } // spreads as it is poured
+		for (const w of INWOK) if ((w.m.visible = t >= w.t0 - 0.7 && t < w.t1)) { const k = smooth(Math.min(1, (t - w.t0 + 0.7) / 1.6)); w.m.scale.set(0.15 + 0.85 * k, 0.4 + 0.6 * k, 0.15 + 0.85 * k); if (w.from) { objects.wok.holder.worldToLocal(lipOf(w.from, _ro)); w.m.position.set(k < 1 ? _ro.x * (1 - k) : 0, w.y, k < 1 ? _ro.z * (1 - k) : 0); } } // spreads from where it is poured
 		if (LOAD) {
 			const w = LOAD.runs.find(([a, b]) => t >= a && t < b + 0.35);
 			LOAD.g.visible = !!w;
@@ -1909,19 +1933,19 @@ export async function createDirector(opts) {
 	const INWOK = (() => {
 		const at = (id, st, after = 0) => (OST[id] || []).filter((e) => e.state === st && e.t > after).sort((x, y) => x.t - y.t)[0]?.t;
 		if (!objects.wok) return [];
-		return [["wok_raw_egg", at("egg_bowl", "empty"), "scramble", 0.0095], ["wok_whites", at("dish_whites", "empty"), "saucy", 0.0065]].map(([model, t0, next, y]) => {
+		return [["wok_raw_egg", at("egg_bowl", "empty") - 0.45, "scramble", 0.0095], ["wok_whites", at("dish_whites", "empty"), "saucy", 0.0065]].map(([model, t0, next, y]) => {
 			const t1 = t0 && at("wok", next, t0), m = t1 && dishModel(model);
 			if (!m) return null;
 			m.name = "fx_" + model; m.traverse((c) => { if (c.isMesh) { c.name = "fx_" + model; c.castShadow = false; c.userData.noBatch = true; } }); m.visible = false; m.position.set(0, y, 0);
 			objects.wok.holder.add(m);
-			return { m, t0, t1 };
+			return { m, t0, t1, y, from: { wok_raw_egg: "egg_bowl" }[model] };
 		}).filter(Boolean);
 	})();
 	// a portion in the ladle from the scoop to the pour (it went back and forth empty and the noodles dressed themselves)
 	const LOAD = (() => {
 		const o = objects.ladle, m = o && dishModel("ladle_load");
 		if (!m) return null;
-		const at = (clip, name) => ids.flatMap((id) => SEG[id]).filter((g) => g.clip === clip).flatMap((g) => (meta[clip]?.events || []).filter((e) => e.name === name).map((e) => g.t0 + e.t - (g.tau ? g.tau(g.t0) : 0))).sort((a, b) => a - b);
+		const at = (clip, name) => ids.flatMap((id) => SEG[id]).filter((g) => g.clip === clip).flatMap((g) => (meta[clip]?.events || []).filter((e) => e.name === name).map((e) => g.t0 + e.t - (g.tau ? g.tau(g.t0) : 0)).filter((t, i) => t < g.t1 && (!g.tau || Math.abs(g.tau(t) - (meta[clip].events.filter((e) => e.name === name)[i].t)) < 0.06))).sort((a, b) => a - b);
 		const pours = at("ladle_pour_lead", "pour"), runs = at("ladle_lead", "scoop").map((a) => [a, pours.find((b) => b > a)]).filter((r) => r[1]);
 		m.name = "fx_ladle_load"; m.visible = false; m.traverse((c) => { c.userData.noBatch = true; }); // (alone in a batch of three the vertex ranges got mixed)
 		 m.position.set(0, 0.198, -0.061);
@@ -1947,10 +1971,41 @@ export async function createDirector(opts) {
 		for (const e of ev) for (let k = 0; ; k++) {
 			const te = sg.t0 + e.t - off + k * L;
 			if (te >= sg.t1 || (!loop && k > 0)) break;
+			if (sg.tau && Math.abs(((sg.tau(te) - e.t) % L + 1.5 * L) % L - 0.5 * L) > 0.06) continue; // (it holds a pose of the clip and does not play it: nothing happens)
 			if (te >= sg.t0) CLIP_EVENTS.push({ t: te, rat: id, clip: sg.clip, name: e.name, data: e });
 		}
 	}
 	CLIP_EVENTS.sort((a, b) => a.t - b.t);
+	// Where the effect of an event is: at the lip of what is poured, at the working end of the tool, in the paws, and what lies
+	// straight below that. Noted as the moment passes (a seek passes through the last 2.5 s as well), so that fx.js takes its
+	// place from the things themselves and does not guess it from where the rat stands (the sauce poured out of the air).
+	function lipOf(k, out) { // the lowest point of its rim
+		const v = cfg.rims?.[k], l = cfg.lips?.[k]; if (!v && !l) return null; // cfg.lips: {tool: [x, y, z of the middle of its bowl's rim, radius]}, open towards its z
+		const h = objects[k].holder, up = _fu.set(0, v ? 1 : 0, v ? 0 : 1).applyQuaternion(h.quaternion), R = v ? v[0] : l[3];
+		if (v) out.set(0, v[1], 0); else out.set(l[0], l[1], l[2]); out.applyQuaternion(h.quaternion).add(h.position);
+		_fd.set(0, -1, 0).addScaledVector(up, up.y); return _fd.lengthSq() > 1e-6 ? out.addScaledVector(_fd.normalize(), R) : out;
+	}
+	const _fu = new THREE.Vector3(), _fd = new THREE.Vector3();
+	function below(p, not) { // what something let go of there falls into or onto: {in, y}
+		let into = null, y = -Infinity;
+		for (const v in cfg.rims || {}) { const h = objects[v]?.holder; if (!h || v === not || !h.visible) continue; const c = h.position, [R, H] = cfg.rims[v], r = Math.hypot(p.x - c.x, p.z - c.z); if (r > R + 0.02 || p.y < c.y - 0.01 || c.y < y) continue;
+			if (r > 0.75 * R) p.set(c.x + (p.x - c.x) * 0.75 * R / r, p.y, c.z + (p.z - c.z) * 0.75 * R / r); // (on its rim: inwards)
+			const B = boreOf(v), f = B ? B[Math.floor(Math.min(1, r / R) * 0.75 * (BORE_N - 1))] : 0; into = v; y = c.y + f + 0.3 * (H - f); }
+		return into ? { in: into, y } : { in: null, y: ground(p.x, p.z, p.y, 0.3) || p.y - 0.05 };
+	}
+	function noteEffects(tt, dt) {
+		for (const e of CLIP_EVENTS) { // (in order of time)
+			if (e.t > tt) break; if (e.t <= tt - dt - 1e-6 || !rigs[e.rat]) continue;
+			const k = Object.keys(OBJ).find((q) => { const iv = ivAt(q, tt); return iv.mode === "held" && iv.rat === e.rat && iv.wield; }), o = k && objects[k], n = (e.at = { tool: k || null, tip: null, lip: null, paws: null, under: {}, state: k ? objStateAt(k, tt) : null });
+			if (o) {
+				const h = o.holder, st = objStateAt(k, tt); if (o.type === "egg") n.tip = middleOf(k, st, h, new THREE.Vector3());
+				else { let b = null, y = Infinity; for (const p of outerOf(k, st)) { _fu.copy(p).applyQuaternion(h.quaternion); if (_fu.y < y) { y = _fu.y; b = p; } } n.tip = b && new THREE.Vector3().copy(b).applyQuaternion(h.quaternion).add(h.position); }
+				n.lip = lipOf(k, new THREE.Vector3());
+			}
+			n.paws = rigs[e.rat].bone("prop.L").getWorldPosition(new THREE.Vector3()).add(rigs[e.rat].bone("prop.R").getWorldPosition(_fu)).multiplyScalar(0.5);
+			for (const w of ["tip", "lip", "paws"]) if (n[w]) n.under[w] = below(n[w], k);
+		}
+	}
 	const listeners = opts.onEvent ? [opts.onEvent] : [];
 	function fireEvents(r0, r1) {
 		if (!listeners.length || r1 <= r0) return;
@@ -2105,6 +2160,7 @@ export async function createDirector(opts) {
 		pickables: () => ids.map((id) => ({ id, object: ratObjects[id], radius: 0.07 })),
 		get reacting() { return Object.keys(REACT); },
 		onEvent(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
+		lipOf: (k, out) => lipOf(k, out),
 		eventsBetween: (a, b) => CLIP_EVENTS.filter((e) => e.t > a && e.t <= b),
 		get dancing() { return curW > 0; },
 		objectState: (id, t = time) => (OST[id] ? objStateAt(id, t) : null), // an object's state at cycle time t (fx: the wok steams only with food in it)
