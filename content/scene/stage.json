@@ -2,7 +2,7 @@
 	"version": 3,
 	"strict": true,
 	"note": "The stage script (docs/contracts/stage.md): the floor plan is here, what happens at each station is in stage/<station>.json. Nothing is moved away from where it is written: what cannot be done is an error (tools/check_stage.mjs).",
-	"cycle": 330,
+	"cycle": 345,
 	"cut": true,
 	"collision": "/content/scene/stage.collision.bin",
 	"counterY": 0.92,
@@ -159,6 +159,10 @@
 		"colander": {
 			"r": 0.112,
 			"h": 0.086
+		},
+		"pot": {
+			"r": 0.109,
+			"h": 0.16
 		}
 	},
 	"fragments": [
@@ -256,7 +260,7 @@
 			"at": [
 				1.62,
 				0.955,
-				-0.47
+				-0.46
 			]
 		},
 		"wok_spot": {
@@ -286,7 +290,7 @@
 			"at": [
 				1.62,
 				1.04,
-				-0.315
+				-0.305
 			],
 			"yaw": 180
 		},
@@ -294,7 +298,7 @@
 			"at": [
 				1.756,
 				1.0595,
-				-0.391
+				-0.381
 			],
 			"yaw": -85
 		},
@@ -535,13 +539,6 @@
 				-0.205
 			]
 		},
-		"sponge_home": {
-			"at": [
-				-1.68,
-				0.735,
-				-0.405
-			]
-		},
 		"bin": {
 			"at": [
 				-1.0,
@@ -651,7 +648,6 @@
 			"id": "ladle",
 			"type": "ladle",
 			"state": "_",
-			"restLift": -0.018,
 			"at": "ladle_home"
 		},
 		{
@@ -670,12 +666,6 @@
 			"node": "prop_kettle",
 			"seat": true,
 			"at": "kettle_home"
-		},
-		{
-			"id": "sponge",
-			"type": "sponge",
-			"state": "_",
-			"at": "sponge_home"
 		},
 		{
 			"id": "bowl_1",

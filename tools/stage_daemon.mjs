@@ -1,7 +1,7 @@
 // A kitchen page that stays open, for writing and checking the stage script (content/scene/stage.json).
 //   node tools/stage_daemon.mjs --port 8810 [--plan /content/scene/stage.json]      "ready" when up (~1 min)
 //   POST /plan            body: a script (JSON), or empty: read the plan file again. Swapped in without a reload; answers its problems
-//   POST /shot?out=<dir>  body: [{name, t, pos, at, fov}]: the page's own renderer, camera and shadows
+//   POST /shot?out=<dir>|sheet=<file.jpg>  body: [{name, t, pos, at, fov}]: the page's own renderer, camera and shadows
 //   GET  /check?t0=&t1=   everything that is wrong between two times (tools/check/stage_page.js), one line each
 //   GET  /map?t=&y=0.92&out=<file.png>   the floor plan at a time: where there is room to walk, things, rats, places
 //   POST /eval            body: "(d, e) => ..." with the director and the engine
@@ -37,6 +37,7 @@ http.createServer(async (req, res) => {
 	const u = new URL(req.url, "http://x"); let body = ""; for await (const c of req) body += c;
 	try {
 		if (u.pathname === "/reload") { if (u.searchParams.get("plan")) opt.plan = u.searchParams.get("plan"); await load(); return res.end("reloaded\n" + notes() + "\n"); }
+		if (u.pathname === "/quit") { res.end("closed\n"); await b.close().catch(() => {}); process.exit(0); }
 		if (u.pathname === "/logs") return res.end(logs.join("\n") + "\n");
 		if (u.pathname === "/check") { // ?t0=&t1=&step=0.5&tol=0.006&mesh=1
 			const q = Object.fromEntries(u.searchParams), t0 = Date.now(), allow = JSON.parse(fs.readFileSync(path.join(root, "tools/check/allow.json"), "utf8"));
@@ -44,9 +45,9 @@ http.createServer(async (req, res) => {
 				const M = (window.__SP ||= await import("/tools/check/stage_page.js")), d = window.__engine.director;
 				if (window.__SPd !== d) { await M.setup({ allow, cap: 0.025, tol: +(q.tol ?? 0.006), objTol: +(q.tol ?? 0.006), pawTol: 0.014 }); window.__SPd = d; }
 				const step = +(q.step ?? 0.5), t0 = +(q.t0 ?? 0);
-				return M.merge(await M.run({ t0, t1: +(q.t1 ?? d.stage?.last ?? d.duration), step, first: true, mesh: q.mesh !== "0" }), step);
+				return M.merge(await M.run({ t0, t1: +(q.t1 ?? d.stage?.last ?? d.duration), step, first: q.first !== "0", mesh: q.mesh !== "0", focus: q.focus ? q.focus.split(",") : null }), step);
 			}, [q, allow]);
-			const line = (x) => `${x.t0.toFixed(1)}-${x.t1.toFixed(1)} s ${x.kind} ${x.a} x ${x.b ?? ""}${x.aMesh || x.bMesh ? ` [${x.aMesh || ""}|${x.bMesh || ""}]` : ""} ${(x.depth * 1000).toFixed(0)} mm (worst ${x.tw.toFixed(1)} s at ${x.at?.map((v) => v.toFixed(2)).join(", ")})${x.bone ? " " + x.bone : ""}${x.note ? ": " + x.note : ""}`;
+			const line = (x) => `${x.t0.toFixed(1)}-${x.t1.toFixed(1)} s ${x.kind} ${x.a} x ${x.b ?? ""}${x.aMesh || x.bMesh ? ` [${x.aMesh || ""}|${x.bMesh || ""}]` : ""} ${(x.depth * 1000).toFixed(0)} mm ${x.doing ? "doing " + x.doing + " " : ""}(worst ${x.tw.toFixed(1)} s at ${x.at?.map((v) => v.toFixed(2)).join(", ")})${x.bone ? " " + x.bone : ""}${x.note ? ": " + x.note : ""}`;
 			return res.end(q.json ? JSON.stringify(L) + "\n" : L.sort((a, b) => a.t0 - b.t0).map(line).join("\n") + `\n${L.length} faults, ${((Date.now() - t0) / 1000).toFixed(0)} s\n`);
 		}
 		if (u.pathname === "/map") { // ?t=&y=0.92&x0=&x1=&out=
@@ -76,14 +77,23 @@ const what = body.trim() || null;
 		if (u.pathname === "/plan") {
 			const f = u.searchParams.get("file"); if (!body.trim()) body = fs.readFileSync(f || path.join(root, opt.plan), "utf8");
 			logs = []; const t0 = Date.now();
-			const r = await p.evaluate(async ([s, v]) => { const plan = JSON.parse(s), d = await window.__engine.replan(plan, await import("/src/characters/director.js?v=" + v)); return { problems: d.stage?.problems || [], trace: d.stage?.trace, last: d.stage?.last, cues: d.stage?.cues, compileMs: d.stage?.ms, ends: d.stage?.ends }; }, [body, codeV()]);
+			const r = await p.evaluate(async ([s, v]) => { const plan = JSON.parse(s), d = await window.__engine.replan(plan, await import("/src/characters/director.js?v=" + v)); return { problems: d.stage?.problems || [], trace: d.stage?.trace, last: d.stage?.last, cycle: d.duration, cues: d.stage?.cues, compileMs: d.stage?.ms, ends: d.stage?.ends }; }, [body, codeV()]);
 			return res.end(JSON.stringify({ ms: Date.now() - t0, ...r }) + "\n" + notes().split("\n").filter((l) => !/\[stage\]/.test(l)).join("\n") + "\n");
 		}
 		if (u.pathname === "/shot") {
-			const out = u.searchParams.get("out"), J = JSON.parse(body), t0 = Date.now(); fs.mkdirSync(out, { recursive: true });
+			const out = u.searchParams.get("out"), sheet = u.searchParams.get("sheet"), J = JSON.parse(body), t0 = Date.now(), pics = []; if (out) fs.mkdirSync(out, { recursive: true });
 			for (const j of J) {
 				await p.evaluate(async (j) => { const T = window.__engine.THREE, rig = window.__cam.active; if (j.pos) rig.set({ pos: new T.Vector3(...j.pos), target: new T.Vector3(...j.at), fov: j.fov || 40, fStop: 16 }); await window.__seek(j.t, 3); window.__idle = false; await window.__seek(j.t, 3); window.__idle = true; }, j);
-				const r = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 88 }); fs.writeFileSync(path.join(out, j.name + ".jpg"), Buffer.from(r.data, "base64"));
+				const r = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 88 }); if (out) fs.writeFileSync(path.join(out, j.name + ".jpg"), Buffer.from(r.data, "base64")); if (sheet) pics.push(r.data);
+			}
+			if (sheet) { // all of them on one picture, each with its name
+				const r = await p.evaluate(async ([pics, names, cols, w]) => {
+					const I = await Promise.all(pics.map((d) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = "data:image/jpeg;base64," + d; }))), h = Math.round((w * I[0].height) / I[0].width);
+					const c = document.createElement("canvas"); c.width = cols * w; c.height = Math.ceil(I.length / cols) * h; const g = c.getContext("2d"); g.font = "bold 15px sans-serif";
+					I.forEach((im, i) => { const x = (i % cols) * w, y = Math.floor(i / cols) * h; g.drawImage(im, x, y, w, h); g.fillStyle = "#000"; g.fillRect(x, y, g.measureText(names[i]).width + 10, 21); g.fillStyle = "#fff"; g.fillText(names[i], x + 5, y + 16); });
+					return c.toDataURL("image/jpeg", 0.88).split(",")[1];
+				}, [pics, J.map((j) => j.name), Math.min(J.length, +(u.searchParams.get("cols") || 4)), +(u.searchParams.get("w") || (J.length === 1 ? 1100 : J.length < 5 ? 760 : 560))]);
+				fs.writeFileSync(sheet, Buffer.from(r, "base64"));
 			}
 			return res.end(`${J.length} shots ${((Date.now() - t0) / 1000).toFixed(1)} s\n`);
 		}

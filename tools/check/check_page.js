@@ -330,7 +330,7 @@ function boneOfPoint(R, p) { let best = null, bd = Infinity; for (const c of R.c
 const _seg = new THREE.Line3(), _pt = new THREE.Vector3();
 
 // opts.only: check just that rat (its props, its rat pairs, objects it holds, its support), uncached
-export function sample(t, { only = null } = {}) {
+export function sample(t, { only = null, focus = null } = {}) { // focus: Set of rats and things: only what has to do with one of them
 	const noCache = !!only;
 	const issues = [];
 	crossCache = new Map();
@@ -356,13 +356,14 @@ export function sample(t, { only = null } = {}) {
 		if (R.root.visible === false || (only && R.id !== only)) continue;
 		// cache: same pose (every bone matrix) + same nearby objects (matrices, held state) = same answer
 		R.hash = poseHash(R);
-		const near = objs.filter((P) => R.box.intersectsBox(P.box));
-		const ck = "rp|" + R.id + "|" + R.hash + "|" + near.map((P) => P.sid + ":" + matSig(P.mw) + (heldBy(P.key).includes(R.id) ? "h" : "")).join(",");
+		const mine = !focus || focus.has(R.id), near = objs.filter((P) => R.box.intersectsBox(P.box) && (mine || focus.has(P.key)));
+		if (!mine && !near.length) continue;
+		const ck = (mine ? "rp|" : "rf|") + R.id + "|" + R.hash + "|" + near.map((P) => P.sid + ":" + matSig(P.mw) + (heldBy(P.key).includes(R.id) ? "h" : "")).join(",");
 		const hitC = noCache ? null : CACHE.get(ck);
 		if (hitC) { STATS.hit++; for (const x of hitC) push({ ...x }); continue; }
 		STATS.miss++;
 		const worst = new Map();
-		for (const P of statics.concat(near)) {
+		for (const P of mine ? statics.concat(near) : near) {
 			if (!R.box.intersectsBox(P.box)) continue;
 			const isObj = P.kind === "obj";
 			const held = isObj && heldBy(P.key).includes(R.id);
@@ -393,6 +394,7 @@ export function sample(t, { only = null } = {}) {
 	for (let i = 0; i < rats.length; i++) for (let j = i + 1; j < rats.length; j++) {
 		const A = rats[i], B = rats[j];
 		if (only && A.id !== only && B.id !== only) continue;
+		if (focus && !focus.has(A.id) && !focus.has(B.id)) continue;
 		if (!A.box.intersectsBox(B.box)) continue;
 		let cand = false;
 		for (const ca of A.caps) { for (const cb of B.caps) { if (ca.box.intersectsBox(cb.box) && segSeg(ca.a, ca.b, cb.a, cb.b) < Math.max(ca.rCore + cb.rCore, ca.r + cb.r - O.tol * O.gateK)) { cand = true; break; } } if (cand) break; }
@@ -556,4 +558,4 @@ export function debug(ratId, objId) {
 
 // for tools/check/stage_page.js
 export const world = () => ({ statics, objs: objectParts(), rats, glassSupport, standBoxes });
-export { signedDist, within, ivAt, recipeT, entityOf, poseRat };
+export { signedDist, within, ivAt, recipeT, entityOf, poseRat, skinRat };

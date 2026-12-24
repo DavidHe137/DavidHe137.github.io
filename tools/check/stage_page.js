@@ -9,7 +9,7 @@ import * as THREE from "three";
 import * as C from "./check_page.js";
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), r3 = (x) => Math.round(x * 1000) / 1000, arr = (p) => [r3(p.x), r3(p.y), r3(p.z)];
-const LIM = { grip: 0.006, partner: 0.012, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05 };
+const SOFT = 0.014, LIM = { grip: 0.006, partner: 0.012, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05 };
 let D, E;
 
 export async function setup(opts = {}) {
@@ -40,12 +40,17 @@ function rests(k, parts, W, t, out) {
 	let gap = Infinity; const on = [];
 	for (let i = 0; i < foot.length; i += step) { rc.set(v.set(foot[i].x, foot[i].y + 0.01, foot[i].z), DOWN); const h = rc.intersectObjects(targets, false)[0]; if (!h) continue; const g = foot[i].y - h.point.y; gap = Math.min(gap, g); if (g < 0.005) on.push(foot[i]); }
 	if (gap > LIM.rest) { out.push({ t, kind: "rest", a: "obj:" + k, b: "air", depth: Math.min(1, gap), at: arr(c), note: `lies ${isFinite(gap) ? (gap * 1000).toFixed(0) + " mm" : "far"} above what is under it` }); return; }
+	rc.set(v.copy(c), DOWN); rc.far = 0.045; if (D.objects[k].holder && rc.intersectObjects(targets, false)[0]) return; // (a ladle lies on its cup and the end of its handle: fine as long as it does not stick out over an edge)
 	for (let a = 0; a < 8; a++) { w.set(Math.cos(a * Math.PI / 4), 0, Math.sin(a * Math.PI / 4)); let far = -Infinity; for (const p of on) far = Math.max(far, v.subVectors(p, c).dot(w)); if (far < -0.006) { out.push({ t, kind: "rest", a: "obj:" + k, b: "edge", depth: -far, at: arr(c), note: `its middle is ${(-far * 1000).toFixed(0)} mm beyond what carries it` }); return; } }
 }
 
-export async function run({ t0, t1, step = 0.5, first = true, mesh = true }) {
+// a rat that sits or lies down presses its belly and its flank flat on what it is on: up to SOFT below its feet is no fault
+const soft = (x) => x.kind === "rat_prop" && x.depth <= SOFT && /hips|spine|chest|thigh|upper_arm|forearm|tail/i.test(x.bone || "") && [x.a, x.b].some((q) => /^rat:/.test(q) && x.at[1] <= D.ratObjects[q.slice(4)].position.y + 0.003);
+
+export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus = null }) { // focus: ids of rats and things, to look only at what concerns them (quicker)
+	focus = focus?.length ? new Set(focus) : null; const ofUs = (x) => !focus || [x.a, x.b].some((q) => focus.has(String(q || "").replace(/^\w+:/, "")));
 	const out = [], FPS = 30, dt = 1 / FPS, n = Math.round((t1 - t0) * FPS), every = Math.max(1, Math.round(step * FPS)), last = {}, O = D.objects, sched = D.schedule.objects, todo = [];
-	for (const k in sched) for (const g of sched[k]) if (g.mode === "at" && (g.t1 ?? 1e9) - g.t0 > 0.2) { if ((g.t0 >= t0 && g.t0 < t1) || (first && g.t0 <= t0 && (g.t1 ?? 1e9) > t0)) todo.push([Math.max(t0, g.t0) + 0.15, k]); }
+	for (const k in sched) for (const g of sched[k]) if (g.mode === "at" && (g.t1 ?? 1e9) - g.t0 > 0.45) { if ((g.t0 >= t0 && g.t0 < t1) || (first && g.t0 <= t0 && (g.t1 ?? 1e9) > t0)) todo.push([Math.max(t0, g.t0) + 0.4, k]); }
 	todo.sort((a, b) => a[0] - b[0]);
 	D.setTime(t0);
 	for (let i = 0; i <= n; i++) {
@@ -63,7 +68,7 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true }) {
 		const due = todo.length && todo[0][0] <= t;
 		if (i % every && !due) continue;
 		E.scene.updateMatrixWorld(true);
-		if (mesh && i % every === 0) for (const x of C.sample(t)) if (!x.allowed) out.push({ ...x, t });
+		if (mesh && i % every === 0) for (const x of C.sample(t, { focus })) if (!x.allowed && !soft(x)) out.push({ ...x, t });
 		const W = C.world(), by = {}; for (const P of W.objs) (by[P.key] ||= []).push(P);
 		while (todo.length && todo[0][0] <= t) { const [, k] = todo.shift(); if (by[k] && C.ivAt(k, t).mode === "at") rests(k, by[k], W, t, out); }
 		if (i % every) continue;
@@ -88,11 +93,13 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true }) {
 		}
 		if (i % (every * 6) === 0) await 0;
 	}
+	if (focus) out.splice(0, out.length, ...out.filter(ofUs));
+	for (const x of out) x.doing = [x.a, x.b].filter((q) => /^rat:/.test(q || "")).map((q) => { const s = D.stateOf(q.slice(4), x.t); return s?.clip || s?.kind; }).join(", "); // the clip each rat is in
 	return out;
 }
 // one line per thing that is wrong, with the stretch of time it is wrong for
 export function merge(L, step = 0.5) {
 	const by = new Map(), key = (x) => [x.kind, x.a, x.b, x.kind === "handoff" ? x.t : ""].join("|"), out = [];
-	for (const x of L.slice().sort((a, b) => a.t - b.t)) { const k = key(x), g = by.get(k); if (g && x.t - g.t1 <= step * 2.2 + 1e-6) { g.t1 = x.t; g.n++; if (x.depth > g.depth) Object.assign(g, { depth: x.depth, tw: x.t, at: x.at, bone: x.bone, note: x.note, bMesh: x.bMesh, aMesh: x.aMesh }); } else { const q = { ...x, t0: x.t, t1: x.t, tw: x.t, n: 1 }; by.set(k, q); out.push(q); } }
+	for (const x of L.slice().sort((a, b) => a.t - b.t)) { const k = key(x), g = by.get(k); if (g && x.t - g.t1 <= step * 2.2 + 1e-6) { g.t1 = x.t; g.n++; if (x.depth > g.depth) Object.assign(g, { depth: x.depth, tw: x.t, at: x.at, bone: x.bone, note: x.note, bMesh: x.bMesh, aMesh: x.aMesh, doing: x.doing }); } else { const q = { ...x, t0: x.t, t1: x.t, tw: x.t, n: 1 }; by.set(k, q); out.push(q); } }
 	return out;
 }

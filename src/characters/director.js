@@ -1059,7 +1059,7 @@ export async function createDirector(opts) {
 	const FOOT = {}, SIZE = {};
 	// an object's solid box in its own frame. Most props load after the plan is made: measured then, a bowl was a box of no
 	// size, and every route went through the bowls, the tomatoes and the dishes. The sizes come with the collision data.
-	const HOLDF = {}, holdFrame = (k) => (HOLDF[k] ||= holdOf(sizeOf(k), objects[k]));
+	const HOLDF = {}, holdFrame = (k) => (HOLDF[k] ||= holdOf(sizeOf(k), objects[k], !!PROP_AXES[objects[k].type] && !objects[k].restUpright));
 	const sizeOf = (k) => {
 		if (SIZE[k]) return SIZE[k];
 		const b = COLL?.sizes?.[k];
@@ -1759,6 +1759,14 @@ export async function createDirector(opts) {
 	// a tool at rest lies on its side, tip along the place's yaw, turned by 90° steps until its whole footprint lies on the
 	// support, and seated on its lowest point (§24c: tools are not centred on their grip, a skimmer is all basket at one end)
 	const _rh = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rb = new THREE.Box3(), _yAxis = new THREE.Vector3(0, 1, 0);
+	const VERTS = {}; // every point of a thing as it looks now, in its own frame (boxes of turned parts are too big: a bunch lay 12 mm above its board)
+	const vertsOf = (k) => {
+		const h = objects[k].holder, st = objStateAt(k, 0), key = k + ":" + st; if (VERTS[key]) return VERTS[key];
+		h.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(h.matrixWorld).invert(), m4 = new THREE.Matrix4(), out = [];
+		const vis = visualFor(objects[k], st);
+		vis.traverse((m) => { if (!m.isMesh || (m.material?.transparent && m.material?.depthWrite === false)) return; for (let n = m; n && n !== vis; n = n.parent) if (FX_RE.test(n.name) || n.visible === false) return; m4.multiplyMatrices(inv, m.matrixWorld); const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) out.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m4)); });
+		return (VERTS[key] = out);
+	};
 	function restPick(k, iv) {
 		if (iv._restYaw !== undefined) return iv._restYaw;
 		const o = objects[k], c = iv.p, y0 = iv.yaw || 0, g0 = ground(c.x, c.z, c.y + 0.02, 0.03) || c.y;
@@ -1773,6 +1781,11 @@ export async function createDirector(opts) {
 			pick ??= { yaw: y0 + d, seat };
 		}
 		iv._restSeat = pick?.seat ?? 0;
+		if (STRICT && pick) { // down until its first point touches what is under that point
+			_rq.setFromAxisAngle(_yAxis, pick.yaw).multiply(layFlat(o)); if (o.layRoll) _rq.multiply(layRollQ(o));
+			let low = Infinity; const q = new THREE.Vector3(); for (const p of vertsOf(k)) { q.copy(p).applyQuaternion(_rq); low = Math.min(low, q.y + c.y - (ground(q.x + c.x, q.z + c.z, c.y + 0.02, 0.05) || -9)); }
+			if (isFinite(low)) iv._restSeat = low;
+		}
 		return (iv._restYaw = pick?.yaw ?? y0);
 	}
 	// everything lying about counts here, down to a saucer (routes leave the small things out): [along0, along1, across0, across1, top]
@@ -2072,12 +2085,26 @@ export async function createDirector(opts) {
 			if (!isStatic(L[i])) { out.push(L[i++]); continue; }
 			let j = i;
 			while (j + 1 < L.length && isStatic(L[j + 1]) && L[j + 1].p && L[i].p && L[j + 1].p.distanceTo(L[i].p) < 1e-4) j++;
-			const first = L[i], a0 = first.t0, b = L[j].t1;
+			const first = L[i], a0 = first.t0; let b = L[j].t1;
+			// (stage script) at its work a rat waits on its haunches: on all fours its nose would be in the bowl
+			const nx = L[j + 1], onHaunches = STRICT && first.p && (postureOf(first.clip) || "fours") === "fours" && b - a0 > 1.3 && [a0 + 0.02, (a0 + b) / 2, b - 0.02].some((q) => {
+				const o = { p: first.p, yaw: yawAt(first, a0) }, up = { ...o, nose: 0.016 };
+				return STAGE.nearby(q, o.p.y).some((x) => STAGE.capToThing(o, x) < 0.004 && STAGE.capToThing(up, x) > STAGE.capToThing(o, x) + 0.004) || ids.some((x) => { if (x === id) return false; const w = STAGE.poseAt(x, q), g = STAGE.gapRats(o, w); return g < 0 && STAGE.gapRats(up, w) > g + 0.004; });
+			});
+			let head = 0;
+			if (onHaunches) {
+				const pv = out[out.length - 1], yaw = yawAt(first, a0), seg = (t0, clip) => ({ t0, t1: t0 + clipLen(clip), kind: "act", clip, once: true, tau: (t) => t - t0, p: first.p.clone(), yaw, fill: true, src: first.src });
+				if (pv?.clip === "settle" && pv.p?.distanceTo(first.p) < 1e-4) Object.assign(pv, { clip: "reared_idle", once: false }); // it never came down
+				else if (a0 > 0.01) { out.push(seg(a0, "rear_up")); head = clipLen("rear_up"); }
+				if (nx?.clip === "rear_up" && nx.p?.distanceTo(first.p) < 1e-4) Object.assign(nx, { clip: "reared_idle", once: false });
+				else if (nx && postureOf(nx.clip) !== "reared") { b -= clipLen("settle"); L.splice(j + 1, 0, seg(b, "settle")); }
+			}
+			if (b - a0 <= FILL.min + head && onHaunches) { out.push({ ...first, t0: a0 + head, t1: b, kind: "act", clip: "reared_idle", tau: (t) => t - a0, yaw: yawAt(first, a0) }); i = j + 1; continue; }
 			if (b - a0 <= FILL.min || !first.p) { for (let k = i; k <= j; k++) out.push(L[k]); i = j + 1; continue; }
 			// keep the first half second as authored (a turn to face may be easing in), then the beats
-			const a = Math.min(b, a0 + 0.5);
-			out.push({ ...first, t1: a });
-			const p = first.p.clone(), yaw = yawAt(first, a), P0 = postureOf(first.clip) || "fours", paws = holdsDuring(id, a, b);
+			const a = Math.min(b, a0 + head + 0.5);
+			out.push(onHaunches ? { ...first, t0: a0 + head, t1: a, kind: "act", clip: "reared_idle", tau: (t) => t - a0, yaw: yawAt(first, a0) } : { ...first, t1: a });
+			const p = first.p.clone(), yaw = yawAt(first, a), P0 = onHaunches ? "reared" : postureOf(first.clip) || "fours", paws = holdsDuring(id, a, b);
 			const restClip = P0 === "reared" ? "reared_idle" : "fours_idle";
 			const roomAhead = (...ts) => ts.every((q) => { // a stretch reaches 2 cm further than standing
 				const bx = blockersAt(q, p.y, 0.012).concat(looseBlockers(q, p.y, 0.012));
@@ -2086,10 +2113,10 @@ export async function createDirector(opts) {
 			});
 			let lastAct = null, awake = a + 6 + R() * 40; // no nap before this
 			// (stage script) with something right before its chest a rat does not stretch
-			const close = (q) => STRICT && (STAGE.things(q, p.y).some((o) => !o.flat && STAGE.capToThing({ p, yaw }, o) < 0) || ids.some((o) => o !== id && STAGE.gapRats({ p, yaw }, STAGE.poseAt(o, q)) < -0.004));
+			const close = (q) => STRICT && (STAGE.nearby(q, p.y).some((o) => STAGE.capToThing({ p, yaw }, o) < 0.012) || ids.some((o) => o !== id && STAGE.gapRats({ p, yaw }, STAGE.poseAt(o, q)) < -0.004));
 			const choose = (list, r) => { // weighted, that fits, not the one just done
 				const near = close(t) || close(t + 3);
-				const c = list.filter(([n]) => n !== lastAct && (!STRICT || (n !== "look_around" && (!near || n !== "stretch"))) && (n !== "stretch" || roomAhead(t, t + 4)) && (n === "look_around" ? 2.2 : clipLen(n)) <= r);
+				const c = list.filter(([n]) => n !== lastAct && (!STRICT || (n !== "look_around" && (!near || !/^(stretch|scratch)/.test(n)))) && (n !== "stretch" || roomAhead(t, t + 4)) && (n === "look_around" ? 2.2 : clipLen(n)) <= r);
 				let k = R() * c.reduce((q, x) => q + x[1], 0);
 				for (const [n, w] of c) if ((k -= w) <= 0) return n;
 				return c.length ? c[c.length - 1][0] : null;
@@ -2539,6 +2566,7 @@ export async function createDirector(opts) {
 			}
 		}
 	}
+	const NOSE_IN = /^(eat|sniff|wok_sniff|peel|taste|pinch|dig_in|nose)/, ROUND = STRICT ? Object.keys(objects).filter((k) => /^(egg|egg_bowl|tomato|serving_bowl|compost|salt_cellar|dish)$/.test(objects[k].type) && !objects[k].mouth) : [];
 	function evaluate(m, dt, secondary, warm = false) {
 		const t = recipeTime(m);
 		const tt = ((t % CYCLE) + CYCLE) % CYCLE;
@@ -2553,6 +2581,10 @@ export async function createDirector(opts) {
 			if (w < 1) {
 				const p = L[i - 1];
 				if (p.clip !== s.clip) { list[0].weight = w; list.push({ name: p.clip, time: p.tau ? p.tau(tt) : tt - p.t0, weight: 1 - w }); }
+			}
+			if (STRICT && s.kind === "hop") { // it crouches to jump and gives way as it lands, but its chest does not go through the floor
+				const u = tt - s.t0, k = Math.max(u < 0.32 ? 0.62 * Math.sin((Math.PI * u) / 0.32) : 0, u > 0.46 ? 0.6 * Math.min(1, (u - 0.46) / 0.14) : 0);
+				if (k > 0.01) { for (const l of list) l.weight *= 1 - k; list.push({ name: "fours_idle", time: tt - s.t0, weight: k }); }
 			}
 			const pose = ratPose(s, tt);
 			if (TURN > 0 && !s.pair) {
@@ -2659,19 +2691,29 @@ export async function createDirector(opts) {
 		const crewNow = CREW.filter((c) => tt >= c.t0 - 0.3 && tt < c.t1 + 0.3);
 		if (crewNow.length) placeObjects(tt); // tools first, so partner paws can land on them
 		for (const id of ids) { rigs[id].setHandTarget("L", null); rigs[id].setHandTarget("R", null); }
+		if (STRICT) for (const id of ids) { // its head stays out of the round things it holds or stands at (unless it eats, smells or peels)
+			const r = ratObjects[id].position, s = SEG[id][segAt(id, tt)], near = [];
+			if (!brk && !NOSE_IN.test(s.clip)) for (const k of ROUND) {
+				const h = objects[k].holder, p = h.position; if (!h.visible || Math.abs(p.x - r.x) > 0.2 || Math.abs(p.z - r.z) > 0.2 || Math.abs(p.y - r.y) > 0.14 || ivAt(k, tt).mode === "in") continue;
+				const b = sizeOf(k), R = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
+				near.push({ x: p.x, z: p.z, r: R, y0: p.y + b.min.y, y1: p.y + b.max.y });
+			}
+			rigs[id].setClear(near);
+		}
 		for (const c of crewNow) {
 			const o = objects[c.tool], rig = rigs[c.rat];
 			if (!o || !rig) continue;
 			if (c.sides) { // both paws on whatever it holds, also while it is lifted, handed over and set down: on the rim nearest to the rat
 				const H = holdFrame(c.tool), r = ratObjects[c.rat], bx = sizeOf(c.tool), w2 = Math.min(smooth((tt - (c.t0 - 0.2)) / 0.25), 1 - smooth((tt - c.t1) / 0.25)), hp = o.holder.position;
+				if (H.tool) { for (const [hs, sg] of [["L", 1], ["R", -1]]) rig.setHandTarget(hs, tmpA.set(0.006 * sg, 0.004 * sg, 0).applyAxisAngle(_up, r.rotation.y).add(hp), w2, true); continue; }
 				const an = Math.atan2(r.position.x - hp.x, r.position.z - hp.z), ph = Math.asin(Math.min(0.85, 0.023 / H.r)), y = hp.y + bx.min.y + (H.rim ? H.h - 0.004 : H.h * 0.5), R = H.r * (H.rim ? 0.97 : 0.95);
-				for (const [hs, sg] of [["L", -1], ["R", 1]]) rig.setHandTarget(hs, tmpA.set(hp.x + Math.sin(an + sg * ph) * R, y, hp.z + Math.cos(an + sg * ph) * R), w2);
+				for (const [hs, sg] of [["L", -1], ["R", 1]]) rig.setHandTarget(hs, tmpA.set(hp.x + Math.sin(an + sg * ph) * R, y, hp.z + Math.cos(an + sg * ph) * R), w2, true);
 				continue;
 			}
 			const w = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.3), 1 - smooth((tt - c.t1) / 0.3)) * (1 - (o.glide?.left || 0)); // a tool still on its way is not reached for
-			if (c.paws) { rig.setHandTarget("L", tmpA.copy(c.paws[0]).applyMatrix4(o.holder.matrixWorld), w); rig.setHandTarget("R", tmpA.copy(c.paws[1]).applyMatrix4(o.holder.matrixWorld), w); continue; }
+			if (c.paws) { rig.setHandTarget("L", tmpA.copy(c.paws[0]).applyMatrix4(o.holder.matrixWorld), w, STRICT); rig.setHandTarget("R", tmpA.copy(c.paws[1]).applyMatrix4(o.holder.matrixWorld), w, STRICT); continue; }
 			const g = gripLocal(o.type, c.grip, o);
-			for (const [hs, dx] of [["L", -0.007], ["R", 0.007]]) rig.setHandTarget(hs, tmpA.set(g.x + dx, g.y, g.z).applyMatrix4(o.holder.matrixWorld), w); // both paws together
+			for (const [hs, dx] of [["L", -0.007], ["R", 0.007]]) rig.setHandTarget(hs, tmpA.set(g.x + dx, g.y, g.z).applyMatrix4(o.holder.matrixWorld), w, STRICT); // both paws together
 		}
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
 		placeObjects(tt);
@@ -2689,10 +2731,11 @@ export async function createDirector(opts) {
 		let y = r.position.y + H.y;
 		if (up && t < up[1]) y = THREE.MathUtils.lerp(up[2], y, smooth((t - up[0]) / (up[1] - up[0])));
 		if (dn && t > dn[0]) y = THREE.MathUtils.lerp(y, dn[2], smooth((t - dn[0]) / (dn[1] - dn[0])));
-		pos.y = y - (b.isEmpty() ? 0 : b.min.y);
+		pos.y = y - (H.tool ? -0.008 : b.isEmpty() ? 0 : b.min.y);
 		quat.setFromAxisAngle(_up, r.rotation.y);
+		if (H.tool) quat.multiply(TOOL_UP);
 	}
-	const _z0 = new THREE.Vector3();
+	const _z0 = new THREE.Vector3(), TOOL_UP = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.2, Math.PI, 0, "XYZ")); // its head up and a little forward, what it scoops with turned away from the face
 	const driveBase = {};
 	function sampleCurve(c, t) {
 		if (!c) return 0;
@@ -2762,6 +2805,27 @@ export async function createDirector(opts) {
 			}
 			r.line.geometry.attributes.position.needsUpdate = true;
 		}
+	}
+	// (stage script) a thing that changes hands, is taken up, let go or set down goes from where it was to where it now
+	// belongs in PASS seconds, along with whoever has it: the ends of two moves are a centimetre or two apart (every rat has
+	// its own arms), and that was a jump. Further than PASS_MAX is a mistake in the script: it stays a jump, and the check sees it
+	const PASS = 0.3, PASS_MAX = 0.13, _hoa = new THREE.Matrix4(), _hob = new THREE.Matrix4(), _hop = new THREE.Vector3(), _hoq = new THREE.Quaternion(), _hos = new THREE.Vector3(), ONE3 = new THREE.Vector3(1, 1, 1);
+	// the tool of a clip in the frame of the rat that plays it, 30 times a second (made when the script is compiled)
+	const _tp = new THREE.Vector3(), _tq = new THREE.Quaternion(), _tr = new THREE.Quaternion();
+	function trackAt(id, seg, t, pos, quat) {
+		const T = STAGE?.tracks[id + ":" + seg.clip]; if (!T) return false;
+		const f = Math.max(0, Math.min(T.length - 1.001, (seg.tau ? seg.tau(t) : t - seg.t0) % ((T.length - 1) / 30) * 30)), i = Math.floor(f), r = ratObjects[id];
+		_tr.setFromAxisAngle(_up, r.rotation.y);
+		pos.copy(T[i].pos).lerp(T[i + 1].pos, f - i).applyQuaternion(_tr).add(r.position); quat.copy(T[i].quat).slerp(T[i + 1].quat, f - i).premultiply(_tr);
+		return true;
+	}
+	const frameOf = (iv, m) => { const x = iv.mode === "held" ? ratObjects[iv.rat] : iv.mode === "in" ? objects[iv.in]?.holder : null; if (!x) return m.identity(); if (iv.mode === "held") return m.compose(x.position, x.quaternion, ONE3); x.updateMatrixWorld(true); return m.copy(x.matrixWorld); };
+	function passOn(o, iv, t, seen, h) {
+		const L = (o._last ||= { iv: null, t: NaN, seen: false, p: new THREE.Vector3(), q: new THREE.Quaternion() }), next = t >= L.t && t - L.t < 0.12;
+		if (!next) o._pass = null;
+		else if (L.iv !== iv) { o._pass = null; if (seen && L.seen && h.position.distanceTo(L.p) < PASS_MAX) { _hoa.compose(L.p, L.q, ONE3).premultiply(frameOf(iv, _hob).invert()); o._pass = { t0: L.t, m: _hoa.clone() }; } }
+		if (o._pass) { const u = smooth((t - o._pass.t0) / PASS); if (u >= 1) o._pass = null; else { _hoa.multiplyMatrices(frameOf(iv, _hob), o._pass.m).decompose(_hop, _hoq, _hos); h.position.lerp(_hop, 1 - u); h.quaternion.slerp(_hoq, 1 - u); } }
+		L.iv = iv; L.t = t; L.seen = seen; L.p.copy(h.position); L.q.copy(h.quaternion);
 	}
 	const dropCache = {}, _qd = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 	const _hp = new THREE.Vector3(), _hq = new THREE.Quaternion(), _hs = new THREE.Vector3(), _pm = new THREE.Matrix4();
@@ -2970,7 +3034,9 @@ export async function createDirector(opts) {
 				const hm = (how = heldPose(o, iv, L[si], t, h.position, h.quaternion));
 				// crossfading into/out of a clip with its own tool frame: blend the held transform too
 				const w = FADE > 0 && si > 0 ? smooth((t - L[si].t0) / FADE) : 1;
-				if (w < 1) {
+				if (STRICT && hm === "own") { // along the clip's own track, not on the wrist: that one is between two poses in a crossfade, or drawn to the tool itself
+					if (trackAt(iv.rat, L[si], t, _tp, _tq)) { h.position.copy(_tp); h.quaternion.copy(_tq); if (w < 1 && L[si].t0 > iv.t0 + 1e-6 && trackAt(iv.rat, L[si - 1], t, _hp, _hq)) { h.position.lerp(_hp, 1 - w); h.quaternion.slerp(_hq, 1 - w); } }
+				} else if (w < 1 && !STRICT) {
 					heldPose(o, iv, L[si - 1], t, _hp, _hq);
 					h.position.lerp(_hp, 1 - w);
 					h.quaternion.slerp(_hq, 1 - w);
@@ -2981,7 +3047,7 @@ export async function createDirector(opts) {
 				// it (the spider's basket dragged 20-35 mm through the counter and the range ledge); authored tool clips
 				// (scoop, dip, cut) keep their own frames
 				const sg = L[si];
-				if (sg && (cfg.heldClearAll !== false || (!iv.wield && (sg.kind !== "act" || CARRY_BEATS.test(sg.clip))))) { // §24c: wielded tools too (the scoop, authored for the 3.5 cm higher range deck, put the basket 48 mm into the counter); pots and woks are objects, not the height grid, so a dip into them is untouched
+				if (sg && !STRICT && (cfg.heldClearAll !== false || (!iv.wield && (sg.kind !== "act" || CARRY_BEATS.test(sg.clip))))) { // §24c: wielded tools too (the scoop, authored for the 3.5 cm higher range deck, put the basket 48 mm into the counter); pots and woks are objects, not the height grid, so a dip into them is untouched
 					const bx = solidBox(h);
 					if (!bx.isEmpty()) {
 						const m = 0.006, y0 = bx.min.y;
@@ -3043,6 +3109,7 @@ export async function createDirector(opts) {
 				h.position.copy(p0).lerp(p1, u);
 				h.position.y += Math.sin(Math.PI * u) * (iv.arc ?? 0.03);
 			}
+			if (STRICT && !curBreak) passOn(o, iv, t, vis.visible, h);
 			// dance break: anything held or carried is parked in front of its holder, then picked back up
 			if (curBreak && curW > 0 && (iv.mode === "held" || iv.mode === "carried" || iv.mode === "carried2" || iv.mode === "front")) { // §24c: pair carries too (a bowl hung in the air)
 				const holder = iv.rat || iv.rats[0];

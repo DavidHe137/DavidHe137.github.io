@@ -19,7 +19,8 @@ const STILL = /^(fours_idle|idle|reared_idle|idle_breathe)$/;
 // where a working clip has its thing, in the rat's root space: [left, forward]
 // how a rat holds a thing in both paws: straight in front of its chest. The same frame is used to stand in front of it
 // (so it is lifted straight up; `push`: too big to carry, it stays on the counter and is pushed), to carry it, and to hand it over (two rats two frames apart: it does not move at all)
-export function holdOf(box, own = {}) {
+export function holdOf(box, own = {}, tool = false) {
+	if (tool) return { r: 0.008, h: 0.014, rim: false, tool: true, z: 0.051, y: 0.064 }; // upright before the chest, both paws on the shaft
 	const r = Math.max(0.004, (box.max.z - box.min.z) / 2), h = box.max.y - box.min.y, flat = h < 0.75 * r * 2 || own.rim; // a dish or bowl is held by its rim, a ball by its middle
 	return { r, h, rim: flat, push: !!own.push, z: (own.holdZ ?? 0.022) + r, y: own.push ? 0 : flat ? (own.holdY ?? 0.078) - h : 0.064 - h / 2 };
 }
@@ -99,6 +100,8 @@ export function compileStage(cx) {
 		}
 		return out;
 	}
+	// what a rat at rest could have its nose in: the things, and the wok and the pot (their places are worked at up close, so the ways do not know them as things)
+	const nearby = (t, y) => { const out = things(t, y).filter((o) => !o.flat); for (const k in cfg.vessels || {}) if (objects[k]?.ghost) { const p = posOf(k, t), v = cfg.vessels[k]; if (Math.abs(p.y - y) < 0.09) out.push({ x: p.x, z: p.z, hx: v.r, hz: v.r, yaw: 0, id: k, r: v.r }); } return out; };
 	const toThing = (x, z, o) => { // distance from a point to a thing's footprint
 		if (o.r) return Math.hypot(x - o.x, z - o.z) - o.r;
 		const s = Math.sin(o.yaw), c = Math.cos(o.yaw), dx = x - o.x, dz = z - o.z, u = Math.abs(dx * c - dz * s) - o.hx, v = Math.abs(dx * s + dz * c) - o.hz;
@@ -143,7 +146,7 @@ export function compileStage(cx) {
 				if (d < need && !near(end(x, z), d)) cost[k] = Infinity; else if (d < need + 0.04) cost[k] += 4 * (1 - Math.max(0, d - need) / 0.04);
 			}
 		};
-		for (const o of things(t, y, skip)) { if (o.flat) continue; const R = o.r || Math.hypot(o.hx, o.hz); stamp(o.x - R, o.z - R, o.x + R, o.z + R, (x, z) => toThing(x, z, o), (e, d) => e < 0.05 && d > 0.012, H && o.top > y + H.y ? wide : BODY.r + 0.004); }
+		for (const o of things(t, y, skip)) { if (o.flat) continue; const R = o.r || Math.hypot(o.hx, o.hz); stamp(o.x - R, o.z - R, o.x + R, o.z + R, (x, z) => toThing(x, z, o), (e, d) => e < 0.05 && d > 0.024, H && o.top > y + H.y ? wide : BODY.r + 0.004); }
 		if (!alone) for (const id of ids) {
 			if (who.includes(id)) continue;
 			const q = poseAt(id, t); if (Math.abs(q.p.y - y) > 0.12) continue;
@@ -359,7 +362,7 @@ export function compileStage(cx) {
 		if (probes[key]) return probes[key];
 		const root = ratObjects[id], keepP = root.position.clone(), keepR = root.rotation.clone();
 		root.position.set(0, 0, 0); root.rotation.set(0, 0, 0);
-		rigs[id].setClips([{ name: clip, time: tau, weight: 1 }]); rigs[id].mixer.update(0); root.updateMatrixWorld(true);
+		rigs[id].probe(clip, tau); root.updateMatrixWorld(true);
 		const g = (n) => rigs[id].bone(n).getWorldPosition(V());
 		const out = { L: g("prop.L"), R: g("prop.R"), nose: g("nose"), tool: toolAt(id, clip, tau) };
 		out.mid = out.L.clone().add(out.R).multiplyScalar(0.5);
@@ -647,14 +650,16 @@ export function compileStage(cx) {
 		}
 	}
 	setSrc(null);
+	const tracks = {}; // the tool of every working clip, in the frame of the rat that works with it
+	for (const k in OBJ) for (const iv of OBJ[k]) if (iv.wield) for (const s of SEG[iv.rat]) { if (s.t1 <= iv.t0 || s.t0 >= (iv.t1 ?? CYCLE) || !meta[s.clip]?.tool) continue; tracks[iv.rat + ":" + s.clip] ||= Array.from({ length: Math.round(clipLen(s.clip) * 30) + 1 }, (_, i) => paws(iv.rat, s.clip, Math.min(i / 30, clipLen(s.clip) - 1e-3)).tool); }
 	// nobody stands about with its nose in something (what a working clip touches is the business of the mesh check)
 	for (const id of ids) {
 		const seen = new Set();
 		for (const s of SEG[id]) {
 			if (s.kind !== "act" || s.t1 - s.t0 < 0.4 || s.turning || !(STILL.test(s.clip) || /^(groom|sniff|stretch|scratch|nap|look|take_break)/.test(s.clip))) continue;
-			const t = (s.t0 + Math.min(s.t1, s.t0 + 20)) / 2, q = poseAt(id, t), mine = held(id, t);
+			const t = (s.t0 + Math.min(s.t1, s.t0 + 20)) / 2, q = poseAt(id, t), mine = held(id, t); if (s.t1 - s.t0 > 1.3) q.nose = BODY.up; // (it waits on its haunches where its nose would be in something: director.js, onHaunches)
 			for (const o of things(t, q.p.y)) { if (o.flat || mine.includes(o.id) || seen.has(o.id)) continue; const g = capToThing(q, o); if (g < (q.nose === BODY.nose ? -0.012 : -0.03)) { seen.add(o.id); SRC = "wait"; bad(`${id} waits at (${q.p.x.toFixed(2)}, ${q.p.z.toFixed(2)}) at ${t.toFixed(0)} s with its ${q.nose === BODY.nose ? "nose" : "body"} ${(-g * 100).toFixed(1)} cm into ${o.id}`); } }
 		}
 	}
-	return { problems, trace, ends, cues, last, bend, lean, floorAt, loadAt, cap, load, findWay, armful, poseAt, gapRats, things, capToThing, paws, len: clipLen };
+	return { problems, trace, tracks, ends, cues, last, bend, lean, floorAt, loadAt, cap, load, findWay, armful, poseAt, gapRats, things, nearby, capToThing, paws, len: clipLen, meta };
 }

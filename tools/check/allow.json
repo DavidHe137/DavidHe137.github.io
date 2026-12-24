@@ -14,6 +14,18 @@
   "reason": "§gate (b): authored hand/tool contact only: food together in the wok"
  },
  {
+  "a": "^obj:noodle_clump_\\d$",
+  "b": "^obj:noodle_clump_\\d$",
+  "kind": "^prop_prop$",
+  "reason": "portions of the same noodles, together in the colander"
+ },
+ {
+  "a": "^obj:noodle_clump_\\d$",
+  "b": "^obj:plating_spider$",
+  "kind": "^(prop_prop|held_vs_surface)$",
+  "reason": "the noodles lie in the skimmer"
+ },
+ {
   "a": "^obj:(egg_\\d+b?|skins_\\d|tomato_\\d|noodles|noodle_clump_\\d|wok_eggs|scallions)$",
   "b": "^obj:(pot|wok|colander|bowl_[123]|egg_bowl|ice_bath|compost|plate_egg|dish_whites|dish_greens|oil_dish)$",
   "kind": "^(prop_prop|held_vs_surface)$",

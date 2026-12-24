@@ -7,7 +7,6 @@
 	"objects": [
 		{"id": "noodles", "type": "noodles", "state": "dry", "at": "hand"},
 		{"id": "plating_spider", "type": "spider", "state": "_", "layRoll": 90, "at": "hand"},
-		{"id": "spider", "type": "spider", "state": "_", "restUpright": true, "restRot": [-19, 0, 0], "at": "auto"},
 		{"id": "noodle_clump_1", "type": "noodles", "state": "cooked", "in": "colander", "slot": [-0.03, 0.062, -0.012]},
 		{"id": "noodle_clump_2", "type": "noodles", "state": "cooked", "in": "colander", "slot": [0.0, 0.07, 0.0]},
 		{"id": "noodle_clump_3", "type": "noodles", "state": "cooked", "in": "colander", "slot": [0.03, 0.062, 0.012]}

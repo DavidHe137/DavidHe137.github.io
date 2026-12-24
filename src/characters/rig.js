@@ -372,6 +372,7 @@ export function createRig(root, opts = {}) {
 	const hipPrev = { p: V(), v: V(), init: false };
 	const feet = { L: { lock: null, w: 0 }, R: { lock: null, w: 0 } };
 	const handTargets = { L: null, R: null };
+	const clear = { list: [], a: 0 }, HEAD_BALLS = [[0.1, 0.018], [0.55, 0.016], [1, 0.007]]; // the head as three balls between its joint and the nose
 	let plantEnabled = true, stride = null; // stride: {clip, t, x, z (unit, world: where the body goes), w}
 	const strideDir = { x: 0, z: 0 }, STANCE = 0.62;
 	let simTime = 0;
@@ -531,8 +532,25 @@ export function createRig(root, opts = {}) {
 			}
 		}
 
-		// 4. hand IK targets
-		for (const s of ["L", "R"]) {
+		// 4. hand IK targets. Paws that have to reach further than the arms are long take the back along: it bends forward from
+		// the hips up, a third in each joint, and the neck brings the head up again
+		const reachers = ["L", "R"].filter((s) => handTargets[s]?.lean && handTargets[s].w > 0);
+		if (reachers.length && !off.has("lean")) {
+			const back = ["spine_01", "spine_02", "chest"].map(bone).filter(Boolean), axis = V().set(1, 0, 0).applyQuaternion(wquat(root, Q())), q = Q(); let bent = 0;
+			for (let i = 0; i < 8 && bent < 0.8; i++) {
+				let lack = 0;
+				for (const s of reachers) {
+					const h = handTargets[s], ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`), a = wpos(ua, V()), b = wpos(fa, V()), c = wpos(hd, V());
+					const goal = h.p.clone().sub(wpos(bone(`prop.${s}`) || hd, V())).multiplyScalar(h.w).add(c);
+					lack = Math.max(lack, goal.distanceTo(a) - 0.97 * (a.distanceTo(b) + b.distanceTo(c)));
+				}
+				if (lack < 2e-4) break;
+				const an = Math.min(0.14, lack / (0.05 * root.getWorldScale(_v4).y)); bent += an;
+				for (const b of back) rotateWorld(b, q.setFromAxisAngle(axis, an / back.length));
+			}
+			const nk = bone("neck"); if (bent && nk) rotateWorld(nk, q.setFromAxisAngle(axis, -0.55 * bent));
+		}
+		for (const s of ["L", "R", "L", "R"]) { // (twice: the wrist turns with the forearm, and takes the paw a few millimetres off)
 			const h = handTargets[s];
 			if (!h || h.w <= 0) continue;
 			const ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`), pr = bone(`prop.${s}`) || hd;
@@ -606,6 +624,25 @@ export function createRig(root, opts = {}) {
 				if (look.lastDir.lengthSq() > 0 && d.angleTo(look.lastDir) > 0.45 && blink.phase < 0) { blink.phase = 0; blink.dbl = false; }
 				look.lastDir.copy(d);
 			}
+		}
+
+		// 6b. the head stays out of what the rat holds or stands at: it is lifted as far as that takes (setClear)
+		if (head && neck && (clear.list.length || clear.a > 1e-3) && !off.has("clear")) {
+			const ns = bone("nose") || head, sc = root.getWorldScale(_v4).y, h0 = V(), n0 = V(), p = V(), rgt = V().set(1, 0, 0).applyQuaternion(wquat(root, Q())), kN = neck.quaternion.clone(), kH = head.quaternion.clone();
+			const tilt = (a) => { neck.quaternion.copy(kN); head.quaternion.copy(kH); neck.updateMatrixWorld(true); if (a) { rotateWorld(neck, _q1.setFromAxisAngle(rgt, -0.55 * a)); rotateWorld(head, _q1.setFromAxisAngle(rgt, -0.45 * a)); } };
+			const deep = () => { // how far it is in one of them
+				wpos(head, h0); wpos(ns, n0); let d = 0;
+				for (const c of clear.list) for (const [u, r] of HEAD_BALLS) { p.lerpVectors(h0, n0, u); const R = r * sc; if (p.y + R < c.y0) continue; d = Math.max(d, Math.min(c.r + R - Math.hypot(p.x - c.x, p.z - c.z), c.y1 + R - p.y)); }
+				return d;
+			};
+			let want = 0;
+			if (clear.list.length && deep() > 5e-4) {
+				let lo = 0, hi = 0, best = Infinity;
+				for (let a = 0.15; a <= 0.91; a += 0.15) { tilt(a); const d = deep(); if (d < best - 1e-4) { best = d; hi = a; } if (d <= 5e-4) break; }
+				if (best <= 5e-4) { lo = hi - 0.15; for (let i = 0; i < 4; i++) { const m = (lo + hi) / 2; tilt(m); if (deep() > 5e-4) lo = m; else hi = m; } }
+				want = hi;
+			}
+			clear.a += (want - clear.a) * Math.min(1, dt * 14); tilt(clear.a);
 		}
 
 		// 7. blinks + face curves
@@ -795,9 +832,13 @@ export function createRig(root, opts = {}) {
 		clipTime: () => currentAction?.time ?? 0,
 		action: (n) => actions[n],
 		has: (n) => !!clipByName[n],
+		// a pose looked at in passing (stage.js measures paws with it). What it leaves on the bones is the clean pose from here
+		// on: the mixer writes only what changed since it last wrote, and would leave a mixture of two poses otherwise
+		probe(clip, time) { setClips([{ name: clip, time, weight: 1 }]); mixer.update(0); saveClean(); },
 		poseOnly() { mixer.update(0); root.updateMatrixWorld(true); }, // the clip pose at the set times, no IK/sim (bake-time contact checks)
 		lookAt(p) { look.target = p ? (look.target || V()).copy(p) : null; },
-		setHandTarget(side, p, w = 1) { handTargets[side] = p ? { p: p.clone(), w } : null; },
+		setClear(list) { clear.list = list; }, // [{x, z, r, y0, y1}]: upright cylinders (world) the head stays out of
+		setHandTarget(side, p, w = 1, lean = false) { handTargets[side] = p ? { p: p.clone(), w, lean } : null; },
 		setPlanting(on) { plantEnabled = on; },
 		setStride(v) { if (v && !stride) { strideDir.x = v.x; strideDir.z = v.z; } stride = v; },
 		setFace(v, w = 1) { faceOverride = v ? { v, w } : null; },

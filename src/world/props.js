@@ -795,6 +795,7 @@ function makeShaft({ from, to, radius0 = 0.15, radius1 = 0.6, color = "#ffd8a8",
 // vertex colour (material.color x extras.avg_color); pure dressing merges into ONE mesh, other props into one each.
 export const MOVED = {
 	prop_oil: [0.85, 0, -0.045],
+	prop_pot: [0, 0, 0.02], // it stood 8 mm in the backguard
 	prop_board: [0.925, 0, 0.135], // the tomato board, beside the cooks' crate
 	stand_reader: [-0.053, 0, -0.168], // with the recipe card, against the back wall
 	prop_ice_bath: [-0.76, 0, -0.01], // beside the rats who peel what was in it

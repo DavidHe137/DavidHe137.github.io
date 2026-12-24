@@ -1,7 +1,7 @@
 {
 	"note": "The two cooks stay on the crate: they lift the egg bowl off the counter beside them, pour, stir, do the same with the tomatoes, taste, and the chef ladles the sauce into the bowls that are held up to them.",
 	"places": {
-		"p_handup": {"at": [1.0, 0.9878, -0.235], "yaw": 180}
+		"p_handup": {"at": [1.0, 0.9878, -0.265], "yaw": 180}
 	},
 	"objects": [
 
