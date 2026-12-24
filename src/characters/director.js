@@ -1666,8 +1666,9 @@ export async function createDirector(opts) {
 		iv._sy = pos.y;
 		if (objects[k].staff && iv._on === undefined) { const v = OBJ[k][OBJ[k].indexOf(iv) - 1]; iv._on = v?.mode === "held" && v.rat === iv.rat && !v.wield; } // (it had it already)
 		if (objects[k].staff) { // too long and heavy to hang in two paws: it stands on its lower end at their feet, and is lifted a little for each walk
-			const L = SEG[iv.rat], i = segAt(iv.rat, t), g = L[i], go = (s) => s && (s.kind === "walk" || s.kind === "hop") ? 1 : 0, foot = ground(pos.x, pos.z, r.position.y + 0.02), here = Math.abs(foot - r.position.y) < 0.02 ? foot : r.position.y;
-			const w = go(g) * (go(L[i - 1]) ? 1 : smooth((t - g.t0) / 0.2)) * (go(L[i + 1]) ? 1 : smooth((g.t1 - t) / 0.2)), stand = here + (Math.cos(objects[k].tilt ?? 0.2) < 0 ? b.max.y * -Math.cos(objects[k].tilt) : -b.min.y) + 0.0015 + 0.014 * w, u = Math.min(up ? smooth((t - up[1]) / 0.35) : iv.t0 > 0 && !iv._on ? smooth((t - iv.t0) / 0.35) : 1, dn ? 1 - smooth((t - dn[0] + 0.35) / 0.35) : 1);
+			const L = SEG[iv.rat], i = segAt(iv.rat, t), g = L[i], go = (s) => s && (s.kind === "walk" || s.kind === "hop") ? 1 : 0, foot = ground(pos.x, pos.z, r.position.y + 0.02); let here = Math.abs(foot - r.position.y) < 0.02 ? foot : r.position.y;
+			const fx = Math.sin(r.rotation.y), fz = Math.cos(r.rotation.y); for (let i = 0; i < 6; i++) { const e = ground(pos.x + fx * 0.006 * i, pos.z + fz * 0.006 * i, r.position.y + 0.09); if (e > here + 0.02 && e < r.position.y + 0.09) { here = THREE.MathUtils.lerp(here, e, smooth(1.2 - i / 5)); break; } } // (up to the edge of a crate: its lower end goes over it, not into it)
+			const w = go(g) * (go(L[i - 1]) ? 1 : smooth((t - g.t0) / 0.2)) * (go(L[i + 1]) ? 1 : smooth((g.t1 - t) / 0.2)), stand = here + (Math.cos(objects[k].tilt ?? 0.2) < 0 ? b.max.y * -Math.cos(objects[k].tilt) : -b.min.y) + 0.0015 + 0.014 * w, u = Math.min(up ? smooth((t - up[1]) / 0.35) : iv.t0 > 0 && !iv._on ? smooth((t - iv.t0) / 0.35) : 1, dn && dn[2] < r.position.y + 0.03 ? 1 - smooth((t - dn[0] + 0.35) / 0.35) : 1);
 			pos.y = THREE.MathUtils.lerp(pos.y, stand, u);
 		}
 		if (objects[k].type === "noodles" && iv._half === undefined) { // a bundle is the same either way round: whoever is given it does not turn it end for end
@@ -1776,8 +1777,8 @@ export async function createDirector(opts) {
 				_lsc.copy(a).lerp(_lsb, w).normalize(); h.quaternion.premultiply(_lq.setFromUnitVectors(a, _lsc));
 			} h.position.sub(_v3lay.copy(g).applyQuaternion(h.quaternion)); };
 		if (!iv._lg) { const a = (up && t < iv.lift[1]) || (dn && t > iv.lower[0]); if (a) { const G = holdGrip(k, iv, up && t < iv.lift[1] ? iv.lift[0] : iv.lower[1]); iv._lg = G.L.add(G.R).multiplyScalar(0.5); holdPose(k, iv, t, h.position, h.quaternion); } }
-		if (up && t < iv.lift[1]) { const x = (t - iv.lift[0]) / (iv.lift[1] - iv.lift[0]), w = (t - iv.lift[0]) / ((iv.lift[3] ?? iv.lift[1]) - iv.lift[0]); lie(up, 1 - smooth((w - 0.15) / 0.85), 1 - smooth((x - 0.35) / 0.65)); }
-		if (dn && t > iv.lower[0]) { const x = (t - iv.lower[0]) / (iv.lower[1] - iv.lower[0]); lie(dn, smooth(x), smooth(x / 0.65)); }
+		if (up && t < iv.lift[1]) { const x = (t - iv.lift[0]) / (iv.lift[1] - iv.lift[0]), w = (t - iv.lift[0]) / ((iv.lift[3] ?? iv.lift[1]) - iv.lift[0]); const high = iv.lift[2] > ratObjects[iv.rat].position.y + 0.03; lie(up, 1 - smooth(high ? w / 0.6 : (w - 0.15) / 0.85), 1 - smooth(high ? (x - 0.55) / 0.45 : (x - 0.35) / 0.65)); } // (off a crate: away from its edge first, then on end)
+		if (dn && t > iv.lower[0]) { const x = (t - iv.lower[0]) / (iv.lower[1] - iv.lower[0]); const high = iv.lower[2] > ratObjects[iv.rat].position.y + 0.03; lie(dn, smooth(high ? (x - 0.4) / 0.6 : x), smooth(x / (high ? 0.45 : 0.65))); }
 	}
 	// where both paws are on a tool (in its own frame) at a time, and the pose p, q the tool has when they are just as the clip has them
 	const _gpp = new THREE.Vector3(), _gqq = new THREE.Quaternion(), clipGrip = (id, seg, t) => { const T = STAGE?.tracks[id + ":" + seg.clip]; if (!T) return null; const f = Math.max(0, Math.min(T.length - 1.001, (seg.tau ? seg.tau(t) : t - seg.t0) % ((T.length - 1) / 30) * 30)), i = Math.floor(f); return { held: T[i].held || T[i + 1].held, L: T[i].L.clone().lerp(T[i + 1].L, f - i), R: T[i].R.clone().lerp(T[i + 1].R, f - i) }; };

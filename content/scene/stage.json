@@ -1,7 +1,7 @@
 {
 	"version": 3,
 	"note": "The stage script (docs/contracts/stage.md): the floor plan is here, what happens at each station is in stage/<station>.json. Nothing is moved away from where it is written: what cannot be done is an error (tools/check_stage.mjs).",
-	"cycle": 345,
+	"cycle": 352,
 	"cut": true,
 	"collision": "/content/scene/stage.collision.bin",
 	"ways": "/content/scene/stage.ways.json",

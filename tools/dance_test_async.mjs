@@ -21,7 +21,7 @@ const bytes = JSON.stringify(data).length;
 const b = D.danceFromPlan(data, meta);
 let maxErr = 0, n = 0, firstMove = Infinity;
 const hold = choreo.spacing?.intro_hold_s ?? 0;
-for (let t = 0; t < 345; t += 1 / 15) for (const id of a.ids) {
+for (let t = 0; t < 352; t += 1 / 15) for (const id of a.ids) {
 	const p = a.pose(id, t), q = b.pose(id, t);
 	if (!p && !q) continue;
 	maxErr = Math.max(maxErr, Math.abs(p.root.x - q.root.x), Math.abs(p.root.z - q.root.z), Math.abs(p.root.yaw - q.root.yaw));
