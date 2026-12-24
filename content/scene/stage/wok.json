@@ -42,11 +42,11 @@
 		{"id": "eggs_in", "after": ["whisked", "whisked_2", "watch_eggs"], "steps": [
 			{"rat": "chef", "do": "reared_idle", "for": 0.9, "look": "egg_bowl"},
 			{"rat": "taster", "do": "sniff_air", "for": 0.9},
-			{"swing": "egg_bowl", "crew": ["chef", "taster"], "from": 270, "face": 90, "at": "c_pour", "way": "right", "wayIn": "left"},
+			{"swing": "egg_bowl", "crew": ["chef", "taster"], "helpers": ["seasoner"], "by": [0, 0.032], "rest": [0.93, 1.052, -0.28, -0.05], "from": 270, "face": 90, "at": "c_pour", "way": "right", "wayIn": "left"},
 			{"crew": ["chef", "taster"], "do": {"lead": "pour", "partner": "pour_help"}, "on": "wok", "at": "c_pour", "face": 90, "gap": 0.007, "tool": "egg_bowl", "grips": [0, 1], "keep": true, "tip": 2},
 			{"fill": "egg_bowl", "rat": "chef", "on": "contact", "until": "drained"},
 			{"state": "egg_bowl", "is": "empty", "rat": "chef", "on": "drained"},
-			{"swing": "egg_bowl", "crew": ["chef", "taster"], "face": 270, "down": "egg_bowl_home", "way": "left"},
+			{"swing": "egg_bowl", "crew": ["chef", "taster"], "helpers": ["seasoner"], "by": [0, 0.032], "rest": [0.93, 1.052, -0.28, -0.05], "face": 270, "down": "egg_bowl_home", "way": "left"},
 			{"cue": "eggs_out", "rats": ["taster", "chef"]},
 			{"swing": "", "crew": ["chef", "taster"], "face": 90, "at": "c_pour", "way": "left"},
 			{"rat": "chef", "go": "c_stir", "clip": "carry_pair"},
@@ -72,7 +72,7 @@
 			{"rat": "taster", "do": "reared_idle", "for": 4, "look": "egg_bowl"}
 		]},
 		{"id": "tomatoes_to_wok", "after": ["watch_tomatoes", "tomatoes_in"], "steps": [
-			{"swing": "egg_bowl", "crew": ["chef", "taster"], "from": 270, "face": 90, "at": "c_pour", "way": "right", "wayIn": "left"},
+			{"swing": "egg_bowl", "crew": ["chef", "taster"], "helpers": ["seasoner"], "by": [0, 0.032], "rest": [0.93, 1.052, -0.28, -0.05], "from": 270, "face": 90, "at": "c_pour", "way": "right", "wayIn": "left"},
 			{"crew": ["chef", "taster"], "do": {"lead": "pour", "partner": "pour_help"}, "on": "wok", "at": "c_pour", "face": 90, "gap": 0.007, "tool": "egg_bowl", "grips": [0, 1], "keep": true, "tip": 2},
 			{"fill": "egg_bowl", "rat": "chef", "on": "contact", "until": "drained"},
 			{"state": "egg_bowl", "is": "empty", "rat": "chef", "on": "drained"},
@@ -101,7 +101,7 @@
 			{"state": "tomato_1", "is": "gone", "rat": "chef", "on": "drained"},
 			{"state": "tomato_2", "is": "gone", "rat": "chef", "on": "drained"},
 			{"state": "tomato_3", "is": "gone", "rat": "chef", "on": "drained"},
-			{"swing": "egg_bowl", "crew": ["chef", "taster"], "face": 270, "down": "egg_bowl_done", "way": "left"},
+			{"swing": "egg_bowl", "crew": ["chef", "taster"], "helpers": ["seasoner"], "by": [0, 0.032], "rest": [0.93, 1.052, -0.28, -0.05], "face": 270, "down": "egg_bowl_done", "way": "left"},
 			{"swing": "", "crew": ["chef", "taster"], "face": 90, "at": "c_pour", "way": "left"},
 			{"rat": "chef", "go": "c_stir", "clip": "carry_pair"},
 			{"rat": "taster", "go": "t_wok", "clip": "carry_pair"},

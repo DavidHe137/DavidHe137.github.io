@@ -553,14 +553,15 @@ export function compileStage(cx) {
 			const [a, b] = st.crew, k = st.swing || null, A = rs[a], B = rs[b], H = k && holdFrame(k), off = k && V(0.035, 0, H.z), L = Math.max(A.t, B.t, start), was = k && ivAt(k, L), has = k && was.mode === "held" && was.rat === a;
 			const toBowl = (yaw, q = posOf(k, L)) => onFloor(q.sub(off.clone().applyAxisAngle(UP, yaw)), A.p.y);
 			const together = () => { const t0 = Math.max(A.t, B.t, start); for (const r of [a, b]) if (rs[r].t < t0 - 1e-6) act(r, idleClip(r), { for: t0 - rs[r].t }); for (const r of [a, b]) if (rs[r].posture !== "reared") act(r, "rear_up", {}); const t1 = Math.max(A.t, B.t); for (const r of [a, b]) if (rs[r].t < t1 - 1e-6) act(r, idleClip(r), { for: t1 - rs[r].t }); };
-			// side by side to `end` (the lead's spot) and round to face yaw1, as one
+			// side by side to `end` (the lead's spot) and round to face yaw1, as one; `by`: [x, z] metres out of the straight way in the middle of it
+			const by = V(st.by?.[0] || 0, 0, st.by?.[1] || 0);
 			const move = (end, yaw1, way, dur0) => {
 				if (A.p.distanceTo(end) < 0.004 && Math.abs(Math.sin((A.yaw - yaw1) / 2)) < 0.01) return;
 				const apart = B.p.distanceTo(A.p.clone().add(rot(0.07, 0, A.yaw))); if (apart > 0.02) bad(`${a} and ${b} are not side by side (${(apart * 100).toFixed(1)} cm off)`);
 				together(); const t0 = Math.max(A.t, B.t), yaw0 = A.yaw, dy0 = Math.atan2(Math.sin(yaw1 - yaw0), Math.cos(yaw1 - yaw0)), dy = way === "left" && dy0 < 0 ? dy0 + 2 * Math.PI : way === "right" && dy0 > 0 ? dy0 - 2 * Math.PI : dy0;
 				const pb = end.clone().add(rot(0.07, 0, yaw1)), m0 = A.p.clone().add(B.p).multiplyScalar(0.5), m1 = end.clone().add(pb).multiplyScalar(0.5), dur = dur0 ?? Math.max(1.2, Math.abs(dy) * 1.5, m0.distanceTo(m1) / 0.06), u = (t) => { const x = Math.max(0, Math.min(1, (t - t0) / dur)); return x * x * (3 - 2 * x); };
 				for (const [r, sg] of [[a, -1], [b, 1]]) {
-					addSeg(r, { t0, t1: t0 + dur, kind: "walk", clip: "carry_pair", tau: (t) => t - t0, pos: (t) => m0.clone().lerp(m1, u(t)).add(rot(0.035 * sg, 0, yaw0 + dy * u(t))), yaw: (t) => yaw0 + dy * u(t), path: [rs[r].p.clone(), r === a ? end : pb], pair: true });
+					addSeg(r, { t0, t1: t0 + dur, kind: "walk", clip: "carry_pair", tau: (t) => t - t0, pos: (t) => m0.clone().lerp(m1, u(t)).addScaledVector(by, Math.sin(Math.PI * u(t))).add(rot(0.035 * sg, 0, yaw0 + dy * u(t))), yaw: (t) => yaw0 + dy * u(t), path: [rs[r].p.clone(), r === a ? end : pb], pair: true });
 					rs[r].p.copy(r === a ? end : pb); rs[r].yaw = yaw1; rs[r].holdClip = null;
 				}
 			};
@@ -571,6 +572,8 @@ export function compileStage(cx) {
 				hold(a, k, t - 0.2, Infinity); hold(b, k, t - 0.2, Infinity); A.holding = k;
 			}
 			const yaw1 = st.face * DEG;
+			if (st.helpers) OBJ[k].at(-1).helpers = st.helpers; // (who stands by below and puts its paws under it as it comes past)
+			if (st.rest) OBJ[k].at(-1).rest = st.rest; // ([x0, x1, z0, z1] of what it is slid across: only over the edges is it lifted)
 			move(st.at ? place(st.at).p.clone() : toBowl(yaw1, place(st.down).p.clone()), yaw1, st.way, st.dur);
 			if (st.down) {
 				const iv = OBJ[k].at(-1), q = place(st.down).p.clone(), hy = grabY(k, H, q.y, A.p.y), { seg: g, t } = bend(a, "put_down", hy); bend(b, "put_down", hy); iv.lower = [g.t0 - 0.1, t, q.y];

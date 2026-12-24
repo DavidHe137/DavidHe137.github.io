@@ -41,8 +41,8 @@ const warn = (msg) => { if (!warned.has(msg)) { warned.add(msg); console.warn("[
 // bounds of an object's solid geometry: engine FX (fx_*, steam, haze), col_* proxies, helpers and
 // depth-less transparent sheets are skipped (an FX quad under the pot is 2 m wide)
 const FX_RE = /^(fx_|col_)|steam|haze|helper|^GLASS/i;
-const _bxTmp = new THREE.Box3();
-export function solidBox(root, out = new THREE.Box3()) {
+const _bxTmp = new THREE.Box3(); const _bxP = new THREE.Vector3();
+export function solidBox(root, out = new THREE.Box3(), exact = false) { // exact: every corner of what is there, not the boxes round its parts (those of a turned part are too big)
 	out.makeEmpty();
 	root.updateWorldMatrix(true, true);
 	root.traverse((m) => {
@@ -50,6 +50,7 @@ export function solidBox(root, out = new THREE.Box3()) {
 		for (let n = m; n && n !== root.parent; n = n.parent) if (FX_RE.test(n.name) || n.visible === false) return;
 		if (m.material?.transparent && m.material?.depthWrite === false) return;
 		if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+		if (exact) { const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) out.expandByPoint(_bxP.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld)); return; }
 		out.union(_bxTmp.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld));
 	});
 	return out;
@@ -803,11 +804,12 @@ export async function createDirector(opts) {
 		return (SIZE[k] = b ? new THREE.Box3(V3(b.min), V3(b.max)) : measure(k));
 	};
 	const seenAs = (k) => (OST[k] || []).map((e) => e.state).concat(objects[k].state).find((x) => x && x !== "gone"); // the first state in which there is something to see
-	const measure = (k) => {
+	const measure = (k, exact = false) => {
 		const h = objects[k].holder, q = h.quaternion.clone(), pp = h.position.clone();
 		h.quaternion.identity(); h.position.set(0, 0, 0);
-		let bx = solidBox(h);
-		if (bx.isEmpty() && seenAs(k)) { const v = visualFor(objects[k], seenAs(k)), was = v.visible; v.visible = true; bx = solidBox(h); v.visible = was; } // not there yet when the round begins: as it looks when it comes
+		let own = null; h.traverse((m) => { if (m.userData.inside) own = m; }); // (a bowl is as big as it is, whatever lies in it)
+		let bx = solidBox(own || h, undefined, exact);
+		if (bx.isEmpty() && seenAs(k)) { const v = visualFor(objects[k], seenAs(k)), was = v.visible; v.visible = true; bx = solidBox(h, undefined, exact); v.visible = was; } // not there yet when the round begins: as it looks when it comes
 		h.quaternion.copy(q); h.position.copy(pp); h.updateWorldMatrix(true, true);
 		return bx;
 	};
@@ -1157,7 +1159,7 @@ export async function createDirector(opts) {
 	// and while it is poured out (o._level: 1 .. 0) what is left of it hangs on to the lip until the last of it is over
 	const _lvn = new THREE.Vector3(), _lvm = new THREE.Vector3(), _lvd = new THREE.Vector3(), _lvp = new THREE.Vector3(), _lve = new THREE.Vector3(), _lvf = new THREE.Vector3(), _lvq = new THREE.Vector3(), _lvw = new THREE.Vector3();
 	function liquidIn(o) { // the still surface that was modelled, and one that is made anew for every tilt
-		const n = o.adopted.getObjectByName("state_beaten"); let wall = null; o.adopted.traverse((m) => { wall ||= m.userData.inside; }); if (!n || !wall) return false;
+		const n = o.adopted.getObjectByName("state_beaten"); let wall = null; const old = []; o.adopted.traverse((m) => { wall ||= m.userData.inside; if (m.name === "beaten_tilted") old.push(m); }); for (const m of old) { m.removeFromParent(); m.geometry.dispose(); } if (!n || !wall) return false;
 		const flat = n.children.filter((m) => m.isMesh), egg = flat.find((m) => /egg/.test(m.name)); if (!egg?.geometry.morphAttributes.position) return false;
 		const P = egg.geometry.attributes.position, Q = egg.geometry.morphAttributes.position[0], UV = egg.geometry.attributes.uv, pts = []; egg.updateMatrix(); n.updateMatrix();
 		for (let i = 0; i < P.count; i++) pts.push([_lvp.set(P.getX(i) + Q.getX(i), P.getY(i) + Q.getY(i), P.getZ(i) + Q.getZ(i)).applyMatrix4(egg.matrix).applyMatrix4(n.matrix).clone(), UV?.getX(i) ?? 0, UV?.getY(i) ?? 0]);
@@ -1627,6 +1629,13 @@ export async function createDirector(opts) {
 			}
 			for (const [hs, dx] of [["L", -0.007], ["R", 0.007]]) paw(c.rat, hs, tmpA.set(g.x + dx, g.y, g.z).applyMatrix4(o.holder.matrixWorld), w); // both paws together
 		}
+		for (const k in OBJ) { // whoever stands below when two carry a big bowl past puts its paws up under it, as long as it is in reach
+			const iv = ivAt(k, tt), o = objects[k]; if (!iv?.helpers || !o) continue; if (!crewNow.length && !inUse.length) placeObjects(tt); o.holder.updateMatrixWorld(true);
+			for (const id of iv.helpers) {
+				const r = ratObjects[id], sg0 = SEG[id][segAt(id, tt)]; if (!/^(reared_idle|sniff_air|carry_pair)$/.test(sg0.clip)) continue;
+				for (const [hs, sg] of [["L", 1], ["R", -1]]) { const p = onShell(k, o.holder, r, sg, o.holder.position.y - r.position.y + 0.012, tmpA, 0.003), d = tmpB.set(0.017 * sg, 0.09, 0.012).applyAxisAngle(_up, r.rotation.y).add(r.position).distanceTo(p); paw(id, hs, p, smooth((0.062 - d) / 0.016), 0.4); }
+			}
+		}
 		for (const k of inUse) if (objects[k].type === "egg") { // whoever cracks it has its paws on its own side, too
 			const id = ivAt(k, tt).rat; middleOf(k, objStateAt(k, tt), objects[k].holder, tmpB); const w = smooth((tt - SEG[id][segAt(id, tt)].t0) / 0.3);
 			for (const [hs, sg] of [["L", 1], ["R", -1]]) paw(id, hs, onEgg(ratObjects[id], sg, tmpB, -0.012, tmpA), w, 0.6 + 0.3 * (1 - smooth((tt - SEG[id][segAt(id, tt)].t0 - 0.3) / 0.35))); // (from below: its elbows are down there)
@@ -1649,9 +1658,11 @@ export async function createDirector(opts) {
 		pos.copy(iv.off || _z0).setY(0); if (!iv.off) pos.z = H.z - (objects[k].level ? 0.012 : 0);
 		pos.applyAxisAngle(_up, r.rotation.y).add(r.position);
 		let y = r.position.y + H.y;
+		if (iv.rest) y = THREE.MathUtils.lerp(r.position.y + 0.012, y, smooth((pos.x - iv.rest[0]) / (iv.rest[1] - iv.rest[0]))); // no higher than it has to be to come up there
 		if (up && t < up[1]) y = THREE.MathUtils.lerp(up[2], y, smooth((t - up[0]) / (up[1] - up[0])));
 		if (dn && t > dn[0]) y = THREE.MathUtils.lerp(y, dn[2], smooth((t - dn[0]) / (dn[1] - dn[0])));
 		pos.y = y - (H.tool ? -0.008 : b.isEmpty() ? 0 : b.min.y);
+		if (iv.rest && !(up && t < up[1]) && !(dn && t > dn[0])) { const [x0, x1, z0, z1] = iv.rest; pos.y = THREE.MathUtils.lerp(pos.y, r.position.y - b.min.y + 0.0008, smooth(Math.min(pos.x - x0, x1 - pos.x) / 0.04) * smooth(Math.min(pos.z - z0, z1 - pos.z) / 0.026)); } // it stands on the floor they walk on and is slid along, wherever that is under it
 		iv._sy = pos.y;
 		if (objects[k].staff && iv._on === undefined) { const v = OBJ[k][OBJ[k].indexOf(iv) - 1]; iv._on = v?.mode === "held" && v.rat === iv.rat && !v.wield; } // (it had it already)
 		if (objects[k].staff) { // too long and heavy to hang in two paws: it stands on its lower end at their feet, and is lifted a little for each walk
@@ -2415,7 +2426,7 @@ export async function createDirector(opts) {
 			surfaces: surfaces.map((x) => ({ ...x })),
 			obstacles: obstacles.map((o) => ({ name: o.name, obj: o.obj || null, anchor: o.anchor.toArray(), min: o.min.toArray(), max: o.max.toArray() })),
 			places: Object.fromEntries(Object.keys(cfg.places || {}).map((k) => { const r = place(k); return [k, { p: r.p.toArray(), yaw: r.yaw, src: r.src }]; })),
-			sizes: Object.fromEntries(Object.keys(objects).map((k) => [k, objects[k].holder ? measure(k) : null]).filter(([, b]) => b && !b.isEmpty()).map(([k, b]) => [k, { min: b.min.toArray().map((v) => +v.toFixed(4)), max: b.max.toArray().map((v) => +v.toFixed(4)) }])),
+			sizes: Object.fromEntries(Object.keys(objects).map((k) => [k, objects[k].holder ? measure(k, true) : null]).filter(([, b]) => b && !b.isEmpty()).map(([k, b]) => [k, { min: b.min.toArray().map((v) => +v.toFixed(4)), max: b.max.toArray().map((v) => +v.toFixed(4)) }])),
 			fromCollision: !!COLL,
 		}) },
 	};

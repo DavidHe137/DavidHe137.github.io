@@ -119,7 +119,7 @@
 			{"rat": "porter_b", "do": "sniff_air"},
 			{"rat": "porter_b", "do": "reared_idle", "for": 5},
 			{"rat": "porter_b", "do": "groom_flank_R"},
-			{"rat": "porter_b", "go": "see_cut"},
+			{"rat": "porter_b", "go": "see_cut", "at0": 42.4},
 			{"rat": "porter_b", "do": "reared_idle", "for": 8, "look": "scallion_knife"},
 			{"rat": "porter_b", "do": "scratch_L"},
 			{"rat": "porter_b", "go": "nap_b"},
