@@ -907,6 +907,7 @@ export function createRig(root, opts = {}) {
 			tail.p = anim.map((a) => a.clone());
 			tail.pp = anim.map((a) => a.clone());
 			tail.len = anim.slice(1).map((a, i) => a.distanceTo(anim[i]));
+			if (lane?.w > 0.5) { let s = laneFrom(anim[2]); for (let i = 3; i < m; i++) if (laneAt(s += tail.len[i - 1], i / m, _v1)) { tail.p[i].copy(_v1); tail.pp[i].copy(_v1); } } // (it lies where it lay)
 		}
 		const g = -9.8 * dt * dt;
 		const scale = root.getWorldScale(_v4).y;
@@ -1013,13 +1014,23 @@ export function createRig(root, opts = {}) {
 				}
 			}
 		}
-		// whatever it was pushed into: no joint is a corner. (From the root out; the length of every piece is right after that, too)
-		for (let i = 2; i < m; i++) {
-			const a = _v1.copy(tail.p[i - 1]).sub(tail.p[i - 2]), b = _v2.copy(tail.p[i]).sub(tail.p[i - 1]), an = a.angleTo(b); if (!(an > FOLD)) continue;
-			const ax = a.clone().cross(b); if (ax.lengthSq() < 1e-14) ax.set(0, 1, 0); // (straight back on itself)
-			tail.p[i].copy(tail.p[i - 1]).add(a.applyAxisAngle(ax.normalize(), FOLD).setLength(tail.len[i - 1]));
-			const p = tail.p[i], q = tail.p[i - 1], gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6); // (and not into the floor: along it)
-			if (p.y < gy && gy < climb(q)) { const l = tail.len[i - 1], dy = Math.min(l * 0.9, gy - q.y), h = Math.hypot(p.x - q.x, p.z - q.z) || 1e-6, k = Math.sqrt(l * l - dy * dy) / h; p.set(q.x + (p.x - q.x) * k, q.y + dy, q.z + (p.z - q.z) * k); }
+		// whatever it was pushed into: no joint is a corner. From the root out every piece turns by FOLD at the most and stays on the
+		// floor; then a corner at the foot of a slope is lifted to where the slope runs out, and the same again
+		const floorAt = (p, i) => ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
+		for (let it = 0; it < 4; it++) {
+			let bad = false;
+			for (let i = 2; i < m; i++) {
+				const q = tail.p[i - 1], p = tail.p[i], l = tail.len[i - 1], a = _v1.copy(q).sub(tail.p[i - 2]), b = _v2.copy(p).sub(q), an = a.angleTo(b);
+				if (an > FOLD) { const ax = a.clone().cross(b); if (ax.lengthSq() < 1e-14) ax.set(0, 1, 0); p.copy(q).add(a.applyAxisAngle(ax.normalize(), FOLD).setLength(l)); } // (straight back on itself: to the side)
+				else if (it) p.copy(q).add(b.setLength(l)); else continue;
+				const gy = floorAt(p, i); if (p.y >= gy || gy >= climb(q)) continue;
+				const dy = Math.max(-l * 0.9, Math.min(l * 0.9, gy - q.y)), h = Math.hypot(p.x - q.x, p.z - q.z) || 1e-6, k = Math.sqrt(l * l - dy * dy) / h; p.set(q.x + (p.x - q.x) * k, q.y + dy, q.z + (p.z - q.z) * k);
+			}
+			for (let i = m - 2; i > 1; i--) {
+				const a = tail.p[i - 1], b = tail.p[i], c = tail.p[i + 1]; if (_v1.copy(b).sub(a).angleTo(_v2.copy(c).sub(b)) < FOLD * 1.15) continue;
+				bad = true; const up = (a.y + c.y) / 2 - b.y; if (up > 0) b.y += up * 0.6;
+			}
+			if (!bad) break;
 		}
 		// write bones: align each bone's direction with its particle segment, base to tip
 		// (one pass: each bone's world matrix is made once, from its parent's finished one)

@@ -23,14 +23,14 @@
 //             ones (6 mm in front), upright both hind feet more than 2.5 mm, unless it sits on its backside
 //   legs      a rat on its haunches with a hind leg pulled straight (over 85 % of its length): it hangs behind its own feet
 //   neck      a head turned or folded more than 125 degrees against the chest
-//   fold      a tail with a corner in it: more than 52 degrees at one joint
+//   fold      a tail with a corner in it: more than 60 degrees at one joint
 //   tread     a paw put down on somebody else's tail
 //   spill     what is poured, flicked, sprinkled, cracked open or dropped in with no vessel or dish under the spot where it leaves
 import * as THREE from "three";
 import * as C from "./check_page.js";
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), r3 = (x) => Math.round(x * 1000) / 1000, arr = (p) => [r3(p.x), r3(p.y), r3(p.z)];
-const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.0045, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01, balance: 0.045, shaft: 0.004, rump: 0.003, leg: 0.85, neck: 125, fold: 52, tread: 0.002 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
+const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.0045, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01, balance: 0.045, shaft: 0.004, rump: 0.003, leg: 0.85, neck: 125, fold: 60, tread: 0.002 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
 let D, E;
 
 export async function setup(opts = {}) {

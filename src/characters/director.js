@@ -1486,9 +1486,11 @@ export async function createDirector(opts) {
 		return { x: h.position.x, y: h.position.y, z: h.position.z, r: cfg.rims?.[k]?.[0] || 0.06, top };
 	}) }); let now = 0;
 	const STAFFS = Object.keys(objects).filter((k) => objects[k].staff || /chopsticks/.test(objects[k].type));
+	let ttWas = 0;
 	function evaluate(m, dt, secondary, warm = false) {
 		const t = recipeTime(m);
 		const tt = ((t % CYCLE) + CYCLE) % CYCLE;
+		if (secondary) { if (tt < ttWas - CYCLE / 2) for (const id of ids) rigs[id].reset(); ttWas = tt; } // (in the dark between two rounds everybody is somewhere else at once)
 		const brk = breakAt(m), dw = danceWeight(m, brk), clock = brk ? danceClockAt(m, brk) : null;
 		curBreak = brk; curW = dw;
 		for (const id of ids) {

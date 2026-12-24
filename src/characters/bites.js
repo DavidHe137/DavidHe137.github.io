@@ -32,6 +32,7 @@ export function makeBites({ ids, rigs, ratObjects, parent, bowls }) {
 			// in the bowl: on the food, a third of the way in from the rat's side, a little to the left or the right by turns
 			const an = Math.atan2(r.position.x - bowl.x, r.position.z - bowl.z) + 0.35 * ((B.n % 3) - 1), R = bowl.r * 0.62;
 			at.set(bowl.x + Math.sin(an) * R, bowl.top + 0.004, bowl.z + Math.cos(an) * R);
+			const dx = at.x - r.position.x, dz = at.z - r.position.z, far = Math.hypot(dx, dz), can = 0.051 * k; if (far > can) { at.x = r.position.x + dx * can / far; at.z = r.position.z + dz * can / far; at.y += Math.min(0.006, (far - can) * 0.5); } // (a small one takes what lies nearest to it)
 			const over = Math.sin(Math.PI * Math.min(1, Math.max(0, B.u < TAKE ? B.u / IN : (B.u - TAKE) / (UP - TAKE)))) * 0.014, w = B.u < TAKE ? smooth(B.u / IN) : 1 - smooth((B.u - TAKE) / (UP - TAKE)); // w: 1 in the bowl
 			const on = Math.min(smooth(B.u / 0.3), 1 - smooth((B.u - B.dur + REST) / REST));
 			side.set(c, 0, -s); a.copy(m).lerp(at, w); a.y += over;
