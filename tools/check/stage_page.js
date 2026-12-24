@@ -23,7 +23,7 @@ import * as THREE from "three";
 import * as C from "./check_page.js";
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), r3 = (x) => Math.round(x * 1000) / 1000, arr = (p) => [r3(p.x), r3(p.y), r3(p.z)];
-const SOFT = 0.014, LIM = { grip: 0.006, partner: 0.012, through: 0.006, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
+const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.006, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
 let D, E;
 
 export async function setup(opts = {}) {
@@ -297,6 +297,9 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 		if (i % 3 === 0) { // paws at what is held, ten times a second
 			const held = Object.keys(O).filter((k) => O[k].holder.visible && C.ivAt(k, t)?.mode === "held" && (!focus || focus.has(k) || focus.has(C.ivAt(k, t).rat))), by = {}, rat = {}; for (const P of held.length ? C.objectParts(held) : []) (by[P.key] ||= []).push(P);
 			if (held.length) for (const R of C.world([]).rats) rat[R.id] = R; for (const k in by) loose(k, rat, t, by[k], last[k], told);
+		}
+		if (i % 3 === 0) for (const id in D.ratObjects) for (const s of focus && !focus.has(id) ? [] : ["L", "R"]) { // a paw that reaches for something gets there: one paw at a bowl does not carry it
+			const m = D.rigs[id].missed(s), L = (last["m" + id + s] ||= { n: 0 }); L.n = m > LIM.miss ? L.n + 1 : 0; if (L.n > 4) told.push({ t, kind: "reach", a: "rat:" + id, b: "paw " + s, depth: m, at: arr(D.ratObjects[id].position), note: `its ${s === "L" ? "left" : "right"} paw stops ${(m * 1000).toFixed(0)} mm short of what it reaches for` });
 		}
 		const due = todo.length && todo[0][0] <= t;
 		if (i % every && !due) continue;

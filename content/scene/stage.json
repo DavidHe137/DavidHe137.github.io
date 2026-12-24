@@ -451,9 +451,9 @@
 		},
 		"p_scallion_cut": {
 			"at": [
-				-0.605,
+				-0.6064,
 				0.92,
-				-0.437
+				-0.4262
 			],
 			"yaw": -15
 		},
@@ -609,7 +609,7 @@
 		{
 			"id": "egg_bowl",
 			"type": "egg_bowl",
-			"slip": [0, 0.008, 0.014],
+			"slip": [0, 0.008, 0],
 			"state": "raw1",
 			"node": "prop_egg_bowl",
 			"show": {
@@ -630,7 +630,7 @@
 			},
 			"at": "egg_bowl_home",
 			"holdY": 0.114,
-			"holdZ": 0.037
+			"holdZ": 0.021
 		},
 		{
 			"id": "carton",
@@ -673,6 +673,7 @@
 			"at": "ladle_home",
 			"slip": [0, 0, 0.008],
 			"staff": true,
+			"spread": 0.014,
 			"holdZ": 0.0483,
 			"tilt": 0.06
 		},

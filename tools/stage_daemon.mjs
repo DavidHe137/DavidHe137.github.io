@@ -34,8 +34,10 @@ async function load(quick = false) { // quick: with nobody at work yet, when a /
 }
 const codeV = () => Math.max(...["stage.js", "director.js", "rig.js"].map((n) => Math.floor(fs.statSync(path.join(root, "src/characters", n)).mtimeMs))); // same code: same module
 await load(!!opt.quick); console.log("ready"); console.log(notes());
+let busy = Promise.resolve();
 http.createServer(async (req, res) => {
 	const u = new URL(req.url, "http://x"); let body = ""; for await (const c of req) body += c;
+	const before = busy; let done; busy = new Promise((r) => (done = r)); await before; // one thing at a time: there is one page, with one camera and one clock
 	try {
 		if (u.pathname === "/reload") { if (u.searchParams.get("plan")) opt.plan = u.searchParams.get("plan"); await load(!!u.searchParams.get("quick")); return res.end("reloaded\n" + notes() + "\n"); }
 		if (u.pathname === "/quit") { res.end("closed\n"); await b.close().catch(() => {}); process.exit(0); }
@@ -100,6 +102,6 @@ const what = body.trim() || null;
 			return res.end(`${J.length} shots ${((Date.now() - t0) / 1000).toFixed(1)} s\n`);
 		}
 		const r = await p.evaluate(new Function("return (async()=>{const e=window.__engine,d=e.director;return await (" + body + ")(d,e)})()")); res.end((typeof r === "string" ? r : JSON.stringify(r)) + "\n");
-	} catch (err) { res.end("ERR " + err.message + "\n"); }
+	} catch (err) { res.end("ERR " + err.message + "\n"); } finally { done(); }
 }).listen(opt.port);
 process.on("SIGTERM", async () => { await b.close().catch(() => {}); process.exit(0); });

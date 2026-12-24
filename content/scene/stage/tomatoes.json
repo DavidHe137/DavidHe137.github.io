@@ -69,7 +69,7 @@
 		{"id": "skins_1", "type": "tomato_skin", "state": "gone"},
 		{"id": "skins_2", "type": "tomato_skin", "state": "gone"},
 		{"id": "skins_3", "type": "tomato_skin", "state": "gone"},
-		{"id": "knife", "type": "knife", "state": "_", "at": "hand"},
+		{"id": "knife", "type": "knife", "slip": [0, -0.011, 0], "spread": 0.01, "state": "_", "at": "hand"},
 		{"id": "slice", "type": "tomato_wedge", "node": "dyn_tomato_wedge", "seat": true, "restRot": [90, 0, 0], "holdZ": 0.035, "state": "gone", "at": "lies_3a"},
 		{"id": "slice_3a", "type": "tomato_wedge", "state": "gone", "restRot": [90, 0, 0], "at": "lies_3a"},
 		{"id": "slice_3b", "type": "tomato_wedge", "state": "gone", "restRot": [90, 0, 0], "at": "lies_3b"},

@@ -20,7 +20,7 @@ const STILL = /^(fours_idle|idle|reared_idle|idle_breathe)$/;
 // how a rat holds a thing in both paws: straight in front of its chest. The same frame is used to stand in front of it
 // (so it is lifted straight up; `push`: too big to carry, it stays on the counter and is pushed), to carry it, and to hand it over (two rats two frames apart: it does not move at all)
 export function holdOf(box, own = {}, tool = false) {
-	if (tool) return { r: 0.008, h: 0.014, rim: false, tool: true, z: own.holdZ ?? 0.051, y: 0.064 }; // upright before the chest, both paws on the shaft
+	if (tool) return { r: 0.008, h: 0.014, rim: false, tool: true, z: own.holdZ ?? 0.047, y: 0.064 }; // upright before the chest, both paws on the shaft
 	const r = Math.max(0.004, (box.max.z - box.min.z) / 2), h = box.max.y - box.min.y, flat = h < 0.75 * r * 2 || own.rim; // a dish or bowl is held by its rim, a ball by its middle
 	return { r, h, rim: flat, push: !!own.push, z: (own.holdZ ?? 0.022) + r, y: own.push ? 0 : flat ? (own.holdY ?? 0.078) - h : 0.064 - h / 2 };
 }
@@ -474,6 +474,7 @@ export function compileStage(cx) {
 			const clip = (i) => (typeof st.do === "string" ? st.do : i === 0 ? st.do.lead : Array.isArray(st.do.partner) ? st.do.partner[i - 1] : st.do.partner), lc = clip(0);
 			const face = st.face ?? 0, yaw = face * DEG;
 			const p = st.at ? place(st.at).p.clone() : standFor(lc, st.on, face, rs[lead].t); if (!p) return;
+			const sl = !st.at && isTool(st.tool || "") && objects[st.tool]?.slip; if (sl) { const q = paws(lead, lc, evTime({ clip: lc, t0: 0, t1: clipLen(lc) }, "contact")).tool?.quat; if (q) { const m = V(...sl).applyQuaternion(q).applyAxisAngle(UP, yaw); p.x -= m.x; p.z -= m.z; } } // (held further up its handle, it is that much nearer to the work)
 			const lp = st.at ? p : st.level != null ? p.clone().setY(st.level) : onFloor(p, rs[lead].p.y), pa = meta[lc]?.crew?.partnerAt;
 			const skip = [st.on, st.tool].filter(Boolean);
 			const spots = [lp, ...ps.map((r, i) => { const q = st.partnerAt || (Array.isArray(pa?.[0]) ? pa[i] : pa) || [0.07, 0], g = 1 + (st.gap ?? 0) / Math.max(0.01, Math.hypot(q[0], q[1])); return onFloor(lp.clone().add(rot(q[0] * g, -q[1] * g, yaw)), lp.y); })];

@@ -438,7 +438,7 @@ export function createRig(root, opts = {}) {
 		for (const s of ["L", "R"]) { const L = (o.arms[s] = []), hd = bone(`hand.${s}`), l = hd ? hd.position.length() : 0; for (const n of ["forearm", "hand", "finger_1_01", "finger_2_01", "finger_3_01", "finger_4_01"]) { const b = bone(`${n}.${s}`), i = m.skeleton.bones.indexOf(b); if (i < 0) continue; for (const p of outermost(m, i)) { const q = p.clone().applyMatrix4(m.bindMatrix).applyMatrix4(m.skeleton.boneInverses[i]), f = n === "forearm" ? q.dot(hd.position) / (l * l) : 1; if (f > 0.5) L.push([b, q, Math.min(1.8, 1 / f)]); } } }
 		return o;
 	})();
-	const handTargets = { L: null, R: null }; let handShift = null, handTurn = null; // handShift: how far both paws are from where the clip has them
+	const handTargets = { L: null, R: null }, grasp = { L: null, R: null }; let handShift = null, handTurn = null; // handShift: how far both paws are from where the clip has them
 	const clear = { list: [], a: 0 }, HEAD_BALLS = [[0.1, 0.018], [0.55, 0.016], [1, 0.007]]; // the head as three balls between its joint and the nose
 	let plantEnabled = true, stride = null; // stride: {clip, t, x, z (unit, world: where the body goes), w}
 	const strideDir = { x: 0, z: 0 }, STANCE = 0.62;
@@ -503,6 +503,13 @@ export function createRig(root, opts = {}) {
 			if (!best || weight > best.w) best = { name, a, w: weight };
 		}
 		if (best) { current = best.name; currentAction = best.a; }
+	}
+
+	// a paw at a point, turned as asked: the wrist goes where that takes it, and does not swing round with the forearm
+	function putPaw(s, at, q) {
+		const hd = bone(`hand.${s}`), pr = bone(`prop.${s}`) || hd, off = wpos(pr, V()).sub(wpos(hd, V())).applyQuaternion(wquat(hd, Q()).invert()).applyQuaternion(q);
+		twoBoneIK(bone(`upper_arm.${s}`), bone(`forearm.${s}`), hd, at.clone().sub(off));
+		hd.quaternion.copy(wquat(hd.parent, Q()).invert().multiply(q)); hd.updateMatrixWorld(true);
 	}
 
 	function update(dt) {
@@ -619,27 +626,45 @@ export function createRig(root, opts = {}) {
 		// 4. hand IK targets. Paws that have to reach further than the arms are long take the back along: it bends forward from
 		// the hips up, a third in each joint, and the neck brings the head up again
 		if (handTurn || (handShift && handShift.lengthSq() > 1e-7)) for (const s of ["L", "R"]) { const h = handTargets[s]; if (h?.w >= 1) continue; const p = wpos(bone(`prop.${s}`) || bone(`hand.${s}`), V()); if (handTurn) p.add(handTurn.to.clone().sub(p).add(p.clone().sub(handTurn.from).applyQuaternion(handTurn.q)).clampLength(0, 0.07)); else p.add(handShift); handTargets[s] = { p: h ? p.lerp(h.p, h.w) : p, w: 1, lean: h?.lean ?? 0.3 }; }
+		// how a paw lies on what it holds: on a shaft its palm is against the side it is on and its fingers go across, in front (or below, if the shaft
+		// points away); under a heap the palm is up. Fingers are +y of the hand, the palm is -z
+		const palm = {}; for (const s of ["L", "R"]) if (grasp[s] && grasp[s].w > 0.01) {
+			const q = wquat(root, Q()), side = V().set(s === "L" ? -1 : 1, 0, 0).applyQuaternion(q), f = V(), n = V();
+			if (grasp[s].axis) { const a = grasp[s].axis; f.set(0, -0.35, 1).applyQuaternion(q); f.addScaledVector(a, -f.dot(a)).normalize(); n.copy(a).cross(f).normalize(); if (n.dot(side) < 0) n.negate(); }
+			else { f.set(s === "L" ? -0.35 : 0.35, 0, 1).applyQuaternion(q).normalize(); n.set(0, 1, 0); }
+			palm[s] = { w: grasp[s].w, q: Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f.clone().cross(n.clone().negate()), f, n.clone().negate())), at: wpos(bone(`prop.${s}`) || bone(`hand.${s}`), V()) };
+		}
 		const reachers = ["L", "R"].filter((s) => handTargets[s]?.lean && handTargets[s].w > 0);
 		if (reachers.length && !off.has("lean")) {
 			const back = ["spine_01", "spine_02", "chest"].map(bone).filter(Boolean), axis = V().set(1, 0, 0).applyQuaternion(wquat(root, Q())), q = Q(); let bent = 0;
 			const most = Math.max(...reachers.map((s) => (handTargets[s].lean === true ? 0.8 : handTargets[s].lean)));
-			for (let i = 0; i < 8 && bent < most; i++) {
+			const lacks = () => {
 				let lack = 0;
 				for (const s of reachers) {
 					const h = handTargets[s], ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`), a = wpos(ua, V()), b = wpos(fa, V()), c = wpos(hd, V());
 					const goal = h.p.clone().sub(wpos(bone(`prop.${s}`) || hd, V())).multiplyScalar(h.w).add(c);
+					if (palm[s] && bone(`prop.${s}`)) goal.lerp(h.p.clone().sub(bone(`prop.${s}`).getWorldPosition(V()).sub(c).applyQuaternion(wquat(hd, _q2).invert()).applyQuaternion(palm[s].q)), 0.85 * palm[s].w * h.w); // (as the paw will be turned)
 					lack = Math.max(lack, goal.distanceTo(a) - 0.97 * (a.distanceTo(b) + b.distanceTo(c)));
 				}
-				if (lack < 2e-4) break;
+				return lack;
+			};
+			if (reachers.length > 1) { // what is beside it, not before it: first the chest turns that way, as far as 30 degrees, so that the far paw gets there too
+				const m = root.worldToLocal(handTargets.L.p.clone().add(handTargets.R.p).multiplyScalar(0.5)), side = Math.atan2(m.x, Math.max(0.02, m.z)), w = Math.min(handTargets.L.w, handTargets.R.w), far = Math.max(0, Math.min(1, lacks() / 0.012)), turn = Math.sign(side) * Math.max(0, Math.min(0.5, Math.abs(side) - 0.2)) * far * far * (3 - 2 * far) * w;
+				if (Math.abs(turn) > 1e-3) { const up = V().set(0, 1, 0); for (const b of back) rotateWorld(b, q.setFromAxisAngle(up, turn / back.length)); axis.applyAxisAngle(up, turn); }
+			}
+			for (let i = 0; i < 8 && bent < most; i++) {
+				const lack = lacks(); if (lack < 2e-4) break;
 				const an = Math.min(0.14, most - bent, lack / (0.05 * root.getWorldScale(_v4).y)); bent += an;
 				for (const b of back) rotateWorld(b, q.setFromAxisAngle(axis, an / back.length));
 			}
 			const nk = bone("neck"), hd = bone("head"); if (bent && nk) { rotateWorld(nk, q.setFromAxisAngle(axis, -0.65 * bent)); if (hd) rotateWorld(hd, q.setFromAxisAngle(axis, -0.15 * bent)); } // (it looks where it reaches, chin up over the rim)
 		}
-		for (const s of ["L", "R", "L", "R"]) { // (twice: the wrist turns with the forearm, and takes the paw a few millimetres off)
-			const h = handTargets[s];
-			if (!h || h.w <= 0) continue;
+		for (const s of ["L", "R"]) if (grasp[s]?.curl) for (const n of [1, 2, 3, 4]) for (const [j, a] of [[1, 0.95], [2, 0.8]]) { const b = bone(`finger_${n}_0${j}.${s}`); if (b) b.quaternion.multiply(_q2.setFromAxisAngle(_v4.set(1, 0, 0), -a * grasp[s].curl * grasp[s].w)); } // (round the handle, towards the palm)
+		for (const s of ["L", "R", "L", "R", "L", "R"]) { // (three times: the wrist turns with the forearm, and takes the paw a few millimetres off)
+			const P = palm[s], h = handTargets[s]?.w > 0 ? handTargets[s] : P ? { p: P.at, w: 1 } : null;
+			if (!h) continue;
 			const ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`), pr = bone(`prop.${s}`) || hd;
+			if (P) { putPaw(s, wpos(pr, V()).lerp(h.p, h.w), wquat(hd, Q()).slerp(P.q, 0.85 * grasp[s].w)); continue; }
 			const cur = wpos(pr, V());
 			const wrist = wpos(hd, V());
 			const goal = h.p.clone().sub(cur).multiplyScalar(h.w).add(wrist);
@@ -676,15 +701,16 @@ export function createRig(root, opts = {}) {
 				let pitch = Math.asin(THREE.MathUtils.clamp(sm.y, -1, 1)) - Math.asin(THREE.MathUtils.clamp(f.y, -1, 1));
 				yaw = THREE.MathUtils.clamp(yaw, -1.2, 1.2) * look.weight;
 				pitch = THREE.MathUtils.clamp(pitch, -0.6, 0.5) * look.weight;
-				const at = ["L", "R"].map((s) => wpos(bone(`prop.${s}`) || bone(`hand.${s}`), V()));
-				for (const [b, ys, ps] of [[chest, 0.18, 0.1], [neck, 0.32, 0.35], [head, 0.5, 0.55]]) {
+				const at = ["L", "R"].map((s) => wpos(bone(`prop.${s}`) || bone(`hand.${s}`), V())); const aq = ["L", "R"].map((s) => wquat(bone(`hand.${s}`), Q()));
+				const busy = Math.max(handTargets.L?.w || 0, handTargets.R?.w || 0); // (with its paws at something it looks round with the neck, not the chest)
+				for (const [b, ys, ps] of [[chest, 0.18 * (1 - busy), 0.1 * (1 - busy)], [neck, 0.32 + 0.1 * busy, 0.35], [head, 0.5 + 0.08 * busy, 0.55 + 0.1 * busy]]) {
 					if (!b) continue;
 					_q1.setFromAxisAngle(upw, yaw * ys);
 					_q2.setFromAxisAngle(rgt, -pitch * ps);
 					rotateWorld(b, _q1.multiply(_q2));
 				}
-				// the chest turns with it, the paws stay where they are: on what they hold, or on the floor
-				if (chest) for (const i of [0, 1, 0, 1]) { const s = i ? "R" : "L", hd = bone(`hand.${s}`), pr = bone(`prop.${s}`) || hd; const goal = at[i].clone().sub(wpos(pr, V())); if (goal.lengthSq() > 1e-8) twoBoneIK(bone(`upper_arm.${s}`), bone(`forearm.${s}`), hd, goal.add(wpos(hd, V()))); }
+				// the chest turns with it, the paws stay where they are and as they are: on what they hold, or on the floor
+				if (chest) ["L", "R"].forEach((s, i) => putPaw(s, at[i], aq[i]));
 			}
 			look.saccT -= dt;
 			if (look.saccT <= 0) { look.saccT = 0.25 + R() * 1.4; look.sacc.set((R() - 0.5) * 0.09, (R() - 0.5) * 0.05, 0); }
@@ -980,6 +1006,9 @@ export function createRig(root, opts = {}) {
 		lookAt(p) { look.target = p ? (look.target || V()).copy(p) : null; },
 		setClear(list) { clear.list = list; }, // [{x, z, r, y0, y1}]: upright cylinders (world) the head stays out of
 		setHandTarget(side, p, w = 1, lean = false) { handTargets[side] = p ? { p: p.clone(), w, lean } : null; },
+		// how far a paw is from what it reaches for (null: it does not); for the checker
+		missed(side) { const h = handTargets[side], b = bone(`prop.${side}`) || bone(`hand.${side}`); return h?.w >= 0.99 && b ? wpos(b, V()).distanceTo(h.p) : null; },
+		setGrasp(side, w = 0, axis = null, curl = 1) { grasp[side] = w > 0 ? { w, axis: axis?.clone() ?? null, curl } : null; }, // it holds a shaft along `axis` (world), or has the palm under something (no axis)
 		setHandShift(d) { handShift = d ? d.clone().clampLength(0, 0.07) : null; handTurn = null; },
 		// the tool is not where the clip has it (from: place and turn in the clip; to: as it is): the paws stay where they are on it
 		setHandGrip(fromP, fromQ, toP, toQ) { const q = toQ.clone().multiply(fromQ.clone().invert()); handShift = null; handTurn = fromP.distanceToSquared(toP) > 1e-7 || Math.abs(q.w) < 0.99999 ? { from: fromP.clone(), to: toP.clone(), q } : null; },

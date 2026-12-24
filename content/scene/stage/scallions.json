@@ -26,7 +26,7 @@
 	},
 	"objects": [
 		{"id": "scallions", "type": "scallion", "state": "rinsed", "show": {"bunch": "whole"}, "at": "bunch"},
-		{"id": "scallion_knife", "type": "knife", "state": "_", "at": "hand"},
+		{"id": "scallion_knife", "type": "knife", "slip": [0, -0.011, 0], "spread": 0.01, "state": "_", "at": "hand"},
 		{"id": "dish_greens", "type": "dish", "state": "greens", "at": "greens_1"},
 		{"id": "dish_stock", "type": "dish", "state": "empty", "at": "stock"},
 		{"id": "greens_a", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0], "level": true},
@@ -161,7 +161,7 @@
 			{"state": "greens_h", "is": "gone", "rat": "scallion_wash", "on": "-", "frac": 0.66},
 			{"fill": "dish_greens", "rat": "scallion_wash", "fromLevel": 0.3, "toLevel": 0.85, "on": "-", "dur": 0.6},
 			{"cue": "in_greens_h", "rats": ["scallion_wash"]},
-			{"rat": "scallion_wash", "go": "table_c"},
+			{"rat": "scallion_wash", "go": "table_c", "at0": 272.5},
 			{"rat": "scallion_wash", "do": "reared_idle", "for": 1},
 			{"rat": "scallion_wash", "do": "groom_face"}
 		]},
