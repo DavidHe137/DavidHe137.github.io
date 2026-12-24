@@ -284,7 +284,7 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 		const t = t0 + i * dt;
 		if (i) D.update(dt);
 		for (const k in O) {
-			const iv = C.ivAt(k, t), h = O[k].holder, L = (last[k] ||= { p: h.position.clone(), from: iv.mode === "held" ? sched[k][sched[k].indexOf(iv) - 1]?.p?.clone?.() : h.position.clone(), iv, vis: h.visible }), d = L.p.distanceTo(h.position), st = stateAt(k, t);
+			const iv = C.ivAt(k, t), h = O[k].holder, L = (last[k] ||= { p: h.position.clone(), from: iv.mode === "held" ? sched[k][sched[k].indexOf(iv) - 1]?.p?.clone?.() || (t - iv.t0 < 0.3 ? h.position.clone() : undefined) : h.position.clone(), iv, vis: h.visible }), d = L.p.distanceTo(h.position), st = stateAt(k, t);
 			if (i && h.visible && L.vis && st !== "gone" && L.st !== "gone") {
 				if (iv !== L.iv && d > LIM.handoff) out.push({ t, kind: "handoff", a: "obj:" + k, b: iv.rat ? "rat:" + iv.rat : iv.mode, depth: d, at: arr(h.position), note: `${L.iv.mode}${L.iv.rat ? " " + L.iv.rat : ""} -> ${iv.mode}${iv.rat ? " " + iv.rat : ""}` });
 				else if (d > LIM.jump) out.push({ t, kind: "jump", a: "obj:" + k, b: iv.mode, depth: d, at: arr(h.position) });

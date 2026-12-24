@@ -1475,7 +1475,7 @@ export async function createDirector(opts) {
 			const iv = ivAt(k, tt); if (iv.mode !== "held") continue; const o = objects[k], R = rigs[iv.rat];
 			if (iv.tip) { if (o.track?.t === tt) R.setHandShift(rimShift(k, ratObjects[iv.rat].position, tmpA)); continue; }
 			const G = o.mouth || !holdFrame(k).tool || o.type === "egg" ? null : gripsAt(k, iv, tt);
-			if (G) { if (G.moved || reachedFor(k, iv, tt) < 1 || o.holder.position.distanceToSquared(G.p) > 1e-7 || Math.abs(o.holder.quaternion.dot(G.q)) < 0.99999) { const w = reachedFor(k, iv, tt); for (const hs of ["L", "R"]) R.setHandTarget(hs, tmpA.copy(G[hs]).applyQuaternion(o.holder.quaternion).add(o.holder.position).setY(tmpA.y + (iv._took?.over ? 0.09 * (1 - w) : 0)), w, G.moved ? 0.6 : 0.3); } continue; }
+			if (G) { (o._last.g ||= new THREE.Vector3()).copy(G.L).add(G.R).multiplyScalar(0.5); o._last.gt = tt; if (G.moved || reachedFor(k, iv, tt) < 1 || o.holder.position.distanceToSquared(G.p) > 1e-7 || Math.abs(o.holder.quaternion.dot(G.q)) < 0.99999) { const w = reachedFor(k, iv, tt); for (const hs of ["L", "R"]) R.setHandTarget(hs, tmpA.copy(G[hs]).applyQuaternion(o.holder.quaternion).add(o.holder.position).setY(tmpA.y + (iv._took?.over ? 0.09 * (1 - w) : 0)), w, G.moved ? 0.6 : 0.3); } continue; }
 			if (iv.wield && o.track?.t === tt) R.setHandGrip(o.track.p, o.track.q, o.holder.position, o.holder.quaternion);
 		}
 		for (const id of ids) { // its head stays out of the round things it holds or stands at (unless it eats, smells or peels)
@@ -1561,16 +1561,17 @@ export async function createDirector(opts) {
 	// a thing in both paws (stage script): in its hold frame; rises from where it lay, sinks to where it is put
 	function holdPose(k, iv, t, pos, quat) {
 		const H = holdFrame(k), r = ratObjects[iv.rat], b = sizeOf(k), up = iv.lift, dn = iv.lower;
-		pos.copy(iv.off || _z0).setY(0); if (!iv.off) pos.z = H.z;
+		pos.copy(iv.off || _z0).setY(0); if (!iv.off) pos.z = H.z - (objects[k].level ? 0.008 : 0);
 		pos.applyAxisAngle(_up, r.rotation.y).add(r.position);
 		let y = r.position.y + H.y;
 		if (up && t < up[1]) y = THREE.MathUtils.lerp(up[2], y, smooth((t - up[0]) / (up[1] - up[0])));
 		if (dn && t > dn[0]) y = THREE.MathUtils.lerp(y, dn[2], smooth((t - dn[0]) / (dn[1] - dn[0])));
 		pos.y = y - (H.tool ? -0.008 : b.isEmpty() ? 0 : b.min.y);
 		iv._sy = pos.y;
+		if (objects[k].staff && iv._on === undefined) { const v = OBJ[k][OBJ[k].indexOf(iv) - 1]; iv._on = v?.mode === "held" && v.rat === iv.rat && !v.wield; } // (it had it already)
 		if (objects[k].staff) { // too long and heavy to hang in two paws: it stands on its lower end at their feet, and is lifted a little for each walk
 			const L = SEG[iv.rat], i = segAt(iv.rat, t), g = L[i], go = (s) => s && (s.kind === "walk" || s.kind === "hop") ? 1 : 0, foot = ground(pos.x, pos.z, r.position.y + 0.02), here = Math.abs(foot - r.position.y) < 0.02 ? foot : r.position.y;
-			const w = go(g) * (go(L[i - 1]) ? 1 : smooth((t - g.t0) / 0.2)) * (go(L[i + 1]) ? 1 : smooth((g.t1 - t) / 0.2)), stand = here + (Math.cos(objects[k].tilt ?? 0.2) < 0 ? b.max.y * -Math.cos(objects[k].tilt) : -b.min.y) + 0.0015 + 0.014 * w, u = Math.min(up ? smooth((t - up[1]) / 0.35) : iv.t0 > 0 ? smooth((t - iv.t0) / 0.35) : 1, dn ? 1 - smooth((t - dn[0] + 0.35) / 0.35) : 1);
+			const w = go(g) * (go(L[i - 1]) ? 1 : smooth((t - g.t0) / 0.2)) * (go(L[i + 1]) ? 1 : smooth((g.t1 - t) / 0.2)), stand = here + (Math.cos(objects[k].tilt ?? 0.2) < 0 ? b.max.y * -Math.cos(objects[k].tilt) : -b.min.y) + 0.0015 + 0.014 * w, u = Math.min(up ? smooth((t - up[1]) / 0.35) : iv.t0 > 0 && !iv._on ? smooth((t - iv.t0) / 0.35) : 1, dn ? 1 - smooth((t - dn[0] + 0.35) / 0.35) : 1);
 			pos.y = THREE.MathUtils.lerp(pos.y, stand, u);
 		}
 		quat.setFromAxisAngle(_up, r.rotation.y);
@@ -1673,7 +1674,7 @@ export async function createDirector(opts) {
 	const _gpp = new THREE.Vector3(), _gqq = new THREE.Quaternion(), clipGrip = (id, seg, t) => { const T = STAGE?.tracks[id + ":" + seg.clip]; if (!T) return null; const f = Math.max(0, Math.min(T.length - 1.001, (seg.tau ? seg.tau(t) : t - seg.t0) % ((T.length - 1) / 30) * 30)), i = Math.floor(f); return { held: T[i].held || T[i + 1].held, L: T[i].L.clone().lerp(T[i + 1].L, f - i), R: T[i].R.clone().lerp(T[i + 1].R, f - i) }; };
 	function holdGrip(k, iv, t) { // (a staff is held where the paws are, wherever that is along it)
 		holdPose(k, iv, t, _gpp, _gqq); const Y = _gpa.set(0, 1, 0).applyQuaternion(_gqq), R = objects[k]._rim, staff = objects[k].staff ? iv._sy - _gpp.y - (R && t - R.t >= 0 && t - R.t < 0.12 ? R.y : 0) : 0, yaw = ratObjects[iv.rat].rotation.y; Y.multiplyScalar(Math.abs(Y.y) > 0.3 ? staff / Y.y : 0); _gqq.invert();
-		const at = (sg) => (objects[k].level ? new THREE.Vector3(0.013 * sg, -0.006, 0) : new THREE.Vector3(0.006 * sg, 0.004 * sg * (staff ? 2 : 1), 0)).applyAxisAngle(_up, yaw).add(Y).applyQuaternion(_gqq); return { L: at(1), R: at(-1) };
+		const at = (sg) => (objects[k].level ? new THREE.Vector3(0.010 * sg, -0.013, -0.006) : new THREE.Vector3(0.006 * sg, 0.004 * sg * (staff ? 2 : 1), 0)).applyAxisAngle(_up, yaw).add(Y).applyQuaternion(_gqq); return { L: at(1), R: at(-1) };
 	}
 	function gripsAt(k, iv, t) {
 		const L = SEG[iv.rat], si = segAt(iv.rat, t), mine = (v) => v && v.mode === "held" && v.rat === iv.rat, was = OBJ[k][OBJ[k].indexOf(iv) - 1];
@@ -1709,7 +1710,7 @@ export async function createDirector(opts) {
 				const same = L.iv?.mode === "held" && L.iv.rat === iv.rat, low = iv.wield && L.iv?.mode === "at" && o.type === "egg";
 				o._pass = { m: _hoa.clone(), base: L.iv?.mode === "at" ? L.iv.p.y : iv.mode === "at" ? iv.p.y : null, flip: iv.mode === "held" && L.iv?.rat === iv.rat && !iv.wield !== !L.iv.wield && holdFrame(o.id).tool ? 0.038 * Math.max(0, Math.min(1, L.q.angleTo(h.quaternion) - 1.4)) : 0,
 					from: low ? L.t + 0.25 : tool && !same && L.iv?.mode !== "held" && !iv.lift ? L.t + REACH : Math.max(L.t, old && same ? old.from : 0), u: 0, dur: low ? 0.4 : iv.apart ? 0.18 : tool ? 0.36 + 0.14 * Math.min(1, L.q.angleTo(h.quaternion)) : iv.wield && L.iv?.mode === "in" ? 0.5 : PASS, grip: null };
-				if (tool) { const g = same ? L.iv.wield ? clipGrip(iv.rat, SEG[iv.rat][segAt(iv.rat, iv.t0 - 1e-3)], iv.t0 - 1e-3) : holdGrip(o.id, L.iv, t) : gripTo(o.id, iv, t); if (g) o._pass.grip = g.L.clone().add(g.R).multiplyScalar(0.5);
+				if (tool) { const g = same ? L.iv.wield ? clipGrip(iv.rat, SEG[iv.rat][segAt(iv.rat, iv.t0 - 1e-3)], iv.t0 - 1e-3) : holdGrip(o.id, L.iv, t) : gripTo(o.id, iv, t); if (g) o._pass.grip = same && L.gt === L.t ? L.g.clone() : g.L.clone().add(g.R).multiplyScalar(0.5); // (just where the paws have it)
 					if (g && !same && L.iv?.mode !== "held" && !iv.lift) { const r = ratObjects[iv.rat], b = sizeOf(o.id), Y = _gpa.set(0, 1, 0).applyQuaternion(L.q), C = _gpb.set(0, 0.07, 0.03).applyAxisAngle(_up, r.rotation.y).add(r.position).sub(L.p), rim = L.iv?.mode === "in" && cfg.rims?.[L.iv.in], over = rim && Math.abs(Y.y) > 0.3 ? (objects[L.iv.in].holder.position.y + rim[1] + 0.014 - L.p.y) / Y.y : null, most = /chopsticks/.test(o.type) ? 0.12 : 0.02; let at = C.dot(Y); if (over != null) at = Y.y > 0 ? Math.max(at, over) : Math.min(at, over); /* (above the rim of what it stands in) */ o._pass.grip.y += Math.max(-most, Math.min(most, Math.max(b.min.y + 0.02, Math.min(b.max.y - 0.02, at)) - o._pass.grip.y)); o._pass.take = true; } }
 			}
 		}

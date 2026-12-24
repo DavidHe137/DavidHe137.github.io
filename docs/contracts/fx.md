@@ -44,6 +44,10 @@ If there are no segments, `e.pos` / `e.yaw` (as `onEvent` adds them) or the curr
 
 **Placement:** the hand point is `P + forward·reach + up·height`, where `forward = (sin yaw, 0, cos yaw)` and `reach`/`height` come from the preset `at`. If one of the preset's `at.anchors` lies within `at.snap` of the hand point (XZ distance), the effect snaps to that anchor (plus `anchorLift`), so splashes land in the wok or pot and pours end in the colander or bowl.
 
+**From the thing itself:** a preset with `at.real` starts where the director saw it happen (`noteEffects`), and the table above is only the fallback:
+`tip` (the end of what the rat holds: egg, salt, spoon), `lip` (the lip of the vessel it pours from, followed while it pours), `paws`, `tool`, `fell` (the middle of what it has
+just let go of). `at.level` puts it on the surface under that point (water, sauce).
+
 **Lookup order** for an event's preset: `"<clip>:<name>"`, then `"<name>:<data.what ?? data.into>"`, then `"<name>"`. Map a key to `null` to silence it.
 
 | Event key | Payload fields used | Preset | Director emits it today? |

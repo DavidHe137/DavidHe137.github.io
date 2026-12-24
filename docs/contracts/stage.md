@@ -14,7 +14,21 @@ done is reported as a problem and has to be changed in the script.
 | Hand-overs | both rats stand two holds apart, the thing does not move while it changes paws |
 | Walks | go round things and round rats (also those that will come by), wait until the way is free, step back from the work before turning |
 | Waiting | a rat that waits longer than 4 s grooms, scratches, sniffs the air or naps by itself (seeded). At a bowl or pan it waits on its haunches |
-| Heads, hops, reach | the head is lifted out of a bowl or tomato in front of it; paws that have to reach further take the back along |
+| Heads, hops, reach | the head is lifted out of a bowl, pot, tomato or standing sticks in front of it; paws that have to reach further take the back along; no rat sits up beneath a shelf |
+
+## Who gives way to whom (`director.js`, `rig.js`)
+
+Every contact has one side that is fixed and one that follows, decided here and nowhere else, so that a new scene cannot get it wrong:
+
+| | fixed | follows |
+|---|---|---|
+| taking a tool | the tool stays where it lies | the paws go to it (over the rim, if it stands in a vessel); only when they have it does it move (`REACH`) |
+| holding a tool | the paws keep their places in the tool's own frame | the paws' targets come from the tool, wherever it goes; it turns about the paws, not about its own end; from one hold to the next the paws slide along it |
+| a staff (`"staff": true`: chopsticks) | the paws' height | it is held wherever along its length they are, stands on its lower end at their feet, and is lifted over the rim of a bowl as its holder comes up to it (`rims` in stage.json: [radius, height]) |
+| paws against its own body | the body | paws and forearms lie against the skin, measured from the mesh (`own.shells`); if they are on a tool, the head gives way instead |
+| tail against things | the thing | the tail lies beside it, at its real width at the height of the tail (`prof`), round its corners, over what lies flat, and hangs outside the rim |
+| food that falls | the vessel | it lands inside (`insideOf`), food that is tipped slides over the lip (`tip`, `over`, `delay`) |
+| effects | what was let go, poured or cracked | splashes, drips and steam start from that thing (`at: {"real": ...}` in fx.json), not from a place in a table |
 
 ## Units and headings
 
@@ -27,7 +41,9 @@ The front lane (z about -0.075) and the lane behind (z about -0.42) are the ways
 ## Files
 
 `places`: `{name: {at: [x, y, z], yaw?}}`. A rat's home (`p_<rat>`) is where it is at second 0. `objects`: `{id, type, state, at: place | [x,y,z] | {in, slot} | "auto" | "hand" | {lean: pan}}`
-("auto": lying ready where its first user will take it). `tasks`: `{id, at?: second, after?: [task or cue ids], steps: [...]}`. Steps
+("auto": lying ready where its first user will take it). The height of a place is that of the ground under it; a place on
+something uneven says it itself (`"y": 0.9546`: the pot stands on the knobs of the bars, not on the bar under its middle).
+Other keys of an object: `rim`, `staff`, `tilt`, `level` (a handful: a heap of cut leaves, carried flat with the paws under it), `slip`, `restUpright`. `tasks`: `{id, at?: second, after?: [task or cue ids], steps: [...]}`. Steps
 of one task follow each other; tasks run side by side, a rat does one step at a time in the order of time. Any step can have
 `after: cue or task (or a list)`, `at0: earliest second`, `as: cue name`.
 
@@ -66,7 +82,9 @@ of time and measures the real, skinned meshes against each other; `shot` takes p
 In this order: plan has no problems, check has no faults, then look at the pictures from two sides: do the paws have hold of the thing, does the
 rat look at what it does, can one see what is going on?
 
-Kinds of fault: `rat_prop`, `rat_rat`, `prop_prop`, `held_vs_holder`, `held_vs_surface` (one mesh inside another, how deep), `rest` (a thing lies on nothing, or over an
+Kinds of fault: `stuck` (two things at rest whose surfaces cross along a seam that goes up and down: a crate through the wall of a bowl, a candle in a
+board. A measure of depth does not see that, the walls are thinner than what it tolerates), `through` (the same for what moves), `self` (its paws in its own head or body), `tail`,
+`support` (it would tip over), `rat_prop`, `rat_rat`, `prop_prop`, `held_vs_holder`, `held_vs_surface` (one mesh inside another, how deep), `rest` (a thing lies on nothing, or over an
 edge), `grip` (nobody's paws at a thing that is carried), `jump` (more than 6 cm in one frame), `foot`, `rat_float`, `rat_sunk`. What may touch is in `tools/check/allow.json`, with the reason.
 
 ## Several at once
@@ -75,3 +93,10 @@ Every station is a file of its own, so six can be worked on side by side: one gi
 only thing they share. `.claude/workflows/kitchen-stations.js` hands each owner a list of faults; `.claude/workflows/kitchen-review.js` has reviewers
 who have never seen the scene look at pictures of the whole round (`node tools/stage.mjs moments <dir>`) and judges with a camera of their own
 refute or confirm what they report. The round goes: stations, merge, `stage_ways`, `check_stage`, review, and what the review confirms goes back to the owners.
+
+The fixed part of the room (what the .glb files put where) is moved in `MOVED` in `src/world/props.js`, never by hand in several places; afterwards
+`node tools/stage_collision.mjs`, then `node tools/stage_ways.mjs`.
+
+What worked with several agents at once: one owner for the engine, one for the scripts, one for the checker, one for the still room, each with a page, a branch and files of
+their own. The checker's owner looks for what the checker does not see yet (compare its list with the reviewers' pictures) while the others work through what it does see.
+What did not: six people patching the same frames.
