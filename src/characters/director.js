@@ -1373,6 +1373,10 @@ export async function createDirector(opts) {
 	const DANCE_ROOM = {};
 	let curBreak = null, curW = 0;
 	const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+	const GIRTH = {}, girthOf = (k) => { // a round thing: how wide it is at each height, from its foot up
+		const st = objStateAt(k, 0); if (GIRTH[k]) return GIRTH[k]; const V = vertsOf(k, st); if (!V.length) return null; const L = {}; for (const v of V) { const y = Math.round(v.y / 0.003); L[y] = Math.max(L[y] || 0, Math.hypot(v.x, v.z)); }
+		const out = []; let w = 0; for (const y of Object.keys(L).map(Number).sort((a, b) => a - b)) { w = Math.max(w, L[y]); out.push([y * 0.003, w]); } return (GIRTH[k] = out.length > 1 ? out : null);
+	};
 	const NOSE_IN = /^(eat|sniff|wok_sniff|peel|taste|pinch|dig_in|nose)/, ROUND = Object.keys(objects).filter((k) => /^(egg|egg_shell|egg_bowl|tomato|serving_bowl|compost|salt_cellar|dish)$/.test(objects[k].type) && !objects[k].mouth || objects[k].level), BLOCKS = Object.keys(objects).filter((k) => /^(carton|colander|kettle|recipe_card)$/.test(objects[k].type));
 	function evaluate(m, dt, secondary, warm = false) {
 		const t = recipeTime(m);
@@ -1481,7 +1485,10 @@ export async function createDirector(opts) {
 			// its tail lies beside whoever is behind it, and beside the bowls, not in them
 			const beside = [];
 			for (const q of ids) if (q !== id) { const o = ratObjects[q].position; if (Math.abs(o.x - r.x) > 0.34 || Math.abs(o.z - r.z) > 0.34 || Math.abs(o.y - r.y) > 0.09) continue; const a = ratObjects[q].rotation.y, up = postureOf(SEG[q][segAt(q, tt)].clip) === "reared", b = up ? -0.045 : -0.06, f = up ? 0.02 : 0.06; beside.push({ ax: o.x + Math.sin(a) * b, az: o.z + Math.cos(a) * b, dx: Math.sin(a) * (f - b), dz: Math.cos(a) * (f - b), r: 0.032 }); }
-			for (const n of near) if (n.y0 < r.y + 0.03 && n.y1 > r.y - 0.02) beside.push({ ax: n.x, az: n.z, dx: 0, dz: 0, r: n.r * 0.8 });
+			for (const k of ROUND) { // (as wide as they are at the height of the tail)
+				const h = objects[k].holder, p = h.position; if (!h.visible || Math.abs(p.x - r.x) > 0.36 || Math.abs(p.z - r.z) > 0.36 || Math.abs(p.y - r.y) > 0.09) continue; const q = h.quaternion; if (objects[k].level || 1 - 2 * (q.x * q.x + q.z * q.z) < 0.97) continue;
+				const P = girthOf(k); if (P) beside.push({ ax: p.x, az: p.z, dx: 0, dz: 0, y0: p.y, prof: P });
+			}
 			for (const k of BLOCKS) { // what stands there with corners
 				const h = objects[k].holder, p = h.position; if (!h.visible || Math.abs(p.x - r.x) > 0.3 || Math.abs(p.z - r.z) > 0.3 || Math.abs(p.y - r.y) > 0.06) continue;
 				const b = sizeOf(k), X = (b.max.x - b.min.x) / 2, Z = (b.max.z - b.min.z) / 2, w = Math.min(X, Z), l = Math.max(X, Z) - w, a = h.rotation.y + (X > Z ? Math.PI / 2 : 0); beside.push({ ax: p.x - Math.sin(a) * l, az: p.z - Math.cos(a) * l, dx: 2 * Math.sin(a) * l, dz: 2 * Math.cos(a) * l, r: w + 0.002 });

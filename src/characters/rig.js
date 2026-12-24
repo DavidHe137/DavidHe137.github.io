@@ -399,7 +399,7 @@ export function createRig(root, opts = {}) {
 	const tailBones = [];
 	for (let i = 1; i <= 20; i++) { const b = bone(`tail_${String(i).padStart(2, "0")}`); if (b) tailBones.push(b); }
 	let lying = []; // long things that lie about, which the tail goes over: [{ax, az, ay, dx, dz, dy, w, h}], from a to a + d, w to each side, h above its middle (setLying)
-	let others = []; // who and what the tail lies beside: [{ax, az, dx, dz, r}], from a to a + d, r wide (setOthers)
+	let others = []; // who and what the tail lies beside: [{ax, az, dx, dz, r}], from a to a + d, r wide; a bowl: {ax, az, dx: 0, dz: 0, y0, prof: [[height, radius]..]} (setOthers)
 	const tail = { p: [], pp: [], len: [], on: tailBones.length > 2 }; // §24c: on every tier (low had the raw clip tail, 30-44 mm through the counter)
 	const breath = new Breath(R, opts.breathRate || 1);
 	// rest orientation of the head relative to the character root (for "where is the head facing")
@@ -716,16 +716,19 @@ export function createRig(root, opts = {}) {
 		}
 
 		// 6b. the head stays out of what the rat holds or stands at: it is lifted as far as that takes (setClear)
-		if (head && neck && (clear.list.length || clear.a > 1e-3) && !off.has("clear")) {
+		const skull = own.shells.find((H) => H.chin), onTool = []; // its paws on a tool cannot give way: then the head does, too
+		if (skull) for (const q of ["L", "R"]) if (handTargets[q]?.w > 0.5) for (const [b, p] of own.arms[q] || []) onTool.push(p.clone().applyMatrix4(b.matrixWorld));
+		if (head && neck && (clear.list.length || onTool.length || clear.a > 1e-3) && !off.has("clear")) {
 			const ns = bone("nose") || head, sc = root.getWorldScale(_v4).y, h0 = V(), n0 = V(), p = V(), rgt = V().set(1, 0, 0).applyQuaternion(wquat(root, Q())), kN = neck.quaternion.clone(), kH = head.quaternion.clone();
 			const tilt = (a) => { neck.quaternion.copy(kN); head.quaternion.copy(kH); neck.updateMatrixWorld(true); if (a) { rotateWorld(neck, _q1.setFromAxisAngle(rgt, -0.55 * a)); rotateWorld(head, _q1.setFromAxisAngle(rgt, -0.45 * a)); } };
 			const deep = () => { // how far it is in one of them
 				wpos(head, h0); wpos(ns, n0); let d = 0;
 				for (const c of clear.list) for (const [u, r] of HEAD_BALLS) { p.lerpVectors(h0, n0, u); const R = r * sc; if (p.y + R < c.y0) continue; d = Math.max(d, Math.min(c.r + R - Math.hypot(p.x - c.x, p.z - c.z), c.y1 + R - p.y)); }
+				if (onTool.length) { skull.inv.copy(skull.bone.matrixWorld).invert(); for (const q of onTool) d = Math.max(d, (inShell(skull.shell, p.copy(q).applyMatrix4(skull.inv), _own2) - 0.004) * sc); }
 				return d;
 			};
 			let want = 0;
-			if (clear.list.length && deep() > 5e-4) {
+			if ((clear.list.length || onTool.length) && deep() > 5e-4) {
 				let lo = 0, hi = 0, best = Infinity;
 				for (let a = 0.15; a <= 0.91; a += 0.15) { tilt(a); const d = deep(); if (d < best - 1e-4) { best = d; hi = a; } if (d <= 5e-4) break; }
 				if (best <= 5e-4) { lo = hi - 0.15; for (let i = 0; i < 4; i++) { const m = (lo + hi) / 2; tilt(m); if (deep() > 5e-4) lo = m; else hi = m; } }
@@ -739,7 +742,7 @@ export function createRig(root, opts = {}) {
 		let washing = 1; if (own.shells.length) { let w = 0; for (const n in actions) if (/^(groom|scratch|wash)/.test(n)) w += actions[n].enabled ? actions[n].getEffectiveWeight() : 0; washing = 1 - Math.min(1, w); }
 		if (own.shells.length && !off.has("own")) for (const s of ["L", "R"]) {
 			const A = own.arms[s], h = handTargets[s], S = own.push[s], ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`); if (!A || !ua || !fa || !hd) continue;
-			const most = h?.w > 0 ? 0.004 : 0.045, w0 = wpos(hd, V()), D = V(), dir = V(), q = V(), best = V(), sc = root.getWorldScale(_v4).y, qu = ua.quaternion.clone(), qf = fa.quaternion.clone(), down = V();
+			const most = 0.045 + (0.004 - 0.045) * Math.min(1, (h?.w > 0 ? h.w : 0) * 1.4), w0 = wpos(hd, V()), D = V(), dir = V(), q = V(), best = V(), sc = root.getWorldScale(_v4).y, qu = ua.quaternion.clone(), qf = fa.quaternion.clone(), down = V();
 			for (let i = 0; i < 6; i++) {
 				let deep = 0;
 				for (const H of own.shells) {
@@ -820,6 +823,7 @@ export function createRig(root, opts = {}) {
 
 	const BEND = [[2, 0.96], [4, 0.86], [8, 0.62]], STIFF = 0.22;
 	const _tH = V(), _tC = V(), _tW = V();
+	const girthAt = (o, y) => { const P = o.prof, h = y - o.y0; if (h < P[0][0] - 0.004 || h > P[P.length - 1][0] + 0.003) return 0; for (let i = 1; i < P.length; i++) if (h <= P[i][0]) { const k = Math.max(0, (h - P[i - 1][0]) / (P[i][0] - P[i - 1][0])); return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * k + 0.003; } return P[P.length - 1][1] + 0.003; }; // how wide a bowl is at a height
 	function updateTail(dt) {
 		const n = tailBones.length;
 		const anim = [];
@@ -891,7 +895,10 @@ export function createRig(root, opts = {}) {
 				// lifted to the thing's top, the tail stood up behind the rat like an aerial.)
 				if (i > 1) {
 					const q = tail.p[i - 1], top = Math.max(q.y, root.position.y) + 0.02, bot = root.position.y - 0.16;
-					const shut = (x, z) => { for (const o of others) { const u = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))); if (Math.hypot(x - o.ax - o.dx * u, z - o.az - o.dz * u) < o.r) return true; } const y = ground(x, z, root.position.y); return y > top || y < bot || !!opts.solid?.(x, z, root.position.y + 0.03, root.position.y + 0.1); }; // (solid: a wall higher than the height lookup sees)
+					const inside = (o, x, z, y) => { const u = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))); return (o.prof ? girthAt(o, y) : o.r) - Math.hypot(x - o.ax - o.dx * u, z - o.az - o.dz * u); };
+					const shut = (x, z) => { for (const o of others) if (inside(o, x, z, p.y) > 0) return true; const y = ground(x, z, root.position.y); return y > top || y < bot || !!opts.solid?.(x, z, root.position.y + 0.03, root.position.y + 0.1); }; // (solid: a wall higher than the ground lookup goes, as the backsplash is behind the tomato board)
+					// where its root is in there, too, it is eased out to the nearest side
+					for (const o of others) { const d = inside(o, p.x, p.z, p.y); if (d <= 0 || inside(o, q.x, q.z, q.y) <= 0) continue; const u = Math.max(0, Math.min(1, ((p.x - o.ax) * o.dx + (p.z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))), x = p.x - o.ax - o.dx * u, z = p.z - o.az - o.dz * u, l = Math.hypot(x, z) || 1; p.x += x / l * Math.min(d, 0.004); p.z += z / l * Math.min(d, 0.004); }
 					if (shut(p.x, p.z) && !shut(q.x, q.z)) {
 						let dx = p.x - q.x, dz = p.z - q.z, l = Math.hypot(dx, dz); const len = tail.len[i - 1];
 						if (l < 0.4 * len) { const o = tail.p[i - 2]; dx = q.x - o.x; dz = q.z - o.z; l = Math.hypot(dx, dz) || 1; }
@@ -914,6 +921,7 @@ export function createRig(root, opts = {}) {
 				for (let k = 0; k < 4 && low(p); k++) { const a = tail.p[i - 1]; p.x = (p.x + a.x) * 0.5; p.z = (p.z + a.z) * 0.5; }
 				let gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
 				for (const o of lying) { const L2 = o.dx * o.dx + o.dz * o.dz || 1, u = ((p.x - o.ax) * o.dx + (p.z - o.az) * o.dz) / L2; if (u < -0.03 || u > 1.03) continue; const c = Math.max(0, Math.min(1, u)), off = Math.abs((p.x - o.ax) * o.dz - (p.z - o.az) * o.dx) / Math.sqrt(L2); if (off < o.w + 0.008) gy = Math.max(gy, o.ay + o.dy * c + o.h + r); }
+				if (i > 1) { const q = tail.p[i - 1]; for (const u of [0.25, 0.5, 0.75]) { const y = q.y + (p.y - q.y) * u, g = ground(q.x + (p.x - q.x) * u, q.z + (p.z - q.z) * u, root.position.y) + r * 0.7; if (g > y && g < y + 0.03) gy = Math.max(gy, p.y + (g - y) / u * 0.6); } } // it goes over the edge of a board or a lid, not through its corner
 				if (p.y < gy) {
 					p.y = gy;
 					const pp = tail.pp[i];
