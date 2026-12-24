@@ -5,6 +5,7 @@
 	"cycle": 345,
 	"cut": true,
 	"collision": "/content/scene/stage.collision.bin",
+	"ways": "/content/scene/stage.ways.json",
 	"counterY": 0.92,
 	"fade": 0.3,
 	"fill": {

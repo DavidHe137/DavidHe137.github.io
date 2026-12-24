@@ -23,7 +23,7 @@ let logs = []; p.on("console", (m) => logs.push(m.type() + ": " + m.text().slice
 const notes = () => [...new Set(logs.filter((l) => /\[stage\]|\[director\]|PAGEERROR|^error/.test(l)))].slice(0, 80).join("\n");
 async function load() {
 	logs = [];
-	await p.goto(`http://127.0.0.1:${srv.address().port}/kitchen.html?t=1&still=1&quality=low&nointro=1&dynres=0&batch=0&gpubatch=0&plan=${encodeURIComponent(opt.plan)}${opt.q}`, { waitUntil: "load" });
+	await p.goto(`http://127.0.0.1:${srv.address().port}/kitchen.html?t=1&still=1&quality=low&nointro=1&dynres=0&batch=0&gpubatch=0&ways=0&plan=${encodeURIComponent(opt.plan)}${opt.q}`, { waitUntil: "load" });
 	await p.waitForFunction(() => window.__ready === true, null, { timeout: 280000, polling: 200 });
 	await p.evaluate(async () => {
 		document.getElementById("loader")?.remove(); for (const x of document.querySelectorAll("button,.hint,.home-view,header,nav")) x.style.display = "none";

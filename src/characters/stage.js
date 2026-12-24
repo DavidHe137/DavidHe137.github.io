@@ -199,6 +199,16 @@ export function compileStage(cx) {
 
 	// ---------- walking ----------
 	const LATER = {}; let mayWait = false;
+	// Which way everybody goes, and when, is found once and kept in a file (content/scene/stage.ways.json, tools/stage_ways.mjs):
+	// what a visitor sees is the round that was checked, and it does not have to be searched for again. Without the file, or
+	// when the script no longer asks the same questions in the same order, it is searched for.
+	let kept = cx.ways?.length ? cx.ways : null; const took = [], r4 = (v) => Math.round(v * 1e4) / 1e4, r4p = (p) => [r4(p.x), r4(p.y), r4(p.z)];
+	const recall = (id, t, to) => { // -> the answer of last time
+		if (!kept) return null;
+		const w = kept[took.length]; if (w && w[0] === id && Math.abs(w[1] - t) < 0.02 && Math.abs(w[2] - to.x) < 0.002 && Math.abs(w[3] - to.z) < 0.002) { took.push(w); return w[4]; }
+		console.info(`[stage] the kept ways are not for this script (at ${took.length}, ${id})`); kept = null; return null;
+	};
+	const note = (id, t, to, ans) => { took.push([id, r4(t), r4(to.x), r4(to.z), ans]); return ans; };
 	const yawTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 	const lvl = (a, b) => Math.abs(a.y - b.y) < 0.02;
 	function hop(id, to, start) { // between two levels: straight, authored length
@@ -221,6 +231,8 @@ export function compileStage(cx) {
 		if (!lvl(S.p, to)) {
 			// up or down: walk to the foot of it, hop, walk on
 			const up = to.y > S.p.y, hi = up ? to : S.p, lo = up ? S.p : to, free = (x, z, y) => onLevel(x, z, y, 0.03) && !things(S.t, y, skip).some((o) => toThing(x, z, o) < BODY.r);
+			const mem = d > 0.2 || !up ? recall(id, S.t, to) : null;
+			if (mem) { const [a, b] = mem.hop.map((p) => V(...p)); go(id, up ? a : b, { start, skip, crew }); hop(id, up ? b : a, S.t); go(id, to, { face, skip, crew }); return; }
 			if (d > 0.2 || !up) {
 				let best = null; const all = [], who = [id, ...crew], sk = [...skip, ...held(id, S.t)], open = areas(costs(lo, lo, S.t, who, sk, false, null)), far = up ? S.p : to;
 				for (const r of [0, 0.05, 0.1, 0.15, 0.2, 0.25]) for (let k = 0; k < (r ? 12 : 1); k++) { // the edge it goes over: a spot on top, and one below
@@ -229,6 +241,7 @@ export function compileStage(cx) {
 				}
 				all.sort((a, b) => a[0] - b[0]);
 				best = all.find((c) => open.joined(far, c[1])) || all[0]; // where one can get away from it, past everybody
+				if (best) { const m = note(id, S.t, to, { hop: [r4p(best[1]), r4p(best[2])] }).hop; best = [0, V(...m[0]), V(...m[1])]; }
 				if (!best) bad(`${id}: nowhere to hop ${up ? "up from" : "down to"}`);
 				else if (up) { go(id, best[1], { start, skip, crew }); hop(id, best[2], S.t); go(id, to, { face, skip, crew }); return; }
 				else { go(id, best[2], { start, skip, crew }); hop(id, best[1], S.t); go(id, to, { face, skip, crew }); return; }
@@ -248,9 +261,12 @@ export function compileStage(cx) {
 			const steps = [[0, 0], [0.07, 0], [0.11, 0], [0.13, 0.5], [0.13, -0.5], [0.16, 0], [0.19, 0.45], [0.19, -0.45]], y1 = face != null ? face * DEG : null;
 			const outOf = (p, yaw, k) => (k[0] ? p.clone().addScaledVector(dirOf(yaw + k[1]), -k[0]) : p.clone());
 			let done = null; const why = {}, no = (r, c = "") => { why[r] = (why[r] || 0) + 1; if (cfg.trace === SRC && trace.length < 200) trace.push(`${S.t.toFixed(1)} ${JSON.stringify(c)}: ${r}`); };
-			const settled = Math.max(t00, ...ids.filter((o) => !me0.includes(o)).map((o) => rs[o].t)) + 0.5, ways = {}, grids = {}, stuck = {}; // after that nobody moves any more: no use waiting
+			const mem = recall(id, t00, to);
+			if (mem?.later) throw LATER;
+			if (mem) done = { ...mem, pts: mem.pts?.map((p) => V(...p)), a: mem.a && V(...mem.a) };
+			const settled = mem ? 0 : Math.max(t00, ...ids.filter((o) => !me0.includes(o)).map((o) => rs[o].t)) + 0.5, ways = {}, grids = {}, stuck = {}; // after that nobody moves any more: no use waiting
 			// somebody stands there for good, as far as is known
-			const goal = { p: to, yaw: face != null ? face * DEG : S.yaw }, taken = face != null ? ids.find((o) => !me0.includes(o) && gapRats(goal, poseAt(o, rs[o].t + 1), H, armful(o, rs[o].t + 1)) < -0.002) : null;
+			const goal = { p: to, yaw: face != null ? face * DEG : S.yaw }, taken = !mem && face != null ? ids.find((o) => !me0.includes(o) && gapRats(goal, poseAt(o, rs[o].t + 1), H, armful(o, rs[o].t + 1)) < -0.002) : null;
 			if (taken) no(`${taken} stands there`);
 			for (let w = 0; w < 70 && !done && !taken; w++) {
 				const t = t00 + (w < 10 ? w * 0.5 : w - 5); if (t > settled + 0.5) break;
@@ -282,8 +298,9 @@ export function compileStage(cx) {
 				}
 				if (!done && !paths) stuck[sig] = true;
 			}
-			if (!done && mayWait && findWay(S.p, to, t00, me0, sk, true, H)) throw LATER; // somebody is in the way: let the others do what comes next for them first
+			if (!done && mayWait && findWay(S.p, to, t00, me0, sk, true, H)) { note(id, t00, to, { later: 1 }); throw LATER; } // somebody is in the way: let the others do what comes next for them first
 			if (!done) { const free = findWay(S.p, to, t00, [id], sk, true, H), inWay = free ? blockers(id, free, to, t00, H) : wall(to, S.p.y, t00, sk); bad(`${id} finds no way (${free ? "in the way: " + inWay : inWay}) from (${S.p.x.toFixed(2)}, ${S.p.z.toFixed(2)}) to (${to.x.toFixed(2)}, ${to.z.toFixed(2)}) at ${t00.toFixed(0)} s [${Object.entries(why).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} ${n}`).join("; ")}]`); done = { t: t00, pts: [S.p.clone(), to.clone()], b0: 0 }; }
+			if (!mem) { const q = note(id, t00, to, { t: r4(done.t), b0: done.b0, ...(done.by != null ? { by: r4(done.by) } : {}), ...(done.a ? { a: r4p(done.a) } : {}), ...(done.pts ? { pts: done.pts.map(r4p) } : {}), ...(done.out != null ? { out: r4(done.out) } : {}), ...(done.into != null ? { into: r4(done.into) } : {}) }); done = { ...q, pts: q.pts?.map((p) => V(...p)), a: q.a && V(...q.a) }; }
 			if (done.t > t00 + 0.01) act(id, idleClip(id), { for: done.t - t00 });
 			if (done.b0) backOff(id, done.a, gait);
 			if (done.by != null) { turn(id, null, 0, done.by); S.yaw = face * DEG; if (S.p.distanceTo(to) > 0.004) shift(id, to, face, gait); return; }
@@ -664,7 +681,7 @@ export function compileStage(cx) {
 		}
 	}
 	// nobody stands about with its nose in something (what a working clip touches is the business of the mesh check)
-	for (const id of ids) {
+	if (!kept) for (const id of ids) {
 		const seen = new Set();
 		for (const s of SEG[id]) {
 			if (s.kind !== "act" || s.t1 - s.t0 < 0.4 || s.turning || !(STILL.test(s.clip) || /^(groom|sniff|stretch|scratch|nap|look|take_break)/.test(s.clip))) continue;
@@ -672,5 +689,5 @@ export function compileStage(cx) {
 			for (const o of things(t, q.p.y)) { if (o.flat || mine.includes(o.id) || seen.has(o.id)) continue; const g = capToThing(q, o); if (g < (q.nose === BODY.nose ? -0.012 : -0.03)) { seen.add(o.id); SRC = "wait"; bad(`${id} waits at (${q.p.x.toFixed(2)}, ${q.p.z.toFixed(2)}) at ${t.toFixed(0)} s with its ${q.nose === BODY.nose ? "nose" : "body"} ${(-g * 100).toFixed(1)} cm into ${o.id}`); } }
 		}
 	}
-	return { problems, trace, tracks, ends, cues, last, bend, lean, floorAt, loadAt, cap, load, findWay, armful, poseAt, gapRats, things, nearby, capToThing, paws, len: clipLen, meta };
+	return { problems, ways: took, kept: !!kept, trace, tracks, ends, cues, last, bend, lean, floorAt, loadAt, cap, load, findWay, armful, poseAt, gapRats, things, nearby, capToThing, paws, len: clipLen, meta };
 }

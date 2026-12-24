@@ -299,6 +299,12 @@ export async function createDirector(opts) {
 		}
 	}
 
+	// (stage script) the ways that were found when it was last checked: see stage.js, `kept`. ?ways=0: look for them again
+	let WAYS = null;
+	if (cfg.strict && cfg.ways && opts.ways !== null && !(typeof location !== "undefined" && new URLSearchParams(location.search).get("ways") === "0")) {
+		try { const j = await (await fetch(cfg.ways)).json(); if (j.collision === COLL?.head.fp) WAYS = j.ways; else console.info("[director] the kept ways are from another room"); } catch (e) { console.info("[director] no kept ways:", e.message); }
+	}
+
 	// ---------- places ----------
 	// environment sockets that ride a moving part are exported unparented with extras.rides_on
 	// (GLTFLoader drops a mesh node's transform for child empties); attach them to it here
@@ -1632,7 +1638,7 @@ export async function createDirector(opts) {
 			return { pos, quat };
 		};
 		const tS = performance.now();
-		STAGE = compileStage({ holdFrame, cfg, ids, R_, rs, SEG, OBJ, OST, LOOK, CREW, FILLS, DRIVES, CYCLE, objects, meta, place, ground, onLevel, solidAbove, hasClip, clipLen, postureOf, act, walkLeg, addSeg, objPush, ivAt, objPosAt, evTime, idleClip, lookTarget, rigs, ratObjects, sizeOf, toolAt, isTool: (k) => !!PROP_AXES[objects[k].type] && !objects[k].restUpright, setSrc: (s) => { SRC = s; } });
+		STAGE = compileStage({ ways: WAYS, holdFrame, cfg, ids, R_, rs, SEG, OBJ, OST, LOOK, CREW, FILLS, DRIVES, CYCLE, objects, meta, place, ground, onLevel, solidAbove, hasClip, clipLen, postureOf, act, walkLeg, addSeg, objPush, ivAt, objPosAt, evTime, idleClip, lookTarget, rigs, ratObjects, sizeOf, toolAt, isTool: (k) => !!PROP_AXES[objects[k].type] && !objects[k].restUpright, setSrc: (s) => { SRC = s; } });
 		STAGE.ms = Math.round(performance.now() - tS);
 		for (const m of STAGE.problems) console.warn("[stage]", m);
 	}
@@ -3493,7 +3499,7 @@ export async function createDirector(opts) {
 		setTouchups(list) { TOUCH = Array.isArray(list) ? anchorTouch(list) : []; },
 		get touchups() { return TOUCH.slice(); },
 		collide: COLLIDE,
-		bake: { fingerprint, get active() { return !!BAKE; }, sample: bakeSample, planDigest, collisionData: () => ({
+		bake: { fingerprint, collisionFp: COLL?.head.fp ?? null, get active() { return !!BAKE; }, sample: bakeSample, planDigest, collisionData: () => ({
 			hf: HF && { x0: HF.x0, z0: HF.z0, cell: HF.cell, nx: HF.nx, nz: HF.nz, L: HF_L, levels: Array.from(HF.levels) },
 			surfaces: surfaces.map((x) => ({ ...x })),
 			obstacles: obstacles.map((o) => ({ name: o.name, obj: o.obj || null, anchor: o.anchor.toArray(), min: o.min.toArray(), max: o.max.toArray() })),
