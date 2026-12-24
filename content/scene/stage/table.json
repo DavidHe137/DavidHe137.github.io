@@ -18,6 +18,7 @@
 		"t2_near_c": {"at": [-0.1, 0.92, -0.158], "yaw": -50},
 		"t2_off_c": {"at": [-0.085, 0.92, -0.195], "yaw": -35},
 		"t2_near_b": {"at": [-0.2, 0.92, -0.214], "yaw": 0},
+		"plate_down": {"at": [-0.395, 0.92, -0.28], "yaw": 25},
 		"t2_off_b": {"at": [-0.2, 0.92, -0.25], "yaw": 0},
 		"t2_seat_a": {"at": [-0.2807, 0.92, -0.1276], "yaw": 65},
 		"t2_seat_b": {"at": [-0.2, 0.92, -0.179], "yaw": 0},
@@ -285,7 +286,8 @@
 			{"rat": "cracker_1", "do": "sniff_air"},
 			{"rat": "cracker_1", "do": "eat_b", "loops": 2}
 		]},
-		{"id": "eat_plater", "after": ["garnished_3"], "at": 297, "steps": [
+		{"id": "eat_plater", "after": ["garnished_3"], "at": 295, "steps": [
+			{"rat": "plater", "go": "plate_down"},
 			{"rat": "plater", "go": "t2_off_b"},
 			{"rat": "plater", "do": "rear_up"},
 			{"rat": "plater", "go": "t2_near_b", "clip": "carry_pair"},

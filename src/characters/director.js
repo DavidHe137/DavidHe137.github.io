@@ -1179,12 +1179,24 @@ export async function createDirector(opts) {
 	}
 	const middleOf = (k, st, h, out) => { const L = outerOf(k, st), b = OUTER[k + ":" + st + ":mid"] ||= new THREE.Box3().setFromPoints(L).getCenter(new THREE.Vector3()); return out.copy(b).applyQuaternion(h.quaternion).add(h.position); };
 	const lowOf = (k, st, h) => { let y = Infinity; for (const p of outerOf(k, st)) y = Math.min(y, _ro.copy(p).applyQuaternion(h.quaternion).y); return h.position.y + y; }, _ro = new THREE.Vector3();
+	// a tool that is laid down: flat, rolled as it lies best, and tipped until both ends rest: a ladle on its cup and the end of its handle, not on the
+	// cup alone. The line it lies on is the edge of its lower outline (seen from the side) below its middle
+	function layOn(q, k) {
+		const o = objects[k]; q.multiply(layFlat(o)); if (o.layRoll) q.multiply(layRollQ(o));
+		if (o._layTip === undefined) {
+			o._layTip = null; const b = layFlat(o).clone(); if (o.layRoll) b.multiply(layRollQ(o));
+			const up = new THREE.Vector3(0, 1, 0).applyQuaternion(b.invert()), V = o.type === "scallion" || Math.abs(up.y) > 0.5 ? [] : vertsOf(k), P = V.map((v) => [v.y, v.dot(up)]).sort((m, n) => m[0] - n[0] || m[1] - n[1]), H = [];
+			for (const c of P) { while (H.length > 1 && (H.at(-1)[0] - H.at(-2)[0]) * (c[1] - H.at(-2)[1]) - (H.at(-1)[1] - H.at(-2)[1]) * (c[0] - H.at(-2)[0]) <= 0) H.pop(); H.push(c); }
+			if (H.length > 1) { const mid = (P[0][0] + P.at(-1)[0]) / 2, i = Math.max(1, H.findIndex((c) => c[0] >= mid)), a = Math.atan2(H[i][1] - H[i - 1][1], H[i][0] - H[i - 1][0]); if (Math.abs(a) > 0.03) o._layTip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0).cross(up).normalize(), -a); }
+		}
+		return o._layTip ? q.multiply(o._layTip) : q;
+	}
 	function restPick(k, iv) {
 		if (iv._restYaw !== undefined) return iv._restYaw;
 		const o = objects[k], c = iv.p, y0 = iv.yaw || 0, g0 = ground(c.x, c.z, c.y + 0.02, 0.03) || c.y;
 		let pick = null;
 		if (!sizeOf(k).isEmpty()) for (const d of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
-			_rq.setFromAxisAngle(_yAxis, y0 + d).multiply(layFlat(o)); if (o.layRoll) _rq.multiply(layRollQ(o));
+			layOn(_rq.setFromAxisAngle(_yAxis, y0 + d), k);
 			const bx = _rb.copy(sizeOf(k)).applyMatrix4(_rh.makeRotationFromQuaternion(_rq).setPosition(c)), m = 0.004;
 			const foot = [[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]];
 			const gs = foot.map(([x, z]) => ground(x, z, c.y, 0.045)).filter((g) => g > 0), top = gs.length ? Math.max(...gs) : c.y; // the real support (a board 8 mm under the place height: the knife floated)
@@ -1194,7 +1206,7 @@ export async function createDirector(opts) {
 		}
 		iv._restSeat = pick?.seat ?? 0;
 		if (pick) { // down until its first point touches what is under that point
-			_rq.setFromAxisAngle(_yAxis, pick.yaw).multiply(layFlat(o)); if (o.layRoll) _rq.multiply(layRollQ(o));
+			layOn(_rq.setFromAxisAngle(_yAxis, pick.yaw), k);
 			let low = Infinity; const q = new THREE.Vector3(); for (const p of vertsOf(k)) { q.copy(p).applyQuaternion(_rq); low = Math.min(low, q.y + c.y - (ground(q.x + c.x, q.z + c.z, c.y + 0.02, 0.05) || -9)); }
 			if (isFinite(low)) iv._restSeat = low;
 		}
@@ -1383,7 +1395,7 @@ export async function createDirector(opts) {
 	};
 	const FACING = Object.keys(objects).filter((k) => objects[k].type === "pot"); const NOSE_IN = /^(eat|sniff|wok_sniff|peel|taste|pinch|dig_in|nose)/, ROUND = Object.keys(objects).filter((k) => /^(egg|egg_shell|egg_bowl|tomato|serving_bowl|compost|salt_cellar|dish)$/.test(objects[k].type) && !objects[k].mouth || objects[k].level), BLOCKS = Object.keys(objects).filter((k) => /^(carton|colander|kettle|recipe_card)$/.test(objects[k].type));
 	FACING.unshift(...ROUND); // what its head stays out of
-	const STAFFS = Object.keys(objects).filter((k) => objects[k].staff);
+	const STAFFS = Object.keys(objects).filter((k) => objects[k].staff || /chopsticks/.test(objects[k].type));
 	function evaluate(m, dt, secondary, warm = false) {
 		const t = recipeTime(m);
 		const tt = ((t % CYCLE) + CYCLE) % CYCLE;
@@ -1472,10 +1484,11 @@ export async function createDirector(opts) {
 		if (crewNow.length || inUse.length) placeObjects(tt); // tools first, so partner paws can land on them
 		for (const id of ids) { rigs[id].setHandTarget("L", null); rigs[id].setHandTarget("R", null); rigs[id].setHandShift(null); }
 		for (const k in OBJ) { // both paws stay where they are on the tool, wherever it goes and however it turns; from one grip to the next they slide along it
-			const iv = ivAt(k, tt); if (iv.mode !== "held") continue; const o = objects[k], R = rigs[iv.rat];
+			const iv = ivAt(k, tt); if (iv.mode === "path" && iv.lift && objects[k]._last?.gL) { const o = objects[k], w = 1 - smooth(((tt - iv.t0) / iv.dur - 0.85) / 0.15); for (const hs of ["L", "R"]) rigs[iv.by].setHandTarget(hs, tmpA.copy(o._last["g" + hs]).applyQuaternion(o.holder.quaternion).add(o.holder.position), w, 0.6); continue; }
+			if (iv.mode !== "held") continue; const o = objects[k], R = rigs[iv.rat];
 			if (iv.tip) { if (o.track?.t === tt) R.setHandShift(rimShift(k, ratObjects[iv.rat].position, tmpA)); continue; }
 			const G = o.mouth || !holdFrame(k).tool || o.type === "egg" ? null : gripsAt(k, iv, tt);
-			if (G) { (o._last.g ||= new THREE.Vector3()).copy(G.L).add(G.R).multiplyScalar(0.5); o._last.gt = tt; if (G.moved || reachedFor(k, iv, tt) < 1 || o.holder.position.distanceToSquared(G.p) > 1e-7 || Math.abs(o.holder.quaternion.dot(G.q)) < 0.99999) { const w = reachedFor(k, iv, tt); for (const hs of ["L", "R"]) R.setHandTarget(hs, tmpA.copy(G[hs]).applyQuaternion(o.holder.quaternion).add(o.holder.position).setY(tmpA.y + (iv._took?.over ? 0.09 * (1 - w) : 0)), w, G.moved ? 0.6 : 0.3); } continue; }
+			if (G) { (o._last.g ||= new THREE.Vector3()).copy(G.L).add(G.R).multiplyScalar(0.5); o._last.gt = tt; (o._last.gL ||= new THREE.Vector3()).copy(G.L); (o._last.gR ||= new THREE.Vector3()).copy(G.R); if (G.moved || reachedFor(k, iv, tt) < 1 || o.holder.position.distanceToSquared(G.p) > 1e-7 || Math.abs(o.holder.quaternion.dot(G.q)) < 0.99999) { const w = reachedFor(k, iv, tt); for (const hs of ["L", "R"]) R.setHandTarget(hs, tmpA.copy(G[hs]).applyQuaternion(o.holder.quaternion).add(o.holder.position).setY(tmpA.y + (iv._took?.over ? 0.09 * (1 - w) : 0)), w, G.moved ? 0.6 : 0.3); } continue; }
 			if (iv.wield && o.track?.t === tt) R.setHandGrip(o.track.p, o.track.q, o.holder.position, o.holder.quaternion);
 		}
 		for (const id of ids) { // its head stays out of the round things it holds or stands at (unless it eats, smells or peels)
@@ -1490,7 +1503,7 @@ export async function createDirector(opts) {
 			for (const k of STAFFS) { // and out of the sticks that stand in a pot, or go back into it
 				const h = objects[k].holder, p = h.position, iv = ivAt(k, tt); if (!h.visible || iv.mode === "held" && !(iv.t1 - tt < 0.4) || p.distanceToSquared(r) > 0.04) continue;
 				const b = sizeOf(k), Y = tmpA.set(0, 1, 0).applyQuaternion(h.quaternion);
-				for (let i = 0; i <= 10; i++) { const y = b.min.y + (b.max.y - b.min.y) * i / 10, c = p.y + Y.y * y; if (c > r.y + 0.05) near.push({ x: p.x + Y.x * y, z: p.z + Y.z * y, r: 0.015, y0: c - 0.018, y1: c + 0.018 }); }
+				for (let i = 0; i <= 10; i++) { const y = b.min.y + (b.max.y - b.min.y) * i / 10, c = p.y + Y.y * y; if (c > r.y + 0.05) near.push({ x: p.x + Y.x * y, z: p.z + Y.z * y, r: 0.011, y0: c - 0.014, y1: c + 0.014 }); }
 			}
 			rigs[id].setClear(near);
 			// its tail lies beside whoever is behind it, and beside the bowls, not in them
@@ -1665,7 +1678,7 @@ export async function createDirector(opts) {
 	const _lp = new THREE.Vector3(), _lq = new THREE.Quaternion(), _v3lay = new THREE.Vector3();
 	function layBy(k, iv, t, h) {
 		const L = OBJ[k], i = L.indexOf(iv), o = objects[k], up = iv.lift && L[i - 1]?.mode === "at" && L[i - 1], dn = iv.lower && L[i + 1]?.mode === "at" && L[i + 1];
-		const lie = (v, u) => { restPick(k, v); _lp.copy(v.p); _lp.y += (o.restLift ?? 0.0006) - (v._restSeat || 0); _lq.setFromAxisAngle(_up, v._restYaw).multiply(layFlat(o)); if (o.layRoll) _lq.multiply(layRollQ(o)); h.position.lerp(_lp, u); h.quaternion.slerp(_lq, u);
+		const lie = (v, u) => { restPick(k, v); _lp.copy(v.p); _lp.y += (o.restLift ?? 0.0006) - (v._restSeat || 0); layOn(_lq.setFromAxisAngle(_up, v._restYaw), k); h.position.lerp(_lp, u); h.quaternion.slerp(_lq, u);
 			const r = ratObjects[iv.rat].position, d = _v3lay.set(0, 1, 0).applyQuaternion(_lq), side = Math.sign(d.z * (r.x - v.p.x) - d.x * (r.z - v.p.z)) || 1; h.quaternion.premultiply(_lq.setFromAxisAngle(_up, side * 0.7 * Math.sin(Math.PI * u ** 1.5))); }; // (its far end comes round on the rat's side, clear of the wall and the shelf)
 		if (up && t < iv.lift[1]) lie(up, 1 - smooth((t - iv.lift[0]) / (iv.lift[1] - iv.lift[0])));
 		if (dn && t > iv.lower[0]) lie(dn, smooth((t - iv.lower[0]) / (iv.lower[1] - iv.lower[0])));
@@ -1898,7 +1911,7 @@ export async function createDirector(opts) {
 				h.position.copy(iv.p);
 				if (PROP_AXES[o.type] && !o.restUpright) { // a tool at rest lies on its side, tip along the place yaw...
 					restPick(id, iv);
-					h.quaternion.setFromAxisAngle(_up, iv._restYaw).multiply(layFlat(o)); if (o.layRoll) h.quaternion.multiply(layRollQ(o)); h.position.y += (o.restLift ?? 0.0006) - (iv._restSeat || 0); // lowest point on the support
+					layOn(h.quaternion.setFromAxisAngle(_up, iv._restYaw), id); h.position.y += (o.restLift ?? 0.0006) - (iv._restSeat || 0); // lowest point on the support
 				}
 				else {
 					h.rotation.set(0, iv.yaw || 0, 0);
@@ -2000,7 +2013,9 @@ export async function createDirector(opts) {
 					p0 = iv.fromHeld.hand === "L" || iv.fromHeld.hand === "R" ? rg.bone(`prop.${iv.fromHeld.hand}`).getWorldPosition(tmpA) : rg.bone("prop.L").getWorldPosition(tmpA).add(rg.bone("prop.R").getWorldPosition(tmpB)).multiplyScalar(0.5);
 				}
 				if (iv.over) placeOne(iv.over.v), overLip(iv, (t - iv.t0) / iv.dur, p1, h.position);
-				else { h.position.copy(p0).lerp(p1, u); h.position.y += Math.sin(Math.PI * u) * (iv.arc ?? 0.03); }
+				else if (iv.lift) { // put there, not let go: straight up over what stands round it, across, and down
+					const v = (t - iv.t0) / iv.dur, top = Math.max(p0.y, p1.y) + iv.lift; h.position.copy(p0).lerp(p1, smooth((v - 0.3) / 0.4)); h.position.y = v < 0.55 ? THREE.MathUtils.lerp(p0.y, top, smooth(v / 0.4)) : THREE.MathUtils.lerp(top, p1.y, smooth((v - 0.62) / 0.38));
+				} else { h.position.copy(p0).lerp(p1, u); h.position.y += Math.sin(Math.PI * u) * (iv.arc ?? 0.03); }
 			}
 			if (!curBreak) passOn(o, iv, t, vis.visible, h);
 			if (o.level) { const up = L.find((x) => x.mode === "held"), u = up ? smooth((t - up.t0) / 0.35) : 0; h.scale.set(1 - 0.5 * u, 1 - 0.5 * u, 1 - 0.05 * u); } // loose leaves, spread out on the board: taken up they are a handful

@@ -119,7 +119,7 @@
 			{"rat": "cracker_1", "go": "c1_back"},
 			{"cue": "whisked", "rats": ["cracker_1"]},
 			{"rat": "cracker_1", "go": "shell_l"},
-			{"drop": "chopsticks", "into": "carton", "slot": [0.0013, 0.1719, 0.0242], "slotRot": [90.0, 75.7, 99.0], "rat": "cracker_1", "on": "now", "arc": 0.03},
+			{"drop": "chopsticks", "into": "carton", "slot": [0.0013, 0.1719, 0.0242], "slotRot": [90.0, 75.7, 99.0], "rat": "cracker_1", "on": "now", "lift": 0.065, "dur": 0.9},
 			{"rat": "cracker_1", "go": "rest_1"}
 		]},
 		{"id": "c1_day", "after": ["crackers_off"], "steps": [
