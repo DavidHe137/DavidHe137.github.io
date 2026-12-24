@@ -1,5 +1,5 @@
 {
-	"note": "The two cooks stand on the crate: they warm the pan, watch the eggs, lift the egg bowl off the counter beside them, pour, stir, do the same with the tomatoes, fold and taste. The taster fetches the ladle and hands it up; the chef ladles the sauce into the bowls that are held up to it. In the breaks the taster licks out the egg bowl and has a nap. Then the ladle goes back and the two of them lick the pan.",
+	"note": "The two cooks stand on the crate: they warm the pan, watch the eggs, lift the egg bowl off the counter beside them, pour, stir, do the same with the tomatoes, fold and taste. The taster fetches the ladle and hands it up; the chef ladles the sauce into the bowls that are held up to it. In the breaks the taster sits behind the crate, watches or has a nap. Then the ladle goes back and the two of them lick the pan.",
 	"places": {
 		"c_pour": {"at": [1.054, 0.9878, -0.17], "yaw": 90},
 		"t_pour": {"at": [1.054, 0.9878, -0.24], "yaw": 90},
@@ -13,11 +13,8 @@
 		"c_ladle": {"at": [1.01, 0.9878, -0.125], "yaw": 101.6},
 		"p_handup": {"at": [1.0, 0.9878, -0.262], "yaw": 180},
 		"t_handup": {"at": [1.0, 0.92, -0.37], "yaw": 0},
-		"t_watch": {"at": [0.965, 0.92, -0.47], "yaw": 315},
-		"t_lane": {"at": [0.9083, 0.92, -0.3937], "yaw": -16},
-		"t_near": {"at": [0.8964, 0.92, -0.3523], "yaw": -16},
-		"t_lick": {"at": [0.8846, 0.92, -0.311], "yaw": -16},
-		"t_nap": {"at": [0.96, 0.92, -0.45], "yaw": 300}
+		"t_watch": {"at": [0.985, 0.92, -0.475], "yaw": 325},
+		"t_nap": {"at": [0.985, 0.92, -0.485], "yaw": 340}
 	},
 	"objects": [
 		{"id": "wok_spoon", "type": "spoon", "state": "_", "layRoll": 90, "in": "wok", "slot": [-0.1329, 0.0845, 0.0697], "slotRot": [-105.5, 27.2, -86.8]},
@@ -157,22 +154,24 @@
 			{"rat": "chef", "turn": "ladle_pour_lead", "tau": 0, "face": 101.6, "with": "ladle"},
 			{"crew": ["chef"], "do": {"lead": "ladle_pour_lead"}, "at": "c_ladle", "face": 101.6, "tool": "ladle", "for": 0.3, "keep": true}
 		]},
-		{"id": "lick_bowl", "after": ["sauced_1", "stand_clear"], "steps": [
-			{"rat": "taster", "wait": 4},
-			{"rat": "taster", "go": "t_lane"},
-			{"rat": "taster", "go": "t_near", "clip": "carry_pair"},
-			{"rat": "taster", "go": "t_lick", "clip": "carry_pair"},
-			{"rat": "taster", "do": "eat", "for": 8},
-			{"rat": "taster", "go": "t_near", "clip": "carry_pair"},
-			{"rat": "taster", "go": "t_lane", "clip": "carry_pair"},
+		{"id": "first_rest", "after": ["sauced_1", "stand_clear"], "steps": [
+			{"rat": "taster", "do": "reared_idle", "for": 3, "look": "bowl_1"},
+			{"rat": "taster", "do": "groom_flank_R"},
+			{"rat": "taster", "go": "t_nap"},
+			{"rat": "taster", "do": "stretch"},
+			{"rat": "taster", "do": "nap_in"},
+			{"rat": "taster", "do": "nap", "for": 10},
+			{"rat": "taster", "do": "nap_out"},
 			{"rat": "taster", "go": "t_watch"},
-			{"rat": "taster", "do": "groom_face"}
+			{"rat": "taster", "do": "reared_idle", "for": 4, "look": "ladle", "after": "bowl_2_up"}
 		]},
-		{"id": "nap", "after": ["sauced_2", "lick_bowl"], "steps": [
+		{"id": "nap", "after": ["sauced_2", "first_rest"], "steps": [
+			{"rat": "taster", "do": "groom_face"},
 			{"rat": "taster", "go": "t_nap"},
 			{"rat": "taster", "do": "nap_in"},
-			{"rat": "taster", "do": "nap", "for": 34},
+			{"rat": "taster", "do": "nap", "for": 24},
 			{"rat": "taster", "do": "nap_out"},
+			{"rat": "taster", "do": "stretch"},
 			{"rat": "taster", "go": "t_watch"}
 		]},
 		{"id": "tidy", "after": ["serve", "nap"], "steps": [
