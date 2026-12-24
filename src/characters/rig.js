@@ -399,7 +399,7 @@ export function createRig(root, opts = {}) {
 	const tailBones = [];
 	for (let i = 1; i <= 20; i++) { const b = bone(`tail_${String(i).padStart(2, "0")}`); if (b) tailBones.push(b); }
 	let lying = []; // long things that lie about, which the tail goes over: [{ax, az, ay, dx, dz, dy, w, h}], from a to a + d, w to each side, h above its middle (setLying)
-	let others = []; // who and what the tail lies beside: [{ax, az, dx, dz, r}], from a to a + d, r wide; a bowl: {ax, az, dx: 0, dz: 0, y0, prof: [[height, radius]..]} (setOthers)
+	let others = []; // who and what the tail lies beside: [{ax, az, dx, dz, r}], from a to a + d, r wide; a bowl: {ax, az, dx: 0, dz: 0, y0, prof: [[height, radius]..]}; a box: {ax, az, s, c, hx, hz} (setOthers)
 	const tail = { p: [], pp: [], len: [], on: tailBones.length > 2 }; // §24c: on every tier (low had the raw clip tail, 30-44 mm through the counter)
 	const breath = new Breath(R, opts.breathRate || 1);
 	// rest orientation of the head relative to the character root (for "where is the head facing")
@@ -895,10 +895,16 @@ export function createRig(root, opts = {}) {
 				// lifted to the thing's top, the tail stood up behind the rat like an aerial.)
 				if (i > 1) {
 					const q = tail.p[i - 1], top = Math.max(q.y, root.position.y) + 0.02, bot = root.position.y - 0.16;
-					const inside = (o, x, z, y) => { const u = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))); return (o.prof ? girthAt(o, y) : o.r) - Math.hypot(x - o.ax - o.dx * u, z - o.az - o.dz * u); };
+					const inside = (o, x, z, y) => {
+						if (o.hx) { const X = x - o.ax, Z = z - o.az, u = Math.abs(X * o.c - Z * o.s) - o.hx, v = Math.abs(X * o.s + Z * o.c) - o.hz; return -(u > 0 || v > 0 ? Math.hypot(Math.max(u, 0), Math.max(v, 0)) : Math.max(u, v)); }
+						const u = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))); return (o.prof ? girthAt(o, y) : o.r) - Math.hypot(x - o.ax - o.dx * u, z - o.az - o.dz * u);
+					};
 					const shut = (x, z) => { for (const o of others) if (inside(o, x, z, p.y) > 0) return true; const y = ground(x, z, root.position.y); return y > top || y < bot || !!opts.solid?.(x, z, root.position.y + 0.03, root.position.y + 0.1); }; // (solid: a wall higher than the ground lookup goes, as the backsplash is behind the tomato board)
 					// where its root is in there, too, it is eased out to the nearest side
-					for (const o of others) { const d = inside(o, p.x, p.z, p.y); if (d <= 0 || inside(o, q.x, q.z, q.y) <= 0) continue; const u = Math.max(0, Math.min(1, ((p.x - o.ax) * o.dx + (p.z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))), x = p.x - o.ax - o.dx * u, z = p.z - o.az - o.dz * u, l = Math.hypot(x, z) || 1; p.x += x / l * Math.min(d, 0.004); p.z += z / l * Math.min(d, 0.004); }
+					for (const o of others) {
+						const d = inside(o, p.x, p.z, p.y); if (d <= 0 || inside(o, q.x, q.z, q.y) <= 0) continue; const e = 5e-4, gx = inside(o, p.x - e, p.z, p.y) - inside(o, p.x + e, p.z, p.y), gz = inside(o, p.x, p.z - e, p.y) - inside(o, p.x, p.z + e, p.y), l = Math.hypot(gx, gz) || 1, m = Math.min(d + 1e-4, 0.005);
+						p.x += gx / l * m; p.z += gz / l * m;
+					}
 					if (shut(p.x, p.z) && !shut(q.x, q.z)) {
 						let dx = p.x - q.x, dz = p.z - q.z, l = Math.hypot(dx, dz); const len = tail.len[i - 1];
 						if (l < 0.4 * len) { const o = tail.p[i - 2]; dx = q.x - o.x; dz = q.z - o.z; l = Math.hypot(dx, dz) || 1; }
@@ -921,7 +927,7 @@ export function createRig(root, opts = {}) {
 				for (let k = 0; k < 4 && low(p); k++) { const a = tail.p[i - 1]; p.x = (p.x + a.x) * 0.5; p.z = (p.z + a.z) * 0.5; }
 				let gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
 				for (const o of lying) { const L2 = o.dx * o.dx + o.dz * o.dz || 1, u = ((p.x - o.ax) * o.dx + (p.z - o.az) * o.dz) / L2; if (u < -0.03 || u > 1.03) continue; const c = Math.max(0, Math.min(1, u)), off = Math.abs((p.x - o.ax) * o.dz - (p.z - o.az) * o.dx) / Math.sqrt(L2); if (off < o.w + 0.008) gy = Math.max(gy, o.ay + o.dy * c + o.h + r); }
-				if (i > 1) { const q = tail.p[i - 1]; for (const u of [0.25, 0.5, 0.75]) { const y = q.y + (p.y - q.y) * u, g = ground(q.x + (p.x - q.x) * u, q.z + (p.z - q.z) * u, root.position.y) + r * 0.7; if (g > y && g < y + 0.03) gy = Math.max(gy, p.y + (g - y) / u * 0.6); } } // it goes over the edge of a board or a lid, not through its corner
+				if (i > 1) { const q = tail.p[i - 1]; for (const u of [0.25, 0.5, 0.75]) { const y = q.y + (p.y - q.y) * u, g = ground(q.x + (p.x - q.x) * u, q.z + (p.z - q.z) * u, root.position.y) + r * 0.7; if (g > y && g < y + 0.03) gy = Math.max(gy, p.y + (g - y) / u * 0.8); } } // it goes over the edge of a board or a lid, not through its corner
 				if (p.y < gy) {
 					p.y = gy;
 					const pp = tail.pp[i];

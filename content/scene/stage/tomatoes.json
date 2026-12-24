@@ -183,7 +183,7 @@
 			{"rat": "chopper", "go": "off_tomato_board"},
 			{"rat": "chopper", "do": "groom_belly"},
 			{"rat": "chopper", "go": "round", "at0": 45},
-			{"rat": "chopper", "go": "by_3c", "face": 62},
+			{"rat": "chopper", "go": "by_3c"},
 			{"rat": "chopper", "do": "reared_idle", "for": 0.1}
 		]},
 		{"id": "load_s", "after": ["wedged_1"], "steps": [

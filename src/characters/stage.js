@@ -483,6 +483,7 @@ export function compileStage(cx) {
 			const t0 = Math.max(...crew.map((r) => rs[r].t));
 			// all of them up on their haunches before it starts
 			for (const r of crew) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
+			if (st.tool && OBJ[st.tool]?.length === 1 && objects[st.tool].at === "hand" && t0 < 3 && SEG[lead].every((g) => g.kind !== "walk")) rs[lead].posture = postureOf(lc); // (it has stood ready like this since the round began)
 			const up = Math.max(...crew.map((r) => (rs[r].posture === "reared" || postureOf(lc) !== "reared" ? 0 : clipLen("rear_up"))));
 			for (const r of crew) { const w = up - (rs[r].posture === "reared" ? 0 : clipLen("rear_up")); if (up && w > 0.01) act(r, idleClip(r), { for: w }); if (up && rs[r].posture !== "reared") act(r, "rear_up", {}); }
 			const dur = st.for ?? (st.loops || 1) * clipLen(lc);
@@ -631,7 +632,7 @@ export function compileStage(cx) {
 		else if (was.mode === "at") { const T = toolOf(k, lead, clip, tau0), q = T && T.pos.clone().applyAxisAngle(UP, yaw).add(p); if (q) { const d = Math.hypot(q.x - was.p.x, q.z - was.p.z); if (d > (st.reach ?? 0.06)) bad(`${k} lies ${(d * 100).toFixed(0)} cm from the paws that take it (${clip})`); } }
 		if (was.mode === "held" && was.rat !== lead) bad(`${k} is in ${was.rat}'s paws, not ${lead}'s`);
 		for (const c of CREW) if (c.tool === k && c.t1 === Infinity) c.t1 = seg.t0;
-		objPush(k, { t0: seg.t0, mode: "held", rat: lead, hand: side, wield: true, ...(st.tip ? { tip: st.tip } : {}) });
+		objPush(k, { t0: seg.t0, mode: "held", rat: lead, ...(isTool(k) && !meta[clip]?.tool ? { hand: "both" } : { hand: side, wield: true }), ...(st.tip ? { tip: st.tip } : {}) }); // (a clip that does not work with a tool: it is just held)
 		if (st.keep === "ready") { READY.push({ rat: lead, k, t0: seg.t1, clip, tau: st.readyAt ?? 0 }); S.holding = null; }
 		else if (st.keep) { objPush(k, { t0: seg.t1, mode: "held", rat: lead, hand: "both", ...(was.off ? { off: was.off.clone() } : {}) }); S.holding = k; for (const r of was.off ? crew : [lead]) hold(r, k, seg.t1, Infinity); }
 		else if (st.gone) { /* a drop follows */ }
