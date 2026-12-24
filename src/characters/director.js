@@ -137,8 +137,8 @@ export function standIn(type, state) {
 			if (state === "shells") { add(new THREE.SphereGeometry(0.011, 12, 8, 0, 6.28, 0, 1.6), mat("#efe6d6", { side: 2 }), [0.006, 0.006, 0], [0.4, 0, 2.6]); add(new THREE.SphereGeometry(0.011, 12, 8, 0, 6.28, 0, 1.6), mat("#efe6d6", { side: 2 }), [-0.008, 0.005, 0.004], [-0.3, 0, 2.4]); }
 			else add(new THREE.SphereGeometry(0.0115, 16, 12), mat("#f2e7d4"), [0, 0.0145, 0], [0, 0, 0], [1, 1.28, 1]);
 			break;
-		case "carton": { // a 2 x 2 pulp egg carton in the old 0.08 x 0.035 x 0.11 box (the plan's footprint and grips are unchanged)
-			const pulp = mat("#cdbfa3", { roughness: 1, side: 2 }), W = 0.08, D = 0.11, top = 0.022, cells = [[-0.022, -0.029], [0.022, -0.029], [-0.022, 0.029], [0.022, 0.029]];
+		case "carton": { // a 2 x 2 pulp egg carton; in front, between the cells, stands the stick_post
+			const pulp = mat("#cdbfa3", { roughness: 1, side: 2 }), W = 0.08, D = 0.11, top = 0.022, cells = [[-0.022, -0.033], [0.022, -0.033], [-0.022, 0.033], [0.022, 0.033]];
 			const deck = new THREE.Shape(); deck.moveTo(-W / 2, -D / 2); deck.lineTo(W / 2, -D / 2); deck.lineTo(W / 2, D / 2); deck.lineTo(-W / 2, D / 2); deck.closePath();
 			for (const [x, z] of cells) { const h = new THREE.Path(); h.absarc(x, -z, 0.0175, 0, Math.PI * 2, true); deck.holes.push(h); }
 			add(new THREE.ExtrudeGeometry(deck, { depth: 0.002, bevelEnabled: false, curveSegments: 20 }).rotateX(-Math.PI / 2), pulp, [0, top - 0.002, 0]);
@@ -146,9 +146,11 @@ export function standIn(type, state) {
 			for (const [x, z] of cells) add(cup, pulp, [x, 0, z]);
 			add(new THREE.BoxGeometry(W, top - 0.004, 0.002), pulp, [0, (top - 0.004) / 2, -D / 2 + 0.001]); add(new THREE.BoxGeometry(W, top - 0.004, 0.002), pulp, [0, (top - 0.004) / 2, D / 2 - 0.001]); // end walls
 			add(new THREE.BoxGeometry(0.002, top - 0.004, D), pulp, [-W / 2 + 0.001, (top - 0.004) / 2, 0]); add(new THREE.BoxGeometry(0.002, top - 0.004, D), pulp, [W / 2 - 0.001, (top - 0.004) / 2, 0]); // side walls
-			add(new THREE.CylinderGeometry(0.0028, 0.006, 0.013, 10), pulp, [0, top + 0.0065, 0]); // the centre post between the cups
 			break;
 		}
+		case "stick_post": // the carton's hollow post, wide enough for a pair of chopsticks (cfg.rims has its opening)
+			add(new THREE.LatheGeometry([[0.0001, 0], [0.0112, 0], [0.0114, 0.032], [0.0098, 0.032], [0.0098, 0.0012], [0.0001, 0.0012]].map(([r, y]) => new THREE.Vector2(r, y)), 18), mat("#cdbfa3", { roughness: 1, side: 2 }));
+			break;
 		case "bowl": case "egg_bowl": case "serving_bowl": case "ice_bath": case "compost": case "dish": case "colander": {
 			const r = { egg_bowl: 0.045, serving_bowl: 0.06, ice_bath: 0.06, compost: 0.05, dish: 0.03, colander: 0.07, bowl: 0.05 }[type];
 			const col = { egg_bowl: "#e9e4da", serving_bowl: "#3d5f8f", ice_bath: "#cfdde6", compost: "#7a5c3c", dish: "#e8e0d0", colander: "#9aa0a6", bowl: "#d8d0c0" }[type];
