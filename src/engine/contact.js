@@ -101,6 +101,7 @@ export function contactShadows(renderer, scene, { every = 1, phase = 0, area = W
 	const clear = new THREE.Color();
 	// a caster counts only while (part of) it is inside the slab over the worktop: the fridge, shelf and far props cost nothing
 	const casters = new Set(), bb = new THREE.Box3(), slab = new THREE.Box3(new THREE.Vector3(W.x0, W.y - Math.max(LIFT, 0) * 5, W.z0), new THREE.Vector3(W.x1, W.y + REACH, W.z1));
+	const ratNear = slab.clone().expandByVector(new THREE.Vector3(0.18, 0.12, 0.18)), at = new THREE.Vector3(); // (a rat, tail and all, about where it stands)
 	const near = (o) => { const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); return bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld).intersectsBox(slab); };
 	const drawn = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
 	let frame = phase;
@@ -160,7 +161,7 @@ export function contactShadows(renderer, scene, { every = 1, phase = 0, area = W
 			if (frame % (15 * every) === 1) this.collect();
 			for (const o of casters) {
 				const inst = o.userData.inst;
-				const on = o.isSkinnedMesh ? true : inst ? inst.some(([s, , , vis, out]) => vis && !out && near(s)) : o.layers.isEnabled(0) && drawn(o) && near(o);
+				const on = o.isSkinnedMesh ? ratNear.containsPoint(at.setFromMatrixPosition(o.matrixWorld)) : inst ? inst.some(([s, , , vis, out]) => vis && !out && near(s)) : o.layers.isEnabled(0) && drawn(o) && near(o);
 				if (on) o.layers.enable(LAYER); else o.layers.disable(LAYER);
 			}
 			const prev = renderer.getRenderTarget(), over = scene.overrideMaterial, ac = renderer.autoClear, mw = scene.matrixWorldAutoUpdate, al = renderer.getClearAlpha();
