@@ -9,7 +9,7 @@ import { Post } from "./engine/post.js";
 import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
 import { OrbitInput } from "./engine/orbit.js";
-import { BOARD, contactShadows, moveBoard, onBoard } from "./engine/contact.js";
+import { BOARD, STANDS, contactShadows, moveBoard, onBoard, onStand, standTop } from "./engine/contact.js";
 import { MOVED } from "./world/props.js";
 import { hoodLight } from "./engine/hood.js";
 import { LeanPost, leanify, leanLights, addProbe, blobShadows } from "./engine/lean.js";
@@ -420,11 +420,14 @@ if (lean) {
 	}
 	// rats and the director's loose objects (bowls, eggs, tools: adopted props_* nodes have their shadow in the bake)
 	const objRoots = () => Object.values(ctx.director?.objects || {}).filter((o) => !o.adopted).map((o) => o.holder);
-	const blobs = blobShadows(scene, () => [...pickables().map((p) => p.object), ...objRoots()], { max: 96, ground: ctx.director?.ground ? (x, z, y) => ctx.director.ground(x, z, y, 0) : null, skip: contact ? (x, z, g) => Math.abs(g - 0.92) < 0.004 || onBoard(x, z, g) : null }); // the worktop and the board: contact.js
+	const tops = contact ? STANDS.map((n) => standTop(scene, n)).filter(Boolean) : [], contactS = tops.map((area, i) => contactShadows(renderer, scene, { every: params.get("still") === "1" ? 1 : quality.name === "high" ? 3 : 5, phase: i, area }));
+	for (const c of contactS) c.overlay();
+	const blobs = blobShadows(scene, () => [...pickables().map((p) => p.object), ...objRoots()], { max: 96, ground: ctx.director?.ground ? (x, z, y) => ctx.director.ground(x, z, y, 0) : null, skip: contact ? (x, z, g) => Math.abs(g - 0.92) < 0.004 || onBoard(x, z, g) || onStand(tops, x, z, g) : null }); // the worktop and the board: contact.js
 	const pre = post.preRender;
 	contact?.collect();
 	contactB?.collect();
-	post.preRender = () => { pre?.(); blobs.update(); contact?.update(); contactB?.update(); };
+	for (const c of contactS) c.collect();
+	post.preRender = () => { pre?.(); blobs.update(); contact?.update(); contactB?.update(); for (const c of contactS) c.update(); };
 	mark("gpuBatch");
 	await slice();
 }

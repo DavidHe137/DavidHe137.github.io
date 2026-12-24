@@ -21,6 +21,17 @@ export function moveBoard([dx, , dz, [sx, , sz] = [1, 1, 1]]) {
 	for (const c of K) { const x = c[0] - mx, z = c[1] - mz, a = (x * ux + z * uz) * sx, b = (z * ux - x * uz) * sz; c[0] = mx + dx + a * ux - b * uz; c[1] = mz + dz + a * uz + b * ux; }
 }
 export const onBoard = (x, z, y) => { if (Math.abs(y - BOARD.y) >= 0.004) return false; const X = BOARD.corners.map((c) => c[0]), Z = BOARD.corners.map((c) => c[1]); return x > Math.min(...X) && x < Math.max(...X) && z > Math.min(...Z) && z < Math.max(...Z); };
+// the crate, the cans and boxes the cooks stand on, and the small board: a layer on the top of each, cut to its true outline
+export const STANDS = ["stand_chef_lid", "stand_noodle_cook", "stand_ladle", "stand_blancher", "scallion_board"];
+export function standTop(root, name) { // -> { y, corners, ... } for contactShadows
+	const o = root.getObjectByName(name); if (!o) return null; const P = [], v = new THREE.Vector3(); let y = -Infinity;
+	o.updateWorldMatrix(true, true); o.traverse((m) => { const a = m.isMesh && m.geometry.attributes.position; if (a) for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld); y = Math.max(y, v.y); P.push([v.x, v.y, v.z]); } });
+	const Q = P.filter((p) => p[1] > y - 0.0045).map((p) => [p[0], p[2]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (Q.length < 3) return null;
+	const side = (L) => { const h = []; for (const p of L) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0]) <= 1e-9) h.pop(); h.push(p); } h.pop(); return h; }, corners = [...side(Q), ...side(Q.slice().reverse())]; // (the hull)
+	const w = Math.max(...corners.map((c) => c[0])) - Math.min(...corners.map((c) => c[0]));
+	return { name, y, lift: -0.0008, layer: 30, width: Math.min(256, Math.ceil(w / 0.001 / 16) * 16), corners };
+}
+export const onStand = (tops, x, z, y) => tops.some((t) => Math.abs(y - t.y) < 0.004 && t.corners.every((c, i) => { const d = t.corners[(i + 1) % t.corners.length]; return (d[0] - c[0]) * (z - c[1]) - (d[1] - c[1]) * (x - c[0]) > -1e-6; }));
 const SLANT = [0.22, 0.55]; // how far the shade falls right / towards the viewer, per metre of height: the pendants and the window are behind the rats
 const MINE = (1 << CONTACT_LAYER) | (1 << 30); // the layers these passes switch on
 const REACH = 0.12; // casters higher than this above the worktop leave no contact shade
@@ -43,7 +54,7 @@ void main(){
 
 // `area`: WORKTOP, or BOARD-like { y, corners }; lift: how far below the plane the looking-up camera starts (negative:
 // above it, so that the thing whose top this is does not shade itself)
-export function contactShadows(renderer, scene, { every = 1, area = WORKTOP, res = 2560 } = {}) {
+export function contactShadows(renderer, scene, { every = 1, phase = 0, area = WORKTOP, res = 2560 } = {}) {
 	const C = area.corners, W = C ? { x0: Math.min(...C.map((c) => c[0])), x1: Math.max(...C.map((c) => c[0])), z0: Math.min(...C.map((c) => c[1])), z1: Math.max(...C.map((c) => c[1])), y: area.y } : area, sx = W.x1 - W.x0, sz = W.z1 - W.z0;
 	const LIFT = area.lift ?? 0.004, LAYER = area.layer ?? CONTACT_LAYER, RANGE = REACH + LIFT;
 	const width = area.width ?? res, height = Math.round((width * sz) / sx / 4) * 4;
@@ -92,7 +103,7 @@ export function contactShadows(renderer, scene, { every = 1, area = WORKTOP, res
 	const casters = new Set(), bb = new THREE.Box3(), slab = new THREE.Box3(new THREE.Vector3(W.x0, W.y - Math.max(LIFT, 0) * 5, W.z0), new THREE.Vector3(W.x1, W.y + REACH, W.z1));
 	const near = (o) => { const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); return bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld).intersectsBox(slab); };
 	const drawn = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
-	let frame = 0;
+	let frame = phase;
 	return {
 		uniforms, camera: cam, target: a,
 		receive(root) {
@@ -119,15 +130,16 @@ export function contactShadows(renderer, scene, { every = 1, area = WORKTOP, res
 		// the shade as a layer of its own over a flat top that shares its material with other things (area.corners)
 		overlay() {
 			const g = new THREE.BufferGeometry();
-			g.setAttribute("position", new THREE.Float32BufferAttribute(C.flatMap(([x, z]) => [x, W.y + 0.0004, z]), 3));
-			g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-			g.setIndex([0, 1, 2, 0, 2, 3]);
+			const n = C.length, mid = [0, 1].map((k) => C.reduce((s, c) => s + c[k], 0) / n); // a fan about its middle; `inner`: 0 at the rim
+			g.setAttribute("position", new THREE.Float32BufferAttribute([...C, mid].flatMap(([x, z]) => [x, W.y + 0.0004, z]), 3));
+			g.setAttribute("inner", new THREE.Float32BufferAttribute([...C.map(() => 0), 1], 1));
+			g.setIndex(C.flatMap((_, i) => [n, i, (i + 1) % n]));
 			const m = new THREE.ShaderMaterial({ name: "FX_contact_layer", glslVersion: THREE.GLSL3, uniforms, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
 				blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-				vertexShader: "uniform mat4 uContactM; out vec2 vUv, vC; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vC = (uContactM * w).xy * 0.5 + 0.5; gl_Position = projectionMatrix * viewMatrix * w; }",
-				fragmentShader: `precision highp float; in vec2 vUv, vC; out vec4 o; uniform sampler2D tContact; uniform float uContactOn;
-					void main(){ vec2 e = smoothstep(vec2(0.0), vec2(0.015), vUv) * smoothstep(vec2(0.0), vec2(0.015), 1.0 - vUv);
-						vec3 cs = texture(tContact, vC).rgb * uContactOn * e.x * e.y; o = vec4(${SHADE}, 1.0); }` });
+				vertexShader: "uniform mat4 uContactM; in float inner; out float vI; out vec2 vC; void main(){ vI = inner; vec4 w = modelMatrix * vec4(position, 1.0); vC = (uContactM * w).xy * 0.5 + 0.5; gl_Position = projectionMatrix * viewMatrix * w; }",
+				fragmentShader: `precision highp float; in float vI; in vec2 vC; out vec4 o; uniform sampler2D tContact; uniform float uContactOn;
+					void main(){ float e = smoothstep(0.0, 0.04, vI);
+						vec3 cs = texture(tContact, vC).rgb * uContactOn * e; o = vec4(${SHADE}, 1.0); }` });
 			const o = new THREE.Mesh(g, m);
 			o.name = "board_contact"; o.renderOrder = -1; o.frustumCulled = false; o.raycast = () => {};
 			scene.add(o);

@@ -34,6 +34,8 @@ Every contact has one side that is fixed and one that follows, decided here and 
 | a bundle handed over (dry noodles) | the bundle | whoever is given it takes it the way it lies; it is not turned end for end |
 | one tail and another | the tail of the rat that comes first in the list | the later one lies over it |
 | an elbow | its own chest | if the paw has to stay on a handle, the elbow swings out of the chest (`own.swing`) |
+| paws on the floor | the floor | the clips are put right as they are loaded: `tuckFeet` (feet under the hips, not in front of them), `plantPaws` (front paws of all clips on four feet, hind feet of all clips upright). While it plays: an elbow too near the floor swings up, the paw stays down; a leg never reaches for a footprint more than 2 cm away |
+| an elbow, a knee | the side it is on | `twoBoneIK` keeps the bend on the side where it is |
 | food that falls | the vessel | it lands inside (`insideOf`), food that is tipped slides over the lip (`tip`, `over`, `delay`) |
 | effects | what was let go, poured or cracked | splashes, drips and steam start from that thing (`at: {"real": ...}` in fx.json), not from a place in a table |
 
@@ -64,7 +66,7 @@ of one task follow each other; tasks run side by side, a rat does one step at a 
 | `{crew: [lead, partner], do: {lead, partner}, on, face, tool?, grips?, loops?, keep?, lean?, to?, level?, partnerAt?: [left, back], gap?}` | two rats at one thing; the partner's spot comes from the lead's clip. `level`: the height they stand at if the thing lies on something. `tool`: goes into the lead's paws by the clip; afterwards it lies where the clip leaves it, or `to` a place, `lean`s in a pan, `keep: "ready"` stays in the paws in the pose of the clip, `keep: true` is held before the chest |
 | `{rat, pick: thing, face?}`, `{rat, put: thing, to: place \| {in, slot}, face?, yaw?}` | bend down and take it, set it down. Serving bowls are not lifted but pushed (`push` on the object) |
 | `{give: thing, from, to}` | hand over, both on the same floor. From one floor to another a long thing is not handed over (the one above bows into it): `put` it on the edge of the higher floor, and the other one takes it with `pick` |
-| `{swing: bowl, crew: [a, b], from?, face, at \| down: place, way?, wayIn?}` | two rats side by side lift a big bowl and turn round with it; `down`: set it down there. `swing: ""`: they turn without anything |
+| `{swing: bowl, crew: [a, b], from?, face, at \| down: place, way?, wayIn?}` | two rats side by side lift a big bowl and turn round with it; `down`: set it down there. `swing: ""`: they turn without anything. `helpers: [rat]`: more paws on the rim. `by: [x, z]`: the way bulges by that much in the middle. `rest: [x0, x1, z0, z1]`: over this top it is slid along, not carried |
 | `{rat, turn: clip, tau, face, with?: tool}` | keeps the pose of a clip and turns with what it holds |
 | `{roll: thing, rat, to}`, `{slide: thing, rat, to}` | push it along the counter |
 | `{drop: thing, into: container, slot \| to: place, rat, on: event \| "now", arc?, dur?, far?, slotRot?}` | lets go of it (at most 16 cm away). With `lift: metres` it is not let go but set down: up, across and down into the slot, the paws staying on it (the chopsticks, back among the eggs) |
@@ -90,6 +92,13 @@ of time and measures the real, skinned meshes against each other; `shot` takes p
 `node tools/check_room.mjs` does the same for everything that stands still: each separate piece of every mesh must rest on or hang from something, stand in nothing,
 and share no face with a neighbour (that flickers). What it finds is put right in `src/world/settle.js` (single pieces) or `MOVED` in `src/world/props.js` (whole things).
 What is meant to touch is listed, each with its reason, in `tools/check/allow.json`.
+Things look as if they float when no dark line meets them, however exactly they stand: `src/engine/contact.js` draws that line on the counter, the tomato board and
+the top of everything the cooks stand on (`STANDS`). A new stand belongs in that list.
+`node tools/test_checker.mjs` plants one fault after the other in the running kitchen and looks whether the check finds it. Whenever somebody sees a fault that the check did
+not report: plant it there first, then teach the check.
+If a plan takes much longer than half a minute: `plan --slow 1` names the step that takes the time, `plan --trace step#n` says who is in whose way, and by how much.
+Sizes of things are exact (measured from the mesh, `measure` in `director.js`); after a change to a stand or a prop that stands still: `node tools/stage_collision.mjs`,
+then `node tools/stage_ways.mjs`, then `node tools/build.mjs`.
 In this order: plan has no problems, check has no faults, then look at the pictures from two sides: do the paws have hold of the thing, does the
 rat look at what it does, can one see what is going on?
 
@@ -97,7 +106,8 @@ Kinds of fault: `stuck` (two things at rest whose surfaces cross along a seam th
 board. A measure of depth does not see that, the walls are thinner than what it tolerates), `through` (the same for what moves), `self` (its paws in its own head or body), `tail`,
 `support` (it would tip over), `rat_prop`, `rat_rat`, `prop_prop`, `held_vs_holder`, `held_vs_surface` (one mesh inside another, how deep), `rest` (a thing lies on nothing, or over an
 edge), `grip` (nobody's paws at a thing that is carried), `balance` (nobody could carry it like that: its weight is more than 45 mm
-beside the paws that hold it, and it lies on nothing else either), `reach` (a paw stops more than a centimetre short of what it reaches for, for longer than a hand-over takes), `jump` (more than 6 cm in one frame), `foot`, `rat_float`, `rat_sunk`. What may touch is in `tools/check/allow.json`, with the reason.
+beside the paws that hold it, and it lies on nothing else either), `reach` (a paw stops more than a centimetre short of what it reaches for, for longer than a hand-over takes), `jump` (more than 6 cm in one frame), `hover` (paws that hang above the floor: 2 mm is enough), `rump` (hips past the edge of the stand), `legs` (a hind leg pulled straight),
+`neck` (a head turned too far), `foot`, `rat_float`, `rat_sunk`. What may touch is in `tools/check/allow.json`, with the reason.
 
 ## Several at once
 

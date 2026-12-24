@@ -20,7 +20,7 @@
 //   stuck     two things at rest whose surfaces cross along a seam that runs up and down: a crate's lid through the wall of a bowl
 //   rump      a rat on its haunches whose hips are over nothing: more than 3 mm past the edge of what it stands on
 //   hover     paws in the air: standing or lying on all fours a front paw more than 2 mm above the floor; walking both front or both hind
-//             ones, upright both hind feet more than 2.5 mm
+//             ones (6 mm in front), upright both hind feet more than 2.5 mm, unless it sits on its backside
 //   legs      a rat on its haunches with a hind leg pulled straight (over 85 % of its length): it hangs behind its own feet
 //   neck      a head turned or folded more than 125 degrees against the chest
 //   spill     what is poured, flicked, sprinkled, cracked open or dropped in with no vessel or dish under the spot where it leaves
@@ -229,10 +229,10 @@ function posture(R, W, t, out) {
 	if (x.neck > LIM.neck) say("neck", Math.min(1, x.neck / 1000), `its head is turned ${x.neck.toFixed(0)} degrees against its chest`);
 }
 // ---------- paws on the floor ----------
-const PAWS = { fl: /^(hand|finger).*L\d*$/, fr: /^(hand|finger).*R\d*$/, hl: /^(foot|toe).*L\d*$/, hr: /^(foot|toe).*R\d*$/ };
+const PAWS = { fl: /^(hand|finger).*L\d*$/, fr: /^(hand|finger).*R\d*$/, hl: /^(foot|toe).*L\d*$/, hr: /^(foot|toe).*R\d*$/, seat: /^(hips|spine_01|thigh)/ };
 function hover(R, W, t, s, out) {
 	const K = (R.pawSkin ||= (() => {
-		let m = null; R.root.traverse((o) => { if (o.isSkinnedMesh && (!m || o.geometry.attributes.position.count > m.geometry.attributes.position.count)) m = o; }); const J = m.geometry.attributes.skinIndex, G = m.geometry.attributes.skinWeight, N = m.skeleton.bones.map((b) => b.name.replace(/[.]/g, "")), I = { fl: [], fr: [], hl: [], hr: [] };
+		let m = null; R.root.traverse((o) => { if (o.isSkinnedMesh && (!m || o.geometry.attributes.position.count > m.geometry.attributes.position.count)) m = o; }); const J = m.geometry.attributes.skinIndex, G = m.geometry.attributes.skinWeight, N = m.skeleton.bones.map((b) => b.name.replace(/[.]/g, "")), I = { fl: [], fr: [], hl: [], hr: [], seat: [] };
 		for (let i = 0; i < J.count; i++) for (let k = 0; k < 4; k++) if (G.getComponent(i, k) > 0.5) for (const q in PAWS) if (PAWS[q].test(N[J.getComponent(i, k)])) I[q].push(i);
 		return { m, I };
 	})()), y0 = R.root.position.y, gap = (q) => { // the lowest point of the paw; of a paw over an edge, the point nearest to what is under it
@@ -241,9 +241,10 @@ function hover(R, W, t, s, out) {
 	};
 	const say = ([d, at], who) => { if (d < 0.05) out.push({ t, kind: "hover", a: "rat:" + R.id, b: "itself", depth: d, at: arr(at), note: `${who} ${(d * 1000).toFixed(1)} mm above the floor` }); }; // (further: past an edge, which is another fault)
 	const low = (a, b) => (a[0] < b[0] ? a : b), front = () => [gap("fl"), gap("fr")], hind = low(gap("hl"), gap("hr"));
-	if (hind[0] > 0.0025) say(hind, "both hind feet are");
+	const step = Math.abs(groundAt(W, t, hind[1].x, hind[1].z, y0 + 0.015) - groundAt(W, t, R.root.position.x, R.root.position.z, y0 + 0.015)) > 0.004; // (it steps over the edge of a board)
+	if (hind[0] > (s.kind === "walk" || /^(quad_|carry_pair)/.test(s.clip || "") ? 0.006 : 0.0025) && !step && gap("seat")[0] > 0.004) say(hind, "both hind feet are"); // (it may sit on its backside with its feet up)
 	if (/^(fours_idle|nap$|stretch|scratch_)/.test(s.clip || "")) { const [l, r] = front(), w = l[0] > r[0] ? l : r; if (w[0] > 0.002) say(w, "a front paw is"); }
-	else if (/^quad_walk/.test(s.clip || "")) { const w = low(...front()); if (w[0] > 0.0025) say(w, "both front paws are"); }
+	else if (/^quad_walk/.test(s.clip || "")) { const w = low(...front()); if (w[0] > 0.006) say(w, "both front paws are"); } // (a trot has a moment like that)
 }
 // ---------- a tail through what lies there ----------
 const TAIL = /^tail_(\d+)/;
