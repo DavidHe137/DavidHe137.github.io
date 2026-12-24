@@ -274,7 +274,7 @@ export function twoBoneIK(upper, lower, end, target, poleHint = null) {
 	n.normalize();
 	const cosA = THREE.MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
 	const u = at.clone().normalize();
-	const knee = a.clone().addScaledVector(u.clone().applyAxisAngle(n, Math.acos(cosA)), l1);
+	const knee = a.clone().addScaledVector(u.clone().applyAxisAngle(n, -Math.acos(cosA)), l1); // on the side where it is already (n turns a->b towards a->c: back from u)
 	// rotate upper so a->b points to a->knee
 	_q1.setFromUnitVectors(ab.normalize(), knee.clone().sub(a).normalize());
 	rotateWorld(upper, _q1);
@@ -685,6 +685,7 @@ export function createRig(root, opts = {}) {
 		// 5./6. look-at: rotate chest/neck/head so the *animated* head direction turns toward
 		// the (lagged) target direction; eyes lead with a faster spring and micro-saccades.
 		const head = bone("head"), neck = bone("neck");
+		let grooms = 0; for (const n in actions) if (/^(groom|scratch|wash)/.test(n)) grooms += actions[n].enabled ? actions[n].getEffectiveWeight() : 0; grooms = Math.min(1, grooms); // (it washes where the clip has its head: turned to look at something, the paws would be beside it)
 		if (head && neck && !off.has("look")) {
 			const rq = wquat(root, Q()), rqi = rq.clone().invert();
 			const hp = wpos(head, V());
@@ -699,8 +700,9 @@ export function createRig(root, opts = {}) {
 				let yaw = Math.atan2(sm.x, sm.z) - Math.atan2(f.x, f.z);
 				yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
 				let pitch = Math.asin(THREE.MathUtils.clamp(sm.y, -1, 1)) - Math.asin(THREE.MathUtils.clamp(f.y, -1, 1));
-				yaw = THREE.MathUtils.clamp(yaw, -1.2, 1.2) * look.weight;
-				pitch = THREE.MathUtils.clamp(pitch, -0.6, 0.5) * look.weight;
+				const fy = Math.atan2(f.x, f.z); yaw = THREE.MathUtils.clamp(yaw, Math.min(0, -1.3 - fy), Math.max(0, 1.3 - fy)); // (no neck turns further than that, whatever the clip has done already)
+				yaw = THREE.MathUtils.clamp(yaw, -1.2, 1.2) * look.weight * (1 - grooms);
+				pitch = THREE.MathUtils.clamp(pitch, -0.6, 0.5) * look.weight * (1 - grooms);
 				const at = ["L", "R"].map((s) => wpos(bone(`prop.${s}`) || bone(`hand.${s}`), V())); const aq = ["L", "R"].map((s) => wquat(bone(`hand.${s}`), Q()));
 				const busy = Math.max(handTargets.L?.w || 0, handTargets.R?.w || 0); // (with its paws at something it looks round with the neck, not the chest)
 				for (const [b, ys, ps] of [[chest, 0.1 * (1 - busy), 0.1 * (1 - busy)], [neck, 0.37 + 0.05 * busy, 0.35], [head, 0.53 + 0.05 * busy, 0.55 + 0.1 * busy]]) {
@@ -765,7 +767,7 @@ export function createRig(root, opts = {}) {
 
 		// 6c. its paws and forearms stay out of its own head and body: whatever the clip, the reach or the turned head does, they lie
 		// against the skin (a little in it: it gives)
-		let washing = 1; if (own.shells.length) { let w = 0; for (const n in actions) if (/^(groom|scratch|wash)/.test(n)) w += actions[n].enabled ? actions[n].getEffectiveWeight() : 0; washing = 1 - Math.min(1, w); }
+		const washing = 1 - grooms;
 		if (own.shells.length && !off.has("own")) for (const s of ["L", "R"]) {
 			const A = own.arms[s], h = handTargets[s], S = own.push[s], ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`); if (!A || !ua || !fa || !hd) continue;
 			const most = 0.045 + (0.006 - 0.045) * Math.min(1, (h?.w > 0 ? h.w : 0) * 1.4), w0 = wpos(hd, V()), D = V(), dir = V(), q = V(), best = V(), sc = root.getWorldScale(_v4).y, qu = ua.quaternion.clone(), qf = fa.quaternion.clone(), down = V(), fwd = V();

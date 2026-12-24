@@ -15,6 +15,36 @@ const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const ss = (a, b, x) => { const u = clamp01((x - a) / (b - a)); return u * u * (3 - 2 * u); };
 const hump = (a, b, c, d, x) => ss(a, b, x) * (1 - ss(c, d, x));
 
+// A third of the work clips were made with the feet 4-5 cm in front of the hips and the legs pulled straight: the rat sat in the air
+// behind its own feet, and they shot forward whenever such a clip began. The feet come back under it (as in reared_idle), hips and
+// all above them stay where they are.
+const UNDER = 0.013, AHEAD = 0.025; // metres from the hips to the ankles: as it should be; from where on it is wrong
+export function tuckFeet(gltf) {
+	const root = gltf?.scene, anims = gltf?.animations || [], bones = {}, rest = [], done = []; if (!root) return done;
+	root.traverse((o) => { if (o.isBone || /^(hips|root)$/.test(o.name)) bones[o.name.replace(/[.]/g, "")] ||= o; rest.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); });
+	const B = (n) => bones[n], pos = (n) => B(n).getWorldPosition(V()), legs = ["L", "R"].flatMap((s) => ["thigh", "shin", "foot"].map((n) => n + s)); if (!B("hips") || legs.some((n) => !B(n))) return done;
+	const mixer = new THREE.AnimationMixer(root), ahead = () => (pos("footL").z + pos("footR").z) / 2 - pos("hips").z;
+	for (const c of anims) {
+		mixer.stopAllAction(); for (const [o, p, r, k] of rest) { o.position.copy(p); o.quaternion.copy(r); o.scale.copy(k); } mixer.clipAction(c).reset().play();
+		const at = (t) => { mixer.setTime(Math.min(t, c.duration * 0.9999)); root.updateMatrixWorld(true); }; // (it writes only what changes: whatever is bent below is put back)
+		let sum = 0; for (let i = 0; i < 8; i++) { at((c.duration * i) / 8); sum += ahead(); }
+		const back = sum / 8 - UNDER; if (sum / 8 < AHEAD) continue;
+		const n = Math.max(1, Math.round(c.duration * 30)), times = [], q = legs.map(() => []);
+		for (let i = 0; i <= n; i++) {
+			at((c.duration * i) / n); times.push((c.duration * i) / n); const was = legs.map((m) => B(m).quaternion.clone());
+			for (const s of ["L", "R"]) {
+				const f = B("foot" + s), w = f.getWorldQuaternion(new THREE.Quaternion()); twoBoneIK(B("thigh" + s), B("shin" + s), f, pos("foot" + s).add(V(0, 0, -back)));
+				f.quaternion.copy(f.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); f.updateMatrixWorld(true);
+			}
+			legs.forEach((m, k) => { q[k].push(...B(m).quaternion.toArray()); B(m).quaternion.copy(was[k]); });
+		}
+		const own = new Set(legs.map((m) => `${B(m).name}.quaternion`)); mixer.stopAllAction(); mixer.uncacheClip(c);
+		c.tracks = c.tracks.filter((t) => !own.has(t.name)).concat(legs.map((m, k) => new THREE.QuaternionKeyframeTrack(`${B(m).name}.quaternion`, times, q[k]))); done.push(c.name);
+	}
+	mixer.uncacheRoot(root); for (const [o, p, r, k] of rest) { o.position.copy(p); o.quaternion.copy(r); o.scale.copy(k); } root.updateMatrixWorld(true);
+	return done;
+}
+
 export function addIdleClips(gltf) {
 	const root = gltf?.scene, anims = gltf?.animations;
 	if (!root || !anims?.length || anims.some((c) => c.name === "groom_face")) return [];
@@ -34,7 +64,15 @@ export function addIdleClips(gltf) {
 		const h = B("hand" + s), f = B("finger_2_01" + s) || B("prop" + s);
 		if (f) rotateWorld(h, new THREE.Quaternion().setFromUnitVectors(pos(f.name.replace(/[.]/g, "")).sub(h.getWorldPosition(V())).normalize(), dir.clone().normalize()));
 	};
-	const arm = (s, target, dir) => { twoBoneIK(B("upper_arm" + s), B("forearm" + s), B("hand" + s), target); if (dir) aimHand(s, dir); };
+	// elbow: which way it points (the arm is turned about the line from shoulder to wrist until it does), `w` how much
+	const arm = (s, target, dir, elbow, w = 1) => {
+		const ua = B("upper_arm" + s), fa = B("forearm" + s), hd = B("hand" + s); twoBoneIK(ua, fa, hd, target);
+		if (elbow && w > 0) {
+			const a = ua.getWorldPosition(V()), ax = hd.getWorldPosition(V()).sub(a).normalize(), flat = (v) => v.addScaledVector(ax, -v.dot(ax)).normalize(), e = flat(fa.getWorldPosition(V()).sub(a)), to = flat(elbow.clone());
+			rotateWorld(ua, new THREE.Quaternion().setFromAxisAngle(ax, w * Math.atan2(ax.dot(V().crossVectors(e, to)), e.dot(to)))); ua.updateMatrixWorld(true);
+		}
+		if (dir) aimHand(s, dir);
+	};
 	const leg = (s, target, keep) => {
 		const q = keep || B("foot" + s).getWorldQuaternion(new THREE.Quaternion());
 		twoBoneIK(B("thigh" + s), B("shin" + s), B("foot" + s), target);
@@ -97,7 +135,7 @@ export function addIdleClips(gltf) {
 			const p = a.clone().multiplyScalar((1 - k) ** 2).addScaledVector(m, 2 * k * (1 - k)).addScaledVector(b, k * k).multiplyScalar(0.001);
 			if (lick) p.add(V(g * -0.002, -0.004, 0.002 + 0.002 * Math.sin(t * 38)).multiplyScalar(lick));
 			const cur = pos("hand" + s);
-			arm(s, cur.lerp(onHead(P, p.x, p.y, p.z), on), headDir(P, V(g * (-0.45 + 0.2 * k), 0.75 + 0.1 * k, 0.65 - 1.0 * k)).lerp(pos("prop" + s).sub(pos("hand" + s)).normalize(), 1 - on));
+			arm(s, cur.lerp(onHead(P, p.x, p.y, p.z), on), headDir(P, V(g * (-0.45 + 0.2 * k), 0.75 + 0.1 * k, 0.65 - 1.0 * k)).lerp(pos("prop" + s).sub(pos("hand" + s)).normalize(), 1 - on), V(g, -0.45, 0.25), on); // elbows out to the sides: the forearms go past the cheeks, not through them
 		}
 	});
 	// combing its flank with the teeth: twisted right round to one side
@@ -105,9 +143,9 @@ export function addIdleClips(gltf) {
 		const g = s === "L" ? 1 : -1;
 		clip("groom_flank_" + s, "reared_idle", { length: 4.6, face: { blink_L: (u, t) => 0.6 * hump(0.6, 0.9, 3.8, 4.1, t), blink_R: (u, t) => 0.6 * hump(0.6, 0.9, 3.8, 4.1, t), mouth_open: (u, t) => hump(0.7, 0.9, 3.7, 3.9, t) * (0.2 + 0.2 * Math.sin(t * 34)) } }, (u, t, P) => {
 			const on = hump(0.05, 0.8, 3.8, 4.5, t), nib = 0.07 * Math.sin(t * 26) + 0.1 * Math.sin(t * 2.6);
-			spread([["spine_01", 0.12], ["spine_02", 0.2], ["chest", 0.22], ["neck", 0.24], ["head", 0.22]], Y, on * g * 1.75);
+			spread([["spine_01", 0.2], ["spine_02", 0.26], ["chest", 0.24], ["neck", 0.16], ["head", 0.14]], Y, on * g * 1.6);
 			const side = V(Math.cos(g * 1.5 * on), 0, -Math.sin(g * 1.5 * on)); // the head's right, once turned
-			spread([["chest", 0.2], ["neck", 0.4], ["head", 0.4]], side, on * (1.0 + nib));
+			spread([["spine_02", 0.2], ["chest", 0.3], ["neck", 0.26], ["head", 0.24]], side, on * (0.95 + nib)); // (bent in the back as much as in the neck, or it looks folded)
 			for (const h of ["L", "R"]) arm(h, pos("hand" + h).add(V(g * 0.004, -0.006, 0.002).multiplyScalar(on)));
 		});
 	}
