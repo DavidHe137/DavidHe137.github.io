@@ -6,6 +6,7 @@
 //                                  (--focus chef,ladle: only what concerns them, quicker; --only "regex": hide other lines)
 //   node tools/stage.mjs shot out.jpg --t 40,44.5,50 --cam wok,wok_left   one picture with all of them; or --pos x,y,z --at x,y,z --fov 34
 //   node tools/stage.mjs map out.png 44 [--x0 -1 --x1 0.4]    the floor from above: things, rats and where there is room to walk
+//   node tools/stage.mjs busy                                 who works how long, and who waits longest
 //   node tools/stage.mjs moments dir [--every 12 --from 3]     pictures of the whole round for a review, four views each
 //   node tools/stage.mjs does chef 40 80                      the clips a rat goes through, and which step each comes from
 //   node tools/stage.mjs reload | down
@@ -53,9 +54,10 @@ if (cmd === "up") {
 	const dir = path.resolve(a[0]), every = +(o.every || 12), from = +(o.from || 3), L = +(await say("eval", "(d)=>d.stage.last")); fs.mkdirSync(dir, { recursive: true });
 	for (let t = from; t < L; t += every) { const J = ["home", "left", "middle", "right"].map((c) => { const k = REVIEW[c]; return { name: `${t}s ${c}`, t, ...(k ? { pos: k[0], at: k[1], fov: k[2] } : {}) }; }); const f = path.join(dir, `t${String(Math.round(t)).padStart(3, "0")}.jpg`); await say(`shot?sheet=${encodeURIComponent(f)}&cols=2&w=1000`, JSON.stringify(J)); console.log(f); }
 }
+else if (cmd === "busy") console.log(await say("eval", `(d)=>{const rows=d.rats.map((id)=>{let work=0,run=0,at=0,worst=0,where=0;const by={};for(const g of d.schedule.segments[id]){if(g.t0>=d.stage.last)break;const n=Math.min(g.t1,d.stage.last)-g.t0,idle=g.fill||g.kind==="idle"||/^(reared_idle|fours_idle)$/.test(g.clip);if(idle){if(!run)at=g.t0;run+=n;if(run>worst){worst=run;where=at}}else{run=0;work+=n;if(g.kind==="act")by[g.clip]=(by[g.clip]||0)+n}}return {id,work,worst,where,by}});return rows.sort((a,b)=>a.work-b.work).map((r)=>r.id.padEnd(14)+(r.work.toFixed(0)+" s busy").padStart(11)+", longest wait "+r.worst.toFixed(0)+" s from "+r.where.toFixed(0)+" s: "+Object.entries(r.by).sort((a,b)=>b[1]-a[1]).slice(0,7).map(([c,n])=>c+" "+n.toFixed(0)).join(", ")).join("\\n")}`));
 else if (cmd === "map") console.log(await say(`map?t=${a[1]}&out=${encodeURIComponent(path.resolve(a[0]))}${o.x0 ? "&x0=" + o.x0 : ""}${o.x1 ? "&x1=" + o.x1 : ""}`));
 else if (cmd === "does") console.log(await say("eval", `(d,e)=>d.schedule.segments[${JSON.stringify(a[0])}].filter(s=>s.t1>${+a[1] || 0}&&s.t0<${+a[2] || 1e9}).map(s=>{const q=d.stage.poseAt(${JSON.stringify(a[0])},s.t0+1e-3);return s.t0.toFixed(1)+"-"+s.t1.toFixed(1)+" "+s.kind+" "+s.clip+" at "+q.p.x.toFixed(3)+", "+q.p.z.toFixed(3)+" y "+q.p.y.toFixed(3)+" facing "+(q.yaw*57.3).toFixed(0)+(s.fill?" (waits)":"")+" from "+(s.src||"")}).join("\\n")`));
 else if (cmd === "eval") console.log(await say("eval", fs.existsSync(a[0]) ? fs.readFileSync(a[0], "utf8") : a[0]));
 else if (cmd === "reload") console.log(await say("reload"));
 else if (cmd === "down") console.log(await say("quit"));
-else console.log("up | plan | check t0 t1 | moments dir | shot out.jpg --t --cam | map out.png t | does rat t0 t1 | eval | reload | down\ncameras: " + Object.keys(CAMS).join(", "));
+else console.log("up | plan | check t0 t1 | moments dir | busy | shot out.jpg --t --cam | map out.png t | does rat t0 t1 | eval | reload | down\ncameras: " + Object.keys(CAMS).join(", "));
