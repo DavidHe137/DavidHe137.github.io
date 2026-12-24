@@ -52,7 +52,7 @@
 		"t1_doze": {"at": [0.3332, 0.92, -0.1521], "yaw": -65},
 		"t1_doze_near": {"at": [0.3069, 0.92, -0.1399], "yaw": -65},
 		"stand_1": {"at": [0.45, 0.958, -0.15], "yaw": -75},
-		"stand_2": {"at": [0.665, 0.958, -0.085], "yaw": -75},
+		"stand_2": {"at": [0.665, 0.958, -0.085], "yaw": -25},
 		"side_b3": {"at": [-0.655, 0.92, -0.185], "yaw": 55},
 		"side_b3_mid": {"at": [-0.617, 0.92, -0.176], "yaw": 28},
 		"corner": {"at": [-0.77, 0.92, -0.09], "yaw": 20},
@@ -287,6 +287,7 @@
 			{"rat": "cracker_1", "do": "eat_b", "loops": 2}
 		]},
 		{"id": "eat_plater", "after": ["garnished_3"], "at": 295, "steps": [
+			{"rat": "plater", "turn": "reared_idle", "tau": 0, "face": 22, "for": 0.4},
 			{"rat": "plater", "go": "plate_down"},
 			{"rat": "plater", "go": "t2_off_b"},
 			{"rat": "plater", "do": "rear_up"},

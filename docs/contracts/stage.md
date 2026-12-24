@@ -28,6 +28,11 @@ Every contact has one side that is fixed and one that follows, decided here and 
 | paws against its own body | the body | paws and forearms lie against the skin, measured from the mesh (`own.shells`); if they are on a tool, the head gives way instead |
 | tail against things | the thing | the tail lies beside it, at its real width at the height of the tail (`prof`), round its corners, over what lies flat, and hangs outside the rim |
 | a tool that lies down | the ground, a rim | it tips until both of its ends rest on something (`layOn`); a ladle lies on its cup and the end of its handle |
+| a paw on what it holds | the place and the angle of the paw (`putPaw`) | palm against the side of the handle it is on, fingers round it (`setGrasp`); under a heap the palm is up; with `spread` one paw is ahead of the other. The wrist, the elbow, the lean of the back and the turn of the chest follow from that |
+| two rats at one bowl | the bowl | each paw goes to the nearest point of the outside of the bowl (`onShell`), never through the rim |
+| an egg knocked on a rim | the rim | the egg stops against it (`offRim`) and opens as it hits |
+| a bundle handed over (dry noodles) | the bundle | whoever is given it takes it the way it lies; it is not turned end for end |
+| one tail and another | the tail of the rat that comes first in the list | the later one lies over it |
 | an elbow | its own chest | if the paw has to stay on a handle, the elbow swings out of the chest (`own.swing`) |
 | food that falls | the vessel | it lands inside (`insideOf`), food that is tipped slides over the lip (`tip`, `over`, `delay`) |
 | effects | what was let go, poured or cracked | splashes, drips and steam start from that thing (`at: {"real": ...}` in fx.json), not from a place in a table |
@@ -45,7 +50,7 @@ The front lane (z about -0.075) and the lane behind (z about -0.42) are the ways
 `places`: `{name: {at: [x, y, z], yaw?}}`. A rat's home (`p_<rat>`) is where it is at second 0. `objects`: `{id, type, state, at: place | [x,y,z] | {in, slot} | "auto" | "hand" | {lean: pan}}`
 ("auto": lying ready where its first user will take it). The height of a place is that of the ground under it; a place on
 something uneven says it itself (`"y": 0.9546`: the pot stands on the knobs of the bars, not on the bar under its middle).
-Other keys of an object: `rim`, `staff`, `tilt`, `level` (a handful: a heap of cut leaves, carried flat with the paws under it), `slip`, `restUpright`. `tasks`: `{id, at?: second, after?: [task or cue ids], steps: [...]}`. Steps
+Other keys of an object: `rim`, `staff`, `tilt`, `level` (a handful: a heap of cut leaves, carried flat with the paws under it), `slip` ([x, y, z] in the tool's own frame: how far it is pushed along through the paws; the spot of a crew step moves with it), `spread` (how far apart the paws are along the handle), `holdZ`, `holdY` (where it is carried before the chest), `restUpright`. `tasks`: `{id, at?: second, after?: [task or cue ids], steps: [...]}`. Steps
 of one task follow each other; tasks run side by side, a rat does one step at a time in the order of time. Any step can have
 `after: cue or task (or a list)`, `at0: earliest second`, `as: cue name`.
 
@@ -63,7 +68,7 @@ of one task follow each other; tasks run side by side, a rat does one step at a 
 | `{rat, turn: clip, tau, face, with?: tool}` | keeps the pose of a clip and turns with what it holds |
 | `{roll: thing, rat, to}`, `{slide: thing, rat, to}` | push it along the counter |
 | `{drop: thing, into: container, slot \| to: place, rat, on: event \| "now", arc?, dur?, far?, slotRot?}` | lets go of it (at most 16 cm away). With `lift: metres` it is not let go but set down: up, across and down into the slot, the paws staying on it (the chopsticks, back among the eggs) |
-| `{split: egg, part, to: partner, rat, on}` | one half to the partner |
+| `{split: egg, part, to: partner, rat, on, delay?}` | one half to the partner |
 | `{state: thing, is: state, rat?, on?: event, delay?}`, `{fill: vessel, rat, fromLevel?, toLevel?, on, until}` | looks, levels, at an event of that rat's last clip |
 | `{rat, wait: s}`, `{sync: [rats]}`, `{cue: name, rats: [...]}` | |
 
@@ -90,14 +95,14 @@ rat look at what it does, can one see what is going on?
 Kinds of fault: `stuck` (two things at rest whose surfaces cross along a seam that goes up and down: a crate through the wall of a bowl, a candle in a
 board. A measure of depth does not see that, the walls are thinner than what it tolerates), `through` (the same for what moves), `self` (its paws in its own head or body), `tail`,
 `support` (it would tip over), `rat_prop`, `rat_rat`, `prop_prop`, `held_vs_holder`, `held_vs_surface` (one mesh inside another, how deep), `rest` (a thing lies on nothing, or over an
-edge), `grip` (nobody's paws at a thing that is carried), `jump` (more than 6 cm in one frame), `foot`, `rat_float`, `rat_sunk`. What may touch is in `tools/check/allow.json`, with the reason.
+edge), `grip` (nobody's paws at a thing that is carried), `reach` (a paw stops more than a centimetre short of what it reaches for, for longer than a hand-over takes), `jump` (more than 6 cm in one frame), `foot`, `rat_float`, `rat_sunk`. What may touch is in `tools/check/allow.json`, with the reason.
 
 ## Several at once
 
 Every station is a file of its own, so six can be worked on side by side: one git worktree and one page (`STAGE_PORT`) per station, cues as the
 only thing they share. `.claude/workflows/kitchen-stations.js` hands each owner a list of faults; `.claude/workflows/kitchen-review.js` has reviewers
 who have never seen the scene look at pictures of the whole round (`node tools/stage.mjs moments <dir>`) and judges with a camera of their own
-refute or confirm what they report. The round goes: stations, merge, `stage_ways`, `check_stage`, review, and what the review confirms goes back to the owners.
+refute or confirm what they report. Give the review as many `ports` as judges: one page has one camera and one clock (`stage_daemon` answers one request at a time). The round goes: stations, merge, `stage_ways`, `check_stage`, review, and what the review confirms goes back to the owners.
 
 The fixed part of the room (what the .glb files put where) is moved in `MOVED` in `src/world/props.js`, never by hand in several places; afterwards
 `node tools/stage_collision.mjs`, then `node tools/stage_ways.mjs`.

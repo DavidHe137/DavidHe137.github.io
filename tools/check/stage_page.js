@@ -12,7 +12,7 @@
 //   support   a tool that lies, leans or stands somewhere (not food) with its weight more than 3 mm outside what it touches (within 3 mm),
 //             or on end with nothing to lean on: 5 degrees tip it, and it touches nothing in the upper half of the way to its weight
 //   overhang  a rat that lies on its belly with chest or head more than 10 mm past the edge of what carries it, 12 mm or more above the next thing
-//   tail      a tail through a thing that lies there: to clear it, it would have to be more than 3 mm higher or lower (at a tool that is
+//   tail      a tail through another tail, or through a thing that lies there: to clear it, it would have to be more than 3 mm higher or lower (at a tool that is
 //             thinner than that, 1.2 times the radius of the tail: its middle is in it); through a board, a box or a crate: its middle
 //             more than 4.5 mm inside
 //   self      a paw or the outer half of a forearm in its own body: out again on the far side of head or trunk, or more than 10 mm inside
@@ -299,7 +299,7 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 			if (held.length) for (const R of C.world([]).rats) rat[R.id] = R; for (const k in by) loose(k, rat, t, by[k], last[k], told);
 		}
 		if (i % 3 === 0) for (const id in D.ratObjects) for (const s of focus && !focus.has(id) ? [] : ["L", "R"]) { // a paw that reaches for something gets there: one paw at a bowl does not carry it
-			const m = D.rigs[id].missed(s), L = (last["m" + id + s] ||= { n: 0 }); L.n = m > LIM.miss ? L.n + 1 : 0; if (L.n > 4) told.push({ t, kind: "reach", a: "rat:" + id, b: "paw " + s, depth: m, at: arr(D.ratObjects[id].position), note: `its ${s === "L" ? "left" : "right"} paw stops ${(m * 1000).toFixed(0)} mm short of what it reaches for` });
+			const m = D.rigs[id].missed(s), L = (last["m" + id + s] ||= { n: 0 }); L.n = m > LIM.miss && !Object.keys(O).some((k) => O[k]._pass && C.ivAt(k, t)?.rat === id) ? L.n + 1 : 0; /* (not while a thing goes from one to the other: it is on its way to the paws) */ if (L.n > 6) told.push({ t, kind: "reach", a: "rat:" + id, b: "paw " + s, depth: m, at: arr(D.ratObjects[id].position), note: `its ${s === "L" ? "left" : "right"} paw stops ${(m * 1000).toFixed(0)} mm short of what it reaches for` });
 		}
 		const due = todo.length && todo[0][0] <= t;
 		if (i % every && !due) continue;
@@ -322,8 +322,8 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 			const all = new THREE.Box3(); for (const P of by[k]) all.union(P.box);
 			for (const P of by[k]) {
 				if (!isThin(k, P) || P.box.max.x - P.box.min.x < 0.6 * (all.max.x - all.min.x) || P.box.max.y - P.box.min.y < 0.5 * (all.max.y - all.min.y)) continue; // (not what is in it)
-				for (const q in by) if (q !== k && THIN.test(q) && [k, q].some((o) => ["held", "path"].includes(C.ivAt(o, t)?.mode))) for (const Q of by[q]) if (Q.box.intersectsBox(P.box) && Q.box.max.y - Q.box.min.y > 0.03) { const x = throughShell(k, P, q, Q); if (x && x.d > 0.004) out.push({ t, kind: "through", a: "obj:" + q, b: "obj:" + k, depth: Math.min(1, x.d), at: x.at, note: "their walls cross" }); }
-				for (const R of W.rats) if (R.box.intersectsBox(P.box)) { const x = throughRat(R, P); if (x && x.d > LIM.through) out.push({ t, kind: "through", a: "obj:" + k, b: "rat:" + R.id, depth: Math.min(1, x.d), at: x.at, bone: x.bone }); }
+				for (const q in by) if (q !== k && THIN.test(q) && [k, q].some((o) => ["held", "path"].includes(C.ivAt(o, t)?.mode))) for (const Q of by[q]) if (Q.box.intersectsBox(P.box) && Q.box.max.y - Q.box.min.y > 0.03) { const x = throughShell(k, P, q, Q); if (x && x.d > 0.004) told.push({ t, kind: "through", a: "obj:" + q, b: "obj:" + k, depth: Math.min(1, x.d), at: x.at, note: "their walls cross" }); }
+				for (const R of W.rats) if (R.box.intersectsBox(P.box)) { const x = throughRat(R, P); if (x && x.d > LIM.through) told.push({ t, kind: "through", a: "obj:" + k, b: "rat:" + R.id, depth: Math.min(1, x.d), at: x.at, bone: x.bone }); }
 				for (const q in by) if (q !== k && SHAFT.test(q) && by[q].some((p) => p.box.intersectsBox(P.box))) { const x = throughTool(q, by[q], P); if (x && x.d > 0.008) out.push({ t, kind: "through", a: "obj:" + q, b: "obj:" + k, depth: Math.min(1, x.d), at: x.at }); }
 			}
 		}
@@ -343,6 +343,10 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 			const c = {}; for (const P of W.statics) if (/^prop:/.test(P.ent) && P.box.intersectsBox(box)) { const L = []; for (const q of line) if (P.box.containsPoint(q.p)) { const d = C.sdRaw(P, q.p, 0.03); if (d?.behind && d.d > LIM.sunk) L.push({ d: d.d, p: q.p, n: q.n }); } const x = L.length && C.confirmDeepest(P, L, 4); if (x && x.d > (c[P.ent]?.d ?? 0)) c[P.ent] = x; }
 			for (const k in c) told.push({ t, kind: "tail", a: k, b: "rat:" + R.id, depth: c[k].d, at: arr(c[k].p), bone: c[k].n, note: `its tail goes through it (the middle of it is ${(c[k].d * 1000).toFixed(0)} mm inside)` });
 			for (const k in worst) told.push({ t, kind: "tail", a: "obj:" + k, b: "rat:" + R.id, depth: worst[k].d, at: worst[k].at, bone: worst[k].bone, note: `its tail goes through it (it would have to be ${(worst[k].d * 1000).toFixed(0)} mm higher or lower)` });
+			for (const Q of W.rats) if (Q.id < R.id && Q.root.position.distanceTo(R.root.position) < 0.4) { // two tails through each other
+				let w = null; for (const p of line) for (const q of tailLine(Q)) { const d = p.r + q.r - p.p.distanceTo(q.p); if (d > 0.0045 && d > 0.5 * (p.r + q.r) && d > (w?.d ?? 0)) w = { d, p }; }
+				if (w) told.push({ t, kind: "tail", a: "rat:" + Q.id, b: "rat:" + R.id, depth: w.d, at: arr(w.p.p), bone: w.p.n, note: `their tails go through each other (${(w.d * 1000).toFixed(0)} mm)` });
+			}
 			const x = selfHit(R); if (x) told.push({ t, kind: "self", a: "rat:" + R.id, b: "itself", depth: x.d, at: x.at, bone: x.bone, note: x.note });
 		}
 		const rc = new THREE.Raycaster(); rc.layers.enableAll(); rc.firstHitOnly = true; rc.far = 0.3;

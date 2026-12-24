@@ -604,7 +604,7 @@ export function compileStage(cx) {
 		},
 		// {split: egg, part, to: partner, rat: lead, on, key}: one half stays with the partner
 		split(st) {
-			const seg = rs[st.rat].lastAct, ts = evTime(seg, st.on || "split");
+			const seg = rs[st.rat].lastAct, ts = evTime(seg, st.on || "split") + (st.delay || 0);
 			if (!st.to) { objPush(st.part, { t0: ts, mode: "frames", rat: st.rat, seg, key: st.key || "partner" }); return; }
 			// the partner straightens up with its half as soon as it has it
 			const B = rs[st.to]; B.lastAct.t1 = B.t = ts;

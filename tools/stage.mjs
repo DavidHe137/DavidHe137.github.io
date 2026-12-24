@@ -31,7 +31,7 @@ export const STATIONS = {
 	scallions: "scallion_cut,scallion_wash,scallions,scallion_knife,dish_greens",
 	table: "porter_a,porter_b,bowl_1,bowl_2,bowl_3",
 };
-const REVIEW = { left: [[-0.5, 1.33, 0.35], [-0.5, 0.95, -0.28], 42], middle: [[0.35, 1.33, 0.35], [0.35, 0.96, -0.28], 42], right: [[1.15, 1.5, 0.45], [1.2, 1.02, -0.25], 42] };
+const REVIEW = { left: [[-0.5, 1.33, 0.35], [-0.5, 0.95, -0.28], 42], middle: [[0.35, 1.33, 0.35], [0.35, 0.96, -0.28], 42], right: [[1.15, 1.5, 0.45], [1.2, 1.02, -0.25], 42], above_left: [[-0.45, 1.75, -0.2], [-0.45, 0.92, -0.27], 50], above_right: [[0.95, 1.95, -0.2], [0.95, 0.92, -0.27], 50] };
 const say = async (q, body) => { let r; try { r = await fetch(url + q, body === undefined ? {} : { method: "POST", body }); } catch { console.log(`no page on port ${port}: node tools/stage.mjs up`); process.exit(2); } return r.text(); };
 if (cmd === "up") {
 	const log = path.join(process.env.TMPDIR || "/tmp", `stage-${port}.log`), fd = fs.openSync(log, "w"), c = spawn("node", [path.join(root, "tools/stage_daemon.mjs"), "--port", port, "--plan", o.plan || "/content/scene/stage.json"], { detached: true, stdio: ["ignore", fd, fd] }); c.unref();
@@ -52,7 +52,7 @@ if (cmd === "up") {
 	J.sort((p, q) => p.t - q.t); console.log((await say(`shot?sheet=${encodeURIComponent(path.resolve(a[0]))}&cols=${o.cols || (cams.length > 1 ? cams.length : Math.min(4, T.length))}`, JSON.stringify(J))).trim(), a[0]);
 } else if (cmd === "moments") { // pictures for a review (.claude/workflows/kitchen-review.js): every so many seconds the view a visitor has, and the whole counter in three close-ups
 	const dir = path.resolve(a[0]), every = +(o.every || 12), from = +(o.from || 3), L = +(await say("eval", "(d)=>d.stage.last")); fs.mkdirSync(dir, { recursive: true });
-	for (let t = from; t < L; t += every) { const J = ["home", "left", "middle", "right"].map((c) => { const k = REVIEW[c]; return { name: `${t}s ${c}`, t, ...(k ? { pos: k[0], at: k[1], fov: k[2] } : {}) }; }); const f = path.join(dir, `t${String(Math.round(t)).padStart(3, "0")}.jpg`); await say(`shot?sheet=${encodeURIComponent(f)}&cols=2&w=1000`, JSON.stringify(J)); console.log(f); }
+	for (let t = from; t < L; t += every) { const J = ["home", "left", "middle", "right", "above_left", "above_right"].map((c) => { const k = REVIEW[c]; return { name: `${t}s ${c}`, t, ...(k ? { pos: k[0], at: k[1], fov: k[2] } : {}) }; }); const f = path.join(dir, `t${String(Math.round(t)).padStart(3, "0")}.jpg`); await say(`shot?sheet=${encodeURIComponent(f)}&cols=2&w=900`, JSON.stringify(J)); console.log(f); }
 }
 else if (cmd === "busy") console.log(await say("eval", `(d)=>{const rows=d.rats.map((id)=>{let work=0,run=0,at=0,worst=0,where=0;const by={};for(const g of d.schedule.segments[id]){if(g.t0>=d.stage.last)break;const n=Math.min(g.t1,d.stage.last)-g.t0,idle=g.fill||g.kind==="idle"||/^(reared_idle|fours_idle)$/.test(g.clip);if(idle){if(!run)at=g.t0;run+=n;if(run>worst){worst=run;where=at}}else{run=0;work+=n;if(g.kind==="act")by[g.clip]=(by[g.clip]||0)+n}}return {id,work,worst,where,by}});return rows.sort((a,b)=>a.work-b.work).map((r)=>r.id.padEnd(14)+(r.work.toFixed(0)+" s busy").padStart(11)+", longest wait "+r.worst.toFixed(0)+" s from "+r.where.toFixed(0)+" s: "+Object.entries(r.by).sort((a,b)=>b[1]-a[1]).slice(0,7).map(([c,n])=>c+" "+n.toFixed(0)).join(", ")).join("\\n")}`));
 else if (cmd === "map") console.log(await say(`map?t=${a[1]}&out=${encodeURIComponent(path.resolve(a[0]))}${o.x0 ? "&x0=" + o.x0 : ""}${o.x1 ? "&x1=" + o.x1 : ""}`));

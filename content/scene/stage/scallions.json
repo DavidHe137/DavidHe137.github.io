@@ -161,7 +161,7 @@
 			{"state": "greens_h", "is": "gone", "rat": "scallion_wash", "on": "-", "frac": 0.66},
 			{"fill": "dish_greens", "rat": "scallion_wash", "fromLevel": 0.3, "toLevel": 0.85, "on": "-", "dur": 0.6},
 			{"cue": "in_greens_h", "rats": ["scallion_wash"]},
-			{"rat": "scallion_wash", "go": "table_c", "at0": 272.5},
+			{"rat": "scallion_wash", "go": "table_c", "at0": 275},
 			{"rat": "scallion_wash", "do": "reared_idle", "for": 1},
 			{"rat": "scallion_wash", "do": "groom_face"}
 		]},

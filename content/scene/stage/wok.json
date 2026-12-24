@@ -3,6 +3,8 @@
 	"places": {
 		"c_pour": {"at": [1.068, 0.9878, -0.17], "yaw": 90},
 		"t_pour": {"at": [1.054, 0.9878, -0.24], "yaw": 90},
+		"t_turn": {"at": [1.043, 0.9878, -0.24], "yaw": 90},
+		"c_turn": {"at": [1.05, 0.9878, -0.17], "yaw": 90},
 		"c_watch": {"at": [0.985, 0.9878, -0.222], "yaw": 270},
 		"c_stir": {"at": [1.0567, 0.9878, -0.1394], "yaw": 100},
 		"c_react": {"at": [1.048, 0.9878, -0.141], "yaw": 100},
@@ -64,8 +66,8 @@
 			{"rat": "taster", "do": "groom_face"},
 			{"rat": "chef", "do": "wok_hold", "loops": 1},
 			{"rat": "taster", "do": "wok_hold", "loops": 1},
-			{"rat": "chef", "go": "c_pour", "clip": "carry_pair"},
-			{"rat": "taster", "go": "t_pour", "clip": "carry_pair"},
+			{"rat": "chef", "go": "c_turn", "clip": "carry_pair"},
+			{"rat": "taster", "go": "t_turn", "clip": "carry_pair"},
 			{"swing": "", "crew": ["chef", "taster"], "face": 270, "at": "c_watch", "way": "right"},
 			{"rat": "chef", "do": "reared_idle", "for": 4, "look": "scorer"},
 			{"rat": "taster", "do": "reared_idle", "for": 4, "look": "egg_bowl"}

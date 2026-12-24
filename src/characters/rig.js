@@ -709,8 +709,8 @@ export function createRig(root, opts = {}) {
 					_q2.setFromAxisAngle(rgt, -pitch * ps);
 					rotateWorld(b, _q1.multiply(_q2));
 				}
-				// the chest turns with it, the paws stay where they are and as they are: on what they hold, or on the floor
-				if (chest) ["L", "R"].forEach((s, i) => putPaw(s, at[i], aq[i]));
+				// the chest turns with it, the paws stay where they are and as they are if they hold something or are on the floor
+				if (chest) ["L", "R"].forEach((s, i) => { if (handTargets[s]?.w > 0 || grasp[s] || at[i].y < root.position.y + 0.035) putPaw(s, at[i], aq[i]); }); // (empty paws before its chest go along with it)
 			}
 			look.saccT -= dt;
 			if (look.saccT <= 0) { look.saccT = 0.25 + R() * 1.4; look.sacc.set((R() - 0.5) * 0.09, (R() - 0.5) * 0.05, 0); }
@@ -743,7 +743,7 @@ export function createRig(root, opts = {}) {
 
 		// 6b. the head stays out of what the rat holds or stands at: it is lifted as far as that takes (setClear)
 		const skull = own.shells.find((H) => H.chin), onTool = []; // its paws on a tool cannot give way: then the head does, too
-		if (skull) for (const q of ["L", "R"]) if (handTargets[q]?.w > 0.5) for (const [b, p] of own.arms[q] || []) onTool.push(p.clone().applyMatrix4(b.matrixWorld));
+		if (skull) for (const q of ["L", "R"]) if (handTargets[q]?.w > 0.2) for (const [b, p] of own.arms[q] || []) onTool.push(p.clone().applyMatrix4(b.matrixWorld));
 		if (head && neck && (clear.list.length || onTool.length || clear.a > 1e-3) && !off.has("clear")) {
 			const ns = bone("nose") || head, sc = root.getWorldScale(_v4).y, h0 = V(), n0 = V(), p = V(), rgt = V().set(1, 0, 0).applyQuaternion(wquat(root, Q())), kN = neck.quaternion.clone(), kH = head.quaternion.clone();
 			const tilt = (a) => { neck.quaternion.copy(kN); head.quaternion.copy(kH); neck.updateMatrixWorld(true); if (a) { rotateWorld(neck, _q1.setFromAxisAngle(rgt, -0.55 * a)); rotateWorld(head, _q1.setFromAxisAngle(rgt, -0.45 * a)); } };
@@ -784,7 +784,7 @@ export function createRig(root, opts = {}) {
 				D.addScaledVector(best, deep * sc * 1.05).clampLength(0, most); twoBoneIK(ua, fa, hd, q.copy(w0).add(D));
 			}
 			if (D.lengthSq() < 1e-9 && S.lengthSq() < 1e-7) { S.set(0, 0, 0); if (!(Math.abs(own.swing?.[s]) > 1e-3)) continue; }
-			S.lerp(D, Math.min(1, dt * 22)); ua.quaternion.copy(qu); fa.quaternion.copy(qf); ua.updateMatrixWorld(true); if (S.lengthSq() > 1e-8) twoBoneIK(ua, fa, hd, q.copy(w0).add(S));
+			S.lerp(D, Math.min(1, dt * (D.lengthSq() > S.lengthSq() ? 45 : 18))); ua.quaternion.copy(qu); fa.quaternion.copy(qf); ua.updateMatrixWorld(true); if (S.lengthSq() > 1e-8) twoBoneIK(ua, fa, hd, q.copy(w0).add(S));
 			// a paw that has to stay on a handle stays there: then the elbow swings out, about the line from shoulder to wrist
 			const O = (own.swing ||= { L: 0, R: 0 }); let want = 0;
 			if (h?.w > 0.7 || Math.abs(O[s]) > 1e-3) {
@@ -1014,6 +1014,7 @@ export function createRig(root, opts = {}) {
 		setHandGrip(fromP, fromQ, toP, toQ) { const q = toQ.clone().multiply(fromQ.clone().invert()); handShift = null; handTurn = fromP.distanceToSquared(toP) > 1e-7 || Math.abs(q.w) < 0.99999 ? { from: fromP.clone(), to: toP.clone(), q } : null; },
 		setOthers(list) { others = list; },
 		setLying(list) { lying = list; },
+		tailLine() { return tail.p; }, // where its tail lay last (world)
 		setPlanting(on) { plantEnabled = on; },
 		setStride(v) { if (v && !stride) { strideDir.x = v.x; strideDir.z = v.z; } stride = v; },
 		setFace(v, w = 1) { faceOverride = v ? { v, w } : null; },
