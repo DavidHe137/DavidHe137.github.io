@@ -1144,8 +1144,12 @@ export async function createDirector(opts) {
 	const _to = new THREE.Vector3(), _tc = new THREE.Vector3(), _tq2 = new THREE.Quaternion();
 	function tipOver(v, k, h) {
 		const [R, H] = cfg.rims[v], up = _to.set(0, 1, 0).applyQuaternion(h.quaternion), a = Math.acos(Math.min(1, up.y)); if (a < 0.02) return;
-		_tc.set(0, H, 0).applyQuaternion(h.quaternion).add(h.position); const x = a * (k - 1), l = Math.hypot(up.x, up.z); _tc.y += R * Math.sin(x) * 0.35;
+		_tc.set(0, H, 0).applyQuaternion(h.quaternion).add(h.position); const x = a * (k - 1), l = Math.hypot(up.x, up.z); _tc.y -= R * Math.sin(x) * 0.2;
 		_tq2.setFromAxisAngle(_to.set(up.z / l, 0, -up.x / l), x); h.quaternion.premultiply(_tq2); h.position.copy(_tc).sub(_to.set(0, H, 0).applyQuaternion(h.quaternion));
+	}
+	function rimShift(k, r, out) { // how far the piece of its rim that the rat holds is from where the clip has it
+		const [R, H] = cfg.rims[k], T = objects[k].track, h = objects[k].holder; _tc.set(0, H, 0).applyQuaternion(T.q).add(T.p); const dx = r.x - _tc.x, dz = r.z - _tc.z, l = Math.hypot(dx, dz) || 1;
+		_tc.x += dx / l * R; _tc.z += dz / l * R; return out.copy(_tc).sub(T.p).applyQuaternion(_tq2.copy(T.q).invert()).applyQuaternion(h.quaternion).add(h.position).sub(_tc);
 	}
 	// what is liquid in a vessel stays level when that is tilted: the inside is as good as round, so it turns about the middle of that ball
 	function levelIt(o, [R, H], h) {
@@ -1457,7 +1461,7 @@ export async function createDirector(opts) {
 		const inUse = Object.keys(OBJ).filter((k) => { const iv = ivAt(k, tt); return iv.mode === "held" && iv.wield; });
 		if (crewNow.length || inUse.length) placeObjects(tt); // tools first, so partner paws can land on them
 		for (const id of ids) { rigs[id].setHandTarget("L", null); rigs[id].setHandTarget("R", null); rigs[id].setHandShift(null); }
-		for (const k of inUse) { const o = objects[k]; if (o.track?.t === tt) rigs[ivAt(k, tt).rat].setHandShift(tmpA.copy(o.holder.position).sub(o.track.p)); } // (the paws go where their tool goes)
+		for (const k of inUse) { const o = objects[k]; if (o.track?.t === tt) rigs[ivAt(k, tt).rat].setHandShift(ivAt(k, tt).tip ? rimShift(k, ratObjects[ivAt(k, tt).rat].position, tmpA) : tmpA.copy(o.holder.position).sub(o.track.p)); } // (the paws go where their tool goes)
 		for (const id of ids) { // its head stays out of the round things it holds or stands at (unless it eats, smells or peels)
 			const r = ratObjects[id].position, s = SEG[id][segAt(id, tt)], near = [];
 			if (!brk && !NOSE_IN.test(s.clip)) for (const k of ROUND) {
@@ -1501,6 +1505,11 @@ export async function createDirector(opts) {
 		for (const k of inUse) if (objects[k].type === "egg") { // whoever cracks it has its paws on its own side, too
 			const id = ivAt(k, tt).rat, r = ratObjects[id].position; middleOf(k, objStateAt(k, tt), objects[k].holder, tmpB); const an = Math.atan2(r.x - tmpB.x, r.z - tmpB.z), w = smooth((tt - SEG[id][segAt(id, tt)].t0) / 0.3);
 			for (const [hs, sg] of [["L", -1], ["R", 1]]) paw(id, hs, tmpA.set(tmpB.x + Math.sin(an + sg * 0.75) * 0.0185, tmpB.y - 0.012, tmpB.z + Math.cos(an + sg * 0.75) * 0.0185), w, 0.2 + 0.7 * (1 - smooth((tt - SEG[id][segAt(id, tt)].t0 - 0.3) / 0.35))); // (from below: its elbows are down there)
+		}
+		for (const k of inUse) { // whoever tips a vessel keeps both paws on the rim, wherever that goes
+			const iv = ivAt(k, tt); if (!iv.tip) continue; const id = iv.rat, h = objects[k].holder, [R, H] = cfg.rims[k], w = Math.min(smooth((tt - iv.t0) / 0.25), 1 - smooth((tt - iv.t1 + 0.25) / 0.25)), ph = Math.asin(0.023 / R);
+			h.updateMatrixWorld(true); h.worldToLocal(tmpB.copy(ratObjects[id].position)); const an = Math.atan2(tmpB.x, tmpB.z);
+			for (const [hs, sg] of [["L", -1], ["R", 1]]) paw(id, hs, h.localToWorld(tmpA.set(Math.sin(an + sg * ph) * R * 0.97, H - 0.004, Math.cos(an + sg * ph) * R * 0.97)), w, 0.5);
 		}
 		for (const k in aim) { const a = aim[k]; rigs[a.id].setHandTarget(a.hs, a.p.divideScalar(a.w), Math.min(1, a.w), a.lean); }
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
@@ -1822,7 +1831,7 @@ export async function createDirector(opts) {
 				// crossfading into/out of a clip with its own tool frame: blend the held transform too
 				const w = FADE > 0 && si > 0 ? smooth((t - L[si].t0) / FADE) : 1;
 				if (hm === "own") { // along the clip's own track, not on the wrist: that one is between two poses in a crossfade, or drawn to the tool itself
-					if (trackAt(iv.rat, L[si], t, _tp, _tq)) { h.position.copy(_tp); h.quaternion.copy(_tq); if (w < 1 && L[si].t0 > iv.t0 + 1e-6 && trackAt(iv.rat, L[si - 1], t, _hp, _hq)) { h.position.lerp(_hp, 1 - w); h.quaternion.slerp(_hq, 1 - w); } o.track ||= { p: new THREE.Vector3() }; o.track.t = t; o.track.p.copy(h.position); }
+					if (trackAt(iv.rat, L[si], t, _tp, _tq)) { h.position.copy(_tp); h.quaternion.copy(_tq); if (w < 1 && L[si].t0 > iv.t0 + 1e-6 && trackAt(iv.rat, L[si - 1], t, _hp, _hq)) { h.position.lerp(_hp, 1 - w); h.quaternion.slerp(_hq, 1 - w); } o.track ||= { p: new THREE.Vector3(), q: new THREE.Quaternion() }; o.track.t = t; o.track.p.copy(h.position); o.track.q.copy(h.quaternion); }
 				}
 				if (iv.tip) tipOver(id, iv.tip, h);
 				h.scale.set(1, 1, 1);

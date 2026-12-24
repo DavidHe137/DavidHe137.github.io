@@ -14,6 +14,13 @@
   "reason": "§gate (b): authored hand/tool contact only: food together in the wok"
  },
  {
+  "a": "^obj:(slice_\\d[abc]|tomato_\\d)$",
+  "b": "^obj:(slice_\\d[abc]|tomato_\\d)$",
+  "kind": "^prop_prop$",
+  "within": "egg_bowl",
+  "reason": "wedges tumbling over one another in the bowl they are tipped out of"
+ },
+ {
   "a": "^obj:noodle_clump_\\d$",
   "b": "^obj:noodle_clump_\\d$",
   "kind": "^prop_prop$",
