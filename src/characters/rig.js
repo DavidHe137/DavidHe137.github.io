@@ -400,7 +400,7 @@ export function createRig(root, opts = {}) {
 	const _sp = V();
 	function sunk(pts, rootY) {
 		let d = 0;
-		for (const [b, p] of pts) { _sp.copy(p).applyMatrix4(b.matrixWorld); if (_sp.y > rootY + 0.02) continue; const e = ground(_sp.x, _sp.z, rootY) - _sp.y; if (e > d && e < 0.03) d = e; }
+		for (const [b, p] of pts) { _sp.copy(p).applyMatrix4(b.matrixWorld); if (_sp.y > rootY + 0.02) continue; const g = ground(_sp.x, _sp.z, rootY), e = g - _sp.y; if (e > d && e < 0.03 && g < rootY + 0.014) d = e; } // (a higher step beside it is a wall, not its floor)
 		return d;
 	}
 	const handTargets = { L: null, R: null }; let handShift = null; // handShift: how far both paws are from where the clip has them

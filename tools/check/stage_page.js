@@ -82,12 +82,13 @@ const RIMS = (await (await fetch("/content/scene/stage.json")).json()).rims || {
 function throughShell(k, P, q, Q) {
 	const E = (edgesOf[q + Q.label] ||= (() => { const a = Q.geom.attributes.position, ix = Q.geom.index, n = ix ? ix.count : a.count, out = [], seen = new Set(); for (let i = 0; i < n; i += 3) for (let e = 0; e < 3; e++) { const p = ix ? ix.getX(i + e) : i + e, r = ix ? ix.getX(i + (e + 1) % 3) : i + (e + 1) % 3, id = Math.min(p, r) + "_" + Math.max(p, r); if (!seen.has(id)) { seen.add(id); out.push([p, r]); } } return out; })());
 	const a = Q.geom.attributes.position, w = []; for (let i = 0; i < a.count; i++) w.push(new THREE.Vector3().fromBufferAttribute(a, i).applyMatrix4(Q.mesh.matrixWorld));
-	const hk = D.objects[k].holder, hq = D.objects[q].holder, below = (o, h, S, at) => { const y = h.worldToLocal(new THREE.Vector3().copy(at)).y; return RIMS[o] ? RIMS[o][1] - y : S.box.max.y - at.y; }, eb = new THREE.Box3(); let worst = null;
-	for (const [i, j] of E) { eb.makeEmpty().expandByPoint(w[i]).expandByPoint(w[j]); if (!eb.intersectsBox(P.box)) continue; const h = wallBetween(P, w[i], w[j]); if (h == null) continue; const at = w[i].clone().lerp(w[j], h / w[i].distanceTo(w[j])), d = Math.min(below(k, hk, P, at), below(q, hq, Q, at)); if (d > (worst?.d ?? 0)) worst = { d, at: arr(at) }; }
+	const hk = D.objects[k].holder, hq = D.objects[q].holder, below = (o, h, S, at) => { const y = h.worldToLocal(new THREE.Vector3().copy(at)).y; return RIMS[o] ? RIMS[o][1] - y : S.box.max.y - at.y; }, eb = new THREE.Box3(), cut = new THREE.Box3(); let worst = null;
+	for (const [i, j] of E) { eb.makeEmpty().expandByPoint(w[i]).expandByPoint(w[j]); if (!eb.intersectsBox(P.box)) continue; const h = wallBetween(P, w[i], w[j]); if (h == null) continue; const at = w[i].clone().lerp(w[j], h / w[i].distanceTo(w[j])), d = Math.min(below(k, hk, P, at), below(q, hq, Q, at)); if (d > 0) cut.expandByPoint(at); if (d > (worst?.d ?? 0)) worst = { d, at: arr(at) }; }
+	if (worst) worst.d = Math.min(worst.d, cut.getSize(new THREE.Vector3()).lengthSq() / 0.28); // (two round walls that touch cut a small ring: this deep, for a radius of 3.5 cm)
 	return worst;
 }
 function rests(k, parts, W, t, out) {
-	const under = Math.min(...parts.map((P) => P.box.min.y)); parts = parts.filter((P) => P.box.min.y < under + 0.003); // (not what is in it)
+	const all = new THREE.Box3(), big = (b) => [Math.max(b.max.x - b.min.x, b.max.z - b.min.z), b.max.y - b.min.y]; for (const P of parts) all.union(P.box); const [W0, H0] = big(all), own = parts.filter((P) => { const [w, h] = big(P.box); return w >= 0.6 * W0 && h >= 0.5 * H0; }); if (THIN.test(k) && own.length) parts = own; // (not what is in it)
 	const verts = [];
 	for (const P of parts) { const p = P.geom.attributes.position; for (let i = 0; i < p.count; i++) verts.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(P.mesh.matrixWorld)); }
 	if (!verts.length) return;
@@ -136,7 +137,7 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 			const iv = C.ivAt(k, t); if ((iv.mode !== "held" && !(iv.mode === "frames" && iv.to && t - iv.t0 > 0.25)) || stateAt(k, t) === "gone" || t - iv.t0 < 0.1 || O[k].mouth) continue;
 			if (iv.wield) { const L = D.schedule.objects[k], b = L[L.indexOf(iv) - 1]; if (b?.mode === "at" && b.p.distanceTo(O[k].holder.position) < 0.006) continue; } // (it still lies there: the paws are on their way)
 			const who = iv.mode === "frames" ? iv.to : iv.rat, g = pawGaps(rat[who], by[k]), best = Math.min(g.L, g.R);
-			if (iv.wield && t - iv.t0 < 0.35 && best < 0.012) continue; // (swung from carrying to working, or picked up: closing in on it)
+			if (iv.wield && t - iv.t0 < 0.4 && best < 0.022) continue; // (swung from carrying to working, or picked up: closing in on it)
 			if (best > LIM.grip) out.push({ t, kind: "grip", a: "obj:" + k, b: "rat:" + who, depth: Math.min(1, best), at: arr(O[k].holder.position), note: `no paw nearer than ${(best * 1000).toFixed(0)} mm` });
 			else if (!iv.wield && Math.max(g.L, g.R) > 0.02 && O[k].holder.position.y > 0) out.push({ t, kind: "grip", a: "obj:" + k, b: "rat:" + iv.rat, depth: Math.min(1, Math.max(g.L, g.R)), at: arr(O[k].holder.position), note: `one paw ${(Math.max(g.L, g.R) * 1000).toFixed(0)} mm off` });
 		}

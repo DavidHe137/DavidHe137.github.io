@@ -3,11 +3,11 @@
 	"places": {
 		"hold_up": {"at": [0.7685147999999999, 0.92, -0.3843476], "yaw": 53},
 		"n_drop": {"at": [1.62, 1.04, -0.289], "yaw": 180},
-		"n_stir": {"at": [1.62, 1.04, -0.314], "yaw": 180},
+		"n_stir": {"at": [1.62, 1.04, -0.311], "yaw": 180},
 		"b_watch": {"at": [1.747, 1.0595, -0.386], "yaw": -120},
 		"b_give": {"at": [1.7225, 1.0595, -0.358], "yaw": -65},
 		"by_fill": {"at": [-0.282, 0.92, -0.2], "yaw": 90},
-		"plate_nap": {"at": [-0.437, 0.9676, -0.405], "yaw": 0}
+		"plate_nap": {"at": [-0.4335, 0.9676, -0.4], "yaw": 90}
 	},
 	"objects": [
 		{"id": "noodles", "type": "noodles", "state": "dry", "at": "hand", "rim": true, "holdY": 0.106, "holdZ": 0.041},
@@ -275,12 +275,12 @@
 			{"rat": "porter_b", "do": "reared_idle"}
 		]},
 		{"id": "portions", "steps": [
-			{"rat": "plater", "go": "plate_nap", "face": 0, "at0": 2},
-			{"rat": "plater", "do": "nap_in", "at": "plate_nap", "face": 0, "at0": 6},
-			{"rat": "plater", "do": "nap", "at": "plate_nap", "face": 0, "loops": 18},
-			{"rat": "plater", "do": "nap_out", "at": "plate_nap", "face": 0},
-			{"rat": "plater", "do": "groom_face", "at": "plate_nap", "face": 0},
-			{"rat": "plater", "do": "groom_belly", "at": "plate_nap", "face": 0, "at0": 86},
+			{"rat": "plater", "go": "plate_nap", "face": 90, "at0": 2},
+			{"rat": "plater", "do": "nap_in", "at": "plate_nap", "face": 90, "at0": 6},
+			{"rat": "plater", "do": "nap", "at": "plate_nap", "face": 90, "loops": 18},
+			{"rat": "plater", "do": "nap_out", "at": "plate_nap", "face": 90},
+			{"rat": "plater", "do": "groom_face", "at": "plate_nap", "face": 90},
+			{"rat": "plater", "do": "groom_belly", "at": "plate_nap", "face": 90, "at0": 86},
 			{"rat": "plater", "go": "p_plater", "face": 90, "clip": "carry_pair", "after": "tomatoes_in"},
 			{"rat": "plater", "do": "sniff_air", "at": "p_plater", "face": 90, "look": "colander"},
 			{"crew": ["plater"], "do": {"lead": "portion_lead"}, "at": "p_plater", "face": 90, "tool": "plating_spider", "after": "fill_1"},
@@ -288,12 +288,12 @@
 			{"state": "noodle_clump_1", "is": "gone", "rat": "plater", "on": "release"},
 			{"state": "bowl_1", "is": "noodles", "rat": "plater", "on": "release"},
 			{"cue": "filled_1", "rats": ["plater"]},
-			{"rat": "plater", "go": "plate_nap", "face": 0, "clip": "carry_pair"},
-			{"rat": "plater", "do": "groom_belly", "at": "plate_nap", "face": 0},
-			{"rat": "plater", "do": "nap_in", "at": "plate_nap", "face": 0, "at0": 132},
-			{"rat": "plater", "do": "nap", "at": "plate_nap", "face": 0, "loops": 8},
-			{"rat": "plater", "do": "nap_out", "at": "plate_nap", "face": 0},
-			{"rat": "plater", "do": "groom_face", "at": "plate_nap", "face": 0},
+			{"rat": "plater", "go": "plate_nap", "face": 90, "clip": "carry_pair"},
+			{"rat": "plater", "do": "groom_belly", "at": "plate_nap", "face": 90},
+			{"rat": "plater", "do": "nap_in", "at": "plate_nap", "face": 90, "at0": 132},
+			{"rat": "plater", "do": "nap", "at": "plate_nap", "face": 90, "loops": 8},
+			{"rat": "plater", "do": "nap_out", "at": "plate_nap", "face": 90},
+			{"rat": "plater", "do": "groom_face", "at": "plate_nap", "face": 90},
 			{"rat": "plater", "go": "p_plater", "face": 90, "clip": "carry_pair", "after": "bowl_1_up"},
 			{"rat": "plater", "do": "sniff_air", "at": "p_plater", "face": 90, "look": "colander"},
 			{"crew": ["plater"], "do": {"lead": "portion_lead"}, "at": "p_plater", "face": 90, "tool": "plating_spider", "after": "fill_2"},
@@ -301,9 +301,9 @@
 			{"state": "noodle_clump_2", "is": "gone", "rat": "plater", "on": "release"},
 			{"state": "bowl_2", "is": "noodles", "rat": "plater", "on": "release"},
 			{"cue": "filled_2", "rats": ["plater"]},
-			{"rat": "plater", "go": "plate_nap", "face": 0, "clip": "carry_pair"},
-			{"rat": "plater", "do": "groom_face", "at": "plate_nap", "face": 0},
-			{"rat": "plater", "do": "sniff_air", "at": "plate_nap", "face": 0, "at0": 214},
+			{"rat": "plater", "go": "plate_nap", "face": 90, "clip": "carry_pair"},
+			{"rat": "plater", "do": "groom_face", "at": "plate_nap", "face": 90},
+			{"rat": "plater", "do": "sniff_air", "at": "plate_nap", "face": 90, "at0": 214},
 			{"rat": "plater", "go": "p_plater", "face": 90, "clip": "carry_pair", "after": "on_table_2"},
 			{"rat": "plater", "do": "reared_idle", "at": "p_plater", "face": 90, "look": "colander"},
 			{"crew": ["plater"], "do": {"lead": "portion_lead"}, "at": "p_plater", "face": 90, "tool": "plating_spider", "after": "fill_3"},
@@ -314,7 +314,8 @@
 			{"cue": "all_filled", "rats": ["plater"]},
 			{"rat": "plater", "go": "plate_nap", "face": 0, "clip": "carry_pair"},
 			{"rat": "plater", "do": "groom_flank_L", "at": "plate_nap", "face": 0},
-			{"rat": "plater", "do": "groom_face", "at": "plate_nap", "face": 0, "at0": 272}
+			{"rat": "plater", "do": "groom_face", "at": "plate_nap", "face": 0, "at0": 272},
+			{"rat": "plater", "turn": "reared_idle", "tau": 0, "face": 90, "for": 0.6, "at0": 291}
 		]}
 	]
 }
