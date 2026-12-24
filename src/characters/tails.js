@@ -64,6 +64,7 @@ export function planTails(cx) {
 		const price = (x, y, z, i, gy) => {
 			let c = 0; const r = (0.0052 - 0.0036 * i / N) * k;
 			for (const o of O) {
+				if (o.radiusAt && y < o.y1 && y > o.y0 - 0.006) { const R = o.radiusAt(o.y1 - o.y0), m = Math.hypot(x - o.x, z - o.z) - R - r; if (m < 0.006 && R - o.radiusAt(y - o.y0) < 0.06) c += m < 0 ? 5 : 2; } // (under the rim of a bowl it would be caught there as soon as it stirs)
 				const d = off(o, x, y, z); if (d > CLEAR + r) continue;
 				if (o.flat) { if (d < r) c += 3; continue; } // (it can lie across a spoon, but need not)
 				const m = d - r; c += m < 0.002 ? 30 + 2000 * (0.002 - m) : 3 * ((CLEAR - m) / CLEAR) ** 2;
