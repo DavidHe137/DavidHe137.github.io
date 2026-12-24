@@ -95,7 +95,8 @@ rat look at what it does, can one see what is going on?
 Kinds of fault: `stuck` (two things at rest whose surfaces cross along a seam that goes up and down: a crate through the wall of a bowl, a candle in a
 board. A measure of depth does not see that, the walls are thinner than what it tolerates), `through` (the same for what moves), `self` (its paws in its own head or body), `tail`,
 `support` (it would tip over), `rat_prop`, `rat_rat`, `prop_prop`, `held_vs_holder`, `held_vs_surface` (one mesh inside another, how deep), `rest` (a thing lies on nothing, or over an
-edge), `grip` (nobody's paws at a thing that is carried), `reach` (a paw stops more than a centimetre short of what it reaches for, for longer than a hand-over takes), `jump` (more than 6 cm in one frame), `foot`, `rat_float`, `rat_sunk`. What may touch is in `tools/check/allow.json`, with the reason.
+edge), `grip` (nobody's paws at a thing that is carried), `balance` (nobody could carry it like that: its weight is more than 45 mm
+beside the paws that hold it, and it lies on nothing else either), `reach` (a paw stops more than a centimetre short of what it reaches for, for longer than a hand-over takes), `jump` (more than 6 cm in one frame), `foot`, `rat_float`, `rat_sunk`. What may touch is in `tools/check/allow.json`, with the reason.
 
 ## Several at once
 
