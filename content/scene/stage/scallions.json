@@ -1,8 +1,8 @@
 {
 	"note": "One rat cuts, the other carries what is cut to the dish by the board, one handful at a time. A peeler sprinkles greens from a second dish on every bowl that comes back to the table and brings that dish to the board to have it filled up again.",
 	"places": {
-		"bunch": {"at": [-0.729, 0.932, -0.361], "yaw": 90},
-		"heap": {"at": [-0.69, 0.932, -0.3296], "yaw": 0},
+		"bunch": {"at": [-0.729, 0.932, -0.3630], "yaw": 90},
+		"heap": {"at": [-0.69, 0.932, -0.3276], "yaw": 0},
 		"stock": {"at": [-0.86, 0.92, -0.237], "yaw": 0},
 		"at_stock": {"at": [-0.784, 0.92, -0.2277], "yaw": -97},
 		"watch_cut": {"at": [-0.75, 0.92, -0.224], "yaw": 150},

@@ -23,7 +23,7 @@ import * as THREE from "three";
 import * as C from "./check_page.js";
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), r3 = (x) => Math.round(x * 1000) / 1000, arr = (p) => [r3(p.x), r3(p.y), r3(p.z)];
-const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.0045, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01, balance: 0.045 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
+const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.0045, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01, balance: 0.045, shaft: 0.004 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
 let D, E;
 
 export async function setup(opts = {}) {
@@ -49,6 +49,7 @@ function loose(k, rat, t, parts, was, out) { // no paw at a thing that somebody 
 	const iv = C.ivAt(k, t), h = D.objects[k].holder; if (iv.mode !== "held" || D.objects[k].mouth || stateAt(k, t) === "gone") return; const g = gripOf(k, iv);
 	if (was.from?.distanceTo(h.position) < 0.006 || (g.after?.mode === "at" && g.after.p.distanceTo(h.position) < 0.006)) return; // (it lies there still, or already: the paws are on their way)
 	const R = rat[iv.rat]; if (!R) return; C.poseRat(R); const d = pawGaps(R, parts), best = Math.min(d.L, d.R), steady = t - g.t0 > 0.4 && g.t1 - t > 0.4;
+	if (steady && D.objects[k].level && Math.min(d.L, d.R) > 0.0025) out.push({ t, kind: "grip", a: "obj:" + k, b: "rat:" + iv.rat, depth: best, at: arr(h.position), note: `a handful, ${(best * 1000).toFixed(1)} mm over the paws it lies on` });
 	const off = steady && best > LIM.grip, before = was.off; was.off = off; if (best > LIM.loose || (off && before)) out.push({ t, kind: "grip", a: "obj:" + k, b: "rat:" + iv.rat, depth: Math.min(1, best), at: arr(h.position), note: `no paw nearer than ${(best * 1000).toFixed(0)} mm` });
 }
 // ---------- walls: what is on the far side of one from the bone (or the shaft) it belongs to, has gone through it ----------
@@ -120,8 +121,9 @@ function rests(k, parts, W, t, out) {
 	for (let i = 0; i < foot.length; i += step) { rc.set(v.set(foot[i].x, foot[i].y + 0.01, foot[i].z), DOWN); const h = rc.intersectObjects(targets, false)[0]; if (!h) continue; const g = foot[i].y - h.point.y; gap = Math.min(gap, g); if (g < 0.005) on.push(foot[i]); }
 	if (gap > LIM.rest) { out.push({ t, kind: "rest", a: "obj:" + k, b: "air", depth: Math.min(1, gap), at: arr(c), note: `lies ${isFinite(gap) ? (gap * 1000).toFixed(0) + " mm" : "far"} above what is under it` }); return; }
 	if (/^(wok|pot)$/.test(k)) return; // (a round bottom hangs between the bars, a flat one stands on their knobs)
-	rc.set(v.copy(c), DOWN); rc.far = 0.045; if (D.objects[k].holder && rc.intersectObjects(targets, false)[0]) return; // (a ladle lies on its cup and the end of its handle: fine as long as it does not stick out over an edge)
-	for (let a = 0; a < 8; a++) { w.set(Math.cos(a * Math.PI / 4), 0, Math.sin(a * Math.PI / 4)); let far = -Infinity; for (const p of on) far = Math.max(far, v.subVectors(p, c).dot(w)); if (far < -0.006) { out.push({ t, kind: "rest", a: "obj:" + k, b: "edge", depth: -far, at: arr(c), note: `its middle is ${(-far * 1000).toFixed(0)} mm beyond what carries it` }); return; } }
+	{ let m = 0; const q = new THREE.Vector3(), tri = [0, 1, 2].map(() => new THREE.Vector3()); c.set(0, 0, 0); // (where its weight is: every bit of its surface weighs the same)
+		for (const P of parts) { const a = P.geom.attributes.position, ix = P.geom.index, n = ix ? ix.count : a.count; for (let f = 0; f < n; f += 3) { for (let e = 0; e < 3; e++) tri[e].fromBufferAttribute(a, ix ? ix.getX(f + e) : f + e).applyMatrix4(P.mesh.matrixWorld); q.subVectors(tri[1], tri[0]).cross(w.subVectors(tri[2], tri[0])); const l = q.length(); m += l; for (const p of tri) c.addScaledVector(p, l / 3); } } c.divideScalar(m || 1); }
+	for (let a = 0; a < 8; a++) { w.set(Math.cos(a * Math.PI / 4), 0, Math.sin(a * Math.PI / 4)); let far = -Infinity; for (const p of on) far = Math.max(far, v.subVectors(p, c).dot(w)); if (far < -0.01) { out.push({ t, kind: "rest", a: "obj:" + k, b: "edge", depth: -far, at: arr(c), note: `its middle is ${(-far * 1000).toFixed(0)} mm beyond what carries it` }); return; } }
 }
 
 // two things at rest that stand in one another: their surfaces cross along a line that goes up and down (one on top of the
@@ -274,6 +276,18 @@ export function selfHit(R) { // the worst of it, if it is a fault
 	return worst;
 }
 
+// a shaft that runs through a rat: how deep the middle of a handle gets into a head or a body (it is a few millimetres thick, so the
+// walls of one are never deep inside the other; the arms that hold it are left out). Only right after armsIn(R)
+const SIX = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((q) => new THREE.Vector3(...q).normalize());
+const walled = (P, p) => { let n = 0; for (const u of SIX) { ray.set(p, u); const h = P.bvh.raycastFirst(ray, THREE.DoubleSide); if (h && C.faceNormal(P.geom, h.faceIndex, qb).dot(u) > 0) n++; } return n >= 5; }; // (the skin is open where the arms were: it has to be the inside of it that is seen, to nearly every side)
+export function skewered(k, parts, R) {
+	const P = ownBody(R).part, H = D.objects[k].holder.matrixWorld, L = shaftOf(k, parts).map((p) => p.clone().applyMatrix4(H)), p = new THREE.Vector3(); let worst = null;
+	for (let i = 0; i + 1 < L.length; i++) for (let u = 0, n = Math.ceil(L[i].distanceTo(L[i + 1]) / 0.002); u < n; u++) {
+		p.lerpVectors(L[i], L[i + 1], u / n); if (!P.box.containsPoint(p)) continue; const d = C.sdRaw(P, p, 0.04); if (d?.behind && d.d > (worst?.d ?? 0) && walled(P, p)) worst = { d: d.d, at: arr(p) };
+	}
+	return worst;
+}
+
 // ---------- what is poured, sprinkled, cracked open or dropped goes into something ----------
 const FROM = { pour: "lip", flick: "lip", sprinkle: "paws", split: "tip", splash: "fell" }, FROM_CLIP = { "pour contact": "lip", "pour drained": "lip", "crack_lead drop": "tip" };
 export function spills(e, out) { // e.at: where it starts and what is straight below that, as the director noted it when the moment passed
@@ -359,6 +373,7 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 				if (w) told.push({ t, kind: "tail", a: "rat:" + Q.id, b: "rat:" + R.id, depth: w.d, at: arr(w.p.p), bone: w.p.n, note: `their tails go through each other (${(w.d * 1000).toFixed(0)} mm)` });
 			}
 			const x = selfHit(R); if (x) told.push({ t, kind: "self", a: "rat:" + R.id, b: "itself", depth: x.d, at: x.at, bone: x.bone, note: x.note });
+			for (const k in by) if (SHAFT.test(k) && by[k].some((p) => p.box.intersectsBox(R.box))) { const y = skewered(k, by[k], R); if (y && y.d > LIM.shaft) told.push({ t, kind: "through", a: "obj:" + k, b: "rat:" + R.id, depth: y.d, at: y.at, note: `its handle runs ${(y.d * 1000).toFixed(0)} mm under the skin` }); }
 		}
 		const rc = new THREE.Raycaster(); rc.layers.enableAll(); rc.firstHitOnly = true; rc.far = 0.3;
 		for (const R of W.rats) { // feet

@@ -611,6 +611,7 @@ export async function createDirector(opts) {
 			if (kids.some(([, nm]) => nm === want)) for (const [c, nm] of kids) c.visible = nm === want;
 			if (!dyn[`${obj.type}_${state}`]) { obj.sharedVis = v; obj.sharedKids = kids; }
 		}
+		if (obj.size) { v.scale.multiplyScalar(obj.size[0]); v.position.y += obj.size[1] * (1 - obj.size[0]); } // size: [how big, about which point of the shaft]: a tool made for the one who holds it
 		v.visible = false;
 		obj.holder.add(v);
 		return (obj.states[key] = v);
@@ -1733,7 +1734,7 @@ export async function createDirector(opts) {
 	const _gpp = new THREE.Vector3(), _gqq = new THREE.Quaternion(), clipGrip = (id, seg, t) => { const T = STAGE?.tracks[id + ":" + seg.clip]; if (!T) return null; const f = Math.max(0, Math.min(T.length - 1.001, (seg.tau ? seg.tau(t) : t - seg.t0) % ((T.length - 1) / 30) * 30)), i = Math.floor(f); return { held: T[i].held || T[i + 1].held, L: T[i].L.clone().lerp(T[i + 1].L, f - i), R: T[i].R.clone().lerp(T[i + 1].R, f - i) }; };
 	function holdGrip(k, iv, t) { // (a staff is held where the paws are, wherever that is along it)
 		holdPose(k, iv, t, _gpp, _gqq); const Y = _gpa.set(0, 1, 0).applyQuaternion(_gqq), R = objects[k]._rim, staff = objects[k].staff ? iv._sy - _gpp.y - (R && t - R.t >= 0 && t - R.t < 0.12 ? R.y : 0) : 0, yaw = ratObjects[iv.rat].rotation.y; Y.multiplyScalar(Math.abs(Y.y) > 0.3 ? staff / Y.y : 0); _gqq.invert();
-		const at = (sg) => (objects[k].level ? new THREE.Vector3(0.008 * sg, -0.012, 0) : new THREE.Vector3(0.006 * sg, 0.004 * sg * (staff ? 2 : 1), 0)).applyAxisAngle(_up, yaw).add(Y).applyQuaternion(_gqq); return { L: at(1), R: at(-1) };
+		const at = (sg) => (objects[k].level ? new THREE.Vector3(0.008 * sg, -0.012, 0.0032) : new THREE.Vector3(0.006 * sg, 0.004 * sg * (staff ? 2 : 1), 0)).applyAxisAngle(_up, yaw).add(Y).applyQuaternion(_gqq); return { L: at(1), R: at(-1) };
 	}
 	function gripsAt(k, iv, t) {
 		const L = SEG[iv.rat], si = segAt(iv.rat, t), mine = (v) => v && v.mode === "held" && v.rat === iv.rat, was = OBJ[k][OBJ[k].indexOf(iv) - 1];
@@ -2105,7 +2106,7 @@ export async function createDirector(opts) {
 		if (LOAD) {
 			const w = LOAD.runs.find(([a, b]) => t >= a && t < b + 0.35);
 			LOAD.g.visible = !!w;
-			if (w) { const k = Math.min(smooth((t - w[0]) / 0.15), 1 - smooth((t - w[1]) / 0.35)); LOAD.g.scale.setScalar(Math.max(0.01, k)); LOAD.g.position.y = LOAD.y + (1 - k) * 0.02; } // slides out over the lip
+			if (w) { const k = Math.min(smooth((t - w[0]) / 0.15), 1 - smooth((t - w[1]) / 0.35)); LOAD.g.scale.setScalar(LOAD.k * Math.max(0.01, k)); LOAD.g.position.y = LOAD.y + (1 - k) * 0.02 * LOAD.k; } // slides out over the lip
 		}
 	}
 	// what lies in the wok between being tipped in and the next state (the egg was gone for 16 seconds, the scallion whites for 10)
@@ -2127,9 +2128,9 @@ export async function createDirector(opts) {
 		const at = (clip, name) => ids.flatMap((id) => SEG[id]).filter((g) => g.clip === clip).flatMap((g) => (meta[clip]?.events || []).filter((e) => e.name === name).map((e) => g.t0 + e.t - (g.tau ? g.tau(g.t0) : 0)).filter((t, i) => t < g.t1 && (!g.tau || Math.abs(g.tau(t) - (meta[clip].events.filter((e) => e.name === name)[i].t)) < 0.06))).sort((a, b) => a - b);
 		const pours = at("ladle_pour_lead", "pour"), runs = at("ladle_lead", "scoop").map((a) => [a, pours.find((b) => b > a)]).filter((r) => r[1]);
 		m.name = "fx_ladle_load"; m.visible = false; m.traverse((c) => { c.userData.noBatch = true; }); // (alone in a batch of three the vertex ranges got mixed)
-		 m.position.set(0, 0.198, -0.061);
+		const [k, y0] = o.size || [1, 0], y = y0 + (0.198 - y0) * k; m.position.set(0, y, -0.061 * k);
 		o.holder.add(m);
-		return { g: m, y: 0.198, runs };
+		return { g: m, y, k, runs };
 	})();
 
 	// every state model an object goes through in the cycle, built now (hidden): made on first use, a served bowl appeared

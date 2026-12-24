@@ -100,6 +100,8 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 			if (stand && !box.isEmpty()) stand.add(standLabel(kind, box));
 		}
 	}
+	// the roots of the spring onions stuck out below the stalks: the whole bunch stood on their tips, 8 mm above the board
+	object.traverse((o) => { if (/^scal_.*_roots$/.test(o.name) && o.isMesh) { o.scale.multiply(new THREE.Vector3(0.6, 0.7, 0.62)); o.position.x += 0.0014; o.position.y += 0.0044; o.position.z *= 0.3; } });
 	settleProps(object); // single pieces that hung in the air (settle.js)
 	// the floor plan of the stage script (docs/contracts/stage.md): offsets on the authored places
 	for (const [name, d] of Object.entries(MOVED)) { const o = object.getObjectByName(name); if (!o) continue; o.position.add(new THREE.Vector3(d[0], d[1], d[2])); if (d[3]) o.scale.multiply(new THREE.Vector3(...[d[3]].flat(), ...(d[3].length ? [] : [d[3], d[3]]))); }

@@ -177,7 +177,7 @@
 			{"rat": "cracker_2", "do": "nap", "loops": 25},
 			{"rat": "cracker_2", "do": "nap_out"},
 			{"rat": "cracker_2", "do": "fours_idle", "for": 3, "look": "porter_b", "hold": true},
-			{"rat": "cracker_2", "go": "c2_late", "after": "on_table_2"},
+			{"rat": "cracker_2", "go": "right_back", "after": "ladle_back"},
 			{"rat": "cracker_2", "do": "groom_flank_R"},
 			{"rat": "cracker_2", "go": "whisk_r", "clip": "carry_pair"},
 			{"rat": "cracker_2", "do": "eat_b", "at": "whisk_r", "loops": 2, "look": "egg_bowl"},
