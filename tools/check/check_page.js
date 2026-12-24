@@ -73,7 +73,7 @@ function sdRaw(part, p, maxD) {
 	faceNormal(part.geom, hit.faceIndex, _n);
 	_v.subVectors(_q, hit.point);
 	const len = _v.length();
-	return { d: hit.distance * part.scale, behind: _n.dot(_v) < 0 && !(len > 1e-5 && -_n.dot(_v) / len < 0.7) };
+	return { d: hit.distance * part.scale, behind: _n.dot(_v) < 0 && !(len > 1e-5 && -_n.dot(_v) / len < 0.7), face: hit.faceIndex };
 }
 function within(part, p, r) { _q.copy(p).applyMatrix4(part.inv); return !!part.bvh.closestPointToPoint(_q, _cp, 0, r / part.scale); }
 // deepest confirmed point among candidates [{d, p}] (parity checked deepest-first, at most `tries`)
@@ -239,9 +239,10 @@ export async function init(opts = {}) {
 }
 
 // object parts for this sample (visible, eligible meshes of each director object)
-function objectParts() {
+function objectParts(ids = null) { // ids: only these
 	const out = [];
 	for (const [oid, o] of Object.entries(D.objects || {})) {
+		if (ids && !ids.includes(oid)) continue;
 		o.holder.updateMatrixWorld(true);
 		o.holder.traverse((m) => {
 			if (!eligible(m) || !worldVisible(m)) return;
@@ -557,5 +558,7 @@ export function debug(ratId, objId) {
 }
 
 // for tools/check/stage_page.js
-export const world = () => ({ statics, objs: objectParts(), rats, glassSupport, standBoxes });
-export { signedDist, within, ivAt, recipeT, entityOf, poseRat, skinRat };
+export const world = (ids = null) => ({ statics, objs: objectParts(ids), rats, glassSupport, standBoxes });
+// a part for a mesh whose points are in the world already and move
+export function skinPart(S, geom, id) { if (!S) { const I = new THREE.Matrix4(); S = { mesh: { uuid: "part_" + id }, geom, bvh: new MeshBVH(geom, { maxLeafSize: 8 }), mw: I, inv: I.clone(), scale: 1, ent: "rat:" + id, kind: "rat", key: id, label: id, box: new THREE.Box3() }; geom.boundsTree = S.bvh; } else S.bvh.refit(); S.box.copy(geom.boundingBox); return S; }
+export { signedDist, sdRaw, faceNormal, confirmDeepest, within, ivAt, recipeT, entityOf, poseRat, skinRat, allowed, objectParts };

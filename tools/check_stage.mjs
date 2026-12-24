@@ -25,7 +25,7 @@ for (const c of mine) { c.removeAllListeners("exit"); c.kill(); }
 const by = new Map(), out = [];
 for (const x of raw.sort((a, b) => a.t0 - b.t0)) {
 	const k = [x.kind, x.a, x.b, x.kind === "handoff" ? x.t0 : ""].join("|"), g = by.get(k);
-	if (g && x.t0 - g.t1 <= opt.step * 2.2) { g.t1 = Math.max(g.t1, x.t1); if (x.depth > g.depth) Object.assign(g, { depth: x.depth, tw: x.tw, at: x.at, bone: x.bone, note: x.note, aMesh: x.aMesh, bMesh: x.bMesh, doing: x.doing }); } else { const q = { ...x }; by.set(k, q); out.push(q); }
+	if (g && x.t0 - g.t1 <= (/^(self|tail)$/.test(x.kind) ? 3 : opt.step * 2.2)) { g.t1 = Math.max(g.t1, x.t1); if (x.depth > g.depth) Object.assign(g, { depth: x.depth, tw: x.tw, at: x.at, bone: x.bone, note: x.note, aMesh: x.aMesh, bMesh: x.bMesh, doing: x.doing }); } else { const q = { ...x }; by.set(k, q); out.push(q); }
 }
 const re = opt.only && new RegExp(opt.only), L = out.filter((x) => !re || re.test([x.kind, x.a, x.b].join(" ")));
 for (const x of plan.problems) console.log("PLAN  " + (typeof x === "string" ? x : `${x.at || x.step || ""}: ${x.msg || x.why || JSON.stringify(x)}`));
