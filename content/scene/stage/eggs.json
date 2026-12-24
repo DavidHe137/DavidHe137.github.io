@@ -1,0 +1,42 @@
+{
+	"note": "Two rats crack the last eggs into the bowl beside the crate and whisk them; the seasoner salts them. The shells go back into the carton.",
+	"places": {
+		"sticks": {"at": [0.849, 0.92, -0.385], "yaw": 0}
+	},
+	"objects": [
+		{"id": "egg_1", "type": "egg", "state": "whole", "at": "auto"},
+		{"id": "egg_1b", "type": "egg_shell", "state": "gone"},
+		{"id": "egg_2", "type": "egg", "state": "whole", "in": "carton", "slot": [0.022, 0.039, -0.029], "slotRot": [90, 0, 0]},
+		{"id": "egg_3", "type": "egg", "state": "whole", "in": "carton", "slot": [0.022, 0.039, 0.029], "slotRot": [90, 0, 0]},
+		{"id": "chopsticks", "type": "chopsticks", "state": "_", "at": "sticks"}
+	],
+	"tasks": [
+		{"id": "eggs", "at": 1.5, "steps": [
+			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "crack_lead", "partner": "crack_partner"}, "on": "egg_bowl", "face": 0, "tool": "egg_1", "keep": true},
+			{"state": "egg_1", "is": "shells", "rat": "cracker_1", "on": "split"},
+			{"split": "egg_1", "part": "egg_1b", "to": "cracker_2", "rat": "cracker_1"},
+			{"state": "egg_bowl", "is": "raw2", "rat": "cracker_1", "on": "drop"},
+			{"rat": "cracker_1", "put": "egg_1", "to": {"in": "carton", "slot": [-0.022, 0.03, -0.029]}, "face": 180},
+			{"rat": "cracker_1", "go": "p_cracker_1"},
+			{"cue": "cracked", "rats": ["cracker_1"]},
+			{"rat": "cracker_2", "put": "egg_1b", "to": {"in": "carton", "slot": [-0.022, 0.03, 0.029]}, "face": 180},
+			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "whisk_lead", "partner": "whisk_partner"}, "on": "egg_bowl", "face": 0, "tool": "chopsticks", "grips": [3, 2], "loops": 9, "to": "sticks", "reach": 0.09, "after": "salted"},
+			{"state": "egg_bowl", "is": "beaten", "rat": "cracker_1", "on": "none", "frac": 0.45}
+		]},
+		{"id": "salt", "after": ["cracked"], "steps": [
+			{"rat": "seasoner", "do": "pinch", "on": "egg_bowl", "face": 200},
+			{"state": "egg_bowl", "is": "salted", "rat": "seasoner", "on": "sprinkle"},
+			{"cue": "salted", "rats": ["seasoner"]}
+		]},
+		{"id": "crackers_off", "after": ["eggs"], "steps": [
+			{"rat": "cracker_1", "back": 0.15},
+			{"cue": "whisked", "rats": ["cracker_1", "cracker_2"]},
+			{"rat": "cracker_1", "go": "on_board_b", "after": "tomatoes_in"}
+		]},
+		{"id": "cracker_2_off", "after": ["eggs"], "steps": [
+			{"rat": "cracker_2", "back": 0.16},
+			{"cue": "whisked_2", "rats": ["cracker_2"]},
+			{"rat": "cracker_2", "go": "on_board_c", "after": "tomatoes_in"}
+		]}
+	]
+}

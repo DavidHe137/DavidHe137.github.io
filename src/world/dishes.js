@@ -257,6 +257,14 @@ export function compostHeap() {
 	return m;
 }
 
+// the lid the two cooks stand on: three boards on the crate, reaching a little over the hob's edge (origin: middle of its underside)
+export function crateLid() {
+	const W = 0.172, H = 0.0115, D = 0.222, parts = [tint(new THREE.BoxGeometry(W, H, D).translate(0, H / 2, 0), C("#a9743f"))];
+	for (const k of [-1, 1]) parts.push(tint(new THREE.PlaneGeometry(W * 0.996, 0.0016).rotateX(-Math.PI / 2).translate(0, H + 0.0003, k * D / 6), C("#6d4524"))); // the gaps between the boards
+	for (const [x, z] of [[-1, -1], [-1, 0], [-1, 1], [1, -1], [1, 0], [1, 1]]) parts.push(tint(new THREE.CircleGeometry(0.0016, 10).rotateX(-Math.PI / 2).translate(x * W * 0.44, H + 0.0004, z * D / 3), C("#4b3a2c"))); // nails
+	return mesh(parts);
+}
+
 // labels for the two plain boxes the rats stand on at the range: a kitchen matchbox (red) and a tea tin (green). Thin
 // plates on their faces, in the stand's own frame (box = its bounds there), so grips, footing and collision stay the box's own.
 const sheet = (w, h, c, seg = 0) => tint(seg ? new THREE.CircleGeometry(w, seg) : new THREE.PlaneGeometry(w, h), c); // faces +z

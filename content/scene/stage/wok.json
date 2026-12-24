@@ -1,0 +1,69 @@
+{
+	"note": "The two cooks stay on the crate: they lift the egg bowl off the counter beside them, pour, stir, do the same with the tomatoes, taste, and the chef ladles the sauce into the bowls that are held up to them.",
+	"places": {
+		"p_handup": {"at": [1.0, 0.9878, -0.235], "yaw": 180}
+	},
+	"objects": [
+
+	],
+	"tasks": [
+		{"id": "eggs_in", "after": ["whisked", "whisked_2"], "steps": [
+			{"swing": "egg_bowl", "crew": ["chef", "taster"], "from": 270, "face": 90, "at": "p_chef", "way": "right", "wayIn": "left"},
+			{"crew": ["chef", "taster"], "do": {"lead": "pour", "partner": "pour_help"}, "on": "wok", "face": 90, "tool": "egg_bowl", "grips": [0, 1], "keep": true},
+			{"fill": "egg_bowl", "rat": "chef", "on": "contact", "until": "drained"},
+			{"state": "egg_bowl", "is": "empty", "rat": "chef", "on": "drained"},
+			{"swing": "egg_bowl", "crew": ["chef", "taster"], "face": 270, "down": "egg_bowl_home", "way": "left"},
+			{"cue": "eggs_out", "rats": ["taster", "chef"]},
+			{"swing": "", "crew": ["chef", "taster"], "face": 90, "at": "p_chef", "way": "right"},
+			{"crew": ["chef", "taster"], "do": {"lead": "wok_stir", "partner": "wok_stir_partner"}, "on": "wok", "face": 90, "tool": "wok_spoon", "grips": [2], "loops": 6, "lean": "wok"},
+			{"state": "wok", "is": "scramble", "rat": "chef", "on": "contact"}
+		]},
+		{"id": "tomatoes_to_wok", "after": ["eggs_in", "tomatoes_in"], "steps": [
+			{"swing": "egg_bowl", "crew": ["chef", "taster"], "from": 270, "face": 90, "at": "p_chef", "way": "right", "wayIn": "left"},
+			{"crew": ["chef", "taster"], "do": {"lead": "pour", "partner": "pour_help"}, "on": "wok", "face": 90, "tool": "egg_bowl", "grips": [0, 1], "keep": true},
+			{"fill": "egg_bowl", "rat": "chef", "on": "contact", "until": "drained"},
+			{"state": "egg_bowl", "is": "empty", "rat": "chef", "on": "drained"},
+			{"drop": "tomato_1", "into": "wok", "slot": [0, 0.02, 0.02], "rat": "chef", "on": "contact", "far": 0.3},
+			{"drop": "tomato_2", "into": "wok", "slot": [0.02, 0.02, -0.02], "rat": "chef", "on": "contact", "far": 0.3},
+			{"drop": "tomato_3", "into": "wok", "slot": [-0.02, 0.02, 0], "rat": "chef", "on": "contact", "far": 0.3},
+			{"state": "wok", "is": "saucy", "rat": "chef", "on": "drained"},
+			{"state": "tomato_1", "is": "gone", "rat": "chef", "on": "drained"},
+			{"state": "tomato_2", "is": "gone", "rat": "chef", "on": "drained"},
+			{"state": "tomato_3", "is": "gone", "rat": "chef", "on": "drained"},
+			{"swing": "egg_bowl", "crew": ["chef", "taster"], "face": 270, "down": "egg_bowl_home", "way": "left"},
+			{"swing": "", "crew": ["chef", "taster"], "face": 90, "at": "p_chef", "way": "right"},
+			{"crew": ["chef", "taster"], "do": {"lead": "wok_fold", "partner": "wok_fold_partner"}, "on": "wok", "face": 90, "tool": "wok_spoon", "grips": [2], "loops": 7, "lean": "wok"},
+			{"crew": ["chef", "taster"], "do": {"lead": "taste_lead", "partner": "taste_partner"}, "on": "wok", "face": 90, "tool": "wok_spoon", "grips": [0], "lean": "wok"},
+			{"state": "wok", "is": "final", "rat": "chef", "on": "verdict"},
+			{"cue": "sauce_ready", "rats": ["chef"]}
+		]},
+		{"id": "taster_off", "after": ["tomatoes_to_wok"], "steps": [
+			{"rat": "taster", "pick": "ladle", "face": 180},
+			{"rat": "taster", "go": "ladle_wait"}
+		]},
+		{"id": "take_ladle", "after": ["sauce_ready", "taster_off"], "steps": [
+			{"rat": "chef", "go": "p_handup"},
+			{"give": "ladle", "from": "taster", "to": "chef"},
+			{"rat": "chef", "go": "p_chef", "face": 90}
+		]},
+		{"id": "serve", "after": ["take_ladle"], "steps": [
+			{"crew": ["chef"], "do": {"lead": "ladle_lead"}, "at": "p_chef", "face": 90, "tool": "ladle", "keep": "ready", "readyAt": 2.7, "after": "bowl_1_up"},
+			{"rat": "chef", "turn": "ladle_lead", "tau": 2.7, "face": 233, "with": "ladle"},
+			{"crew": ["chef"], "do": {"lead": "ladle_pour_lead"}, "at": "p_chef", "face": 233, "tool": "ladle", "keep": "ready"},
+			{"state": "bowl_1", "is": "served", "rat": "chef", "on": "pour"},
+			{"cue": "sauced_1", "rats": ["chef"]},
+			{"crew": ["chef"], "do": {"lead": "ladle_lead"}, "at": "p_chef", "face": 90, "tool": "ladle", "keep": "ready", "readyAt": 2.7, "after": "bowl_2_up"},
+			{"state": "wok", "is": "low", "rat": "chef", "on": "scoop"},
+			{"rat": "chef", "turn": "ladle_lead", "tau": 2.7, "face": 233, "with": "ladle"},
+			{"crew": ["chef"], "do": {"lead": "ladle_pour_lead"}, "at": "p_chef", "face": 233, "tool": "ladle", "keep": "ready"},
+			{"state": "bowl_2", "is": "served", "rat": "chef", "on": "pour"},
+			{"cue": "sauced_2", "rats": ["chef"]},
+			{"crew": ["chef"], "do": {"lead": "ladle_lead"}, "at": "p_chef", "face": 90, "tool": "ladle", "keep": "ready", "readyAt": 2.7, "after": "bowl_3_up"},
+			{"state": "wok", "is": "empty", "rat": "chef", "on": "scoop"},
+			{"rat": "chef", "turn": "ladle_lead", "tau": 2.7, "face": 233, "with": "ladle"},
+			{"crew": ["chef"], "do": {"lead": "ladle_pour_lead"}, "at": "p_chef", "face": 233, "tool": "ladle", "keep": "ready"},
+			{"state": "bowl_3", "is": "served", "rat": "chef", "on": "pour"},
+			{"cue": "sauced_3", "rats": ["chef"]}
+		]}
+	]
+}

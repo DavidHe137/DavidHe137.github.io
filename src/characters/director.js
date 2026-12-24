@@ -57,6 +57,7 @@ import { dishModel } from "../world/dishes.js";
 import * as THREE from "three";
 import { createRig, readAnimMeta, retargetClips, rng, propCorrection } from "./rig.js";
 import { createCollide } from "./collide.js";
+import { compileStage, holdOf } from "./stage.js";
 
 const V3 = (a) => new THREE.Vector3(a?.[0] ?? 0, a?.[1] ?? 0, a?.[2] ?? 0);
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -283,6 +284,7 @@ export async function createDirector(opts) {
 	const CYCLE = cfg.cycle || 660;
 	const FADE = cfg.fade ?? 0.3;
 	const counter = cfg.counterY ?? 0.92;
+	const STRICT = !!cfg.strict; // a stage script (stage.js): nothing is moved away from where the script puts it
 	// §25d: the plan's collision data (height grid, surfaces, static obstacle boxes, resolved places) is baked
 	// from the full-render scene by tools/bake_cycle.mjs, so the plan does not depend on which render
 	// geometry is loaded (kitchen_lean/props_lean differ by millimetres and read differently in a raster).
@@ -313,7 +315,7 @@ export async function createDirector(opts) {
 	function place(name) {
 		if (placeCache[name]) return placeCache[name];
 		const d = cfg.places?.[name];
-		const cp = COLL?.places[name];
+		const cp = STRICT ? null : COLL?.places[name];
 		if (cp) return (placeCache[name] = { p: V3(cp.p), yaw: cp.yaw, src: cp.src, inside: !!d?.inside });
 		let p = null, yaw = 0, src = "fallback";
 		if (!d) { warn(`unknown place '${name}'`); return (placeCache[name] = { p: new THREE.Vector3(0, counter, -0.3), yaw: 0 }); }
@@ -455,6 +457,7 @@ export async function createDirector(opts) {
 		n.updateWorldMatrix(true, false);
 		const wp = n.getWorldPosition(new THREE.Vector3());
 		o.adopted = n;
+		o.was = { parent: n.parent, p: n.position.clone(), q: n.quaternion.clone(), s: n.scale.clone() };
 		o.anchor = wp; // its authored world position (used when the object has no 'at')
 		o.holder.position.copy(wp);
 		o.holder.updateMatrixWorld(true);
@@ -696,15 +699,16 @@ export async function createDirector(opts) {
 		SEG[id] = [];
 	}
 	for (const o of Object.values(objects)) {
-		const at = o.in ? null : o.at ? place(o.at) : o.anchor ? { p: o.anchor, yaw: 0 } : place("nowhere");
+		const later = STRICT && !o.in && ((!o.at && !o.node) || o.at === "auto" || o.at === "hand" || typeof o.at === "object"); // the stage compiler finds out where it is
+		const at = o.in ? null : later ? { p: new THREE.Vector3(0, -2, 0), yaw: 0 } : o.at && o.at !== "auto" ? place(o.at) : o.anchor ? { p: o.anchor, yaw: 0 } : place("nowhere");
 		OBJ[o.id] = [{ t0: 0, mode: o.in ? "in" : "at", in: o.in, slot: o.slot, rot: o.in && o.slotRot ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.slotRot.map((v) => (v * Math.PI) / 180))) : null, p: at ? at.p.clone().add(V3(o.slot)) : null, yaw: o.yaw != null ? THREE.MathUtils.degToRad(o.yaw) : at?.yaw || 0 }]; // slotRot (deg): how it sits in its container (eggs upright in the carton cups)
 		OST[o.id] = [{ t: 0, state: o.state }];
 	}
 	// homes inside a prop's box start at its edge instead (unless the place says inside: true)
-	for (const id of ids) if (!R_[id].pinned && !place(R_[id].home || id).inside) rs[id].p.copy(footing(clearSpot(offEdge(rs[id].p), 0), 0));
+	if (!STRICT) for (const id of ids) if (!R_[id].pinned && !place(R_[id].home || id).inside) rs[id].p.copy(footing(clearSpot(offEdge(rs[id].p), 0), 0));
 	// §23a: waiting rats spread out (no herds): relax homes to >= HOME_GAP apart on their support,
 	// out of props; then a little seeded variety in facing so they do not all stare the same way
-	{
+	if (!STRICT) {
 		const HOME_GAP = cfg.homeGap ?? 0.1;
 		const free = ids.filter((id) => !R_[id].pinned && !place(R_[id].home || id).inside);
 		const prevHome = Object.fromEntries(free.map((id) => [id, rs[id].p.clone()]));
@@ -1055,6 +1059,7 @@ export async function createDirector(opts) {
 	const FOOT = {}, SIZE = {};
 	// an object's solid box in its own frame. Most props load after the plan is made: measured then, a bowl was a box of no
 	// size, and every route went through the bowls, the tomatoes and the dishes. The sizes come with the collision data.
+	const HOLDF = {}, holdFrame = (k) => (HOLDF[k] ||= holdOf(sizeOf(k), objects[k]));
 	const sizeOf = (k) => {
 		if (SIZE[k]) return SIZE[k];
 		const b = COLL?.sizes?.[k];
@@ -1616,6 +1621,21 @@ export async function createDirector(opts) {
 		}
 		taskEnd[task.id] = Math.max(start, ...[...touched].map((r) => rs[r].t));
 	};
+	let STAGE = null;
+	if (STRICT) {
+		pending.length = 0;
+		// the tool of a clip at a time, in the frame of the rat as it stands
+		const toolAt = (id, clip, tau) => {
+			const tm = meta[clip]?.tool; if (!tm) return null;
+			const m = new THREE.Matrix4().multiplyMatrices(rigs[id].bone(`prop.${tm.side || "R"}`).matrixWorld, propCorr[id][tm.side || "R"]).multiply(sampleTool(tm, tau, 30, meta[clip].loop !== false)), pos = new THREE.Vector3(), quat = new THREE.Quaternion();
+			m.decompose(pos, quat, new THREE.Vector3());
+			return { pos, quat };
+		};
+		const tS = performance.now();
+		STAGE = compileStage({ holdFrame, cfg, ids, R_, rs, SEG, OBJ, OST, LOOK, CREW, FILLS, DRIVES, CYCLE, objects, meta, place, ground, onLevel, solidAbove, hasClip, clipLen, postureOf, act, walkLeg, addSeg, objPush, ivAt, objPosAt, evTime, idleClip, lookTarget, rigs, ratObjects, sizeOf, toolAt, isTool: (k) => !!PROP_AXES[objects[k].type] && !objects[k].restUpright, setSrc: (s) => { SRC = s; } });
+		STAGE.ms = Math.round(performance.now() - tS);
+		for (const m of STAGE.problems) console.warn("[stage]", m);
+	}
 	while (pending.length) {
 		let best = -1;
 		for (let i = 0; i < pending.length; i++) {
@@ -1630,7 +1650,7 @@ export async function createDirector(opts) {
 	}
 	// loop closure: everybody walks home and idles until the cycle ends
 	SRC = "loop_close";
-	for (const id of ids) {
+	if (!STRICT) for (const id of ids) {
 		const S = rs[id];
 		if (S.t < CYCLE - 3) walk(id, place(R_[id].home || id).p, { allowInside: place(R_[id].home || id).inside });
 		if (S.t < CYCLE) act(id, idleClip(id), { for: CYCLE - S.t });
@@ -1872,7 +1892,7 @@ export async function createDirector(opts) {
 			SRC = src0; SEG[id] = all; Object.assign(rs[id], keep);
 		}
 	}
-	{ const ms = performance.now(); if (QUAD && ASIDE.min > 0) for (const id of ids) if (!R_[id].pinned) stepAside(id); asides.ms = performance.now() - ms; }
+	{ const ms = performance.now(); if (QUAD && ASIDE.min > 0 && !STRICT) for (const id of ids) if (!R_[id].pinned) stepAside(id); asides.ms = performance.now() - ms; }
 	// ---------- errands ----------
 	// The recipe is a chain (eggs, tomatoes, wok), so a cook waits its turn four minutes in five: sixteen rats, twelve of them
 	// standing about. A long wait is now broken up by short outings with a reason (cfg.errands.sights: read the recipe card, peer into the
@@ -2036,7 +2056,7 @@ export async function createDirector(opts) {
 			SRC = src0; Object.assign(rs[id], keep);
 		}
 	}
-	{ const ms = performance.now(); if (QUAD && ERR.sights.length && ASIDE.min > 0) for (let pass = 0; pass < (savedOut ? 1 : 2); pass++) for (const id of ids) errands(id, pass); outings.ms = performance.now() - ms; }
+	{ const ms = performance.now(); if (QUAD && !STRICT && ERR.sights.length && ASIDE.min > 0) for (let pass = 0; pass < (savedOut ? 1 : 2); pass++) for (const id of ids) errands(id, pass); outings.ms = performance.now() - ms; }
 	// what a waiting rat does with itself (idle_clips.js): grooming and sniffing on its haunches, a stretch or a scratch on
 	// four feet, a nap when it has nothing to do for a long time. Never the same thing twice running; at most FILL.asleep
 	// rats nap at once, so the kitchen always looks staffed.
@@ -2302,7 +2322,7 @@ export async function createDirector(opts) {
 		return out;
 	};
 	let TOUCH = [];
-	if (typeof fetch !== "undefined" && opts.touchups !== false) { try { const r = await fetch(opts.touchupsUrl || "/content/scene/touchups.json"); if (r.ok) { const j = await r.json(); TOUCH = anchorTouch(Array.isArray(j) ? j : j.entries || []); } } catch {} }
+	if (typeof fetch !== "undefined" && opts.touchups !== false && !STRICT) { try { const r = await fetch(opts.touchupsUrl || "/content/scene/touchups.json"); if (r.ok) { const j = await r.json(); TOUCH = anchorTouch(Array.isArray(j) ? j : j.entries || []); } } catch {} }
 	if (typeof location !== "undefined" && /[?&]objtouch=0/.test(location.search)) TOUCH = TOUCH.filter((e) => !e.obj);
 	// a resting object never moves by itself: an object entry applies only if the object is in someone's paws at both ends
 	// of its ramps (the spoon slid 12 cm across the counter on its own; QA saw those as teleports). ?objtouch=all: every entry
@@ -2589,7 +2609,7 @@ export async function createDirector(opts) {
 			} else rigs[id].setStride(null);
 			rigs[id].lookAt(null);
 		}
-		if (!BAKE) { // §25d: a baked cycle already holds these (no per-frame raycasts)
+		if (!BAKE && !STRICT) { // §25d: a baked cycle already holds these (no per-frame raycasts)
 			if (dw < 0.999) separate(tt);
 			if (!warm) { settleSupports(tt); if (RESOLVE) { resolveContacts(tt); resolveContacts(tt); resolveContacts(tt, null, true); settleSupports(tt); } } // offline only (tools/bake_cycle.mjs sets ?resolve=1): two resolve passes converge, then re-seat
 			// unbaked (a partial roster, ?bake=0, a stale bake): ease the passes' corrections at the bake's
@@ -2639,6 +2659,12 @@ export async function createDirector(opts) {
 		for (const c of crewNow) {
 			const o = objects[c.tool], rig = rigs[c.rat];
 			if (!o || !rig) continue;
+			if (c.sides) { // both paws on whatever it holds, also while it is lifted, handed over and set down: on the rim nearest to the rat
+				const H = holdFrame(c.tool), r = ratObjects[c.rat], bx = sizeOf(c.tool), w2 = Math.min(smooth((tt - (c.t0 - 0.2)) / 0.25), 1 - smooth((tt - c.t1) / 0.25)), hp = o.holder.position;
+				const an = Math.atan2(r.position.x - hp.x, r.position.z - hp.z), ph = Math.asin(Math.min(0.85, 0.023 / H.r)), y = hp.y + bx.min.y + (H.rim ? H.h - 0.004 : H.h * 0.5), R = H.r * (H.rim ? 0.97 : 0.95);
+				for (const [hs, sg] of [["L", -1], ["R", 1]]) rig.setHandTarget(hs, tmpA.set(hp.x + Math.sin(an + sg * ph) * R, y, hp.z + Math.cos(an + sg * ph) * R), w2);
+				continue;
+			}
 			const w = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.3), 1 - smooth((tt - c.t1) / 0.3)) * (1 - (o.glide?.left || 0)); // a tool still on its way is not reached for
 			if (c.paws) { rig.setHandTarget("L", tmpA.copy(c.paws[0]).applyMatrix4(o.holder.matrixWorld), w); rig.setHandTarget("R", tmpA.copy(c.paws[1]).applyMatrix4(o.holder.matrixWorld), w); continue; }
 			const g = gripLocal(o.type, c.grip, o);
@@ -2652,6 +2678,18 @@ export async function createDirector(opts) {
 		if (ropes.length) updateRopes(tt);
 	}
 	// ---------- environment drives + ropes ----------
+	// a thing in both paws (stage script): in its hold frame; rises from where it lay, sinks to where it is put
+	function holdPose(k, iv, t, pos, quat) {
+		const H = holdFrame(k), r = ratObjects[iv.rat], b = sizeOf(k), up = iv.lift, dn = iv.lower;
+		pos.copy(iv.off || _z0).setY(0); if (!iv.off) pos.z = H.z;
+		pos.applyAxisAngle(_up, r.rotation.y).add(r.position);
+		let y = r.position.y + H.y;
+		if (up && t < up[1]) y = THREE.MathUtils.lerp(up[2], y, smooth((t - up[0]) / (up[1] - up[0])));
+		if (dn && t > dn[0]) y = THREE.MathUtils.lerp(y, dn[2], smooth((t - dn[0]) / (dn[1] - dn[0])));
+		pos.y = y - (b.isEmpty() ? 0 : b.min.y);
+		quat.setFromAxisAngle(_up, r.rotation.y);
+	}
+	const _z0 = new THREE.Vector3();
 	const driveBase = {};
 	function sampleCurve(c, t) {
 		if (!c) return 0;
@@ -2734,6 +2772,7 @@ export async function createDirector(opts) {
 		Rb.setPosition(t[0], t[1], t[2]);
 		return _Cb.clone().multiply(Rb).multiply(_CbT);
 	}
+	const _g0 = new THREE.Quaternion(), MOUTH_ACROSS = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2).multiply(LAY_FLAT);
 	const LADLE_LEVEL = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2); // its cup opens upward on the way (it was carried on its side)
 	function heldPose(o, iv, seg, t, pos, quat) {
 		const rig = rigs[iv.rat];
@@ -2741,12 +2780,13 @@ export async function createDirector(opts) {
 		// the clip's exported tool frame drives the object only when it is authored for this
 		// object type (any hand, two-handed vessels included); a foreign clip's frame is ignored
 		const own = tm && (iv.wield || tm.name === o.type || (!tm.name && tm.side === iv.hand));
-		const nose = QUAD && (seg.kind === "walk" || seg.kind === "hop" || postureOf(seg.clip) === "fours") ? rig.bone("nose") || rig.bone("head") : null;
+		const nose = QUAD && (STRICT ? o.mouth || (postureOf(seg.clip) === "fours" && seg.clip !== "settle") : seg.kind === "walk" || seg.kind === "hop" || postureOf(seg.clip) === "fours") ? rig.bone("nose") || rig.bone("head") : null;
 		if (nose && !own) { // on all fours a rat carries small things in its mouth
 			nose.getWorldPosition(pos);
 			pos.y -= 0.006 * ratObjects[iv.rat].scale.y;
 			quat.setFromAxisAngle(_up, ratObjects[iv.rat].rotation.y);
-			if (carryTilt(o, "mouth")) quat.multiply(CARRY_TILT.mouth);
+			if (STRICT) { if (PROP_AXES[o.type]) quat.multiply(MOUTH_ACROSS); else quat.multiply(_g0.setFromAxisAngle(_up, Math.PI / 2)); } // crosswise, like a dog with a stick
+			else if (carryTilt(o, "mouth")) quat.multiply(CARRY_TILT.mouth);
 			if (o.type === "ladle") quat.multiply(LADLE_LEVEL);
 			return "mouth";
 		} else if (own || iv.hand === "R" || iv.hand === "L") {
@@ -2922,6 +2962,8 @@ export async function createDirector(opts) {
 			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); if (iv.rot) h.quaternion.multiply(iv.rot); } }
 			else if (iv.mode === "held") {
 				const L = SEG[iv.rat], si = segAt(iv.rat, t);
+				if (STRICT && !iv.wield && !o.mouth) { how = "hold"; holdPose(id, iv, t, h.position, h.quaternion); h.scale.set(1, 1, 1); applyParts(o, iv, L[si], t); }
+				else {
 				const hm = (how = heldPose(o, iv, L[si], t, h.position, h.quaternion));
 				// crossfading into/out of a clip with its own tool frame: blend the held transform too
 				const w = FADE > 0 && si > 0 ? smooth((t - L[si].t0) / FADE) : 1;
@@ -2946,6 +2988,7 @@ export async function createDirector(opts) {
 				}
 				// parts (meta extras.parts): e.g. the egg's bottom shell rides prop.L between 'split' and 'nest'
 				applyParts(o, iv, L[si], t);
+				}
 			} else if (iv.mode === "frames") { // a part riding the lead's per-frame track (lead root space)
 				const fr = meta[iv.seg.clip].parts[iv.key].frames;
 				const f = Math.max(0, Math.min(fr.length - 1, Math.round((iv.seg.tau ? iv.seg.tau(t) : t - iv.seg.t0) * 30)));
@@ -3304,7 +3347,7 @@ export async function createDirector(opts) {
 	// the bake's own sampling page (?resolve=1) never runs it
 	const COLLIDE = await (async () => {
 		const flag = typeof location !== "undefined" ? new URLSearchParams(location.search).get("collide") : null;
-		if (RESOLVE || flag === "0" || cfg.collide === false || opts.collide === false) return null;
+		if (STRICT || RESOLVE || flag === "0" || cfg.collide === false || opts.collide === false) return null;
 		const contain = (k, t) => { const out = new Set(); let iv = ivAt(k, t), g = 0; while (iv && iv.mode === "in" && iv.in && g++ < 6) { out.add(iv.in); iv = ivAt(iv.in, t); } for (const j in OBJ) { let jv = ivAt(j, t), h = 0, x = j; while (jv && jv.mode === "in" && jv.in && h++ < 6) { if (jv.in === k) { out.add(j); break; } x = jv.in; jv = ivAt(x, t); } } return out; };
 		const _bb = new THREE.Box3();
 		return await createCollide({
@@ -3361,7 +3404,15 @@ export async function createDirector(opts) {
 		ratObjects,
 		rigs,
 		objects,
-		schedule: { segments: SEG, objects: OBJ, states: OST, tasks: taskEnd, asides, outings },
+		schedule: { segments: SEG, objects: OBJ, states: OST, tasks: STAGE?.ends || taskEnd, cues: STAGE?.cues, asides, outings, crew: CREW },
+		stage: STAGE,
+		dispose() { // takes its objects out of the scene again (tools swap the script in a running page: ctx.replan)
+			for (const o of Object.values(objects)) {
+				if (o.adopted) { o.was.parent.add(o.adopted); o.adopted.position.copy(o.was.p); o.adopted.quaternion.copy(o.was.q); o.adopted.scale.copy(o.was.s); o.adopted.visible = true; }
+				for (const n of Object.values(o.partNodes || {})) n.removeFromParent();
+				o.holder.removeFromParent();
+			}
+		},
 		// world-space XZ boxes of the props at cycle time t (for dance paths, the engine, debugging)
 		obstacles: (t = 0) => obstacles.map((o) => { const c = o.obj ? objPosAt(o.obj, t) : o.anchor; return { name: o.name, obj: o.obj, min: c.clone().add(o.min), max: c.clone().add(o.max) }; }),
 		events: { tasks: taskEnd },

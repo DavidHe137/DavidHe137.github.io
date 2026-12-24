@@ -14,7 +14,7 @@ const SKIP_NAME = /^col_|^fx_|fx$|steam|haze|smoke|shadow|decal|droplet|puddle|h
 const SKIP_MAT = /^(GLASS|LIQUID|FX_|SHADOW)|shadow|decal|reflection/i;
 const SKIP_BONE = /whisker|eye|lid|brow|^ik_|^root$|tongue|teeth/i;
 const PAW_BONE = /^(hand|finger|prop|thumb)/i;
-const CAP = 0.05;
+let CAP = 0.05;
 const EDGE = { y: 0.92, z: 0, x0: -2.04, x1: 1.05 }; // the worktop's front edge (the stove starts at x1)
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Vector3(), _n = new THREE.Vector3();
 const _cp = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
@@ -205,6 +205,7 @@ function allowed(x, t) {
 export async function init(opts = {}) {
 	E = window.__engine; D = E.director;
 	O = { tol: 0.010, pawTol: 0.016, sinkTol: 0.010, floatTol: 0.010, objTol: 0.010, capQ: 0.9, coreQ: 0.5, ratStride: 3, gateK: 1, boneVerts: 80, objVerts: 160, allow: [], viewCams: ["default", "counter", "wide"], ...opts };
+	CAP = O.cap || 0.05;
 	O.allowRx = (O.allow || []).map((a) => ({ ...a, A: new RegExp(a.a), B: new RegExp(a.b || ".*"), K: new RegExp(a.kind || ".*") }));
 	propRoot = E.propsApi?.object || E.props?.object || null;
 	for (const [id, o] of Object.entries(D.ratObjects || {})) ratRoot.set(o, id);
@@ -375,9 +376,9 @@ export function sample(t, { only = null } = {}) {
 			}
 			if (!touch) continue;
 			const S = skinRat(R);
+			if (!crosses(P, S.part)) continue; // no surface crossing: apart, or wholly inside a closed shell (merged room/dressing)
 			const r = pairDepth(S, P, held ? S.paw : null, held ? pawPoints(R) : null);
 			if (!r || r.d <= O.tol) continue;
-			if (!crosses(P, S.part)) continue; // no surface crossing: wholly inside a closed shell (merged room/dressing)
 			const bone = boneOfPoint(R, r.at);
 			const tol = PAW_BONE.test(bone || "") ? O.pawTol : O.tol;
 			if (r.d <= tol) continue;
@@ -401,9 +402,9 @@ export function sample(t, { only = null } = {}) {
 		if (x === undefined) {
 			STATS.miss++;
 			const SA = skinRat(A), SB = skinRat(B);
-			const r1 = pairDepth(SA, SB.part, null), r2 = pairDepth(SB, SA.part, null);
+			const cut = crosses(SA.part, SB.part), r1 = cut && pairDepth(SA, SB.part, null), r2 = cut && pairDepth(SB, SA.part, null);
 			const r = !r1 ? r2 : !r2 ? r1 : r1.d >= r2.d ? r1 : r2;
-			x = !r || r.d <= O.tol || !crosses(SA.part, SB.part) ? null : { kind: "rat_rat", a: "rat:" + A.id, b: "rat:" + B.id, rats: [A.id, B.id], depth: r3(Math.min(r.d, CAP)), at: arr(r.at), bone: boneOfPoint(A, r.at) + "/" + boneOfPoint(B, r.at) };
+			x = !r || r.d <= O.tol ? null : { kind: "rat_rat", a: "rat:" + A.id, b: "rat:" + B.id, rats: [A.id, B.id], depth: r3(Math.min(r.d, CAP)), at: arr(r.at), bone: boneOfPoint(A, r.at) + "/" + boneOfPoint(B, r.at) };
 			if (!noCache) CACHE.set(ck, x);
 		} else STATS.hit++;
 		if (!x) continue;
@@ -552,3 +553,7 @@ export function debug(ratId, objId) {
 	return { ratBox: [arr(R.box.min), arr(R.box.max)], solidBox: [arr(S.part.box.min), arr(S.part.box.max)], root: arr(R.root.getWorldPosition(new THREE.Vector3())),
 		parts: parts.map((P) => ({ label: P.label, box: [arr(P.box.min), arr(P.box.max)], hit: R.box.intersectsBox(P.box), depth: pairDepth(S, P, null, null) })) };
 }
+
+// for tools/check/stage_page.js
+export const world = () => ({ statics, objs: objectParts(), rats, glassSupport, standBoxes });
+export { signedDist, within, ivAt, recipeT, entityOf, poseRat };

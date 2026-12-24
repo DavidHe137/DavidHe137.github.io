@@ -1,0 +1,676 @@
+{
+	"version": 3,
+	"strict": true,
+	"note": "The stage script (docs/contracts/stage.md): the floor plan is here, what happens at each station is in stage/<station>.json. Nothing is moved away from where it is written: what cannot be done is an error (tools/check_stage.mjs).",
+	"cycle": 330,
+	"cut": true,
+	"collision": "/content/scene/stage.collision.bin",
+	"counterY": 0.92,
+	"fade": 0.3,
+	"fill": {
+		"min": 4
+	},
+	"surfaces": [
+		{
+			"x": [
+				-2.0,
+				1.05
+			],
+			"z": [
+				-0.64,
+				0.0
+			],
+			"top": 0.92
+		},
+		{
+			"x": [
+				1.05,
+				1.8
+			],
+			"z": [
+				-0.64,
+				0.0
+			],
+			"top": 0.955
+		},
+		{
+			"x": [
+				1.8,
+				2.0
+			],
+			"z": [
+				-0.64,
+				0.0
+			],
+			"top": 0.92
+		},
+		{
+			"x": [
+				-1.9,
+				0.15
+			],
+			"z": [
+				-0.8,
+				-0.64
+			],
+			"top": 1.0
+		},
+		{
+			"x": [
+				0.17,
+				1.0
+			],
+			"z": [
+				-0.66,
+				-0.4
+			],
+			"top": 1.72
+		}
+	],
+	"obstacles": [
+		{
+			"name": "sink_basin",
+			"at": [
+				-1.58,
+				0.875,
+				-0.31
+			],
+			"size": [
+				0.56,
+				0.15,
+				0.42
+			],
+			"note": "the undermount sink is a hole: rats walk around it, never over it"
+		},
+		{
+			"name": "burner_grate_0",
+			"at": [
+				1.23,
+				0.94,
+				-0.47
+			],
+			"size": [
+				0.2,
+				0.06,
+				0.2
+			],
+			"note": "\u00a723a no rats on the hob: the grates are kept clear (the range top is flush at 0.92; stands and the back ledge stay usable)"
+		},
+		{
+			"name": "burner_grate_1",
+			"at": [
+				1.62,
+				0.94,
+				-0.47
+			],
+			"size": [
+				0.2,
+				0.06,
+				0.2
+			],
+			"note": "\u00a723a no rats on the hob: the grates are kept clear (the range top is flush at 0.92; stands and the back ledge stay usable)"
+		},
+		{
+			"name": "burner_grate_2",
+			"at": [
+				1.23,
+				0.94,
+				-0.17
+			],
+			"size": [
+				0.2,
+				0.06,
+				0.2
+			],
+			"note": "\u00a723a no rats on the hob: the grates are kept clear (the range top is flush at 0.92; stands and the back ledge stay usable)"
+		},
+		{
+			"name": "burner_grate_3",
+			"at": [
+				1.62,
+				0.94,
+				-0.17
+			],
+			"size": [
+				0.2,
+				0.06,
+				0.2
+			],
+			"note": "\u00a723a no rats on the hob: the grates are kept clear (the range top is flush at 0.92; stands and the back ledge stay usable)"
+		}
+	],
+	"obstacleIgnore": [
+		"prop_shelf_dressing",
+		"prop_fridge_dressing",
+		"prop_rainwear",
+		"prop_cookbooks",
+		"prop_letterboard"
+	],
+	"ratRadius": 0.034,
+	"vessels": {
+		"wok": {
+			"r": 0.175,
+			"h": 0.121
+		},
+		"egg_bowl": {
+			"r": 0.077,
+			"h": 0.09
+		},
+		"colander": {
+			"r": 0.112,
+			"h": 0.086
+		}
+	},
+	"fragments": [
+		"stage/eggs.json",
+		"stage/tomatoes.json",
+		"stage/wok.json",
+		"stage/noodles.json",
+		"stage/scallions.json",
+		"stage/table.json"
+	],
+	"roster": [
+		{
+			"id": "chef",
+			"home": "p_chef",
+			"idle": "idle_breathe"
+		},
+		{
+			"id": "taster",
+			"home": "p_taster",
+			"idle": "look_around"
+		},
+		{
+			"id": "seasoner",
+			"home": "p_seasoner",
+			"idle": "idle"
+		},
+		{
+			"id": "cracker_1",
+			"home": "p_cracker_1",
+			"idle": "idle_breathe"
+		},
+		{
+			"id": "cracker_2",
+			"home": "p_cracker_2",
+			"idle": "look_around"
+		},
+		{
+			"id": "scorer",
+			"home": "p_scorer",
+			"idle": "idle_breathe"
+		},
+		{
+			"id": "blancher",
+			"home": "p_blancher",
+			"idle": "look_around"
+		},
+		{
+			"id": "peeler_1",
+			"home": "p_peeler_1",
+			"idle": "idle"
+		},
+		{
+			"id": "peeler_2",
+			"home": "p_peeler_2",
+			"idle": "idle_breathe"
+		},
+		{
+			"id": "chopper",
+			"home": "p_chopper",
+			"idle": "look_around"
+		},
+		{
+			"id": "scallion_wash",
+			"home": "p_scallion_wash",
+			"idle": "idle"
+		},
+		{
+			"id": "scallion_cut",
+			"home": "p_scallion_cut",
+			"idle": "idle_breathe"
+		},
+		{
+			"id": "noodle_cook",
+			"home": "p_noodle_cook",
+			"idle": "look_around"
+		},
+		{
+			"id": "porter_a",
+			"home": "p_porter_a",
+			"idle": "idle"
+		},
+		{
+			"id": "porter_b",
+			"home": "p_porter_b",
+			"idle": "idle_breathe"
+		},
+		{
+			"id": "plater",
+			"home": "p_plater",
+			"idle": "look_around"
+		}
+	],
+	"places": {
+		"burner_pot": {
+			"at": [
+				1.62,
+				0.955,
+				-0.47
+			]
+		},
+		"wok_spot": {
+			"at": [
+				1.23,
+				0.955,
+				-0.17
+			]
+		},
+		"p_chef": {
+			"at": [
+				1.054,
+				0.9878,
+				-0.17
+			],
+			"yaw": 90
+		},
+		"p_taster": {
+			"at": [
+				1.054,
+				0.9878,
+				-0.24
+			],
+			"yaw": 90
+		},
+		"p_noodle_cook": {
+			"at": [
+				1.62,
+				1.04,
+				-0.315
+			],
+			"yaw": 180
+		},
+		"p_blancher": {
+			"at": [
+				1.756,
+				1.0595,
+				-0.391
+			],
+			"yaw": -85
+		},
+		"egg_bowl_home": {
+			"at": [
+				0.849,
+				0.92,
+				-0.187
+			],
+			"yaw": 0
+		},
+		"p_cracker_1": {
+			"at": [
+				0.8069999999999999,
+				0.92,
+				-0.31700000000000006
+			],
+			"yaw": 0
+		},
+		"p_cracker_2": {
+			"at": [
+				0.895,
+				0.92,
+				-0.32699999999999996
+			],
+			"yaw": 0
+		},
+		"carton_home": {
+			"at": [
+				0.7,
+				0.92,
+				-0.59
+			],
+			"yaw": 90
+		},
+		"p_seasoner": {
+			"at": [
+				0.885,
+				0.92,
+				-0.088
+			],
+			"yaw": 200
+		},
+		"salt_home": {
+			"at": [
+				0.802,
+				0.92,
+				-0.072
+			],
+			"yaw": 0
+		},
+		"tomato_board": {
+			"at": [
+				0.575,
+				0.958,
+				-0.165
+			],
+			"yaw": 0
+		},
+		"p_chopper": {
+			"at": [
+				0.6,
+				0.92,
+				-0.328
+			],
+			"yaw": 0
+		},
+		"cut": {
+			"at": [
+				0.637,
+				0.958,
+				-0.24
+			],
+			"yaw": 0
+		},
+		"p_scorer": {
+			"at": [
+				0.705,
+				0.958,
+				-0.12
+			],
+			"yaw": 180
+		},
+		"p_peeler_1": {
+			"at": [
+				0.255,
+				0.92,
+				-0.365
+			],
+			"yaw": 0
+		},
+		"p_peeler_2": {
+			"at": [
+				0.345,
+				0.92,
+				-0.365
+			],
+			"yaw": 0
+		},
+		"compost_home": {
+			"at": [
+				0.25,
+				0.92,
+				-0.53
+			],
+			"yaw": 0
+		},
+		"p_plater": {
+			"at": [
+				-0.433,
+				0.964,
+				-0.399
+			],
+			"yaw": 90
+		},
+		"colander_home": {
+			"at": [
+				-0.2,
+				0.92,
+				-0.49
+			],
+			"yaw": 0
+		},
+		"fill": {
+			"at": [
+				-0.2,
+				0.92,
+				-0.308
+			],
+			"yaw": 0
+		},
+		"p_scallion_cut": {
+			"at": [
+				-0.63,
+				0.92,
+				-0.45
+			],
+			"yaw": 0
+		},
+		"p_scallion_wash": {
+			"at": [
+				-0.59,
+				0.92,
+				-0.375
+			],
+			"yaw": 0
+		},
+		"t1": {
+			"at": [
+				0.2,
+				0.92,
+				-0.09
+			],
+			"yaw": 0
+		},
+		"t2": {
+			"at": [
+				-0.2,
+				0.92,
+				-0.09
+			],
+			"yaw": 0
+		},
+		"t3": {
+			"at": [
+				-0.6,
+				0.92,
+				-0.09
+			],
+			"yaw": 0
+		},
+		"p_porter_a": {
+			"at": [
+				-0.82,
+				0.92,
+				-0.165
+			],
+			"yaw": 90
+		},
+		"p_porter_b": {
+			"at": [
+				-0.82,
+				0.92,
+				-0.075
+			],
+			"yaw": 90
+		},
+		"ladle_home": {
+			"at": [
+				0.995,
+				0.92,
+				-0.555
+			],
+			"yaw": -90
+		},
+		"recipe": {
+			"at": [
+				0.467,
+				0.954,
+				-0.588
+			]
+		},
+		"kettle_home": {
+			"at": [
+				2.5,
+				1.84,
+				-0.35
+			]
+		},
+		"fridge_shelf": {
+			"at": [
+				2.295,
+				1.057,
+				-0.205
+			]
+		},
+		"sponge_home": {
+			"at": [
+				-1.68,
+				0.735,
+				-0.405
+			]
+		},
+		"bin": {
+			"at": [
+				-1.0,
+				0.92,
+				-0.55
+			]
+		}
+	},
+	"objects": [
+		{
+			"id": "recipe_card",
+			"type": "recipe_card",
+			"state": "_",
+			"at": "recipe"
+		},
+		{
+			"id": "wok",
+			"type": "wok",
+			"state": "dry",
+			"node": "prop_wok",
+			"ghost": true
+		},
+		{
+			"id": "pot",
+			"type": "pot",
+			"state": "full",
+			"node": "prop_pot",
+			"carryReach": 0.032,
+			"carryAt": [
+				[
+					0.147,
+					0.117,
+					0
+				],
+				[
+					-0.147,
+					0.117,
+					0
+				]
+			],
+			"levels": {
+				"empty": 0,
+				"full": 1,
+				"low": 0.3
+			},
+			"at": "burner_pot",
+			"ghost": true
+		},
+		{
+			"id": "egg_bowl",
+			"type": "egg_bowl",
+			"state": "raw1",
+			"node": "prop_egg_bowl",
+			"show": {
+				"raw1": "raw",
+				"raw2": "raw",
+				"raw3": "raw",
+				"raw4": "raw",
+				"salted": "raw"
+			},
+			"levels": {
+				"empty": 0,
+				"raw1": 0.25,
+				"raw2": 0.5,
+				"raw3": 0.75,
+				"raw4": 1,
+				"salted": 1,
+				"beaten": 1
+			},
+			"at": "egg_bowl_home"
+		},
+		{
+			"id": "carton",
+			"type": "carton",
+			"state": "_",
+			"at": "carton_home"
+		},
+		{
+			"id": "salt",
+			"type": "salt_cellar",
+			"state": "_",
+			"node": "prop_salt",
+			"seat": true,
+			"restUpright": true,
+			"at": "salt_home"
+		},
+		{
+			"id": "compost",
+			"type": "compost",
+			"state": "empty",
+			"node": "prop_compost",
+			"levels": {
+				"empty": 0,
+				"scraps": 0.5,
+				"full": 1
+			},
+			"at": "compost_home"
+		},
+		{
+			"id": "colander",
+			"type": "colander",
+			"state": "empty",
+			"node": "prop_colander",
+			"at": "colander_home"
+		},
+		{
+			"id": "ladle",
+			"type": "ladle",
+			"state": "_",
+			"restLift": -0.018,
+			"at": "ladle_home"
+		},
+		{
+			"id": "wok_spoon",
+			"type": "spoon",
+			"state": "_",
+			"layRoll": 90,
+			"at": {
+				"lean": "wok"
+			}
+		},
+		{
+			"id": "kettle",
+			"type": "kettle",
+			"state": "_",
+			"node": "prop_kettle",
+			"seat": true,
+			"at": "kettle_home"
+		},
+		{
+			"id": "sponge",
+			"type": "sponge",
+			"state": "_",
+			"at": "sponge_home"
+		},
+		{
+			"id": "bowl_1",
+			"type": "serving_bowl",
+			"state": "empty",
+			"at": "t1"
+		},
+		{
+			"id": "bowl_2",
+			"type": "serving_bowl",
+			"state": "empty",
+			"at": "t2"
+		},
+		{
+			"id": "bowl_3",
+			"type": "serving_bowl",
+			"state": "empty",
+			"at": "t3"
+		}
+	],
+	"tasks": []
+}

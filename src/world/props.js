@@ -37,7 +37,7 @@
 // GLASS_* (transmission/volume from extras), HELPER_* (hidden). Effects: pot steam (noise-advected lit
 // billboards), blue gas flames + flicker light, simmer bubbles, bobbing stew chunks, tea-mug and kettle
 // wisps, candle flame + flicker light. Everything animates only from the t passed in (deterministic).
-import { compostBowl, compostHeap, eggBowl, eggHeap, servingPlate, skimmerBasket, standLabel, wokFood } from "./dishes.js";
+import { compostBowl, compostHeap, eggBowl, eggHeap, servingPlate, skimmerBasket, standLabel, wokFood, crateLid } from "./dishes.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -98,9 +98,11 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 			if (stand && !box.isEmpty()) stand.add(standLabel(kind, box));
 		}
 	}
-	// the soup pot is filled and drained beside the sink: that is where the dish rack stood, so its plates came up through
-	// the pot. The rack goes to the right of it, the scallion board a little forward. (Offsets on the authored places.)
+	// the floor plan of the stage script (docs/contracts/stage.md): offsets on the authored places
 	for (const [name, d] of Object.entries(MOVED)) object.getObjectByName(name)?.position.add(new THREE.Vector3(...d));
+	// the cooks' crate: both of them stand on it with their toes over the hob's edge, so it is wider than it was made, under a lid
+	const crate = object.getObjectByName("stand_chef");
+	if (crate) { crate.position.x = 0.984; crate.position.z = -0.1775; crate.scale.multiply(new THREE.Vector3(1.164, 0.824, 1.41)); const lid = crateLid(); lid.name = "stand_chef_lid"; lid.position.set(1.004, 0.976, -0.1775); object.add(lid); }
 	object.traverse((o) => {
 		if (o.name.startsWith("socket_")) sockets[o.name] ??= o;
 		if (o.name.startsWith("state_")) o.visible = /^state_(whole|empty|raw|closed)(_\d+)?$/.test(o.name) || !o.parent.children.some((c) => /^state_(whole|empty|raw|closed)(_\d+)?$/.test(c.name));
@@ -791,7 +793,21 @@ function makeShaft({ from, to, radius0 = 0.15, radius1 = 0.6, color = "#ffd8a8",
 // flaps (animated), GLASS_/LIQUID_/HELPER_/emissive/transparent materials, and anything under a node with
 // userData.rides_on (fridge doors). high/medium: one mesh per material per prop. low: textures are flattened to
 // vertex colour (material.color x extras.avg_color); pure dressing merges into ONE mesh, other props into one each.
-export const MOVED = { prop_oil: [0.85, 0, -0.045], prop_dish_rack: [0.145, 0, -0.035], prop_scallion_board: [0, 0, 0.035] };
+export const MOVED = {
+	prop_oil: [0.85, 0, -0.045],
+	prop_board: [0.925, 0, 0.135], // the tomato board, beside the cooks' crate
+	stand_reader: [-0.053, 0, -0.168], // with the recipe card, against the back wall
+	prop_ice_bath: [-0.76, 0, -0.01], // beside the rats who peel what was in it
+	prop_candle: [-0.158, 0, -0.015], // out of the way of the compost bowl
+	stand_ladle: [-1.777, -0.036, -0.391], // the matchbox: the step of whoever fills the bowls with noodles
+	prop_scallion_board: [0.17, 0, -0.175],
+	prop_fruit_bowl: [-0.33, 0, 0.353],
+	prop_dish_rack: [0.02, 0, -0.04],
+	prop_garlic: [1.99, 0, -0.233],
+	prop_mug: [1.776, 0.058, 0.217], // on the cookbooks
+	prop_serving_plate: [0, -3, 0], // (not used)
+	stand_porters_group: [0, -3, 0],
+};
 const DRESSING = /^(prop_shelf_dressing|prop_rainwear|prop_cookbooks|prop_jars|prop_wine|prop_crock|prop_pepper|prop_garlic|prop_mug|prop_letterboard|prop_dish_rack|prop_napper_towel|prop_towel|prop_basil|prop_oil|prop_candle|prop_scallion_board)$/;
 // props the director moves as a whole (kept as their own merged mesh on low); every other static prop joins the
 // single low-tier mesh
