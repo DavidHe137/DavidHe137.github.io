@@ -128,7 +128,7 @@
 			{"rat": "cracker_1", "do": "reared_idle", "for": 4, "look": "egg_bowl", "hold": true},
 			{"rat": "cracker_1", "go": "rest_1", "after": "tomatoes_in", "clip": "carry_pair"},
 			{"rat": "cracker_1", "do": "reared_idle", "for": 6, "look": "egg_bowl", "hold": true},
-			{"rat": "cracker_1", "go": "foot_c", "after": "wedges"},
+			{"rat": "cracker_1", "go": "foot_c", "after": "in_11"},
 			{"rat": "cracker_1", "go": "top_c"},
 			{"rat": "cracker_1", "go": "on_board_c"},
 			{"rat": "cracker_1", "do": "scratch_L"},

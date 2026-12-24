@@ -53,6 +53,7 @@ export function compileStage(cx) {
 	for (const k in objects) if (cfg.places?.[k]) problems.push(`'${k}' is the name of a place and of a thing`);
 	let SRC = "";
 	const bad = (msg) => { problems.push(`${SRC}: ${msg}`); };
+	for (const c of cfg.clashes || []) problems.push(`names: ${c}`);
 	const at2 = (n) => place(n);
 	const posOf = (what, t) => (typeof what !== "string" ? V(what[0], what[1], what[2]) : objects[what] ? objPosAt(what, t) : place(what).p.clone());
 	const rot = (l, f, yaw) => V(l, 0, f).applyAxisAngle(UP, yaw);
@@ -643,6 +644,9 @@ export function compileStage(cx) {
 		if (!best && cfg.until) break; // (only the beginning, for a quick look)
 		if (!best) { const left = tasks.filter((t) => !t.done); if (left.length) { SRC = left[0].id; bad(`waits for something that never happens: ${left.map((t) => `${t.id}#${t.i} after ${JSON.stringify(t.i ? t.steps[t.i]?.after : t.after)}`).join("; ")}`); } break; }
 		const { T, start } = best, before = keep(), t00 = T.t; T.t = start;
+		if (T.i === 0) for (const o of tasks) if (o !== T && !o.done && o.i > 0 && !o.steps[o.i].after) { // called away in the middle of another task (which is not waiting for anything): what it left there comes much too late
+			const r = stepRats(T.steps[0]).find((q) => o.touched.has(q) && o.steps.slice(o.i).some((x) => x.go !== undefined && x.rat === q)); if (r) { SRC = T.id; bad(`calls ${r} away from ${o.id} at ${start.toFixed(0)} s (${o.id} has ${o.steps.length - o.i} steps to go)`); }
+		}
 		const st = T.steps[T.i++];
 		SRC = `${T.id}#${T.i - 1}`; setSrc(SRC);
 		const verb = VK.find((v) => st[v] !== undefined);

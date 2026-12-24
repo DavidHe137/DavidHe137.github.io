@@ -318,8 +318,7 @@ function pairDepth(S, P, skipPaw, pawPts) {
 // world-space vertex positions of a part: cached for statics, refreshed per sample for moving parts
 function worldVerts(P) {
 	const pos = P.geom.attributes.position;
-	if (P.kind !== "obj" && P.wv) return P.wv;
-	if (P.kind === "obj" && P.wvT === sampleId) return P.wv;
+	if (P.wv && (P.wvT === sampleId || (P.kind !== "obj" && P.kind !== "rat"))) return P.wv; // (a rat kept the points of the first sample for ever: false touches, and true ones missed)
 	const W = P.wv && P.wv.length === pos.count * 3 ? P.wv : new Float32Array(pos.count * 3);
 	for (let v = 0; v < pos.count; v++) { _w.fromBufferAttribute(pos, v).applyMatrix4(P.mw); W[v * 3] = _w.x; W[v * 3 + 1] = _w.y; W[v * 3 + 2] = _w.z; }
 	P.wv = W; P.wvT = sampleId;

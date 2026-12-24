@@ -216,16 +216,13 @@ async function loadConfig(opts) {
 	for (const f of cfg.fragments || []) {
 		try {
 			const frag = await (await fetch(base + f)).json();
-			Object.assign((cfg.places ||= {}), frag.places || {});
-			if (frag.surfaces) (cfg.surfaces ||= []).push(...frag.surfaces); // appended (e.g. a crate top)
-			for (const k of ["ropes", "obstacles"]) if (frag[k]) (cfg[k] ||= []).push(...frag[k]);
-			(cfg.roster ||= []).push(...(frag.roster || []).filter((r) => !cfg.roster.some((q) => q.id === r.id)));
-			for (const o of frag.objects || []) if (!(cfg.objects ||= []).some((x) => x.id === o.id)) cfg.objects.push(o);
-			for (const t of frag.tasks || []) {
-				const i = (cfg.tasks ||= []).findIndex((x) => x.id === t.id);
-				if (i >= 0) cfg.tasks[i] = t; else cfg.tasks.push(t); // a unit may replace a task by id
+			// a place, a thing or a task belongs to one station: a second one of the same name sent the first one's rats to the
+			// other's side of the counter. compileStage reports what is found here
+			for (const k in frag.places || {}) { if (cfg.places?.[k]) (cfg.clashes ||= []).push(`place ${k} (again in ${f})`); (cfg.places ||= {})[k] = frag.places[k]; }
+			for (const k of ["ropes", "obstacles", "surfaces"]) if (frag[k]) (cfg[k] ||= []).push(...frag[k]);
+			for (const k of ["roster", "objects", "tasks"]) for (const x of frag[k] || []) {
+				if ((cfg[k] ||= []).some((y) => y.id === x.id)) (cfg.clashes ||= []).push(`${k}: ${x.id} (again in ${f})`); else cfg[k].push(x);
 			}
-			for (const o of frag.objects || []) { const i = cfg.objects.findIndex((x) => x.id === o.id); if (i >= 0) cfg.objects[i] = o; }
 		} catch (e) { warn(`fragment ${f} failed: ${e.message}`); }
 	}
 	return cfg;

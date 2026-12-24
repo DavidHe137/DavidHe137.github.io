@@ -11,8 +11,8 @@
 		"table_c": {"at": [-0.587, 0.92, -0.235], "yaw": -20},
 		"knife_down": {"at": [-0.603, 0.932, -0.378], "yaw": -11},
 		"off_board": {"at": [-0.605, 0.92, -0.48], "yaw": 0},
+		"behind_board": {"at": [-0.66, 0.92, -0.489], "yaw": 60},
 		"nap_way": {"at": [-0.66, 0.92, -0.489], "yaw": -35},
-		"table_w": {"at": [-0.3351, 0.92, -0.153], "yaw": 65},
 		"nap_cut": {"at": [-0.72, 0.92, -0.503], "yaw": -75},
 		"nap_wash": {"at": [-0.77, 0.92, -0.105], "yaw": 95},
 		"cut_look": {"at": [-0.63, 0.95, -0.35]},
@@ -87,9 +87,8 @@
 			{"rat": "scallion_cut", "do": "groom_flank_R"},
 			{"rat": "scallion_cut", "do": "groom_belly"},
 			{"rat": "scallion_cut", "go": "off_board"},
-			{"rat": "scallion_cut", "go": "table_c"},
-			{"rat": "scallion_cut", "do": "reared_idle", "for": 0.6},
-			{"rat": "scallion_cut", "go": "t3_b", "clip": "carry_pair"}
+			{"rat": "scallion_cut", "go": "behind_board"},
+			{"rat": "scallion_cut", "do": "reared_idle", "for": 3}
 		]},
 		{"id": "gather", "at": 0.5, "steps": [
 			{"rat": "scallion_wash", "go": "watch_cut"},
@@ -157,9 +156,8 @@
 			{"state": "greens_h", "is": "gone", "rat": "scallion_wash", "on": "-", "frac": 0.66},
 			{"fill": "dish_greens", "rat": "scallion_wash", "fromLevel": 0.3, "toLevel": 0.85, "on": "-", "dur": 0.6},
 			{"cue": "in_greens_h", "rats": ["scallion_wash"]},
-			{"rat": "scallion_wash", "go": "table_w"},
+			{"rat": "scallion_wash", "go": "table_c"},
 			{"rat": "scallion_wash", "do": "reared_idle", "for": 1},
-			{"rat": "scallion_wash", "go": "t2_a", "clip": "carry_pair"},
 			{"rat": "scallion_wash", "do": "groom_face"}
 		]},
 		{"id": "garnish", "steps": [

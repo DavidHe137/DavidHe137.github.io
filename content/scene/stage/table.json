@@ -45,8 +45,8 @@
 		"off_b3": {"at": [-0.58, 0.92, -0.235], "yaw": 0},
 		"mid_b3": {"at": [-0.58, 0.92, -0.192], "yaw": 0},
 		"look_b3": {"at": [-0.58, 0.92, -0.182], "yaw": 0},
-		"nap_a": {"at": [-0.455, 0.92, -0.235], "yaw": 12},
-		"nap_b": {"at": [-0.6, 0.92, -0.225], "yaw": 100},
+		"nap_a": {"at": [-0.135, 0.92, -0.113], "yaw": 0}, "nap_c": {"at": [-0.455, 0.92, -0.235], "yaw": 12},
+		"nap_b": {"at": [-0.565, 0.92, -0.23], "yaw": 130},
 		"t1_doze": {"at": [0.3332, 0.92, -0.1521], "yaw": -65},
 		"t1_doze_near": {"at": [0.3069, 0.92, -0.1399], "yaw": -65},
 		"aside": {"at": [0.568, 0.958, -0.115], "yaw": 20},
@@ -55,7 +55,7 @@
 		"side_b3": {"at": [-0.655, 0.92, -0.185], "yaw": 55},
 		"side_b3_mid": {"at": [-0.617, 0.92, -0.176], "yaw": 28},
 		"corner": {"at": [-0.77, 0.92, -0.09], "yaw": 20},
-		"see_cut": {"at": [-0.7, 0.92, -0.19], "yaw": 185},
+		"see_cut": {"at": [-0.585, 0.92, -0.235], "yaw": 215},
 		"see_noodles": {"at": [-0.42, 0.92, -0.235], "yaw": 150},
 		"b1_rest": {"at": [0.24, 0.92, -0.235]},
 		"b1_rest_at": {"at": [0.24, 0.92, -0.317], "yaw": 0},
@@ -148,23 +148,21 @@
 			{"rat": "porter_a", "go": "off_b1", "clip": "carry_pair"}
 		]},
 		{"id": "rest_b", "after": ["move_up_a", "line_up_b"], "at": 119, "steps": [
-			{"rat": "porter_b", "go": "nap_a"},
+			{"rat": "porter_b", "go": "nap_c"},
 			{"rat": "porter_b", "do": "nap_in"},
-			{"rat": "porter_b", "do": "nap", "loops": 11},
+			{"rat": "porter_b", "do": "nap", "loops": 9},
 			{"rat": "porter_b", "do": "nap_out"},
 			{"rat": "porter_b", "do": "stretch"},
 			{"rat": "porter_b", "go": "see_noodles"},
 			{"rat": "porter_b", "do": "sniff_air"},
-			{"rat": "porter_b", "go": "corner"},
+			{"rat": "porter_b", "go": "see_cut"},
 			{"rat": "porter_b", "do": "groom_flank_L"},
 			{"rat": "porter_b", "do": "reared_idle", "for": 6},
 			{"rat": "porter_b", "do": "groom_face"},
-			{"rat": "porter_b", "do": "reared_idle", "for": 6, "look": "bowl_1"},
 			{"rat": "porter_b", "do": "groom_belly"},
-			{"rat": "porter_b", "do": "scratch_R"},
-			{"rat": "porter_b", "go": "side_b3"},
+			{"rat": "porter_b", "go": "off_b3"},
 			{"rat": "porter_b", "do": "rear_up"},
-			{"rat": "porter_b", "go": "side_b3_mid", "clip": "carry_pair"},
+			{"rat": "porter_b", "go": "mid_b3", "clip": "carry_pair"},
 			{"rat": "porter_b", "go": "at_b3", "clip": "carry_pair"}
 		]},
 		{"id": "fetch_1", "after": ["wedged_1"], "steps": [
@@ -201,9 +199,6 @@
 			{"rat": "porter_a", "go": "look_b1", "clip": "carry_pair"},
 			{"rat": "porter_a", "do": "wok_sniff"},
 			{"rat": "porter_a", "go": "at_b1", "clip": "carry_pair"}
-		]},
-		{"id": "watch_b", "after": ["rest_b"], "at": 209, "steps": [
-			{"rat": "porter_b", "do": "reared_idle", "for": 24, "look": "bowl_2"}
 		]},
 		{"id": "full", "steps": [
 			{"fill": "bowl_1", "dur": 0.1, "fromLevel": 1, "toLevel": 1},
@@ -345,13 +340,12 @@
 			{"rat": "cracker_2", "do": "rear_up"},
 			{"rat": "cracker_2", "do": "sniff_air", "look": "bowl_1"},
 			{"rat": "cracker_2", "do": "reared_idle", "for": 10, "look": "scorer"},
-			{"rat": "cracker_2", "do": "groom_face"},
-			{"rat": "cracker_2", "do": "reared_idle", "for": 8, "look": "bowl_1"}
+			{"rat": "cracker_2", "do": "groom_face"}
 		]},
 		{"id": "watch_chopper", "after": ["cracker_2_sits"], "steps": [
 			{"rat": "chopper", "go": "stand_2"},
 			{"rat": "chopper", "do": "rear_up"},
-			{"rat": "chopper", "do": "reared_idle", "for": 12, "look": "bowl_1"},
+			{"rat": "chopper", "do": "reared_idle", "for": 8, "look": "bowl_1"},
 			{"rat": "chopper", "do": "groom_flank_L"},
 			{"rat": "chopper", "do": "sniff_air", "look": "bowl_1"}
 		]}

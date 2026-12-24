@@ -608,7 +608,9 @@
 				"salted": 1,
 				"beaten": 1
 			},
-			"at": "egg_bowl_home"
+			"at": "egg_bowl_home",
+			"holdY": 0.114,
+			"holdZ": 0.037
 		},
 		{
 			"id": "carton",
@@ -655,9 +657,9 @@
 			"type": "spoon",
 			"state": "_",
 			"layRoll": 90,
-			"at": {
-				"lean": "wok"
-			}
+			"in": "wok",
+			"slot": [-0.1329, 0.0845, 0.0697],
+			"slotRot": [-105.5, 27.2, -86.8]
 		},
 		{
 			"id": "kettle",

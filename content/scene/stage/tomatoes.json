@@ -34,7 +34,7 @@
 		"read_at": {"at": [0.467, 0.92, -0.462], "yaw": 180},
 		"wait_2": {"at": [0.478, 0.958, -0.211], "yaw": 56},
 		"wait_1": {"at": [0.452, 0.958, -0.24], "yaw": 56},
-		"knife_down": {"at": [0.453, 0.958, -0.264], "yaw": 56},
+		"tomato_knife_down": {"at": [0.453, 0.958, -0.264], "yaw": 56},
 		"knife_lies": {"at": [0.515, 0.958, -0.2494], "yaw": 90},
 		"round": {"at": [0.56, 0.92, -0.352], "yaw": 90},
 		"toss_s": {"at": [0.675, 0.958, -0.072], "yaw": 123.5},
@@ -52,7 +52,7 @@
 		"by_1b": {"at": [0.52, 0.958, -0.087], "yaw": 180},
 		"by_1d": {"at": [0.5665, 0.958, -0.1905], "yaw": -90},
 		"rest_s": {"at": [0.437, 0.958, -0.118], "yaw": 9},
-		"off_board": {"at": [0.345, 0.92, -0.235], "yaw": 150},
+		"off_tomato_board": {"at": [0.345, 0.92, -0.235], "yaw": 150},
 		"niche": {"at": [0.612, 0.92, -0.505], "yaw": 90},
 		"by_table": {"at": [0.2, 0.92, -0.232], "yaw": 0},
 		"at_table": {"at": [0.2, 0.92, -0.195], "yaw": 0},
@@ -175,7 +175,7 @@
 			{"state": "slice_1c", "is": "_", "rat": "chopper", "on": "cut2"},
 			{"state": "slice_1d", "is": "_", "rat": "chopper", "on": "cut2"},
 			{"cue": "wedged_1", "rats": ["chopper"]},
-			{"rat": "chopper", "go": "knife_down"},
+			{"rat": "chopper", "go": "tomato_knife_down"},
 			{"rat": "chopper", "turn": "wedge_lead", "tau": 0.7, "face": 56, "with": "knife", "for": 0.6},
 			{"drop": "knife", "to": "knife_lies", "rat": "chopper", "on": "-", "delay": 0.16, "dur": 0.16, "arc": 0, "far": 0.12},
 			{"rat": "chopper", "do": "reared_idle", "for": 0.4},
@@ -349,14 +349,7 @@
 		{"id": "after_s", "after": ["load_s"], "steps": [
 			{"rat": "scorer", "do": "reared_idle", "for": 2.5, "look": "egg_bowl"},
 			{"rat": "scorer", "go": "rest_s"},
-			{"cue": "right_free", "rats": ["scorer"]},
-			{"rat": "scorer", "go": "off_board", "after": "on_table_2"},
-			{"rat": "scorer", "go": "niche"},
-			{"rat": "scorer", "do": "reared_idle", "for": 4, "look": "bowl_3"},
-			{"rat": "scorer", "go": "by_table", "after": "on_table_3"},
-			{"rat": "scorer", "do": "reared_idle", "for": 0.1},
-			{"rat": "scorer", "go": "at_table", "clip": "carry_pair"},
-			{"rat": "scorer", "do": "reared_idle", "for": 1, "look": "bowl_1"}
+			{"cue": "right_free", "rats": ["scorer"]}
 		]},
 		{"id": "after_c", "after": ["load_n"], "steps": [
 			{"rat": "chopper", "do": "reared_idle", "for": 1.6, "look": "egg_bowl"},
@@ -364,29 +357,8 @@
 			{"rat": "chopper", "do": "reared_idle", "for": 3.2, "look": "egg_bowl"},
 			{"cue": "scorer_off", "rats": ["chopper"]},
 			{"rat": "chopper", "do": "reared_idle", "for": 1.2, "look": "egg_bowl"},
-			{"cue": "pouring", "rats": ["chopper"]},
 			{"rat": "chopper", "do": "reared_idle", "for": 2, "look": "wok"},
 			{"rat": "chopper", "go": "rest_c"}
-		]},
-		{"id": "tip_in", "after": ["pouring"], "steps": [
-			{"drop": "slice_3a", "into": "wok", "slot": [0.0789, 0.0345, 0.0484], "slotRot": [66.3, 33.2, -141.3], "rat": "chef", "on": "contact", "far": 0.4, "arc": 0.07, "dur": 0.34},
-			{"drop": "slice_3c", "into": "wok", "slot": [0.0407, 0.0484, -0.0367], "slotRot": [95.4, 5.9, 137.7], "rat": "chef", "on": "contact", "far": 0.4, "arc": 0.07, "dur": 0.46},
-			{"drop": "slice_3b", "into": "wok", "slot": [-0.0073, 0.0345, 0.0923], "slotRot": [50.1, -2.9, -86.5], "rat": "chef", "on": "contact", "far": 0.4, "arc": 0.07, "dur": 0.58},
-			{"drop": "slice_2a", "into": "wok", "slot": [-0.0073, 0.0345, -0.0923], "slotRot": [129.9, -2.9, 86.5], "rat": "chef", "on": "contact", "far": 0.4, "arc": 0.07, "dur": 0.43},
-			{"drop": "slice_2c", "into": "wok", "slot": [0.042, 0.0345, 0.0825], "slotRot": [53.2, 17.0, -111.3], "rat": "chef", "on": "contact", "far": 0.4, "arc": 0.07, "dur": 0.55},
-			{"drop": "slice_2b", "into": "wok", "slot": [0.042, 0.0345, -0.0825], "slotRot": [126.8, 17.0, 111.3], "rat": "chef", "on": "contact", "far": 0.4, "arc": 0.07, "dur": 0.4},
-			{"drop": "slice_1a", "into": "wok", "slot": [0.0925, 0.0345, 0.0], "slotRot": [90.0, 40.0, -180.0], "rat": "chef", "on": "contact", "far": 0.4, "arc": 0.07, "dur": 0.52},
-			{"drop": "slice_1c", "into": "wok", "slot": [0.0407, 0.0484, 0.0367], "slotRot": [84.6, 5.9, -137.7], "rat": "chef", "on": "contact", "far": 0.4, "arc": 0.07, "dur": 0.37},
-			{"drop": "slice_1b", "into": "wok", "slot": [0.0789, 0.0345, -0.0484], "slotRot": [113.7, 33.2, 141.3], "rat": "chef", "on": "contact", "far": 0.4, "arc": 0.07, "dur": 0.49},
-			{"state": "slice_3a", "is": "gone", "rat": "chef", "on": "drained"},
-			{"state": "slice_3c", "is": "gone", "rat": "chef", "on": "drained"},
-			{"state": "slice_3b", "is": "gone", "rat": "chef", "on": "drained"},
-			{"state": "slice_2a", "is": "gone", "rat": "chef", "on": "drained"},
-			{"state": "slice_2c", "is": "gone", "rat": "chef", "on": "drained"},
-			{"state": "slice_2b", "is": "gone", "rat": "chef", "on": "drained"},
-			{"state": "slice_1a", "is": "gone", "rat": "chef", "on": "drained"},
-			{"state": "slice_1c", "is": "gone", "rat": "chef", "on": "drained"},
-			{"state": "slice_1b", "is": "gone", "rat": "chef", "on": "drained"}
 		]}
 	]
 }
