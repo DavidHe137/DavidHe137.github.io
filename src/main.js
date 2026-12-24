@@ -291,6 +291,7 @@ if (params.get("winrefl") !== "0" && !lean) {
 
 // letterboard + posters (data-driven)
 const letterboard = buildLetterboard(site.name, kitchen.sockets.socket_letterboard);
+letterboard.position.z += 0.011; // (its feet stood in the upstand behind it)
 scene.add(letterboard);
 mark("sky+rain+reflection");
 const posters = await buildPosters(papers, kitchen.sockets); mark("posters");

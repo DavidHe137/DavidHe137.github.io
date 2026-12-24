@@ -84,5 +84,17 @@
   "b": "^kitchen$",
   "kind": "^support$",
   "reason": "the ladle lying on the counter counts as lying down, by decision; measured, it touches the counter with its cup only: the whole handle hangs 31 mm in the air (delete this rule to have it reported)"
+ },
+ {
+  "a": "^kitchen$",
+  "b": "^prop:prop_towel$",
+  "kind": "^stuck$",
+  "reason": "the towel hangs over the bar of the oven door, tight round it"
+ },
+ {
+  "a": "^kitchen$",
+  "b": "^prop:prop_shelf_dressing$",
+  "kind": "^stuck$",
+  "reason": "a few leaf tips of the plant at the end of the shelf touch the side panel"
  }
 ]

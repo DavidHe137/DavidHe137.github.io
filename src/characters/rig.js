@@ -634,7 +634,7 @@ export function createRig(root, opts = {}) {
 				const an = Math.min(0.14, most - bent, lack / (0.05 * root.getWorldScale(_v4).y)); bent += an;
 				for (const b of back) rotateWorld(b, q.setFromAxisAngle(axis, an / back.length));
 			}
-			const nk = bone("neck"); if (bent && nk) rotateWorld(nk, q.setFromAxisAngle(axis, -0.55 * bent));
+			const nk = bone("neck"), hd = bone("head"); if (bent && nk) { rotateWorld(nk, q.setFromAxisAngle(axis, -0.7 * bent)); if (hd) rotateWorld(hd, q.setFromAxisAngle(axis, -0.25 * bent)); } // (it looks where it reaches, chin up over the rim)
 		}
 		for (const s of ["L", "R", "L", "R"]) { // (twice: the wrist turns with the forearm, and takes the paw a few millimetres off)
 			const h = handTargets[s];

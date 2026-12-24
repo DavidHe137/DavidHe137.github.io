@@ -56,7 +56,7 @@
       "cells": ["drop", "dot"], "colors": ["#e0f2ff", "#b9e0ff", "#ffffff"],
       "size": [0.004, 0.0075], "speed": [0.45, 0.95], "dir": [0, 1, 0.15], "spread": 38,
       "gravity": 7.5, "drag": 0.6, "radius": 0.025, "stretch": 0.9, "splat": true,
-      "at": { "anchors": ["socket_wok_center", "socket_pot_stir", "socket_colander", "sink_basin", "socket_ice_bath"], "snap": 0.3, "reach": 0.09, "height": 0.06 },
+      "at": { "real": "fell", "level": true, "anchors": ["socket_wok_center", "socket_pot_stir", "socket_colander", "sink_basin", "socket_ice_bath"], "snap": 0.3, "reach": 0.09, "height": 0.06 },
       "byAnchor": { "socket_wok_center": { "colors": ["#ffb347", "#ff8a3d", "#ffd27a"] } },
       "with": [{ "preset": "splash_ring", "delay": 0 }]
     },

@@ -2,6 +2,7 @@
 	"note": "Two rats crack the last egg over the bowl beside the crate, put the shells back into the carton and whisk with the chopsticks that stand in it; the seasoner stands in front of the bowl with the salt. Behind the bowl cracker_1 keeps to the left and cracker_2 to the right, so neither ever has to walk over the other's tail.",
 	"places": {
 		"shell_l": {"at": [0.711, 0.92, -0.4325], "yaw": 200},
+		"egg_stands": {"at": [0.8218, 0.92, -0.2795], "yaw": 15},
 		"sticks_l": {"at": [0.714, 0.92, -0.4495], "yaw": 196},
 		"shell_r": {"at": [0.8, 0.92, -0.4325], "yaw": 208},
 		"c1_turn": {"at": [0.733, 0.92, -0.371], "yaw": 200},
@@ -24,7 +25,7 @@
 		"top_b": {"at": [0.61, 0.958, -0.22], "yaw": 0}
 	},
 	"objects": [
-		{"id": "egg_1", "type": "egg", "slip": [-0.011, 0, 0], "state": "whole", "at": "auto", "restUpright": true},
+		{"id": "egg_1", "type": "egg", "slip": [-0.011, 0, 0], "state": "whole", "at": "egg_stands", "restUpright": true},
 		{"id": "egg_2", "type": "egg_shell", "state": "a", "restUpright": true, "in": "egg_1", "slot": [0, 0, 0]},
 		{"id": "egg_4", "type": "egg", "state": "whole", "in": "carton", "slot": [0.022, 0.039, -0.029], "slotRot": [90, 0, 0]},
 		{"id": "egg_3", "type": "egg", "state": "whole", "in": "carton", "slot": [0.022, 0.039, 0.029], "slotRot": [90, 0, 0]},
@@ -46,7 +47,7 @@
 			{"drop": "egg_1", "into": "carton", "slot": [-0.022, 0.03, -0.029], "slotRot": [90, 0, 0], "rat": "cracker_1", "on": "now"},
 			{"cue": "cracked", "rats": ["cracker_1"]},
 			{"rat": "cracker_1", "go": "sticks_l", "after": "c2_aside"},
-			{"rat": "cracker_1", "do": "reared_idle", "for": 0.4, "tool": "chopsticks", "keep": true},
+			{"rat": "cracker_1", "do": "reared_idle", "for": 0.8, "tool": "chopsticks", "keep": true},
 			{"rat": "cracker_1", "go": "c1_turn", "face": 200},
 			{"rat": "cracker_1", "go": "whisk_l"},
 			{"cue": "sticks_there", "rats": ["cracker_1"]},

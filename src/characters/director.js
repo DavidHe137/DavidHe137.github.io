@@ -1116,7 +1116,7 @@ export async function createDirector(opts) {
 		for (let i = 0; i <= BORE_N; i++) { let top = 0; for (let a = 0; a < 8; a++) { rc.set(o.set(Math.cos(a * 0.785 + 0.2) * R * i / BORE_N, H + 0.1, Math.sin(a * 0.785 + 0.2) * R * i / BORE_N).applyMatrix4(h.matrixWorld), dn); const g = rc.intersectObjects(walls, false)[0]; if (g) top = Math.max(top, h.worldToLocal(g.point).y); } out.push(Math.min(H, top)); }
 		out[BORE_N] = H; return walls.length ? out : null;
 	})());
-	function overRim(k, pos, quat, st) {
+	function overRim(k, pos, quat, st, carried = false) { // carried: upright, on its way; whoever has it lifts it over the rim as they come up to it
 		let up = 0;
 		for (const v in cfg.rims || {}) {
 			const c = objects[v]?.holder.position, [R, H] = cfg.rims[v]; if (!c || v === k || Math.abs(c.x - pos.x) > 0.4 || Math.abs(c.z - pos.z) > 0.4) continue;
@@ -1126,7 +1126,8 @@ export async function createDirector(opts) {
 				const a = _rp[i], b = _rp[i + 1], ra = Math.hypot(a.x - c.x, a.z - c.z), rb = Math.hypot(b.x - c.x, b.z - c.z); if (ra < R === rb < R) continue;
 				const u = (R - ra) / (rb - ra), at = a.y + (b.y - a.y) * u; if (at < y && at > c.y - 0.01) up = Math.max(up, y - at);
 			}
-			if (nearest > 0.6 * R) continue; // (beside it)
+			if (carried) for (const e of outerOf(k, st)) { const p = _rw.copy(e).applyQuaternion(quat).add(pos), r = Math.hypot(p.x - c.x, p.z - c.z); if (p.y < y && r >= R && r < R + 0.03) up = Math.max(up, (y - p.y) * smooth((R + 0.03 - r) / 0.024)); }
+			if (nearest > (carried ? 1 : 0.6) * R) continue; // (beside it)
 			const B = boreOf(v); if (!B) continue;
 			for (const e of outerOf(k, st)) { const p = _rw.copy(e).applyQuaternion(quat).add(pos), r = Math.hypot(p.x - c.x, p.z - c.z) / R * BORE_N; if (r >= BORE_N || p.y < c.y - 0.03) continue; const n = Math.floor(r), f = c.y + B[n] + (B[n + 1] - B[n]) * (r - n) + 0.002; if (p.y < f) up = Math.max(up, f - p.y); }
 		}
@@ -1165,8 +1166,8 @@ export async function createDirector(opts) {
 		_ol.fromArray(s).lerp(_oe, q * q); h.localToWorld(_ol); if (u <= 0.7) return out.copy(_ol);
 		const w = (u - 0.7) / 0.3; return out.set(_ol.x + (p1.x - _ol.x) * w, _ol.y + (p1.y - _ol.y) * w * w, _ol.z + (p1.z - _ol.z) * w);
 	}
-	function rimUp(o, k, t, h) { // up at once is a jump: 0.8 m a second at most, and slowly down again
-		const L = (o._rim ||= { y: 0, t: -9 }), dt = t - L.t, want = overRim(k, h.position, h.quaternion, objStateAt(k, t));
+	function rimUp(o, k, t, h, iv) { // up at once is a jump: 0.8 m a second at most, and slowly down again
+		const L = (o._rim ||= { y: 0, t: -9 }), dt = t - L.t, want = overRim(k, h.position, h.quaternion, objStateAt(k, t), !!o.staff && iv?.mode === "held" && (!iv.wield || !!o._pass));
 		L.y = dt >= 0 && dt < 0.12 ? L.y + Math.max(-0.2 * dt, Math.min(0.8 * dt, want - L.y)) : want; L.t = t; return L.y;
 	}
 	// a long thing turned end over end goes round across the front of whoever holds it, not through its belly. q: to, q0: from
@@ -1216,7 +1217,9 @@ export async function createDirector(opts) {
 			while (j + 1 < L.length && isStatic(L[j + 1]) && L[j + 1].p && L[i].p && L[j + 1].p.distanceTo(L[i].p) < 1e-4) j++;
 			const first = L[i], a0 = first.t0; let b = L[j].t1;
 			// (stage script) at its work a rat waits on its haunches: on all fours its nose would be in the bowl
-			const nx = L[j + 1], onHaunches = first.p && (postureOf(first.clip) || "fours") === "fours" && b - a0 > 1.3 && [a0 + 0.02, (a0 + b) / 2, b - 0.02].some((q) => {
+			// no sitting up beneath a shelf
+			const low = !!first.p && [-0.02, 0, 0.02].some((d) => { const w = yawAt(first, a0); return solidAbove(first.p.x + Math.sin(w) * d, first.p.z + Math.cos(w) * d, first.p.y + 0.075, first.p.y + 0.15); });
+			const nx = L[j + 1], onHaunches = !low && first.p && (postureOf(first.clip) || "fours") === "fours" && b - a0 > 1.3 && [a0 + 0.02, (a0 + b) / 2, b - 0.02].some((q) => {
 				const o = { p: first.p, yaw: yawAt(first, a0) }, up = { ...o, nose: 0.016 };
 				return STAGE.nearby(q, o.p.y).some((x) => STAGE.capToThing(o, x) < 0.004 && STAGE.capToThing(up, x) > STAGE.capToThing(o, x) + 0.004) || ids.some((x) => { if (x === id) return false; const w = STAGE.poseAt(x, q), g = STAGE.gapRats(o, w); return g < 0 && STAGE.gapRats(up, w) > g + 0.004; });
 			});
@@ -1260,8 +1263,9 @@ export async function createDirector(opts) {
 				t += dur;
 			};
 			const move = (dur) => { // a move that starts and ends in the run's posture
-				const calm = up && R() < 0.34 ? choose(FOUR_ACTS, dur) : null; // stays on its feet
+				const calm = up && (low || R() < 0.34) ? choose(FOUR_ACTS, dur) : null; // stays on its feet
 				if (calm) { beat(calm, clipLen(calm), false); lastAct = calm; lastWatch = false; return; }
+				if (low && up) { beat(restClip, Math.min(dur, 3), true); lastWatch = false; return; }
 				// (no sniff beats: that clip puts the shoulders 6 mm over the counter)
 				let left = dur - (up ? riseLen : 0);
 				const body = choose(REAR_ACTS, left) || "reared_idle";
@@ -1469,7 +1473,7 @@ export async function createDirector(opts) {
 			const iv = ivAt(k, tt); if (iv.mode !== "held") continue; const o = objects[k], R = rigs[iv.rat];
 			if (iv.tip) { if (o.track?.t === tt) R.setHandShift(rimShift(k, ratObjects[iv.rat].position, tmpA)); continue; }
 			const G = o.mouth || !holdFrame(k).tool || o.type === "egg" ? null : gripsAt(k, iv, tt);
-			if (G) { if (G.moved || reachedFor(k, iv, tt) < 1 || o.holder.position.distanceToSquared(G.p) > 1e-7 || Math.abs(o.holder.quaternion.dot(G.q)) < 0.99999) for (const hs of ["L", "R"]) R.setHandTarget(hs, tmpA.copy(G[hs]).applyQuaternion(o.holder.quaternion).add(o.holder.position), reachedFor(k, iv, tt), G.moved ? true : 0.3); continue; }
+			if (G) { if (G.moved || reachedFor(k, iv, tt) < 1 || o.holder.position.distanceToSquared(G.p) > 1e-7 || Math.abs(o.holder.quaternion.dot(G.q)) < 0.99999) for (const hs of ["L", "R"]) R.setHandTarget(hs, tmpA.copy(G[hs]).applyQuaternion(o.holder.quaternion).add(o.holder.position), reachedFor(k, iv, tt), G.moved ? 0.6 : 0.3); continue; }
 			if (iv.wield && o.track?.t === tt) R.setHandGrip(o.track.p, o.track.q, o.holder.position, o.holder.quaternion);
 		}
 		for (const id of ids) { // its head stays out of the round things it holds or stands at (unless it eats, smells or peels)
@@ -1993,7 +1997,7 @@ export async function createDirector(opts) {
 			if (!curBreak) passOn(o, iv, t, vis.visible, h);
 			if (o.level) { const up = L.find((x) => x.mode === "held"), u = up ? smooth((t - up.t0) / 0.35) : 0; h.scale.set(1 - 0.5 * u, 1 - 0.5 * u, 1 - 0.05 * u); } // loose leaves, spread out on the board: taken up they are a handful
 			if (cfg.rims?.[id] && o.adopted) levelIt(o, cfg.rims[id], h);
-			if (!curBreak && cfg.rims && holdFrame(id).tool && (o._pass || iv.mode === "held" || iv.mode === "path")) h.position.y += rimUp(o, id, t, h);
+			if (!curBreak && cfg.rims && holdFrame(id).tool && (o._pass || iv.mode === "held" || iv.mode === "path")) h.position.y += rimUp(o, id, t, h, iv);
 			if (!curBreak && iv.mode === "path" && !holdFrame(id).tool && vis.visible && st !== "gone") { const b4 = OBJ[id][OBJ[id].indexOf(iv) - 1]; const u = (t - iv.t0) / iv.dur, from = b4?.mode === "in" && b4.in !== iv.inTo ? b4.in : null; if (from) placeOne(from); const a = from ? insideOf(from, id, st, h) : 0, b = !a && iv.inTo ? insideOf(iv.inTo, id, st, h) : 0, L = (o._rim ||= { y: 0, t: -9 }), dt = t - L.t, want = (a || b) * (1 - smooth((u - 0.7) / 0.3)); L.y = dt >= 0 && dt < 0.12 ? L.y + Math.max(-0.7 * dt, Math.min(0.9 * dt, want - L.y)) : t - iv.t0 < 0.1 ? 0 : want; L.t = t; if (L.y) h.position.y += L.y; }
 			// on its way from where it lies to the paws, or back, it turns, and its end would go through what it lay on
 			const base = !vis.visible || iv.mode === "in" || objStateAt(id, t) === "gone" ? null : iv.mode === "path" ? null : iv.mode === "held" && iv.lift && t < iv.lift[1] + 0.3 ? iv.lift[2] : iv.mode === "held" && iv.lower && t > iv.lower[0] ? iv.lower[2] : o._pass?.base ?? null;
@@ -2099,14 +2103,16 @@ export async function createDirector(opts) {
 	function noteEffects(tt, dt) {
 		for (const e of CLIP_EVENTS) { // (in order of time)
 			if (e.t > tt) break; if (e.t <= tt - dt - 1e-6 || !rigs[e.rat]) continue;
-			const k = Object.keys(OBJ).find((q) => { const iv = ivAt(q, tt); return iv.mode === "held" && iv.rat === e.rat && iv.wield; }), o = k && objects[k], n = (e.at = { tool: k || null, tip: null, lip: null, paws: null, under: {}, state: k ? objStateAt(k, tt) : null });
+			const k = Object.keys(OBJ).find((q) => { const iv = ivAt(q, tt); return iv.mode === "held" && iv.rat === e.rat && iv.wield; }), o = k && objects[k], n = (e.at = { tool: k || null, tip: null, lip: null, paws: null, fell: null, under: {}, state: k ? objStateAt(k, tt) : null });
 			if (o) {
 				const h = o.holder, st = objStateAt(k, tt); if (o.type === "egg") n.tip = middleOf(k, st, h, new THREE.Vector3());
 				else { let b = null, y = Infinity; for (const p of outerOf(k, st)) { _fu.copy(p).applyQuaternion(h.quaternion); if (_fu.y < y) { y = _fu.y; b = p; } } n.tip = b && new THREE.Vector3().copy(b).applyQuaternion(h.quaternion).add(h.position); }
 				n.lip = lipOf(k, new THREE.Vector3());
 			}
 			n.paws = rigs[e.rat].bone("prop.L").getWorldPosition(new THREE.Vector3()).add(rigs[e.rat].bone("prop.R").getWorldPosition(_fu)).multiplyScalar(0.5);
-			for (const w of ["tip", "lip", "paws"]) if (n[w]) n.under[w] = below(n[w], k);
+			const fell = Object.keys(OBJ).find((q) => { const iv = ivAt(q, tt), L = OBJ[q], b = L[L.indexOf(iv) - 1]; return (iv.mode === "path" || iv.mode === "in") && b?.mode === "held" && b.rat === e.rat && tt - iv.t0 < 1.2; }); // what it has just let go of
+			if (fell) n.fell = middleOf(fell, objStateAt(fell, tt), objects[fell].holder, new THREE.Vector3());
+			for (const w of ["tip", "lip", "paws", "fell"]) if (n[w]) n.under[w] = below(n[w], k);
 		}
 	}
 	const listeners = opts.onEvent ? [opts.onEvent] : [];

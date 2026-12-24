@@ -17,6 +17,7 @@
 //             more than 4.5 mm inside
 //   self      a paw or the outer half of a forearm in its own body: out again on the far side of head or trunk, or more than 10 mm inside
 //             the head, 12.5 mm inside the trunk (less than that is how the paws are drawn in at the chest; not for a rat that lies down)
+//   stuck     two things at rest whose surfaces cross along a seam that runs up and down: a crate's lid through the wall of a bowl
 //   spill     what is poured, flicked, sprinkled, cracked open or dropped in with no vessel or dish under the spot where it leaves
 import * as THREE from "three";
 import * as C from "./check_page.js";
@@ -123,6 +124,27 @@ function rests(k, parts, W, t, out) {
 	for (let a = 0; a < 8; a++) { w.set(Math.cos(a * Math.PI / 4), 0, Math.sin(a * Math.PI / 4)); let far = -Infinity; for (const p of on) far = Math.max(far, v.subVectors(p, c).dot(w)); if (far < -0.006) { out.push({ t, kind: "rest", a: "obj:" + k, b: "edge", depth: -far, at: arr(c), note: `its middle is ${(-far * 1000).toFixed(0)} mm beyond what carries it` }); return; } }
 }
 
+// two things at rest that stand in one another: their surfaces cross along a line that goes up and down (one on top of the
+// other, or side by side, they only touch). Depth says nothing here: the wall of a bowl is 2 mm thick, whatever is stuck through it
+const _sm = new THREE.Matrix4(), _sl = new THREE.Line3(), _sb = new THREE.Box3();
+function seam(A, B) { // -> how high and how long it is
+	if (!A.box.intersectsBox(B.box) || !A.bvh || !B.bvh) return null; _sb.makeEmpty(); let n = 0; _sm.copy(A.mesh.matrixWorld).invert().multiply(B.mesh.matrixWorld);
+	A.bvh.bvhcast(B.bvh, _sm, { intersectsTriangles(x, y) { if (x.intersectsTriangle(y, _sl, true) && _sl.distanceSq() > 1e-12) { n++; for (const q of [_sl.start, _sl.end]) _sb.expandByPoint(v.copy(q).applyMatrix4(A.mesh.matrixWorld)); } return false; } });
+	if (!n) return null; const s = _sb.getSize(new THREE.Vector3()); return { up: s.y, along: Math.hypot(s.x, s.z), at: arr(_sb.getCenter(v)) };
+}
+function stuck(k, parts, W, t, out) {
+	const best = {};
+	for (const P of parts) for (const Q of W.statics.concat(W.objs)) {
+		if (Q.key === k || (Q.kind === "obj" && (C.ivAt(Q.key, t)?.mode !== "at" || (C.ivAt(Q.key, t).t0 === C.ivAt(k, t).t0 && Q.key < k)))) continue; const x = seam(P, Q); if (!x || x.up < 0.006 || x.along < 0.006) continue;
+		const e = Q.ent; if (!best[e] || best[e].x.up < x.up) best[e] = { x, P, Q };
+	}
+	for (const e in best) { const { x, P, Q } = best[e]; out.push({ t, kind: "stuck", a: "obj:" + k, b: e, aMesh: P.label, bMesh: Q.label, depth: Math.min(1, x.up), at: x.at, note: `they stand in one another: the seam is ${(x.up * 1000).toFixed(0)} mm high and ${(x.along * 1000).toFixed(0)} mm long` }); }
+}
+function stuckProps(S, t, out) { // the same for what never moves
+	const best = {};
+	for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) { const P = S[i], Q = S[j]; if (P.ent === Q.ent) continue; const x = seam(P, Q), e = P.ent + "|" + Q.ent; if (x && x.up > 0.006 && x.along > 0.006 && (!best[e] || best[e].x.up < x.up)) best[e] = { x, P, Q }; }
+	for (const { x, P, Q } of Object.values(best)) out.push({ t, kind: "stuck", a: P.ent, b: Q.ent, aMesh: P.label, bMesh: Q.label, depth: Math.min(1, x.up), at: x.at, note: `they stand in one another: the seam is ${(x.up * 1000).toFixed(0)} mm high and ${(x.along * 1000).toFixed(0)} mm long` });
+}
 const TOUCH = 0.003;
 // ---------- does it stand or lie so that it would stay there? what touches it, and is its weight over that ----------
 function surfaceOf(parts, gap = 0.004) { // points all over a thing, and where its weight is (of a solid; of the skin if the mesh is open)
@@ -243,9 +265,9 @@ export function selfHit(R) { // the worst of it, if it is a fault
 }
 
 // ---------- what is poured, sprinkled, cracked open or dropped goes into something ----------
-const FROM = { pour: "lip", flick: "lip", sprinkle: "paws", split: "tip", splash: "paws" }, FROM_CLIP = { "pour contact": "lip", "pour drained": "lip", "crack_lead drop": "tip" };
+const FROM = { pour: "lip", flick: "lip", sprinkle: "paws", split: "tip", splash: "fell" }, FROM_CLIP = { "pour contact": "lip", "pour drained": "lip", "crack_lead drop": "tip" };
 export function spills(e, out) { // e.at: where it starts and what is straight below that, as the director noted it when the moment passed
-	const w = FROM[e.name] || FROM_CLIP[e.clip + " " + e.name] || (e.data?.what === "greens" ? "paws" : null); if (!w) return; const p = e.at?.[w], what = `${e.clip} ${e.name}`;
+	let w = FROM[e.name] || FROM_CLIP[e.clip + " " + e.name] || (e.data?.what === "greens" ? "paws" : null); if (!w) return; if (w === "fell" && !e.at?.fell) w = "paws"; const p = e.at?.[w], what = `${e.clip} ${e.name}`;
 	if (p && e.at.under[w]?.in) return; out.push({ t: e.t, kind: "spill", a: "rat:" + e.rat, b: e.at?.tool ? "obj:" + e.at.tool : "", depth: p ? Math.min(1, Math.max(0.001, p.y - e.at.under[w].y)) : 1, at: arr(p || D.ratObjects[e.rat].position), note: p ? `${what}: nothing under it to catch it, it falls ${((p.y - e.at.under[w].y) * 1000).toFixed(0)} mm` : `${what}: nothing in its paws that it could come out of` });
 }
 
@@ -256,7 +278,7 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 	focus = focus?.length ? new Set(focus) : null; const ofUs = (x) => !focus || [x.a, x.b].some((q) => focus.has(String(q || "").replace(/^\w+:/, "")));
 	const out = [], FPS = 30, dt = 1 / FPS, n = Math.round((t1 - t0) * FPS), every = Math.max(1, Math.round(step * FPS)), last = {}, still = {}, told = { push: (x) => C.allowed(x, x.t) || out.push(x) }, O = D.objects, sched = D.schedule.objects, todo = [];
 	for (const k in sched) for (const g of sched[k]) if (g.mode === "at" && (g.t1 ?? 1e9) - g.t0 > 0.45) { if ((g.t0 >= t0 && g.t0 < t1) || (first && g.t0 <= t0 && (g.t1 ?? 1e9) > t0)) todo.push([Math.max(t0, g.t0) + 0.4, k]); }
-	todo.sort((a, b) => a[0] - b[0]);
+	let props = false; todo.sort((a, b) => a[0] - b[0]);
 	D.setTime(t0);
 	for (let i = 0; i <= n; i++) {
 		const t = t0 + i * dt;
@@ -281,12 +303,13 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 		E.scene.updateMatrixWorld(true);
 		if (mesh && i % every === 0) for (const x of C.sample(t, { focus })) if (!x.allowed && !soft(x)) out.push({ ...x, t });
 		const W = C.world(), by = {}; for (const P of W.objs) (by[P.key] ||= []).push(P);
-		while (todo.length && todo[0][0] <= t) { const [, k] = todo.shift(); if (by[k] && C.ivAt(k, t).mode === "at") rests(k, by[k], W, t, out); }
+		if (first && t0 < 0.1 && !props) { props = true; if (!focus) stuckProps(W.statics, t, told); }
+		while (todo.length && todo[0][0] <= t) { const [, k] = todo.shift(); if (by[k] && C.ivAt(k, t).mode === "at") { rests(k, by[k], W, t, out); stuck(k, by[k], W, t, told); } }
 		if (i % every) continue;
 		const rat = Object.fromEntries(W.rats.map((R) => [R.id, R])); for (const R of W.rats) C.poseRat(R);
 		for (const k in by) { // held things
 			const iv = C.ivAt(k, t); if ((iv.mode !== "held" && !(iv.mode === "frames" && iv.to && t - iv.t0 > 0.25)) || stateAt(k, t) === "gone" || t - iv.t0 < 0.1 || O[k].mouth) continue;
-			if (iv.wield) { const L = D.schedule.objects[k], b = L[L.indexOf(iv) - 1]; if (b?.mode === "at" && b.p.distanceTo(O[k].holder.position) < 0.006) continue; } // (it still lies there: the paws are on their way)
+			if (last[k]?.from?.distanceTo(O[k].holder.position) < 0.006) continue; // (it still lies there: the paws are on their way)
 			const who = iv.mode === "frames" ? iv.to : iv.rat, g = pawGaps(rat[who], by[k]), best = Math.min(g.L, g.R);
 			if (iv.wield && t - iv.t0 < 0.4 && best < 0.022) continue; // (swung from carrying to working, or picked up: closing in on it)
 			if (best > LIM.grip) out.push({ t, kind: "grip", a: "obj:" + k, b: "rat:" + who, depth: Math.min(1, best), at: arr(O[k].holder.position), note: `no paw nearer than ${(best * 1000).toFixed(0)} mm` });

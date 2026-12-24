@@ -99,10 +99,10 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 		}
 	}
 	// the floor plan of the stage script (docs/contracts/stage.md): offsets on the authored places
-	for (const [name, d] of Object.entries(MOVED)) object.getObjectByName(name)?.position.add(new THREE.Vector3(...d));
+	for (const [name, d] of Object.entries(MOVED)) { const o = object.getObjectByName(name); if (!o) continue; o.position.add(new THREE.Vector3(d[0], d[1], d[2])); if (d[3]) o.scale.multiply(new THREE.Vector3(...[d[3]].flat(), ...(d[3].length ? [] : [d[3], d[3]]))); }
 	// the cooks' crate: both of them stand on it with their toes over the hob's edge, so it is wider than it was made, under a lid
 	const crate = object.getObjectByName("stand_chef");
-	if (crate) { crate.position.x = 0.984; crate.position.z = -0.1775; crate.scale.multiply(new THREE.Vector3(1.164, 0.824, 1.41)); const lid = crateLid(); lid.name = "stand_chef_lid"; lid.position.set(1.004, 0.976, -0.1775); object.add(lid); }
+	if (crate) { crate.position.x = 0.99; crate.position.z = -0.1775; crate.scale.multiply(new THREE.Vector3(1.055, 0.824, 1.41)); const lid = crateLid(); lid.name = "stand_chef_lid"; lid.position.set(1.0101, 0.976, -0.1775); lid.scale.x = 0.93; /* (clear of the egg bowl's rim) */ object.add(lid); }
 	object.traverse((o) => {
 		if (o.name.startsWith("socket_")) sockets[o.name] ??= o;
 		if (o.name.startsWith("state_")) o.visible = /^state_(whole|empty|raw|closed)(_\d+)?$/.test(o.name) || !o.parent.children.some((c) => /^state_(whole|empty|raw|closed)(_\d+)?$/.test(c.name));
@@ -794,12 +794,17 @@ function makeShaft({ from, to, radius0 = 0.15, radius1 = 0.6, color = "#ffd8a8",
 // userData.rides_on (fridge doors). high/medium: one mesh per material per prop. low: textures are flattened to
 // vertex colour (material.color x extras.avg_color); pure dressing merges into ONE mesh, other props into one each.
 export const MOVED = {
-	prop_oil: [0.85, 0, -0.045],
-	prop_pot: [0, 0, 0.02], // it stood 8 mm in the backguard
+	prop_oil: [0.935, 0, 0],
+	prop_pot: [0, 0.0072, 0.02], // it stood 8 mm in the backguard, and 7 mm in the bars it stands on
 	prop_board: [0.925, 0, 0.135], // the tomato board, beside the cooks' crate
 	stand_reader: [-0.053, 0, -0.168], // with the recipe card, against the back wall
 	prop_ice_bath: [-0.76, 0, -0.01], // beside the rats who peel what was in it
-	prop_candle: [-0.158, 0, -0.015], // out of the way of the compost bowl
+	prop_candle: [-0.548, 0.0795, -0.12], // on the window sill
+	prop_crock: [0.002, 0, 0.0125], // off the counter's upstand
+	prop_jars: [0, 0, 0.003, 0.78], // (a fourth number: its size)
+	stand_noodle_cook: [0, 0, 0.007], // it stood 6 mm in the pot
+	prop_rainwear_merged_MAT_atlas_ds: [0.035, 0, 0, [0.82, 1, 1]], // the jacket's sleeve was in the side wall
+	prop_sugar_jar: [0, 0, 0.045], // off the bowls behind it
 	stand_ladle: [-1.777, -0.036, -0.391], // the matchbox: the step of whoever fills the bowls with noodles
 	prop_scallion_board: [0.17, 0, -0.175],
 	prop_fruit_bowl: [-0.33, 0, 0.353],
