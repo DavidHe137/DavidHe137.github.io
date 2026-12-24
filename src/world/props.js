@@ -801,7 +801,7 @@ function makeShaft({ from, to, radius0 = 0.15, radius1 = 0.6, color = "#ffd8a8",
 export const MOVED = {
 	prop_oil: [0.935, 0, 0],
 	prop_pot: [0, 0.0072, 0.02], // it stood 8 mm in the backguard, and 7 mm in the bars it stands on
-	prop_board: [0.925, 0, 0.135], // the tomato board, beside the cooks' crate
+	prop_board: [0.925, 0, 0.135, [1, 1, 1.08]], // (wide enough for the rumps of those who work on it) the tomato board, beside the cooks' crate
 	stand_reader: [-0.053, 0, -0.168], // with the recipe card, against the back wall
 	prop_ice_bath: [-0.76, 0, -0.01], // beside the rats who peel what was in it
 	prop_candle: [-0.548, 0.0795, -0.12], // on the window sill

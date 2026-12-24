@@ -247,7 +247,7 @@ export function compileStage(cx) {
 		}
 		if (!lvl(S.p, to)) {
 			// up or down: walk to the foot of it, hop, walk on
-			const up = to.y > S.p.y, hi = up ? to : S.p, lo = up ? S.p : to, free = (x, z, y) => onLevel(x, z, y, 0.03) && !things(S.t, y, skip).some((o) => toThing(x, z, o) < BODY.r);
+			const up = to.y > S.p.y, hi = up ? to : S.p, lo = up ? S.p : to, free = (x, z, y) => onLevel(x, z, y, y === lo.y ? 0.045 : 0.03) && /* (down there its hind feet land behind it: not in what it came from) */ !things(S.t, y, skip).some((o) => toThing(x, z, o) < BODY.r);
 			const mem = d > 0.2 || !up ? recall(id, S.t, to) : null;
 			if (mem) { const [a, b] = mem.hop.map((p) => V(...p)); go(id, up ? a : b, { start, skip, crew }); hop(id, up ? b : a, S.t); go(id, to, { face, skip, crew }); return; }
 			if (d > 0.2 || !up) {
@@ -285,9 +285,9 @@ export function compileStage(cx) {
 			// somebody stands there for good, as far as is known
 			const goal = { p: to, yaw: face != null ? face * DEG : S.yaw }, taken = !mem && face != null ? ids.find((o) => !me0.includes(o) && gapRats(goal, poseAt(o, rs[o].t + 1), H, armful(o, rs[o].t + 1)) < -0.002) : null;
 			if (taken) no(`${taken} stands there`);
-			const stuckIn = !gait && noseIn(S.p, S.yaw, t00); // over a bowl: it steps back before it turns
+			const stuckIn = !gait && noseIn(S.p, S.yaw, t00), T0 = performance.now(); // over a bowl: it steps back before it turns
 			for (let w = 0; w < 70 && !done && !taken; w++) {
-				const t = t00 + (w < 10 ? w * 0.5 : w - 5); if (t > settled + 0.5) break;
+				const t = t00 + (w < 10 ? w * 0.5 : w - 5); if (t > settled + 0.5 || performance.now() - T0 > 40000) break; // (the longest search that ever found something took 14 s)
 				const sig = signature(t, me0);
 				if (sig in stuck) continue; // nothing has changed since it could not even set off
 				const clear = (p, yaw, k) => { if (!H) return true; const T = about(t, p.y, sk), g = (q) => Math.min(loadGap({ p: q, yaw }, H, T), wallGap({ p: q, yaw }, H)); return g(outOf(p, yaw, k)) >= Math.min(0, g(p)) - 0.004; }; // (what it carries has room there, too)

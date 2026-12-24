@@ -1,7 +1,7 @@
 // Contact shadows on the worktop (lean path). The baked counter is unlit, so nothing that moves can shade it; a soft
 // disc per object read as "hovering". Instead: one small orthographic render of everything near the worktop, looking UP
-// from the counter plane, gives the height of the lowest surface above every ~2 mm of counter. Two falloffs of that
-// height (a tight contact line and a soft body shade) are blurred and multiplied into the counter's own material, so
+// from the counter plane, gives the height of the lowest surface above every ~1.5 mm of counter. Three falloffs of that
+// height (a hairline where it touches, a tight shade and a soft body shade) are blurred and multiplied into the counter's own material, so
 // paws, tails, bowl feet and knives each shade their true posed footprint. No decal, no z-fighting, no shadow map.
 //
 //   const cs = contactShadows(renderer, scene, { every: 2 }); // every: re-render each Nth frame
@@ -15,34 +15,38 @@ export const CONTACT_LAYER = 29;
 export const WORKTOP = { x0: -2.06, x1: 2.02, z0: -0.7, z1: 0.03, y: 0.92 };
 // the chopping board: a second, small pass over its top, drawn as a soft layer on it (its material is shared with half the props)
 export const BOARD = { y: 0.9577, lift: -0.0008, layer: 30, width: 320, corners: [[-0.5195, -0.2055], [-0.2045, -0.1705], [-0.181, -0.3965], [-0.495, -0.4295]] };
-export function moveBoard([dx, , dz]) { for (const c of BOARD.corners) { c[0] += dx; c[1] += dz; } } // when the layout puts it elsewhere (MOVED in props.js)
+// when the layout puts it elsewhere, or makes it wider or deeper (MOVED in props.js)
+export function moveBoard([dx, , dz, [sx, , sz] = [1, 1, 1]]) {
+	const K = BOARD.corners, mx = K.reduce((s, c) => s + c[0], 0) / 4, mz = K.reduce((s, c) => s + c[1], 0) / 4, l = Math.hypot(K[1][0] - K[0][0], K[1][1] - K[0][1]), ux = (K[1][0] - K[0][0]) / l, uz = (K[1][1] - K[0][1]) / l; // u: along its front edge
+	for (const c of K) { const x = c[0] - mx, z = c[1] - mz, a = (x * ux + z * uz) * sx, b = (z * ux - x * uz) * sz; c[0] = mx + dx + a * ux - b * uz; c[1] = mz + dz + a * uz + b * ux; }
+}
 export const onBoard = (x, z, y) => { if (Math.abs(y - BOARD.y) >= 0.004) return false; const X = BOARD.corners.map((c) => c[0]), Z = BOARD.corners.map((c) => c[1]); return x > Math.min(...X) && x < Math.max(...X) && z > Math.min(...Z) && z < Math.max(...Z); };
 const SLANT = [0.22, 0.55]; // how far the shade falls right / towards the viewer, per metre of height: the pendants and the window are behind the rats
 const MINE = (1 << CONTACT_LAYER) | (1 << 30); // the layers these passes switch on
 const REACH = 0.12; // casters higher than this above the worktop leave no contact shade
 
 // warm wood bounce: the shade is brown, not grey
-const SHADE = "mix(vec3(1.0), vec3(0.20, 0.11, 0.08), 1.0 - exp(-2.6 * cs.r)) * mix(vec3(1.0), vec3(0.10, 0.06, 0.05), 1.0 - exp(-3.6 * cs.g * cs.g - 1.8 * cs.g))";
+const SHADE = "mix(vec3(1.0), vec3(0.20, 0.11, 0.08), 1.0 - exp(-2.6 * cs.r)) * mix(vec3(1.0), vec3(0.10, 0.06, 0.05), 1.0 - exp(-3.6 * cs.g * cs.g - 1.8 * cs.g)) * mix(vec3(1.0), vec3(0.16, 0.07, 0.04), 1.0 - exp(-2.2 * cs.b))";
 
 const VERT = /* glsl */ `out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const BLUR = /* glsl */ `precision highp float;
-in vec2 vUv; out vec4 o; uniform sampler2D tSrc; uniform vec2 tight, wide;
+in vec2 vUv; out vec4 o; uniform sampler2D tSrc; uniform vec2 tight, wide, hair;
 void main(){
-	vec2 s = vec2(0.0); float w = 0.0;
+	vec3 s = vec3(0.0); float w = 0.0;
 	for (int i = -6; i <= 6; i++) {
 		float f = float(i) / 2.6, g = exp(-0.5 * f * f);
-		s += g * vec2(texture(tSrc, vUv + tight * f).r, texture(tSrc, vUv + wide * f).g);
+		s += g * vec3(texture(tSrc, vUv + tight * f).r, texture(tSrc, vUv + wide * f).g, texture(tSrc, vUv + hair * f).b);
 		w += g;
 	}
-	o = vec4(s / w, 0.0, 1.0);
+	o = vec4(s / w, 1.0);
 }`;
 
 // `area`: WORKTOP, or BOARD-like { y, corners }; lift: how far below the plane the looking-up camera starts (negative:
 // above it, so that the thing whose top this is does not shade itself)
-export function contactShadows(renderer, scene, { every = 1, area = WORKTOP } = {}) {
+export function contactShadows(renderer, scene, { every = 1, area = WORKTOP, res = 2560 } = {}) {
 	const C = area.corners, W = C ? { x0: Math.min(...C.map((c) => c[0])), x1: Math.max(...C.map((c) => c[0])), z0: Math.min(...C.map((c) => c[1])), z1: Math.max(...C.map((c) => c[1])), y: area.y } : area, sx = W.x1 - W.x0, sz = W.z1 - W.z0;
 	const LIFT = area.lift ?? 0.004, LAYER = area.layer ?? CONTACT_LAYER, RANGE = REACH + LIFT;
-	const width = area.width ?? 1536, height = Math.round((width * sz) / sx / 4) * 4;
+	const width = area.width ?? res, height = Math.round((width * sz) / sx / 4) * 4;
 	const rt = () => new THREE.WebGLRenderTarget(width, height, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
 	const a = rt(), b = rt();
 	a.depthBuffer = true;
@@ -68,17 +72,18 @@ export function contactShadows(renderer, scene, { every = 1, area = WORKTOP } = 
 			gl_Position = projectionMatrix * mvPosition;`);
 		sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", /* glsl */ `
 			float h = max(gl_FragCoord.z * ${RANGE.toFixed(4)} - (${LIFT.toFixed(4)}), 0.0);
-			gl_FragColor = vec4(1.0 - smoothstep(0.002, 0.016, h), exp(-h / 0.075) * (1.0 - smoothstep(${(REACH * 0.6).toFixed(3)}, ${REACH.toFixed(3)}, h)), 0.0, 1.0);`)
+			gl_FragColor = vec4(1.0 - smoothstep(0.002, 0.016, h), exp(-h / 0.075) * (1.0 - smoothstep(${(REACH * 0.6).toFixed(3)}, ${REACH.toFixed(3)}, h)), 1.0 - smoothstep(0.001, 0.007, h), 1.0);`)
 			.replace("#include <colorspace_fragment>", "");
 	};
 	depth.customProgramCacheKey = () => "lean-contact-depth" + LIFT;
-	const blur = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: BLUR, glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { tSrc: { value: null }, tight: { value: new THREE.Vector2() }, wide: { value: new THREE.Vector2() } } });
+	const blur = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: BLUR, glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { tSrc: { value: null }, tight: { value: new THREE.Vector2() }, wide: { value: new THREE.Vector2() }, hair: { value: new THREE.Vector2() } } });
 	const quad = new FullScreenQuad(blur);
-	const TIGHT = 0.0035, WIDE = 0.015; // blur sigmas, metres
+	const TIGHT = 0.0035, WIDE = 0.015, HAIR = 0.0017; // blur sigmas, metres
 	const pass = (src, dst, x, y) => {
 		blur.uniforms.tSrc.value = src.texture;
 		blur.uniforms.tight.value.set((x * TIGHT) / sx, (y * TIGHT) / sz);
 		blur.uniforms.wide.value.set((x * WIDE) / sx, (y * WIDE) / sz);
+		blur.uniforms.hair.value.set((x * HAIR) / sx, (y * HAIR) / sz);
 		renderer.setRenderTarget(dst);
 		quad.render(renderer);
 	};
@@ -102,7 +107,7 @@ export function contactShadows(renderer, scene, { every = 1, area = WORKTOP } = 
 					sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vContactW; uniform sampler2D tContact; uniform mat4 uContactM; uniform float uContactOn;")
 						.replace("#include <opaque_fragment>", /* glsl */ `{
 							vec2 cuv = (uContactM * vec4(vContactW, 1.0)).xy * 0.5 + 0.5;
-							vec2 cs = texture2D(tContact, cuv).rg * uContactOn * smoothstep(0.914, 0.918, vContactW.y) * (1.0 - smoothstep(0.921, 0.924, vContactW.y));
+							vec3 cs = texture2D(tContact, cuv).rgb * uContactOn * smoothstep(0.914, 0.918, vContactW.y) * (1.0 - smoothstep(0.921, 0.924, vContactW.y));
 							outgoingLight *= ${SHADE};
 						}
 						#include <opaque_fragment>`);
@@ -122,7 +127,7 @@ export function contactShadows(renderer, scene, { every = 1, area = WORKTOP } = 
 				vertexShader: "uniform mat4 uContactM; out vec2 vUv, vC; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vC = (uContactM * w).xy * 0.5 + 0.5; gl_Position = projectionMatrix * viewMatrix * w; }",
 				fragmentShader: `precision highp float; in vec2 vUv, vC; out vec4 o; uniform sampler2D tContact; uniform float uContactOn;
 					void main(){ vec2 e = smoothstep(vec2(0.0), vec2(0.015), vUv) * smoothstep(vec2(0.0), vec2(0.015), 1.0 - vUv);
-						vec2 cs = texture(tContact, vC).rg * uContactOn * e.x * e.y; o = vec4(${SHADE}, 1.0); }` });
+						vec3 cs = texture(tContact, vC).rgb * uContactOn * e.x * e.y; o = vec4(${SHADE}, 1.0); }` });
 			const o = new THREE.Mesh(g, m);
 			o.name = "board_contact"; o.renderOrder = -1; o.frustumCulled = false; o.raycast = () => {};
 			scene.add(o);

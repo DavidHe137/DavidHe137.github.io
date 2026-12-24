@@ -25,10 +25,11 @@ export function tuckFeet(gltf) {
 	const B = (n) => bones[n], pos = (n) => B(n).getWorldPosition(V()), legs = ["L", "R"].flatMap((s) => ["thigh", "shin", "foot"].map((n) => n + s)); if (!B("hips") || legs.some((n) => !B(n))) return done;
 	const mixer = new THREE.AnimationMixer(root), ahead = () => (pos("footL").z + pos("footR").z) / 2 - pos("hips").z;
 	for (const c of anims) {
+		const under = c.name === "peel_tug" ? 0.03 : UNDER; // (there they brace their feet against the pull, but on bent knees)
 		mixer.stopAllAction(); for (const [o, p, r, k] of rest) { o.position.copy(p); o.quaternion.copy(r); o.scale.copy(k); } mixer.clipAction(c).reset().play();
 		const at = (t) => { mixer.setTime(Math.min(t, c.duration * 0.9999)); root.updateMatrixWorld(true); }; // (it writes only what changes: whatever is bent below is put back)
 		let sum = 0; for (let i = 0; i < 8; i++) { at((c.duration * i) / 8); sum += ahead(); }
-		const back = sum / 8 - UNDER; if (sum / 8 < AHEAD) continue;
+		const back = sum / 8 - under; if (sum / 8 < AHEAD) continue;
 		const n = Math.max(1, Math.round(c.duration * 30)), times = [], q = legs.map(() => []);
 		for (let i = 0; i <= n; i++) {
 			at((c.duration * i) / n); times.push((c.duration * i) / n); const was = legs.map((m) => B(m).quaternion.clone());
@@ -42,6 +43,56 @@ export function tuckFeet(gltf) {
 		c.tracks = c.tracks.filter((t) => !own.has(t.name)).concat(legs.map((m, k) => new THREE.QuaternionKeyframeTrack(`${B(m).name}.quaternion`, times, q[k]))); done.push(c.name);
 	}
 	mixer.uncacheRoot(root); for (const [o, p, r, k] of rest) { o.position.copy(p); o.quaternion.copy(r); o.scale.copy(k); } root.updateMatrixWorld(true);
+	return done;
+}
+
+// On all fours the front paws hung 4.7 mm above the floor, in the clip where it stands and in the one where it walks: the wrists
+// come down by that much wherever they are near the height they have when it stands.
+const HUNG = 0.0047, FOURS = ["fours_idle", "quad_walk", "settle", "rear_up", "hop_up", "hop_down"];
+// And upright at their work both hind feet were up to 7 mm in the air for as long as a stroke took: they are let down until the
+// lower one touches, as in reared_idle (never raised: a rat may stand on its toes).
+const WORK_NOT = /^(settle|rear_up|hop_|quad_|fours_|nap|stretch|scratch_|dance|jump)/;
+export function plantPaws(gltf) {
+	const root = gltf?.scene, anims = gltf?.animations || [], bones = {}, rest = []; if (!root) return 0;
+	root.traverse((o) => { if (o.isBone || /^(hips|root)$/.test(o.name)) bones[o.name.replace(/[.]/g, "")] ||= o; rest.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); });
+	const B = (n) => bones[n], pos = (n) => B(n).getWorldPosition(V()), arms = ["L", "R"].flatMap((s) => ["upper_arm", "forearm", "hand"].map((n) => n + s)); if (arms.some((n) => !B(n))) return 0;
+	const mixer = new THREE.AnimationMixer(root), reset = () => { for (const [o, p, r, k] of rest) { o.position.copy(p); o.quaternion.copy(r); o.scale.copy(k); } }; let floor = null, done = 0;
+	for (const name of FOURS) {
+		const c = anims.find((x) => x.name === name); if (!c) continue;
+		mixer.stopAllAction(); reset(); mixer.clipAction(c).reset().play();
+		const at = (t) => { mixer.setTime(Math.min(t, c.duration * 0.9999)); root.updateMatrixWorld(true); };
+		if (floor == null) { at(0); floor = (pos("handL").y + pos("handR").y) / 2; } // (fours_idle comes first)
+		const n = Math.max(1, Math.round(c.duration * 30)), times = [], q = arms.map(() => []);
+		for (let i = 0; i <= n; i++) {
+			at((c.duration * i) / n); times.push((c.duration * i) / n); const was = arms.map((m) => B(m).quaternion.clone());
+			for (const s of ["L", "R"]) {
+				const h = B("hand" + s), w = h.getWorldQuaternion(new THREE.Quaternion()), p = pos("hand" + s), k = 1 - ss(0.004, 0.03, p.y - floor); if (k <= 0) continue;
+				twoBoneIK(B("upper_arm" + s), B("forearm" + s), h, p.add(V(0, -HUNG * k, 0))); h.quaternion.copy(h.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); h.updateMatrixWorld(true);
+			}
+			arms.forEach((m, k) => { q[k].push(...B(m).quaternion.toArray()); B(m).quaternion.copy(was[k]); });
+		}
+		const own = new Set(arms.map((m) => `${B(m).name}.quaternion`)); mixer.stopAllAction(); mixer.uncacheClip(c);
+		c.tracks = c.tracks.filter((t) => !own.has(t.name)).concat(arms.map((m, k) => new THREE.QuaternionKeyframeTrack(`${B(m).name}.quaternion`, times, q[k]))); done++;
+	}
+	const legs = ["L", "R"].flatMap((s) => ["thigh", "shin", "foot"].map((n) => n + s)), idle = anims.find((x) => x.name === "reared_idle");
+	if (idle && B("toeL") && !legs.some((n) => !B(n))) {
+		const play = (c) => { mixer.stopAllAction(); reset(); mixer.clipAction(c).reset().play(); }, at = (c, t) => { mixer.setTime(Math.min(t, c.duration * 0.9999)); root.updateMatrixWorld(true); }, toes = () => Math.min(pos("toeL").y, pos("toeR").y);
+		play(idle); at(idle, 0); const down = toes();
+		for (const c of anims) {
+			if (c === idle || WORK_NOT.test(c.name)) continue;
+			play(c); const n = Math.max(1, Math.round(c.duration * 30)); let most = 0; for (let i = 0; i <= n; i++) { at(c, (c.duration * i) / n); if (pos("chest").y - pos("hips").y < 0.022) { most = 0; break; } most = Math.max(most, toes() - down); }
+			if (most < 0.0008 || most > 0.03) continue;
+			const times = [], q = legs.map(() => []);
+			for (let i = 0; i <= n; i++) {
+				at(c, (c.duration * i) / n); times.push((c.duration * i) / n); const was = legs.map((m) => B(m).quaternion.clone()), up = Math.max(0, toes() - down);
+				if (up > 1e-4) for (const s of ["L", "R"]) { const f = B("foot" + s), w = f.getWorldQuaternion(new THREE.Quaternion()); twoBoneIK(B("thigh" + s), B("shin" + s), f, pos("foot" + s).add(V(0, -up, 0))); f.quaternion.copy(f.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); f.updateMatrixWorld(true); }
+				legs.forEach((m, k) => { q[k].push(...B(m).quaternion.toArray()); B(m).quaternion.copy(was[k]); });
+			}
+			const own = new Set(legs.map((m) => `${B(m).name}.quaternion`)); mixer.stopAllAction(); mixer.uncacheClip(c);
+			c.tracks = c.tracks.filter((t) => !own.has(t.name)).concat(legs.map((m, k) => new THREE.QuaternionKeyframeTrack(`${B(m).name}.quaternion`, times, q[k]))); done++; (gltf.userData ||= {}).lowered = [...(gltf.userData.lowered || []), `${c.name} ${(most * 1000).toFixed(1)}`];
+		}
+	}
+	mixer.uncacheRoot(root); reset(); root.updateMatrixWorld(true);
 	return done;
 }
 
@@ -73,6 +124,11 @@ export function addIdleClips(gltf) {
 		}
 		if (dir) aimHand(s, dir);
 	};
+	// a place on the floor for a paw, no further away than the arm is long (it would hang in the air)
+	const onFloor = (s, p) => {
+		const a = pos("upper_arm" + s), b = pos("forearm" + s), l = 0.97 * (a.distanceTo(b) + b.distanceTo(pos("hand" + s))), dy = p.y - a.y, d = Math.hypot(p.x - a.x, p.z - a.z), m = Math.sqrt(Math.max(1e-8, l * l - dy * dy));
+		return d > m ? V(a.x + ((p.x - a.x) * m) / d, p.y, a.z + ((p.z - a.z) * m) / d) : p;
+	};
 	const leg = (s, target, keep) => {
 		const q = keep || B("foot" + s).getWorldQuaternion(new THREE.Quaternion());
 		twoBoneIK(B("thigh" + s), B("shin" + s), B("foot" + s), target);
@@ -98,7 +154,7 @@ export function addIdleClips(gltf) {
 			root.updateMatrixWorld(true);
 			const P = {};
 			for (const m of ["head", "neck", "chest", "handL", "handR", "footL", "footR", "hips"]) P[m] = pos(m);
-			for (const s of ["L", "R"]) P["q" + s] = B("foot" + s).getWorldQuaternion(new THREE.Quaternion());
+			for (const s of ["L", "R"]) { P["q" + s] = B("foot" + s).getWorldQuaternion(new THREE.Quaternion()); const f = B("finger_2_01" + s) || B("prop" + s); P["d" + s] = f ? f.getWorldPosition(V()).sub(P["hand" + s]).normalize() : null; } // d: which way the paws point
 			P.headQ = B("head").getWorldQuaternion(new THREE.Quaternion());
 			frame(t / length, t, P);
 			times.push(t);
@@ -167,9 +223,9 @@ export function addIdleClips(gltf) {
 	clip("stretch", "fours_idle", { length: 3.4, face: { mouth_open: (u, t) => hump(1.0, 1.5, 2.0, 2.4, t), blink_L: (u, t) => hump(0.9, 1.3, 2.1, 2.5, t), blink_R: (u, t) => hump(0.9, 1.3, 2.1, 2.5, t) } }, (u, t, P) => {
 		const on = hump(0.1, 1.1, 2.2, 3.3, t), shake = 0.01 * Math.sin(t * 50) * hump(1.2, 1.5, 2.0, 2.2, t);
 		move("hips", V(0, 0.004, -0.010).multiplyScalar(on));
-		spread([["spine_01", 0.5], ["spine_02", 0.3], ["chest", 0.2]], X, on * 0.46);
-		spread([["neck", 0.45], ["head", 0.55]], X, -on * (0.85 + shake));
-		for (const s of ["L", "R"]) { leg(s, P["foot" + s], P["q" + s]); const g = s === "L" ? 1 : -1; arm(s, P["hand" + s].clone().add(V(g * 0.003, 0, 0.016).multiplyScalar(on))); }
+		spread([["spine_01", 0.5], ["spine_02", 0.3], ["chest", 0.2]], X, on * 0.56);
+		spread([["neck", 0.45], ["head", 0.55]], X, -on * (0.95 + shake));
+		for (const s of ["L", "R"]) { leg(s, P["foot" + s], P["q" + s]); const g = s === "L" ? 1 : -1; arm(s, onFloor(s, P["hand" + s].clone().add(V(g * 0.003, 0, 0.016).multiplyScalar(on))), P["d" + s]); } // (the paws stay flat on the floor)
 	});
 	// scratching behind an ear with a hind foot
 	for (const s of ["L", "R"]) {
@@ -186,7 +242,7 @@ export function addIdleClips(gltf) {
 			const near = pos("thigh" + s).lerp(ear, 0.93).add(V(0, 0.004 * w * go, 0.003 * w * go));
 			const lift = P["foot" + s].clone().lerp(near, on);
 			twoBoneIK(B("thigh" + s), B("shin" + s), B("foot" + s), lift);
-			for (const h of ["L", "R"]) arm(h, P["hand" + h]);
+			for (const h of ["L", "R"]) arm(h, P["hand" + h], P["d" + h]);
 		});
 	}
 	// a nap: folded down on its feet, chin on the counter, slow breath
@@ -199,7 +255,7 @@ export function addIdleClips(gltf) {
 			const g = s === "L" ? 1 : -1;
 			bend("ear_01" + s, X, -k * 0.35);
 			leg(s, P["foot" + s].clone().add(V(g * 0.003 * k, 0, 0.002 * k)), P["q" + s]);
-			arm(s, P["hand" + s].clone().add(V(g * 0.002, 0, 0.010).multiplyScalar(k)));
+			arm(s, P["hand" + s].clone().add(V(g * 0.004, -0.003, 0.014).multiplyScalar(k)), V(-g * 0.15, -0.12, 1).multiplyScalar(k).add(pos("prop" + s).sub(pos("hand" + s)).normalize().multiplyScalar(1 - k)), V(g * 0.8, 0.45, -1), k); // forearms flat before it, elbows out and back
 		}
 	};
 	const shut = () => 1;

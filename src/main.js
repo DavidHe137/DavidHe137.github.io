@@ -214,7 +214,7 @@ const kitchen = await loadKitchen(quality); mark("kitchen");
 const envMap = await setupEnvironment(renderer, scene, kitchen.manifest); mark("environment");
 stats.texCap = capTextures(kitchen.root, quality.texMax); // weak tiers: downscale big textures before first upload
 scene.add(kitchen.root);
-const contact = lean && params.get("contact") !== "0" ? contactShadows(renderer, scene, { every: quality.name === "high" ? 1 : 2 }) : null;
+const contact = lean && params.get("contact") !== "0" ? contactShadows(renderer, scene, { every: quality.name === "high" ? 1 : 2, res: { high: 3072, medium: 2560 }[quality.name] ?? 1536 }) : null;
 if (MOVED.prop_board) moveBoard(MOVED.prop_board);
 const contactB = contact && contactShadows(renderer, scene, { every: quality.name === "high" ? 2 : 3, area: BOARD });
 contactB?.overlay();

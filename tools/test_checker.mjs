@@ -6,10 +6,10 @@ const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ?
 const url = `http://localhost:${arg("port", process.env.STAGE_PORT || 8810)}/`;
 await (await fetch(url + "check?t0=1&t1=1.1")).text(); // (the check sets itself up with the first question)
 const page = async (d, e) => {
-	const T = await import("three"), M = window.__SP, O = d.objects, R = d.ratObjects, S = d.schedule.objects, only = "ONLY", v = new T.Vector3();
+	const T = await import("three"), K = await import("/src/characters/rig.js"), M = window.__SP, O = d.objects, R = d.ratObjects, S = d.schedule.objects, only = "ONLY", v = new T.Vector3();
 	const bone = (id, re) => { let b = null; R[id].traverse((n) => { if (!b && n.isBone && re.test(n.name)) b = n; }); return b; }, at = (k, f) => S[k].find((g) => f(g));
 	const held = at("ladle", (g) => g.mode === "held" && g.rat === "chef" && (g.t1 ?? 1e9) - g.t0 > 8), work = held.t0 + 8; // the chef has the ladle
-	const hand = at("greens_c", (g) => g.mode === "held"), lies = 60;
+	const hand = at("greens_c", (g) => g.mode === "held"), lies = 60, four = d.rats.flatMap((id) => d.schedule.segments[id].filter((s) => s.clip === "fours_idle" && s.t1 - s.t0 > 3).map((s) => [id, (s.t0 + s.t1) / 2]))[0]; // (somebody who stands on all fours for a while)
 	const shaft = (id, re, dir) => () => { const h = O.ladle.holder; bone(id, re).getWorldPosition(v); h.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir); h.position.copy(v).addScaledVector(dir, -0.045); };
 	const F = [ // [name, when, what is done to it, what has to be said]
 		["skewer_head: a handle through a head", work, shaft("chef", /^head/, new T.Vector3(0, 1, 0)), /^(through|rat_prop) .*ladle.*chef/],
@@ -21,6 +21,10 @@ const page = async (d, e) => {
 		["rats: one rat in another", work, () => { R.taster.position.lerp(R.chef.position, 0.88); R.taster.position.y = R.chef.position.y; }, /^rat_rat .*(chef.*taster|taster.*chef)/],
 		["grip: a tool three centimetres beside the paws", work, () => { O.ladle.holder.position.y += 0.03; O.ladle.holder.position.x -= 0.03; }, /^grip .*ladle/],
 		["handful: chopped leaves that hang above the paws", hand.t0 + 1, () => { for (const k in O) if (O[k].level && O[k].holder.position.y > 0.96) O[k].holder.position.y += 0.007; }, /^grip .*greens/],
+		["rump: a rat whose hips are past the edge of its stand", lies, () => { R.plater.position.x -= 0.045; }, /^rump .*plater/],
+		["legs: a rat that sits in the air behind its feet", lies, () => { const p = bone("plater", /^foot[._]?L/).getWorldPosition(new T.Vector3()).add(new T.Vector3(0.06, 0, 0)); K.twoBoneIK(bone("plater", /^thigh[._]?L/), bone("plater", /^shin[._]?L/), bone("plater", /^foot[._]?L/), p); }, /^legs .*plater/],
+		["hover: a rat on all fours with a front paw 5 mm up", four[1], () => { const u = bone(four[0], /^upper_arm[._]?L/), f = bone(four[0], /^forearm[._]?L/), h = bone(four[0], /^hand[._]?L/); K.twoBoneIK(u, f, h, h.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 0.005, 0))); }, new RegExp("^hover .*" + four[0])],
+		["neck: a head turned backwards", lies, () => { bone("plater", /^head/).rotateY(2.4); }, /^neck .*plater/],
 		["jump: a bowl that is somewhere else all of a sudden", lies, (t) => { if (t > lies + 0.5) O.bowl_2.holder.position.x += 0.08; }, /^jump .*bowl_2/],
 	].filter((f) => f[0].includes(only)), out = [];
 	const look = async (t, fn) => {

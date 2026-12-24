@@ -405,6 +405,11 @@ export function createRig(root, opts = {}) {
 	// rest orientation of the head relative to the character root (for "where is the head facing")
 	root.updateMatrixWorld(true);
 	const headRestInv = (() => { const h = bone("head"); if (!h) return Q(); return root.getWorldQuaternion(Q()).invert().multiply(h.getWorldQuaternion(Q())).invert(); })();
+	const lids = (() => { // the eyes, and which way is inwards (they look forward and a little outwards)
+		const h = bone("head"), a = bone("eye.L"), b = bone("eye.R"), m = morphMeshes.find((x) => x.isSkinnedMesh && x.skeleton.bones.includes(h)); if (!h || !a || !b || a.parent !== h || b.parent !== h || !m) return {};
+		const M = m.skeleton.boneInverses[m.skeleton.bones.indexOf(h)].clone().multiply(m.bindMatrix), dir = (x) => new THREE.Vector3(x, 0, -0.91).transformDirection(M);
+		return { L: { eye: a, at: a.position.clone(), in: dir(-0.42) }, R: { eye: b, at: b.position.clone(), in: dir(0.42) } };
+	})();
 	const look = { goal: V(), target: null, cur: new Spring3(1.6, 0.85), eye: new Spring3(7, 0.9), sacc: V(), saccT: 0, weight: 0, lastDir: V() };
 	const blink = { t: 1 + R() * 3, phase: -1, dbl: false };
 	for (const s of ["L", "R"]) { const e = bone(`ear_01.${s}`); if (e) e.position.addScaledVector(V().set(0, 1, 0).applyQuaternion(e.quaternion), -0.008); } // (the model's ears touch the skull at one corner only and looked loose from behind: seated in it)
@@ -414,10 +419,11 @@ export function createRig(root, opts = {}) {
 	const hipPrev = { p: V(), v: V(), init: false };
 	const feet = { L: { lock: null, w: 0 }, R: { lock: null, w: 0 } };
 	// the points of the skin that can touch the floor: for each bone the outermost ones, in that bone's own frame
-	const FLOOR_BONES = { L: ["foot.L", "toe.L"], R: ["foot.R", "toe.R"], body: ["hips", "spine_01", "thigh.L", "thigh.R"] };
+	const PAW = (s) => ["hand", "finger_1_01", "finger_2_01", "finger_3_01", "finger_4_01"].map((n) => `${n}.${s}`);
+	const FLOOR_BONES = { L: ["foot.L", "toe.L"], R: ["foot.R", "toe.R"], body: ["hips", "spine_01", "thigh.L", "thigh.R"], pawL: PAW("L"), pawR: PAW("R") };
 	const soles = (() => {
 		const mesh = []; root.traverse((o) => { if (o.isSkinnedMesh && (!mesh[0] || o.geometry.attributes.position.count > mesh[0].geometry.attributes.position.count)) mesh[0] = o; });
-		const out = { L: [], R: [], body: [] }, m = mesh[0]; if (!m) return out;
+		const out = { L: [], R: [], body: [], pawL: [], pawR: [] }, m = mesh[0]; if (!m) return out;
 		for (const k in FLOOR_BONES) for (const n of FLOOR_BONES[k]) {
 			const b = bone(n), i = m.skeleton.bones.indexOf(b); if (i < 0) continue;
 			for (const p of outermost(m, i)) out[k].push([b, p.clone().applyMatrix4(m.bindMatrix).applyMatrix4(m.skeleton.boneInverses[i])]);
@@ -591,6 +597,7 @@ export function createRig(root, opts = {}) {
 					F.w = Math.max(0, F.w - dt * 8);
 					if (F.w === 0) F.lock = null;
 				}
+				if (F.lock && Math.hypot(F.lock.x - fp.x, F.lock.z - fp.z) > 0.02) { F.lock = null; F.w = 0; } // (the body has gone on, or turned: a leg is not pulled after an old footprint)
 				if (F.lock) {
 					// world lock, eased out as the clip lifts the foot
 					target.x += (F.lock.x - fp.x) * F.w;
@@ -605,6 +612,8 @@ export function createRig(root, opts = {}) {
 				}
 			}
 		}
+
+		else for (const s of ["L", "R"]) { feet[s].lock = null; feet[s].w = 0; } // (or its first step on all fours would reach for where it stood before it sat up)
 
 		// 3b. nothing of it is under the floor: between two clips (a blend) or in one, hips and feet came up to 18 mm into the
 		// counter. The body is raised by what it is short of, the feet stay where they were, or are raised themselves
@@ -676,10 +685,14 @@ export function createRig(root, opts = {}) {
 			if (handTargets[s]?.w > 0) continue;
 			const ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`);
 			if (!ua || !fa || !hd) continue;
-			const wrist = wpos(hd, V()), elbow = wpos(fa, V()), ry = root.position.y;
-			const gw = ground(wrist.x, wrist.z, ry + 0.03), ge = ground(elbow.x, elbow.z, ry + 0.03);
-			const need = Math.max(gw > 0 && gw > ry - 0.05 ? gw + 0.008 - wrist.y : 0, ge > 0 && ge > ry - 0.05 ? ge + 0.01 - elbow.y : 0);
-			if (need > 0.001) twoBoneIK(ua, fa, hd, wrist.setY(wrist.y + need));
+			const ry = root.position.y, lift = (up) => { const q = wquat(hd, Q()), w = wpos(hd, V()); twoBoneIK(ua, fa, hd, w.setY(w.y + up)); wquat(hd.parent, _q2); hd.quaternion.copy(_q2.invert().multiply(q)); hd.updateMatrixWorld(true); };
+			const paw = sunk(soles[`paw${s}`], ry); if (paw > 3e-4) lift(paw);
+			const elbow = wpos(fa, V()), ge = ground(elbow.x, elbow.z, ry + 0.03), low = ge > 0 && ge > ry - 0.05 && ge < ry + 0.014 ? ge + 0.01 - elbow.y : 0; if (low <= 3e-4) continue;
+			// a low elbow swings up about the line from shoulder to wrist, as little as it takes; the paw stays on the floor
+			const a = wpos(ua, V()), ax = wpos(hd, V()).sub(a).normalize(), foot = a.clone().addScaledVector(ax, elbow.clone().sub(a).dot(ax)), e = elbow.clone().sub(foot);
+			const A = e.y, C = V().crossVectors(ax, e).y, R1 = Math.hypot(A, C), h = elbow.y + low - foot.y, top = Math.atan2(C, A), d = Math.acos(THREE.MathUtils.clamp(h / Math.max(R1, 1e-6), -1, 1)), wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x)), t1 = wrap(top - d), t2 = wrap(top + d);
+			if (R1 > 1e-4) { const q = wquat(hd, Q()); rotateWorld(ua, _q1.setFromAxisAngle(ax, Math.abs(t1) < Math.abs(t2) ? t1 : t2)); ua.updateMatrixWorld(true); wquat(hd.parent, _q2); hd.quaternion.copy(_q2.invert().multiply(q)); hd.updateMatrixWorld(true); }
+			const rest = h - R1; if (rest > 1e-3) lift(rest); // (not enough: the whole arm)
 		}
 
 		// 5./6. look-at: rotate chest/neck/head so the *animated* head direction turns toward
@@ -828,6 +841,7 @@ export function createRig(root, opts = {}) {
 		face.blink_R = Math.min(1, Math.max(face.blink_R, bl * 0.97));
 		if (actions.nap) { const w = Math.min(1, 1.3 * actions.nap.getEffectiveWeight()); face.blink_L = Math.max(face.blink_L, w); face.blink_R = Math.max(face.blink_R, w); } // (the clip leaves them a slit open)
 		for (const k of FACE_KEYS) setMorph(k, face[k]);
+		for (const s of ["L", "R"]) if (lids[s]) { const k = face[`blink_${s}`] ** 3; lids[s].eye.position.copy(lids[s].at).addScaledVector(lids[s].in, 0.0025 * k); lids[s].eye.scale.setScalar(1 - 0.45 * k); } // a shut eye is a flat disc: it draws back until only its edge shows, or from above it looks half open
 		if (!hasMorph("blink_L") && !off.has("face")) {
 			for (const s of ["L", "R"]) {
 				const lid = bone(`lid_upper.${s}`);

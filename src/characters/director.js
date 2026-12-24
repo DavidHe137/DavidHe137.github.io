@@ -2397,7 +2397,7 @@ export async function createDirector(opts) {
 		stateOf(id, t = time) {
 			if (!SEG[id]) return null;
 			const tt = ((recipeTime(t) % CYCLE) + CYCLE) % CYCLE, s = SEG[id][segAt(id, tt)];
-			return { kind: s.kind, clip: s.clip, airborne: s.kind === "hop", inside: s.kind === "idle" && !!place(R_[id].home || id).inside };
+			return { kind: s.kind, clip: s.clip, t0: s.t0, airborne: s.kind === "hop", inside: s.kind === "idle" && !!place(R_[id].home || id).inside };
 		},
 		get recipeTime() { return recipeTime(time); },
 		get time() { return time; },

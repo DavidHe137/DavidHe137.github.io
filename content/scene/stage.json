@@ -674,7 +674,7 @@
 			"layRoll": 90,
 			"state": "_",
 			"at": "ladle_home",
-			"slip": [0, -0.012, 0.008],
+			"slip": [0, -0.003, 0.008],
 			"staff": true,
 			"spread": 0.014,
 			"holdZ": 0.0483,

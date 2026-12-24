@@ -18,12 +18,17 @@
 //   self      a paw or the outer half of a forearm in its own body: out again on the far side of head or trunk, or more than 10 mm inside
 //             the head, 12.5 mm inside the trunk (less than that is how the paws are drawn in at the chest; not for a rat that lies down)
 //   stuck     two things at rest whose surfaces cross along a seam that runs up and down: a crate's lid through the wall of a bowl
+//   rump      a rat on its haunches whose hips are over nothing: more than 3 mm past the edge of what it stands on
+//   hover     paws in the air: standing or lying on all fours a front paw more than 2 mm above the floor; walking both front or both hind
+//             ones, upright both hind feet more than 2.5 mm
+//   legs      a rat on its haunches with a hind leg pulled straight (over 85 % of its length): it hangs behind its own feet
+//   neck      a head turned or folded more than 125 degrees against the chest
 //   spill     what is poured, flicked, sprinkled, cracked open or dropped in with no vessel or dish under the spot where it leaves
 import * as THREE from "three";
 import * as C from "./check_page.js";
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), r3 = (x) => Math.round(x * 1000) / 1000, arr = (p) => [r3(p.x), r3(p.y), r3(p.z)];
-const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.0045, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01, balance: 0.045, shaft: 0.004 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
+const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.0045, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01, balance: 0.045, shaft: 0.004, rump: 0.003, leg: 0.85, neck: 125 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
 let D, E;
 
 export async function setup(opts = {}) {
@@ -210,6 +215,36 @@ export function overhang(R, W, t, out) {
 	const tip = L[L.length - 1][1], q = tip.clone(), back = new THREE.Vector3().subVectors(belly, tip).setY(0), len = back.length(); let d = 0.002; back.normalize(); while (d < len && under(q.copy(tip).addScaledVector(back, d)) > LIM.drop) d += 0.002; // back towards the belly until something carries
 	const n = L.map((x) => x[0]).join(" and "), g = under(tip); if (d > LIM.over) out.push({ t, kind: "overhang", a: "rat:" + R.id, b: "air", depth: d, at: arr(tip), bone: L.map((x) => x[0]).join("+"), note: `lies with its ${n} over nothing: ${(d * 1000).toFixed(0)} mm past the edge${g < 0.27 ? `, ${(g * 1000).toFixed(0)} mm above what is below` : ""}` });
 }
+// ---------- how a rat on its haunches stands: over its stand, on bent legs, its head where a neck can turn it ----------
+export function stance(R) { // -> {hips, up, leg, neck}: where its hips are, how far the chest is above them, how much of its length the straighter hind leg takes, degrees between head and chest
+	const J = (R.joints ||= (() => { const b = {}, rest = {}; let sk = null; R.root.traverse((o) => { if (o.isBone) b[o.name.replace(/[.]/g, "")] ||= o; if (o.isSkinnedMesh) sk ||= o.skeleton; }); for (const n of ["chest", "head"]) { const i = sk.bones.indexOf(b[n]); rest[n] = new THREE.Quaternion().setFromRotationMatrix(sk.boneInverses[i].clone().invert()); } b.rest = rest.chest.clone().invert().multiply(rest.head); return b; })());
+	const p = (n) => new THREE.Vector3().setFromMatrixPosition(J[n].matrixWorld), q = (n) => J[n].getWorldQuaternion(new THREE.Quaternion()), hips = p("hips");
+	const leg = Math.max(...["L", "R"].map((s) => { const a = p("thigh" + s), k = p("shin" + s), f = p("foot" + s); return a.distanceTo(f) / (a.distanceTo(k) + k.distanceTo(f)); }));
+	return { hips, up: p("chest").y - hips.y, leg, neck: q("chest").invert().multiply(q("head")).angleTo(J.rest) * 180 / Math.PI };
+}
+function posture(R, W, t, out) {
+	const x = stance(R); if (x.up < 0.022) return; const y0 = R.root.position.y, off = (p) => y0 - groundAt(W, t, p.x, p.z, y0 + 0.012) > 0.02, say = (kind, depth, note) => out.push({ t, kind, a: "rat:" + R.id, b: "itself", depth, at: arr(x.hips), note });
+	if (off(x.hips)) { const q = x.hips.clone(), to = new THREE.Vector3().subVectors(R.root.position, q).setY(0), len = to.length(); let d = 0.001; to.normalize(); while (d < len && off(q.copy(x.hips).addScaledVector(to, d))) d += 0.001; if (d > LIM.rump) say("rump", d, `its hips are over nothing, ${(d * 1000).toFixed(0)} mm past the edge`); }
+	if (x.leg > LIM.leg) say("legs", x.leg - 0.8, `a hind leg is pulled straight (${(x.leg * 100).toFixed(0)} % of its length)`);
+	if (x.neck > LIM.neck) say("neck", Math.min(1, x.neck / 1000), `its head is turned ${x.neck.toFixed(0)} degrees against its chest`);
+}
+// ---------- paws on the floor ----------
+const PAWS = { fl: /^(hand|finger).*L\d*$/, fr: /^(hand|finger).*R\d*$/, hl: /^(foot|toe).*L\d*$/, hr: /^(foot|toe).*R\d*$/ };
+function hover(R, W, t, s, out) {
+	const K = (R.pawSkin ||= (() => {
+		let m = null; R.root.traverse((o) => { if (o.isSkinnedMesh && (!m || o.geometry.attributes.position.count > m.geometry.attributes.position.count)) m = o; }); const J = m.geometry.attributes.skinIndex, G = m.geometry.attributes.skinWeight, N = m.skeleton.bones.map((b) => b.name.replace(/[.]/g, "")), I = { fl: [], fr: [], hl: [], hr: [] };
+		for (let i = 0; i < J.count; i++) for (let k = 0; k < 4; k++) if (G.getComponent(i, k) > 0.5) for (const q in PAWS) if (PAWS[q].test(N[J.getComponent(i, k)])) I[q].push(i);
+		return { m, I };
+	})()), y0 = R.root.position.y, gap = (q) => { // the lowest point of the paw; of a paw over an edge, the point nearest to what is under it
+		const P = K.I[q].map((i) => { const p = K.m.getVertexPosition(i, new THREE.Vector3()); return p.applyMatrix4(K.m.matrixWorld); }).sort((a, b) => a.y - b.y), over = (p) => p.y - groundAt(W, t, p.x, p.z, y0 + 0.015); if (!P.length) return [0, null];
+		let d = over(P[0]), at = P[0]; if (d > 0.002) for (const p of P) { if (p.y > P[0].y + 0.005) break; const e = over(p); if (e < d) { d = e; at = p; } } return [d, at];
+	};
+	const say = ([d, at], who) => { if (d < 0.05) out.push({ t, kind: "hover", a: "rat:" + R.id, b: "itself", depth: d, at: arr(at), note: `${who} ${(d * 1000).toFixed(1)} mm above the floor` }); }; // (further: past an edge, which is another fault)
+	const low = (a, b) => (a[0] < b[0] ? a : b), front = () => [gap("fl"), gap("fr")], hind = low(gap("hl"), gap("hr"));
+	if (hind[0] > 0.0025) say(hind, "both hind feet are");
+	if (/^(fours_idle|nap$|stretch|scratch_)/.test(s.clip || "")) { const [l, r] = front(), w = l[0] > r[0] ? l : r; if (w[0] > 0.002) say(w, "a front paw is"); }
+	else if (/^quad_walk/.test(s.clip || "")) { const w = low(...front()); if (w[0] > 0.0025) say(w, "both front paws are"); }
+}
 // ---------- a tail through what lies there ----------
 const TAIL = /^tail_(\d+)/;
 export function tailLine(R) { // the middle of the tail every 2 mm, and how thick it is there
@@ -362,7 +397,7 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 		}
 		const lying = W.objs.filter((P) => P.key && ["at", "in"].includes(C.ivAt(P.key, t)?.mode) && stateAt(P.key, t) !== "gone");
 		for (const R of W.rats) if (mine(R) || focus) {
-			const s = D.stateOf(R.id, t); if (!s.airborne && !s.inside) overhang(R, W, t, told);
+			const s = D.stateOf(R.id, t); if (!s.airborne && !s.inside) { overhang(R, W, t, told); if (s.kind !== "hop" && !/^(settle|rear_up|hop_)/.test(s.clip) && !(t - s.t0 < 0.4)) hover(R, W, t, s, told); if (s.kind !== "walk" && s.kind !== "hop" && !/^(nap|scratch_|stretch|settle|rear_up)/.test(s.clip)) posture(R, W, t, told); }
 			const line = tailLine(R), box = new THREE.Box3().setFromPoints(line.map((x) => x.p)).expandByScalar(0.008), worst = {}; // tails
 			for (const P of lying) if (P.box.intersectsBox(box)) { const x = throughTail(line, P); if (x && x.d > (worst[P.key]?.d ?? 0)) worst[P.key] = x; }
 			const c = {}; for (const P of W.statics) if (/^prop:/.test(P.ent) && P.box.intersectsBox(box)) { const L = []; for (const q of line) if (P.box.containsPoint(q.p)) { const d = C.sdRaw(P, q.p, 0.03); if (d?.behind && d.d > LIM.sunk) L.push({ d: d.d, p: q.p, n: q.n }); } const x = L.length && C.confirmDeepest(P, L, 4); if (x && x.d > (c[P.ent]?.d ?? 0)) c[P.ent] = x; }
