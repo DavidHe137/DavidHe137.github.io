@@ -805,7 +805,7 @@ export const MOVED = {
 	prop_candle: [-0.548, 0.0795, -0.12], // on the window sill
 	prop_crock: [0.002, 0, 0.0125], // off the counter's upstand
 	prop_wok: [0, -0.002, 0], // down on its bars
-	stand_noodle_cook: [0, 0, 0.007, [1, 1.085, 1]], // it stood 6 mm in the pot; as much higher as the pot is
+	stand_noodle_cook: [0, 0, 0.007, [1, 1.17, 1]], // it stood 6 mm in the pot; so high that the one who stirs has its wrists over the rim
 	prop_jars: [0, 0, 0.0085, 0.78], // off the counter's upstand (a fourth number: its size)
 	wine_bottle: [0, 0, 0.0095], wine_inside: [0, 0, 0.0095], prop_wine_merged_MAT_atlas_2: [0, 0, 0.0095], // the bottle too; not its glass
 	wine_foil: [0, 0, 0.0095], wine_label: [0, 0, 0.0095], plant_2: [-1.2, 0.46, 0], bowls: [0.016, 0, -0.045], umbrella: [0, 0, -0.0315], // (the same things in props.glb; empty nodes in props_lean.glb)

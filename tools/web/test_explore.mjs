@@ -25,7 +25,7 @@ const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=sw
 const page = await browser.newPage({ viewport: { width: 1000, height: 640 }, hasTouch: true });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
-await page.goto(base + "/kitchen.html?quality=low&cam=posters&nointro=1&rats=4", { waitUntil: "load" });
+await page.goto(base + "/kitchen.html?quality=low&cam=posters&nointro=1", { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 400000 });
 const checks = [];
 const ok = (name, pass, info) => { checks.push({ name, pass: !!pass, info }); console.log(pass ? "PASS" : "FAIL", name, info !== undefined ? JSON.stringify(info) : ""); };
@@ -135,8 +135,9 @@ if (rp) {
 	await page.mouse.move(rp.x, rp.y); await frames(3);
 	const hov = await page.evaluate(() => ({ hover: window.__stats.hover, cursor: document.querySelector("canvas").style.cursor }));
 	ok("hovering a rat shows the pointer", /^rat:/.test(hov.hover || "") && hov.cursor === "pointer", hov);
+	const before = await page.evaluate(() => { const p = window.__stats.lastPoke; window.__stats.lastPoke = null; return p; }); // (the taps and clicks above may have met a rat)
 	await page.mouse.down(); for (let i = 1; i <= 6; i++) { await page.mouse.move(rp.x + i * 12, rp.y); await frames(1); } await page.mouse.up(); await frames(5);
-	ok("a drag that starts on a rat does not poke", !(await page.evaluate(() => window.__stats.lastPoke)));
+	ok("a drag that starts on a rat does not poke", !(await page.evaluate(() => window.__stats.lastPoke)), { before });
 	await page.click(".home-view"); await frames(90);
 	const rp2 = await ratPt();
 	await page.mouse.click(rp2.x, rp2.y); await frames(3);
