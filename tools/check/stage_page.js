@@ -179,7 +179,7 @@ export function standing(k, parts, W) { // what it touches (within TOUCH), and h
 // ---------- could it be carried like that? its weight is over, or near, the paws that hold it and whatever else it lies on ----------
 const COM = {}, _bc = new THREE.Vector3();
 function balance(k, parts, W, t, out) {
-	const iv = C.ivAt(k, t), g = gripOf(k, iv); if (iv.mode !== "held" || D.objects[k].mouth || t - g.t0 < 0.5 || g.t1 - t < 0.5) return;
+	const iv = C.ivAt(k, t), g = gripOf(k, iv); if (iv.mode !== "held" || D.objects[k].mouth || t - g.t0 < 0.5 || g.t1 - t < 0.5 || (iv.lift && t < iv.lift[1]) || (iv.lower && t > iv.lower[0])) return; // (not while one end of it comes up from where it lies)
 	const h = D.objects[k].holder, key = k + ":" + stateAt(k, t); const c = _bc.copy(COM[key] ||= h.worldToLocal(surfaceOf(parts, 1).com)).applyMatrix4(h.matrixWorld);
 	const all = parts.reduce((b, P) => b.union(P.box), new THREE.Box3()).expandByScalar(0.02), on = [], q = new THREE.Vector3();
 	for (const R of W.rats) if (R.box.intersectsBox(all)) for (const x of R.caps) if (x.paw) { q.copy(x.a).add(x.b).multiplyScalar(0.5); if (!all.containsPoint(q)) continue; for (const P of parts) { const d = C.signedDist(P, q, 0.05); if (d != null && d - x.r < 0.007) { on.push(q.clone()); break; } } }
@@ -331,7 +331,7 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 		if (mesh && i % every === 0) for (const x of C.sample(t, { focus })) if (!x.allowed && !soft(x)) out.push({ ...x, t });
 		const W = C.world(), by = {}; for (const P of W.objs) (by[P.key] ||= []).push(P);
 		if (first && t0 < 0.1 && !props) { props = true; if (!focus) stuckProps(W.statics, t, told); }
-		while (todo.length && todo[0][0] <= t) { const [, k] = todo.shift(); if (by[k] && C.ivAt(k, t).mode === "at") { rests(k, by[k], W, t, out); stuck(k, by[k], W, t, told); } }
+		while (todo.length && todo[0][0] <= t) { const [, k] = todo.shift(); if (by[k] && C.ivAt(k, t).mode === "at") { rests(k, by[k], W, t, told); stuck(k, by[k], W, t, told); } }
 		if (i % every) continue;
 		const rat = Object.fromEntries(W.rats.map((R) => [R.id, R])); for (const R of W.rats) C.poseRat(R);
 		for (const k in by) if (C.ivAt(k, t).mode === "held" && O[k].holder.visible) balance(k, by[k], W, t, told);

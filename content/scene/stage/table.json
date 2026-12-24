@@ -329,7 +329,7 @@
 			{"rat": "scallion_cut", "go": "t3_seat_b", "clip": "carry_pair"},
 			{"cue": "scallion_cut_sits", "rats": ["scallion_cut"]},
 			{"rat": "scallion_cut", "do": "eat_b", "loops": 3},
-			{"rat": "scallion_cut", "do": "reared_idle", "for": 3, "look": "peeler_1"},
+			{"rat": "scallion_cut", "do": "reared_idle", "for": 1.4, "look": "peeler_1"},
 			{"rat": "scallion_cut", "do": "eat_b", "loops": 2}
 		]},
 		{"id": "watch_cracker_2", "after": ["cracker_1_sits"], "steps": [

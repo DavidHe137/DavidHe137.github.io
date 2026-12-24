@@ -231,7 +231,9 @@ export function eggBowl() {
 	const out = [[30, 1], [31, 0], [37, 0], [38.5, 3], [48.5, 9], [57, 15.5], [64.5, 24], [70, 33], [73, 40], [75.3, 48], [77, 57], [78, 62], [78.8, 65.5], [78.2, 67.4], [76.5, 68]];
 	const inn = [[76.5, 68], [74.8, 67], [74, 62], [71.8, 50], [69.5, 42], [65, 33.5], [59.5, 26], [51, 18.5], [39, 12], [26, 8], [13, 5.8], [0, 5]];
 	const g = lathe(mm([...out, ...inn.slice(1)]), 72);
-	return mesh([tint(g, (p) => (p.y > 0.0555 && p.y < 0.0605 && Math.hypot(p.x, p.z) > 0.0755 * BOWL ? blue : cream))]);
+	const m = mesh([tint(g, (p) => (p.y > 0.0555 && p.y < 0.0605 && Math.hypot(p.x, p.z) > 0.0755 * BOWL ? blue : cream))]);
+	m.userData.inside = mm(inn.slice(1)).reverse(); // [radius, height] from the middle of the floor to the rim: what is liquid in it lies against this (director.js, levelIt)
+	return m;
 }
 
 // the compost bowl (envelope of compost_bowl: radius 88 mm, 65 mm high): plain green enamel, a darker lip

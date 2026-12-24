@@ -1153,10 +1153,38 @@ export async function createDirector(opts) {
 		const [R, H] = cfg.rims[k], T = objects[k].track, h = objects[k].holder; _tc.set(0, H, 0).applyQuaternion(T.q).add(T.p); const dx = r.x - _tc.x, dz = r.z - _tc.z, l = Math.hypot(dx, dz) || 1;
 		_tc.x += dx / l * R; _tc.z += dz / l * R; return out.copy(_tc).sub(T.p).applyQuaternion(_tq2.copy(T.q).invert()).applyQuaternion(h.quaternion).add(h.position).sub(_tc);
 	}
-	// what is liquid in a vessel stays level when that is tilted: the inside is as good as round, so it turns about the middle of that ball
-	function levelIt(o, [R, H], h) {
-		const n = (o._liquid ??= o.adopted.getObjectByName("state_beaten") || false); if (!n) return; const c = (R * R + H * H) / (2 * H);
-		n.quaternion.setFromUnitVectors(_to.set(0, 1, 0), _tc.set(0, 1, 0).applyQuaternion(_tq2.copy(h.quaternion).invert())); n.position.set(0, c, 0).sub(_to.set(0, c, 0).applyQuaternion(n.quaternion));
+	// what is liquid in a vessel: its surface stays level when that is tilted, and as large as the walls let it be; it runs to the lip as the vessel tips,
+	// and while it is poured out (o._level: 1 .. 0) what is left of it hangs on to the lip until the last of it is over
+	const _lvn = new THREE.Vector3(), _lvm = new THREE.Vector3(), _lvd = new THREE.Vector3(), _lvp = new THREE.Vector3(), _lve = new THREE.Vector3(), _lvf = new THREE.Vector3(), _lvq = new THREE.Vector3(), _lvw = new THREE.Vector3();
+	function liquidIn(o) { // the still surface that was modelled, and one that is made anew for every tilt
+		const n = o.adopted.getObjectByName("state_beaten"); let wall = null; o.adopted.traverse((m) => { wall ||= m.userData.inside; }); if (!n || !wall) return false;
+		const flat = n.children.filter((m) => m.isMesh), egg = flat.find((m) => /egg/.test(m.name)); if (!egg?.geometry.morphAttributes.position) return false;
+		const P = egg.geometry.attributes.position, Q = egg.geometry.morphAttributes.position[0], UV = egg.geometry.attributes.uv, pts = []; egg.updateMatrix(); n.updateMatrix();
+		for (let i = 0; i < P.count; i++) pts.push([_lvp.set(P.getX(i) + Q.getX(i), P.getY(i) + Q.getY(i), P.getZ(i) + Q.getZ(i)).applyMatrix4(egg.matrix).applyMatrix4(n.matrix).clone(), UV?.getX(i) ?? 0, UV?.getY(i) ?? 0]);
+		const at = (f) => pts.reduce((a, b) => (f(b[0]) > f(a[0]) ? b : a)), mid = at((q) => -q.x * q.x - q.z * q.z), ex = at((q) => q.x), ez = at((q) => q.z), K = 44; // (how the picture lies on it)
+		const high = (r) => { for (let i = 1; i < wall.length; i++) if (r <= wall[i][0]) { const [a, b] = [wall[i - 1], wall[i]]; return a[1] + (b[1] - a[1]) * (r - a[0]) / (b[0] - a[0] || 1); } return Infinity; };
+		const top = wall.at(-1)[1], cols = [], g = new THREE.BufferGeometry(), ix = []; for (let x = -0.066; x < 0.067; x += 0.006) for (let z = -0.066; z < 0.067; z += 0.006) { const y = high(Math.hypot(x, z)); if (y < top) cols.push([x, y, z]); }
+		g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3 * (K + 1)), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(3 * (K + 1)), 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(2 * (K + 1)), 2));
+		for (let i = 0; i < K; i++) ix.push(0, 1 + (i + 1) % K, 1 + i); g.setIndex(ix); const m = new THREE.Mesh(g, egg.material); m.name = "beaten_tilted"; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; n.parent.add(m);
+		const vol = (h, u) => { let s = 0; for (const [x, y, z] of cols) s += Math.max(0, Math.min(top, (h - u.x * x - u.z * z) / u.y) - y); return s; };
+		return { n, m, flat, wall, high, top, K, vol, full: vol(mid[0].y, _lvp.set(0, 1, 0)), uv: (x, z) => { const l = Math.min(1, 0.045 / (Math.hypot(x, z) || 1)); return [mid[1] + (ex[1] - mid[1]) * x * l / ex[0].x + (ez[1] - mid[1]) * z * l / ez[0].z, mid[2] + (ex[2] - mid[2]) * x * l / ex[0].x + (ez[2] - mid[2]) * z * l / ez[0].z]; } };
+	}
+	function levelIt(o, h) {
+		const L = (o._liquid ??= liquidIn(o)); if (!L) return; const v = o._level ?? 1;
+		_lvn.set(0, 1, 0).applyQuaternion(_tq2.copy(h.quaternion).invert()); const tilt = Math.hypot(_lvn.x, _lvn.z), on = L.n.visible && (tilt > 0.03 || v < 0.999), inn = (q) => q.y <= L.top + 1e-5 && q.y >= L.high(Math.hypot(q.x, q.z));
+		for (const m of L.flat) m.visible = !on; L.m.visible = false; if (!on || tilt < 1e-3 || v < 0.004) return;
+		_lvd.set(-_lvn.x / tilt, 0, -_lvn.z / tilt); const R = L.wall.at(-1)[0]; _lvp.copy(_lvd).multiplyScalar(R).setY(L.top); const lip = _lvn.dot(_lvp); // the lowest point of the rim, and how high that is
+		let a = -0.06, b = lip; if (L.vol(b, _lvn) > L.full) for (let i = 0; i < 14; i++) { const c = (a + b) / 2; if (L.vol(c, _lvn) < L.full) a = c; else b = c; }
+		const [r1, y1] = L.wall.at(-2), sl = Math.hypot(R - r1, L.top - y1); _lvw.copy(_lvd).multiplyScalar(-(L.top - y1) / sl).setY((R - r1) / sl); // (straight away from the wall there)
+		_lvm.copy(_lvn).lerp(_lvw, 1 - v).normalize(); _lvp.addScaledVector(_lvn, (b - lip) * smooth((v - 0.8) / 0.2)); _lve.copy(_lvd).addScaledVector(_lvm, -_lvm.dot(_lvd)).normalize(); _lvf.crossVectors(_lve, _lvm);
+		let s0 = null, s1 = 0; for (let s = -0.03; s < 0.14; s += 0.002) if (inn(_lvq.copy(_lvp).addScaledVector(_lve, -s))) { s0 ??= s; s1 = s; } if (s0 == null) return;
+		const P = L.m.geometry.attributes.position, N = L.m.geometry.attributes.normal, U = L.m.geometry.attributes.uv; _lvp.addScaledVector(_lve, -(s0 + s1) / 2);
+		for (let i = 0; i <= L.K; i++) {
+			let s = 0; const w = (i - 1) / L.K * 2 * Math.PI, c = Math.cos(w), d = Math.sin(w);
+			if (i) { let q = 0.14; for (let k = 0; k < 15; k++) { const e = (s + q) / 2; if (inn(_lvq.copy(_lvp).addScaledVector(_lve, c * e).addScaledVector(_lvf, d * e))) s = e; else q = e; } s += 0.0006; } // (just into the wall)
+			_lvq.copy(_lvp).addScaledVector(_lve, c * s).addScaledVector(_lvf, d * s); P.setXYZ(i, _lvq.x, _lvq.y, _lvq.z); N.setXYZ(i, _lvm.x, _lvm.y, _lvm.z); U.setXY(i, ...L.uv(_lvq.x, _lvq.z));
+		}
+		P.needsUpdate = N.needsUpdate = U.needsUpdate = true; L.m.visible = true;
 	}
 	// out of a tilted vessel: down its wall to the lowest point of the rim, then it falls. u: 0..1
 	const _oe = new THREE.Vector3(), _ol = new THREE.Vector3();
@@ -1168,7 +1196,7 @@ export async function createDirector(opts) {
 		const w = (u - 0.7) / 0.3; return out.set(_ol.x + (p1.x - _ol.x) * w, _ol.y + (p1.y - _ol.y) * w * w, _ol.z + (p1.z - _ol.z) * w);
 	}
 	function rimUp(o, k, t, h, iv) { // up at once is a jump: 0.8 m a second at most, and slowly down again
-		const L = (o._rim ||= { y: 0, t: -9 }), dt = t - L.t, want = overRim(k, h.position, h.quaternion, objStateAt(k, t), !!o.staff && iv?.mode === "held" && (!iv.wield || !!o._pass)) * (o._pass && t < o._pass.from ? 0 : 1); // (still where it lay)
+		const L = (o._rim ||= { y: 0, t: -9 }), dt = t - L.t, want = overRim(k, h.position, h.quaternion, objStateAt(k, t), !!o.staff && iv?.mode === "held" && (!iv.wield || !!o._pass)) * ((o._pass && t < o._pass.from) || (iv?.lift && t < iv.lift[1]) || (iv?.lower && t > iv.lower[0]) || iv?.mode === "at" ? 0 : 1); // (still where it lay, or tipped down to where it will lie: that is clear of every rim)
 		L.y = dt >= 0 && dt < 0.12 ? L.y + Math.max(-0.2 * dt, Math.min(0.8 * dt, want - L.y)) : want; L.t = t; return L.y;
 	}
 	// an egg knocked against a rim stops there: the rim pushes it back by as much as it would go in (once it is open, the rim is in the crack)
@@ -1722,19 +1750,24 @@ export async function createDirector(opts) {
 		return true;
 	}
 	// a long tool is raised from where it lies, and laid down, by whoever holds it, all the while it bends and comes up again (not in the wink of an eye)
-	const _lp = new THREE.Vector3(), _lq = new THREE.Quaternion(), _v3lay = new THREE.Vector3();
+	const _lp = new THREE.Vector3(), _lg = new THREE.Vector3(), _lq = new THREE.Quaternion(), _v3lay = new THREE.Vector3();
+	const laysBy = (k) => objects[k].staff || (!!holdFrame(k).tool && !objects[k].level && !objects[k].mouth && objects[k].type !== "scallion");
 	function layBy(k, iv, t, h) {
 		const L = OBJ[k], i = L.indexOf(iv), o = objects[k], up = iv.lift && L[i - 1]?.mode === "at" && L[i - 1], dn = iv.lower && L[i + 1]?.mode === "at" && L[i + 1];
-		const lie = (v, u) => { restPick(k, v); _lp.copy(v.p); _lp.y += (o.restLift ?? 0.0006) - (v._restSeat || 0); layOn(_lq.setFromAxisAngle(_up, v._restYaw), k); h.position.lerp(_lp, u); h.quaternion.slerp(_lq, u);
-			const r = ratObjects[iv.rat].position, d = _v3lay.set(0, 1, 0).applyQuaternion(_lq), side = Math.sign(d.z * (r.x - v.p.x) - d.x * (r.z - v.p.z)) || 1; h.quaternion.premultiply(_lq.setFromAxisAngle(_up, side * 0.7 * Math.sin(Math.PI * u ** 1.5))); }; // (its far end comes round on the rat's side, clear of the wall and the shelf)
-		if (up && t < iv.lift[1]) lie(up, 1 - smooth((t - iv.lift[0]) / (iv.lift[1] - iv.lift[0])));
-		if (dn && t > iv.lower[0]) lie(dn, smooth((t - iv.lower[0]) / (iv.lower[1] - iv.lower[0])));
+		const lie = (v, u, q) => { // (q: it is flat before it is down, and still flat when it comes up: upright, it would stand in the way of the head that bows over it)
+			restPick(k, v); _lp.copy(v.p); _lp.y += (o.restLift ?? 0.0006) - (v._restSeat || 0); layOn(_lq.setFromAxisAngle(_up, v._restYaw), k);
+			const r = ratObjects[iv.rat].position, d = _v3lay.set(0, 1, 0).applyQuaternion(_lq), side = v.p.z < -0.45 ? Math.sign(d.z * (r.x - v.p.x) - d.x * (r.z - v.p.z)) || 1 : 0; // (at the back wall its far end comes round on the rat's side, clear of the wall and the shelf)
+			const g = _lg.copy(iv._lg || _z0); _lp.add(_v3lay.copy(g).applyQuaternion(_lq)); h.position.add(_v3lay.copy(g).applyQuaternion(h.quaternion)).lerp(_lp, u); h.quaternion.slerp(_lq, q); // it turns about the paws that have it
+			if (side) h.quaternion.premultiply(_lq.setFromAxisAngle(_up, side * 1.1 * Math.sin(Math.PI * q ** 1.5))); h.position.sub(_v3lay.copy(g).applyQuaternion(h.quaternion)); };
+		if (!iv._lg) { const a = (up && t < iv.lift[1]) || (dn && t > iv.lower[0]); if (a) { const G = holdGrip(k, iv, up && t < iv.lift[1] ? iv.lift[0] : iv.lower[1]); iv._lg = G.L.add(G.R).multiplyScalar(0.5); holdPose(k, iv, t, h.position, h.quaternion); } }
+		if (up && t < iv.lift[1]) { const x = (t - iv.lift[0]) / (iv.lift[1] - iv.lift[0]); lie(up, 1 - smooth((x - 0.15) / 0.85), 1 - smooth((x - 0.35) / 0.65)); }
+		if (dn && t > iv.lower[0]) { const x = (t - iv.lower[0]) / (iv.lower[1] - iv.lower[0]); lie(dn, smooth(x), smooth(x / 0.65)); }
 	}
 	// where both paws are on a tool (in its own frame) at a time, and the pose p, q the tool has when they are just as the clip has them
 	const _gpp = new THREE.Vector3(), _gqq = new THREE.Quaternion(), clipGrip = (id, seg, t) => { const T = STAGE?.tracks[id + ":" + seg.clip]; if (!T) return null; const f = Math.max(0, Math.min(T.length - 1.001, (seg.tau ? seg.tau(t) : t - seg.t0) % ((T.length - 1) / 30) * 30)), i = Math.floor(f); return { held: T[i].held || T[i + 1].held, L: T[i].L.clone().lerp(T[i + 1].L, f - i), R: T[i].R.clone().lerp(T[i + 1].R, f - i) }; };
 	function holdGrip(k, iv, t) { // (a staff is held where the paws are, wherever that is along it)
 		holdPose(k, iv, t, _gpp, _gqq); const Y = _gpa.set(0, 1, 0).applyQuaternion(_gqq), R = objects[k]._rim, staff = objects[k].staff ? iv._sy - _gpp.y - (R && t - R.t >= 0 && t - R.t < 0.12 ? R.y : 0) : 0, yaw = ratObjects[iv.rat].rotation.y; Y.multiplyScalar(Math.abs(Y.y) > 0.3 ? staff / Y.y : 0); _gqq.invert();
-		const at = (sg) => (objects[k].level ? new THREE.Vector3(0.008 * sg, -0.012, 0.0032) : new THREE.Vector3(0.006 * sg, 0.004 * sg * (staff ? 2 : 1), 0)).applyAxisAngle(_up, yaw).add(Y).applyQuaternion(_gqq); return { L: at(1), R: at(-1) };
+		const at = (sg) => (objects[k].level ? new THREE.Vector3(0.008 * sg, -0.0095, 0.0032) : new THREE.Vector3(0.006 * sg, 0.004 * sg * (staff ? 2 : 1), 0)).applyAxisAngle(_up, yaw).add(Y).applyQuaternion(_gqq); return { L: at(1), R: at(-1) };
 	}
 	function gripsAt(k, iv, t) {
 		const L = SEG[iv.rat], si = segAt(iv.rat, t), mine = (v) => v && v.mode === "held" && v.rat === iv.rat, was = OBJ[k][OBJ[k].indexOf(iv) - 1];
@@ -1765,7 +1798,8 @@ export async function createDirector(opts) {
 		if (!next) o._pass = null;
 		else if (L.iv !== iv) {
 			const old = o._pass; o._pass = null;
-			if (seen && L.seen && h.position.distanceTo(L.p) < (tool ? 2.5 : 1) * PASS_MAX) {
+			const laid = laysBy(o.id) && ((iv.lift && L.iv?.mode === "at") || (iv.mode === "at" && L.iv?.lower)); // (it is where it was already)
+			if (seen && L.seen && !laid && h.position.distanceTo(L.p) < (tool ? 2.5 : 1) * PASS_MAX) {
 				_hoa.compose(L.p, L.q, ONE3).premultiply(frameOf(iv, _hob).invert());
 				const same = L.iv?.mode === "held" && L.iv.rat === iv.rat, low = iv.wield && L.iv?.mode === "at" && o.type === "egg";
 				o._pass = { m: _hoa.clone(), base: L.iv?.mode === "at" ? L.iv.p.y : iv.mode === "at" ? iv.p.y : null, flip: iv.mode === "held" && L.iv?.rat === iv.rat && !iv.wield !== !L.iv.wield && holdFrame(o.id).tool ? 0.038 * Math.max(0, Math.min(1, L.q.angleTo(h.quaternion) - 1.4)) : 0,
@@ -1947,6 +1981,7 @@ export async function createDirector(opts) {
 				let v = fl.first ??= fl.reduce((a, b) => (b.t0 < a.t0 ? b : a)).from; // (before the first of them: as full as that one starts, also in the next round)
 				for (const f of fl) if (t >= f.t0) v = f.from + (f.to - f.from) * smooth((t - f.t0) / (f.t1 - f.t0));
 				setLevel(o.adopted || vis, v);
+				o._level = v;
 			}
 			const L = OBJ[id];
 			let iv = L[0];
@@ -1990,7 +2025,7 @@ export async function createDirector(opts) {
 			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); if (iv.rot) h.quaternion.multiply(iv.rot); } }
 			else if (iv.mode === "held") {
 				const L = SEG[iv.rat], si = segAt(iv.rat, t);
-				if (!iv.wield && !o.mouth) { how = "hold"; holdPose(id, iv, t, h.position, h.quaternion); if (o.staff) layBy(id, iv, t, h); h.scale.set(1, 1, 1); applyParts(o, iv, L[si], t); }
+				if (!iv.wield && !o.mouth) { how = "hold"; holdPose(id, iv, t, h.position, h.quaternion); if (laysBy(id)) layBy(id, iv, t, h); h.scale.set(1, 1, 1); applyParts(o, iv, L[si], t); }
 				else {
 				const hm = (how = heldPose(o, iv, L[si], t, h.position, h.quaternion));
 				// crossfading into/out of a clip with its own tool frame: blend the held transform too
@@ -2068,7 +2103,7 @@ export async function createDirector(opts) {
 			}
 			if (!curBreak) passOn(o, iv, t, vis.visible, h);
 			if (o.level) { const up = L.find((x) => x.mode === "held"), u = up ? smooth((t - up.t0) / 0.35) : 0; h.scale.set(1 - 0.5 * u, 1 - 0.5 * u, 1 - 0.05 * u); } // loose leaves, spread out on the board: taken up they are a handful
-			if (cfg.rims?.[id] && o.adopted) levelIt(o, cfg.rims[id], h);
+			if (cfg.rims?.[id] && o.adopted && id === "egg_bowl") levelIt(o, h);
 			if (!curBreak && cfg.rims && holdFrame(id).tool && (o._pass || iv.mode === "held" || iv.mode === "path")) h.position.y += rimUp(o, id, t, h, iv);
 			if (!curBreak && iv.wield && o.type === "egg" && cfg.rims) offRim(o, id, t, h);
 			if (!curBreak && iv.mode === "path" && !holdFrame(id).tool && vis.visible && st !== "gone") { const b4 = OBJ[id][OBJ[id].indexOf(iv) - 1]; const u = (t - iv.t0) / iv.dur, from = b4?.mode === "in" && b4.in !== iv.inTo ? b4.in : null; if (from) placeOne(from); const a = from ? insideOf(from, id, st, h) : 0, b = !a && iv.inTo ? insideOf(iv.inTo, id, st, h) : 0, L = (o._rim ||= { y: 0, t: -9 }), dt = t - L.t, want = (a || b) * (1 - smooth((u - 0.7) / 0.3)); L.y = dt >= 0 && dt < 0.12 ? L.y + Math.max(-0.7 * dt, Math.min(0.9 * dt, want - L.y)) : t - iv.t0 < 0.1 ? 0 : want; L.t = t; if (L.y) h.position.y += L.y; }
@@ -2118,6 +2153,7 @@ export async function createDirector(opts) {
 			if (!m) return null;
 			m.name = "fx_" + model; m.traverse((c) => { if (c.isMesh) { c.name = "fx_" + model; c.castShadow = false; c.userData.noBatch = true; } }); m.visible = false; m.position.set(0, y, 0);
 			objects.wok.holder.add(m);
+			if (model === "wok_raw_egg") m.traverse((c) => { if (c.isMesh) { c.material = c.material.clone(); c.material.color.set("#ffc864"); } }); // (as yellow as what is poured)
 			return { m, t0, t1, y, from: { wok_raw_egg: "egg_bowl" }[model] };
 		}).filter(Boolean);
 	})();

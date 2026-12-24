@@ -50,7 +50,7 @@ The front lane (z about -0.075) and the lane behind (z about -0.42) are the ways
 `places`: `{name: {at: [x, y, z], yaw?}}`. A rat's home (`p_<rat>`) is where it is at second 0. `objects`: `{id, type, state, at: place | [x,y,z] | {in, slot} | "auto" | "hand" | {lean: pan}}`
 ("auto": lying ready where its first user will take it). The height of a place is that of the ground under it; a place on
 something uneven says it itself (`"y": 0.9546`: the pot stands on the knobs of the bars, not on the bar under its middle).
-Other keys of an object: `rim`, `staff`, `tilt`, `level` (a handful: a heap of cut leaves, carried flat with the paws under it), `slip` ([x, y, z] in the tool's own frame: how far it is pushed along through the paws; the spot of a crew step moves with it), `spread` (how far apart the paws are along the handle), `holdZ`, `holdY` (where it is carried before the chest), `restUpright`. `tasks`: `{id, at?: second, after?: [task or cue ids], steps: [...]}`. Steps
+Other keys of an object: `rim`, `staff`, `tilt`, `size` ([how big, about which point of its length]: a ladle made for a rat, not one three times as long as the cook), `layRoll` (degrees about its long axis when it is laid down: the ladle lies on its cup and the end of its handle), `level` (a handful: a heap of cut leaves, carried flat with the paws under it), `slip` ([x, y, z] in the tool's own frame: how far it is pushed along through the paws; the spot of a crew step moves with it), `spread` (how far apart the paws are along the handle), `holdZ`, `holdY` (where it is carried before the chest), `restUpright`. `tasks`: `{id, at?: second, after?: [task or cue ids], steps: [...]}`. Steps
 of one task follow each other; tasks run side by side, a rat does one step at a time in the order of time. Any step can have
 `after: cue or task (or a list)`, `at0: earliest second`, `as: cue name`.
 
@@ -63,7 +63,7 @@ of one task follow each other; tasks run side by side, a rat does one step at a 
 | `{rat, do: clip, on?: thing, at?: place, face?, loops? \| for?, look?, back?}` | a clip, at the spot that its station asks for |
 | `{crew: [lead, partner], do: {lead, partner}, on, face, tool?, grips?, loops?, keep?, lean?, to?, level?, partnerAt?: [left, back], gap?}` | two rats at one thing; the partner's spot comes from the lead's clip. `level`: the height they stand at if the thing lies on something. `tool`: goes into the lead's paws by the clip; afterwards it lies where the clip leaves it, or `to` a place, `lean`s in a pan, `keep: "ready"` stays in the paws in the pose of the clip, `keep: true` is held before the chest |
 | `{rat, pick: thing, face?}`, `{rat, put: thing, to: place \| {in, slot}, face?, yaw?}` | bend down and take it, set it down. Serving bowls are not lifted but pushed (`push` on the object) |
-| `{give: thing, from, to}` | hand over |
+| `{give: thing, from, to}` | hand over, both on the same floor. From one floor to another a long thing is not handed over (the one above bows into it): `put` it on the edge of the higher floor, and the other one takes it with `pick` |
 | `{swing: bowl, crew: [a, b], from?, face, at \| down: place, way?, wayIn?}` | two rats side by side lift a big bowl and turn round with it; `down`: set it down there. `swing: ""`: they turn without anything |
 | `{rat, turn: clip, tau, face, with?: tool}` | keeps the pose of a clip and turns with what it holds |
 | `{roll: thing, rat, to}`, `{slide: thing, rat, to}` | push it along the counter |
@@ -85,6 +85,7 @@ Clips by name: `node tools/stage.mjs eval '(d)=>Object.keys(d.stage.meta).join("
 
 `node tools/stage.mjs` (its first lines list the commands): `plan` compiles the files on disk in 3 s and says what cannot be done; `check` plays a stretch
 of time and measures the real, skinned meshes against each other; `shot` takes pictures; `map` draws the floor; `does` lists what a rat does.
+`node tools/test_checker.mjs` checks the checker: it plants faults in the running kitchen, one at a time (a handle through a head, a bowl a centimetre in the air, a rat in another), and fails if one is not reported, or is reported when it is not there. A fault that somebody sees and the checker does not is planted there first; then the checker learns it.
 `node tools/check_stage.mjs` checks the whole round with several pages at once (about a minute) and fails on any fault.
 `node tools/check_room.mjs` does the same for everything that stands still: each separate piece of every mesh must rest on or hang from something, stand in nothing,
 and share no face with a neighbour (that flickers). What it finds is put right in `src/world/settle.js` (single pieces) or `MOVED` in `src/world/props.js` (whole things).

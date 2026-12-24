@@ -290,7 +290,8 @@ export function compileStage(cx) {
 				const t = t00 + (w < 10 ? w * 0.5 : w - 5); if (t > settled + 0.5) break;
 				const sig = signature(t, me0);
 				if (sig in stuck) continue; // nothing has changed since it could not even set off
-				const A = [...steps, [-0.08, 0], [-0.13, 0]].filter((k) => !k[0] || roomAt(outOf(S.p, S.yaw, k), t, me0, sk, H)), B = y1 == null ? [steps[0]] : steps.filter((k) => !k[0] || roomAt(outOf(to, y1, k), t, me0, sk, H));
+				const clear = (p, yaw, k) => { if (!H) return true; const T = about(t, p.y, sk), g = (q) => Math.min(loadGap({ p: q, yaw }, H, T), wallGap({ p: q, yaw }, H)); return g(outOf(p, yaw, k)) >= Math.min(0, g(p)) - 0.004; }; // (what it carries has room there, too)
+				const A = [...steps, [-0.08, 0], [-0.13, 0]].filter((k) => !k[0] || (roomAt(outOf(S.p, S.yaw, k), t, me0, sk, H) && clear(S.p, S.yaw, k))), B = y1 == null ? [steps[0]] : steps.filter((k) => !k[0] || (roomAt(outOf(to, y1, k), t, me0, sk, H) && clear(to, y1, k)));
 				const combos = A.flatMap((a) => B.map((b) => [a, b])).sort((a, b) => Math.abs(a[0][0]) + a[1][0] + (stuckIn && !a[0][0]) - Math.abs(b[0][0]) - b[1][0] - (stuckIn && !b[0][0]));
 				let paths = 0;
 				for (const [[b0, f0], [b1, f1]] of combos) {

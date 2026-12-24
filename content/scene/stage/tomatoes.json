@@ -34,9 +34,10 @@
 		"read_at": {"at": [0.467, 0.92, -0.462], "yaw": 180},
 		"wait_2": {"at": [0.478, 0.958, -0.211], "yaw": 56},
 		"wait_1": {"at": [0.452, 0.958, -0.24], "yaw": 56},
-		"knife_lies": {"at": [0.46, 0.958, -0.279], "yaw": 84.3},
+		"knife_lies": {"at": [0.484, 0.958, -0.272], "yaw": 88},
 		"knife_off": {"at": [0.437, 0.958, -0.152], "yaw": 160},
-		"round": {"at": [0.585, 0.92, -0.355], "yaw": 60},
+		"round": {"at": [0.49, 0.92, -0.352], "yaw": 64},
+		"strip": {"at": [0.652, 0.958, -0.27], "yaw": 64},
 		"toss_s": {"at": [0.675, 0.958, -0.072], "yaw": 123.5},
 		"toss_n": {"at": [0.678, 0.958, -0.252], "yaw": 69.2},
 		"by_3a": {"at": [0.714, 0.958, -0.087], "yaw": 180},
@@ -183,7 +184,8 @@
 			{"rat": "chopper", "go": "off_tomato_board"},
 			{"rat": "chopper", "do": "groom_belly"},
 			{"rat": "chopper", "go": "round", "at0": 45},
-			{"rat": "chopper", "go": "by_3c"},
+			{"rat": "chopper", "go": "strip"},
+			{"rat": "chopper", "go": "by_3c", "clip": "carry_pair"},
 			{"rat": "chopper", "do": "reared_idle", "for": 0.1}
 		]},
 		{"id": "load_s", "after": ["wedged_1"], "steps": [

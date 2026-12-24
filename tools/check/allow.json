@@ -99,9 +99,27 @@
  },
  {"a": "^obj:egg_[12]$", "b": "^obj:egg_bowl$", "kind": "^through$", "t": [3.8, 4.4], "reason": "an egg is opened on the rim: for a fifth of a second the rim is in the crack"},
  {
-  "a": "^obj:(ladle|spider|plating_spider)$",
+  "a": "^obj:(spider|plating_spider)$",
   "b": "^rat:",
   "kind": "^balance$",
   "reason": "kitchen tools three times as long as a rat, held by the end of the handle: a liberty of the story, not of the check"
+ },
+ {
+  "a": "^obj:scallions$",
+  "kind": "^rest$",
+  "reason": "the stalks lie on the board; the leaves that hang over its edge have a lot of surface and next to no weight"
+ },
+ {
+  "a": "^obj:ladle$",
+  "b": "^rat:chef$",
+  "kind": "^balance$",
+  "t": [171, 267],
+  "reason": "while the chef serves: the handle is held in two paws, one before the other, as a shovel is; carried from place to place it hangs over them"
+ },
+ {
+  "a": "^obj:scallions$",
+  "b": "^rat:",
+  "kind": "^tail$",
+  "reason": "a tail that brushes over the loose leaves of the bunch"
  }
 ]

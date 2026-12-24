@@ -85,7 +85,7 @@
     },
     "pour_egg": {
       "type": "stream", "layer": "bits", "count": 90, "delay": 0.45, "duration": 1.35, "life": 0.0, "when": "beaten",
-      "cells": ["bead"], "colors": ["#ffc070"], "brightness": 1.45, "taper": 0.5,
+      "cells": ["bead"], "colors": ["#ffb023"], "brightness": 1.9, "taper": 0.5,
       "size": [0.0068, 0.0074], "stretch": 2.6, "speed": 0.6, "arc": 0.0, "jitter": 0.0,
       "at": {"real": "lip"}, "to": {}
     },
