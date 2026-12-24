@@ -101,7 +101,7 @@ Cuteness and no sloppiness come first; photorealism doesn't matter. Any visible 
 - The director accepts `opts.danceDriver(id, clock)`. `createDance(...)` returns `{ pose, driver }`.
 - The director applies the pose: `layers` → `rig.setClips`, `root` → position/yaw, `look` → `rig.lookAt`, `face` → face curves (missing shape keys are ignored), `feet` → `setPlanting`.
 - Inputs come at `enterDance` as plain data, with no copied coordinates:
-  - surfaces: `cfg.surfaces` (content/scene/animation.json)
+  - surfaces: `cfg.surfaces` (content/scene/stage.json)
   - `director.obstacles` `[{name,min,max}]` (world-space XZ boxes of the `col_*` proxies under `prop_*`)
   - `director.rats`
   - `director.place(name)`
