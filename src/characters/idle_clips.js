@@ -82,14 +82,18 @@ export function plantPaws(gltf) {
 			if (c === idle || WORK_NOT.test(c.name)) continue;
 			play(c); const n = Math.max(1, Math.round(c.duration * 30)); let most = 0; for (let i = 0; i <= n; i++) { at(c, (c.duration * i) / n); if (pos("chest").y - pos("hips").y < 0.022) { most = 0; break; } most = Math.max(most, toes() - down); }
 			if (most < 0.0008 || most > 0.03) continue;
-			const times = [], q = legs.map(() => []);
+			const times = [], sat = [], q = legs.map(() => []);
 			for (let i = 0; i <= n; i++) {
-				at(c, (c.duration * i) / n); times.push((c.duration * i) / n); const was = legs.map((m) => B(m).quaternion.clone()), up = Math.max(0, toes() - down);
-				if (up > 1e-4) for (const s of ["L", "R"]) { const f = B("foot" + s), w = f.getWorldQuaternion(new THREE.Quaternion()); twoBoneIK(B("thigh" + s), B("shin" + s), f, pos("foot" + s).add(V(0, -up, 0))); f.quaternion.copy(f.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); f.updateMatrixWorld(true); }
-				legs.forEach((m, k) => { q[k].push(...B(m).quaternion.toArray()); B(m).quaternion.copy(was[k]); });
+				at(c, (c.duration * i) / n); times.push((c.duration * i) / n); const was = legs.map((m) => B(m).quaternion.clone()), up = Math.max(0, toes() - down), hips = B("hips"), stood = hips.position.clone(), to = ["L", "R"].map((s) => pos("foot" + s).add(V(0, -up, 0)));
+				if (up > 1e-4) { // where that would pull a leg straight, the hips come down a little too
+					const more = Math.max(...["L", "R"].map((s, k) => { const a = pos("thigh" + s), b = pos("shin" + s); return a.distanceTo(to[k]) - 0.84 * (a.distanceTo(b) + b.distanceTo(pos("foot" + s))); }));
+					if (more > 0) { hips.position.copy(hips.parent.worldToLocal(hips.getWorldPosition(V()).add(V(0, -Math.min(more, up), 0)))); hips.updateMatrixWorld(true); }
+				}
+				if (up > 1e-4) for (const [k, s] of ["L", "R"].entries()) { const f = B("foot" + s), w = f.getWorldQuaternion(new THREE.Quaternion()); twoBoneIK(B("thigh" + s), B("shin" + s), f, to[k]); f.quaternion.copy(f.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); f.updateMatrixWorld(true); }
+				legs.forEach((m, k) => { q[k].push(...B(m).quaternion.toArray()); B(m).quaternion.copy(was[k]); }); sat.push(...hips.position.toArray()); hips.position.copy(stood);
 			}
-			const own = new Set(legs.map((m) => `${B(m).name}.quaternion`)); mixer.stopAllAction(); mixer.uncacheClip(c);
-			c.tracks = c.tracks.filter((t) => !own.has(t.name)).concat(legs.map((m, k) => new THREE.QuaternionKeyframeTrack(`${B(m).name}.quaternion`, times, q[k]))); done++; (gltf.userData ||= {}).lowered = [...(gltf.userData.lowered || []), `${c.name} ${(most * 1000).toFixed(1)}`];
+			const own = new Set([...legs.map((m) => `${B(m).name}.quaternion`), `${B("hips").name}.position`]); mixer.stopAllAction(); mixer.uncacheClip(c);
+			c.tracks = c.tracks.filter((t) => !own.has(t.name)).concat(legs.map((m, k) => new THREE.QuaternionKeyframeTrack(`${B(m).name}.quaternion`, times, q[k])), new THREE.VectorKeyframeTrack(`${B("hips").name}.position`, times, sat)); done++; (gltf.userData ||= {}).lowered = [...(gltf.userData.lowered || []), `${c.name} ${(most * 1000).toFixed(1)}`];
 		}
 	}
 	mixer.uncacheRoot(root); reset(); root.updateMatrixWorld(true);
