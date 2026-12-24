@@ -742,7 +742,7 @@ export function createRig(root, opts = {}) {
 		let washing = 1; if (own.shells.length) { let w = 0; for (const n in actions) if (/^(groom|scratch|wash)/.test(n)) w += actions[n].enabled ? actions[n].getEffectiveWeight() : 0; washing = 1 - Math.min(1, w); }
 		if (own.shells.length && !off.has("own")) for (const s of ["L", "R"]) {
 			const A = own.arms[s], h = handTargets[s], S = own.push[s], ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`); if (!A || !ua || !fa || !hd) continue;
-			const most = 0.045 + (0.004 - 0.045) * Math.min(1, (h?.w > 0 ? h.w : 0) * 1.4), w0 = wpos(hd, V()), D = V(), dir = V(), q = V(), best = V(), sc = root.getWorldScale(_v4).y, qu = ua.quaternion.clone(), qf = fa.quaternion.clone(), down = V();
+			const most = 0.045 + (0.006 - 0.045) * Math.min(1, (h?.w > 0 ? h.w : 0) * 1.4), w0 = wpos(hd, V()), D = V(), dir = V(), q = V(), best = V(), sc = root.getWorldScale(_v4).y, qu = ua.quaternion.clone(), qf = fa.quaternion.clone(), down = V();
 			for (let i = 0; i < 6; i++) {
 				let deep = 0;
 				for (const H of own.shells) {
@@ -767,7 +767,7 @@ export function createRig(root, opts = {}) {
 				const deep = () => { let d = 0; for (const H of own.shells) { H.inv.copy(H.bone.matrixWorld).invert(); for (const [b, p, k] of A) d = Math.max(d, k * (inShell(H.shell, q.copy(p).applyMatrix4(b.matrixWorld).applyMatrix4(H.inv), dir) - H.soft)); } return d; };
 				let least = h?.w > 0.7 ? deep() : 0;
 				if (least > 0.002) for (const a of [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2]) { turn(a); const d = deep(); if (d < least - 5e-4) { least = d; want = a; } if (d <= 0.001) break; }
-				O[s] += (want - O[s]) * Math.min(1, dt * 20); turn(Math.abs(O[s]) > 1e-3 ? O[s] : 0);
+				O[s] += (want - O[s]) * Math.min(1, dt * (Math.abs(want) > Math.abs(O[s]) ? 45 : 12)); turn(Math.abs(O[s]) > 1e-3 ? O[s] : 0);
 			}
 		}
 
@@ -939,7 +939,7 @@ export function createRig(root, opts = {}) {
 				for (let k = 0; k < 4 && low(p); k++) { const a = tail.p[i - 1]; p.x = (p.x + a.x) * 0.5; p.z = (p.z + a.z) * 0.5; }
 				let gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
 				for (const o of lying) { const L2 = o.dx * o.dx + o.dz * o.dz || 1, u = ((p.x - o.ax) * o.dx + (p.z - o.az) * o.dz) / L2; if (u < -0.03 || u > 1.03) continue; const c = Math.max(0, Math.min(1, u)), off = Math.abs((p.x - o.ax) * o.dz - (p.z - o.az) * o.dx) / Math.sqrt(L2); if (off < o.w + 0.008) gy = Math.max(gy, o.ay + o.dy * c + o.h + r); }
-				if (i > 1) { const q = tail.p[i - 1]; for (const u of [0.25, 0.5, 0.75]) { const y = q.y + (p.y - q.y) * u, v = u - Math.min(0.24, 0.007 / tail.len[i - 1]), g = Math.max(ground(q.x + (p.x - q.x) * u, q.z + (p.z - q.z) * u, root.position.y), ground(q.x + (p.x - q.x) * v, q.z + (p.z - q.z) * v, root.position.y)) + r * 0.8; if (g > y && g < y + 0.03) gy = Math.max(gy, p.y + (g - y) / u); } } // it goes over the edge of a board or a lid, not through its corner
+				if (i > 1) { const q = tail.p[i - 1]; for (const u of [0.25, 0.5, 0.75]) { const y = q.y + (p.y - q.y) * u, v = u - Math.min(0.24, 0.007 / tail.len[i - 1]), gx = q.x + (p.x - q.x) * v, gz = q.z + (p.z - q.z) * v, e = Math.min(p.y, q.y) < root.position.y - 0.003 ? 0.006 : 0; let g = Math.max(ground(q.x + (p.x - q.x) * u, q.z + (p.z - q.z) * u, root.position.y), ground(gx, gz, root.position.y)); if (e) g = Math.max(g, ground(gx + e, gz, root.position.y), ground(gx - e, gz, root.position.y), ground(gx, gz + e, root.position.y), ground(gx, gz - e, root.position.y)); g += r * 0.8; if (g > y && g < y + 0.03) gy = Math.max(gy, p.y + (g - y) / u); } } // it goes over the edge of a board or a lid, not through its corner
 				if (p.y < gy) {
 					p.y = gy;
 					const pp = tail.pp[i];
