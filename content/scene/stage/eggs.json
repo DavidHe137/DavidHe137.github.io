@@ -119,8 +119,6 @@
 			{"rat": "cracker_1", "do": "nap_out"},
 			{"rat": "cracker_1", "do": "stretch"},
 			{"rat": "cracker_1", "go": "c1_back", "at0": 74},
-			{"rat": "cracker_1", "do": "reared_idle", "for": 0.3},
-			{"rat": "cracker_1", "go": "whisk_l", "clip": "carry_pair"},
 			{"rat": "cracker_1", "do": "sniff_air", "look": "scorer"},
 			{"rat": "cracker_1", "do": "reared_idle", "for": 6, "look": "scorer", "hold": true},
 			{"rat": "cracker_1", "do": "groom_face"},
