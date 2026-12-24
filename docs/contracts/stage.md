@@ -68,3 +68,10 @@ rat look at what it does, can one see what is going on?
 
 Kinds of fault: `rat_prop`, `rat_rat`, `prop_prop`, `held_vs_holder`, `held_vs_surface` (one mesh inside another, how deep), `rest` (a thing lies on nothing, or over an
 edge), `grip` (nobody's paws at a thing that is carried), `jump` (more than 6 cm in one frame), `foot`, `rat_float`, `rat_sunk`. What may touch is in `tools/check/allow.json`, with the reason.
+
+## Several at once
+
+Every station is a file of its own, so six can be worked on side by side: one git worktree and one page (`STAGE_PORT`) per station, cues as the
+only thing they share. `.claude/workflows/kitchen-stations.js` hands each owner a list of faults; `.claude/workflows/kitchen-review.js` has reviewers
+who have never seen the scene look at pictures of the whole round (`node tools/stage.mjs moments <dir>`) and judges with a camera of their own
+refute or confirm what they report. The round goes: stations, merge, `stage_ways`, `check_stage`, review, and what the review confirms goes back to the owners.
