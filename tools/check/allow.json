@@ -78,5 +78,11 @@
   "b": "^obj:egg_2$",
   "kind": "^(prop_prop|held_vs_surface)$",
   "reason": "the two halves of one egg, just as it comes apart"
+ },
+ {
+  "a": "^obj:ladle$",
+  "b": "^kitchen$",
+  "kind": "^support$",
+  "reason": "the ladle lying on the counter counts as lying down, by decision; measured, it touches the counter with its cup only: the whole handle hangs 31 mm in the air (delete this rule to have it reported)"
  }
 ]
