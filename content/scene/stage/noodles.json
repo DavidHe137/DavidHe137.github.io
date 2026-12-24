@@ -11,9 +11,9 @@
 		"plate_nap": {"at": [-0.4335, 0.9676, -0.4], "yaw": 90}
 	},
 	"objects": [
-		{"id": "noodles", "type": "noodles", "state": "dry", "at": "hand", "rim": true, "holdY": 0.106, "holdZ": 0.041},
-		{"id": "long_chopsticks", "type": "chopsticks", "slip": [0, 0.014, 0], "state": "_", "in": "pot", "slot": [-0.0288, 0.1343, 0.0733], "slotRot": [-144.44, 16.33, -11.36]},
-		{"id": "plating_spider", "type": "spider", "state": "_", "layRoll": 90, "in": "colander", "slot": [-0.1179, 0.1031, 0.0857], "slotRot": [-98.64, 11.68, -53.12]},
+		{"id": "noodles", "type": "noodles", "state": "dry", "at": "hand", "rim": true, "holdY": 0.092, "holdZ": 0.045},
+		{"id": "long_chopsticks", "type": "chopsticks", "slip": [0, 0.008, 0], "spread": 0.018, "state": "_", "in": "pot", "slot": [-0.0288, 0.1343, 0.0733], "slotRot": [-144.44, 16.33, -11.36]},
+		{"id": "plating_spider", "type": "spider", "slip": [0, -0.02, 0], "spread": 0.03, "state": "_", "layRoll": 90, "in": "colander", "slot": [-0.1179, 0.1031, 0.0857], "slotRot": [-98.64, 11.68, -53.12]},
 		{"id": "noodle_clump_1", "type": "noodles", "state": "cooked", "in": "colander", "slot": [-0.03, 0.062, -0.012]},
 		{"id": "noodle_clump_2", "type": "noodles", "state": "cooked", "in": "colander", "slot": [0.0, 0.07, 0.0]},
 		{"id": "noodle_clump_3", "type": "noodles", "state": "cooked", "in": "colander", "slot": [0.03, 0.062, 0.012]}

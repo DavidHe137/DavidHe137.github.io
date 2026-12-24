@@ -807,7 +807,7 @@ export const MOVED = {
 	prop_candle: [-0.548, 0.0795, -0.12], // on the window sill
 	prop_crock: [0.002, 0, 0.0125], // off the counter's upstand
 	prop_wok: [0, -0.002, 0], // down on its bars
-	stand_noodle_cook: [0, 0, 0.007, [1, 1.17, 1]], // it stood 6 mm in the pot; so high that the one who stirs has its wrists over the rim
+	stand_noodle_cook: [0, 0, 0.0185, [1.25, 1.17, 1.25]], // (wide enough for the rump of who stands on it) // it stood 6 mm in the pot; so high that the one who stirs has its wrists over the rim
 	prop_jars: [0, 0, 0.0085, 0.78], // off the counter's upstand (a fourth number: its size)
 	wine_bottle: [0, 0, 0.0095], wine_inside: [0, 0, 0.0095], prop_wine_merged_MAT_atlas_2: [0, 0, 0.0095], // the bottle too; not its glass
 	wine_foil: [0, 0, 0.0095], wine_label: [0, 0, 0.0095], plant_2: [-1.2, 0.46, 0], bowls: [0.016, 0, -0.045], umbrella: [0, 0, -0.0315], // (the same things in props.glb; empty nodes in props_lean.glb)
@@ -816,7 +816,7 @@ export const MOVED = {
 	prop_rainwear: [0, 0, -0.0055], // the rail with the hooks was not on the wall
 	prop_rainwear_merged_MAT_atlas_ds: [0.035, 0, 0, [0.82, 1, 1]], // the jacket's sleeve was in the side wall
 	prop_sugar_jar: [0, 0, 0.045], // off the bowls behind it
-	stand_ladle: [-1.789, -0.036, -0.391], // the matchbox: the step of whoever fills the bowls with noodles
+	stand_ladle: [-1.789, -0.036, -0.391, [1, 1, 1.24]], // the matchbox: the step of whoever fills the bowls with noodles
 	prop_scallion_board: [0.17, 0, -0.175],
 	prop_fruit_bowl: [-0.33, 0, 0.353],
 	prop_dish_rack: [0.02, 0, -0.04],
