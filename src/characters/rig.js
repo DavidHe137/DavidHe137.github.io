@@ -372,6 +372,7 @@ export function createRig(root, opts = {}) {
 	const S = {};
 	const tailBones = [];
 	for (let i = 1; i <= 20; i++) { const b = bone(`tail_${String(i).padStart(2, "0")}`); if (b) tailBones.push(b); }
+	let lying = []; // long things that lie about, which the tail goes over: [{ax, az, ay, dx, dz, dy, w, h}], from a to a + d, w to each side, h above its middle (setLying)
 	let others = []; // who and what the tail lies beside: [{ax, az, dx, dz, r}], from a to a + d, r wide (setOthers)
 	const tail = { p: [], pp: [], len: [], on: tailBones.length > 2 }; // §24c: on every tier (low had the raw clip tail, 30-44 mm through the counter)
 	const breath = new Breath(R, opts.breathRate || 1);
@@ -854,7 +855,8 @@ export function createRig(root, opts = {}) {
 				// held on top of the crate, the chef's tail was wound into a coil
 				const low = (q) => { const y = ground(q.x, q.z, root.position.y); return y < root.position.y - 0.16; };
 				for (let k = 0; k < 4 && low(p); k++) { const a = tail.p[i - 1]; p.x = (p.x + a.x) * 0.5; p.z = (p.z + a.z) * 0.5; }
-				const gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
+				let gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
+				for (const o of lying) { const L2 = o.dx * o.dx + o.dz * o.dz || 1, u = ((p.x - o.ax) * o.dx + (p.z - o.az) * o.dz) / L2; if (u < -0.03 || u > 1.03) continue; const c = Math.max(0, Math.min(1, u)), off = Math.abs((p.x - o.ax) * o.dz - (p.z - o.az) * o.dx) / Math.sqrt(L2); if (off < o.w + 0.008) gy = Math.max(gy, o.ay + o.dy * c + o.h + r); }
 				if (p.y < gy) {
 					p.y = gy;
 					const pp = tail.pp[i];
@@ -899,6 +901,7 @@ export function createRig(root, opts = {}) {
 		// the tool is not where the clip has it (from: place and turn in the clip; to: as it is): the paws stay where they are on it
 		setHandGrip(fromP, fromQ, toP, toQ) { const q = toQ.clone().multiply(fromQ.clone().invert()); handShift = null; handTurn = fromP.distanceToSquared(toP) > 1e-7 || Math.abs(q.w) < 0.99999 ? { from: fromP.clone(), to: toP.clone(), q } : null; },
 		setOthers(list) { others = list; },
+		setLying(list) { lying = list; },
 		setPlanting(on) { plantEnabled = on; },
 		setStride(v) { if (v && !stride) { strideDir.x = v.x; strideDir.z = v.z; } stride = v; },
 		setFace(v, w = 1) { faceOverride = v ? { v, w } : null; },

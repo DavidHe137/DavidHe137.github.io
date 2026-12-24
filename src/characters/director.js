@@ -1487,6 +1487,14 @@ export async function createDirector(opts) {
 				const b = sizeOf(k), X = (b.max.x - b.min.x) / 2, Z = (b.max.z - b.min.z) / 2, w = Math.min(X, Z), l = Math.max(X, Z) - w, a = h.rotation.y + (X > Z ? Math.PI / 2 : 0); beside.push({ ax: p.x - Math.sin(a) * l, az: p.z - Math.cos(a) * l, dx: 2 * Math.sin(a) * l, dz: 2 * Math.cos(a) * l, r: w + 0.002 });
 			}
 			rigs[id].setOthers(beside);
+			const lying = []; // knives, spoons, sticks that lie on the counter or a board: its tail goes over them
+			for (const k in OBJ) {
+				if (ivAt(k, tt).mode !== "at" || !holdFrame(k).tool || objects[k].level) continue; const h = objects[k].holder, p = h.position; if (!h.visible || Math.abs(p.x - r.x) > 0.36 || Math.abs(p.z - r.z) > 0.36 || Math.abs(p.y - r.y) > 0.06) continue;
+				const b = sizeOf(k), ax = (i) => new THREE.Vector3().setComponent(i, 1).applyQuaternion(h.quaternion), Y = ax(1); if (Math.abs(Y.y) > 0.5) continue;
+				const X = ax(0), Z = ax(2), hx = Math.min(0.02, (b.max.x - b.min.x) / 2), hz = Math.min(0.02, (b.max.z - b.min.z) / 2), a0 = Y.clone().multiplyScalar(b.min.y).add(p), l = b.max.y - b.min.y, up = Math.abs(X.y) * hx + Math.abs(Z.y) * hz;
+				lying.push({ ax: a0.x, ay: a0.y, az: a0.z, dx: Y.x * l, dy: Y.y * l, dz: Y.z * l, w: Math.hypot(X.x, X.z) * hx + Math.hypot(Z.x, Z.z) * hz, h: Math.min(up, 0.012) });
+			}
+			rigs[id].setLying(lying);
 		}
 		const aim = {}, paw = (id, hs, p, w, lean = true) => { if (w < 1e-3) return; const a = (aim[id + hs] ||= { id, hs, p: new THREE.Vector3(), w: 0, lean: 0 }); if (w >= a.w) a.lean = lean; a.p.addScaledVector(p, w); a.w += w; }; // (from one thing to the next: both count, by their weight)
 		for (const c of crewNow) {
