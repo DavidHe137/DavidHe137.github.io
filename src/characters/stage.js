@@ -97,7 +97,7 @@ export function compileStage(cx) {
 			// a tool lies along its yaw (its +Y), anything else stands
 			const [a0, a1, c0, c1] = sc ? [b.min.x, b.max.x, b.min.y, b.max.y] : tool ? [b.min.y, b.max.y, b.min.z, b.max.z] : [b.min.z, b.max.z, b.min.x, b.max.x];
 			const yaw = iv.yaw || 0, m = rot((c0 + c1) / 2, (a0 + a1) / 2, yaw), round = !tool && Math.abs((a1 - a0) - (c1 - c0)) < 0.012;
-			out.push({ flat: h < 0.0135, top: p.y + h, x: p.x + m.x, z: p.z + m.z, hx: (c1 - c0) / 2, hz: (a1 - a0) / 2, yaw, id: k, r: round ? (a1 - a0) / 2 : 0 });
+			out.push({ flat: h < 0.0135, top: p.y + h, x: p.x + m.x, z: p.z + m.z, hx: (c1 - c0) / 2, hz: (a1 - a0) / 2, yaw, id: k, r: round ? (a1 - a0) / 2 : cfg.rims?.[k]?.[0] || 0 });
 		}
 		return out;
 	}
@@ -291,19 +291,20 @@ export function compileStage(cx) {
 				let paths = 0;
 				for (const [[b0, f0], [b1, f1]] of combos) {
 					const a = outOf(S.p, S.yaw, [b0, f0]), b = b1 ? outOf(to, y1, [b1, f1]) : to;
-					if (!b1 && b0 && y1 != null && a.distanceTo(to) < 0.07) { // almost there: turn, and one step aside
+					if (!b1 && (b0 || H) && y1 != null && a.distanceTo(to) < (H ? 0.18 : 0.07)) { // almost there: turn, and one step aside (with its arms full: a few)
 						const by = sweep(id, a, S.yaw, y1, t, me0, sk, H);
 						if (by != null && slides(id, to, face, me0, sk, H, { p: a, yaw: y1, t: t + 2 })) { done = { t, b0, a, by }; break; }
 					}
 					const key = `${sig}|${b0}|${f0}|${b1}|${f1}`, found = key in ways ? ways[key] : (ways[key] = (grids[sig] ||= areas(costs(S.p, to, t, me0, sk, false, H))).joined(a, b) ? findWay(a, b, t, me0, sk, false, H, grids[sig].cost) : null); if (!found) { no("no path", [b0, f0, b1, f1]); continue; } const pts = [...found];
 					if (b1) pts.push(to.clone());
 					const back = b0 ? up + Math.abs(b0) / 0.07 + 0.2 : 0, yOut = yawTo(pts[0], pts[1]);
-					const out = sweep(id, a, S.yaw, yOut, t, me0, sk, H), into = out == null || y1 == null ? 0 : sweep(id, to, yawTo(pts[pts.length - 2], pts[pts.length - 1]), y1, t, me0, sk, H);
+					const out = sweep(id, a, S.yaw, yOut, t, me0, sk, H), into = out == null || y1 == null ? 0 : sweep(id, to, yawTo(pts[pts.length - 2], pts[pts.length - 1]), y1, t, me0, sk, H, true);
 					if (out == null || into == null) { no("no room to turn", [b0, f0, b1, f1, out == null ? "leaving" : "arriving"]); continue; }
 					paths++;
 					const seg = trial(id, pts, t + back + (Math.abs(out) > 0.9 ? 0.35 + Math.abs(out) * 0.34 : 0), gait, speed, !!b0);
 					// look at everybody else all along the way and afterwards
 					let hit = null;
+					if (H) { const T = about(t, to.y, sk), lim = Math.min(0, loadGap({ p: S.p, yaw: S.yaw }, H, T), y1 != null ? loadGap({ p: to, yaw: y1 }, H, T) : 0) - 0.004; for (let q = t + back; q <= seg.t1 && !hit; q += 0.1) if (loadGap({ p: seg.pos(q), yaw: seg.yaw(q) }, H, T) < lim) hit = "something with what it carries"; }
 					const meets = (me, o, q) => gapRats(H ? { ...me, nose: BODY.up } : me, poseAt(o, q), H, armful(o, q)), now = { p: S.p, yaw: S.yaw };
 					for (let q = t; q <= seg.t1 && !hit; q += 0.15) { const me = q < t + back ? { p: S.p.clone().lerp(a, Math.max(0, (q - t - up) / (back - up))), yaw: S.yaw } : { p: seg.pos(q), yaw: seg.yaw(q) }; for (const o of ids) if (!me0.includes(o)) { const g = meets(me, o, q); if (g < 0.004 && g < meets(now, o, t) - 0.001) { hit = o; if (cfg.trace === SRC) trace.push(`  ${q.toFixed(1)}: ${id} at ${me.p.x.toFixed(2)}, ${me.p.z.toFixed(2)} yaw ${(me.yaw / DEG).toFixed(0)}, ${o} at ${poseAt(o, q).p.toArray().map((v) => v.toFixed(2))}, gap ${(g * 100).toFixed(1)} cm`); break; } } }
 					if (!hit) { const me = { p: to, yaw: y1 ?? seg.yaw(seg.t1) }; for (const o of ids) if (!me0.includes(o)) for (let q = seg.t1; q < Math.min(rs[o].t, seg.t1 + 30) && !hit; q += 0.25) if (meets(me, o, q) < 0 && meets(me, o, seg.t1) >= 0) hit = o; }
@@ -328,7 +329,10 @@ export function compileStage(cx) {
 	const roomAt = (p, t, who, skip, H) => { const i = ix(p.x), j = iz(p.z), y = p.y; if (i < 0 || j < 0 || i >= NX || j >= NZ || floorAt(y, H)[j * NX + i]) return false; return !things(t, y, skip).some((o) => !o.flat && toThing(p.x, p.z, o) < BODY.r); }; // (it steps over a chopstick)
 	// turning on the spot from one heading to another brings it no nearer to anything than it is at either end
 	// (nor what it carries through a wall). Gives the angle to turn by, the short way round or else the long one; null: no room
-	function sweep(id, p, y0, y1, t, who, skip, H = null) {
+	// how much room what it carries has from what stands there (0.004: enough). It has to have that all along a way
+	const about = (t, y, skip) => things(t, y, skip).filter((o) => !o.flat);
+	const loadGap = (q, H, T) => { const l = load(q, H); let d = 0.004; for (const o of T) if (o.top > q.p.y + H.y) d = Math.min(d, toThing(l[0], l[1], o) - H.r); return d; };
+	function sweep(id, p, y0, y1, t, who, skip, H = null, into = false) { // into: it arrives with y0, so that is no excuse for y1
 		const dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); if (Math.abs(dy) < 0.3) return dy;
 		const T = things(t, p.y, skip).filter((o) => !o.flat && Math.hypot(o.x - p.x, o.z - p.z) < 0.35), R = ids.filter((o) => !who.includes(o)).map((o) => [poseAt(o, t), armful(o, t)]).filter(([q]) => q.p.distanceTo(p) < 0.3), F = floorAt(p.y), W = H && loadAt(p.y, H);
 		const in_ = (G, x, z) => { const i = ix(x), j = iz(z); return i < 0 || j < 0 || i >= NX || j >= NZ || G[j * NX + i]; };
@@ -339,8 +343,8 @@ export function compileStage(cx) {
 			if (H) { const l = load(q, H); if (in_(W, ...l)) d = Math.min(d, -0.01); for (const o of T) if (o.top > p.y + H.y) d = Math.min(d, toThing(l[0], l[1], o) - H.r); }
 			return d;
 		};
-		const lim = Math.min(at(y0), at(y1)) - 0.004;
-		for (const w of Math.abs(dy) > 1.6 ? [dy, dy - Math.sign(dy) * 2 * Math.PI] : [dy]) { let ok = true; const n = Math.ceil(Math.abs(w) / 0.25); for (let k = 1; k < n && ok; k++) ok = at(y0 + w * k / n) >= lim; if (ok) return w; }
+		const lim = Math.min(at(y0), at(y1)) - 0.004, room = H ? Math.min(0, loadGap({ p, yaw: y1 }, H, T), into ? 0 : loadGap({ p, yaw: y0 }, H, T)) - 0.004 : 0;
+		for (const w of Math.abs(dy) > 1.6 ? [dy, dy - Math.sign(dy) * 2 * Math.PI] : [dy]) { let ok = true; const n = Math.ceil(Math.abs(w) / 0.25); for (let k = 1; k < n && ok; k++) { const y = y0 + w * k / n; ok = at(y) >= lim && (!H || loadGap({ p, yaw: y }, H, T) >= room); } if (ok) return w; }
 		return null;
 	}
 	function backOff(id, to, gait) { // straight back (or on), on all fours unless its arms are full
@@ -359,12 +363,13 @@ export function compileStage(cx) {
 	function slides(id, to, face, who, skip, H, S = rs[id]) { // is there room for that?
 		const y1 = face != null ? face * DEG : S.yaw, dy = Math.atan2(Math.sin(y1 - S.yaw), Math.cos(y1 - S.yaw)), t0 = S.t, T = things(t0, to.y, skip).filter((o) => !o.flat && Math.hypot(o.x - to.x, o.z - to.z) < 0.35);
 		const at = (u, t) => { const q = { p: S.p.clone().lerp(to, u), yaw: S.yaw + dy * u, nose: H ? BODY.up : undefined }; let g = 0.004; for (const o of T) g = Math.min(g, capToThing(q, o)); for (const o of ids) if (!who.includes(o)) g = Math.min(g, gapRats(q, poseAt(o, t), H, armful(o, t))); return g; };
-		const lim = Math.min(at(0, t0), 0) - 0.002, F = floorAt(to.y, H);
-		for (let k = 1; k <= 10; k++) { const u = k / 10, p = S.p.clone().lerp(to, u); if (k < 9 && k > 1 && F[iz(p.z) * NX + ix(p.x)] && F[iz(to.z) * NX + ix(to.x)] === 0) return false; for (const t of [t0 + u * 2, t0 + 3 + u]) if (at(u, t) < lim) return false; }
+		const lim = Math.min(at(0, t0), 0) - 0.002, F = floorAt(to.y, H), arm = (u) => loadGap({ p: S.p.clone().lerp(to, u), yaw: S.yaw + dy * u }, H, T), room = H ? Math.min(0, arm(0), arm(1)) - 0.004 : 0;
+		for (let k = 1; k <= 10; k++) { const u = k / 10, p = S.p.clone().lerp(to, u); if (H && arm(u) < room) return false; if (k < 9 && k > 1 && F[iz(p.z) * NX + ix(p.x)] && F[iz(to.z) * NX + ix(to.x)] === 0) return false; for (const t of [t0 + u * 2, t0 + 3 + u]) if (at(u, t) < lim) return false; }
 		return true;
 	}
 	function shift(id, to, face, gait = null) {
-		const S = rs[id]; if (!gait && (noseIn(S.p, S.yaw, S.t) || noseIn(to, face != null ? face * DEG : S.yaw, S.t))) { gait = "carry_pair"; if (S.posture !== "reared") act(id, "rear_up", {}); } // over a bowl: upright
+		const S = rs[id]; if (!gait && S.posture === "reared" && S.p.distanceTo(to) < 0.045) gait = "carry_pair"; // for a step it does not get down on all fours
+		if (!gait && (noseIn(S.p, S.yaw, S.t) || noseIn(to, face != null ? face * DEG : S.yaw, S.t))) { gait = "carry_pair"; if (S.posture !== "reared") act(id, "rear_up", {}); } // over a bowl: upright
 		const a = S.p.clone(), b = to.clone(), y0 = S.yaw, y1 = face != null ? face * DEG : S.yaw, d = a.distanceTo(b), dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0));
 		if (S.posture === "reared" && !gait && hasClip("settle")) act(id, "settle", {});
 		const t0 = S.t, dur = Math.max(0.5, d / 0.06, Math.abs(dy) / 2.5), u = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / dur)); return k * k * (3 - 2 * k); };
@@ -584,8 +589,12 @@ export function compileStage(cx) {
 		// {split: egg, part, to: partner, rat: lead, on, key}: one half stays with the partner
 		split(st) {
 			const seg = rs[st.rat].lastAct, ts = evTime(seg, st.on || "split");
-			objPush(st.part, { t0: ts, mode: "frames", rat: st.rat, seg, key: st.key || "partner" });
-			if (st.to) { objPush(st.part, { t0: seg.t1, mode: "held", rat: st.to, hand: "both" }); rs[st.to].holding = st.part; hold(st.to, st.part, seg.t1, Infinity); }
+			if (!st.to) { objPush(st.part, { t0: ts, mode: "frames", rat: st.rat, seg, key: st.key || "partner" }); return; }
+			// the partner straightens up with its half as soon as it has it
+			const B = rs[st.to]; B.lastAct.t1 = B.t = ts;
+			for (const c of CREW) if (c.rat === st.to && c.tool === st.split && c.t1 > ts) c.t1 = ts;
+			objPush(st.part, { t0: ts, mode: "held", rat: st.to, hand: "both", apart: st.split }); hold(st.to, st.part, ts - 0.1, Infinity); B.holding = st.part;
+			act(st.to, "reared_idle", { for: Math.max(0.5, seg.t1 - ts) });
 		},
 		// {state: thing, is: state, rat?, on?: event, frac?, delay?}
 		state(st, start) { const S = st.rat && rs[st.rat], t = S?.lastAct ? evTime(S.lastAct, st.on || "contact", st.frac ?? 0.6) : S ? Math.max(S.t, start) : start; (OST[st.state] ||= [{ t: 0 }]).push({ t: t + (st.delay || 0), state: st.is }); },
@@ -619,11 +628,11 @@ export function compileStage(cx) {
 	// a tool left in a pan as the clip has it, tipped about its working end until its shaft lies on the rim.
 	// cfg.vessels: {wok: {r: rim radius, h: rim height above its place}}
 	function lean(k, id, clip, tau, p, yaw, vessel) {
-		const T = toolOf(k, id, clip, tau), ves = cfg.vessels[vessel], c = posOf(vessel, rs[id].t), b = boxOf(k);
+		const T = toolOf(k, id, clip, tau), rim = cfg.rims?.[vessel], ves = rim ? { r: rim[0], h: rim[1] } : cfg.vessels[vessel], c = posOf(vessel, rs[id].t), b = boxOf(k);
 		const q0 = new THREE.Quaternion().setFromAxisAngle(UP, yaw).multiply(T.quat), o = T.pos.clone().applyAxisAngle(UP, yaw).add(p), d = V(0, 1, 0).applyQuaternion(q0);
 		const L = isTool(k) ? [b.min.y, b.max.y] : [0, 0], tip = o.clone().addScaledVector(d, Math.abs(L[1]) > Math.abs(L[0]) ? L[1] : L[0]);
 		const back = o.clone().sub(tip), h = V(back.x, 0, back.z).normalize(), m = V(tip.x - c.x, 0, tip.z - c.z), B = m.dot(h), s = -B + Math.sqrt(Math.max(0, B * B - m.lengthSq() + ves.r * ves.r)); // how far to the rim
-		const want = V(h.x * s, c.y + ves.h + 0.004 - tip.y, h.z * s).normalize(), turnQ = new THREE.Quaternion().setFromUnitVectors(back.clone().normalize(), want);
+		const want = V(h.x * s, c.y + ves.h + 0.008 - tip.y, h.z * s).normalize(), turnQ = new THREE.Quaternion().setFromUnitVectors(back.clone().normalize(), want);
 		const pos = tip.clone().add(back.applyQuaternion(turnQ)), quat = turnQ.multiply(q0);
 		return { mode: "in", in: vessel, slot: pos.sub(c).toArray(), rot: quat };
 	}

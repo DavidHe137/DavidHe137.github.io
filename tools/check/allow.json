@@ -65,5 +65,11 @@
   "b": "^obj:noodles$",
   "kind": "^(prop_prop|held_vs_surface)$",
   "reason": "the chopsticks push the noodles into the water"
+ },
+ {
+  "a": "^obj:egg_1$",
+  "b": "^obj:egg_2$",
+  "kind": "^(prop_prop|held_vs_surface)$",
+  "reason": "the two halves of one egg, just as it comes apart"
  }
 ]

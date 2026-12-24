@@ -403,7 +403,7 @@ export function createRig(root, opts = {}) {
 		for (const [b, p] of pts) { _sp.copy(p).applyMatrix4(b.matrixWorld); if (_sp.y > rootY + 0.02) continue; const e = ground(_sp.x, _sp.z, rootY) - _sp.y; if (e > d && e < 0.03) d = e; }
 		return d;
 	}
-	const handTargets = { L: null, R: null };
+	const handTargets = { L: null, R: null }; let handShift = null; // handShift: how far both paws are from where the clip has them
 	const clear = { list: [], a: 0 }, HEAD_BALLS = [[0.1, 0.018], [0.55, 0.016], [1, 0.007]]; // the head as three balls between its joint and the nose
 	let plantEnabled = true, stride = null; // stride: {clip, t, x, z (unit, world: where the body goes), w}
 	const strideDir = { x: 0, z: 0 }, STANCE = 0.62;
@@ -583,10 +583,12 @@ export function createRig(root, opts = {}) {
 
 		// 4. hand IK targets. Paws that have to reach further than the arms are long take the back along: it bends forward from
 		// the hips up, a third in each joint, and the neck brings the head up again
+		if (handShift && handShift.lengthSq() > 1e-7) for (const s of ["L", "R"]) { const h = handTargets[s]; if (h?.w >= 1) continue; const p = wpos(bone(`prop.${s}`) || bone(`hand.${s}`), V()).add(handShift); handTargets[s] = { p: h ? p.lerp(h.p, h.w) : p, w: 1, lean: h?.lean ?? 0.3 }; }
 		const reachers = ["L", "R"].filter((s) => handTargets[s]?.lean && handTargets[s].w > 0);
 		if (reachers.length && !off.has("lean")) {
 			const back = ["spine_01", "spine_02", "chest"].map(bone).filter(Boolean), axis = V().set(1, 0, 0).applyQuaternion(wquat(root, Q())), q = Q(); let bent = 0;
-			for (let i = 0; i < 8 && bent < 0.8; i++) {
+			const most = Math.max(...reachers.map((s) => (handTargets[s].lean === true ? 0.8 : handTargets[s].lean)));
+			for (let i = 0; i < 8 && bent < most; i++) {
 				let lack = 0;
 				for (const s of reachers) {
 					const h = handTargets[s], ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`), a = wpos(ua, V()), b = wpos(fa, V()), c = wpos(hd, V());
@@ -594,7 +596,7 @@ export function createRig(root, opts = {}) {
 					lack = Math.max(lack, goal.distanceTo(a) - 0.97 * (a.distanceTo(b) + b.distanceTo(c)));
 				}
 				if (lack < 2e-4) break;
-				const an = Math.min(0.14, lack / (0.05 * root.getWorldScale(_v4).y)); bent += an;
+				const an = Math.min(0.14, most - bent, lack / (0.05 * root.getWorldScale(_v4).y)); bent += an;
 				for (const b of back) rotateWorld(b, q.setFromAxisAngle(axis, an / back.length));
 			}
 			const nk = bone("neck"); if (bent && nk) rotateWorld(nk, q.setFromAxisAngle(axis, -0.55 * bent));
@@ -827,7 +829,7 @@ export function createRig(root, opts = {}) {
 				// lifted to the thing's top, the tail stood up behind the rat like an aerial.)
 				if (i > 1) {
 					const q = tail.p[i - 1], top = Math.max(q.y, root.position.y) + 0.02, bot = root.position.y - 0.16;
-					const shut = (x, z) => { for (const o of others) { const u = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))); if (Math.hypot(x - o.ax - o.dx * u, z - o.az - o.dz * u) < o.r) return true; } const y = ground(x, z, root.position.y); return y > top || y < bot; };
+					const shut = (x, z) => { for (const o of others) { const u = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))); if (Math.hypot(x - o.ax - o.dx * u, z - o.az - o.dz * u) < o.r) return true; } const y = ground(x, z, root.position.y); return y > top || y < bot || !!opts.solid?.(x, z, root.position.y + 0.03, root.position.y + 0.1); }; // (solid: a wall higher than the height lookup sees)
 					if (shut(p.x, p.z) && !shut(q.x, q.z)) {
 						let dx = p.x - q.x, dz = p.z - q.z, l = Math.hypot(dx, dz); const len = tail.len[i - 1];
 						if (l < 0.4 * len) { const o = tail.p[i - 2]; dx = q.x - o.x; dz = q.z - o.z; l = Math.hypot(dx, dz) || 1; }
@@ -889,6 +891,7 @@ export function createRig(root, opts = {}) {
 		lookAt(p) { look.target = p ? (look.target || V()).copy(p) : null; },
 		setClear(list) { clear.list = list; }, // [{x, z, r, y0, y1}]: upright cylinders (world) the head stays out of
 		setHandTarget(side, p, w = 1, lean = false) { handTargets[side] = p ? { p: p.clone(), w, lean } : null; },
+		setHandShift(d) { handShift = d ? d.clone().clampLength(0, 0.07) : null; },
 		setOthers(list) { others = list; },
 		setPlanting(on) { plantEnabled = on; },
 		setStride(v) { if (v && !stride) { strideDir.x = v.x; strideDir.z = v.z; } stride = v; },

@@ -411,7 +411,7 @@ export async function createDirector(opts) {
 		propCorr[id] = { L: propCorrection(anims.scene, root, "L"), R: propCorrection(anims.scene, root, "R") };
 		const clips = retargetClips(anims.animations, anims.scene, root);
 		const tierQ = ids.indexOf(id) < tierCount ? quality : "low";
-		rigs[id] = createRig(root, { clips, meta, quality: tierQ, seed: ids.indexOf(id) + seed * 31, ground, disable: opts.disable });
+		rigs[id] = createRig(root, { clips, meta, quality: tierQ, seed: ids.indexOf(id) + seed * 31, ground, solid: solidAbove, disable: opts.disable });
 	}
 
 	// ---------- objects ----------
@@ -1074,6 +1074,21 @@ export async function createDirector(opts) {
 	// support, and seated on its lowest point (§24c: tools are not centred on their grip, a skimmer is all basket at one end)
 	const _rh = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rb = new THREE.Box3(), _yAxis = new THREE.Vector3(0, 1, 0);
 	const VERTS = {}; // every point of a thing as it looks now, in its own frame (boxes of turned parts are too big: a bunch lay 12 mm above its board)
+	// a half of something that two rats have pulled apart goes where the paws of the one that has it are
+	const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _pv = new THREE.Vector3(), _pc = new THREE.Vector3();
+	function toPaws(k, st, rat, h, w) {
+		const pts = outerOf(k, st), u = smooth(Math.max(0, Math.min(1, w))); if (!pts.length || !u) return;
+		rigs[rat].bone("prop.L").getWorldPosition(_pa); rigs[rat].bone("prop.R").getWorldPosition(_pb);
+		_pc.set(0, 0, 0); for (const p of pts) _pc.add(p); _pc.divideScalar(pts.length).applyQuaternion(h.quaternion); // its middle, from its origin
+		const x = h.position.x, y = h.position.y, z = h.position.z;
+		for (let i = 0; i < 5; i++) {
+			let gap = Infinity; for (const p of pts) { _pv.copy(p).applyQuaternion(h.quaternion).add(h.position); gap = Math.min(gap, _pv.distanceTo(_pa), _pv.distanceTo(_pb)); }
+			gap -= PAW_R; if (gap < 5e-4) break;
+			_pv.copy(_pa).add(_pb).multiplyScalar(0.5).sub(h.position).sub(_pc); const l = _pv.length(); if (l < 1e-4) break; h.position.addScaledVector(_pv, Math.min(1, gap / l));
+		}
+		h.position.set(x + (h.position.x - x) * u, y + (h.position.y - y) * u, z + (h.position.z - z) * u);
+	}
+	const PAW_R = 0.007;
 	const vertsOf = (k, at0 = objStateAt(k, 0)) => {
 		const h = objects[k].holder, st = at0 === "gone" ? seenAs(k) : at0, key = k + ":" + st; if (VERTS[key]) return VERTS[key];
 		h.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(h.matrixWorld).invert(), m4 = new THREE.Matrix4(), out = [];
@@ -1084,6 +1099,45 @@ export async function createDirector(opts) {
 	// the points of a thing that stick out furthest on every side: the lowest of them is where it touches what it stands or lies on
 	const OUTER = {}, OUT_DIRS = Array.from({ length: 60 }, (_, i) => { const y = 1 - (2 * i + 1) / 60, f = i * 2.39996, w = Math.sqrt(1 - y * y); return new THREE.Vector3(Math.cos(f) * w, y, Math.sin(f) * w); });
 	const outerOf = (k, st) => { const key = k + ":" + st; if (OUTER[key]) return OUTER[key]; const all = vertsOf(k, st), out = [...new Set(OUT_DIRS.map((d) => { let b = null, m = -Infinity; for (const p of all) { const e = p.dot(d); if (e > m) { m = e; b = p; } } return b; }).filter(Boolean))]; return all.length ? (OUTER[key] = out) : out; };
+	// a tool that is at work in a vessel stays inside it: over the rim, off the walls and the floor. How far it has to come up for that.
+	// cfg.rims: {vessel: [radius, height above its foot]}
+	const SHAFTS = {}, _rp = Array.from({ length: 9 }, () => new THREE.Vector3());
+	const shaftOf = (k) => (SHAFTS[k] ||= (() => { // its middle line, from end to end
+		const all = vertsOf(k, objStateAt(k, 0)), b = new THREE.Box3().setFromPoints(all), s = b.getSize(new THREE.Vector3()), x = s.x > s.y && s.x > s.z ? "x" : s.y > s.z ? "y" : "z", out = [];
+		for (let i = 0; i < 9 && all.length; i++) { const lo = b.min[x] + s[x] * i / 9, q = all.filter((p) => p[x] >= lo - 1e-6 && p[x] <= lo + s[x] / 9 + 1e-6); if (q.length) out.push(new THREE.Box3().setFromPoints(q).getCenter(new THREE.Vector3())); }
+		return out;
+	})());
+	// the inside of a vessel: how high its floor or wall is at each distance from its middle, out to the rim (what is in it does not count)
+	const BORES = {}, BORE_N = 14, boreOf = (v) => (BORES[v] ||= (() => {
+		const h = objects[v].holder, [R, H] = cfg.rims[v], own = [], all = new THREE.Box3(), s = new THREE.Vector3(), rc = new THREE.Raycaster(), o = new THREE.Vector3(), dn = new THREE.Vector3(), out = [];
+		h.updateMatrixWorld(true); h.traverseVisible((m) => { if (m.isMesh && !(m.material?.transparent && m.material?.depthWrite === false) && !FX_RE.test(m.name)) { m.geometry.boundingBox || m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld); own.push([m, b]); all.union(b); } });
+		all.getSize(s); const w = Math.max(s.x, s.z), y = s.y, walls = own.filter(([, b]) => { b.getSize(s); return Math.max(s.x, s.z) >= 0.6 * w && s.y >= 0.5 * y; }).map(([m]) => m);
+		dn.set(0, -1, 0).transformDirection(h.matrixWorld);
+		for (let i = 0; i <= BORE_N; i++) { let top = 0; for (let a = 0; a < 8; a++) { rc.set(o.set(Math.cos(a * 0.785 + 0.2) * R * i / BORE_N, H + 0.1, Math.sin(a * 0.785 + 0.2) * R * i / BORE_N).applyMatrix4(h.matrixWorld), dn); const g = rc.intersectObjects(walls, false)[0]; if (g) top = Math.max(top, h.worldToLocal(g.point).y); } out.push(Math.min(H, top)); }
+		out[BORE_N] = H; return walls.length ? out : null;
+	})());
+	function overRim(k, pos, quat, st) {
+		let up = 0;
+		for (const v in cfg.rims || {}) {
+			const c = objects[v]?.holder.position, [R, H] = cfg.rims[v]; if (!c || v === k || Math.abs(c.x - pos.x) > 0.4 || Math.abs(c.z - pos.z) > 0.4) continue;
+			const vq = objects[v].holder.quaternion; if (1 - 2 * (vq.x * vq.x + vq.z * vq.z) < 0.98) continue; // (being poured)
+			const L = shaftOf(k), y = c.y + H + 0.006; let nearest = Infinity; for (let i = 0; i < L.length; i++) { _rp[i].copy(L[i]).applyQuaternion(quat).add(pos); nearest = Math.min(nearest, Math.hypot(_rp[i].x - c.x, _rp[i].z - c.z)); }
+			for (let i = 0; i + 1 < L.length; i++) {
+				const a = _rp[i], b = _rp[i + 1], ra = Math.hypot(a.x - c.x, a.z - c.z), rb = Math.hypot(b.x - c.x, b.z - c.z); if (ra < R === rb < R) continue;
+				const u = (R - ra) / (rb - ra), at = a.y + (b.y - a.y) * u; if (at < y && at > c.y - 0.01) up = Math.max(up, y - at);
+			}
+			if (nearest > 0.6 * R) continue; // (beside it)
+			const B = boreOf(v); if (!B) continue;
+			for (const e of outerOf(k, st)) { const p = _rw.copy(e).applyQuaternion(quat).add(pos), r = Math.hypot(p.x - c.x, p.z - c.z) / R * BORE_N; if (r >= BORE_N || p.y < c.y - 0.03) continue; const n = Math.floor(r), f = c.y + B[n] + (B[n + 1] - B[n]) * (r - n) + 0.002; if (p.y < f) up = Math.max(up, f - p.y); }
+		}
+		return Math.min(up, 0.08);
+	}
+	const _rw = new THREE.Vector3();
+	function rimUp(o, k, t, h) { // up at once is a jump: 0.8 m a second at most, and slowly down again
+		const L = (o._rim ||= { y: 0, t: -9 }), dt = t - L.t, want = overRim(k, h.position, h.quaternion, objStateAt(k, t));
+		L.y = dt >= 0 && dt < 0.12 ? L.y + Math.max(-0.2 * dt, Math.min(0.8 * dt, want - L.y)) : want; L.t = t; return L.y;
+	}
+	const middleOf = (k, st, h, out) => { const L = outerOf(k, st), b = OUTER[k + ":" + st + ":mid"] ||= new THREE.Box3().setFromPoints(L).getCenter(new THREE.Vector3()); return out.copy(b).applyQuaternion(h.quaternion).add(h.position); };
 	const lowOf = (k, st, h) => { let y = Infinity; for (const p of outerOf(k, st)) y = Math.min(y, _ro.copy(p).applyQuaternion(h.quaternion).y); return h.position.y + y; }, _ro = new THREE.Vector3();
 	function restPick(k, iv) {
 		if (iv._restYaw !== undefined) return iv._restYaw;
@@ -1365,13 +1419,16 @@ export async function createDirector(opts) {
 		for (const id of ids) ratObjects[id].updateMatrixWorld(true);
 		heatPot(tt);
 		const crewNow = CREW.filter((c) => tt >= c.t0 - 0.3 && tt < c.t1 + 0.3);
-		if (crewNow.length) placeObjects(tt); // tools first, so partner paws can land on them
-		for (const id of ids) { rigs[id].setHandTarget("L", null); rigs[id].setHandTarget("R", null); }
+		const inUse = Object.keys(OBJ).filter((k) => { const iv = ivAt(k, tt); return iv.mode === "held" && iv.wield; });
+		if (crewNow.length || inUse.length) placeObjects(tt); // tools first, so partner paws can land on them
+		for (const id of ids) { rigs[id].setHandTarget("L", null); rigs[id].setHandTarget("R", null); rigs[id].setHandShift(null); }
+		for (const k of inUse) { const o = objects[k]; if (o.track?.t === tt) rigs[ivAt(k, tt).rat].setHandShift(tmpA.copy(o.holder.position).sub(o.track.p)); } // (the paws go where their tool goes)
 		for (const id of ids) { // its head stays out of the round things it holds or stands at (unless it eats, smells or peels)
 			const r = ratObjects[id].position, s = SEG[id][segAt(id, tt)], near = [];
 			if (!brk && !NOSE_IN.test(s.clip)) for (const k of ROUND) {
 				const h = objects[k].holder, p = h.position; if (!h.visible || Math.abs(p.x - r.x) > 0.2 || Math.abs(p.z - r.z) > 0.2 || Math.abs(p.y - r.y) > 0.14 || ivAt(k, tt).mode === "in") continue;
 				const b = sizeOf(k), R = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
+				if (objects[k].type === "egg" && ivAt(k, tt).mode === "held") { const c = middleOf(k, objStateAt(k, tt), h, tmpA); near.push({ x: c.x, z: c.z, r: R, y0: c.y - R, y1: c.y + R }); continue; } // (it may lie on its side)
 				if (objects[k].level) near.push({ x: p.x, z: p.z, r: Math.min(b.max.x - b.min.x, b.max.y - b.min.y) / 2, y0: p.y + b.min.z, y1: p.y + b.max.z }); // (laid down: its z is up)
 				else near.push({ x: p.x, z: p.z, r: R, y0: p.y + b.min.y, y1: p.y + b.max.y });
 			}
@@ -1379,28 +1436,38 @@ export async function createDirector(opts) {
 			// its tail lies beside whoever is behind it, and beside the bowls, not in them
 			const beside = [];
 			for (const q of ids) if (q !== id) { const o = ratObjects[q].position; if (Math.abs(o.x - r.x) > 0.34 || Math.abs(o.z - r.z) > 0.34 || Math.abs(o.y - r.y) > 0.09) continue; const a = ratObjects[q].rotation.y, up = postureOf(SEG[q][segAt(q, tt)].clip) === "reared", b = up ? -0.045 : -0.06, f = up ? 0.02 : 0.06; beside.push({ ax: o.x + Math.sin(a) * b, az: o.z + Math.cos(a) * b, dx: Math.sin(a) * (f - b), dz: Math.cos(a) * (f - b), r: 0.032 }); }
-			for (const n of near) if (Math.abs(n.y0 - r.y) < 0.03) beside.push({ ax: n.x, az: n.z, dx: 0, dz: 0, r: n.r * 0.8 });
+			for (const n of near) if (n.y0 < r.y + 0.03 && n.y1 > r.y - 0.02) beside.push({ ax: n.x, az: n.z, dx: 0, dz: 0, r: n.r * 0.8 });
 			for (const k of BLOCKS) { // what stands there with corners
 				const h = objects[k].holder, p = h.position; if (!h.visible || Math.abs(p.x - r.x) > 0.3 || Math.abs(p.z - r.z) > 0.3 || Math.abs(p.y - r.y) > 0.06) continue;
 				const b = sizeOf(k), X = (b.max.x - b.min.x) / 2, Z = (b.max.z - b.min.z) / 2, w = Math.min(X, Z), l = Math.max(X, Z) - w, a = h.rotation.y + (X > Z ? Math.PI / 2 : 0); beside.push({ ax: p.x - Math.sin(a) * l, az: p.z - Math.cos(a) * l, dx: 2 * Math.sin(a) * l, dz: 2 * Math.cos(a) * l, r: w + 0.002 });
 			}
 			rigs[id].setOthers(beside);
 		}
+		const aim = {}, paw = (id, hs, p, w, lean = true) => { if (w < 1e-3) return; const a = (aim[id + hs] ||= { id, hs, p: new THREE.Vector3(), w: 0, lean: 0 }); if (w >= a.w) a.lean = lean; a.p.addScaledVector(p, w); a.w += w; }; // (from one thing to the next: both count, by their weight)
 		for (const c of crewNow) {
 			const o = objects[c.tool], rig = rigs[c.rat];
 			if (!o || !rig) continue;
 			if (c.sides) { // both paws on whatever it holds, also while it is lifted, handed over and set down: on the rim nearest to the rat
-				const H = holdFrame(c.tool), r = ratObjects[c.rat], bx = sizeOf(c.tool), w2 = Math.min(smooth((tt - (c.t0 - 0.2)) / 0.25), 1 - smooth((tt - c.t1) / 0.25)), hp = o.holder.position;
-				if (H.tool) { for (const [hs, sg] of [["L", 1], ["R", -1]]) rig.setHandTarget(hs, tmpA.set(0.006 * sg, 0.004 * sg, 0).applyAxisAngle(_up, r.rotation.y).add(hp), w2, true); continue; }
+				const H = holdFrame(c.tool), r = ratObjects[c.rat], bx = sizeOf(c.tool), w2 = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.25), 1 - smooth((tt - c.t1) / 0.25)), hp = o.holder.position;
+				if (H.tool) { for (const [hs, sg] of [["L", 1], ["R", -1]]) paw(c.rat, hs, tmpA.set(0.006 * sg, 0.004 * sg, 0).applyAxisAngle(_up, r.rotation.y).add(hp), w2); continue; }
 				const an = Math.atan2(r.position.x - hp.x, r.position.z - hp.z), ph = Math.asin(Math.min(0.85, 0.023 / H.r)), y = hp.y + bx.min.y + (H.rim ? H.h - 0.004 : H.h * 0.5), R = H.r * (H.rim ? 0.97 : 0.95);
-				for (const [hs, sg] of [["L", -1], ["R", 1]]) rig.setHandTarget(hs, tmpA.set(hp.x + Math.sin(an + sg * ph) * R, y, hp.z + Math.cos(an + sg * ph) * R), w2, true);
+				for (const [hs, sg] of [["L", -1], ["R", 1]]) paw(c.rat, hs, tmpA.set(hp.x + Math.sin(an + sg * ph) * R, y, hp.z + Math.cos(an + sg * ph) * R), w2, H.rim ? 0.3 : true); // (bent further over a bowl, its head would be in it)
 				continue;
 			}
 			const w = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.3), 1 - smooth((tt - c.t1) / 0.3)) * (1 - (o.glide?.left || 0)); // a tool still on its way is not reached for
-			if (c.paws) { rig.setHandTarget("L", tmpA.copy(c.paws[0]).applyMatrix4(o.holder.matrixWorld), w, true); rig.setHandTarget("R", tmpA.copy(c.paws[1]).applyMatrix4(o.holder.matrixWorld), w, true); continue; }
+			if (c.paws) { paw(c.rat, "L", tmpA.copy(c.paws[0]).applyMatrix4(o.holder.matrixWorld), w); paw(c.rat, "R", tmpA.copy(c.paws[1]).applyMatrix4(o.holder.matrixWorld), w); continue; }
+			if (o.type === "egg") { // its own side of the egg, however the egg is turned
+				const r = ratObjects[c.rat].position; middleOf(c.tool, objStateAt(c.tool, tt), o.holder, tmpB);
+				const an = Math.atan2(r.x - tmpB.x, r.z - tmpB.z); for (const [hs, sg] of [["L", -1], ["R", 1]]) paw(c.rat, hs, tmpA.set(tmpB.x + Math.sin(an + sg * 0.95) * 0.021, tmpB.y - 0.003, tmpB.z + Math.cos(an + sg * 0.95) * 0.021), w, 0.25); continue;
+			}
 			const g = gripLocal(o.type, c.grip, o);
-			for (const [hs, dx] of [["L", -0.007], ["R", 0.007]]) rig.setHandTarget(hs, tmpA.set(g.x + dx, g.y, g.z).applyMatrix4(o.holder.matrixWorld), w, true); // both paws together
+			for (const [hs, dx] of [["L", -0.007], ["R", 0.007]]) paw(c.rat, hs, tmpA.set(g.x + dx, g.y, g.z).applyMatrix4(o.holder.matrixWorld), w); // both paws together
 		}
+		for (const k of inUse) if (objects[k].type === "egg") { // whoever cracks it has its paws on its own side, too
+			const id = ivAt(k, tt).rat, r = ratObjects[id].position; middleOf(k, objStateAt(k, tt), objects[k].holder, tmpB); const an = Math.atan2(r.x - tmpB.x, r.z - tmpB.z), w = smooth((tt - SEG[id][segAt(id, tt)].t0 - 0.25) / 0.25);
+			for (const [hs, sg] of [["L", -1], ["R", 1]]) paw(id, hs, tmpA.set(tmpB.x + Math.sin(an + sg * 0.95) * 0.021, tmpB.y - 0.003, tmpB.z + Math.cos(an + sg * 0.95) * 0.021), w, 0.25);
+		}
+		for (const k in aim) { const a = aim[k]; rigs[a.id].setHandTarget(a.hs, a.p.divideScalar(a.w), Math.min(1, a.w), a.lean); }
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
 		placeObjects(tt);
 		if (DRIVES.length) applyDrives(tt);
@@ -1506,9 +1573,10 @@ export async function createDirector(opts) {
 	const frameOf = (iv, m) => { const x = iv.mode === "held" ? ratObjects[iv.rat] : iv.mode === "in" ? objects[iv.in]?.holder : null; if (!x) return m.identity(); if (iv.mode === "held") return m.compose(x.position, x.quaternion, ONE3); x.updateMatrixWorld(true); return m.copy(x.matrixWorld); };
 	function passOn(o, iv, t, seen, h) { // (_pass.base: the height of what it lay on, or is laid on)
 		const L = (o._last ||= { iv: null, t: NaN, seen: false, p: new THREE.Vector3(), q: new THREE.Quaternion() }), next = t >= L.t && t - L.t < 0.12;
+		if (iv.apart && L.iv !== iv && next && seen) { const w = objects[iv.apart]._last; L.p.copy(w.p); L.q.copy(w.q); L.seen = true; } // (half of something begins where the whole was)
 		if (!next) o._pass = null;
-		else if (L.iv !== iv) { o._pass = null; if (seen && L.seen && h.position.distanceTo(L.p) < PASS_MAX) { _hoa.compose(L.p, L.q, ONE3).premultiply(frameOf(iv, _hob).invert()); o._pass = { t0: L.t, m: _hoa.clone(), base: L.iv?.mode === "at" ? L.iv.p.y : iv.mode === "at" ? iv.p.y : null }; } }
-		if (o._pass) { const u = smooth((t - o._pass.t0) / PASS); if (u >= 1) o._pass = null; else { _hoa.multiplyMatrices(frameOf(iv, _hob), o._pass.m).decompose(_hop, _hoq, _hos); h.position.lerp(_hop, 1 - u); h.quaternion.slerp(_hoq, 1 - u); } }
+		else if (L.iv !== iv) { o._pass = null; if (seen && L.seen && h.position.distanceTo(L.p) < PASS_MAX) { _hoa.compose(L.p, L.q, ONE3).premultiply(frameOf(iv, _hob).invert()); o._pass = { t0: L.t, m: _hoa.clone(), base: L.iv?.mode === "at" ? L.iv.p.y : iv.mode === "at" ? iv.p.y : null, flip: iv.mode === "held" && L.iv?.rat === iv.rat && !iv.wield !== !L.iv.wield && holdFrame(o.id).tool ? 0.035 * Math.max(0, Math.min(1, L.q.angleTo(h.quaternion) - 1.4)) : 0, up: iv.wield && L.iv?.mode === "in" }; } }
+		if (o._pass) { const u = smooth((t - o._pass.t0) / (iv.apart ? 0.18 : o._pass.flip > 0.01 || o._pass.up ? 0.5 : PASS)); if (u >= 1) o._pass = null; else { _hoa.multiplyMatrices(frameOf(iv, _hob), o._pass.m).decompose(_hop, _hoq, _hos); h.position.lerp(_hop, 1 - u); h.quaternion.slerp(_hoq, 1 - u); if (o._pass.flip) { const a = ratObjects[iv.rat].rotation.y, w = o._pass.flip * Math.sin(Math.PI * u); h.position.x += Math.sin(a) * w; h.position.z += Math.cos(a) * w; } } } // (flip: a long thing turned end over end goes round in front of the belly, at arm's length)
 		L.iv = iv; L.t = t; L.seen = seen; L.p.copy(h.position); L.q.copy(h.quaternion);
 	}
 	const dropCache = {}, _qd = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
@@ -1718,7 +1786,7 @@ export async function createDirector(opts) {
 				// crossfading into/out of a clip with its own tool frame: blend the held transform too
 				const w = FADE > 0 && si > 0 ? smooth((t - L[si].t0) / FADE) : 1;
 				if (hm === "own") { // along the clip's own track, not on the wrist: that one is between two poses in a crossfade, or drawn to the tool itself
-					if (trackAt(iv.rat, L[si], t, _tp, _tq)) { h.position.copy(_tp); h.quaternion.copy(_tq); if (w < 1 && L[si].t0 > iv.t0 + 1e-6 && trackAt(iv.rat, L[si - 1], t, _hp, _hq)) { h.position.lerp(_hp, 1 - w); h.quaternion.slerp(_hq, 1 - w); } }
+					if (trackAt(iv.rat, L[si], t, _tp, _tq)) { h.position.copy(_tp); h.quaternion.copy(_tq); if (w < 1 && L[si].t0 > iv.t0 + 1e-6 && trackAt(iv.rat, L[si - 1], t, _hp, _hq)) { h.position.lerp(_hp, 1 - w); h.quaternion.slerp(_hq, 1 - w); } o.track ||= { p: new THREE.Vector3() }; o.track.t = t; o.track.p.copy(h.position); }
 				}
 				h.scale.set(1, 1, 1);
 				if (cfg.heldBodyClear !== false && (hm === "mouth" || hm === "both")) heldBodyClear(o, h, iv.rat, hm === "mouth" ? 0.005 : 0, vis, hm);
@@ -1726,7 +1794,7 @@ export async function createDirector(opts) {
 				// it (the spider's basket dragged 20-35 mm through the counter and the range ledge); authored tool clips
 				// (scoop, dip, cut) keep their own frames
 				const sg = L[si], half = meta[sg.clip]?.parts;
-				if (iv.wield && half?.split != null && half.lead?.place && (sg.tau ? sg.tau(t) : t - sg.t0) >= half.split) h.position.add(tmpA.fromArray(half.lead.place).multiplyScalar(0.5).applyQuaternion(h.quaternion));
+				if (iv.wield && half?.split != null && half.lead?.place && (sg.tau ? sg.tau(t) : t - sg.t0) >= half.split) { h.position.add(tmpA.fromArray(half.lead.place).applyQuaternion(h.quaternion)); toPaws(id, st, iv.rat, h, ((sg.tau ? sg.tau(t) : t - sg.t0) - half.split) / 0.25); }
 				// parts (meta extras.parts): e.g. the egg's bottom shell rides prop.L between 'split' and 'nest'
 				applyParts(o, iv, L[si], t);
 				}
@@ -1735,8 +1803,9 @@ export async function createDirector(opts) {
 				const f = Math.max(0, Math.min(fr.length - 1, Math.round((iv.seg.tau ? iv.seg.tau(t) : t - iv.seg.t0) * 30)));
 				_pm.copy(ratObjects[iv.rat].matrixWorld).multiply(toolTuple(fr[f]));
 				_pm.decompose(h.position, h.quaternion, h.scale);
-				const pl = meta[iv.seg.clip].parts[iv.key].place; if (pl) h.position.add(tmpA.fromArray(pl).multiplyScalar(1.4).applyQuaternion(h.quaternion)); // (each half of an egg lies to its own side of the middle)
+				const pl = meta[iv.seg.clip].parts[iv.key].place; if (pl) h.position.add(tmpA.fromArray(pl).applyQuaternion(h.quaternion)); // (each half of an egg lies to its own side of the middle)
 				h.scale.set(1, 1, 1);
+				if (iv.to) toPaws(id, st, iv.to, h, (t - iv.t0) / 0.25);
 			} else if (iv.mode === "front") { // pushed: in front of the pushers
 				h.position.set(0, 0, 0);
 				for (const r of iv.rats) h.position.add(ratObjects[r].position);
@@ -1783,8 +1852,9 @@ export async function createDirector(opts) {
 				h.position.y += Math.sin(Math.PI * u) * (iv.arc ?? 0.03);
 			}
 			if (!curBreak) passOn(o, iv, t, vis.visible, h);
+			if (!curBreak && cfg.rims && holdFrame(id).tool && (o._pass || iv.mode === "held" || iv.mode === "path")) h.position.y += rimUp(o, id, t, h);
 			// on its way from where it lies to the paws, or back, it turns, and its end would go through what it lay on
-			const base = !vis.visible || iv.mode === "path" || iv.mode === "in" ? null : iv.mode === "held" && iv.lift && t < iv.lift[1] + 0.3 ? iv.lift[2] : iv.mode === "held" && iv.lower && t > iv.lower[0] ? iv.lower[2] : o._pass?.base ?? null;
+			const base = !vis.visible || iv.mode === "in" || objStateAt(id, t) === "gone" ? null : iv.mode === "path" ? (iv.inTo && t > iv.t0 + iv.dur * 0.5 ? objects[iv.inTo].holder.position.y + 0.006 : null) : iv.mode === "held" && iv.lift && t < iv.lift[1] + 0.3 ? iv.lift[2] : iv.mode === "held" && iv.lower && t > iv.lower[0] ? iv.lower[2] : o._pass?.base ?? null;
 			if (base != null) { const e = base + 0.0004 - lowOf(id, st, h); if (e > 0 && e < 0.04) h.position.y += e; }
 			// dance break: anything held or carried is parked in front of its holder, then picked back up
 			if (curBreak && curW > 0 && (iv.mode === "held" || iv.mode === "carried" || iv.mode === "carried2" || iv.mode === "front")) { // §24c: pair carries too (a bowl hung in the air)

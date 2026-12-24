@@ -6,7 +6,7 @@
 		"c1_turn": {"at": [0.733, 0.92, -0.371], "yaw": 200},
 		"c1_watch": {"at": [0.795, 0.92, -0.335], "yaw": 8},
 		"c1_back": {"at": [0.772, 0.92, -0.329], "yaw": 15},
-		"whisk_l": {"at": [0.7825, 0.92, -0.2727], "yaw": 15},
+		"whisk_l": {"at": [0.7735, 0.92, -0.3065], "yaw": 15},
 		"c2_wait": {"at": [0.872, 0.92, -0.38], "yaw": 0},
 		"right_back": {"at": [0.8345, 0.92, -0.404], "yaw": 15},
 		"whisk_close": {"at": [0.8497, 0.92, -0.3135], "yaw": 15},
@@ -32,7 +32,7 @@
 			{"state": "egg_2", "is": "gone"}
 		]},
 		{"id": "eggs", "at": 1.5, "steps": [
-			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "crack_lead", "partner": "crack_partner"}, "on": "egg_bowl", "face": 15, "partnerAt": [0.08, 0.015], "tool": "egg_1", "keep": true},
+			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "crack_lead", "partner": "crack_partner"}, "on": "egg_bowl", "face": 15, "partnerAt": [0.084, 0.015], "tool": "egg_1", "keep": true},
 			{"state": "egg_1", "is": "shell_b", "rat": "cracker_1", "on": "split"},
 			{"state": "egg_2", "is": "a", "rat": "cracker_1", "on": "split"},
 			{"split": "egg_1", "part": "egg_2", "to": "cracker_2", "rat": "cracker_1"},
