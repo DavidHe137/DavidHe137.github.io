@@ -23,7 +23,7 @@ import * as THREE from "three";
 import * as C from "./check_page.js";
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), r3 = (x) => Math.round(x * 1000) / 1000, arr = (p) => [r3(p.x), r3(p.y), r3(p.z)];
-const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.006, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
+const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.0045, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01, balance: 0.045 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
 let D, E;
 
 export async function setup(opts = {}) {
@@ -174,6 +174,16 @@ export function standing(k, parts, W) { // what it touches (within TOUCH), and h
 	let low = Infinity, high = -Infinity; for (const p of on) { low = Math.min(low, p.y); high = Math.max(high, p.y); }
 	return { margin: Math.max(hullMargin(on, com), hullMargin(on, skin)), tall: com.y - low, on, low, high, com, by: [...by] }; // (of wood and iron: its weight is somewhere between the middle of the solid and the middle of the skin)
 }
+// ---------- could it be carried like that? its weight is over, or near, the paws that hold it and whatever else it lies on ----------
+const COM = {}, _bc = new THREE.Vector3();
+function balance(k, parts, W, t, out) {
+	const iv = C.ivAt(k, t), g = gripOf(k, iv); if (iv.mode !== "held" || D.objects[k].mouth || t - g.t0 < 0.5 || g.t1 - t < 0.5) return;
+	const h = D.objects[k].holder, key = k + ":" + stateAt(k, t); const c = _bc.copy(COM[key] ||= h.worldToLocal(surfaceOf(parts, 1).com)).applyMatrix4(h.matrixWorld);
+	const all = parts.reduce((b, P) => b.union(P.box), new THREE.Box3()).expandByScalar(0.02), on = [], q = new THREE.Vector3();
+	for (const R of W.rats) if (R.box.intersectsBox(all)) for (const x of R.caps) if (x.paw) { q.copy(x.a).add(x.b).multiplyScalar(0.5); if (!all.containsPoint(q)) continue; for (const P of parts) { const d = C.signedDist(P, q, 0.05); if (d != null && d - x.r < 0.007) { on.push(q.clone()); break; } } }
+	if (!on.length || -hullMargin(on, c) < LIM.balance) return; // (no paw at all: `grip`)
+	const off = -hullMargin(on.concat(standing(k, parts, W).on), c); if (off > LIM.balance) out.push({ t, kind: "balance", a: "obj:" + k, b: "rat:" + iv.rat, depth: Math.min(1, off), at: arr(c), note: `its weight is ${(off * 1000).toFixed(0)} mm from the paws that hold it, and it lies on nothing` });
+}
 const FOOD = /^(egg_\d|skins|slice|tomato|noodle|scallions$|greens|wok_eggs)/, rested = {};
 function supports(k, parts, W, t, out) { // a tool that lies, leans or stands somewhere
 	const h = D.objects[k].holder, all = parts.reduce((b, P) => b.union(P.box), new THREE.Box3()).expandByScalar(0.01), sig = [k, ...h.matrixWorld.elements.map((x) => x.toFixed(4)), ...W.objs.filter((P) => P.key !== k && P.box.intersectsBox(all)).map((P) => P.key + P.mesh.matrixWorld.elements.slice(12, 15).map((x) => x.toFixed(3)))].join(); // (measured again when something has moved)
@@ -310,6 +320,7 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 		while (todo.length && todo[0][0] <= t) { const [, k] = todo.shift(); if (by[k] && C.ivAt(k, t).mode === "at") { rests(k, by[k], W, t, out); stuck(k, by[k], W, t, told); } }
 		if (i % every) continue;
 		const rat = Object.fromEntries(W.rats.map((R) => [R.id, R])); for (const R of W.rats) C.poseRat(R);
+		for (const k in by) if (C.ivAt(k, t).mode === "held" && O[k].holder.visible) balance(k, by[k], W, t, told);
 		for (const k in by) { // held things
 			const iv = C.ivAt(k, t); if ((iv.mode !== "held" && !(iv.mode === "frames" && iv.to && t - iv.t0 > 0.25)) || stateAt(k, t) === "gone" || t - iv.t0 < 0.1 || O[k].mouth) continue;
 			if (last[k]?.from?.distanceTo(O[k].holder.position) < 0.006) continue; // (it still lies there: the paws are on their way)

@@ -97,5 +97,11 @@
   "kind": "^support$",
   "reason": "it lies on its round cup and the end of its handle; its weight is 4 mm beside the line between the two points"
  },
- {"a": "^obj:egg_[12]$", "b": "^obj:egg_bowl$", "kind": "^through$", "t": [3.8, 4.4], "reason": "an egg is opened on the rim: for a fifth of a second the rim is in the crack"}
+ {"a": "^obj:egg_[12]$", "b": "^obj:egg_bowl$", "kind": "^through$", "t": [3.8, 4.4], "reason": "an egg is opened on the rim: for a fifth of a second the rim is in the crack"},
+ {
+  "a": "^obj:(ladle|spider|plating_spider)$",
+  "b": "^rat:",
+  "kind": "^balance$",
+  "reason": "kitchen tools three times as long as a rat, held by the end of the handle: a liberty of the story, not of the check"
+ }
 ]

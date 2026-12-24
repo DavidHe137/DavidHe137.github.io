@@ -1407,9 +1407,23 @@ export async function createDirector(opts) {
 	};
 	// where a paw of rat r lies on the outside of a round vessel: at the point nearest to where the paw is anyway (sg: 1 left, -1 right; y: how high
 	// above its feet), whichever way the vessel is tilted and wherever along it the rat stands. Two at one bowl have four places on it, not one
+	// what is poured out of rests on what it is poured into: the tipped vessel is let down until its side lies on the rim or the wall of
+	// the other one, which then carries it. w: 0..1, how far it is let down
+	const BED = {}, bedOf = (k, t) => { // how high the inside of an open round thing is at each distance from its middle, up to its rim, with the food that is in it by then
+		const st = objStateAt(k, t), key = k + ":" + st; if (BED[key]) return BED[key]; const [R, H] = cfg.rims[k], L = {}; for (const v of vertsOf(k, st)) { const q = Math.hypot(v.x, v.z); if (q > R + 0.002 || v.y > H + 0.004) continue; const i = Math.round(q / 0.004); if (!(L[i]?.[1] > v.y)) L[i] = [q, v.y]; }
+		return (BED[key] = Object.keys(L).map(Number).sort((a, b) => a - b).map((i) => L[i]));
+	};
+	function restIn(k, on, h, w, t) {
+		if (w <= 0) return; const P = girthOf(k), B = bedOf(on, t), c = objects[on].holder.position, end = B.at(-1)[0]; if (!P) return; let gap = 0.045;
+		for (const [y, q] of P) for (let i = 0; i < 40; i++) {
+			const a = i * Math.PI / 20; _to.set(Math.sin(a) * q, y, Math.cos(a) * q).applyQuaternion(h.quaternion).add(h.position); const d = Math.hypot(_to.x - c.x, _to.z - c.z); if (d > end + 0.003) continue;
+			let j = 1; while (j < B.length - 1 && B[j][0] < d) j++; const [d0, y0] = B[j - 1], [d1, y1] = B[j]; gap = Math.min(gap, _to.y - c.y - y0 - (y1 - y0) * Math.max(0, Math.min(1, (d - d0) / (d1 - d0 || 1))));
+		}
+		h.position.y -= (gap - 0.004) * w;
+	}
 	const _oa = new THREE.Vector3(), _ob = new THREE.Vector3();
-	function onShell(k, h, r, sg, y, out, off = 0) {
-		const P = girthOf(k), rim = cfg.rims?.[k]?.[1] ?? P.at(-1)[0]; _oa.set(0.021 * sg, y, 0.034).applyAxisAngle(_up, r.rotation.y).add(r.position); h.worldToLocal(_oa); const R = Math.hypot(_oa.x, _oa.z) || 1e-6; let best = Infinity, br = 0, by = 0;
+	function onShell(k, h, r, sg, y, out, off = 0, wide = false) { // wide: the arm on the outside of two rats at one bowl, round it as far as it goes
+		const P = girthOf(k), rim = cfg.rims?.[k]?.[1] ?? P.at(-1)[0]; (wide ? _oa.set(0.028 * sg, y, 0.036) : _oa.set(0.021 * sg, y, 0.034)).applyAxisAngle(_up, r.rotation.y).add(r.position); h.worldToLocal(_oa); const R = Math.hypot(_oa.x, _oa.z) || 1e-6; let best = Infinity, br = 0, by = 0;
 		for (let i = 1; i < P.length; i++) { const [y0, r0] = P[i - 1], [y1, r1] = P[i], dy = y1 - y0, dr = r1 - r0, u = Math.max(0, Math.min(1, ((_oa.y - y0) * dy + (R - r0) * dr) / (dy * dy + dr * dr || 1))), ny = Math.min(rim - 0.004, y0 + dy * u), nr = r0 + dr * u, d = (ny - _oa.y) ** 2 + (nr - R) ** 2; if (d < best) { best = d; br = nr; by = ny; } }
 		return h.localToWorld(out.set(_oa.x / R * (br + off), by, _oa.z / R * (br + off)));
 	}
@@ -1560,11 +1574,11 @@ export async function createDirector(opts) {
 			if (c.sides) { // both paws on whatever it holds, also while it is lifted, handed over and set down: on the rim nearest to the rat
 				const H = holdFrame(c.tool), r = ratObjects[c.rat], bx = sizeOf(c.tool), w2 = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.25), 1 - smooth((tt - c.t1) / 0.25)), hp = o.holder.position;
 				if (H.tool && (ivAt(c.tool, tt).mode === "held" && ivAt(c.tool, tt).rat === c.rat || ivAt(c.tool, tt).lift && ivAt(c.tool, tt).mode === "path")) continue; if (H.tool) { for (const [hs, sg] of [["L", 1], ["R", -1]]) paw(c.rat, hs, tmpA.set(0.006 * sg, 0.004 * sg, 0).applyAxisAngle(_up, r.rotation.y).add(hp), w2); continue; }
-				const an = Math.atan2(r.position.x - hp.x, r.position.z - hp.z), ph = Math.asin(Math.min(0.85, 0.023 / H.r)), y = hp.y + bx.min.y + (H.rim ? H.h - 0.004 : H.h * 0.5), R = H.r * (H.rim ? 0.97 : o.type === "egg" ? 0.72 : o.type === "scallion" ? 0.8 : 0.95);
+				const an = Math.atan2(r.position.x - hp.x, r.position.z - hp.z), ph = o.type === "tomato" ? 0.86 : Math.asin(Math.min(0.85, 0.023 / H.r)) /* (a ball: round its sides) */, y = hp.y + bx.min.y + (H.rim ? H.h - 0.004 : H.h * 0.5), R = H.r * (H.rim ? 0.97 : o.type === "egg" ? 0.72 : o.type === "scallion" ? 0.8 : 0.95);
 				if (o.type === "noodles") { // a bundle across its paws: they are under it, on the rat's side
 					middleOf(c.tool, objStateAt(c.tool, tt), o.holder, tmpB); for (const [hs, sg] of [["L", 1], ["R", -1]]) paw(c.rat, hs, tmpA.set(0.017 * sg, -0.009, -0.011).applyAxisAngle(_up, r.rotation.y).add(tmpB), w2 * (ivAt(c.tool, tt).mode === "path" ? 0 : 1)); continue;
 				}
-				if (H.rim && girthOf(c.tool) && crewNow.some((q) => q !== c && q.sides && q.tool === c.tool)) { o.holder.updateMatrixWorld(true); const up = Math.min(0.1, Math.max(0.03, y - r.position.y)); for (const [hs, sg] of [["L", 1], ["R", -1]]) paw(c.rat, hs, onShell(c.tool, o.holder, r, sg, up, tmpA), w2, 0.5); continue; }
+				if (H.rim && girthOf(c.tool) && crewNow.some((q) => q !== c && q.sides && q.tool === c.tool)) { o.holder.updateMatrixWorld(true); const up = Math.min(0.1, Math.max(0.03, y - r.position.y)); const lat = (r.position.x - hp.x) * Math.cos(r.rotation.y) - (r.position.z - hp.z) * Math.sin(r.rotation.y); for (const [hs, sg] of [["L", 1], ["R", -1]]) paw(c.rat, hs, onShell(c.tool, o.holder, r, sg, up, tmpA, 0, lat * sg > 0.01), w2, 0.5); continue; }
 				for (const [hs, sg] of [["L", -1], ["R", 1]]) paw(c.rat, hs, tmpA.set(hp.x + Math.sin(an + sg * ph) * R, y, hp.z + Math.cos(an + sg * ph) * R), w2, H.rim ? 0.3 + 0.75 * smooth((r.position.y + 0.05 - y) / 0.05) : true); // (bent further over a bowl, its head would be in it)
 				continue;
 			}
@@ -1983,7 +1997,7 @@ export async function createDirector(opts) {
 				if (hm === "own") { // along the clip's own track, not on the wrist: that one is between two poses in a crossfade, or drawn to the tool itself
 					if (trackAt(iv.rat, L[si], t, _tp, _tq)) { h.position.copy(_tp); h.quaternion.copy(_tq); if (w < 1 && L[si].t0 > iv.t0 + 1e-6 && trackAt(iv.rat, L[si - 1], t, _hp, _hq)) { h.position.lerp(_hp, 1 - w); h.quaternion.slerp(_hq, 1 - w); } o.track ||= { p: new THREE.Vector3(), q: new THREE.Quaternion() }; o.track.t = t; o.track.p.copy(h.position); o.track.q.copy(h.quaternion); }
 				}
-				if (iv.tip) tipOver(id, iv.tip, h);
+				if (iv.tip) { tipOver(id, iv.tip, h); if (iv.onto) restIn(id, iv.onto, h, Math.min(smooth((t - iv.t0) / 0.7), 1 - smooth((t - iv.t1 + 0.7) / 0.7)), iv.t0); }
 				h.scale.set(1, 1, 1);
 				if (cfg.heldBodyClear !== false && (hm === "mouth" || hm === "both")) heldBodyClear(o, h, iv.rat, hm === "mouth" ? 0.005 : 0, vis, hm);
 				// §24c held clearance: carried along (walk/hop/idle beats), a held thing never dips into the surface under

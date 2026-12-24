@@ -22,10 +22,12 @@ const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftsha
 const p = await b.newPage({ viewport: { width: opt.w, height: opt.h } }), cdp = await p.context().newCDPSession(p);
 let logs = []; p.on("console", (m) => logs.push(m.type() + ": " + m.text().slice(0, 600))); p.on("pageerror", (e) => logs.push("PAGEERROR " + e.message));
 const notes = () => [...new Set(logs.filter((l) => /\[stage\]|\[director\]|PAGEERROR|^error/.test(l)))].slice(0, 80).join("\n");
+let idle = false; // a quick page has nobody at work until its first /plan: whatever it was asked before that would be about another scene
 async function load(quick = false) { // quick: with nobody at work yet, when a /plan follows anyway
-	logs = [];
+	logs = []; idle = quick;
 	await p.goto(`http://127.0.0.1:${srv.address().port}/kitchen.html?t=1&still=1&quality=low&nointro=1&dynres=0&batch=0&gpubatch=0&ways=0&plan=${encodeURIComponent(quick ? "/quick.json" : opt.plan)}${opt.q}`, { waitUntil: "load" });
 	await p.waitForFunction(() => window.__ready === true, null, { timeout: 280000, polling: 200 });
+	const broken = logs.find((l) => /props failed|characters failed/.test(l)); if (broken) throw new Error("the room did not load: " + broken.slice(0, 300)); // (without its props every answer would be about another room)
 	await p.evaluate(async () => {
 		document.getElementById("loader")?.remove(); for (const x of document.querySelectorAll("button,.hint,.home-view,header,nav")) x.style.display = "none";
 		window.__cam = (await import("/src/engine/camera.js")).CameraRig;
@@ -40,6 +42,7 @@ http.createServer(async (req, res) => {
 	const before = busy; let done; busy = new Promise((r) => (done = r)); await before; // one thing at a time: there is one page, with one camera and one clock
 	try {
 		if (u.pathname === "/reload") { if (u.searchParams.get("plan")) opt.plan = u.searchParams.get("plan"); await load(!!u.searchParams.get("quick")); return res.end("reloaded\n" + notes() + "\n"); }
+		if (idle && u.pathname !== "/plan") { res.writeHead(409); return res.end("no plan yet: this page was loaded with quick=1 and its kitchen stands idle. POST /plan first\n"); }
 		if (u.pathname === "/quit") { res.end("closed\n"); await b.close().catch(() => {}); process.exit(0); }
 		if (u.pathname === "/logs") return res.end(logs.join("\n") + "\n");
 		if (u.pathname === "/check") { // ?t0=&t1=&step=0.5&tol=0.006&mesh=1
@@ -81,7 +84,7 @@ const what = body.trim() || null;
 			const f = u.searchParams.get("file"); if (!body.trim()) body = fs.readFileSync(f || path.join(root, opt.plan), "utf8");
 			logs = []; const t0 = Date.now();
 			const r = await p.evaluate(async ([s, v]) => { const plan = JSON.parse(s), d = await window.__engine.replan(plan, await import("/src/characters/director.js?v=" + v)); return { problems: d.stage?.problems || [], trace: d.stage?.trace, last: d.stage?.last, cycle: d.duration, cues: d.stage?.cues, compileMs: d.stage?.ms, ends: d.stage?.ends, slow: Object.entries(d.stage?.slow || {}).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} s`), ways: d.stage?.ways }; }, [body, codeV()]);
-			if (!u.searchParams.get("ways")) delete r.ways;
+			idle = false; if (!u.searchParams.get("ways")) delete r.ways;
 			return res.end(JSON.stringify({ ms: Date.now() - t0, ...r }) + "\n" + notes().split("\n").filter((l) => !/\[stage\]/.test(l)).join("\n") + "\n");
 		}
 		if (u.pathname === "/shot") {

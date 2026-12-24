@@ -37,7 +37,7 @@
 // GLASS_* (transmission/volume from extras), HELPER_* (hidden). Effects: pot steam (noise-advected lit
 // billboards), blue gas flames + flicker light, simmer bubbles, bobbing stew chunks, tea-mug and kettle
 // wisps, candle flame + flicker light. Everything animates only from the t passed in (deterministic).
-import { compostBowl, compostHeap, eggBowl, eggHeap, servingPlate, skimmerBasket, standLabel, wokFood, crateLid } from "./dishes.js";
+import { BOWL, compostBowl, compostHeap, eggBowl, eggHeap, servingPlate, skimmerBasket, standLabel, wokFood, crateLid } from "./dishes.js";
 import { settleProps } from "./settle.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -92,6 +92,7 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 			const m = make(); m.name = name; // built in the parent's frame (the old mesh's own transform only undoes its quantization)
 			old.parent.add(m); old.removeFromParent();
 		}
+		for (const c of object.getObjectByName("prop_egg_bowl")?.children || []) { c.position.x *= BOWL; c.position.z *= BOWL; if (c.name.startsWith("state_")) { c.scale.x *= BOWL; c.scale.z *= BOWL; } } // (what is in it, as wide as the bowl is now: dishes.js)
 		object.updateMatrixWorld(true);
 		for (const [name, kind] of [["stand_ladle", "matchbox"], ["stand_blancher", "tea"]]) {
 			const stand = object.getObjectByName(name), box = new THREE.Box3(), inv = stand?.matrixWorld.clone().invert();
@@ -813,7 +814,7 @@ export const MOVED = {
 	prop_rainwear: [0, 0, -0.0055], // the rail with the hooks was not on the wall
 	prop_rainwear_merged_MAT_atlas_ds: [0.035, 0, 0, [0.82, 1, 1]], // the jacket's sleeve was in the side wall
 	prop_sugar_jar: [0, 0, 0.045], // off the bowls behind it
-	stand_ladle: [-1.777, -0.036, -0.391], // the matchbox: the step of whoever fills the bowls with noodles
+	stand_ladle: [-1.789, -0.036, -0.391], // the matchbox: the step of whoever fills the bowls with noodles
 	prop_scallion_board: [0.17, 0, -0.175],
 	prop_fruit_bowl: [-0.33, 0, 0.353],
 	prop_dish_rack: [0.02, 0, -0.04],

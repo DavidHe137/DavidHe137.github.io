@@ -171,7 +171,7 @@
 			{"fill": "dish_greens", "rat": "peeler_1", "fromLevel": 1, "toLevel": 0.65, "on": "pinch", "dur": 1.4},
 			{"cue": "garnished_1", "rats": ["peeler_1"]},
 			{"rat": "peeler_1", "stepBack": 0.06},
-			{"rat": "peeler_1", "pick": "dish_greens", "face": 90, "at0": 213},
+			{"rat": "peeler_1", "pick": "dish_greens", "face": 90, "at0": 215.5},
 			{"rat": "peeler_1", "put": "dish_greens", "to": "greens_2", "face": 90},
 			{"rat": "peeler_1", "do": "sprinkle", "on": "bowl_2", "face": 90, "after": "on_table_2"},
 			{"state": "bowl_2", "is": "garnished", "rat": "peeler_1", "on": "contact"},

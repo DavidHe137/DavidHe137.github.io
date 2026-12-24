@@ -23,6 +23,7 @@ await new Promise((r) => server.listen(0, r));
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 320, height: 200 } });
 page.on("pageerror", (e) => console.error("pageerror: " + e.message));
+page.on("console", (m) => { if (/props failed|characters failed/.test(m.text())) { console.error(m.text()); process.exit(1); } }); // (not of a room without its props)
 await page.goto(`http://127.0.0.1:${server.address().port}/kitchen.html?t=0&render=full&still=1&quality=low&nointro=1&dynres=0&post=0&collision=0&plan=${encodeURIComponent(opt.plan)}`, { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 280000, polling: 300 });
 const C = await page.evaluate(() => window.__engine.director.bake.collisionData());

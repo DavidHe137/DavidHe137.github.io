@@ -633,7 +633,7 @@ export function compileStage(cx) {
 		else if (was.mode === "at") { const T = toolOf(k, lead, clip, tau0), q = T && T.pos.clone().applyAxisAngle(UP, yaw).add(p); if (q) { const d = Math.hypot(q.x - was.p.x, q.z - was.p.z); if (d > (st.reach ?? 0.06)) bad(`${k} lies ${(d * 100).toFixed(0)} cm from the paws that take it (${clip})`); } }
 		if (was.mode === "held" && was.rat !== lead) bad(`${k} is in ${was.rat}'s paws, not ${lead}'s`);
 		for (const c of CREW) if (c.tool === k && c.t1 === Infinity) c.t1 = seg.t0;
-		objPush(k, { t0: seg.t0, mode: "held", rat: lead, ...(isTool(k) && !meta[clip]?.tool ? { hand: "both" } : { hand: side, wield: true }), ...(st.tip ? { tip: st.tip } : {}) }); // (a clip that does not work with a tool: it is just held)
+		objPush(k, { t0: seg.t0, mode: "held", rat: lead, ...(isTool(k) && !meta[clip]?.tool ? { hand: "both" } : { hand: side, wield: true }), ...(st.tip ? { tip: st.tip, ...(cfg.rims?.[st.on] ? { onto: st.on } : {}) } : {}) }); // (a clip that does not work with a tool: it is just held)
 		if (st.keep === "ready") { READY.push({ rat: lead, k, t0: seg.t1, clip, tau: st.readyAt ?? 0 }); S.holding = null; }
 		else if (st.keep) { objPush(k, { t0: seg.t1, mode: "held", rat: lead, hand: "both", ...(was.off ? { off: was.off.clone() } : {}) }); S.holding = k; for (const r of was.off ? crew : [lead]) hold(r, k, seg.t1, Infinity); }
 		else if (st.gone) { /* a drop follows */ }
