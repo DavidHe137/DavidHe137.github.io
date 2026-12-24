@@ -1,6 +1,6 @@
 // Work on the stage script (docs/contracts/stage.md) from the command line. A kitchen page stays open in the background, so
 // a change is planned in seconds and looked at without a reload.
-//   node tools/stage.mjs up                                   open the page (about a minute). STAGE_PORT=8821 for a second one
+//   node tools/stage.mjs up                                   open the page (about a minute). STAGE_PORT=8821 (or --port 8821) for a second one
 //   node tools/stage.mjs plan [--until 120] [--trace eggs#5]  plan the script again; says what cannot be done
 //   node tools/stage.mjs check 40 80 [--station wok] [--step 0.5]       what is wrong between 40 s and 80 s, with real meshes
 //                                  (--focus chef,ladle: only what concerns them, quicker; --only "regex": hide other lines)
@@ -11,7 +11,7 @@
 //   node tools/stage.mjs does chef 40 80                      the clips a rat goes through, and which step each comes from
 //   node tools/stage.mjs reload | down
 import { spawn } from "node:child_process"; import fs from "node:fs"; import path from "node:path";
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), port = +(process.env.STAGE_PORT || 8810), url = `http://localhost:${port}/`;
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), port = +(process.argv[process.argv.indexOf("--port") + 1 || 1e9] || process.env.STAGE_PORT || 8810), url = `http://localhost:${port}/`;
 const [cmd, ...rest] = process.argv.slice(2), o = {}, a = []; for (let i = 0; i < rest.length; i++) if (rest[i].startsWith("--")) o[rest[i].slice(2)] = rest[++i]; else a.push(rest[i]);
 export const CAMS = { // [where it stands, what it looks at, field of view]
 	home: null, wide: [[0.1, 1.55, 1.25], [0.1, 0.95, -0.25], 46],
