@@ -18,10 +18,10 @@ const STILL = /^(fours_idle|idle|reared_idle|idle_breathe)$/;
 
 // where a working clip has its thing, in the rat's root space: [left, forward]
 // how a rat holds a thing in both paws: straight in front of its chest. The same frame is used to stand in front of it
-// (so it is lifted straight up), to carry it, and to hand it over (two rats two frames apart: it does not move at all)
+// (so it is lifted straight up; `push`: too big to carry, it stays on the counter and is pushed), to carry it, and to hand it over (two rats two frames apart: it does not move at all)
 export function holdOf(box, own = {}) {
 	const r = Math.max(0.004, (box.max.z - box.min.z) / 2), h = box.max.y - box.min.y, flat = h < 0.75 * r * 2 || own.rim; // a dish or bowl is held by its rim, a ball by its middle
-	return { r, h, rim: flat, z: (own.holdZ ?? 0.022) + r, y: flat ? (own.holdY ?? 0.078) - h : 0.064 - h / 2 };
+	return { r, h, rim: flat, push: !!own.push, z: (own.holdZ ?? 0.022) + r, y: own.push ? 0 : flat ? (own.holdY ?? 0.078) - h : 0.064 - h / 2 };
 }
 
 export function stationOf(m) {
@@ -114,7 +114,7 @@ export function compileStage(cx) {
 		if (statics[key]) return statics[key];
 		const raw = new Uint8Array(NX * NZ), out = new Uint8Array(NX * NZ), R = H ? Math.max(3, Math.ceil(H.r / CELL)) : 3;
 		if (H) floorAt(y);
-		for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = X0 + i * CELL, z = Z0 + j * CELL; raw[j * NX + i] = H ? (solidAbove(x, z, y + H.y - 0.004, y + H.y + H.h) ? 1 : 0) : Math.abs(ground(x, z, y + 0.02, 0.03) - y) < 0.012 && !solidAbove(x, z, y + 0.02, y + 0.09) ? 0 : 1; }
+		for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = X0 + i * CELL, z = Z0 + j * CELL; raw[j * NX + i] = H ? (solidAbove(x, z, y + Math.max(0.008, H.y - 0.004), y + H.y + H.h) ? 1 : 0) : Math.abs(ground(x, z, y + 0.02, 0.03) - y) < 0.012 && !solidAbove(x, z, y + 0.02, y + 0.09) ? 0 : 1; }
 		for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
 			let b = 0;
 			for (let dj = -R; dj <= R && !b; dj++) for (let di = -R; di <= R; di++) if (di * di + dj * dj <= R * R + 1) { const a = i + di, c = j + dj; if (a < 0 || c < 0 || a >= NX || c >= NZ ? !H : raw[c * NX + a]) { b = 1; break; } }
@@ -442,6 +442,7 @@ export function compileStage(cx) {
 			if (was.mode === "held") { bad(`${k} is in ${was.rat}'s paws, not lying there`); return; }
 			const face = st.face ?? yawTo(S.p, o) / DEG;
 			go(st.rat, onFloor(o.clone().sub(rot(0, objects[k].mouth ? 0.075 : H.z, face * DEG)), S.p.y), { start, face, skip: [k, was.in].filter(Boolean) });
+			if (H.push) { if (S.posture !== "reared") act(st.rat, "rear_up", {}); const t = S.t; act(st.rat, idleClip(st.rat), { for: 0.6, face }); objPush(k, { t0: t + 0.3, mode: "held", rat: st.rat, hand: "both" }); S.holding = k; hold(st.rat, k, t + 0.25, Infinity); return; }
 			const { seg, t } = bend(st.rat, "pick_up", grabY(k, H, foot, S.p.y), { face });
 			objPush(k, { t0: t, mode: "held", rat: st.rat, hand: "both", lift: [t, seg.t1 + 0.1, foot] });
 			S.holding = k;
@@ -455,6 +456,7 @@ export function compileStage(cx) {
 			const inn = typeof st.to === "object" ? st.to : null, o = inn ? slotAt(inn.in, inn.slot, S.t) : rest(st).p, foot = inn ? o.y + boxOf(k).min.y : o.y;
 			const face = st.face ?? yawTo(S.p, o) / DEG;
 			go(st.rat, onFloor(o.clone().sub(rot(0, objects[k].mouth ? 0.075 : H.z, face * DEG)), S.p.y), { start, face, skip: [k, inn?.in].filter(Boolean) });
+			if (H.push && !inn) { const t = S.t + 0.2; act(st.rat, idleClip(st.rat), { for: 0.5, face }); objPush(k, { ...rest(st), t0: t, yaw: face * DEG }); letGo(st.rat, k, t + 0.1); S.holding = null; return; }
 			const { seg, t } = bend(st.rat, "put_down", grabY(k, H, foot, S.p.y), { face });
 			was.lower = [seg.t0, t, foot];
 			objPush(k, inn ? { t0: t, mode: "in", in: inn.in, slot: inn.slot || [0, 0, 0] } : { ...rest(st), t0: t, yaw: st.yaw != null ? st.yaw * DEG : cfg.places[st.to]?.yaw != null ? place(st.to).yaw : face * DEG });
@@ -534,7 +536,7 @@ export function compileStage(cx) {
 			if (far > (st.far ?? DROP_MAX)) bad(`${st.drop} flies ${(far * 100).toFixed(0)} cm into ${st.into || st.to}`);
 			const dur = st.dur ?? Math.max(0.16, Math.sqrt(2 * Math.max(0.01, p0.y - end.y) / 9.8) + far * 1.6);
 			for (const c of CREW) if (c.tool === st.drop && c.t1 === Infinity) c.t1 = t0;
-			if (st.into) { objPush(st.drop, { t0, mode: "path", p0, inTo: st.into, slot: st.slot || [0, 0, 0], dur, arc: st.arc ?? far * 0.35 }); objPush(st.drop, { t0: t0 + dur, mode: "in", in: st.into, slot: st.slot || [0, 0, 0] }); }
+			if (st.into) { objPush(st.drop, { t0, mode: "path", p0, inTo: st.into, slot: st.slot || [0, 0, 0], dur, arc: st.arc ?? far * 0.35 }); objPush(st.drop, { t0: t0 + dur, mode: "in", in: st.into, slot: st.slot || [0, 0, 0], ...(st.slotRot ? { rot: new THREE.Quaternion().setFromEuler(new THREE.Euler(...st.slotRot.map((v) => v * DEG))) } : {}) }); }
 			else { const r = rest(st); objPush(st.drop, { t0, mode: "path", p0, p1: r.p, dur, arc: st.arc ?? far * 0.35 }); objPush(st.drop, { ...r, t0: t0 + dur }); }
 			if (S.holding === st.drop) S.holding = null;
 		},
@@ -645,5 +647,14 @@ export function compileStage(cx) {
 		}
 	}
 	setSrc(null);
+	// nobody stands about with its nose in something (what a working clip touches is the business of the mesh check)
+	for (const id of ids) {
+		const seen = new Set();
+		for (const s of SEG[id]) {
+			if (s.kind !== "act" || s.t1 - s.t0 < 0.4 || s.turning || !(STILL.test(s.clip) || /^(groom|sniff|stretch|scratch|nap|look|take_break)/.test(s.clip))) continue;
+			const t = (s.t0 + Math.min(s.t1, s.t0 + 20)) / 2, q = poseAt(id, t), mine = held(id, t);
+			for (const o of things(t, q.p.y)) { if (o.flat || mine.includes(o.id) || seen.has(o.id)) continue; const g = capToThing(q, o); if (g < (q.nose === BODY.nose ? -0.012 : -0.03)) { seen.add(o.id); SRC = "wait"; bad(`${id} waits at (${q.p.x.toFixed(2)}, ${q.p.z.toFixed(2)}) at ${t.toFixed(0)} s with its ${q.nose === BODY.nose ? "nose" : "body"} ${(-g * 100).toFixed(1)} cm into ${o.id}`); } }
+		}
+	}
 	return { problems, trace, ends, cues, last, bend, lean, floorAt, loadAt, cap, load, findWay, armful, poseAt, gapRats, things, capToThing, paws, len: clipLen };
 }

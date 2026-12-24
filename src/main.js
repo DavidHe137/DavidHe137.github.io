@@ -9,7 +9,8 @@ import { Post } from "./engine/post.js";
 import { FurLOD } from "./engine/lod.js";
 import { CameraRig, BOOKMARKS, filmPose, applyCameraData, resolveBookmarkTargets } from "./engine/camera.js";
 import { OrbitInput } from "./engine/orbit.js";
-import { BOARD, contactShadows, onBoard } from "./engine/contact.js";
+import { BOARD, contactShadows, moveBoard, onBoard } from "./engine/contact.js";
+import { MOVED } from "./world/props.js";
 import { hoodLight } from "./engine/hood.js";
 import { LeanPost, leanify, leanLights, addProbe, blobShadows } from "./engine/lean.js";
 import { gpuBatch } from "./engine/gpu_batch.js";
@@ -214,6 +215,7 @@ const envMap = await setupEnvironment(renderer, scene, kitchen.manifest); mark("
 stats.texCap = capTextures(kitchen.root, quality.texMax); // weak tiers: downscale big textures before first upload
 scene.add(kitchen.root);
 const contact = lean && params.get("contact") !== "0" ? contactShadows(renderer, scene, { every: quality.name === "high" ? 1 : 2 }) : null;
+if (MOVED.prop_board) moveBoard(MOVED.prop_board);
 const contactB = contact && contactShadows(renderer, scene, { every: quality.name === "high" ? 2 : 3, area: BOARD });
 contactB?.overlay();
 contact?.receive(kitchen.root); // before the room's programs compile

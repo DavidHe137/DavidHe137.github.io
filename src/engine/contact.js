@@ -15,7 +15,8 @@ export const CONTACT_LAYER = 29;
 export const WORKTOP = { x0: -2.06, x1: 2.02, z0: -0.7, z1: 0.03, y: 0.92 };
 // the chopping board: a second, small pass over its top, drawn as a soft layer on it (its material is shared with half the props)
 export const BOARD = { y: 0.9577, lift: -0.0008, layer: 30, width: 320, corners: [[-0.5195, -0.2055], [-0.2045, -0.1705], [-0.181, -0.3965], [-0.495, -0.4295]] };
-export const onBoard = (x, z, y) => Math.abs(y - BOARD.y) < 0.004 && x > -0.52 && x < -0.18 && z > -0.43 && z < -0.17;
+export function moveBoard([dx, , dz]) { for (const c of BOARD.corners) { c[0] += dx; c[1] += dz; } } // when the layout puts it elsewhere (MOVED in props.js)
+export const onBoard = (x, z, y) => { if (Math.abs(y - BOARD.y) >= 0.004) return false; const X = BOARD.corners.map((c) => c[0]), Z = BOARD.corners.map((c) => c[1]); return x > Math.min(...X) && x < Math.max(...X) && z > Math.min(...Z) && z < Math.max(...Z); };
 const SLANT = [0.22, 0.55]; // how far the shade falls right / towards the viewer, per metre of height: the pendants and the window are behind the rats
 const MINE = (1 << CONTACT_LAYER) | (1 << 30); // the layers these passes switch on
 const REACH = 0.12; // casters higher than this above the worktop leave no contact shade

@@ -690,7 +690,7 @@ export async function createDirector(opts) {
 		if (S.holdClip && hasClip(S.holdClip)) return S.holdClip; // {do, hold:true}: keep looping it
 		if (!QUAD) return S.holding ? "hold" : own || "idle";
 		if (S.holdClip && hasClip(S.holdClip)) return S.holdClip;
-		if (own && hasClip(own) && postureOf(own) === S.posture) return own;
+		if (!STRICT && own && hasClip(own) && postureOf(own) === S.posture) return own; // (idle_breathe and look_around are filed as reared but stand on all fours)
 		return S.posture === "reared" ? (hasClip("reared_idle") ? "reared_idle" : "idle") : hasClip("fours_idle") ? "fours_idle" : "idle";
 	};
 	for (const id of ids) {
@@ -2085,8 +2085,11 @@ export async function createDirector(opts) {
 					&& ids.every((o) => { if (o === id) return true; const w = ratPose(SEG[o][segAt(o, q)], q).p; return Math.hypot(w.x - p.x - Math.sin(yaw) * 0.07, w.z - p.z - Math.cos(yaw) * 0.07) > 0.07; });
 			});
 			let lastAct = null, awake = a + 6 + R() * 40; // no nap before this
+			// (stage script) with something right before its chest a rat does not stretch
+			const close = (q) => STRICT && (STAGE.things(q, p.y).some((o) => !o.flat && STAGE.capToThing({ p, yaw }, o) < 0) || ids.some((o) => o !== id && STAGE.gapRats({ p, yaw }, STAGE.poseAt(o, q)) < -0.004));
 			const choose = (list, r) => { // weighted, that fits, not the one just done
-				const c = list.filter(([n]) => n !== lastAct && (n !== "stretch" || roomAhead(t, t + 4)) && (n === "look_around" ? 2.2 : clipLen(n)) <= r);
+				const near = close(t) || close(t + 3);
+				const c = list.filter(([n]) => n !== lastAct && (!STRICT || (n !== "look_around" && (!near || n !== "stretch"))) && (n !== "stretch" || roomAhead(t, t + 4)) && (n === "look_around" ? 2.2 : clipLen(n)) <= r);
 				let k = R() * c.reduce((q, x) => q + x[1], 0);
 				for (const [n, w] of c) if ((k -= w) <= 0) return n;
 				return c.length ? c[c.length - 1][0] : null;
@@ -2105,9 +2108,9 @@ export async function createDirector(opts) {
 				if (calm) { beat(calm, clipLen(calm), false); lastAct = calm; lastWatch = false; return; }
 				// (no sniff beats: that clip puts the shoulders 6 mm over the counter)
 				let left = dur - (up ? riseLen : 0);
-				const body = choose(REAR_ACTS, left) || "look_around";
+				const body = choose(REAR_ACTS, left) || (STRICT ? "reared_idle" : "look_around");
 				if (up) beat("rear_up", meta.rear_up?.length || 0.5, false);
-				beat(body, body === "look_around" ? Math.min(left, 2.2 + R() * 2.4) : clipLen(body), false);
+				beat(body, body === "look_around" || body === "reared_idle" ? Math.min(left, 2.2 + R() * 2.4) : clipLen(body), false);
 				lastAct = body;
 				if (up) beat("settle", meta.settle?.length || 0.5, false);
 				lastWatch = false;
@@ -2115,7 +2118,7 @@ export async function createDirector(opts) {
 			while (b - t > 0.05) {
 				const r = b - t, rest = lo + R() * (hi - lo);
 				if (paws) { // something in its paws: watch; a reared rat alternates a sniff so a long hold never reads as frozen
-					if (lastWatch && !up && r >= 2.2 && hasClip("look_around")) { beat("look_around", Math.min(r, 2.2 * (1 + (r > 6))), true); lastWatch = false; continue; }
+					if (lastWatch && !up && !STRICT && r >= 2.2 && hasClip("look_around")) { beat("look_around", Math.min(r, 2.2 * (1 + (r > 6))), true); lastWatch = false; continue; }
 					beat(restClip, Math.min(r, rest), true); lastWatch = true; continue;
 				}
 				if (CAN_NAP && up && t > awake && r > 26) {

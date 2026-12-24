@@ -470,7 +470,7 @@
 			"at": [
 				-0.42,
 				0.92,
-				-0.205
+				-0.242
 			],
 			"yaw": 0
 		},
@@ -478,7 +478,7 @@
 			"at": [
 				-0.58,
 				0.92,
-				-0.205
+				-0.242
 			],
 			"yaw": 0
 		},
@@ -681,19 +681,22 @@
 			"id": "bowl_1",
 			"type": "serving_bowl",
 			"state": "empty",
-			"at": "b1_home"
+			"at": "b1_home",
+			"push": true
 		},
 		{
 			"id": "bowl_2",
 			"type": "serving_bowl",
 			"state": "empty",
-			"at": "b2_home"
+			"at": "b2_home",
+			"push": true
 		},
 		{
 			"id": "bowl_3",
 			"type": "serving_bowl",
 			"state": "empty",
-			"at": "b3_home"
+			"at": "b3_home",
+			"push": true
 		}
 	],
 	"tasks": []

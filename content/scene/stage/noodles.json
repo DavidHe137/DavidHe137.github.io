@@ -8,9 +8,9 @@
 		{"id": "noodles", "type": "noodles", "state": "dry", "at": "hand"},
 		{"id": "plating_spider", "type": "spider", "state": "_", "layRoll": 90, "at": "hand"},
 		{"id": "spider", "type": "spider", "state": "_", "restUpright": true, "restRot": [-19, 0, 0], "at": "auto"},
-		{"id": "noodle_clump_1", "type": "noodles", "state": "gone", "in": "plating_spider", "slot": [0, 0.19, 0.004]},
-		{"id": "noodle_clump_2", "type": "noodles", "state": "gone", "in": "plating_spider", "slot": [0, 0.19, 0.004]},
-		{"id": "noodle_clump_3", "type": "noodles", "state": "gone", "in": "plating_spider", "slot": [0, 0.19, 0.004]}
+		{"id": "noodle_clump_1", "type": "noodles", "state": "cooked", "in": "colander", "slot": [-0.03, 0.062, -0.012]},
+		{"id": "noodle_clump_2", "type": "noodles", "state": "cooked", "in": "colander", "slot": [0.0, 0.07, 0.0]},
+		{"id": "noodle_clump_3", "type": "noodles", "state": "cooked", "in": "colander", "slot": [0.03, 0.062, 0.012]}
 	],
 	"tasks": [
 		{"id": "boil", "at": 3, "steps": [
@@ -62,17 +62,17 @@
 		]},
 		{"id": "portions", "steps": [
 			{"crew": ["plater"], "do": {"lead": "portion_lead"}, "at": "p_plater", "face": 90, "tool": "plating_spider", "keep": "ready", "after": "fill_1"},
-			{"state": "noodle_clump_1", "is": "cooked", "rat": "plater", "on": "grab"},
+			{"drop": "noodle_clump_1", "into": "plating_spider", "slot": [0, 0.19, 0.012], "slotRot": [90, 0, 0], "rat": "plater", "on": "grab", "arc": 0, "dur": 0.15, "far": 0.3},
 			{"state": "noodle_clump_1", "is": "gone", "rat": "plater", "on": "release"},
 			{"state": "bowl_1", "is": "noodles", "rat": "plater", "on": "release"},
 			{"cue": "filled_1", "rats": ["plater"]},
 			{"crew": ["plater"], "do": {"lead": "portion_lead"}, "at": "p_plater", "face": 90, "tool": "plating_spider", "keep": "ready", "after": "fill_2"},
-			{"state": "noodle_clump_2", "is": "cooked", "rat": "plater", "on": "grab"},
+			{"drop": "noodle_clump_2", "into": "plating_spider", "slot": [0, 0.19, 0.012], "slotRot": [90, 0, 0], "rat": "plater", "on": "grab", "arc": 0, "dur": 0.15, "far": 0.3},
 			{"state": "noodle_clump_2", "is": "gone", "rat": "plater", "on": "release"},
 			{"state": "bowl_2", "is": "noodles", "rat": "plater", "on": "release"},
 			{"cue": "filled_2", "rats": ["plater"]},
 			{"crew": ["plater"], "do": {"lead": "portion_lead"}, "at": "p_plater", "face": 90, "tool": "plating_spider", "after": "fill_3", "lean": "colander"},
-			{"state": "noodle_clump_3", "is": "cooked", "rat": "plater", "on": "grab"},
+			{"drop": "noodle_clump_3", "into": "plating_spider", "slot": [0, 0.19, 0.012], "slotRot": [90, 0, 0], "rat": "plater", "on": "grab", "arc": 0, "dur": 0.15, "far": 0.3},
 			{"state": "noodle_clump_3", "is": "gone", "rat": "plater", "on": "release"},
 			{"state": "bowl_3", "is": "noodles", "rat": "plater", "on": "release"},
 			{"cue": "filled_3", "rats": ["plater"]},

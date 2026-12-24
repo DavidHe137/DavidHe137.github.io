@@ -152,7 +152,11 @@ function build(type, state) {
 		g.add(mesh([tint(lathe([[0.032, 0], [0.034, 0.0015], [0.05, 0.004], [0.06, 0.0075], [0.0598, 0.0085], [0.0565, 0.0077], [0.05, 0.0055], [0.038, 0.003], [0, 0.0026]], 48), (p) => { const d = Math.hypot(p.x, p.z); return d > 0.0565 ? blue : white; })]));
 		return g;
 	}
-	if (type === "noodles" && state !== "cooked" && state !== "gone") { // a dry bundle, tied in the middle
+	if (type === "noodles" && state === "cooked") { // a nest of them, as one scoop lifts it
+		g.add(fill([disc(0.03, 0.007, NOODLE[2]), ...strands(24, 0.036, 0.016, 5, NOODLE).map((x) => x.translate(0, 0.007, 0))], 0.02));
+		return g;
+	}
+	if (type === "noodles" && state !== "gone") { // a dry bundle, tied in the middle
 		const r = rng(4), parts = [];
 		for (let i = 0; i < 34; i++) {
 			const a = i * 2.4, d = 0.0108 * Math.sqrt((i + 0.5) / 34), j = (r() - 0.5) * 0.006;
