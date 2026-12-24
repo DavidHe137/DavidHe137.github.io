@@ -1,42 +1,65 @@
 {
-	"note": "Two rats crack the last eggs into the bowl beside the crate and whisk them; the seasoner salts them. The shells go back into the carton.",
+	"note": "Two rats crack the last egg over the bowl beside the crate, put the shells back into the carton and whisk with the chopsticks that stand in it; the seasoner stands in front of the bowl with the salt. Behind the bowl cracker_1 keeps to the left and cracker_2 to the right, so neither ever has to walk over the other's tail.",
 	"places": {
-		"sticks": {"at": [0.849, 0.92, -0.385], "yaw": 0}
+		"shell_l": {"at": [0.711, 0.92, -0.4325], "yaw": 200},
+		"shell_r": {"at": [0.8, 0.92, -0.4325], "yaw": 208},
+		"c1_back": {"at": [0.772, 0.92, -0.329], "yaw": 15},
+		"whisk_l": {"at": [0.7825, 0.92, -0.2727], "yaw": 15},
+		"right_back": {"at": [0.8345, 0.92, -0.404], "yaw": 15},
+		"whisk_r": {"at": [0.8585, 0.92, -0.3138], "yaw": 15},
+		"by_crate": {"at": [1.0, 0.92, -0.37], "yaw": -8},
+		"rear_rest": {"at": [0.87, 0.92, -0.455], "yaw": 90}
 	},
 	"objects": [
-		{"id": "egg_1", "type": "egg", "state": "whole", "at": "auto"},
-		{"id": "egg_1b", "type": "egg_shell", "state": "gone"},
-		{"id": "egg_2", "type": "egg", "state": "whole", "in": "carton", "slot": [0.022, 0.039, -0.029], "slotRot": [90, 0, 0]},
+		{"id": "egg_1", "type": "egg", "state": "whole", "at": "auto", "restUpright": true},
+		{"id": "egg_2", "type": "egg_shell", "state": "a", "restUpright": true, "in": "egg_1", "slot": [0, 0, 0]},
+		{"id": "egg_4", "type": "egg", "state": "whole", "in": "carton", "slot": [0.022, 0.039, -0.029], "slotRot": [90, 0, 0]},
 		{"id": "egg_3", "type": "egg", "state": "whole", "in": "carton", "slot": [0.022, 0.039, 0.029], "slotRot": [90, 0, 0]},
-		{"id": "chopsticks", "type": "chopsticks", "state": "_", "at": "sticks"}
+		{"id": "chopsticks", "type": "chopsticks", "state": "_", "in": "carton", "slot": [-0.018, 0.083, 0], "slotRot": [0, 0, 0]}
 	],
 	"tasks": [
+		{"id": "one_egg_yet", "at": 0.02, "steps": [
+			{"state": "egg_2", "is": "gone"}
+		]},
 		{"id": "eggs", "at": 1.5, "steps": [
-			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "crack_lead", "partner": "crack_partner"}, "on": "egg_bowl", "face": 0, "tool": "egg_1", "keep": true},
-			{"state": "egg_1", "is": "shells", "rat": "cracker_1", "on": "split"},
-			{"split": "egg_1", "part": "egg_1b", "to": "cracker_2", "rat": "cracker_1"},
+			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "crack_lead", "partner": "crack_partner"}, "on": "egg_bowl", "face": 15, "partnerAt": [0.08, 0.015], "tool": "egg_1", "keep": true},
+			{"state": "egg_1", "is": "shell_b", "rat": "cracker_1", "on": "split"},
+			{"state": "egg_2", "is": "a", "rat": "cracker_1", "on": "split"},
+			{"split": "egg_1", "part": "egg_2", "to": "cracker_2", "rat": "cracker_1"},
 			{"state": "egg_bowl", "is": "raw2", "rat": "cracker_1", "on": "drop"},
-			{"rat": "cracker_1", "put": "egg_1", "to": {"in": "carton", "slot": [-0.022, 0.03, -0.029]}, "face": 180},
-			{"rat": "cracker_1", "go": "p_cracker_1"},
+			{"rat": "cracker_1", "go": "c1_back"},
+			{"rat": "cracker_1", "go": "shell_l"},
+			{"cue": "c1_at_carton", "rats": ["cracker_1"]},
+			{"drop": "egg_1", "into": "carton", "slot": [-0.022, 0.03, -0.029], "slotRot": [90, 0, 0], "rat": "cracker_1", "on": "now"},
 			{"cue": "cracked", "rats": ["cracker_1"]},
-			{"rat": "cracker_2", "put": "egg_1b", "to": {"in": "carton", "slot": [-0.022, 0.03, 0.029]}, "face": 180},
-			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "whisk_lead", "partner": "whisk_partner"}, "on": "egg_bowl", "face": 0, "tool": "chopsticks", "grips": [3, 2], "loops": 9, "to": "sticks", "reach": 0.09, "after": "salted"},
+			{"rat": "cracker_1", "do": "reared_idle", "for": 0.05, "tool": "chopsticks", "keep": true, "after": "shell_2_in"},
+			{"rat": "cracker_1", "go": "whisk_l"},
+			{"cue": "sticks_there", "rats": ["cracker_1"]},
+			{"crew": ["cracker_1", "cracker_2"], "do": {"lead": "whisk_lead", "partner": "whisk_partner"}, "on": "egg_bowl", "face": 15, "partnerAt": [0.084, 0.02], "tool": "chopsticks", "grips": [3, 2], "loops": 10, "keep": true, "after": "shell_2"},
 			{"state": "egg_bowl", "is": "beaten", "rat": "cracker_1", "on": "none", "frac": 0.45}
 		]},
-		{"id": "salt", "after": ["cracked"], "steps": [
-			{"rat": "seasoner", "do": "pinch", "on": "egg_bowl", "face": 200},
-			{"state": "egg_bowl", "is": "salted", "rat": "seasoner", "on": "sprinkle"},
+		{"id": "shell_2", "at": 5.2, "steps": [
+			{"rat": "cracker_2", "do": "reared_idle", "for": 0.05, "tool": "egg_2", "keep": true},
+			{"rat": "cracker_2", "go": "right_back"},
+			{"rat": "cracker_2", "go": "shell_r", "after": "c1_at_carton"},
+			{"drop": "egg_2", "into": "carton", "slot": [-0.022, 0.03, 0.029], "slotRot": [90, 0, 0], "rat": "cracker_2", "on": "now"},
+			{"cue": "shell_2_in", "rats": ["cracker_2"]},
+			{"rat": "cracker_2", "go": "right_back"},
+			{"rat": "cracker_2", "go": "whisk_r", "clip": "carry_pair", "after": "sticks_there"}
+		]},
+		{"id": "salt", "at": 5.2, "steps": [
+			{"rat": "seasoner", "do": "pinch", "at": "p_seasoner"},
 			{"cue": "salted", "rats": ["seasoner"]}
 		]},
 		{"id": "crackers_off", "after": ["eggs"], "steps": [
-			{"rat": "cracker_1", "stepBack": 0.15, "side": 28},
-			{"cue": "whisked", "rats": ["cracker_1", "cracker_2"]},
-			{"rat": "cracker_1", "go": "on_board_c", "after": "scorer_off"}
-		]},
-		{"id": "cracker_2_off", "after": ["eggs"], "steps": [
-			{"rat": "cracker_2", "stepBack": 0.16},
+			{"rat": "cracker_2", "go": "right_back", "clip": "carry_pair"},
+			{"rat": "cracker_2", "go": "by_crate"},
 			{"cue": "whisked_2", "rats": ["cracker_2"]},
-			{"rat": "cracker_2", "go": "on_board_b", "after": "scorer_off"}
+			{"rat": "cracker_1", "go": "c1_back"},
+			{"rat": "cracker_1", "go": "shell_l"},
+			{"cue": "whisked", "rats": ["cracker_1"]},
+			{"drop": "chopsticks", "into": "carton", "slot": [-0.018, 0.083, 0], "slotRot": [0, 0, 0], "rat": "cracker_1", "on": "now"},
+			{"rat": "cracker_1", "go": "rear_rest"}
 		]}
 	]
 }
