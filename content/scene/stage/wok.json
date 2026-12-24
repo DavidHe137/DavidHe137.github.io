@@ -102,7 +102,7 @@
 			{"state": "tomato_1", "is": "gone", "rat": "chef", "on": "drained"},
 			{"state": "tomato_2", "is": "gone", "rat": "chef", "on": "drained"},
 			{"state": "tomato_3", "is": "gone", "rat": "chef", "on": "drained"},
-			{"swing": "egg_bowl", "crew": ["chef", "taster"], "face": 270, "down": "egg_bowl_home", "way": "left"},
+			{"swing": "egg_bowl", "crew": ["chef", "taster"], "face": 270, "down": "egg_bowl_done", "way": "left"},
 			{"swing": "", "crew": ["chef", "taster"], "face": 90, "at": "c_pour", "way": "left"},
 			{"rat": "chef", "go": "c_stir", "clip": "carry_pair"},
 			{"rat": "taster", "go": "t_wok", "clip": "carry_pair"},
