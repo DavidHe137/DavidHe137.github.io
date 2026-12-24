@@ -4,6 +4,7 @@
 		"shell_l": {"at": [0.711, 0.92, -0.4325], "yaw": 200},
 		"shell_r": {"at": [0.8, 0.92, -0.4325], "yaw": 208},
 		"c1_turn": {"at": [0.733, 0.92, -0.371], "yaw": 200},
+		"c1_watch": {"at": [0.795, 0.92, -0.335], "yaw": 8},
 		"c1_back": {"at": [0.772, 0.92, -0.329], "yaw": 15},
 		"whisk_l": {"at": [0.7825, 0.92, -0.2727], "yaw": 15},
 		"c2_wait": {"at": [0.872, 0.92, -0.38], "yaw": 0},
@@ -118,7 +119,7 @@
 			{"rat": "cracker_1", "do": "nap", "loops": 6},
 			{"rat": "cracker_1", "do": "nap_out"},
 			{"rat": "cracker_1", "do": "stretch"},
-			{"rat": "cracker_1", "go": "c1_back", "at0": 74},
+			{"rat": "cracker_1", "go": "c1_watch", "at0": 74},
 			{"rat": "cracker_1", "do": "sniff_air", "look": "scorer"},
 			{"rat": "cracker_1", "do": "reared_idle", "for": 6, "look": "scorer", "hold": true},
 			{"rat": "cracker_1", "do": "groom_face"},
@@ -141,7 +142,8 @@
 			{"rat": "cracker_1", "do": "nap", "loops": 8},
 			{"rat": "cracker_1", "do": "nap_out"},
 			{"rat": "cracker_1", "do": "stretch"},
-			{"rat": "cracker_1", "do": "groom_face"}
+			{"rat": "cracker_1", "do": "groom_face"},
+			{"rat": "cracker_1", "go": "top_c", "at0": 238, "clip": "carry_pair"}
 		]},
 		{"id": "c2_day", "after": ["crackers_off"], "steps": [
 			{"rat": "cracker_2", "do": "fours_idle", "for": 12, "look": "chef", "hold": true},
