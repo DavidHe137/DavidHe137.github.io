@@ -13,6 +13,7 @@
 		"t1_seat_c": {"at": [0.2807, 0.92, -0.1276], "yaw": -65},
 		"t2_d": {"at": [-0.118, 0.92, -0.09], "yaw": -90},
 		"t2_near_a": {"at": [-0.3, 0.92, -0.158], "yaw": 50},
+		"off_greens": {"at": [-0.52, 0.92, -0.245], "yaw": -20},
 		"t2_off_a": {"at": [-0.315, 0.92, -0.195], "yaw": 35},
 		"t2_near_c": {"at": [-0.1, 0.92, -0.158], "yaw": -50},
 		"t2_off_c": {"at": [-0.085, 0.92, -0.195], "yaw": -35},
@@ -303,12 +304,13 @@
 			{"rat": "plater", "do": "eat_b", "loops": 1}
 		]},
 		{"id": "eat_scallion_wash", "after": ["plater_sits"], "at": 297, "steps": [
+			{"rat": "scallion_wash", "go": "off_greens", "face": -20},
 			{"rat": "scallion_wash", "go": "t2_off_a"},
 			{"rat": "scallion_wash", "do": "rear_up"},
 			{"rat": "scallion_wash", "go": "t2_near_a", "clip": "carry_pair"},
 			{"rat": "scallion_wash", "go": "t2_seat_a", "clip": "carry_pair"},
 			{"cue": "scallion_wash_sits", "rats": ["scallion_wash"]},
-			{"rat": "scallion_wash", "do": "eat", "loops": 3},
+			{"rat": "scallion_wash", "do": "eat", "loops": 2},
 			{"rat": "scallion_wash", "do": "groom_face"},
 			{"rat": "scallion_wash", "do": "eat", "loops": 3}
 		]},

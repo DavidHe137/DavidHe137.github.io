@@ -311,6 +311,32 @@ function outermost(mesh, i) {
 	return (all.done = [...new Set(SIDES.map((d) => all.reduce((b, p) => (!b || p.dot(d) > b.dot(d) ? p : b), null)).filter(Boolean))]);
 }
 
+// the outline of a part of the body in the frame of one of its bones: how far its skin is from an axis along that bone (y), by height
+// and by direction. Measured once per geometry, in the bind pose. names: the bones whose skin counts
+const SHELLS = new WeakMap(), SH_N = 14, SH_A = 16;
+function shellOf(mesh, bone, names) {
+	const g = mesh.geometry; let by = SHELLS.get(g); if (!by) SHELLS.set(g, (by = {})); if (by[bone.name]) return by[bone.name];
+	const i = mesh.skeleton.bones.indexOf(bone), P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight, I = g.index, n = I ? I.count : P.count;
+	const M = new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[i], mesh.bindMatrix), own = new Uint8Array(P.count), at = [];
+	for (let v = 0; v < P.count; v++) { let w = 0, j = 0; for (let k = 0; k < 4; k++) if (W.getComponent(v, k) > w) { w = W.getComponent(v, k); j = J.getComponent(v, k); } own[v] = names.test(mesh.skeleton.bones[j].name) ? 1 : 0; at.push(new THREE.Vector3().fromBufferAttribute(P, v).applyMatrix4(M)); }
+	const T = [], box = new THREE.Box3(); for (let k = 0; k < n; k += 3) { const q = [0, 1, 2].map((e) => (I ? I.getX(k + e) : k + e)); if (q.every((v) => own[v])) { T.push(q.map((v) => at[v])); for (const v of q) box.expandByPoint(at[v]); } }
+	const S = { y0: box.min.y, y1: box.max.y, x: 0, z: (box.min.z + box.max.z) / 2, r: new Float32Array((SH_N + 1) * SH_A), most: 0 }, ray = new THREE.Ray(), hit = V();
+	for (let u = 0; u <= SH_N; u++) for (let a = 0; a < SH_A; a++) {
+		const f = a * 2 * Math.PI / SH_A; let far = 0; ray.origin.set(S.x, S.y0 + (S.y1 - S.y0) * Math.min(0.985, Math.max(0.015, u / SH_N)), S.z); ray.direction.set(Math.sin(f), 0, Math.cos(f));
+		for (const t of T) if (ray.intersectTriangle(t[0], t[1], t[2], false, hit)) far = Math.max(far, hit.distanceTo(ray.origin));
+		S.r[u * SH_A + a] = far; S.most = Math.max(S.most, far);
+	}
+	return (by[bone.name] = S);
+}
+// how deep a point (in the frame of that bone) is inside, and which way is out (towards the skin, square to the axis)
+function inShell(S, p, out) {
+	const u = (p.y - S.y0) / (S.y1 - S.y0) * SH_N; if (u < 0 || u > SH_N) return 0;
+	const x = p.x - S.x, z = p.z - S.z, l = Math.hypot(x, z); if (l > S.most) return 0;
+	const f = ((Math.atan2(x, z) / (2 * Math.PI) + 1) % 1) * SH_A, i = Math.min(SH_N - 1, Math.floor(u)), a = Math.floor(f) % SH_A, b = (a + 1) % SH_A, g = f - Math.floor(f), k = u - i, R = (j, c) => S.r[j * SH_A + c];
+	const r = (R(i, a) * (1 - g) + R(i, b) * g) * (1 - k) + (R(i + 1, a) * (1 - g) + R(i + 1, b) * g) * k; if (l >= r) return 0;
+	if (l > 1e-5) out.set(x / l, 0, z / l); else out.set(0, 0, 1); return r - l;
+}
+
 // ---------------------------------------------------------------------------------
 export function createRig(root, opts = {}) {
 	const { clips = [], meta = {}, quality = "high", seed = 1, ground = () => 0 } = opts;
@@ -405,6 +431,13 @@ export function createRig(root, opts = {}) {
 		for (const [b, p] of pts) { _sp.copy(p).applyMatrix4(b.matrixWorld); if (_sp.y > rootY + 0.02) continue; const g = ground(_sp.x, _sp.z, rootY), e = g - _sp.y; if (e > d && e < 0.03 && g < rootY + 0.014) d = e; } // (a higher step beside it is a wall, not its floor)
 		return d;
 	}
+	// its own head and trunk, and the points of its paws and of the outer half of its forearms: [bone, point, how much further the wrist has to go than the point]
+	const _own = V(), _own2 = V(), own = (() => {
+		const o = { shells: [], arms: {}, push: { L: V(), R: V() } }; let m = null; root.traverse((x) => { if (x.isSkinnedMesh && (!m || x.geometry.attributes.position.count > m.geometry.attributes.position.count)) m = x; }); if (!m) return o;
+		for (const [n, names, soft] of [["head", /^(head|jaw|nose)/, 0.0015], ["chest", /^(chest|neck|spine_02)/, 0.005], ["spine_01", /^(spine_01|spine_02|hips)/, 0.005]]) { const b = bone(n); if (b && m.skeleton.bones.includes(b)) o.shells.push({ bone: b, shell: shellOf(m, b, names), soft, chin: n === "head" ? 1 : 0, inv: new THREE.Matrix4() }); }
+		for (const s of ["L", "R"]) { const L = (o.arms[s] = []), hd = bone(`hand.${s}`), l = hd ? hd.position.length() : 0; for (const n of ["forearm", "hand", "finger_1_01", "finger_2_01", "finger_3_01", "finger_4_01"]) { const b = bone(`${n}.${s}`), i = m.skeleton.bones.indexOf(b); if (i < 0) continue; for (const p of outermost(m, i)) { const q = p.clone().applyMatrix4(m.bindMatrix).applyMatrix4(m.skeleton.boneInverses[i]), f = n === "forearm" ? q.dot(hd.position) / (l * l) : 1; if (f > 0.5) L.push([b, q, Math.min(1.8, 1 / f)]); } } }
+		return o;
+	})();
 	const handTargets = { L: null, R: null }; let handShift = null, handTurn = null; // handShift: how far both paws are from where the clip has them
 	const clear = { list: [], a: 0 }, HEAD_BALLS = [[0.1, 0.018], [0.55, 0.016], [1, 0.007]]; // the head as three balls between its joint and the nose
 	let plantEnabled = true, stride = null; // stride: {clip, t, x, z (unit, world: where the body goes), w}
@@ -415,7 +448,7 @@ export function createRig(root, opts = {}) {
 		tail.p.length = 0;
 		look.cur.reset(); look.eye.reset();
 		for (const o of Object.values(ears)) o.reset();
-		belly.reset();
+		belly.reset(); own.push.L.set(0, 0, 0); own.push.R.set(0, 0, 0);
 		headPrev.init = hipPrev.init = false;
 		feet.L.lock = feet.R.lock = null;
 		feet.L.w = feet.R.w = 0;
@@ -699,6 +732,30 @@ export function createRig(root, opts = {}) {
 				want = hi;
 			}
 			clear.a += (want - clear.a) * Math.min(1, dt * 14); tilt(clear.a);
+		}
+
+		// 6c. its paws and forearms stay out of its own head and body: whatever the clip, the reach or the turned head does, they lie
+		// against the skin (a little in it: it gives)
+		let washing = 1; if (own.shells.length) { let w = 0; for (const n in actions) if (/^(groom|scratch|wash)/.test(n)) w += actions[n].enabled ? actions[n].getEffectiveWeight() : 0; washing = 1 - Math.min(1, w); }
+		if (own.shells.length && !off.has("own")) for (const s of ["L", "R"]) {
+			const A = own.arms[s], h = handTargets[s], S = own.push[s], ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`); if (!A || !ua || !fa || !hd) continue;
+			const most = h?.w > 0 ? 0.004 : 0.045, w0 = wpos(hd, V()), D = V(), dir = V(), q = V(), best = V(), sc = root.getWorldScale(_v4).y, qu = ua.quaternion.clone(), qf = fa.quaternion.clone(), down = V();
+			for (let i = 0; i < 6; i++) {
+				let deep = 0;
+				for (const H of own.shells) {
+					H.inv.copy(H.bone.matrixWorld).invert(); down.set(s === "L" ? 0.25 : -0.25, -1, 0.45).applyQuaternion(root.quaternion).transformDirection(H.inv);
+					for (const [b, p, k] of A) {
+						q.copy(p).applyMatrix4(b.matrixWorld).applyMatrix4(H.inv); let e = inShell(H.shell, q, dir) - H.soft; if (e <= 0) continue;
+						const u = H.chin * washing * THREE.MathUtils.smoothstep(-dir.dot(down), -0.3, 0.4); // washing its face it wipes over the skin; else a paw does not go up over cheek and eye but down and out under the chin
+						if (u > 0) { dir.lerp(down, u).normalize(); _own.copy(q); let l = 0; do { l += 0.002; _own.addScaledVector(dir, 0.002); } while (l < 0.05 && inShell(H.shell, _own, _own2) > H.soft); e = Math.max(e, l - 0.001); }
+						e *= k; if (e > deep) { deep = e; best.copy(dir).transformDirection(H.bone.matrixWorld); }
+					}
+				}
+				if (deep < 3e-4) break;
+				D.addScaledVector(best, deep * sc * 1.05).clampLength(0, most); twoBoneIK(ua, fa, hd, q.copy(w0).add(D));
+			}
+			if (D.lengthSq() < 1e-9 && S.lengthSq() < 1e-7) { S.set(0, 0, 0); continue; }
+			S.lerp(D, Math.min(1, dt * 22)); ua.quaternion.copy(qu); fa.quaternion.copy(qf); ua.updateMatrixWorld(true); if (S.lengthSq() > 1e-8) twoBoneIK(ua, fa, hd, q.copy(w0).add(S));
 		}
 
 		// 7. blinks + face curves
