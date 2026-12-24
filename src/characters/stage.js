@@ -12,7 +12,7 @@ import * as THREE from "three";
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0), DEG = Math.PI / 180;
-export const BODY = { r: 0.034, nose: 0.062, rump: -0.07 }; // a rat on the counter, as a capsule along its heading
+export const BODY = { r: 0.034, nose: 0.062, up: 0.016, rump: -0.07 }; // a rat on the counter, as a capsule along its heading (`up`: how far it comes forward when it sits or stands on its hind legs)
 const DROP_MAX = 0.16;
 const STILL = /^(fours_idle|idle|reared_idle|idle_breathe)$/;
 
@@ -61,11 +61,11 @@ export function compileStage(cx) {
 	const segAt = (id, t) => { const L = SEG[id]; for (let i = L.length - 1; i >= 0; i--) if (L[i].t0 <= t + 1e-9) return L[i]; return null; };
 	const poseAt = (id, t) => { // where a rat is at t, as far as it has been planned; after that it stays put
 		const s = segAt(id, t);
-		if (!s || t > rs[id].t) return { p: rs[id].p, yaw: rs[id].yaw, y: rs[id].p.y };
+		if (!s || t > rs[id].t) return { p: rs[id].p, yaw: rs[id].yaw, y: rs[id].p.y, nose: rs[id].posture === "reared" ? BODY.up : BODY.nose };
 		const p = s.pos ? s.pos(Math.min(t, s.t1)) : s.kind === "hop" ? s.from.clone().lerp(s.to, Math.min(1, Math.max(0, (t - s.t0) / (s.t1 - s.t0)))) : s.p;
-		return { p, yaw: typeof s.yaw === "function" ? s.yaw(Math.min(t, s.t1)) : s.yaw ?? 0 };
+		return { p, yaw: typeof s.yaw === "function" ? s.yaw(Math.min(t, s.t1)) : s.yaw ?? 0, nose: s.clip !== "settle" && s.clip !== "rear_up" && postureOf(s.clip) === "reared" ? BODY.up : BODY.nose };
 	};
-	const cap = (q) => { const s = Math.sin(q.yaw), c = Math.cos(q.yaw); return [q.p.x + s * BODY.rump, q.p.z + c * BODY.rump, q.p.x + s * BODY.nose, q.p.z + c * BODY.nose]; };
+	const cap = (q) => { const s = Math.sin(q.yaw), c = Math.cos(q.yaw); const n = q.nose ?? BODY.nose; return [q.p.x + s * BODY.rump, q.p.z + c * BODY.rump, q.p.x + s * n, q.p.z + c * n]; };
 	const armful = (id, t) => { const c = CREW.find((x) => x.sides && x.rat === id && t >= x.t0 && t < x.t1); if (!c) return null; const H = holdFrame(c.tool); return isTool(c.tool) ? { ...H, r: 0.045, h: 0.03, y: 0.05 } : H; };
 	const load = (q, H) => [q.p.x + Math.sin(q.yaw) * H.z, q.p.z + Math.cos(q.yaw) * H.z];
 	// a, b: poses; Ha, Hb: what each has in its arms (a disc in front of its chest)
@@ -118,10 +118,12 @@ export function compileStage(cx) {
 		for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
 			let b = 0;
 			for (let dj = -R; dj <= R && !b; dj++) for (let di = -R; di <= R; di++) if (di * di + dj * dj <= R * R + 1) { const a = i + di, c = j + dj; if (a < 0 || c < 0 || a >= NX || c >= NZ ? !H : raw[c * NX + a]) { b = 1; break; } }
+			if (H) (statics[key + "|"] ||= new Uint8Array(NX * NZ))[j * NX + i] = b;
 			out[j * NX + i] = b || (H && floorAt(y)[j * NX + i]);
 		}
 		return (statics[key] = out);
 	}
+	const loadAt = (y, H) => { floorAt(y, H); return statics[`${y.toFixed(3)}|${H.r.toFixed(3)}|${H.y.toFixed(3)}|`]; }; // where the middle of what is carried cannot be
 	const ix = (x) => Math.round((x - X0) / CELL), iz = (z) => Math.round((z - Z0) / CELL);
 	const bases = {};
 	const base = (y, H) => (bases[y.toFixed(3) + (H ? H.r.toFixed(3) : "")] ||= (() => { const F = floorAt(y, H), c = new Float32Array(NX * NZ); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) c[j * NX + i] = F[j * NX + i] ? Infinity : 1 + 0.5 * Math.min(1, Math.abs(Z0 + j * CELL - LANE) / 0.1); return c; })());
@@ -147,8 +149,20 @@ export function compileStage(cx) {
 			const q = poseAt(id, t); if (Math.abs(q.p.y - y) > 0.12) continue;
 			const [p0, p1, p2, p3] = cap(q);
 			stamp(Math.min(p0, p2) - BODY.r, Math.min(p1, p3) - BODY.r, Math.max(p0, p2) + BODY.r, Math.max(p1, p3) + BODY.r, (x, z) => segSeg(x, z, x, z, p0, p1, p2, p3) - BODY.r, (e) => e < 0.03, wide);
+			const A = armful(id, t); if (A) { const [lx, lz] = load(q, A); stamp(lx - A.r, lz - A.r, lx + A.r, lz + A.r, (x, z) => Math.hypot(x - lx, z - lz) - A.r, (e) => e < 0.03, wide); }
 		}
 		return cost;
+	}
+	// which cells hang together: no need to look for a way between two that do not
+	function areas(cost) {
+		if (!cost) return { cost, joined: () => false };
+		const of = new Int16Array(NX * NZ), todo = new Int32Array(NX * NZ); let n = 0;
+		for (let k0 = 0; k0 < of.length; k0++) {
+			if (of[k0] || cost[k0] === Infinity) continue;
+			let a = 0, b = 0; todo[b++] = k0; of[k0] = ++n;
+			while (a < b) { const k = todo[a++], i = k % NX, j = (k / NX) | 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const x = i + di, z = j + dj; if (x < 0 || z < 0 || x >= NX || z >= NZ) continue; const q = z * NX + x; if (!of[q] && cost[q] !== Infinity) { of[q] = n; todo[b++] = q; } } }
+		}
+		return { cost, joined: (p, q) => { const i = ix(p.x), j = iz(p.z), m = of[iz(q.z) * NX + ix(q.x)]; if (!m) return false; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (of[(j + dj) * NX + i + di] === m) return true; return false; } };
 	}
 	const gCost = new Float32Array(NX * NZ), gFrom = new Int32Array(NX * NZ);
 	function findWay(a, b, t, who, skip, alone = false, H = null, cost = costs(a, b, t, who, skip, alone, H)) {
@@ -174,8 +188,9 @@ export function compileStage(cx) {
 		P.reverse(); P[0] = [a.x, a.z]; P[P.length - 1] = [b.x, b.z];
 		// pull the string tight where the straight line costs no more than the way round
 		const lineCost = (p, q) => { const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.008)); let s = 0; for (let i = 1; i < n; i++) { const c = cost[iz(p[1] + (q[1] - p[1]) * i / n) * NX + ix(p[0] + (q[0] - p[0]) * i / n)]; if (c === Infinity) return Infinity; s += c; } return (s / n) * Math.hypot(q[0] - p[0], q[1] - p[1]); };
+		const upTo = [0]; for (let k = 1; k < P.length; k++) { const l = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]), c = lineCost(P[k - 1], P[k]); upTo.push(upTo[k - 1] + (c < Infinity ? c || l : l * 2)); } // cost of the way round, summed once
 		const out = [P[0]];
-		for (let i = 0; i < P.length - 1;) { let j = P.length - 1; let acc = null; for (; j > i + 1; j--) { acc = 0; for (let k = i; k < j; k++) acc += lineCost(P[k], P[k + 1]) || Math.hypot(P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]); if (lineCost(P[i], P[j]) <= acc * 1.06 + 1e-4) break; } out.push(P[j]); i = j; }
+		for (let i = 0; i < P.length - 1;) { let j = P.length - 1; while (j > i + 1 && lineCost(P[i], P[j]) > (upTo[j] - upTo[i]) * 1.06 + 1e-4) j -= j - i > 24 ? 3 : 1; out.push(P[j]); i = j; }
 		return out.map(([x, z]) => V(x, y, z));
 	}
 
@@ -204,11 +219,13 @@ export function compileStage(cx) {
 			// up or down: walk to the foot of it, hop, walk on
 			const up = to.y > S.p.y, hi = up ? to : S.p, lo = up ? S.p : to, free = (x, z, y) => onLevel(x, z, y, 0.03) && !things(S.t, y, skip).some((o) => toThing(x, z, o) < BODY.r);
 			if (d > 0.2 || !up) {
-				let best = null;
+				let best = null; const all = [], who = [id, ...crew], sk = [...skip, ...held(id, S.t)], open = areas(costs(lo, lo, S.t, who, sk, false, null)), far = up ? S.p : to;
 				for (const r of [0, 0.05, 0.1, 0.15, 0.2, 0.25]) for (let k = 0; k < (r ? 12 : 1); k++) { // the edge it goes over: a spot on top, and one below
 					const b = (k / 12) * Math.PI * 2, u = hi.x + Math.cos(b) * r, v = hi.z + Math.sin(b) * r; if (r && !free(u, v, hi.y)) continue;
-					for (let n = 0; n < 16; n++) for (const q of [0.1, 0.12, 0.14, 0.17]) { const a = (n / 16) * Math.PI * 2, x = u + Math.cos(a) * q, z = v + Math.sin(a) * q; if (!free(x, z, lo.y)) continue; const c = Math.hypot(x - lo.x, z - lo.z) + r + q * 0.5; if (!best || c < best[0]) best = [c, V(x, lo.y, z), V(u, hi.y, v)]; }
+					for (let n = 0; n < 16; n++) for (const q of [0.1, 0.12, 0.14, 0.17]) { const a = (n / 16) * Math.PI * 2, x = u + Math.cos(a) * q, z = v + Math.sin(a) * q; if (!free(x, z, lo.y)) continue; const c = Math.hypot(x - lo.x, z - lo.z) + r + q * 0.5; all.push([c, V(x, lo.y, z), V(u, hi.y, v)]); }
 				}
+				all.sort((a, b) => a[0] - b[0]);
+				best = all.find((c) => open.joined(far, c[1])) || all[0]; // where one can get away from it, past everybody
 				if (!best) bad(`${id}: nowhere to hop ${up ? "up from" : "down to"}`);
 				else if (up) { go(id, best[1], { start, skip, crew }); hop(id, best[2], S.t); go(id, to, { face, skip, crew }); return; }
 				else { go(id, best[2], { start, skip, crew }); hop(id, best[1], S.t); go(id, to, { face, skip, crew }); return; }
@@ -220,7 +237,8 @@ export function compileStage(cx) {
 		if (d > 0.004) {
 			const has = held(id, S.t), small = d < 0.045, H = armful(id, S.t + 0.01);
 			const gait = clip || (has.length && !has.every((k) => objects[k].mouth) ? "carry_pair" : null);
-			if (small || (d < 0.2 && S.p.y > (cfg.counterY ?? 0.92) + 0.03 && onStand(S.p, to))) { shift(id, to, face); return; } // on a stand there is only room for a few steps
+			if (small || (d < 0.2 && S.p.y > (cfg.counterY ?? 0.92) + 0.03 && onStand(S.p, to))) { shift(id, to, face, gait); return; } // on a stand there is only room for a few steps
+			if (d < 0.13 && (face == null || Math.abs(Math.atan2(Math.sin(face * DEG - S.yaw), Math.cos(face * DEG - S.yaw))) < 0.7) && slides(id, to, face, [id, ...crew], [...skip, ...has], H)) { shift(id, to, face, gait); return; }
 			// it steps back from its work before it turns round, and walks up to the next with it straight ahead: a rat that
 			// turned on the spot there would sweep its nose and tail through what is on either side of it
 			const t00 = S.t, sk = [...skip, ...has], me0 = [id, ...crew], dirOf = (y) => V(Math.sin(y), 0, Math.cos(y)), up = S.posture === "reared" && !gait ? clipLen("settle") : 0;
@@ -235,24 +253,29 @@ export function compileStage(cx) {
 				const t = t00 + (w < 10 ? w * 0.5 : w - 5); if (t > settled + 0.5) break;
 				const sig = signature(t, me0);
 				if (sig in stuck) continue; // nothing has changed since it could not even set off
-				const A = steps.filter((k) => !k[0] || roomAt(outOf(S.p, S.yaw, k), t, me0, sk, H)), B = y1 == null ? [steps[0]] : steps.filter((k) => !k[0] || roomAt(outOf(to, y1, k), t, me0, sk, H));
-				const combos = A.flatMap((a) => B.map((b) => [a, b])).sort((a, b) => a[0][0] + a[1][0] - b[0][0] - b[1][0]);
+				const A = [...steps, [-0.08, 0], [-0.13, 0]].filter((k) => !k[0] || roomAt(outOf(S.p, S.yaw, k), t, me0, sk, H)), B = y1 == null ? [steps[0]] : steps.filter((k) => !k[0] || roomAt(outOf(to, y1, k), t, me0, sk, H));
+				const combos = A.flatMap((a) => B.map((b) => [a, b])).sort((a, b) => Math.abs(a[0][0]) + a[1][0] - Math.abs(b[0][0]) - b[1][0]);
 				let paths = 0;
 				for (const [[b0, f0], [b1, f1]] of combos) {
 					const a = outOf(S.p, S.yaw, [b0, f0]), b = b1 ? outOf(to, y1, [b1, f1]) : to;
-					const key = `${sig}|${b0}|${f0}|${b1}|${f1}`, found = key in ways ? ways[key] : (ways[key] = findWay(a, b, t, me0, sk, false, H, (grids[sig] ||= costs(S.p, to, t, me0, sk, false, H)))); if (!found) { no("no path", [b0, f0, b1, f1]); continue; } const pts = [...found];
+					if (!b1 && b0 && y1 != null && a.distanceTo(to) < 0.07) { // almost there: turn, and one step aside
+						const by = sweep(id, a, S.yaw, y1, t, me0, sk, H);
+						if (by != null && slides(id, to, face, me0, sk, H, { p: a, yaw: y1, t: t + 2 })) { done = { t, b0, a, by }; break; }
+					}
+					const key = `${sig}|${b0}|${f0}|${b1}|${f1}`, found = key in ways ? ways[key] : (ways[key] = (grids[sig] ||= areas(costs(S.p, to, t, me0, sk, false, H))).joined(a, b) ? findWay(a, b, t, me0, sk, false, H, grids[sig].cost) : null); if (!found) { no("no path", [b0, f0, b1, f1]); continue; } const pts = [...found];
 					if (b1) pts.push(to.clone());
-					const back = b0 ? up + b0 / 0.07 + 0.2 : 0, yOut = yawTo(pts[0], pts[1]);
-					if (!sweep(id, a, S.yaw, yOut, t, me0, sk) || (y1 != null && !sweep(id, to, yawTo(pts[pts.length - 2], pts[pts.length - 1]), y1, t, me0, sk))) { no("no room to turn", [b0, f0, b1, f1, !sweep(id, a, S.yaw, yOut, t, me0, sk)]); continue; }
+					const back = b0 ? up + Math.abs(b0) / 0.07 + 0.2 : 0, yOut = yawTo(pts[0], pts[1]);
+					const out = sweep(id, a, S.yaw, yOut, t, me0, sk, H), into = out == null || y1 == null ? 0 : sweep(id, to, yawTo(pts[pts.length - 2], pts[pts.length - 1]), y1, t, me0, sk, H);
+					if (out == null || into == null) { no("no room to turn", [b0, f0, b1, f1, out == null ? "leaving" : "arriving"]); continue; }
 					paths++;
-					const seg = trial(id, pts, t + back, gait, speed, !!b0);
+					const seg = trial(id, pts, t + back + (Math.abs(out) > 0.9 ? 0.35 + Math.abs(out) * 0.34 : 0), gait, speed, !!b0);
 					// look at everybody else all along the way and afterwards
 					let hit = null;
-					const meets = (me, o, q) => gapRats(me, poseAt(o, q), H, armful(o, q)), now = { p: S.p, yaw: S.yaw };
-					for (let q = t; q <= seg.t1 && !hit; q += 0.15) { const me = q < t + back ? { p: S.p.clone().lerp(a, Math.max(0, (q - t - up) / (back - up))), yaw: S.yaw } : { p: seg.pos(q), yaw: seg.yaw(q) }; for (const o of ids) if (!me0.includes(o)) { const g = meets(me, o, q); if (g < 0.004 && g < meets(now, o, t) - 0.001) { hit = o; break; } } }
+					const meets = (me, o, q) => gapRats(H ? { ...me, nose: BODY.up } : me, poseAt(o, q), H, armful(o, q)), now = { p: S.p, yaw: S.yaw };
+					for (let q = t; q <= seg.t1 && !hit; q += 0.15) { const me = q < t + back ? { p: S.p.clone().lerp(a, Math.max(0, (q - t - up) / (back - up))), yaw: S.yaw } : { p: seg.pos(q), yaw: seg.yaw(q) }; for (const o of ids) if (!me0.includes(o)) { const g = meets(me, o, q); if (g < 0.004 && g < meets(now, o, t) - 0.001) { hit = o; if (cfg.trace === SRC) trace.push(`  ${q.toFixed(1)}: ${id} at ${me.p.x.toFixed(2)}, ${me.p.z.toFixed(2)} yaw ${(me.yaw / DEG).toFixed(0)}, ${o} at ${poseAt(o, q).p.toArray().map((v) => v.toFixed(2))}, gap ${(g * 100).toFixed(1)} cm`); break; } } }
 					if (!hit) { const me = { p: to, yaw: y1 ?? seg.yaw(seg.t1) }; for (const o of ids) if (!me0.includes(o)) for (let q = seg.t1; q < Math.min(rs[o].t, seg.t1 + 30) && !hit; q += 0.25) if (meets(me, o, q) < 0 && meets(me, o, seg.t1) >= 0) hit = o; }
 					if (hit) no(`runs into ${hit}`, [b0, f0, b1, f1]);
-					if (!hit) { done = { t, pts, b0, a }; break; }
+					if (!hit) { done = { t, pts, b0, a, out, into }; break; }
 				}
 				if (!done && !paths) stuck[sig] = true;
 			}
@@ -260,26 +283,37 @@ export function compileStage(cx) {
 			if (!done) { const free = findWay(S.p, to, t00, [id], sk, true, H), inWay = free ? blockers(id, free, to, t00, H) : wall(to, S.p.y, t00, sk); bad(`${id} finds no way (${free ? "in the way: " + inWay : inWay}) from (${S.p.x.toFixed(2)}, ${S.p.z.toFixed(2)}) to (${to.x.toFixed(2)}, ${to.z.toFixed(2)}) at ${t00.toFixed(0)} s [${Object.entries(why).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} ${n}`).join("; ")}]`); done = { t: t00, pts: [S.p.clone(), to.clone()], b0: 0 }; }
 			if (done.t > t00 + 0.01) act(id, idleClip(id), { for: done.t - t00 });
 			if (done.b0) backOff(id, done.a, gait);
+			if (done.by != null) { turn(id, null, 0, done.by); S.yaw = face * DEG; if (S.p.distanceTo(to) > 0.004) shift(id, to, face, gait); return; }
+			if (Math.abs(done.out) > 0.9) { if (!gait && S.posture === "reared" && hasClip("settle")) act(id, "settle", {}); turn(id, null, 0, done.out); }
 			walkLeg(id, S.p.clone(), to.clone(), { pts: done.pts, clip: gait, speed, start: S.t, ends: true });
+			if (face != null) { turn(id, null, 0, done.into); S.yaw = face * DEG; return; }
 		}
 		if (face != null) turn(id, face);
 	}
 	const signature = (t, who) => ids.filter((o) => !who.includes(o)).map((o) => { const q = poseAt(o, t); return `${(q.p.x * 200) | 0},${(q.p.z * 200) | 0},${(q.yaw * 12) | 0}`; }).join() + things(t, 0.92).map((o) => `${(o.x * 200) | 0},${(o.z * 200) | 0}`).join();
 	const roomAt = (p, t, who, skip, H) => { const i = ix(p.x), j = iz(p.z), y = p.y; if (i < 0 || j < 0 || i >= NX || j >= NZ || floorAt(y, H)[j * NX + i]) return false; return !things(t, y, skip).some((o) => !o.flat && toThing(p.x, p.z, o) < BODY.r); }; // (it steps over a chopstick)
 	// turning on the spot from one heading to another brings it no nearer to anything than it is at either end
-	function sweep(id, p, y0, y1, t, who, skip) {
-		const dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); if (Math.abs(dy) < 0.3) return true;
-		const T = things(t, p.y, skip).filter((o) => !o.flat && Math.hypot(o.x - p.x, o.z - p.z) < 0.3), R = ids.filter((o) => !who.includes(o)).map((o) => poseAt(o, t)).filter((q) => q.p.distanceTo(p) < 0.25);
-		const at = (y) => { const q = { p, yaw: y }; let d = 0.004; for (const o of T) d = Math.min(d, capToThing(q, o)); for (const r of R) d = Math.min(d, gapRats(q, r)); return d; };
+	// (nor what it carries through a wall). Gives the angle to turn by, the short way round or else the long one; null: no room
+	function sweep(id, p, y0, y1, t, who, skip, H = null) {
+		const dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); if (Math.abs(dy) < 0.3) return dy;
+		const T = things(t, p.y, skip).filter((o) => !o.flat && Math.hypot(o.x - p.x, o.z - p.z) < 0.35), R = ids.filter((o) => !who.includes(o)).map((o) => [poseAt(o, t), armful(o, t)]).filter(([q]) => q.p.distanceTo(p) < 0.3), F = floorAt(p.y), W = H && loadAt(p.y, H);
+		const in_ = (G, x, z) => { const i = ix(x), j = iz(z); return i < 0 || j < 0 || i >= NX || j >= NZ || G[j * NX + i]; };
+		const at = (y) => {
+			const q = { p, yaw: y, nose: H ? BODY.up : BODY.nose }, c = cap(q); let d = 0.004;
+			for (const o of T) d = Math.min(d, capToThing(q, o)); for (const [r, A] of R) d = Math.min(d, gapRats(q, r, H, A));
+			if (in_(F, c[0], c[1]) || in_(F, c[2], c[3])) d = Math.min(d, -0.01);
+			if (H) { const l = load(q, H); if (in_(W, ...l)) d = Math.min(d, -0.01); for (const o of T) if (o.top > p.y + H.y) d = Math.min(d, toThing(l[0], l[1], o) - H.r); }
+			return d;
+		};
 		const lim = Math.min(at(y0), at(y1)) - 0.004;
-		for (let k = 1; k < 8; k++) if (at(y0 + dy * k / 8) < lim) return false;
-		return true;
+		for (const w of Math.abs(dy) > 1.6 ? [dy, dy - Math.sign(dy) * 2 * Math.PI] : [dy]) { let ok = true; const n = Math.ceil(Math.abs(w) / 0.25); for (let k = 1; k < n && ok; k++) ok = at(y0 + w * k / n) >= lim; if (ok) return w; }
+		return null;
 	}
-	function backOff(id, to, gait) { // straight back, on all fours unless its arms are full
+	function backOff(id, to, gait) { // straight back (or on), on all fours unless its arms are full
 		const S = rs[id], a = S.p.clone(), yaw = S.yaw;
 		if (S.posture === "reared" && !gait && hasClip("settle")) act(id, "settle", {});
-		const t0 = S.t, d = a.distanceTo(to), dur = d / 0.07 + 0.2, clip = gait || "quad_walk", L = clipLen(clip), u = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / dur)); return k * k * (3 - 2 * k); };
-		addSeg(id, { t0, t1: t0 + dur, kind: "walk", clip, tau: (t) => ((((dur - (t - t0)) * 0.8) % L) + L) % L, pos: (t) => a.clone().lerp(to, u(t)), yaw: () => yaw, path: [a, to.clone()] });
+		const t0 = S.t, d = a.distanceTo(to), dur = d / 0.07 + 0.2, clip = gait || "quad_walk", L = clipLen(clip), u = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / dur)); return k * k * (3 - 2 * k); }, on = (to.x - a.x) * Math.sin(yaw) + (to.z - a.z) * Math.cos(yaw) > 0;
+		addSeg(id, { t0, t1: t0 + dur, kind: "walk", clip, tau: (t) => ((((on ? t - t0 : dur - (t - t0)) * 0.8) % L) + L) % L, pos: (t) => a.clone().lerp(to, u(t)), yaw: () => yaw, path: [a, to.clone()] });
 		S.p.copy(to); S.holdClip = null;
 	}
 	// who is in the way, and what (for the error)
@@ -287,11 +321,18 @@ export function compileStage(cx) {
 	const wall = (to, y, t, skip) => { const F = floorAt(y), k = iz(to.z) * NX + ix(to.x), o = things(t, y, skip).filter((o) => toThing(to.x, to.z, o) < BODY.r).map((o) => o.id); return o.length ? `its goal is ${o} itself` : F[k] ? "no room to stand at its goal" : "walled in"; };
 	const onStand = (a, b) => { for (let i = 0; i <= 8; i++) { const q = a.clone().lerp(b, i / 8); if (Math.abs(ground(q.x, q.z, a.y + 0.02, 0) - a.y) > 0.012) return false; } return true; };
 	// a step or two to one side, facing where it will work: no turning round for 2 cm
-	function shift(id, to, face) {
+	function slides(id, to, face, who, skip, H, S = rs[id]) { // is there room for that?
+		const y1 = face != null ? face * DEG : S.yaw, dy = Math.atan2(Math.sin(y1 - S.yaw), Math.cos(y1 - S.yaw)), t0 = S.t, T = things(t0, to.y, skip).filter((o) => !o.flat && Math.hypot(o.x - to.x, o.z - to.z) < 0.35);
+		const at = (u, t) => { const q = { p: S.p.clone().lerp(to, u), yaw: S.yaw + dy * u, nose: H ? BODY.up : undefined }; let g = 0.004; for (const o of T) g = Math.min(g, capToThing(q, o)); for (const o of ids) if (!who.includes(o)) g = Math.min(g, gapRats(q, poseAt(o, t), H, armful(o, t))); return g; };
+		const lim = Math.min(at(0, t0), 0) - 0.002, F = floorAt(to.y, H);
+		for (let k = 1; k <= 10; k++) { const u = k / 10, p = S.p.clone().lerp(to, u); if (k < 9 && k > 1 && F[iz(p.z) * NX + ix(p.x)] && F[iz(to.z) * NX + ix(to.x)] === 0) return false; for (const t of [t0 + u * 2, t0 + 3 + u]) if (at(u, t) < lim) return false; }
+		return true;
+	}
+	function shift(id, to, face, gait = null) {
 		const S = rs[id], a = S.p.clone(), b = to.clone(), y0 = S.yaw, y1 = face != null ? face * DEG : S.yaw, d = a.distanceTo(b), dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0));
-		if (S.posture === "reared" && hasClip("settle")) act(id, "settle", {});
+		if (S.posture === "reared" && !gait && hasClip("settle")) act(id, "settle", {});
 		const t0 = S.t, dur = Math.max(0.5, d / 0.06, Math.abs(dy) / 2.5), u = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / dur)); return k * k * (3 - 2 * k); };
-		addSeg(id, { t0, t1: t0 + dur, kind: "walk", clip: "quad_walk", tau: (t) => (t - t0) * 0.9, pos: (t) => a.clone().lerp(b, u(t)), yaw: (t) => y0 + dy * u(t), path: [a, b] });
+		addSeg(id, { t0, t1: t0 + dur, kind: "walk", clip: gait || "quad_walk", tau: (t) => (t - t0) * 0.9, pos: (t) => a.clone().lerp(b, u(t)), yaw: (t) => y0 + dy * u(t), path: [a, b] });
 		S.p.copy(b); S.yaw = y1; S.holdClip = null;
 	}
 	const trial = (id, pts, t, clip, speed, down = false) => { // what walkLeg will add, without adding it
@@ -301,8 +342,8 @@ export function compileStage(cx) {
 		Object.assign(S, { t: keep.t, yaw: keep.yaw, posture: keep.posture, holdClip: keep.holdClip, lastAct: keep.lastAct }); S.p.copy(keep.p);
 		return seg;
 	};
-	function turn(id, deg, start = 0) {
-		const S = rs[id], y0 = S.yaw, d = Math.atan2(Math.sin(deg * DEG - y0), Math.cos(deg * DEG - y0));
+	function turn(id, deg, start = 0, by = null) {
+		const S = rs[id], y0 = S.yaw, d = by ?? Math.atan2(Math.sin(deg * DEG - y0), Math.cos(deg * DEG - y0)); deg ??= (y0 + d) / DEG;
 		S.t = Math.max(S.t, start);
 		if (Math.abs(d) < 0.03) { S.yaw = deg * DEG; return; }
 		const up = S.posture === "reared", t0 = S.t, dur = 0.35 + Math.abs(d) * 0.34, big = Math.abs(d) > 0.35;
@@ -359,8 +400,8 @@ export function compileStage(cx) {
 	const VERBS = {
 		// {rat, go: place, face?}
 		go(st, start) { const q = place(st.go); go(st.rat, q.p, { start, face: st.face ?? (cfg.places[st.go]?.yaw != null ? q.yaw / DEG : null), clip: st.clip, speed: st.speed }); },
-		// {rat, back: metres}: straight back from its work, still facing it
-		back(st, start) { const S = rs[st.rat]; S.t = Math.max(S.t, start); const to = S.p.clone().sub(rot(0, st.back, S.yaw)); if (!roomAt(to, S.t, [st.rat], [], null)) bad(`${st.rat} has no room to step back ${(st.back * 100).toFixed(0)} cm`); backOff(st.rat, to, null); },
+		// {rat, stepBack: metres, side?: degrees}: back from its work, still facing it
+		stepBack(st, start) { const S = rs[st.rat]; S.t = Math.max(S.t, start); const to = S.p.clone().sub(rot(0, st.stepBack, S.yaw + (st.side || 0) * DEG)); if (!roomAt(to, S.t, [st.rat], [], null)) bad(`${st.rat} has no room to step back ${(st.stepBack * 100).toFixed(0)} cm`); backOff(st.rat, to, null); },
 		// {rat, do: clip, on?: thing, at?: place, face?, for?|loops?, look?}
 		do(st, start) {
 			const S = rs[st.rat]; S.t = Math.max(S.t, start);
@@ -569,7 +610,7 @@ export function compileStage(cx) {
 		const start = Math.max(T.t, st?.at0 ?? 0, ...(T.i === 0 ? (T.after || []).map((a) => ends[a] ?? cues[a] ?? 0) : [0]), ...(st?.after ? [].concat(st.after).map((a) => ends[a] ?? cues[a]) : [0]));
 		return { start, key: Math.max(start, ...stepRats(st || {}).map((r) => rs[r].t)) };
 	};
-	const VK = ["swing", "crew", "pick", "put", "give", "turn", "roll", "slide", "drop", "split", "state", "fill", "wait", "sync", "cue", "back", "go", "do"]; // (a crew step also has a `do`)
+	const VK = ["swing", "crew", "pick", "put", "give", "turn", "roll", "slide", "drop", "split", "state", "fill", "wait", "sync", "cue", "stepBack", "go", "do"]; // (a crew step also has a `do`)
 	const T00 = performance.now();
 	for (;;) {
 		if (performance.now() - T00 > 60000) { SRC = "compile"; bad("took over a minute: stopped"); break; }
@@ -604,5 +645,5 @@ export function compileStage(cx) {
 		}
 	}
 	setSrc(null);
-	return { problems, trace, ends, cues, last, bend, lean, floorAt, findWay, armful, poseAt, gapRats, things, capToThing, paws, len: clipLen };
+	return { problems, trace, ends, cues, last, bend, lean, floorAt, loadAt, cap, load, findWay, armful, poseAt, gapRats, things, capToThing, paws, len: clipLen };
 }

@@ -2,61 +2,66 @@
 	"note": "Everybody eats.",
 	"places": {
 		"t1_a": {"at": [0.1048, 0.92, -0.1344], "yaw": 65},
-		"t1_a_wait": {"at": [0.0505, 0.92, -0.1597], "yaw": 65},
+		"t1_a_wait": {"at": [0.015, 0.92, -0.09], "yaw": 90},
 		"t1_b": {"at": [0.2, 0.92, -0.195], "yaw": 0},
-		"t1_b_wait": {"at": [0.2, 0.92, -0.255], "yaw": 0},
+		"t1_b_wait": {"at": [0.2, 0.92, -0.28], "yaw": 0},
 		"t1_d": {"at": [0.2952, 0.92, -0.1344], "yaw": -65},
-		"t1_d_wait": {"at": [0.3813, 0.92, -0.1745], "yaw": -65},
+		"t1_d_wait": {"at": [0.385, 0.92, -0.09], "yaw": -90},
 		"t2_a": {"at": [-0.2952, 0.92, -0.1344], "yaw": 65},
-		"t2_a_wait": {"at": [-0.3495, 0.92, -0.1597], "yaw": 65},
+		"t2_a_wait": {"at": [-0.385, 0.92, -0.09], "yaw": 90},
 		"t2_b": {"at": [-0.2, 0.92, -0.195], "yaw": 0},
-		"t2_b_wait": {"at": [-0.2, 0.92, -0.255], "yaw": 0},
+		"t2_b_wait": {"at": [-0.2, 0.92, -0.28], "yaw": 0},
 		"t2_d": {"at": [-0.1048, 0.92, -0.1344], "yaw": -65},
-		"t2_d_wait": {"at": [-0.0187, 0.92, -0.1745], "yaw": -65},
+		"t2_d_wait": {"at": [-0.015, 0.92, -0.09], "yaw": -90},
 		"t3_a": {"at": [-0.6952, 0.92, -0.1344], "yaw": 65},
-		"t3_a_wait": {"at": [-0.7495, 0.92, -0.1597], "yaw": 65},
+		"t3_a_wait": {"at": [-0.785, 0.92, -0.09], "yaw": 90},
 		"t3_b": {"at": [-0.6, 0.92, -0.195], "yaw": 0},
-		"t3_b_wait": {"at": [-0.6, 0.92, -0.255], "yaw": 0},
+		"t3_b_wait": {"at": [-0.6, 0.92, -0.28], "yaw": 0},
 		"t3_d": {"at": [-0.5048, 0.92, -0.1344], "yaw": -65},
-		"t3_d_wait": {"at": [-0.4187, 0.92, -0.1745], "yaw": -65},
+		"t3_d_wait": {"at": [-0.415, 0.92, -0.09], "yaw": -90},
 		"ladle_wait": {"at": [1.0, 0.92, -0.369], "yaw": 0},
 		"behind_crate": {"at": [1.0, 0.92, -0.4], "yaw": 180},
 		"w_back": {"at": [0.595, 0.92, -0.55], "yaw": 20},
 		"w_corner": {"at": [0.95, 0.92, -0.54], "yaw": 0},
-		"on_board_a": {"at": [0.665, 0.958, -0.13], "yaw": 20},
-		"on_board_b": {"at": [0.565, 0.958, -0.13], "yaw": 20},
-		"on_board_c": {"at": [0.465, 0.958, -0.13], "yaw": 20}
+		"on_board_a": {"at": [0.7, 0.958, -0.115], "yaw": 20},
+		"on_board_b": {"at": [0.61, 0.958, -0.115], "yaw": 20},
+		"on_board_c": {"at": [0.52, 0.958, -0.115], "yaw": 20},
+		"on_board_d": {"at": [0.43, 0.958, -0.115], "yaw": 20}
 	},
 	"objects": [
 
 	],
 	"tasks": [
-		{"id": "eat_peeler_2", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
-			{"rat": "peeler_2", "do": "eat", "on": "bowl_1", "face": 65, "loops": 5}
+		{"id": "to_table_1", "after": ["garnished_2"], "steps": [
+			{"rat": "cracker_1", "go": "t1_a"},
+			{"rat": "cracker_1", "do": "reared_idle"}
+		]},
+		{"id": "eat_cracker_1", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
+			{"rat": "cracker_1", "do": "eat", "on": "bowl_1", "face": 65, "loops": 5}
 		]},
 		{"id": "eat_scorer", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
 			{"rat": "scorer", "do": "eat_b", "on": "bowl_1", "face": 0, "loops": 5}
 		]},
-		{"id": "eat_scallion_wash", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
-			{"rat": "scallion_wash", "do": "eat_c", "on": "bowl_1", "face": -65, "loops": 5}
+		{"id": "eat_peeler_2", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
+			{"rat": "peeler_2", "do": "eat_c", "on": "bowl_1", "face": -65, "loops": 5}
 		]},
-		{"id": "eat_porter_b", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
-			{"rat": "porter_b", "do": "eat", "on": "bowl_2", "face": 65, "loops": 5}
+		{"id": "eat_scallion_wash", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
+			{"rat": "scallion_wash", "do": "eat", "on": "bowl_2", "face": 65, "loops": 5}
 		]},
 		{"id": "eat_plater", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
 			{"rat": "plater", "do": "eat_b", "on": "bowl_2", "face": 0, "loops": 5}
 		]},
-		{"id": "eat_cracker_1", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
-			{"rat": "cracker_1", "do": "eat_c", "on": "bowl_2", "face": -65, "loops": 5}
-		]},
 		{"id": "eat_porter_a", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
-			{"rat": "porter_a", "do": "eat", "on": "bowl_3", "face": 65, "loops": 5}
+			{"rat": "porter_a", "do": "eat_c", "on": "bowl_2", "face": -65, "loops": 5}
+		]},
+		{"id": "eat_peeler_1", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
+			{"rat": "peeler_1", "do": "eat", "on": "bowl_3", "face": 65, "loops": 5}
 		]},
 		{"id": "eat_scallion_cut", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
 			{"rat": "scallion_cut", "do": "eat_b", "on": "bowl_3", "face": 0, "loops": 5}
 		]},
-		{"id": "eat_peeler_1", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
-			{"rat": "peeler_1", "do": "eat_c", "on": "bowl_3", "face": -65, "loops": 5}
+		{"id": "eat_porter_b", "after": ["garnished_1", "garnished_2", "garnished_3", "all_filled"], "steps": [
+			{"rat": "porter_b", "do": "eat_c", "on": "bowl_3", "face": -65, "loops": 5}
 		]}
 	]
 }

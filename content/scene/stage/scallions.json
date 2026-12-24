@@ -2,51 +2,50 @@
 	"note": "One rat keeps slicing, with another to rock the knife for it; that one then sprinkles the greens on every bowl that comes back to the table.",
 	"places": {
 		"bunch": {"at": [-0.755, 0.932, -0.34], "yaw": 90},
-		"dish_g": {"at": [0.29, 0.92, -0.055]},
-		"greens_1": {"at": [0.26, 0.92, -0.178]},
-		"greens_2": {"at": [-0.14, 0.92, -0.178]},
-		"greens_3": {"at": [-0.54, 0.92, -0.178]}
+		"garnish_at": {"at": [0.02, 0.92, -0.09], "yaw": 90},
+		"dry_1": {"at": [-0.26, 0.92, -0.205], "yaw": 0},
+		"dish_end": {"at": [-0.8, 0.92, -0.08]},
+		"greens_1": {"at": [0.112, 0.92, -0.15]},
+		"greens_2": {"at": [-0.288, 0.92, -0.15]},
+		"greens_3": {"at": [-0.688, 0.92, -0.15]}
 	},
 	"objects": [
 		{"id": "scallions", "type": "scallion", "state": "rinsed", "show": {"bunch": "whole"}, "at": "bunch"},
 		{"id": "scallion_knife", "type": "knife", "state": "_", "at": "hand"},
-		{"id": "dish_greens", "type": "dish", "state": "greens", "at": "dish_g"}
+		{"id": "dish_greens", "type": "dish", "state": "greens", "at": "greens_1"}
 	],
 	"tasks": [
 		{"id": "slice", "at": 1, "steps": [
-			{"crew": ["scallion_cut", "scallion_wash"], "do": {"lead": "slice_lead", "partner": "slice_rock"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "keep": "ready", "grips": [0, "brace_spine"], "loops": 12},
-			{"cue": "slice_1", "rats": ["scallion_wash"]},
-			{"rat": "scallion_cut", "wait": 3},
-			{"crew": ["scallion_cut"], "do": {"lead": "slice_lead"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "keep": "ready", "loops": 9},
+			{"crew": ["scallion_cut", "scallion_wash"], "do": {"lead": "slice_lead", "partner": "slice_rock"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "keep": "ready", "grips": [0, "brace_spine"], "loops": 9},
 			{"rat": "scallion_cut", "wait": 4},
-			{"crew": ["scallion_cut"], "do": {"lead": "slice_lead"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "keep": "ready", "loops": 9},
+			{"crew": ["scallion_cut", "scallion_wash"], "do": {"lead": "slice_lead", "partner": "slice_rock"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "keep": "ready", "grips": [0, "brace_spine"], "loops": 9},
 			{"rat": "scallion_cut", "wait": 4},
-			{"crew": ["scallion_cut"], "do": {"lead": "slice_lead"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "keep": "ready", "loops": 9},
+			{"crew": ["scallion_cut", "scallion_wash"], "do": {"lead": "slice_lead", "partner": "slice_rock"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "keep": "ready", "grips": [0, "brace_spine"], "loops": 9},
 			{"rat": "scallion_cut", "wait": 4},
-			{"crew": ["scallion_cut"], "do": {"lead": "slice_lead"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "keep": "ready", "loops": 9},
+			{"crew": ["scallion_cut", "scallion_wash"], "do": {"lead": "slice_lead", "partner": "slice_rock"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "keep": "ready", "grips": [0, "brace_spine"], "loops": 9},
 			{"rat": "scallion_cut", "wait": 4},
-			{"crew": ["scallion_cut"], "do": {"lead": "slice_lead"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "keep": "ready", "loops": 9},
+			{"crew": ["scallion_cut", "scallion_wash"], "do": {"lead": "slice_lead", "partner": "slice_rock"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "keep": "ready", "grips": [0, "brace_spine"], "loops": 9},
 			{"rat": "scallion_cut", "wait": 4},
-			{"crew": ["scallion_cut"], "do": {"lead": "slice_lead"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "loops": 6}
+			{"crew": ["scallion_cut", "scallion_wash"], "do": {"lead": "slice_lead", "partner": "slice_rock"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "keep": "ready", "grips": [0, "brace_spine"], "loops": 9},
+			{"rat": "scallion_cut", "wait": 4},
+			{"crew": ["scallion_cut", "scallion_wash"], "do": {"lead": "slice_lead", "partner": "slice_rock"}, "on": "scallions", "level": 0.92, "face": 0, "tool": "scallion_knife", "grips": [0, "brace_spine"], "loops": 9}
 		]},
-		{"id": "garnish", "after": ["slice_1"], "steps": [
-			{"rat": "scallion_wash", "pick": "dish_greens", "face": 0, "after": "on_table_1"},
-			{"rat": "scallion_wash", "put": "dish_greens", "to": "greens_1", "face": 0},
-			{"rat": "scallion_wash", "do": "sprinkle", "on": "bowl_1", "face": 0},
-			{"state": "bowl_1", "is": "garnished", "rat": "scallion_wash", "on": "contact"},
-			{"cue": "garnished_1", "rats": ["scallion_wash"]},
-			{"rat": "scallion_wash", "pick": "dish_greens", "face": 0, "after": "on_table_2"},
-			{"rat": "scallion_wash", "put": "dish_greens", "to": "greens_2", "face": 0},
-			{"rat": "scallion_wash", "do": "sprinkle", "on": "bowl_2", "face": 0},
-			{"state": "bowl_2", "is": "garnished", "rat": "scallion_wash", "on": "contact"},
-			{"cue": "garnished_2", "rats": ["scallion_wash"]},
-			{"rat": "scallion_wash", "pick": "dish_greens", "face": 0, "after": "on_table_3"},
-			{"rat": "scallion_wash", "put": "dish_greens", "to": "greens_3", "face": 0},
-			{"rat": "scallion_wash", "do": "sprinkle", "on": "bowl_3", "face": 0},
-			{"state": "bowl_3", "is": "garnished", "rat": "scallion_wash", "on": "contact"},
-			{"cue": "garnished_3", "rats": ["scallion_wash"]},
-			{"rat": "scallion_wash", "pick": "dish_greens", "face": 0},
-			{"rat": "scallion_wash", "put": "dish_greens", "to": "dish_g", "face": 0}
+		{"id": "garnish", "steps": [
+			{"rat": "peeler_1", "do": "sprinkle", "on": "bowl_1", "face": 90, "after": "on_table_1"},
+			{"state": "bowl_1", "is": "garnished", "rat": "peeler_1", "on": "contact"},
+			{"cue": "garnished_1", "rats": ["peeler_1"]},
+			{"rat": "peeler_1", "pick": "dish_greens", "face": 90},
+			{"rat": "peeler_1", "put": "dish_greens", "to": "greens_2", "face": 90},
+			{"rat": "peeler_1", "do": "sprinkle", "on": "bowl_2", "face": 90, "after": "on_table_2"},
+			{"state": "bowl_2", "is": "garnished", "rat": "peeler_1", "on": "contact"},
+			{"cue": "garnished_2", "rats": ["peeler_1"]},
+			{"rat": "peeler_1", "pick": "dish_greens", "face": 90},
+			{"rat": "peeler_1", "put": "dish_greens", "to": "greens_3", "face": 90},
+			{"rat": "peeler_1", "do": "sprinkle", "on": "bowl_3", "face": 90, "after": "on_table_3"},
+			{"state": "bowl_3", "is": "garnished", "rat": "peeler_1", "on": "contact"},
+			{"cue": "garnished_3", "rats": ["peeler_1"]},
+			{"rat": "peeler_1", "pick": "dish_greens", "face": 90},
+			{"rat": "peeler_1", "put": "dish_greens", "to": "dish_end", "face": -90}
 		]}
 	]
 }

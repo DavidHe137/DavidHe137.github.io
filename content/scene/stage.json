@@ -468,19 +468,43 @@
 		},
 		"p_porter_a": {
 			"at": [
-				-0.82,
+				-0.42,
 				0.92,
-				-0.165
+				-0.205
 			],
-			"yaw": 90
+			"yaw": 0
 		},
 		"p_porter_b": {
 			"at": [
-				-0.82,
+				-0.58,
 				0.92,
-				-0.075
+				-0.205
 			],
-			"yaw": 90
+			"yaw": 0
+		},
+		"b1_home": {
+			"at": [
+				-0.26,
+				0.92,
+				-0.08
+			],
+			"yaw": 0
+		},
+		"b2_home": {
+			"at": [
+				-0.42,
+				0.92,
+				-0.08
+			],
+			"yaw": 0
+		},
+		"b3_home": {
+			"at": [
+				-0.58,
+				0.92,
+				-0.08
+			],
+			"yaw": 0
 		},
 		"ladle_home": {
 			"at": [
@@ -657,19 +681,19 @@
 			"id": "bowl_1",
 			"type": "serving_bowl",
 			"state": "empty",
-			"at": "t1"
+			"at": "b1_home"
 		},
 		{
 			"id": "bowl_2",
 			"type": "serving_bowl",
 			"state": "empty",
-			"at": "t2"
+			"at": "b2_home"
 		},
 		{
 			"id": "bowl_3",
 			"type": "serving_bowl",
 			"state": "empty",
-			"at": "t3"
+			"at": "b3_home"
 		}
 	],
 	"tasks": []

@@ -29,14 +29,14 @@
 			{"cue": "salted", "rats": ["seasoner"]}
 		]},
 		{"id": "crackers_off", "after": ["eggs"], "steps": [
-			{"rat": "cracker_1", "back": 0.15},
+			{"rat": "cracker_1", "stepBack": 0.15, "side": 28},
 			{"cue": "whisked", "rats": ["cracker_1", "cracker_2"]},
-			{"rat": "cracker_1", "go": "on_board_b", "after": "tomatoes_in"}
+			{"rat": "cracker_1", "go": "on_board_c", "after": "scorer_off"}
 		]},
 		{"id": "cracker_2_off", "after": ["eggs"], "steps": [
-			{"rat": "cracker_2", "back": 0.16},
+			{"rat": "cracker_2", "stepBack": 0.16},
 			{"cue": "whisked_2", "rats": ["cracker_2"]},
-			{"rat": "cracker_2", "go": "on_board_c", "after": "tomatoes_in"}
+			{"rat": "cracker_2", "go": "on_board_b", "after": "scorer_off"}
 		]}
 	]
 }

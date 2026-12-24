@@ -29,7 +29,7 @@
 			{"rat": "peeler_2", "pick": "tomato_2", "face": 0},
 			{"rat": "peeler_2", "put": "tomato_2", "to": "in_1", "face": 90, "after": "took_3"},
 			{"cue": "on_board_2", "rats": ["peeler_2"]},
-			{"rat": "peeler_2", "go": "t1_a_wait"}
+			{"rat": "peeler_2", "go": "dry_1"}
 		]},
 		{"id": "peel_1", "at": 2.2, "steps": [
 			{"rat": "peeler_1", "do": "peel_tug", "on": "tomato_1", "face": 0},
@@ -40,7 +40,7 @@
 			{"rat": "peeler_1", "pick": "tomato_1", "face": 0},
 			{"rat": "peeler_1", "put": "tomato_1", "to": "in_2", "face": 90},
 			{"cue": "on_board_1", "rats": ["peeler_1"]},
-			{"rat": "peeler_1", "go": "t3_d_wait"}
+			{"rat": "peeler_1", "go": "garnish_at"}
 		]},
 		{"id": "feed", "at": 1, "steps": [
 			{"rat": "scorer", "pick": "tomato_3", "face": -90},
@@ -68,7 +68,8 @@
 			{"rat": "scorer", "go": "over_bowl", "after": "eggs_out"},
 			{"drop": "tomato_1", "into": "egg_bowl", "slot": [0, 0.045, 0.02], "rat": "scorer", "on": "now", "arc": 0.05},
 			{"cue": "tomatoes_in", "rats": ["scorer"]},
-			{"rat": "scorer", "go": "on_board_a"}
+			{"rat": "scorer", "go": "on_board_d"},
+			{"cue": "scorer_off", "rats": ["scorer"]}
 		]},
 		{"id": "wedges", "steps": [
 			{"crew": ["chopper"], "do": {"lead": "wedge_lead"}, "on": "tomato_3", "level": 0.92, "face": 0, "tool": "knife", "keep": "ready", "after": "cut_3"},
@@ -89,7 +90,8 @@
 			{"state": "tomato_1", "is": "wedges", "rat": "chopper", "on": "cut3"},
 			{"drop": "tomato_1", "to": "cut_done", "rat": "chopper", "on": "slide", "dur": 0.5, "arc": 0},
 			{"cue": "wedged_1", "rats": ["chopper"]},
-			{"rat": "chopper", "back": 0.19}
+			{"rat": "chopper", "stepBack": 0.19},
+			{"rat": "chopper", "go": "on_board_a", "after": "scorer_off"}
 		]}
 	]
 }

@@ -1,6 +1,7 @@
 {
 	"note": "At the pot the next noodles go in; at the colander the plater fills the bowls the porters bring, and the porters hold them up to the chef for the sauce.",
 	"places": {
+		"lane_e": {"at": [0.5, 0.92, -0.415], "yaw": -90},
 		"hold_up": {"at": [0.7685147999999999, 0.92, -0.3843476], "yaw": 53}
 	},
 	"objects": [
@@ -18,37 +19,46 @@
 			{"state": "noodles", "is": "cooked", "rat": "noodle_cook", "on": "splash"}
 		]},
 		{"id": "bowl_1", "after": ["tomatoes_in"], "steps": [
-			{"rat": "porter_a", "pick": "bowl_1", "face": 0},
-			{"rat": "porter_a", "put": "bowl_1", "to": "fill", "face": -90},
-			{"cue": "fill_1", "rats": ["porter_a"]},
-			{"rat": "porter_a", "pick": "bowl_1", "face": -90, "after": "filled_1"},
-			{"cue": "gone_1", "rats": ["porter_a"]},
-			{"rat": "porter_a", "go": "hold_up", "after": "take_ladle"},
-			{"cue": "bowl_1_up", "rats": ["porter_a"]},
-			{"rat": "porter_a", "put": "bowl_1", "to": "t1", "face": 0, "after": "sauced_1"},
-			{"cue": "on_table_1", "rats": ["porter_a"]}
+			{"rat": "peeler_2", "pick": "bowl_1", "face": 0},
+			{"rat": "peeler_2", "put": "bowl_1", "to": "fill", "face": 90},
+			{"cue": "fill_1", "rats": ["peeler_2"]},
+			{"rat": "peeler_2", "pick": "bowl_1", "face": 90, "after": "filled_1"},
+			{"cue": "gone_1", "rats": ["peeler_2"]},
+			{"rat": "peeler_2", "go": "hold_up", "after": "take_ladle"},
+			{"cue": "bowl_1_up", "rats": ["peeler_2"]},
+			{"rat": "peeler_2", "go": "lane_e", "after": ["sauced_1"]},
+			{"rat": "peeler_2", "put": "bowl_1", "to": "t1", "face": -90},
+			{"cue": "on_table_1", "rats": ["peeler_2"]},
+			{"rat": "peeler_2", "go": "t1_d"},
+			{"rat": "peeler_2", "do": "reared_idle"}
 		]},
-		{"id": "bowl_2", "after": ["gone_1"], "steps": [
-			{"rat": "porter_b", "pick": "bowl_2", "face": 0},
-			{"rat": "porter_b", "put": "bowl_2", "to": "fill", "face": -90},
-			{"cue": "fill_2", "rats": ["porter_b"]},
-			{"rat": "porter_b", "pick": "bowl_2", "face": -90, "after": "filled_2"},
-			{"cue": "gone_2", "rats": ["porter_b"]},
-			{"rat": "porter_b", "go": "hold_up", "after": "on_table_1"},
-			{"cue": "bowl_2_up", "rats": ["porter_b"]},
-			{"rat": "porter_b", "put": "bowl_2", "to": "t2", "face": 0, "after": "sauced_2"},
-			{"cue": "on_table_2", "rats": ["porter_b"]}
+		{"id": "bowl_2", "after": ["bowl_1_up"], "steps": [
+			{"rat": "porter_a", "pick": "bowl_2", "face": 0},
+			{"rat": "porter_a", "put": "bowl_2", "to": "fill", "face": 90},
+			{"cue": "fill_2", "rats": ["porter_a"]},
+			{"rat": "porter_a", "pick": "bowl_2", "face": 90, "after": "filled_2"},
+			{"cue": "gone_2", "rats": ["porter_a"]},
+			{"rat": "porter_a", "go": "hold_up", "after": "on_table_1"},
+			{"cue": "bowl_2_up", "rats": ["porter_a"]},
+			{"rat": "porter_a", "go": "lane_e", "after": ["sauced_2", "garnished_1"]},
+			{"rat": "porter_a", "put": "bowl_2", "to": "t2", "face": -90},
+			{"cue": "on_table_2", "rats": ["porter_a"]},
+			{"rat": "porter_a", "go": "t2_d"},
+			{"rat": "porter_a", "do": "reared_idle"}
 		]},
-		{"id": "bowl_3", "after": ["on_table_1", "gone_2"], "steps": [
-			{"rat": "porter_a", "pick": "bowl_3", "face": 0},
-			{"rat": "porter_a", "put": "bowl_3", "to": "fill", "face": -90},
-			{"cue": "fill_3", "rats": ["porter_a"]},
-			{"rat": "porter_a", "pick": "bowl_3", "face": -90, "after": "filled_3"},
-			{"cue": "gone_3", "rats": ["porter_a"]},
-			{"rat": "porter_a", "go": "hold_up", "after": "on_table_2"},
-			{"cue": "bowl_3_up", "rats": ["porter_a"]},
-			{"rat": "porter_a", "put": "bowl_3", "to": "t3", "face": 0, "after": "sauced_3"},
-			{"cue": "on_table_3", "rats": ["porter_a"]}
+		{"id": "bowl_3", "after": ["bowl_2_up"], "steps": [
+			{"rat": "porter_b", "pick": "bowl_3", "face": 0},
+			{"rat": "porter_b", "put": "bowl_3", "to": "fill", "face": 90},
+			{"cue": "fill_3", "rats": ["porter_b"]},
+			{"rat": "porter_b", "pick": "bowl_3", "face": 90, "after": "filled_3"},
+			{"cue": "gone_3", "rats": ["porter_b"]},
+			{"rat": "porter_b", "go": "hold_up", "after": "on_table_2"},
+			{"cue": "bowl_3_up", "rats": ["porter_b"]},
+			{"rat": "porter_b", "go": "lane_e", "after": ["sauced_3", "garnished_2"]},
+			{"rat": "porter_b", "put": "bowl_3", "to": "t3", "face": -90},
+			{"cue": "on_table_3", "rats": ["porter_b"]},
+			{"rat": "porter_b", "go": "t3_d"},
+			{"rat": "porter_b", "do": "reared_idle"}
 		]},
 		{"id": "portions", "steps": [
 			{"crew": ["plater"], "do": {"lead": "portion_lead"}, "at": "p_plater", "face": 90, "tool": "plating_spider", "keep": "ready", "after": "fill_1"},
