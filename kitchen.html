@@ -50,8 +50,8 @@
 				const M = "/assets/models/", A = "/content/scene/", B = "/assets/backdrop/";
 				const high = [M + "kitchen_lean.glb", "/content/site.json", "/content/papers.json", A + "engine.json", "/assets/env/kitchen_probe_128.hdr", "/assets/textures/lightmaps/lightmaps.json", "/assets/textures/lightmaps/lights.json",
 					B + "backdrop.json", B + "sky.webp", B + "far.webp", B + "masks.webp", B + "water.webp", B + "mid.webp", B + "near.webp", B + "veil.webp", M + "props_lean.glb", "/assets/env/env.json"];
-				const low = [M + "rat.glb", M + "rat_anims.glb", "/content/scene/animation.json", A + "animation/eggs.json", A + "animation/tomato.json", A + "animation/noodles.json", A + "animation/wok.json", A + "animation/household.json",
-					A + "animation.collision.bin", A + "touchups.json", A + "animation.bake.bin", A + "fx.json", M + "record_player_lean.glb", M + "rat_dances.glb", "/content/music/playlist.json", "/content/music/worlds_end_rhapsody.beats.json", "/content/music/worlds_end_rhapsody.choreo.json", "/docs/contracts/character.json"];
+				const low = [M + "rat.glb", M + "rat_anims.glb", A + "stage.json", ...["eggs", "tomatoes", "wok", "noodles", "scallions", "table"].map((s) => A + "stage/" + s + ".json"),
+					A + "stage.collision.bin", A + "stage.ways.json", A + "fx.json", M + "record_player_lean.glb", M + "rat_dances.glb", "/content/music/playlist.json", "/content/music/worlds_end_rhapsody.beats.json", "/content/music/worlds_end_rhapsody.choreo.json", "/docs/contracts/character.json"];
 				const F = window.fetch.bind(window), P = new Map();
 				const go = (u, priority) => P.set(u, F(u, { credentials: "same-origin", priority }).catch(() => null));
 				high.forEach((u) => go(u, "high"));

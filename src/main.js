@@ -378,7 +378,7 @@ stats.phase = "characters";
 // Characters (owned by the brigade unit: src/engine/brigade.js)
 await loadBrigade(env); mark("rats");
 await slice();
-fx = await setupFX(env); mark("fx");
+fx = ctx.fx = await setupFX(env); mark("fx");
 await slice();
 stats.standins = standins;
 // bookmarks that follow live objects (only when the user hasn't moved off the start pose yet)

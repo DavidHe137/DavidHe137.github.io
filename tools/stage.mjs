@@ -6,6 +6,7 @@
 //                                  (--focus chef,ladle: only what concerns them, quicker; --only "regex": hide other lines)
 //   node tools/stage.mjs shot out.jpg --t 40,44.5,50 --cam wok,wok_left   one picture with all of them; or --pos x,y,z --at x,y,z --fov 34
 //   node tools/stage.mjs map out.png 44 [--x0 -1 --x1 0.4]    the floor from above: things, rats and where there is room to walk
+//   node tools/stage.mjs moments dir [--every 12 --from 3]     pictures of the whole round for a review, four views each
 //   node tools/stage.mjs does chef 40 80                      the clips a rat goes through, and which step each comes from
 //   node tools/stage.mjs reload | down
 import { spawn } from "node:child_process"; import fs from "node:fs"; import path from "node:path";
@@ -29,6 +30,7 @@ export const STATIONS = {
 	scallions: "scallion_cut,scallion_wash,scallions,scallion_knife,dish_greens",
 	table: "porter_a,porter_b,bowl_1,bowl_2,bowl_3",
 };
+const REVIEW = { left: [[-0.5, 1.33, 0.35], [-0.5, 0.95, -0.28], 42], middle: [[0.35, 1.33, 0.35], [0.35, 0.96, -0.28], 42], right: [[1.15, 1.5, 0.45], [1.2, 1.02, -0.25], 42] };
 const say = async (q, body) => { let r; try { r = await fetch(url + q, body === undefined ? {} : { method: "POST", body }); } catch { console.log(`no page on port ${port}: node tools/stage.mjs up`); process.exit(2); } return r.text(); };
 if (cmd === "up") {
 	const log = path.join(process.env.TMPDIR || "/tmp", `stage-${port}.log`), fd = fs.openSync(log, "w"), c = spawn("node", [path.join(root, "tools/stage_daemon.mjs"), "--port", port, "--plan", o.plan || "/content/scene/stage.json"], { detached: true, stdio: ["ignore", fd, fd] }); c.unref();
@@ -45,11 +47,15 @@ if (cmd === "up") {
 	console.log(`${S.length} faults${re ? ` of ${L.length}` : ""}`);
 } else if (cmd === "shot") {
 	const T = String(o.t || 0).split(",").map(Number), J = [], cams = (o.pos ? ["here"] : (o.cam || "wide").split(","));
-	for (const t of T) for (const c of cams) { const k = c === "here" ? [o.pos.split(",").map(Number), o.at.split(",").map(Number), +(o.fov || 36)] : CAMS[c] || CAMS.wide; J.push({ name: `${t}s ${c}`, t, pos: k[0], at: k[1], fov: k[2] }); }
+	for (const t of T) for (const c of cams) { const k = c === "home" ? [] : c === "here" ? [o.pos.split(",").map(Number), o.at.split(",").map(Number), +(o.fov || 36)] : CAMS[c] || CAMS.wide; J.push({ name: `${t}s ${c}`, t, pos: k[0], at: k[1], fov: k[2] }); }
 	J.sort((p, q) => p.t - q.t); console.log((await say(`shot?sheet=${encodeURIComponent(path.resolve(a[0]))}&cols=${o.cols || (cams.length > 1 ? cams.length : Math.min(4, T.length))}`, JSON.stringify(J))).trim(), a[0]);
-} else if (cmd === "map") console.log(await say(`map?t=${a[1]}&out=${encodeURIComponent(path.resolve(a[0]))}${o.x0 ? "&x0=" + o.x0 : ""}${o.x1 ? "&x1=" + o.x1 : ""}`));
+} else if (cmd === "moments") { // pictures for a review (.claude/workflows/kitchen-review.js): every so many seconds the view a visitor has, and the whole counter in three close-ups
+	const dir = path.resolve(a[0]), every = +(o.every || 12), from = +(o.from || 3), L = +(await say("eval", "(d)=>d.stage.last")); fs.mkdirSync(dir, { recursive: true });
+	for (let t = from; t < L; t += every) { const J = ["home", "left", "middle", "right"].map((c) => { const k = REVIEW[c]; return { name: `${t}s ${c}`, t, ...(k ? { pos: k[0], at: k[1], fov: k[2] } : {}) }; }); const f = path.join(dir, `t${String(Math.round(t)).padStart(3, "0")}.jpg`); await say(`shot?sheet=${encodeURIComponent(f)}&cols=2&w=1000`, JSON.stringify(J)); console.log(f); }
+}
+else if (cmd === "map") console.log(await say(`map?t=${a[1]}&out=${encodeURIComponent(path.resolve(a[0]))}${o.x0 ? "&x0=" + o.x0 : ""}${o.x1 ? "&x1=" + o.x1 : ""}`));
 else if (cmd === "does") console.log(await say("eval", `(d,e)=>d.schedule.segments[${JSON.stringify(a[0])}].filter(s=>s.t1>${+a[1] || 0}&&s.t0<${+a[2] || 1e9}).map(s=>{const q=d.stage.poseAt(${JSON.stringify(a[0])},s.t0+1e-3);return s.t0.toFixed(1)+"-"+s.t1.toFixed(1)+" "+s.kind+" "+s.clip+" at "+q.p.x.toFixed(3)+", "+q.p.z.toFixed(3)+" y "+q.p.y.toFixed(3)+" facing "+(q.yaw*57.3).toFixed(0)+(s.fill?" (waits)":"")+" from "+(s.src||"")}).join("\\n")`));
 else if (cmd === "eval") console.log(await say("eval", fs.existsSync(a[0]) ? fs.readFileSync(a[0], "utf8") : a[0]));
 else if (cmd === "reload") console.log(await say("reload"));
 else if (cmd === "down") console.log(await say("quit"));
-else console.log("up | plan | check t0 t1 | shot out.jpg --t --cam | map out.png t | does rat t0 t1 | eval | reload | down\ncameras: " + Object.keys(CAMS).join(", "));
+else console.log("up | plan | check t0 t1 | moments dir | shot out.jpg --t --cam | map out.png t | does rat t0 t1 | eval | reload | down\ncameras: " + Object.keys(CAMS).join(", "));

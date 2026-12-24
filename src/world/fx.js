@@ -164,10 +164,12 @@ export async function createFX(ctx = {}) {
 		const f = tmp.f.set(Math.sin(yaw), 0, Math.cos(yaw));
 		const hand = tmp.hand.copy(P).addScaledVector(f, at.reach ?? 0.08).addScaledVector(UP, at.height ?? 0.06);
 		const anchor = nearest(at.anchors, hand, at.snap, tmp.a);
+		const top = anchor ? 0 : director?.ground?.(hand.x, hand.z, P.y + 0.06, 0) || 0, on = top > P.y && top < P.y + 0.06 ? top : P.y; // it stands on the counter and cuts on the board before it
+		hand.y += on - P.y;
 		const o = tmp.o.copy(anchor ? tmp.a : hand);
 		if (anchor) { o.y += at.anchorLift || 0; if (at.offset) o.add(tmp.b.fromArray(at.offset)); }
 		const p = presetFor(pname, anchor);
-		const floorY = p.floor === "none" ? -Infinity : p.floor === "ground" ? P.y : anchor ? tmp.a.y : P.y;
+		const floorY = p.floor === "none" ? -Infinity : p.floor === "ground" ? on : anchor ? tmp.a.y : on;
 		const target = p.type === "stream" ? streamTarget(p, o, f) : null;
 		return { p, base: makeBase(o, f, floorY, anchor, target, seed, scale) };
 	}
@@ -474,6 +476,7 @@ export async function createFX(ctx = {}) {
 		setCamera(c) { camera = c; },
 		setTint(c) { shared.tint.value.set(c); },
 		resolve,
+		list: () => director.eventsBetween(0, director.duration).flatMap((e) => { const n = resolve(e.name, e.data, e.clip), q = presets[n] && poseOf(e), r = q && baseFromPose(n, q.P, q.yaw, 1); return r ? [{ t: e.t, rat: e.rat, clip: e.clip, event: e.name, preset: n, at: r.base.o.toArray(), floor: r.base.floor }] : []; }), // everything the round sets off (tools)
 		stats: () => ({ bits: bits.count, soft: soft.count, effects, drawCalls: (bits.count ? 1 : 0) + (soft.count ? 1 : 0) }),
 		update,
 	};

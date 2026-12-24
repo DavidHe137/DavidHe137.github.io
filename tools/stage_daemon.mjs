@@ -83,7 +83,7 @@ const what = body.trim() || null;
 		if (u.pathname === "/shot") {
 			const out = u.searchParams.get("out"), sheet = u.searchParams.get("sheet"), J = JSON.parse(body), t0 = Date.now(), pics = []; if (out) fs.mkdirSync(out, { recursive: true });
 			for (const j of J) {
-				await p.evaluate(async (j) => { const T = window.__engine.THREE, rig = window.__cam.active; if (j.pos) rig.set({ pos: new T.Vector3(...j.pos), target: new T.Vector3(...j.at), fov: j.fov || 40, fStop: 16 }); await window.__seek(j.t, 3); window.__idle = false; await window.__seek(j.t, 3); window.__idle = true; }, j);
+				await p.evaluate(async (j) => { const T = window.__engine.THREE, rig = window.__cam.active; if (j.pos) rig.set({ pos: new T.Vector3(...j.pos), target: new T.Vector3(...j.at), fov: j.fov || 40, fStop: 16 }); else rig.set((await import("/src/engine/camera.js")).BOOKMARKS.default); await window.__seek(j.t, 3); window.__idle = false; await window.__seek(j.t, 3); window.__idle = true; }, j);
 				const r = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 88 }); if (out) fs.writeFileSync(path.join(out, j.name + ".jpg"), Buffer.from(r.data, "base64")); if (sheet) pics.push(r.data);
 			}
 			if (sheet) { // all of them on one picture, each with its name

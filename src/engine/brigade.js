@@ -1,6 +1,6 @@
 import { prepareDirectorDance } from "./dance_bridge.js";
 // The brigade: rats + director integration (SPEC §4, §17, §18, §20b). Owned by the engine "brigade" unit.
-// The animation track's director owns the roster (content/scene/animation.json) and asks us for each rat
+// The animation track's director owns the roster (content/scene/stage.json) and asks us for each rat
 // through ratFactory -> character createRat. main.js calls loadBrigade(env) once; per-frame work goes through
 // env.updaters.
 //
@@ -66,7 +66,7 @@ export async function loadBrigade(env) {
 		// Character API: createRat(id, {quality, look, lod, fur}) -> {object, setLOD, update(dt, t), stats, ...}
 		try {
 			if (dirMod?.createDirector && animGltf) {
-				const cfg = await json(env.params?.get("plan") || "/content/scene/animation.json").catch(() => null); // ?plan=: another script (tools)
+				const cfg = await json(env.params?.get("plan") || "/content/scene/stage.json").catch(() => null); // ?plan=: another script (tools)
 				renderer.localClippingEnabled = true; // director contract
 				const pa = ctx.propsApi;
 				const dh = await prepareDirectorDance(env, animGltf, rigMod); // dance-wiring unit: dance clips + late-bound driver
@@ -108,7 +108,7 @@ export async function loadBrigade(env) {
 					ctx.director.dispose();
 					for (const r of Object.values(ctx.director.ratObjects)) r.traverse((o) => { const q = o.userData.rest0; if (q) { o.position.copy(q[0]); o.quaternion.copy(q[1]); o.scale.copy(q[2]); } }); // the clips are fitted to the pose they are found in
 					ctx.director = await mod.createDirector({ ...dh.opts, scene, anims: dh.anims, rats: ctx.director.ratObjects, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: plan, quality: env.quality.name, seed: 7, t: time.t });
-					ctx.fx?.setDirector?.(ctx.director);
+					ctx.fx?.api?.setDirector?.(ctx.director);
 					lastT = NaN;
 					return ctx.director;
 				};
