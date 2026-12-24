@@ -597,7 +597,7 @@ export function compileStage(cx) {
 			if (far > (st.far ?? DROP_MAX)) bad(`${st.drop} flies ${(far * 100).toFixed(0)} cm into ${st.into || st.to}`);
 			const dur = st.dur ?? Math.max(0.16, Math.sqrt(2 * Math.max(0.01, p0.y - end.y) / 9.8) + far * 1.6);
 			for (const c of CREW) if (c.tool === st.drop && c.t1 === Infinity) c.t1 = t0;
-			if (st.into) { objPush(st.drop, { t0, mode: "path", p0, inTo: st.into, slot: st.slot || [0, 0, 0], dur, arc: st.arc ?? far * 0.35, ...(st.lift ? { lift: st.lift, by: st.rat } : {}), ...(st.over ? { over: { v: st.over, slot: was.slot || [0, 0, 0] } } : {}) }); objPush(st.drop, { t0: t0 + dur, mode: "in", in: st.into, slot: st.slot || [0, 0, 0], ...(st.slotRot ? { rot: new THREE.Quaternion().setFromEuler(new THREE.Euler(...st.slotRot.map((v) => v * DEG))) } : {}) }); }
+			if (st.into) { objPush(st.drop, { t0, mode: "path", p0, inTo: st.into, slot: st.slot || [0, 0, 0], dur, arc: st.arc ?? far * 0.35, ...(st.lift ? { lift: st.lift, by: st.rat, ...(st.slotRot ? { rot: new THREE.Quaternion().setFromEuler(new THREE.Euler(...st.slotRot.map((v) => v * DEG))) } : {}) } : {}), ...(st.over ? { over: { v: st.over, slot: was.slot || [0, 0, 0] } } : {}) }); objPush(st.drop, { t0: t0 + dur, mode: "in", in: st.into, slot: st.slot || [0, 0, 0], ...(st.slotRot ? { rot: new THREE.Quaternion().setFromEuler(new THREE.Euler(...st.slotRot.map((v) => v * DEG))) } : {}) }); }
 			else { const r = rest(st); objPush(st.drop, { t0, mode: "path", p0, p1: r.p, dur, arc: st.arc ?? far * 0.35 }); objPush(st.drop, { ...r, t0: t0 + dur }); }
 			if (S.holding === st.drop) S.holding = null;
 		},

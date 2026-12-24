@@ -38,6 +38,7 @@
 // billboards), blue gas flames + flicker light, simmer bubbles, bobbing stew chunks, tea-mug and kettle
 // wisps, candle flame + flicker light. Everything animates only from the t passed in (deterministic).
 import { compostBowl, compostHeap, eggBowl, eggHeap, servingPlate, skimmerBasket, standLabel, wokFood, crateLid } from "./dishes.js";
+import { settleProps } from "./settle.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -98,6 +99,7 @@ function setupProps(root, { quality = "high", effects = true } = {}) {
 			if (stand && !box.isEmpty()) stand.add(standLabel(kind, box));
 		}
 	}
+	settleProps(object); // single pieces that hung in the air (settle.js)
 	// the floor plan of the stage script (docs/contracts/stage.md): offsets on the authored places
 	for (const [name, d] of Object.entries(MOVED)) { const o = object.getObjectByName(name); if (!o) continue; o.position.add(new THREE.Vector3(d[0], d[1], d[2])); if (d[3]) o.scale.multiply(new THREE.Vector3(...[d[3]].flat(), ...(d[3].length ? [] : [d[3], d[3]]))); }
 	// the cooks' crate: both of them stand on it with their toes over the hob's edge, so it is wider than it was made, under a lid
@@ -801,9 +803,14 @@ export const MOVED = {
 	prop_ice_bath: [-0.76, 0, -0.01], // beside the rats who peel what was in it
 	prop_candle: [-0.548, 0.0795, -0.12], // on the window sill
 	prop_crock: [0.002, 0, 0.0125], // off the counter's upstand
-	prop_jars: [0, 0, 0.003, 0.78], // (a fourth number: its size)
 	prop_wok: [0, -0.002, 0], // down on its bars
 	stand_noodle_cook: [0, 0, 0.007, [1, 1.085, 1]], // it stood 6 mm in the pot; as much higher as the pot is
+	prop_jars: [0, 0, 0.0085, 0.78], // off the counter's upstand (a fourth number: its size)
+	wine_bottle: [0, 0, 0.0095], wine_inside: [0, 0, 0.0095], prop_wine_merged_MAT_atlas_2: [0, 0, 0.0095], // the bottle too; not its glass
+	wine_foil: [0, 0, 0.0095], wine_label: [0, 0, 0.0095], plant_2: [-1.2, 0.46, 0], bowls: [0.016, 0, -0.045], umbrella: [0, 0, -0.0315], // (the same things in props.glb; empty nodes in props_lean.glb)
+	prop_shelf_dressing_merged_FOOD_atlas_ds_21: [-1.2, 0.46, 0], // the leaves of the small plant that hung beside the hood (its pot: settle.js)
+	crate_stencil: [0, 0, -0.0007], // printed on the crate, not in front of it
+	prop_rainwear: [0, 0, -0.0055], // the rail with the hooks was not on the wall
 	prop_rainwear_merged_MAT_atlas_ds: [0.035, 0, 0, [0.82, 1, 1]], // the jacket's sleeve was in the side wall
 	prop_sugar_jar: [0, 0, 0.045], // off the bowls behind it
 	stand_ladle: [-1.777, -0.036, -0.391], // the matchbox: the step of whoever fills the bowls with noodles
@@ -894,7 +901,7 @@ function mergeStatic(object, quality) {
 			const toObj = !r.userData?.rides_on && !/^dyn_/.test(r.name) && (DRESSING.test(r.name) || !MOVABLE.test(r.name));
 			const geoms = meshes.map((o) => bake(o, toObj ? new THREE.Matrix4().copy(object.matrixWorld).invert() : inv, true));
 			if (toObj) dressingGeoms.push(...geoms);
-			else { const g = mergeGeometries(geoms, false); if (g) { const mm = new THREE.Mesh(g, flatMat); mm.name = r.name + "_merged"; mm.castShadow = mm.receiveShadow = true; r.add(mm); after++; } }
+			else { const g = mergeGeometries(geoms, false); if (g) { const mm = new THREE.Mesh(g, flatMat); mm.name = r.name + "_merged"; mm.userData.mergeOf = meshes.length; mm.castShadow = mm.receiveShadow = true; r.add(mm); after++; } }
 		} else {
 			const byMat = new Map();
 			for (const o of meshes) { const key = o.material.uuid + (o.geometry.attributes.uv ? "u" : "") + (o.geometry.attributes.normal ? "n" : ""); if (!byMat.has(key)) byMat.set(key, []); byMat.get(key).push(o); }
@@ -907,7 +914,7 @@ function mergeStatic(object, quality) {
 			}
 			continue;
 		}
-		for (const o of meshes) o.visible = false;
+		for (const o of meshes) { o.visible = false; o.userData.merged = true; } // (tools/check/room.js looks at the parts)
 	}
 	if (low) {  // all static glass -> one cheap transparent mesh
 		const glass = [];
@@ -916,14 +923,14 @@ function mergeStatic(object, quality) {
 			const g = mergeGeometries(glass.map((o) => bake(o, new THREE.Matrix4().copy(object.matrixWorld).invert(), true)), false);
 			if (g) {
 				const mm = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ name: "PROPS_glass_low", vertexColors: true, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false }));
-				mm.name = "props_glass_merged"; mm.renderOrder = 2; object.add(mm); after++; before += glass.length;
-				for (const o of glass) o.visible = false;
+				mm.name = "props_glass_merged"; mm.userData.mergeOf = glass.length; mm.renderOrder = 2; object.add(mm); after++; before += glass.length;
+				for (const o of glass) { o.visible = false; o.userData.merged = true; }
 			}
 		}
 	}
 	if (low && dressingGeoms.length) {
 		const g = mergeGeometries(dressingGeoms, false);
-		if (g) { const mm = new THREE.Mesh(g, flatMat); mm.name = "props_dressing_merged"; mm.castShadow = false; mm.receiveShadow = true; object.add(mm); after++; }
+		if (g) { const mm = new THREE.Mesh(g, flatMat); mm.name = "props_dressing_merged"; mm.userData.mergeOf = dressingGeoms.length; mm.castShadow = false; mm.receiveShadow = true; object.add(mm); after++; }
 	}
 	return { before, after };
 }

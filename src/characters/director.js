@@ -1484,7 +1484,7 @@ export async function createDirector(opts) {
 		if (crewNow.length || inUse.length) placeObjects(tt); // tools first, so partner paws can land on them
 		for (const id of ids) { rigs[id].setHandTarget("L", null); rigs[id].setHandTarget("R", null); rigs[id].setHandShift(null); }
 		for (const k in OBJ) { // both paws stay where they are on the tool, wherever it goes and however it turns; from one grip to the next they slide along it
-			const iv = ivAt(k, tt); if (iv.mode === "path" && iv.lift && objects[k]._last?.gL) { const o = objects[k], w = 1 - smooth(((tt - iv.t0) / iv.dur - 0.85) / 0.15); for (const hs of ["L", "R"]) rigs[iv.by].setHandTarget(hs, tmpA.copy(o._last["g" + hs]).applyQuaternion(o.holder.quaternion).add(o.holder.position), w, 0.6); continue; }
+			const iv = ivAt(k, tt); if (iv.mode === "path" && iv.lift && objects[k]._last?.gL) { const o = objects[k], w = 1 - smooth(((tt - iv.t0) / iv.dur - 0.85) / 0.15); for (const hs of ["L", "R"]) rigs[iv.by].setHandTarget(hs, tmpA.copy(o._last["g" + hs]).applyQuaternion(o.holder.quaternion).add(o.holder.position), w, 0.85); continue; }
 			if (iv.mode !== "held") continue; const o = objects[k], R = rigs[iv.rat];
 			if (iv.tip) { if (o.track?.t === tt) R.setHandShift(rimShift(k, ratObjects[iv.rat].position, tmpA)); continue; }
 			const G = o.mouth || !holdFrame(k).tool || o.type === "egg" ? null : gripsAt(k, iv, tt);
@@ -1534,7 +1534,7 @@ export async function createDirector(opts) {
 			if (!o || !rig) continue;
 			if (c.sides) { // both paws on whatever it holds, also while it is lifted, handed over and set down: on the rim nearest to the rat
 				const H = holdFrame(c.tool), r = ratObjects[c.rat], bx = sizeOf(c.tool), w2 = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.25), 1 - smooth((tt - c.t1) / 0.25)), hp = o.holder.position;
-				if (H.tool && ivAt(c.tool, tt).mode === "held" && ivAt(c.tool, tt).rat === c.rat) continue; if (H.tool) { for (const [hs, sg] of [["L", 1], ["R", -1]]) paw(c.rat, hs, tmpA.set(0.006 * sg, 0.004 * sg, 0).applyAxisAngle(_up, r.rotation.y).add(hp), w2); continue; }
+				if (H.tool && (ivAt(c.tool, tt).mode === "held" && ivAt(c.tool, tt).rat === c.rat || ivAt(c.tool, tt).lift && ivAt(c.tool, tt).mode === "path")) continue; if (H.tool) { for (const [hs, sg] of [["L", 1], ["R", -1]]) paw(c.rat, hs, tmpA.set(0.006 * sg, 0.004 * sg, 0).applyAxisAngle(_up, r.rotation.y).add(hp), w2); continue; }
 				const an = Math.atan2(r.position.x - hp.x, r.position.z - hp.z), ph = Math.asin(Math.min(0.85, 0.023 / H.r)), y = hp.y + bx.min.y + (H.rim ? H.h - 0.004 : H.h * 0.5), R = H.r * (H.rim ? 0.97 : o.type === "egg" ? 0.72 : o.type === "scallion" ? 0.8 : 0.95);
 				for (const [hs, sg] of [["L", -1], ["R", 1]]) paw(c.rat, hs, tmpA.set(hp.x + Math.sin(an + sg * ph) * R, y, hp.z + Math.cos(an + sg * ph) * R), w2, H.rim ? 0.3 + 0.75 * smooth((r.position.y + 0.05 - y) / 0.05) : true); // (bent further over a bowl, its head would be in it)
 				continue;
@@ -2014,7 +2014,9 @@ export async function createDirector(opts) {
 				}
 				if (iv.over) placeOne(iv.over.v), overLip(iv, (t - iv.t0) / iv.dur, p1, h.position);
 				else if (iv.lift) { // put there, not let go: straight up over what stands round it, across, and down
+					if (o._last && o._last.iv !== iv && o._last.iv?.mode === "held" && t - o._last.t < 0.12) { iv._p0 = o._last.p.clone(); iv._q0 = o._last.q.clone(); } p0 = iv._p0 || p0; // (from where it is, not from the paws: a staff is long)
 					const v = (t - iv.t0) / iv.dur, top = Math.max(p0.y, p1.y) + iv.lift; h.position.copy(p0).lerp(p1, smooth((v - 0.3) / 0.4)); h.position.y = v < 0.55 ? THREE.MathUtils.lerp(p0.y, top, smooth(v / 0.4)) : THREE.MathUtils.lerp(top, p1.y, smooth((v - 0.62) / 0.38));
+					if (iv._q0 && iv.rot) h.quaternion.copy(iv._q0).slerp(_lq.copy(objects[iv.inTo].holder.getWorldQuaternion(_hoq)).multiply(iv.rot), smooth((v - 0.3) / 0.55));
 				} else { h.position.copy(p0).lerp(p1, u); h.position.y += Math.sin(Math.PI * u) * (iv.arc ?? 0.03); }
 			}
 			if (!curBreak) passOn(o, iv, t, vis.visible, h);

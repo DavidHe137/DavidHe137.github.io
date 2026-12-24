@@ -201,6 +201,9 @@ function magnetPrint(paper, tex, w, h, i) {
 	return g;
 }
 
+// the frames on the ledge stood 4 mm above it and leant on nothing: the back one now touches the wall, the front one the back one
+const SIT = { socket_poster_0: [0, -0.0024, -0.0233], socket_poster_1: [0, -0.0048, -0.0152] };
+
 export async function buildPosters(papers, sockets) {
 	await fontsReady();
 	const wall = Object.keys(sockets).filter((n) => /^socket_poster_\d+$/.test(n)).sort((a, b) => Number(a.split("_").pop()) - Number(b.split("_").pop()));
@@ -218,7 +221,7 @@ export async function buildPosters(papers, sockets) {
 		const pos = new THREE.Vector3(), quat = new THREE.Quaternion();
 		s.matrixWorld.decompose(pos, quat, new THREE.Vector3());
 		const anchor = new THREE.Group();
-		anchor.position.copy(pos); anchor.quaternion.copy(quat);
+		anchor.position.copy(pos); anchor.quaternion.copy(quat); if (SIT[slot.n]) anchor.position.add(new THREE.Vector3(...SIT[slot.n]));
 		anchor.name = `poster_${paper.id}`;
 		let obj;
 		if (slot.kind === "wall") {
