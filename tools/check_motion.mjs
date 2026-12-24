@@ -2,7 +2,7 @@
 //   (1) objects that jump: more than --jump cm in 0.05 s (a tool or a tomato switching from the counter to a paw)
 //   (2) rats that spin: more than --turn degrees per second while on the spot
 //   (3) rats that jump: more than --root m/s outside a hop
-// Needs a fresh bake (tools/bake_cycle.mjs). About a minute.
+// About a minute.
 //
 // Usage: node tools/check_motion.mjs [--jump 14] [--turn 560] [--root 1.1] [--port <running server>]
 // Exit code 1 when anything is over a limit. Thrown things (a path of their own) and what is out of sight are left out.
@@ -28,7 +28,6 @@ try {
 	const page = await browser.newPage({ viewport: { width: 320, height: 200 } });
 	await page.goto(`http://127.0.0.1:${opt.port || server.address().port}/kitchen.html?t=0&batch=0&still=1&quality=low&nointro=1&dynres=0&post=0`, { waitUntil: "load" });
 	await page.waitForFunction(() => window.__ready === true, null, { timeout: 300000, polling: 250 });
-	if (!(await page.evaluate(() => window.__engine.director.bake.active))) console.error("note: the bake is stale for this plan; bake first.");
 	const r = await page.evaluate((opt) => {
 		window.requestAnimationFrame = () => 0;
 		const e = window.__engine, d = e.director, V = e.THREE.Vector3, dt = 0.05, P = {}, Y = {}, O = {}, seen = {}, out = { jump: [], turn: [], root: [] }, open = {};

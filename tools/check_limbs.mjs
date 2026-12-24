@@ -29,7 +29,6 @@ try {
 	const page = await browser.newPage({ viewport: { width: 320, height: 200 } });
 	await page.goto(`http://127.0.0.1:${server.address().port}/kitchen.html?t=0&batch=0&still=1&quality=low&nointro=1&dynres=0&post=0`, { waitUntil: "load" });
 	await page.waitForFunction(() => window.__ready === true, null, { timeout: 300000, polling: 250 });
-	if (!(await page.evaluate(() => window.__engine.director.bake.active))) console.error("note: the bake is stale for this plan; the page plans live, which is many times slower. Bake first.");
 	page.on("console", (m) => { if (m.text().startsWith("[limbs]")) console.error(m.text()); });
 	const r = await page.evaluate(async (opt) => {
 		const e = window.__engine, d = e.director, V = e.THREE.Vector3, a = new V(), b = new V(), skins = {}, tails = {}, folds = {};

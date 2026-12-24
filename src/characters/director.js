@@ -1,4 +1,4 @@
-// Director v2 — data-driven choreography of the brigade (animation track; SPEC §18, §21).
+// The player: sixteen rats and everything they touch, from the stage script (SPEC §18, §21).
 //
 // API (stable; old fields kept as aliases)
 //   import { createDirector, install } from "./characters/director.js";
@@ -8,7 +8,7 @@
 //     rats,                       // optional { id: Object3D } already created (rat.js createRat().object)
 //     ratFactory,                 // optional async (id, rosterEntry) => Object3D for missing roster ids
 //     props, stands,              // props.js api: props.dyn (dyn_* nodes) / props.stands (stand_* nodes)
-//     config, configUrl,          // animation.json object or URL (default /content/scene/animation.json)
+//     config, configUrl,          // the stage script: object or URL (default /content/scene/stage.json)
 //     quality: 'high'|'medium'|'low', seed,
 //   });
 //   d.update(dt)                  // advance the master clock (wraps at d.duration)
@@ -23,36 +23,12 @@
 //   d.duration, d.count, d.rats (ids), d.ratObjects, d.rigs, d.objects, d.schedule, d.ground, d.place
 //
 // How it works
-//   content/scene/animation.json (+ fragments) declares places (resolved through sockets,
-//   stands and named nodes; coordinates are only fallbacks), the roster, objects with states,
-//   and tasks made of steps. compile turns that into, per rat, time segments (walk, act, hop,
-//   idle) and, per object, intervals of where it is (placed, held, inside another object,
-//   carried, moving) plus a state timeline. Everything is a pure function of the cycle time,
-//   so ?t= shots are exact; only rig.js secondary motion is simulated (warm-up on setTime).
-//
-// Step vocabulary (positions are place names):
-//   {rat, walk: place, via?: [place...]}        walk (carry_front if holding; hops between surfaces)
-//   {rat, do: clip, for?: s, loops?: n, at?: place, face?: place|yawDeg, look?: rat|place|obj}
-//   {rat, pick: obj, hand?: 'both'|'R'|'L'}      walk to the object, pick it up, attach at 'grab'
-//   {rat, put: obj, at: place | {in: obj, slot}} walk there, put_down, detach at 'release'
-//   {give: obj, from: rat, to: rat, at?: place}  meet, give/take, transfer at 'release'
-//   {carry: obj, rats: [a, b], to: place}        two-rat carry (carry_walk), shared load
-//   pick/put also take clip (its grab/release event), dist (standoff), walkClip; walk takes clip, speed
-//   {crew: [lead, ...], do: {lead: clip, partner: clip} | {<rat>: clip}, tool: obj, grips: [g, g...],
-//    for?|loops?, at?, to?}   cooperative job (§20b): the lead's clip drives the tool (its tool frame);
-//                             partners line up along it and their paws are IK'd onto socket_grip_<g>
-//                             (or 'brace_spine') of the moving tool
-//   {fill: obj, rat?, from, to, on, until | dur}  animate a vessel's props 'level' (pour, drain)
-//   put/move also take yaw (deg) and rot: [x, y, z] deg for the resting orientation (a jar on its side)
-//   {rat, grab: obj, on: event, hand?, state?}  the object is in the rat's paws from that event of its last act
-//   {rat, do: clip, wield: obj, to?: place}     the object follows the clip's tool frame for the act
-//                                               (full rotation, adopted nodes too), then rests at `to`
-//                                               or where it was. state/move anchor to the rat's last
-//                                               act only if it is the latest segment, else to rs.t
-//   {state: obj, to: state, rat?, on?: event}    state change at that rat's last action event
-//   {move: obj, to: place|{in, slot}, rat?, dur?} object travels (pour, drop, slide) after an event
-//   {rat, wait: s} | {sync: [rats]} | {rat, home: true}
-//   Tasks: {id, after?: [taskIds], at?: s, steps: [...]}; a rat with no task idles at home.
+//   content/scene/stage.json (+ one file per station in content/scene/stage/) says who does what, where and when
+//   (docs/contracts/stage.md). stage.js compiles it into, per rat, time segments (walk, act, hop, idle) and, per
+//   object, intervals of where it is (lying, held, inside another object, on its way) with a state timeline. What
+//   cannot be is a problem there (d.stage.problems), never something this file puts right afterwards: it draws
+//   exactly what was compiled. Everything is a pure function of the round's time, so ?t= shots are exact; only
+//   rig.js secondary motion is simulated (warm-up on setTime). Checked by tools/check_stage.mjs.
 import { dishModel } from "../world/dishes.js";
 import * as THREE from "three";
 import { createRig, readAnimMeta, retargetClips, rng, propCorrection } from "./rig.js";
@@ -227,11 +203,11 @@ export function findSocket(root, name) {
 }
 
 // ---------------------------------------------------------------------------------
-// config loading (animation.json + fragments)
+// config loading (stage.json + its stations)
 // ---------------------------------------------------------------------------------
 async function loadConfig(opts) {
 	let cfg = opts.config;
-	const url = opts.configUrl || "/content/scene/animation.json";
+	const url = opts.configUrl || "/content/scene/stage.json";
 	if (!cfg) {
 		try { cfg = await (await fetch(url)).json(); } catch (e) { warn(`no ${url} (${e.message}); running with an empty recipe`); cfg = { roster: [], places: {}, objects: [], tasks: [] }; }
 	}
@@ -256,7 +232,7 @@ async function loadConfig(opts) {
 }
 
 // ---------------------------------------------------------------------------------
-// content/scene/animation.collision.bin (tools/bake_cycle.mjs): "RCL1", u32 header length, JSON header
+// content/scene/stage.collision.bin (tools/stage_collision.mjs): "RCL1", u32 header length, JSON header
 // {v, fp, hf:{x0,z0,cell,nx,nz,L,q}, surfaces, obstacles, sizes, places, asides}, pad to 4, Uint8 level count per cell,
 // pad to 2, Int16 levels (highest first per cell) * hf.q metres
 export function parseCollision(buf) {
@@ -283,7 +259,7 @@ export async function createDirector(opts) {
 	const FADE = cfg.fade ?? 0.3;
 	const counter = cfg.counterY ?? 0.92;
 	// §25d: the plan's collision data (height grid, surfaces, static obstacle boxes, resolved places) is baked
-	// from the full-render scene by tools/bake_cycle.mjs, so the plan does not depend on which render
+	// from the full-render scene by tools/stage_collision.mjs, so the plan does not depend on which render
 	// geometry is loaded (kitchen_lean/props_lean differ by millimetres and read differently in a raster).
 	// ?collision=0 (or a missing file) scans the scene as before.
 	let COLL = null;
@@ -296,9 +272,9 @@ export async function createDirector(opts) {
 		}
 	}
 
-	// (stage script) the ways that were found when it was last checked: see stage.js, `kept`. ?ways=0: look for them again
+	// the ways that were found when it was last checked: see stage.js, `kept`. ?ways=0: look for them again
 	let WAYS = null;
-	if (cfg.strict && cfg.ways && opts.ways !== null && !(typeof location !== "undefined" && new URLSearchParams(location.search).get("ways") === "0")) {
+	if (cfg.ways && opts.ways !== null && !(typeof location !== "undefined" && new URLSearchParams(location.search).get("ways") === "0")) {
 		try { const j = await (await fetch(cfg.ways)).json(); if (j.collision === COLL?.head.fp) WAYS = j.ways; else console.info("[director] the kept ways are from another room"); } catch (e) { console.info("[director] no kept ways:", e.message); }
 	}
 
@@ -407,7 +383,7 @@ export async function createDirector(opts) {
 		for (let k = 0; k < HF_L; k++) { const v = HF.levels[o + k]; if (v > y0 && v <= y1) return true; }
 		return false;
 	}
-	// the worktop's front edge: a root this close to it leaves the hips, or a whole sprawl, in the air (tools/check_cycle.mjs rat_edge)
+	// the worktop's front edge: a root this close to it leaves the hips, or a whole sprawl, in the air
 	const EDGE_Z = cfg.edgeClear ?? -0.05;
 	const nearEdge = (x, y, z, m = EDGE_Z) => z > m && z < 0.1 && x > -2.04 && x < 1.05 && Math.abs(y - 0.92) < 0.015;
 	function onLevel(x, z, y, r = 0) {
@@ -728,7 +704,7 @@ export async function createDirector(opts) {
 		if (iv.mode === "frames") return rs[iv.rat].p.clone();
 		return iv.p1 ? iv.p1.clone() : objPosAt(iv.inTo, t);
 	}
-	let SRC = null; // provenance: "<task>#<step index>" of the step being compiled (tools/check_cycle.mjs names it)
+	let SRC = null; // provenance: "<task>#<step index>" of the step being compiled
 	function addSeg(id, seg) {
 		const S = rs[id];
 		if (SRC && !seg.src) seg.src = SRC;
@@ -1567,7 +1543,7 @@ export async function createDirector(opts) {
 	}
 	// held body clearance: a thing carried in the mouth or between both paws sits ahead of its holder's head
 	// and chest, never inside them. The mouth socket is the nose, so a tomato's back half was 24 mm into the
-	// snout; a dish held up in both paws went 28 mm into the chin (tools/check_cycle.mjs held_vs_holder).
+	// snout; a dish held up in both paws went 28 mm into the chin.
 	// Body = spheres along the head bone's snout axis plus the spine, in bone units (fitted to the rig's
 	// dominant vertices); the object is slid forward along the holder's heading until its back face clears.
 	const BODY = [["head", 0, 0.021], ["head", 0.013, 0.019], ["head", 0.025, 0.015], ["head", 0.034, 0.009], ["neck", 0, 0.022], ["chest", 0, 0.027], ["spine_02", 0, 0.028], ["spine_01", 0.012, 0.027]];

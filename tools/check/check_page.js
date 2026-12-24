@@ -1,4 +1,4 @@
-// Fast cycle checker, in-page half (see tools/check_cycle.mjs). No rendering, no GPU skinning: it reads the
+// Meshes against meshes, in-page half (used by stage_page.js). No rendering, no GPU skinning: it reads the
 // director's CPU-side state while stepping the clock and tests cheap proxies.
 //   rats     capsules fitted once per bone to the vertices that bone dominates (bone-local, so they follow
 //            the pose exactly); whisker/eye bones skipped; hand/finger/prop bones are "paw" capsules
@@ -182,7 +182,7 @@ function segSeg(p1, q1, p2, q2) {
 }
 
 // ---- schedule helpers (same rules as the audit) ----
-function recipeT(t) { const c = D.duration || 720; return ((t % c) + c) % c; }
+function recipeT(t) { const c = D.duration; return ((t % c) + c) % c; }
 function ivAt(id, t) { const L = D.schedule?.objects?.[id]; if (!L) return null; let iv = L[0]; for (const x of L) if (x.t0 <= t) iv = x; return iv; }
 function containerChain(id, t) { const out = []; let iv = ivAt(id, t), g = 0; while (iv && iv.mode === "in" && iv.in && g++ < 6) { out.push(iv.in); iv = ivAt(iv.in, t); } if (iv && iv.mode === "path" && iv.inTo) out.push(iv.inTo); return out; }
 function holdersOf(id, t) { const iv = ivAt(id, t); if (!iv) return []; return iv.rat ? [iv.rat] : iv.rats ? iv.rats.slice() : []; }
@@ -506,7 +506,7 @@ export function sample(t, { only = null, focus = null } = {}) { // focus: Set of
 	return issues;
 }
 export const TM = {};
-// result cache, persisted by the driver between runs (tools/check_cycle.mjs --cache)
+// result cache, persisted by the driver between runs
 let CACHE = new Map();
 export const STATS = { hit: 0, miss: 0 };
 export function importCache(entries) { CACHE = new Map(entries || []); }

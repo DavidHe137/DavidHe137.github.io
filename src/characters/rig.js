@@ -218,7 +218,7 @@ export function propCorrection(animScene, modelRoot, side) {
 // ---------------------------------------------------------------------------------
 // semi-implicit Euler on x'' = -k x - c x' is stable only for small steps (omega*h < 2, and less with heavy
 // damping): substep so omega*h <= 1 and c*h <= 1.5. At 60 fps every spring here takes one step, as before;
-// at 30 fps and below the stiff ones take 2-3 (they had diverged to NaN: eyes, whiskers; tools/check_cycle.mjs)
+// at 30 fps and below the stiff ones take 2-3 (they had diverged to NaN: eyes, whiskers)
 function stableSteps(k, c, dt) { return Math.max(1, Math.ceil(dt * Math.max(Math.sqrt(k), c / 1.5))); }
 class Spring3 {
 	// critically-ish damped vector spring toward a target
