@@ -652,6 +652,17 @@ export function compileStage(cx) {
 	setSrc(null);
 	const tracks = {}; // the tool of every working clip, in the frame of the rat that works with it
 	for (const k in OBJ) for (const iv of OBJ[k]) if (iv.wield) for (const s of SEG[iv.rat]) { if (s.t1 <= iv.t0 || s.t0 >= (iv.t1 ?? CYCLE) || !meta[s.clip]?.tool) continue; tracks[iv.rat + ":" + s.clip] ||= Array.from({ length: Math.round(clipLen(s.clip) * 30) + 1 }, (_, i) => paws(iv.rat, s.clip, Math.min(i / 30, clipLen(s.clip) - 1e-3)).tool); }
+	// a spoon that a clip turns end over end from one frame to the next is turned in half a second, about the paws that hold it
+	for (const key in tracks) {
+		const T = tracks[key], [id, clip] = key.split(":"), n = T.length;
+		for (let i = 0; i + 1 < n; i++) {
+			if (!T[i] || !T[i + 1] || (T[i].quat.angleTo(T[i + 1].quat) < 1 && T[i].pos.distanceTo(T[i + 1].pos) < 0.05)) continue;
+			const a = Math.max(0, i - 5), b = Math.min(n - 1, i + 11), at = (k) => paws(id, clip, Math.min(k / 30, clipLen(clip) - 1e-3)).mid.clone(), dir = (q) => V(0, 1, 0).applyQuaternion(q), A = T[a], B = T[b], sA = at(a).sub(A.pos).dot(dir(A.quat)), sB = at(b).sub(B.pos).dot(dir(B.quat)); // sA, sB: how far along the shaft the paws are
+			const oA = A.pos.clone().addScaledVector(dir(A.quat), sA).sub(at(a)), oB = B.pos.clone().addScaledVector(dir(B.quat), sB).sub(at(b));
+			for (let k = a + 1; k < b; k++) { let u = (k - a) / (b - a); u = u * u * (3 - 2 * u); const q = A.quat.clone().slerp(B.quat, u); T[k] = { ...T[k], quat: q, pos: at(k).add(oA.clone().lerp(oB, u)).addScaledVector(dir(q), -(sA + (sB - sA) * u)) }; }
+			i = b;
+		}
+	}
 	// nobody stands about with its nose in something (what a working clip touches is the business of the mesh check)
 	for (const id of ids) {
 		const seen = new Set();
