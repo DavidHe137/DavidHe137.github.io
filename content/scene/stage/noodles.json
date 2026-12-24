@@ -3,6 +3,7 @@
 	"places": {
 		"lane_e": {"at": [0.5, 0.92, -0.415], "yaw": -90},
 		"hold_up": {"at": [0.7685147999999999, 0.92, -0.3843476], "yaw": 53},
+		"n_drop": {"at": [1.62, 1.04, -0.289], "yaw": 180},
 		"n_stir": {"at": [1.62, 1.04, -0.322], "yaw": 180},
 		"b_watch": {"at": [1.747, 1.0595, -0.386], "yaw": -120},
 		"b_give": {"at": [1.7225, 1.0595, -0.358], "yaw": -65},
@@ -20,9 +21,9 @@
 		{"id": "boil", "steps": [
 			{"rat": "noodle_cook", "go": "p_noodle_cook", "face": 115, "after": "pot_1"},
 			{"cue": "pot_2", "rats": ["noodle_cook"]},
-			{"rat": "noodle_cook", "go": "p_noodle_cook", "face": 150, "clip": "carry_pair", "after": "pot_3"},
+			{"rat": "noodle_cook", "go": "n_drop", "face": 150, "clip": "carry_pair", "after": "pot_3"},
 			{"rat": "noodle_cook", "turn": "reared_idle", "tau": 0, "face": 180, "for": 0.6},
-			{"rat": "noodle_cook", "do": "drop_in", "at": "p_noodle_cook", "face": 180},
+			{"rat": "noodle_cook", "do": "drop_in", "at": "n_drop", "face": 180},
 			{"drop": "noodles", "into": "pot", "slot": [0.024, 0.1, 0], "rat": "noodle_cook", "on": "release", "arc": 0.05, "dur": 0.42},
 			{"rat": "noodle_cook", "go": "n_stir", "face": 180, "clip": "carry_pair"},
 			{"rat": "noodle_cook", "do": "sniff_air", "at": "n_stir", "face": 180, "look": "pot"},
