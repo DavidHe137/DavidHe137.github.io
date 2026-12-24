@@ -380,6 +380,7 @@ export function createRig(root, opts = {}) {
 	const headRestInv = (() => { const h = bone("head"); if (!h) return Q(); return root.getWorldQuaternion(Q()).invert().multiply(h.getWorldQuaternion(Q())).invert(); })();
 	const look = { goal: V(), target: null, cur: new Spring3(1.6, 0.85), eye: new Spring3(7, 0.9), sacc: V(), saccT: 0, weight: 0, lastDir: V() };
 	const blink = { t: 1 + R() * 3, phase: -1, dbl: false };
+	for (const s of ["L", "R"]) { const e = bone(`ear_01.${s}`); if (e) e.position.addScaledVector(V().set(0, 1, 0).applyQuaternion(e.quaternion), -0.008); } // (the model's ears touch the skull at one corner only and looked loose from behind: seated in it)
 	const ears = { L: new Osc(3.2, 0.32), R: new Osc(3.0, 0.3), wL: new Osc(9, 0.25), wR: new Osc(9.5, 0.25) };
 	const belly = new Osc(5.5, 0.22);
 	const headPrev = { p: V(), v: V(), q: Q(), init: false };
