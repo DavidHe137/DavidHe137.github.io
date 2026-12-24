@@ -190,7 +190,7 @@
 			{"rat": "peeler_1", "pick": "dish_greens", "face": 90},
 			{"rat": "peeler_1", "put": "dish_greens", "to": "dish_end", "face": -45},
 			{"cue": "garnished_3", "rats": ["peeler_1"]},
-			{"rat": "peeler_1", "stepBack": 0.05}
+			{"rat": "peeler_1", "stepBack": 0.05, "clip": "carry_pair"}
 		]}
 	]
 }

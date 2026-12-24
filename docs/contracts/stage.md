@@ -59,7 +59,7 @@ of one task follow each other; tasks run side by side, a rat does one step at a 
 | step | |
 |---|---|
 | `{rat, go: place, face?}` | walk there |
-| `{rat, stepBack: m, side?: deg}` | back from its work, still facing it |
+| `{rat, stepBack: m, side?: deg, clip?}` | back from its work, still facing it (`clip: "carry_pair"`: on two legs, when there is something under its nose) |
 | `{rat, do: clip, on?: thing, at?: place, face?, loops? \| for?, look?, back?}` | a clip, at the spot that its station asks for |
 | `{crew: [lead, partner], do: {lead, partner}, on, face, tool?, grips?, loops?, keep?, lean?, to?, level?, partnerAt?: [left, back], gap?}` | two rats at one thing; the partner's spot comes from the lead's clip. `level`: the height they stand at if the thing lies on something. `tool`: goes into the lead's paws by the clip; afterwards it lies where the clip leaves it, or `to` a place, `lean`s in a pan, `keep: "ready"` stays in the paws in the pose of the clip, `keep: true` is held before the chest |
 | `{rat, pick: thing, face?}`, `{rat, put: thing, to: place \| {in, slot}, face?, yaw?}` | bend down and take it, set it down. Serving bowls are not lifted but pushed (`push` on the object) |

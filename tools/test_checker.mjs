@@ -20,7 +20,7 @@ const page = async (d, e) => {
 		["hover: a rat two centimetres above the floor", work, () => { R.seasoner.position.y += 0.02; }, /^(support|foot) .*seasoner/],
 		["rats: one rat in another", work, () => { R.taster.position.lerp(R.chef.position, 0.88); R.taster.position.y = R.chef.position.y; }, /^rat_rat .*(chef.*taster|taster.*chef)/],
 		["grip: a tool three centimetres beside the paws", work, () => { O.ladle.holder.position.y += 0.03; O.ladle.holder.position.x -= 0.03; }, /^grip .*ladle/],
-		["handful: chopped leaves that hang above the paws", hand.t0 + 1, () => { for (const k in O) if (O[k].level && O[k].holder.position.y > 0.96) O[k].holder.position.y += 0.005; }, /^grip .*greens/],
+		["handful: chopped leaves that hang above the paws", hand.t0 + 1, () => { for (const k in O) if (O[k].level && O[k].holder.position.y > 0.96) O[k].holder.position.y += 0.007; }, /^grip .*greens/],
 		["jump: a bowl that is somewhere else all of a sudden", lies, (t) => { if (t > lies + 0.5) O.bowl_2.holder.position.x += 0.08; }, /^jump .*bowl_2/],
 	].filter((f) => f[0].includes(only)), out = [];
 	const look = async (t, fn) => {

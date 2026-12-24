@@ -457,7 +457,7 @@ export function compileStage(cx) {
 		// {rat, go: place, face?}
 		go(st, start) { const q = place(st.go); go(st.rat, q.p, { start, face: st.face ?? (cfg.places[st.go]?.yaw != null ? q.yaw / DEG : null), clip: st.clip, speed: st.speed }); },
 		// {rat, stepBack: metres, side?: degrees}: back from its work, still facing it
-		stepBack(st, start) { const S = rs[st.rat]; S.t = Math.max(S.t, start); const to = S.p.clone().sub(rot(0, st.stepBack, S.yaw + (st.side || 0) * DEG)); if (!roomAt(to, S.t, [st.rat], [], null)) bad(`${st.rat} has no room to step back ${(st.stepBack * 100).toFixed(0)} cm`); backOff(st.rat, to, null); },
+		stepBack(st, start) { const S = rs[st.rat]; S.t = Math.max(S.t, start); const to = S.p.clone().sub(rot(0, st.stepBack, S.yaw + (st.side || 0) * DEG)); if (!roomAt(to, S.t, [st.rat], [], null)) bad(`${st.rat} has no room to step back ${(st.stepBack * 100).toFixed(0)} cm`); backOff(st.rat, to, st.clip || null); },
 		// {rat, do: clip, on?: thing, at?: place, face?, for?|loops?, look?}
 		do(st, start) {
 			const S = rs[st.rat]; S.t = Math.max(S.t, start);
