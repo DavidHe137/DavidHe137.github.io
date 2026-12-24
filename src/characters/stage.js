@@ -20,7 +20,7 @@ const STILL = /^(fours_idle|idle|reared_idle|idle_breathe)$/;
 // how a rat holds a thing in both paws: straight in front of its chest. The same frame is used to stand in front of it
 // (so it is lifted straight up; `push`: too big to carry, it stays on the counter and is pushed), to carry it, and to hand it over (two rats two frames apart: it does not move at all)
 export function holdOf(box, own = {}, tool = false) {
-	if (tool) return { r: 0.008, h: 0.014, rim: false, tool: true, z: 0.051, y: 0.064 }; // upright before the chest, both paws on the shaft
+	if (tool) return { r: 0.008, h: 0.014, rim: false, tool: true, z: own.holdZ ?? 0.051, y: 0.064 }; // upright before the chest, both paws on the shaft
 	const r = Math.max(0.004, (box.max.z - box.min.z) / 2), h = box.max.y - box.min.y, flat = h < 0.75 * r * 2 || own.rim; // a dish or bowl is held by its rim, a ball by its middle
 	return { r, h, rim: flat, push: !!own.push, z: (own.holdZ ?? 0.022) + r, y: own.push ? 0 : flat ? (own.holdY ?? 0.078) - h : 0.064 - h / 2 };
 }
@@ -191,10 +191,14 @@ export function compileStage(cx) {
 		let P = []; for (let k = goal; k >= 0; k = from[k]) P.push([X0 + (k % NX) * CELL, Z0 + ((k / NX) | 0) * CELL]);
 		P.reverse(); P[0] = [a.x, a.z]; P[P.length - 1] = [b.x, b.z];
 		// pull the string tight where the straight line costs no more than the way round
-		const lineCost = (p, q) => { const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.008)); let s = 0; for (let i = 1; i < n; i++) { const c = cost[iz(p[1] + (q[1] - p[1]) * i / n) * NX + ix(p[0] + (q[0] - p[0]) * i / n)]; if (c === Infinity) return Infinity; s += c; } return (s / n) * Math.hypot(q[0] - p[0], q[1] - p[1]); };
+		const lineCost = (p, q, most = Infinity) => { // (no further than `most`: a sum only grows)
+			const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(L / 0.008)), stop = (most * n) / (L || 1); let s = 0; if (n - 1 > stop) return Infinity; // (a cell costs 1 at least)
+			for (let i = 1; i < n; i++) { const c = cost[Math.round((p[1] + dz * i / n - Z0) / CELL) * NX + Math.round((p[0] + dx * i / n - X0) / CELL)]; s += c; if (s > stop) return Infinity; }
+			return (s / n) * L;
+		};
 		const upTo = [0]; for (let k = 1; k < P.length; k++) { const l = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]), c = lineCost(P[k - 1], P[k]); upTo.push(upTo[k - 1] + (c < Infinity ? c || l : l * 2)); } // cost of the way round, summed once
 		const out = [P[0]];
-		for (let i = 0; i < P.length - 1;) { let j = P.length - 1; while (j > i + 1 && lineCost(P[i], P[j]) > (upTo[j] - upTo[i]) * 1.06 + 1e-4) j -= j - i > 24 ? 3 : 1; out.push(P[j]); i = j; }
+		for (let i = 0; i < P.length - 1;) { let j = P.length - 1; while (j > i + 1 && lineCost(P[i], P[j], (upTo[j] - upTo[i]) * 1.06 + 1e-4) === Infinity) j -= j - i > 24 ? 3 : 1; out.push(P[j]); i = j; }
 		return out.map(([x, z]) => V(x, y, z));
 	}
 
@@ -223,12 +227,20 @@ export function compileStage(cx) {
 		addSeg(id, { t0, t1: t0 + clipLen(clip), kind: "hop", clip, tau: (t) => t - t0, from: S.p.clone(), to: to.clone(), yaw, hop: meta[clip].hop });
 		S.posture = "fours"; S.p.copy(to); S.yaw = yaw;
 	}
+	// would its nose be in something there, on all fours? (the bowl it is on its way to, too)
+	const noseIn = (p, yaw, t) => nearby(t, p.y).some((o) => o.top > p.y + 0.02 && capToThing({ p, yaw, nose: BODY.nose }, o) < -0.012); // (a head is 1.2 cm narrower than a body on every side)
 	const held = (id, t) => Object.keys(objects).filter((k) => { const iv = ivAt(k, t); return iv.mode === "held" && iv.rat === id; });
 	// go to a spot; `with`: the others of a crew that set off together (they do not wait for each other)
 	function go(id, to, { start = 0, face = null, clip = null, skip = [], crew = [], speed = 1 } = {}) {
 		const S = rs[id];
 		S.t = Math.max(S.t, start);
-		const d = Math.hypot(to.x - S.p.x, to.z - S.p.z);
+		let d = Math.hypot(to.x - S.p.x, to.z - S.p.z);
+		// the last few centimetres to a bowl it walks upright: on all fours its head would be in the rim before it can sit up
+		if (d > 0.09 && !clip && face != null && lvl(S.p, to) && !held(id, S.t).some((k) => !objects[k].mouth) && noseIn(to, face * DEG, S.t)) {
+			const pre = to.clone().sub(rot(0, 0.062, face * DEG));
+			const me = { p: pre, yaw: face * DEG };
+			if (roomAt(pre, S.t, [id, ...crew], skip, null) && !noseIn(pre, me.yaw, S.t) && !ids.some((o) => o !== id && !crew.includes(o) && gapRats(me, poseAt(o, Math.max(S.t, rs[o].t)), null, null) < 0.004)) { go(id, pre, { face, skip, crew, speed }); if (S.posture !== "reared") act(id, "rear_up", {}); shift(id, to, face, "carry_pair"); return; }
+		}
 		if (!lvl(S.p, to)) {
 			// up or down: walk to the foot of it, hop, walk on
 			const up = to.y > S.p.y, hi = up ? to : S.p, lo = up ? S.p : to, free = (x, z, y) => onLevel(x, z, y, 0.03) && !things(S.t, y, skip).some((o) => toThing(x, z, o) < BODY.r);
@@ -269,12 +281,13 @@ export function compileStage(cx) {
 			// somebody stands there for good, as far as is known
 			const goal = { p: to, yaw: face != null ? face * DEG : S.yaw }, taken = !mem && face != null ? ids.find((o) => !me0.includes(o) && gapRats(goal, poseAt(o, rs[o].t + 1), H, armful(o, rs[o].t + 1)) < -0.002) : null;
 			if (taken) no(`${taken} stands there`);
+			const stuckIn = !gait && noseIn(S.p, S.yaw, t00); // over a bowl: it steps back before it turns
 			for (let w = 0; w < 70 && !done && !taken; w++) {
 				const t = t00 + (w < 10 ? w * 0.5 : w - 5); if (t > settled + 0.5) break;
 				const sig = signature(t, me0);
 				if (sig in stuck) continue; // nothing has changed since it could not even set off
 				const A = [...steps, [-0.08, 0], [-0.13, 0]].filter((k) => !k[0] || roomAt(outOf(S.p, S.yaw, k), t, me0, sk, H)), B = y1 == null ? [steps[0]] : steps.filter((k) => !k[0] || roomAt(outOf(to, y1, k), t, me0, sk, H));
-				const combos = A.flatMap((a) => B.map((b) => [a, b])).sort((a, b) => Math.abs(a[0][0]) + a[1][0] - Math.abs(b[0][0]) - b[1][0]);
+				const combos = A.flatMap((a) => B.map((b) => [a, b])).sort((a, b) => Math.abs(a[0][0]) + a[1][0] + (stuckIn && !a[0][0]) - Math.abs(b[0][0]) - b[1][0] - (stuckIn && !b[0][0]));
 				let paths = 0;
 				for (const [[b0, f0], [b1, f1]] of combos) {
 					const a = outOf(S.p, S.yaw, [b0, f0]), b = b1 ? outOf(to, y1, [b1, f1]) : to;
@@ -331,8 +344,9 @@ export function compileStage(cx) {
 		return null;
 	}
 	function backOff(id, to, gait) { // straight back (or on), on all fours unless its arms are full
-		const S = rs[id], a = S.p.clone(), yaw = S.yaw;
-		if (S.posture === "reared" && !gait && hasClip("settle")) act(id, "settle", {});
+		const S = rs[id], a = S.p.clone(), yaw = S.yaw, down = S.posture === "reared" && !gait && hasClip("settle");
+		if (down && noseIn(a, yaw, S.t) && !noseIn(to, yaw, S.t)) { shift(id, to, yaw / DEG, "carry_pair"); act(id, "settle", {}); return; } // out of the bowl first, then down on all fours
+		if (down) act(id, "settle", {});
 		const t0 = S.t, d = a.distanceTo(to), dur = d / 0.07 + 0.2, clip = gait || "quad_walk", L = clipLen(clip), u = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / dur)); return k * k * (3 - 2 * k); }, on = (to.x - a.x) * Math.sin(yaw) + (to.z - a.z) * Math.cos(yaw) > 0;
 		addSeg(id, { t0, t1: t0 + dur, kind: "walk", clip, tau: (t) => ((((on ? t - t0 : dur - (t - t0)) * 0.8) % L) + L) % L, pos: (t) => a.clone().lerp(to, u(t)), yaw: () => yaw, path: [a, to.clone()] });
 		S.p.copy(to); S.holdClip = null;
@@ -350,7 +364,8 @@ export function compileStage(cx) {
 		return true;
 	}
 	function shift(id, to, face, gait = null) {
-		const S = rs[id], a = S.p.clone(), b = to.clone(), y0 = S.yaw, y1 = face != null ? face * DEG : S.yaw, d = a.distanceTo(b), dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0));
+		const S = rs[id]; if (!gait && (noseIn(S.p, S.yaw, S.t) || noseIn(to, face != null ? face * DEG : S.yaw, S.t))) { gait = "carry_pair"; if (S.posture !== "reared") act(id, "rear_up", {}); } // over a bowl: upright
+		const a = S.p.clone(), b = to.clone(), y0 = S.yaw, y1 = face != null ? face * DEG : S.yaw, d = a.distanceTo(b), dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0));
 		if (S.posture === "reared" && !gait && hasClip("settle")) act(id, "settle", {});
 		const t0 = S.t, dur = Math.max(0.5, d / 0.06, Math.abs(dy) / 2.5), u = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / dur)); return k * k * (3 - 2 * k); };
 		addSeg(id, { t0, t1: t0 + dur, kind: "walk", clip: gait || "quad_walk", tau: (t) => (t - t0) * 0.9, pos: (t) => a.clone().lerp(b, u(t)), yaw: (t) => y0 + dy * u(t), path: [a, b] });
@@ -387,6 +402,11 @@ export function compileStage(cx) {
 		root.position.copy(keepP); root.rotation.copy(keepR);
 		return (probes[key] = out);
 	}
+	// the tool of a clip as this one is held: `slip` (per object, in the tool's own frame): how far it is pushed through the paws, away from the chest
+	function toolOf(k, id, clip, tau) {
+		const T = paws(id, clip, tau).tool, sl = objects[k]?.slip; if (!T || !sl) return T;
+		return { quat: T.quat, pos: V(...sl).applyQuaternion(T.quat).add(T.pos) };
+	}
 	// bend down as far as the height `h` of what is to be taken (above the feet), stay a moment, and up again the same way
 	function bend(id, clip, h, opt = {}) { // -> the act and the moment of taking or letting go
 		const S = rs[id], tg = evT("pick_up", "grab"), P = (t) => paws(id, "pick_up", t).mid.y;
@@ -401,7 +421,7 @@ export function compileStage(cx) {
 	const evT = (clip, name, frac = 0.5) => { const e = (meta[clip]?.events || []).find((x) => x.name === name); return e ? e.t : clipLen(clip) * frac; };
 	// set a tool down right under where a clip has it, lying the way it points
 	function under(id, clip, tau, tool, p, yaw) {
-		const T = paws(id, clip, tau).tool; if (!T) return null;
+		const T = toolOf(tool, id, clip, tau); if (!T) return null;
 		const q = T.pos.clone().applyAxisAngle(UP, yaw).add(p), d = V(0, 1, 0).applyQuaternion(T.quat).applyAxisAngle(UP, yaw);
 		const g = ground(q.x, q.z, p.y + 0.06, 0.03) || p.y;
 		return { mode: "at", p: V(q.x, g, q.z), yaw: isTool(tool) ? Math.atan2(d.x, d.z) : yaw, gap: q.y - g };
@@ -565,7 +585,7 @@ export function compileStage(cx) {
 		split(st) {
 			const seg = rs[st.rat].lastAct, ts = evTime(seg, st.on || "split");
 			objPush(st.part, { t0: ts, mode: "frames", rat: st.rat, seg, key: st.key || "partner" });
-			if (st.to) { objPush(st.part, { t0: seg.t1, mode: "held", rat: st.to, hand: "both" }); rs[st.to].holding = st.part; }
+			if (st.to) { objPush(st.part, { t0: seg.t1, mode: "held", rat: st.to, hand: "both" }); rs[st.to].holding = st.part; hold(st.to, st.part, seg.t1, Infinity); }
 		},
 		// {state: thing, is: state, rat?, on?: event, frac?, delay?}
 		state(st, start) { const S = st.rat && rs[st.rat], t = S?.lastAct ? evTime(S.lastAct, st.on || "contact", st.frac ?? 0.6) : S ? Math.max(S.t, start) : start; (OST[st.state] ||= [{ t: 0 }]).push({ t: t + (st.delay || 0), state: st.is }); },
@@ -585,7 +605,7 @@ export function compileStage(cx) {
 		if (L.length === 1 && objects[k].at === "auto") Object.assign(L[0], under(lead, clip, tau0, k, p, yaw), { mode: "at" });
 		else if (L.length === 1 && objects[k].at === "hand") { Object.assign(L[0], { mode: "held", rat: lead, hand: side, wield: true }); READY.push({ rat: lead, k, t0: 0, clip, tau: tau0 }); }
 		else if (L.length === 1 && objects[k].at?.lean) Object.assign(L[0], lean(k, lead, clip, tau0, p, yaw, objects[k].at.lean));
-		else if (was.mode === "at") { const T = paws(lead, clip, tau0).tool, q = T && T.pos.clone().applyAxisAngle(UP, yaw).add(p); if (q) { const d = Math.hypot(q.x - was.p.x, q.z - was.p.z); if (d > (st.reach ?? 0.06)) bad(`${k} lies ${(d * 100).toFixed(0)} cm from the paws that take it (${clip})`); } }
+		else if (was.mode === "at") { const T = toolOf(k, lead, clip, tau0), q = T && T.pos.clone().applyAxisAngle(UP, yaw).add(p); if (q) { const d = Math.hypot(q.x - was.p.x, q.z - was.p.z); if (d > (st.reach ?? 0.06)) bad(`${k} lies ${(d * 100).toFixed(0)} cm from the paws that take it (${clip})`); } }
 		if (was.mode === "held" && was.rat !== lead) bad(`${k} is in ${was.rat}'s paws, not ${lead}'s`);
 		for (const c of CREW) if (c.tool === k && c.t1 === Infinity) c.t1 = seg.t0;
 		objPush(k, { t0: seg.t0, mode: "held", rat: lead, hand: side, wield: true });
@@ -594,12 +614,12 @@ export function compileStage(cx) {
 		else if (st.gone) { /* a drop follows */ }
 		else objPush(k, { ...(st.lean ? lean(k, lead, clip, tau1, p, yaw, st.lean) : st.to ? rest(st) : was.mode === "in" ? was : under(lead, clip, tau1, k, p, yaw)), t0: seg.t1 });
 		const gl = meta[clip]?.crew?.gripLocal;
-		crew.slice(1).forEach((r, i) => { const e = gl?.[i], pw = e ? (Array.isArray(e[0]) ? e : [e, e]).map((a) => V(...a)) : null; CREW.push({ rat: r, t0: seg.t0 + 0.25, t1: seg.t1 - 0.2, tool: k, grip: [].concat(st.grips?.[i + 1] ?? meta[clip]?.crew?.grips?.[i + 1] ?? i + 1)[0], paws: pw }); });
+		crew.slice(1).forEach((r, i) => { const e = gl?.[i], pw = e ? (Array.isArray(e[0]) ? e : [e, e]).map((a) => V(...a).sub(V(...(objects[k].slip || [0, 0, 0])))) : null; CREW.push({ rat: r, t0: seg.t0 + 0.25, t1: seg.t1 - 0.2, tool: k, grip: [].concat(st.grips?.[i + 1] ?? meta[clip]?.crew?.grips?.[i + 1] ?? i + 1)[0], paws: pw }); });
 	}
 	// a tool left in a pan as the clip has it, tipped about its working end until its shaft lies on the rim.
 	// cfg.vessels: {wok: {r: rim radius, h: rim height above its place}}
 	function lean(k, id, clip, tau, p, yaw, vessel) {
-		const T = paws(id, clip, tau).tool, ves = cfg.vessels[vessel], c = posOf(vessel, rs[id].t), b = boxOf(k);
+		const T = toolOf(k, id, clip, tau), ves = cfg.vessels[vessel], c = posOf(vessel, rs[id].t), b = boxOf(k);
 		const q0 = new THREE.Quaternion().setFromAxisAngle(UP, yaw).multiply(T.quat), o = T.pos.clone().applyAxisAngle(UP, yaw).add(p), d = V(0, 1, 0).applyQuaternion(q0);
 		const L = isTool(k) ? [b.min.y, b.max.y] : [0, 0], tip = o.clone().addScaledVector(d, Math.abs(L[1]) > Math.abs(L[0]) ? L[1] : L[0]);
 		const back = o.clone().sub(tip), h = V(back.x, 0, back.z).normalize(), m = V(tip.x - c.x, 0, tip.z - c.z), B = m.dot(h), s = -B + Math.sqrt(Math.max(0, B * B - m.lengthSq() + ves.r * ves.r)); // how far to the rim
@@ -634,9 +654,9 @@ export function compileStage(cx) {
 		return { start, key: Math.max(start, ...stepRats(st || {}).map((r) => rs[r].t)) };
 	};
 	const VK = ["swing", "crew", "pick", "put", "give", "turn", "roll", "slide", "drop", "split", "state", "fill", "wait", "sync", "cue", "stepBack", "go", "do"]; // (a crew step also has a `do`)
-	const T00 = performance.now();
+	const T00 = performance.now(), slow = {}; // slow: how long each step was thought about, all tries together (ms)
 	for (;;) {
-		if (performance.now() - T00 > 60000) { SRC = "compile"; bad("took over a minute: stopped"); break; }
+		if (performance.now() - T00 > 200000) { SRC = "compile"; bad("took over three minutes: stopped"); break; }
 		let best = null;
 		for (const T of tasks) { if (T.done || T.blocked === moves) continue; const r = ready(T); if (r && r.key > (cfg.until ?? Infinity)) continue; if (r && (!best || r.key < best.key - 1e-6)) best = { T, ...r }; }
 		mayWait = !!best;
@@ -648,11 +668,11 @@ export function compileStage(cx) {
 			const r = stepRats(T.steps[0]).find((q) => o.touched.has(q) && o.steps.slice(o.i).some((x) => x.go !== undefined && x.rat === q)); if (r) { SRC = T.id; bad(`calls ${r} away from ${o.id} at ${start.toFixed(0)} s (${o.id} has ${o.steps.length - o.i} steps to go)`); }
 		}
 		const st = T.steps[T.i++];
-		SRC = `${T.id}#${T.i - 1}`; setSrc(SRC);
+		SRC = `${T.id}#${T.i - 1}`; setSrc(SRC); const tm = performance.now(), key = SRC, spent = () => { slow[key] = (slow[key] || 0) + performance.now() - tm; };
 		const verb = VK.find((v) => st[v] !== undefined);
 		if (!verb) bad(`no such step: ${JSON.stringify(st)}`);
-		else { const miss = [st.rat, ...(st.crew || [])].filter((r) => r && !rs[r]); if (miss.length) bad(`no rat ${miss}`); else { try { VERBS[verb](st, start); } catch (e) { if (e === LATER) { undo(before); T.i--; T.t = t00; T.blocked = moves; continue; } bad(`${verb} failed: ${e.message}`); } for (const r of stepRats(st)) T.touched.add(r); } }
-		moves++;
+		else { const miss = [st.rat, ...(st.crew || [])].filter((r) => r && !rs[r]); if (miss.length) bad(`no rat ${miss}`); else { try { VERBS[verb](st, start); } catch (e) { if (e === LATER) { spent(); undo(before); T.i--; T.t = t00; T.blocked = moves; continue; } bad(`${verb} failed: ${e.message}`); } for (const r of stepRats(st)) T.touched.add(r); } }
+		moves++; spent();
 		if (st.as) cues[st.as] = Math.max(start, ...stepRats(st).map((r) => rs[r].t));
 		if (T.i >= T.steps.length) { T.done = true; ends[T.id] = Math.max(T.t, ...[...T.touched].map((r) => rs[r].t)); }
 	}
@@ -672,7 +692,7 @@ export function compileStage(cx) {
 	}
 	setSrc(null);
 	const tracks = {}; // the tool of every working clip, in the frame of the rat that works with it
-	for (const k in OBJ) for (const iv of OBJ[k]) if (iv.wield) for (const s of SEG[iv.rat]) { if (s.t1 <= iv.t0 || s.t0 >= (iv.t1 ?? CYCLE) || !meta[s.clip]?.tool) continue; tracks[iv.rat + ":" + s.clip] ||= Array.from({ length: Math.round(clipLen(s.clip) * 30) + 1 }, (_, i) => paws(iv.rat, s.clip, Math.min(i / 30, clipLen(s.clip) - 1e-3)).tool); }
+	for (const k in OBJ) for (const iv of OBJ[k]) if (iv.wield) for (const s of SEG[iv.rat]) { if (s.t1 <= iv.t0 || s.t0 >= (iv.t1 ?? CYCLE) || !meta[s.clip]?.tool) continue; tracks[iv.rat + ":" + s.clip] ||= Array.from({ length: Math.round(clipLen(s.clip) * 30) + 1 }, (_, i) => toolOf(k, iv.rat, s.clip, Math.min(i / 30, clipLen(s.clip) - 1e-3))); }
 	// a spoon that a clip turns end over end from one frame to the next is turned in half a second, about the paws that hold it
 	for (const key in tracks) {
 		const T = tracks[key], [id, clip] = key.split(":"), n = T.length;
@@ -693,5 +713,5 @@ export function compileStage(cx) {
 			for (const o of things(t, q.p.y)) { if (o.flat || mine.includes(o.id) || seen.has(o.id)) continue; const g = capToThing(q, o); if (g < (q.nose === BODY.nose ? -0.012 : -0.03)) { seen.add(o.id); SRC = "wait"; bad(`${id} waits at (${q.p.x.toFixed(2)}, ${q.p.z.toFixed(2)}) at ${t.toFixed(0)} s with its ${q.nose === BODY.nose ? "nose" : "body"} ${(-g * 100).toFixed(1)} cm into ${o.id}`); } }
 		}
 	}
-	return { problems, ways: took, kept: !!kept, trace, tracks, ends, cues, last, bend, lean, floorAt, loadAt, cap, load, findWay, armful, poseAt, gapRats, things, nearby, capToThing, paws, len: clipLen, meta };
+	return { problems, slow, ways: took, kept: !!kept, trace, tracks, ends, cues, last, bend, lean, floorAt, loadAt, cap, load, findWay, armful, poseAt, gapRats, things, nearby, capToThing, paws, len: clipLen, meta };
 }

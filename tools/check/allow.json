@@ -52,5 +52,18 @@
   "kind": "^(prop_prop|held_vs_surface)$",
   "mesh": "^compost_bin",
   "reason": "§gate (b): food waste inside the kitchen compost bin (food in its vessel; director 2026-12-15)"
+ },
+ {
+  "a": "^obj:(slice|tomato)",
+  "b": "^obj:(slice|tomato)",
+  "kind": "^prop_prop$",
+  "mode": "path",
+  "reason": "tomato slices tumbling out of the bowl together, a third of a second in the air"
+ },
+ {
+  "a": "^obj:long_chopsticks$",
+  "b": "^obj:noodles$",
+  "kind": "^(prop_prop|held_vs_surface)$",
+  "reason": "the chopsticks push the noodles into the water"
  }
 ]

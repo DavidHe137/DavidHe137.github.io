@@ -514,7 +514,7 @@
 			"at": [
 				0.995,
 				0.92,
-				-0.555
+				-0.543
 			],
 			"yaw": -90
 		},
@@ -650,7 +650,9 @@
 			"id": "ladle",
 			"type": "ladle",
 			"state": "_",
-			"at": "ladle_home"
+			"at": "ladle_home",
+			"slip": [0, 0, 0.008],
+			"tilt": 0.06
 		},
 		{
 			"id": "wok_spoon",

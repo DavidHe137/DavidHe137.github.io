@@ -17,6 +17,7 @@
 		"rest_1": {"at": [0.848, 0.92, -0.425], "yaw": 90},
 		"rest_2": {"at": [0.985, 0.92, -0.43], "yaw": 15},
 		"top_c": {"at": [0.52, 0.958, -0.22], "yaw": 0},
+		"c1_see": {"at": [0.522, 0.958, -0.198], "yaw": 0},
 		"top_b": {"at": [0.61, 0.958, -0.22], "yaw": 0}
 	},
 	"objects": [
@@ -81,7 +82,7 @@
 			{"rat": "seasoner", "do": "eat", "at": "p_seasoner", "loops": 2, "at0": 125, "look": "egg_bowl"},
 			{"rat": "seasoner", "do": "reared_idle", "for": 10, "look": "chef", "hold": true},
 			{"rat": "seasoner", "do": "groom_face"},
-			{"rat": "seasoner", "do": "eat_c", "at": "p_seasoner", "loops": 1, "look": "egg_bowl"},
+			{"rat": "seasoner", "do": "eat", "at": "p_seasoner", "loops": 1, "look": "egg_bowl"},
 			{"rat": "seasoner", "do": "reared_idle", "for": 8, "look": "taster", "hold": true},
 			{"rat": "seasoner", "go": "scrub_at", "at0": 163, "clip": "carry_pair"},
 			{"rat": "seasoner", "do": "scrub", "at": "scrub_at", "loops": 4},
@@ -145,7 +146,7 @@
 			{"rat": "cracker_1", "do": "nap_out"},
 			{"rat": "cracker_1", "do": "stretch"},
 			{"rat": "cracker_1", "do": "groom_face"},
-			{"rat": "cracker_1", "go": "top_c", "at0": 238, "clip": "carry_pair"}
+			{"rat": "cracker_1", "go": "c1_see", "at0": 238, "clip": "carry_pair"}
 		]},
 		{"id": "c2_day", "after": ["crackers_off"], "steps": [
 			{"rat": "cracker_2", "do": "fours_idle", "for": 12, "look": "chef", "hold": true},

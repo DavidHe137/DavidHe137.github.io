@@ -57,7 +57,7 @@
 		"by_table": {"at": [0.2, 0.92, -0.232], "yaw": 0},
 		"at_table": {"at": [0.2, 0.92, -0.195], "yaw": 0},
 		"see_wok": {"at": [0.705, 0.958, -0.1], "yaw": 75},
-		"rest_c": {"at": [0.698, 0.958, -0.098], "yaw": -28}
+		"rest_c": {"at": [0.7, 0.958, -0.115], "yaw": 20}
 	},
 	"objects": [
 		{"id": "tomato_1", "type": "tomato", "state": "blanched", "at": "peel_1"},

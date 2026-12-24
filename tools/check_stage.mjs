@@ -12,8 +12,12 @@ if (!ports.length) await Promise.all(Array.from({ length: opt.workers }, (_, i) 
 	c.stdout.on("data", (d) => /ready/.test(d) && ok()); c.on("exit", () => no(new Error("the page did not start")));
 })));
 const get = async (port, q) => { const r = await (await fetch(`http://localhost:${port}/${q}`, { method: q.startsWith("plan") ? "POST" : "GET" })).text(); if (r.startsWith("ERR")) throw new Error(r); return JSON.parse(r.split("\n")[0]); };
-const plan = (await Promise.all(ports.map((p) => get(p, "plan"))))[0], end = Math.min(opt.t1 || plan.last, plan.cycle || 1e9), // the script starts over with a cut: what is where at that moment does not matter
-	 jobs = [], raw = [];
+// one page looks for everybody's way, the others are told
+const ask = async (p, body) => { const r = await (await fetch(`http://localhost:${p}/plan?ways=1`, { method: "POST", body })).text(); if (r.startsWith("ERR")) throw new Error(r); return JSON.parse(r.split("\n")[0]); };
+const text = fs.readFileSync(path.join(root, String(opt.plan)), "utf8"), plan = await ask(ports[0], text);
+await Promise.all(ports.slice(1).map((p) => ask(p, JSON.stringify({ ...JSON.parse(text), ways: plan.ways }))));
+const end = Math.min(opt.t1 || plan.last, plan.cycle || 1e9), // the script starts over with a cut: what is where at that moment does not matter
+	jobs = [], raw = [];
 for (let t = opt.t0; t < end - 0.01; t += opt.window) jobs.push([t, Math.min(end, t + opt.window)]);
 await Promise.all(ports.map(async (p) => { for (let j; (j = jobs.shift());) raw.push(...(await get(p, `check?json=1&t0=${j[0]}&t1=${j[1]}&step=${opt.step}&first=${j[0] === opt.t0 ? 1 : 0}`))); }));
 for (const c of mine) { c.removeAllListeners("exit"); c.kill(); }

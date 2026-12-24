@@ -1,7 +1,6 @@
 {
 	"note": "At the pot the blancher hands the cook the next noodles, the cook drops them in and stirs them every now and then; in between the chopsticks lie across the pot. At the colander the plater fills the bowls the porters bring, its skimmer rests among the noodles, and the porters hold the bowls up to the chef for the sauce.",
 	"places": {
-		"lane_e": {"at": [0.5, 0.92, -0.415], "yaw": -90},
 		"hold_up": {"at": [0.7685147999999999, 0.92, -0.3843476], "yaw": 53},
 		"n_drop": {"at": [1.62, 1.04, -0.289], "yaw": 180},
 		"n_stir": {"at": [1.62, 1.04, -0.322], "yaw": 180},
@@ -11,7 +10,7 @@
 	},
 	"objects": [
 		{"id": "noodles", "type": "noodles", "state": "dry", "at": "hand", "rim": true, "holdY": 0.106, "holdZ": 0.041},
-		{"id": "long_chopsticks", "type": "chopsticks", "state": "_", "in": "pot", "slot": [-0.0585, 0.1668, 0.044], "slotRot": [-90, 0, 11]},
+		{"id": "long_chopsticks", "type": "chopsticks", "slip": [0, 0.014, 0], "state": "_", "in": "pot", "slot": [-0.0585, 0.1668, 0.044], "slotRot": [-90, 0, 11]},
 		{"id": "plating_spider", "type": "spider", "state": "_", "layRoll": 90, "in": "colander", "slot": [-0.1307, 0.1009, 0.0639], "slotRot": [-97.65, 15.23, -62.92]},
 		{"id": "noodle_clump_1", "type": "noodles", "state": "cooked", "in": "colander", "slot": [-0.03, 0.062, -0.012]},
 		{"id": "noodle_clump_2", "type": "noodles", "state": "cooked", "in": "colander", "slot": [0.0, 0.07, 0.0]},
@@ -240,8 +239,7 @@
 			{"cue": "gone_1", "rats": ["peeler_2"]},
 			{"rat": "peeler_2", "go": "hold_up", "after": "take_ladle"},
 			{"cue": "bowl_1_up", "rats": ["peeler_2"]},
-			{"rat": "peeler_2", "go": "lane_e", "after": ["sauced_1"]},
-			{"rat": "peeler_2", "put": "bowl_1", "to": "t1", "face": -90},
+			{"rat": "peeler_2", "put": "bowl_1", "to": "t1", "face": -90, "after": ["sauced_1"]},
 			{"cue": "on_table_1", "rats": ["peeler_2"]},
 			{"rat": "peeler_2", "go": "t1_d"},
 			{"rat": "peeler_2", "do": "reared_idle"}
@@ -254,8 +252,7 @@
 			{"cue": "gone_2", "rats": ["porter_a"]},
 			{"rat": "porter_a", "go": "hold_up", "after": "on_table_1"},
 			{"cue": "bowl_2_up", "rats": ["porter_a"]},
-			{"rat": "porter_a", "go": "lane_e", "after": ["sauced_2", "garnished_1"]},
-			{"rat": "porter_a", "put": "bowl_2", "to": "t2", "face": -90},
+			{"rat": "porter_a", "put": "bowl_2", "to": "t2", "face": -90, "after": ["sauced_2", "garnished_1"]},
 			{"cue": "on_table_2", "rats": ["porter_a"]},
 			{"rat": "porter_a", "go": "t2_d"},
 			{"rat": "porter_a", "do": "reared_idle"}
@@ -268,8 +265,7 @@
 			{"cue": "gone_3", "rats": ["porter_b"]},
 			{"rat": "porter_b", "go": "hold_up", "after": "on_table_2"},
 			{"cue": "bowl_3_up", "rats": ["porter_b"]},
-			{"rat": "porter_b", "go": "lane_e", "after": ["sauced_3", "garnished_2"]},
-			{"rat": "porter_b", "put": "bowl_3", "to": "t3", "face": -90},
+			{"rat": "porter_b", "put": "bowl_3", "to": "t3", "face": -90, "after": ["sauced_3", "garnished_2"]},
 			{"cue": "on_table_3", "rats": ["porter_b"]},
 			{"rat": "porter_b", "go": "t3_d"},
 			{"rat": "porter_b", "do": "reared_idle"}

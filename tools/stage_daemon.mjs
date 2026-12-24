@@ -5,7 +5,7 @@
 //   GET  /check?t0=&t1=   everything that is wrong between two times (tools/check/stage_page.js), one line each
 //   GET  /map?t=&y=0.92&out=<file.png>   the floor plan at a time: where there is room to walk, things, rats, places
 //   POST /eval            body: "(d, e) => ..." with the director and the engine
-//   GET  /reload          after a change to other code (stage.js and director.js are read again by /plan)
+//   GET  /reload          after a change to other code (stage.js, director.js and rig.js are read again by /plan). ?quick=1: when a /plan follows anyway
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module";
 const { chromium } = createRequire("/opt/x.js")("playwright");
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -14,16 +14,17 @@ const A = process.argv.slice(2); for (let i = 0; i < A.length; i += 2) opt[A[i].
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css", ".wasm": "application/wasm" };
 const srv = http.createServer((req, res) => {
 	const url = new URL(req.url, "http://x"), f = path.join(root, decodeURIComponent(url.pathname)), v = url.searchParams.get("v");
-	if (v && f.startsWith(root) && fs.existsSync(f)) { res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }); return res.end(fs.readFileSync(f, "utf8").replace(/from "(\.\/(?:stage|director)[^"]*\.js)"/g, `from "$1?v=${v}"`)); } // fresh code of the director, also in what it imports
+	if (url.pathname === "/quick.json") { const j = JSON.parse(fs.readFileSync(path.join(root, opt.plan), "utf8")), all = [j, ...(j.fragments || []).map((n) => JSON.parse(fs.readFileSync(path.join(root, path.dirname(opt.plan), n), "utf8")))]; res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); return res.end(JSON.stringify({ ...j, fragments: [], tasks: [], ways: null, places: Object.assign({}, ...all.map((x) => x.places)), objects: all.flatMap((x) => x.objects || []) })); }
+	if (v && f.startsWith(root) && fs.existsSync(f)) { res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }); return res.end(fs.readFileSync(f, "utf8").replace(/from "(\.\/(?:stage|director|rig)[^"]*\.js)"/g, `from "$1?v=${v}"`)); } // fresh code of the director, also in what it imports
 	 if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); } res.writeHead(200, { "content-type": types[path.extname(f)] || "application/octet-stream", "cache-control": "no-store" }); fs.createReadStream(f).pipe(res); });
 await new Promise((r) => srv.listen(0, r));
 const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const p = await b.newPage({ viewport: { width: opt.w, height: opt.h } }), cdp = await p.context().newCDPSession(p);
 let logs = []; p.on("console", (m) => logs.push(m.type() + ": " + m.text().slice(0, 600))); p.on("pageerror", (e) => logs.push("PAGEERROR " + e.message));
 const notes = () => [...new Set(logs.filter((l) => /\[stage\]|\[director\]|PAGEERROR|^error/.test(l)))].slice(0, 80).join("\n");
-async function load() {
+async function load(quick = false) { // quick: with nobody at work yet, when a /plan follows anyway
 	logs = [];
-	await p.goto(`http://127.0.0.1:${srv.address().port}/kitchen.html?t=1&still=1&quality=low&nointro=1&dynres=0&batch=0&gpubatch=0&ways=0&plan=${encodeURIComponent(opt.plan)}${opt.q}`, { waitUntil: "load" });
+	await p.goto(`http://127.0.0.1:${srv.address().port}/kitchen.html?t=1&still=1&quality=low&nointro=1&dynres=0&batch=0&gpubatch=0&ways=0&plan=${encodeURIComponent(quick ? "/quick.json" : opt.plan)}${opt.q}`, { waitUntil: "load" });
 	await p.waitForFunction(() => window.__ready === true, null, { timeout: 280000, polling: 200 });
 	await p.evaluate(async () => {
 		document.getElementById("loader")?.remove(); for (const x of document.querySelectorAll("button,.hint,.home-view,header,nav")) x.style.display = "none";
@@ -31,12 +32,12 @@ async function load() {
 		window.__idle = true; const P = window.__engine.post, o = P.render.bind(P); P.render = (...a) => { if (!window.__idle) o(...a); }; // it only draws when asked
 	});
 }
-const codeV = () => Math.max(...["stage.js", "director.js"].map((n) => Math.floor(fs.statSync(path.join(root, "src/characters", n)).mtimeMs))); // same code: same module
-await load(); console.log("ready"); console.log(notes());
+const codeV = () => Math.max(...["stage.js", "director.js", "rig.js"].map((n) => Math.floor(fs.statSync(path.join(root, "src/characters", n)).mtimeMs))); // same code: same module
+await load(!!opt.quick); console.log("ready"); console.log(notes());
 http.createServer(async (req, res) => {
 	const u = new URL(req.url, "http://x"); let body = ""; for await (const c of req) body += c;
 	try {
-		if (u.pathname === "/reload") { if (u.searchParams.get("plan")) opt.plan = u.searchParams.get("plan"); await load(); return res.end("reloaded\n" + notes() + "\n"); }
+		if (u.pathname === "/reload") { if (u.searchParams.get("plan")) opt.plan = u.searchParams.get("plan"); await load(!!u.searchParams.get("quick")); return res.end("reloaded\n" + notes() + "\n"); }
 		if (u.pathname === "/quit") { res.end("closed\n"); await b.close().catch(() => {}); process.exit(0); }
 		if (u.pathname === "/logs") return res.end(logs.join("\n") + "\n");
 		if (u.pathname === "/check") { // ?t0=&t1=&step=0.5&tol=0.006&mesh=1
@@ -77,7 +78,8 @@ const what = body.trim() || null;
 		if (u.pathname === "/plan") {
 			const f = u.searchParams.get("file"); if (!body.trim()) body = fs.readFileSync(f || path.join(root, opt.plan), "utf8");
 			logs = []; const t0 = Date.now();
-			const r = await p.evaluate(async ([s, v]) => { const plan = JSON.parse(s), d = await window.__engine.replan(plan, await import("/src/characters/director.js?v=" + v)); return { problems: d.stage?.problems || [], trace: d.stage?.trace, last: d.stage?.last, cycle: d.duration, cues: d.stage?.cues, compileMs: d.stage?.ms, ends: d.stage?.ends }; }, [body, codeV()]);
+			const r = await p.evaluate(async ([s, v]) => { const plan = JSON.parse(s), d = await window.__engine.replan(plan, await import("/src/characters/director.js?v=" + v)); return { problems: d.stage?.problems || [], trace: d.stage?.trace, last: d.stage?.last, cycle: d.duration, cues: d.stage?.cues, compileMs: d.stage?.ms, ends: d.stage?.ends, slow: Object.entries(d.stage?.slow || {}).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} s`), ways: d.stage?.ways }; }, [body, codeV()]);
+			if (!u.searchParams.get("ways")) delete r.ways;
 			return res.end(JSON.stringify({ ms: Date.now() - t0, ...r }) + "\n" + notes().split("\n").filter((l) => !/\[stage\]/.test(l)).join("\n") + "\n");
 		}
 		if (u.pathname === "/shot") {

@@ -298,6 +298,19 @@ class Breath {
 	}
 }
 
+// the points of a skinned mesh that belong to bone i and stick out furthest, looked at from all sides (kept per geometry)
+const OUTER = new WeakMap(), SIDES = [];
+for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) SIDES.push(new THREE.Vector3(x, y, z).normalize());
+function outermost(mesh, i) {
+	const g = mesh.geometry; let by = OUTER.get(g);
+	if (!by) { // the points of every bone, once
+		OUTER.set(g, (by = {})); const P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight;
+		for (let v = 0; v < P.count; v++) for (let k = 0; k < 4; k++) if (W.getComponent(v, k) > 0.5) (by[J.getComponent(v, k)] ||= []).push(new THREE.Vector3().fromBufferAttribute(P, v));
+	}
+	const all = by[i] || []; if (all.done) return all.done;
+	return (all.done = [...new Set(SIDES.map((d) => all.reduce((b, p) => (!b || p.dot(d) > b.dot(d) ? p : b), null)).filter(Boolean))]);
+}
+
 // ---------------------------------------------------------------------------------
 export function createRig(root, opts = {}) {
 	const { clips = [], meta = {}, quality = "high", seed = 1, ground = () => 0 } = opts;
@@ -359,6 +372,7 @@ export function createRig(root, opts = {}) {
 	const S = {};
 	const tailBones = [];
 	for (let i = 1; i <= 20; i++) { const b = bone(`tail_${String(i).padStart(2, "0")}`); if (b) tailBones.push(b); }
+	let others = []; // who and what the tail lies beside: [{ax, az, dx, dz, r}], from a to a + d, r wide (setOthers)
 	const tail = { p: [], pp: [], len: [], on: tailBones.length > 2 }; // §24c: on every tier (low had the raw clip tail, 30-44 mm through the counter)
 	const breath = new Breath(R, opts.breathRate || 1);
 	// rest orientation of the head relative to the character root (for "where is the head facing")
@@ -371,6 +385,24 @@ export function createRig(root, opts = {}) {
 	const headPrev = { p: V(), v: V(), q: Q(), init: false };
 	const hipPrev = { p: V(), v: V(), init: false };
 	const feet = { L: { lock: null, w: 0 }, R: { lock: null, w: 0 } };
+	// the points of the skin that can touch the floor: for each bone the outermost ones, in that bone's own frame
+	const FLOOR_BONES = { L: ["foot.L", "toe.L"], R: ["foot.R", "toe.R"], body: ["hips", "spine_01", "thigh.L", "thigh.R"] };
+	const soles = (() => {
+		const mesh = []; root.traverse((o) => { if (o.isSkinnedMesh && (!mesh[0] || o.geometry.attributes.position.count > mesh[0].geometry.attributes.position.count)) mesh[0] = o; });
+		const out = { L: [], R: [], body: [] }, m = mesh[0]; if (!m) return out;
+		for (const k in FLOOR_BONES) for (const n of FLOOR_BONES[k]) {
+			const b = bone(n), i = m.skeleton.bones.indexOf(b); if (i < 0) continue;
+			for (const p of outermost(m, i)) out[k].push([b, p.clone().applyMatrix4(m.bindMatrix).applyMatrix4(m.skeleton.boneInverses[i])]);
+		}
+		return out;
+	})();
+	// how far these points are under what the rat stands on (or a board a foot is on), at most 3 cm: further down is another thing
+	const _sp = V();
+	function sunk(pts, rootY) {
+		let d = 0;
+		for (const [b, p] of pts) { _sp.copy(p).applyMatrix4(b.matrixWorld); if (_sp.y > rootY + 0.02) continue; const e = ground(_sp.x, _sp.z, rootY) - _sp.y; if (e > d && e < 0.03) d = e; }
+		return d;
+	}
 	const handTargets = { L: null, R: null };
 	const clear = { list: [], a: 0 }, HEAD_BALLS = [[0.1, 0.018], [0.55, 0.016], [1, 0.007]]; // the head as three balls between its joint and the nose
 	let plantEnabled = true, stride = null; // stride: {clip, t, x, z (unit, world: where the body goes), w}
@@ -532,6 +564,23 @@ export function createRig(root, opts = {}) {
 			}
 		}
 
+		// 3b. nothing of it is under the floor: between two clips (a blend) or in one, hips and feet came up to 18 mm into the
+		// counter. The body is raised by what it is short of, the feet stay where they were, or are raised themselves
+		if (hips && !off.has("floor")) {
+			const rootY = wpos(root, _v3).y, up = sunk(soles.body, rootY), foot = { L: sunk(soles.L, rootY), R: sunk(soles.R, rootY) };
+			if (up > 3e-4 || foot.L > 3e-4 || foot.R > 3e-4) {
+				const was = ["L", "R"].map((s) => { const f = bone(`foot.${s}`); return f && [s, wpos(f, V()), wquat(f, Q())]; }).filter(Boolean), paw = up > 3e-4 ? ["L", "R"].map((s) => [s, wpos(bone(`hand.${s}`), V()), wquat(bone(`hand.${s}`), Q())]) : [];
+				if (up > 3e-4) { const p = wpos(hips, V()); p.y += up; hips.position.copy(hips.parent.worldToLocal(p)); hips.updateMatrixWorld(true); }
+				for (const [s, p, q] of was) {
+					if (up <= 3e-4 && foot[s] <= 3e-4) continue;
+					const f = bone(`foot.${s}`); p.y += foot[s];
+					twoBoneIK(bone(`thigh.${s}`), bone(`shin.${s}`), f, p);
+					wquat(f.parent, _q2); f.quaternion.copy(_q2.invert().multiply(q)); f.updateMatrixWorld(true);
+				}
+				for (const [s, p, q] of paw) { const h = bone(`hand.${s}`); twoBoneIK(bone(`upper_arm.${s}`), bone(`forearm.${s}`), h, p); wquat(h.parent, _q2); h.quaternion.copy(_q2.invert().multiply(q)); h.updateMatrixWorld(true); } // (the paws stay at their work)
+			}
+		}
+
 		// 4. hand IK targets. Paws that have to reach further than the arms are long take the back along: it bends forward from
 		// the hips up, a third in each joint, and the neck brings the head up again
 		const reachers = ["L", "R"].filter((s) => handTargets[s]?.lean && handTargets[s].w > 0);
@@ -666,6 +715,7 @@ export function createRig(root, opts = {}) {
 		if (faceOverride && faceOverride.w > 0) for (const k of FACE_KEYS) if (faceOverride.v[k] != null) face[k] += (faceOverride.v[k] - face[k]) * faceOverride.w;
 		face.blink_L = Math.min(1, Math.max(face.blink_L, bl));
 		face.blink_R = Math.min(1, Math.max(face.blink_R, bl * 0.97));
+		if (actions.nap) { const w = Math.min(1, 1.3 * actions.nap.getEffectiveWeight()); face.blink_L = Math.max(face.blink_L, w); face.blink_R = Math.max(face.blink_R, w); } // (the clip leaves them a slit open)
 		for (const k of FACE_KEYS) setMorph(k, face[k]);
 		if (!hasMorph("blink_L") && !off.has("face")) {
 			for (const s of ["L", "R"]) {
@@ -777,7 +827,7 @@ export function createRig(root, opts = {}) {
 				// lifted to the thing's top, the tail stood up behind the rat like an aerial.)
 				if (i > 1) {
 					const q = tail.p[i - 1], top = Math.max(q.y, root.position.y) + 0.02, bot = root.position.y - 0.16;
-					const shut = (x, z) => { const y = ground(x, z, root.position.y); return y > top || y < bot; };
+					const shut = (x, z) => { for (const o of others) { const u = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))); if (Math.hypot(x - o.ax - o.dx * u, z - o.az - o.dz * u) < o.r) return true; } const y = ground(x, z, root.position.y); return y > top || y < bot; };
 					if (shut(p.x, p.z) && !shut(q.x, q.z)) {
 						let dx = p.x - q.x, dz = p.z - q.z, l = Math.hypot(dx, dz); const len = tail.len[i - 1];
 						if (l < 0.4 * len) { const o = tail.p[i - 2]; dx = q.x - o.x; dz = q.z - o.z; l = Math.hypot(dx, dz) || 1; }
@@ -839,6 +889,7 @@ export function createRig(root, opts = {}) {
 		lookAt(p) { look.target = p ? (look.target || V()).copy(p) : null; },
 		setClear(list) { clear.list = list; }, // [{x, z, r, y0, y1}]: upright cylinders (world) the head stays out of
 		setHandTarget(side, p, w = 1, lean = false) { handTargets[side] = p ? { p: p.clone(), w, lean } : null; },
+		setOthers(list) { others = list; },
 		setPlanting(on) { plantEnabled = on; },
 		setStride(v) { if (v && !stride) { strideDir.x = v.x; strideDir.z = v.z; } stride = v; },
 		setFace(v, w = 1) { faceOverride = v ? { v, w } : null; },

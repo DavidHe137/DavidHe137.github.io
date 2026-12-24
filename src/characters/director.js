@@ -271,7 +271,8 @@ export async function createDirector(opts) {
 
 	// the ways that were found when it was last checked: see stage.js, `kept`. ?ways=0: look for them again
 	let WAYS = null;
-	if (cfg.ways && opts.ways !== null && !(typeof location !== "undefined" && new URLSearchParams(location.search).get("ways") === "0")) {
+	if (Array.isArray(cfg.ways)) WAYS = cfg.ways; // handed over by another page that has just looked for them (tools/check_stage.mjs)
+	else if (cfg.ways && opts.ways !== null && !(typeof location !== "undefined" && new URLSearchParams(location.search).get("ways") === "0")) {
 		try { const j = await (await fetch(cfg.ways)).json(); if (j.collision === COLL?.head.fp) WAYS = j.ways; else console.info("[director] the kept ways are from another room"); } catch (e) { console.info("[director] no kept ways:", e.message); }
 	}
 
@@ -800,10 +801,12 @@ export async function createDirector(opts) {
 		const b = COLL?.sizes?.[k];
 		return (SIZE[k] = b ? new THREE.Box3(V3(b.min), V3(b.max)) : measure(k));
 	};
+	const seenAs = (k) => (OST[k] || []).map((e) => e.state).concat(objects[k].state).find((x) => x && x !== "gone"); // the first state in which there is something to see
 	const measure = (k) => {
 		const h = objects[k].holder, q = h.quaternion.clone(), pp = h.position.clone();
 		h.quaternion.identity(); h.position.set(0, 0, 0);
-		const bx = solidBox(h);
+		let bx = solidBox(h);
+		if (bx.isEmpty() && seenAs(k)) { const v = visualFor(objects[k], seenAs(k)), was = v.visible; v.visible = true; bx = solidBox(h); v.visible = was; } // not there yet when the round begins: as it looks when it comes
 		h.quaternion.copy(q); h.position.copy(pp); h.updateWorldMatrix(true, true);
 		return bx;
 	};
@@ -1071,13 +1074,17 @@ export async function createDirector(opts) {
 	// support, and seated on its lowest point (§24c: tools are not centred on their grip, a skimmer is all basket at one end)
 	const _rh = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rb = new THREE.Box3(), _yAxis = new THREE.Vector3(0, 1, 0);
 	const VERTS = {}; // every point of a thing as it looks now, in its own frame (boxes of turned parts are too big: a bunch lay 12 mm above its board)
-	const vertsOf = (k) => {
-		const h = objects[k].holder, st = objStateAt(k, 0), key = k + ":" + st; if (VERTS[key]) return VERTS[key];
+	const vertsOf = (k, at0 = objStateAt(k, 0)) => {
+		const h = objects[k].holder, st = at0 === "gone" ? seenAs(k) : at0, key = k + ":" + st; if (VERTS[key]) return VERTS[key];
 		h.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(h.matrixWorld).invert(), m4 = new THREE.Matrix4(), out = [];
-		const vis = visualFor(objects[k], st);
+		const own = visualFor(objects[k], st), vis = own.isObject3D ? own : h;
 		vis.traverse((m) => { if (!m.isMesh || (m.material?.transparent && m.material?.depthWrite === false)) return; for (let n = m; n && n !== vis; n = n.parent) if (FX_RE.test(n.name) || n.visible === false) return; m4.multiplyMatrices(inv, m.matrixWorld); const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) out.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m4)); });
-		return (VERTS[key] = out);
+		return out.length ? (VERTS[key] = out) : out; // (its model may still be on its way)
 	};
+	// the points of a thing that stick out furthest on every side: the lowest of them is where it touches what it stands or lies on
+	const OUTER = {}, OUT_DIRS = Array.from({ length: 60 }, (_, i) => { const y = 1 - (2 * i + 1) / 60, f = i * 2.39996, w = Math.sqrt(1 - y * y); return new THREE.Vector3(Math.cos(f) * w, y, Math.sin(f) * w); });
+	const outerOf = (k, st) => { const key = k + ":" + st; if (OUTER[key]) return OUTER[key]; const all = vertsOf(k, st), out = [...new Set(OUT_DIRS.map((d) => { let b = null, m = -Infinity; for (const p of all) { const e = p.dot(d); if (e > m) { m = e; b = p; } } return b; }).filter(Boolean))]; return all.length ? (OUTER[key] = out) : out; };
+	const lowOf = (k, st, h) => { let y = Infinity; for (const p of outerOf(k, st)) y = Math.min(y, _ro.copy(p).applyQuaternion(h.quaternion).y); return h.position.y + y; }, _ro = new THREE.Vector3();
 	function restPick(k, iv) {
 		if (iv._restYaw !== undefined) return iv._restYaw;
 		const o = objects[k], c = iv.p, y0 = iv.yaw || 0, g0 = ground(c.x, c.z, c.y + 0.02, 0.03) || c.y;
@@ -1273,7 +1280,7 @@ export async function createDirector(opts) {
 	const DANCE_ROOM = {};
 	let curBreak = null, curW = 0;
 	const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
-	const NOSE_IN = /^(eat|sniff|wok_sniff|peel|taste|pinch|dig_in|nose)/, ROUND = Object.keys(objects).filter((k) => /^(egg|egg_bowl|tomato|serving_bowl|compost|salt_cellar|dish)$/.test(objects[k].type) && !objects[k].mouth);
+	const NOSE_IN = /^(eat|sniff|wok_sniff|peel|taste|pinch|dig_in|nose)/, ROUND = Object.keys(objects).filter((k) => /^(egg|egg_bowl|tomato|serving_bowl|compost|salt_cellar|dish)$/.test(objects[k].type) && !objects[k].mouth || objects[k].level), BLOCKS = Object.keys(objects).filter((k) => /^(carton|colander|kettle|recipe_card)$/.test(objects[k].type));
 	function evaluate(m, dt, secondary, warm = false) {
 		const t = recipeTime(m);
 		const tt = ((t % CYCLE) + CYCLE) % CYCLE;
@@ -1365,9 +1372,19 @@ export async function createDirector(opts) {
 			if (!brk && !NOSE_IN.test(s.clip)) for (const k of ROUND) {
 				const h = objects[k].holder, p = h.position; if (!h.visible || Math.abs(p.x - r.x) > 0.2 || Math.abs(p.z - r.z) > 0.2 || Math.abs(p.y - r.y) > 0.14 || ivAt(k, tt).mode === "in") continue;
 				const b = sizeOf(k), R = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
-				near.push({ x: p.x, z: p.z, r: R, y0: p.y + b.min.y, y1: p.y + b.max.y });
+				if (objects[k].level) near.push({ x: p.x, z: p.z, r: Math.min(b.max.x - b.min.x, b.max.y - b.min.y) / 2, y0: p.y + b.min.z, y1: p.y + b.max.z }); // (laid down: its z is up)
+				else near.push({ x: p.x, z: p.z, r: R, y0: p.y + b.min.y, y1: p.y + b.max.y });
 			}
 			rigs[id].setClear(near);
+			// its tail lies beside whoever is behind it, and beside the bowls, not in them
+			const beside = [];
+			for (const q of ids) if (q !== id) { const o = ratObjects[q].position; if (Math.abs(o.x - r.x) > 0.34 || Math.abs(o.z - r.z) > 0.34 || Math.abs(o.y - r.y) > 0.09) continue; const a = ratObjects[q].rotation.y, up = postureOf(SEG[q][segAt(q, tt)].clip) === "reared", b = up ? -0.045 : -0.06, f = up ? 0.02 : 0.06; beside.push({ ax: o.x + Math.sin(a) * b, az: o.z + Math.cos(a) * b, dx: Math.sin(a) * (f - b), dz: Math.cos(a) * (f - b), r: 0.032 }); }
+			for (const n of near) if (Math.abs(n.y0 - r.y) < 0.03) beside.push({ ax: n.x, az: n.z, dx: 0, dz: 0, r: n.r * 0.8 });
+			for (const k of BLOCKS) { // what stands there with corners
+				const h = objects[k].holder, p = h.position; if (!h.visible || Math.abs(p.x - r.x) > 0.3 || Math.abs(p.z - r.z) > 0.3 || Math.abs(p.y - r.y) > 0.06) continue;
+				const b = sizeOf(k), X = (b.max.x - b.min.x) / 2, Z = (b.max.z - b.min.z) / 2, w = Math.min(X, Z), l = Math.max(X, Z) - w, a = h.rotation.y + (X > Z ? Math.PI / 2 : 0); beside.push({ ax: p.x - Math.sin(a) * l, az: p.z - Math.cos(a) * l, dx: 2 * Math.sin(a) * l, dz: 2 * Math.cos(a) * l, r: w + 0.002 });
+			}
+			rigs[id].setOthers(beside);
 		}
 		for (const c of crewNow) {
 			const o = objects[c.tool], rig = rigs[c.rat];
@@ -1400,9 +1417,9 @@ export async function createDirector(opts) {
 		if (dn && t > dn[0]) y = THREE.MathUtils.lerp(y, dn[2], smooth((t - dn[0]) / (dn[1] - dn[0])));
 		pos.y = y - (H.tool ? -0.008 : b.isEmpty() ? 0 : b.min.y);
 		quat.setFromAxisAngle(_up, r.rotation.y);
-		if (H.tool) quat.multiply(TOOL_UP);
+		if (H.tool) quat.multiply(objects[k].level ? layFlat(objects[k]) : objects[k].tilt != null ? _tilt.setFromEuler(_te.set(objects[k].tilt, Math.PI, 0, "XYZ")) : TOOL_UP); // `level`: it is not stood on end (a heap of cut leaves)
 	}
-	const _z0 = new THREE.Vector3(), TOOL_UP = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.2, Math.PI, 0, "XYZ")); // its head up and a little forward, what it scoops with turned away from the face
+	const _tilt = new THREE.Quaternion(), _te = new THREE.Euler(), _z0 = new THREE.Vector3(), TOOL_UP = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.2, Math.PI, 0, "XYZ")); // its head up and a little forward, what it scoops with turned away from the face
 	const driveBase = {};
 	function sampleCurve(c, t) {
 		if (!c) return 0;
@@ -1487,10 +1504,10 @@ export async function createDirector(opts) {
 		return true;
 	}
 	const frameOf = (iv, m) => { const x = iv.mode === "held" ? ratObjects[iv.rat] : iv.mode === "in" ? objects[iv.in]?.holder : null; if (!x) return m.identity(); if (iv.mode === "held") return m.compose(x.position, x.quaternion, ONE3); x.updateMatrixWorld(true); return m.copy(x.matrixWorld); };
-	function passOn(o, iv, t, seen, h) {
+	function passOn(o, iv, t, seen, h) { // (_pass.base: the height of what it lay on, or is laid on)
 		const L = (o._last ||= { iv: null, t: NaN, seen: false, p: new THREE.Vector3(), q: new THREE.Quaternion() }), next = t >= L.t && t - L.t < 0.12;
 		if (!next) o._pass = null;
-		else if (L.iv !== iv) { o._pass = null; if (seen && L.seen && h.position.distanceTo(L.p) < PASS_MAX) { _hoa.compose(L.p, L.q, ONE3).premultiply(frameOf(iv, _hob).invert()); o._pass = { t0: L.t, m: _hoa.clone() }; } }
+		else if (L.iv !== iv) { o._pass = null; if (seen && L.seen && h.position.distanceTo(L.p) < PASS_MAX) { _hoa.compose(L.p, L.q, ONE3).premultiply(frameOf(iv, _hob).invert()); o._pass = { t0: L.t, m: _hoa.clone(), base: L.iv?.mode === "at" ? L.iv.p.y : iv.mode === "at" ? iv.p.y : null }; } }
 		if (o._pass) { const u = smooth((t - o._pass.t0) / PASS); if (u >= 1) o._pass = null; else { _hoa.multiplyMatrices(frameOf(iv, _hob), o._pass.m).decompose(_hop, _hoq, _hos); h.position.lerp(_hop, 1 - u); h.quaternion.slerp(_hoq, 1 - u); } }
 		L.iv = iv; L.t = t; L.seen = seen; L.p.copy(h.position); L.q.copy(h.quaternion);
 	}
@@ -1708,7 +1725,8 @@ export async function createDirector(opts) {
 				// §24c held clearance: carried along (walk/hop/idle beats), a held thing never dips into the surface under
 				// it (the spider's basket dragged 20-35 mm through the counter and the range ledge); authored tool clips
 				// (scoop, dip, cut) keep their own frames
-				const sg = L[si];
+				const sg = L[si], half = meta[sg.clip]?.parts;
+				if (iv.wield && half?.split != null && half.lead?.place && (sg.tau ? sg.tau(t) : t - sg.t0) >= half.split) h.position.add(tmpA.fromArray(half.lead.place).multiplyScalar(0.5).applyQuaternion(h.quaternion));
 				// parts (meta extras.parts): e.g. the egg's bottom shell rides prop.L between 'split' and 'nest'
 				applyParts(o, iv, L[si], t);
 				}
@@ -1717,6 +1735,7 @@ export async function createDirector(opts) {
 				const f = Math.max(0, Math.min(fr.length - 1, Math.round((iv.seg.tau ? iv.seg.tau(t) : t - iv.seg.t0) * 30)));
 				_pm.copy(ratObjects[iv.rat].matrixWorld).multiply(toolTuple(fr[f]));
 				_pm.decompose(h.position, h.quaternion, h.scale);
+				const pl = meta[iv.seg.clip].parts[iv.key].place; if (pl) h.position.add(tmpA.fromArray(pl).multiplyScalar(1.4).applyQuaternion(h.quaternion)); // (each half of an egg lies to its own side of the middle)
 				h.scale.set(1, 1, 1);
 			} else if (iv.mode === "front") { // pushed: in front of the pushers
 				h.position.set(0, 0, 0);
@@ -1764,6 +1783,9 @@ export async function createDirector(opts) {
 				h.position.y += Math.sin(Math.PI * u) * (iv.arc ?? 0.03);
 			}
 			if (!curBreak) passOn(o, iv, t, vis.visible, h);
+			// on its way from where it lies to the paws, or back, it turns, and its end would go through what it lay on
+			const base = !vis.visible || iv.mode === "path" || iv.mode === "in" ? null : iv.mode === "held" && iv.lift && t < iv.lift[1] + 0.3 ? iv.lift[2] : iv.mode === "held" && iv.lower && t > iv.lower[0] ? iv.lower[2] : o._pass?.base ?? null;
+			if (base != null) { const e = base + 0.0004 - lowOf(id, st, h); if (e > 0 && e < 0.04) h.position.y += e; }
 			// dance break: anything held or carried is parked in front of its holder, then picked back up
 			if (curBreak && curW > 0 && (iv.mode === "held" || iv.mode === "carried" || iv.mode === "carried2" || iv.mode === "front")) { // §24c: pair carries too (a bowl hung in the air)
 				const holder = iv.rat || iv.rats[0];

@@ -11,7 +11,7 @@
 		"table_c": {"at": [-0.587, 0.92, -0.235], "yaw": -20},
 		"knife_down": {"at": [-0.603, 0.932, -0.378], "yaw": -11},
 		"off_board": {"at": [-0.605, 0.92, -0.48], "yaw": 0},
-		"behind_board": {"at": [-0.66, 0.92, -0.489], "yaw": 60},
+		"behind_board": {"at": [-0.655, 0.92, -0.474], "yaw": 75},
 		"nap_way": {"at": [-0.66, 0.92, -0.489], "yaw": -35},
 		"nap_cut": {"at": [-0.72, 0.92, -0.503], "yaw": -75},
 		"nap_wash": {"at": [-0.77, 0.92, -0.105], "yaw": 95},
@@ -29,14 +29,14 @@
 		{"id": "scallion_knife", "type": "knife", "state": "_", "at": "hand"},
 		{"id": "dish_greens", "type": "dish", "state": "greens", "at": "greens_1"},
 		{"id": "dish_stock", "type": "dish", "state": "empty", "at": "stock"},
-		{"id": "greens_a", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0]},
-		{"id": "greens_b", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0]},
-		{"id": "greens_c", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0]},
-		{"id": "greens_d", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0]},
-		{"id": "greens_e", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0]},
-		{"id": "greens_f", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0]},
-		{"id": "greens_g", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0]},
-		{"id": "greens_h", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0]}
+		{"id": "greens_a", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0], "level": true},
+		{"id": "greens_b", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0], "level": true},
+		{"id": "greens_c", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0], "level": true},
+		{"id": "greens_d", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0], "level": true},
+		{"id": "greens_e", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0], "level": true},
+		{"id": "greens_f", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0], "level": true},
+		{"id": "greens_g", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0], "level": true},
+		{"id": "greens_h", "type": "scallion", "state": "gone", "at": "heap", "slot": [0, 0.0088, 0], "level": true}
 	],
 	"tasks": [
 		{"id": "slice", "at": 1, "steps": [
