@@ -49,7 +49,6 @@
 		"nap_b": {"at": [-0.565, 0.92, -0.23], "yaw": 130},
 		"t1_doze": {"at": [0.3332, 0.92, -0.1521], "yaw": -65},
 		"t1_doze_near": {"at": [0.3069, 0.92, -0.1399], "yaw": -65},
-		"aside": {"at": [0.568, 0.958, -0.115], "yaw": 20},
 		"stand_1": {"at": [0.45, 0.958, -0.15], "yaw": -75},
 		"stand_2": {"at": [0.665, 0.958, -0.085], "yaw": -75},
 		"side_b3": {"at": [-0.655, 0.92, -0.185], "yaw": 55},
@@ -68,11 +67,7 @@
 		"start_b_mid": {"at": [-0.806, 0.92, -0.08], "yaw": 90},
 		"b3_back": {"at": [-0.698, 0.92, -0.08], "yaw": 80},
 		"b3_back_2": {"at": [-0.736, 0.92, -0.083], "yaw": 55},
-		"ladle_wait": {"at": [1.0, 0.92, -0.369], "yaw": 0},
-		"on_board_a": {"at": [0.7, 0.958, -0.115], "yaw": 20},
-		"on_board_b": {"at": [0.61, 0.958, -0.115], "yaw": 20},
-		"on_board_c": {"at": [0.52, 0.958, -0.115], "yaw": 20},
-		"on_board_d": {"at": [0.43, 0.958, -0.115], "yaw": 20}
+		"ladle_wait": {"at": [1.0, 0.92, -0.369], "yaw": 0}
 	},
 	"objects": [
 
@@ -333,8 +328,8 @@
 			{"rat": "scallion_cut", "do": "eat_b", "loops": 2}
 		]},
 		{"id": "watch_cracker_2", "after": ["cracker_1_sits"], "steps": [
-			{"rat": "cracker_2", "do": "rear_up"},
-			{"rat": "cracker_2", "go": "aside", "clip": "carry_pair"},
+			{"rat": "cracker_2", "go": "foot_b"},
+			{"rat": "cracker_2", "go": "top_b"},
 			{"rat": "cracker_2", "go": "stand_1"},
 			{"cue": "cracker_2_sits", "rats": ["cracker_2"]},
 			{"rat": "cracker_2", "do": "rear_up"},
