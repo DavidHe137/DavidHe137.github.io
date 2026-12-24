@@ -122,7 +122,11 @@ export function compileStage(cx) {
 		for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
 			let b = 0;
 			for (let dj = -R; dj <= R && !b; dj++) for (let di = -R; di <= R; di++) if (di * di + dj * dj <= R * R + 1) { const a = i + di, c = j + dj; if (a < 0 || c < 0 || a >= NX || c >= NZ ? !H : raw[c * NX + a]) { b = 1; break; } }
-			if (H) (statics[key + "|"] ||= new Uint8Array(NX * NZ))[j * NX + i] = b;
+			if (H) {
+				(statics[key + "|"] ||= new Uint8Array(NX * NZ))[j * NX + i] = b;
+				let near = R + 1; if (b) for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) { const a = i + di, c = j + dj; if (a >= 0 && c >= 0 && a < NX && c < NZ && raw[c * NX + a]) near = Math.min(near, Math.hypot(di, dj)); }
+				(statics[key + "~"] ||= new Float32Array(NX * NZ))[j * NX + i] = near * CELL;
+			}
 			out[j * NX + i] = b || (H && floorAt(y)[j * NX + i]);
 		}
 		return (statics[key] = out);
@@ -332,6 +336,10 @@ export function compileStage(cx) {
 	// how much room what it carries has from what stands there (0.004: enough). It has to have that all along a way
 	const about = (t, y, skip) => things(t, y, skip).filter((o) => !o.flat);
 	const loadGap = (q, H, T) => { const l = load(q, H); let d = 0.004; for (const o of T) if (o.top > q.p.y + H.y) d = Math.min(d, toThing(l[0], l[1], o) - H.r); return d; };
+	const wallGap = (q, H) => { // how far what it carries is from the nearest step or wall (up to 0.004; less than 0: in it)
+		floorAt(q.p.y, H); const M = statics[`${q.p.y.toFixed(3)}|${H.r.toFixed(3)}|${H.y.toFixed(3)}~`], l = load(q, H), u = Math.max(0, Math.min(NX - 1.001, (l[0] - X0) / CELL)), v = Math.max(0, Math.min(NZ - 1.001, (l[1] - Z0) / CELL)), i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j;
+		return Math.min(0.004, (M[j * NX + i] * (1 - f) + M[j * NX + i + 1] * f) * (1 - g) + (M[(j + 1) * NX + i] * (1 - f) + M[(j + 1) * NX + i + 1] * f) * g - H.r);
+	};
 	function sweep(id, p, y0, y1, t, who, skip, H = null, into = false) { // into: it arrives with y0, so that is no excuse for y1
 		const dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)); if (Math.abs(dy) < 0.3) return dy;
 		const T = things(t, p.y, skip).filter((o) => !o.flat && Math.hypot(o.x - p.x, o.z - p.z) < 0.35), R = ids.filter((o) => !who.includes(o)).map((o) => [poseAt(o, t), armful(o, t)]).filter(([q]) => q.p.distanceTo(p) < 0.3), F = floorAt(p.y), W = H && loadAt(p.y, H);
@@ -343,8 +351,9 @@ export function compileStage(cx) {
 			if (H) { const l = load(q, H); if (in_(W, ...l)) d = Math.min(d, -0.01); for (const o of T) if (o.top > p.y + H.y) d = Math.min(d, toThing(l[0], l[1], o) - H.r); }
 			return d;
 		};
+		const wall = (y) => (H ? wallGap({ p, yaw: y }, H) : 0), walled = Math.min(0, wall(y0), wall(y1)) - 0.006; // (what it carries does not go through a wall either, however little room the rat itself has)
 		const lim = Math.min(at(y0), at(y1)) - 0.004, room = H ? Math.min(0, loadGap({ p, yaw: y1 }, H, T), into ? 0 : loadGap({ p, yaw: y0 }, H, T)) - 0.004 : 0;
-		for (const w of Math.abs(dy) > 1.6 ? [dy, dy - Math.sign(dy) * 2 * Math.PI] : [dy]) { let ok = true; const n = Math.ceil(Math.abs(w) / 0.25); for (let k = 1; k < n && ok; k++) { const y = y0 + w * k / n; ok = at(y) >= lim && (!H || loadGap({ p, yaw: y }, H, T) >= room); } if (ok) return w; }
+		for (const w of Math.abs(dy) > 1.6 ? [dy, dy - Math.sign(dy) * 2 * Math.PI] : [dy]) { let ok = true; const n = Math.ceil(Math.abs(w) / 0.25); for (let k = 1; k < n && ok; k++) { const y = y0 + w * k / n; ok = at(y) >= lim && (!H || loadGap({ p, yaw: y }, H, T) >= room) && wall(y) >= walled; } if (ok) return w; }
 		return null;
 	}
 	function backOff(id, to, gait) { // straight back (or on), on all fours unless its arms are full
