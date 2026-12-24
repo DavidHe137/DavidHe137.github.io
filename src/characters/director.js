@@ -56,7 +56,6 @@
 import { dishModel } from "../world/dishes.js";
 import * as THREE from "three";
 import { createRig, readAnimMeta, retargetClips, rng, propCorrection } from "./rig.js";
-import { createCollide } from "./collide.js";
 import { compileStage, holdOf } from "./stage.js";
 
 const V3 = (a) => new THREE.Vector3(a?.[0] ?? 0, a?.[1] ?? 0, a?.[2] ?? 0);
@@ -79,7 +78,6 @@ export function solidBox(root, out = new THREE.Box3()) {
 	});
 	return out;
 }
-const CARRY_BEATS = /^(settle|rear_up|reared_idle|fours_idle|sniff|look_around|watch|idle|pick_up|put_down)/;
 const lerpAngle = (a, b, u) => { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * u; };
 
 // ---------------------------------------------------------------------------------
@@ -284,7 +282,6 @@ export async function createDirector(opts) {
 	const CYCLE = cfg.cycle || 660;
 	const FADE = cfg.fade ?? 0.3;
 	const counter = cfg.counterY ?? 0.92;
-	const STRICT = !!cfg.strict; // a stage script (stage.js): nothing is moved away from where the script puts it
 	// §25d: the plan's collision data (height grid, surfaces, static obstacle boxes, resolved places) is baked
 	// from the full-render scene by tools/bake_cycle.mjs, so the plan does not depend on which render
 	// geometry is loaded (kitchen_lean/props_lean differ by millimetres and read differently in a raster).
@@ -321,8 +318,6 @@ export async function createDirector(opts) {
 	function place(name) {
 		if (placeCache[name]) return placeCache[name];
 		const d = cfg.places?.[name];
-		const cp = STRICT ? null : COLL?.places[name];
-		if (cp) return (placeCache[name] = { p: V3(cp.p), yaw: cp.yaw, src: cp.src, inside: !!d?.inside });
 		let p = null, yaw = 0, src = "fallback";
 		if (!d) { warn(`unknown place '${name}'`); return (placeCache[name] = { p: new THREE.Vector3(0, counter, -0.3), yaw: 0 }); }
 		if (d.stand) {
@@ -415,7 +410,6 @@ export async function createDirector(opts) {
 	// the worktop's front edge: a root this close to it leaves the hips, or a whole sprawl, in the air (tools/check_cycle.mjs rat_edge)
 	const EDGE_Z = cfg.edgeClear ?? -0.05;
 	const nearEdge = (x, y, z, m = EDGE_Z) => z > m && z < 0.1 && x > -2.04 && x < 1.05 && Math.abs(y - 0.92) < 0.015;
-	const offEdge = (p) => (nearEdge(p.x, p.y, p.z) ? new THREE.Vector3(p.x, p.y, EDGE_Z) : p);
 	function onLevel(x, z, y, r = 0) {
 		if (r > 0 && nearEdge(x, y, z, EDGE_Z + 0.001)) return false;
 		if (Math.abs(ground(x, z, y + 0.02, 0.03) - y) > 0.02) return false;
@@ -696,7 +690,6 @@ export async function createDirector(opts) {
 		if (S.holdClip && hasClip(S.holdClip)) return S.holdClip; // {do, hold:true}: keep looping it
 		if (!QUAD) return S.holding ? "hold" : own || "idle";
 		if (S.holdClip && hasClip(S.holdClip)) return S.holdClip;
-		if (!STRICT && own && hasClip(own) && postureOf(own) === S.posture) return own; // (idle_breathe and look_around are filed as reared but stand on all fours)
 		return S.posture === "reared" ? (hasClip("reared_idle") ? "reared_idle" : "idle") : hasClip("fours_idle") ? "fours_idle" : "idle";
 	};
 	for (const id of ids) {
@@ -705,42 +698,10 @@ export async function createDirector(opts) {
 		SEG[id] = [];
 	}
 	for (const o of Object.values(objects)) {
-		const later = STRICT && !o.in && ((!o.at && !o.node) || o.at === "auto" || o.at === "hand" || typeof o.at === "object"); // the stage compiler finds out where it is
+		const later = !o.in && ((!o.at && !o.node) || o.at === "auto" || o.at === "hand" || typeof o.at === "object"); // the stage compiler finds out where it is
 		const at = o.in ? null : later ? { p: new THREE.Vector3(0, -2, 0), yaw: 0 } : o.at && o.at !== "auto" ? place(o.at) : o.anchor ? { p: o.anchor, yaw: 0 } : place("nowhere");
 		OBJ[o.id] = [{ t0: 0, mode: o.in ? "in" : "at", in: o.in, slot: o.slot, rot: o.in && o.slotRot ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.slotRot.map((v) => (v * Math.PI) / 180))) : null, p: at ? at.p.clone().add(V3(o.slot)) : null, yaw: o.yaw != null ? THREE.MathUtils.degToRad(o.yaw) : at?.yaw || 0 }]; // slotRot (deg): how it sits in its container (eggs upright in the carton cups)
 		OST[o.id] = [{ t: 0, state: o.state }];
-	}
-	// homes inside a prop's box start at its edge instead (unless the place says inside: true)
-	if (!STRICT) for (const id of ids) if (!R_[id].pinned && !place(R_[id].home || id).inside) rs[id].p.copy(footing(clearSpot(offEdge(rs[id].p), 0), 0));
-	// §23a: waiting rats spread out (no herds): relax homes to >= HOME_GAP apart on their support,
-	// out of props; then a little seeded variety in facing so they do not all stare the same way
-	if (!STRICT) {
-		const HOME_GAP = cfg.homeGap ?? 0.1;
-		const free = ids.filter((id) => !R_[id].pinned && !place(R_[id].home || id).inside);
-		const prevHome = Object.fromEntries(free.map((id) => [id, rs[id].p.clone()]));
-		for (let it = 0; it < 40; it++) {
-			let moved = false;
-			for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
-				const a = rs[ids[i]].p, b = rs[ids[j]].p;
-				if (Math.abs(a.y - b.y) > 0.03) continue;
-				const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz);
-				if (d >= HOME_GAP) continue;
-				const fi = free.includes(ids[i]), fj = free.includes(ids[j]);
-				if (!fi && !fj) continue;
-				const k = (HOME_GAP - d) / (fi && fj ? 2 : 1) + 0.001, nx = d > 1e-5 ? dx / d : 1, nz = d > 1e-5 ? dz / d : 0;
-				if (fi) { a.x += nx * k; a.z += nz * k; }
-				if (fj) { b.x -= nx * k; b.z -= nz * k; }
-				moved = true;
-			}
-			for (const id of free) {
-				const q = clearSpot(rs[id].p, 0); const g = ground(q.x, q.z, q.y + 0.04); if (g > 0) q.y = g;
-				if (!onLevel(q.x, q.z, q.y, RAT_R * 0.8)) { q.copy(prevHome[id]); } // never pushed off an edge
-				rs[id].p.copy(q); prevHome[id].copy(q);
-			}
-			if (!moved) break;
-		}
-		const jit = rng(seed * 7 + 3);
-		for (const id of free) if (R_[id].faceYaw == null) rs[id].yaw += (jit() - 0.5) * 0.9;
 	}
 	const objStateAt = (id, t) => { let s = OST[id][0].state; for (const e of OST[id]) if (e.t <= t) s = e.state; return s; };
 	function objPush(id, iv) {
@@ -777,41 +738,6 @@ export async function createDirector(opts) {
 		SEG[id].push(seg);
 		S.t = seg.t1;
 	}
-	function standoff(id, target, dist) {
-		const S = rs[id];
-		const d = target.clone().sub(S.p).setY(0);
-		const L = d.length();
-		if (L < dist + 0.005) return { p: S.p.clone(), yaw: L > 1e-4 ? yawTo(S.p, target) : S.yaw };
-		const p = S.p.clone().add(d.multiplyScalar((L - dist) / L));
-		p.y = Math.abs(target.y - S.p.y) < 0.03 ? S.p.y : ground(p.x, p.z, Math.max(S.p.y, target.y)) || S.p.y;
-		// the object is down in a hole (colander in the sink): reach from the rim -- the last point on
-		// the line from the rat that keeps the rat (centre and flanks) on its own support level
-		// ...or the spot has no footing at all (the carton on a fridge shelf past the counter's end)
-		// The object is down in a hole (the colander in the sink), or the spot has no footing (the carton on a
-		// fridge shelf past the counter's end): stand on the rat's own level as close to the object as that
-		// level allows -- the nearest spot around the OBJECT (§24c: this used to search from the rat, so a rat
-		// 3 m away "reached" across the kitchen, or a hole in the range grid became the standing spot)
-		const holey = HF && !onLevel(p.x, p.z, p.y) && Math.abs(ground(p.x, p.z, p.y + 0.01, 0.01) - p.y) > 0.01;
-		const inHole = target.y < counter - 0.03 && Math.abs(p.y - S.p.y) > 0.02; // below the counter: the sink basin
-		const gridHole = Math.abs(p.y - S.p.y) > 0.06 && Math.abs(p.y - target.y) > 0.06; // the range top between grates
-		if (inHole || holey || gridHole) {
-			const lv = gridHole && !inHole && !holey ? ground(target.x, target.z, target.y + 0.01, 0.03) || S.p.y : inHole ? Math.max(S.p.y, counter) : S.p.y;
-			let best = null, bd = Infinity;
-			for (let r = Math.max(0.02, dist - 0.02); r <= dist + 0.3 && !best; r += 0.01) {
-				for (let k = 0; k < 24; k++) {
-					const an = (k / 24) * Math.PI * 2, x = target.x + Math.cos(an) * r, z = target.z + Math.sin(an) * r;
-					if (Math.abs(ground(x, z, lv + 0.01, 0.02) - lv) > 0.015 || !onLevel(x, z, lv, RAT_R)) continue;
-					const dd = Math.hypot(x - S.p.x, z - S.p.z);
-					if (dd < bd) { bd = dd; best = new THREE.Vector3(x, lv, z); }
-				}
-				if (best) break;
-			}
-			if (best) return { p: best, yaw: yawTo(best, target) };
-			return { p: S.p.clone(), yaw: yawTo(S.p, target) };
-		}
-		return { p, yaw: yawTo(p, target) };
-	}
-	let curWalker = null;
 	// something the director places (a tin, a bowl's rim, a folded towel) holds a rat at this height
 	const onLooseTop = (p, t) => obstacles.some((o) => {
 		if (!o.obj) return false; // (fixed things are in the height grid)
@@ -857,98 +783,6 @@ export async function createDirector(opts) {
 		H[n] = G[n];
 		return (s) => { const f = THREE.MathUtils.clamp((s / d) * n, 0, n), i = Math.min(n - 1, Math.floor(f)); return H[i] + (H[i + 1] - H[i]) * (f - i); };
 	}
-	function walk(id, to, opt = {}) {
-		const S = rs[id];
-		curWalker = id;
-		const req = to.clone();
-		if (!R_[id].pinned) to = offEdge(to);
-		if (!opt.allowInside && !R_[id].pinned && !opt.straight) to = spaceOut(id, clearSpot(to, Math.max(S.t, opt.start ?? 0)), Math.max(S.t, opt.start ?? 0));
-		{ const g = ground(to.x, to.z, to.y + 0.045, 0); if (g > to.y + 0.004 && g < to.y + 0.045 && !R_[id].pinned) to = to.clone().setY(g); } // §24c: up to 4.5 cm (a spot on the cutting board, 3.8 cm, had the rat standing inside it) // stand ON the support: a small raise only (places are snapped already; a jar beside the spot is not a step)
-		const wantY = to.y;
-		if (!opt.allowInside && !R_[id].pinned) to = footing(to, Math.max(S.t, opt.start ?? 0)); // never inside a raised strip / over an edge
-		// §24c: clearSpot/footing may land over a hole in the height grid (the range top between grates reads
-		// as the oven rack 21 cm down): stay on the intended level, the nearest spot that has it
-		if (Math.abs(to.y - wantY) > 0.06 && Math.abs(to.y - S.p.y) > 0.06) {
-			let best = null;
-			for (let r = 0; r <= 0.16 && !best; r += 0.01) for (let k = 0; k < (r ? 16 : 1); k++) {
-				const a = (k / 16) * Math.PI * 2, x = to.x + Math.cos(a) * r, z = to.z + Math.sin(a) * r, g = ground(x, z, wantY + 0.02, 0.04);
-				if (Math.abs(g - wantY) < 0.04 && onLevel(x, z, g, RAT_R * 0.7)) { best = new THREE.Vector3(x, g, z); break; }
-			}
-			if (best) to = best;
-		}
-		// §24c: clearSpot/spaceOut/footing are nudges; one that throws the target more than 25 cm (a hand-up
-		// spot on the chef's crate sent the taster 1.2 m away, into the backsplash) is a planning error: keep
-		// the requested spot
-		if (to.distanceTo(req) > 0.25) to = req;
-		// §24c: left counter <-> right deck crosses the hob only along the bars + back ledge (cfg.hobLane)
-		const HL = cfg.hobLane;
-		if (HL && !opt.via && !opt.pts && !opt.straight && !R_[id].pinned) {
-			const side = (p) => (p.z < HL.z0 || p.z > HL.z1 ? 0 : p.x < HL.x0 ? -1 : p.x > HL.x1 ? 1 : 0);
-			const sa = side(S.p), sb = side(to);
-			if (sa && sb && sa !== sb) opt = { ...opt, via: sa < 0 ? HL.via : [...HL.via].reverse(), hopFwd: HL.hopFwd };
-		}
-		const pts = [S.p.clone(), ...(opt.via || []).map((v) => place(v).p.clone()), to.clone()];
-		for (let i = 1; i < pts.length; i++) {
-			const a = S.p.clone(), b = pts[i];
-			const dy = b.y - a.y;
-			// how far from a perch at height y (going along dir) its edge and a landing below it are: [distance, landing height]
-			const leap = (p, dir, y, f0, drop) => {
-				let first = null;
-				for (let f = f0; f <= 0.17; f += 0.01) {
-					const x = p.x + dir.x * f, z = p.z + dir.z * f, g = ground(x, z, y + 0.01, 0);
-					if (!(g > 0) || y - g < drop) continue;
-					first ??= [f, g];
-					// room to land: nothing much higher or lower round the spot (grate bars, 3.5 cm, are ground enough)
-					if ([0, 1, 2, 3, 4, 5].every((k) => Math.abs(ground(x + Math.cos(k * 1.047) * RAT_R, z + Math.sin(k * 1.047) * RAT_R, y + 0.01, 0) - g) < 0.04)) return [f, g, true];
-				}
-				return first;
-			};
-			// from one perch to another of much the same height with lower ground between them: down, across, and a hop up at
-			// the end (the walk came down off the books, could not climb the box by the wok and hung off the range, 533 s)
-			if (Math.abs(dy) <= 0.03 && !opt.pts && !opt.straight && !opt.via && cfg.followGround !== false) {
-				const dir = b.clone().sub(a).setY(0), dl = dir.length();
-				if (dl > 0.2 && Math.abs(ground(b.x, b.z, b.y + 0.005, 0) - b.y) < 0.012) {
-					dir.normalize();
-					const A = leap(a, dir, a.y, meta.hop_down?.hop?.fwd ?? 0.06, 0.04), B = leap(b, dir.clone().negate(), b.y, meta.hop_up?.hop?.fwd ?? 0.06, 0.04);
-					if (A && B && A[0] + B[0] < dl - 0.03) {
-						pts.splice(i, 0, a.clone().addScaledVector(dir, A[0]).setY(A[1]), b.clone().addScaledVector(dir, -B[0]).setY(B[1]));
-						i--; continue;
-					}
-				}
-			}
-			if (Math.abs(dy) > 0.03 && !opt.pts) { // (a given path, a pair carry, is walked whole: no hop with a bowl between two rats)
-				const clip = dy > 0 ? "hop_up" : "hop_down";
-				const hm = meta[clip]?.hop || { fwd: 0.06, takeoff: 0.33, land: 0.63 };
-				let fwd = opt.hopFwd ?? hm.fwd; // a lane hop onto the range ledge is one longer diagonal leap (head clear of the ledge face)
-				const dir = b.clone().sub(a).setY(0);
-				const dl = dir.length();
-				// §24c: going DOWN to a far spot, hop off first and walk on the lower level (walking at the tin's or the
-				// ledge's height to 6 cm short of a target 1.7 m away floated the noodle cook 81 mm across the hob)
-				if (dy < 0 && dl - fwd > 0.02 && cfg.hopFirst !== false) {
-					// past the edge, not onto the same box again; if the way ahead is blocked (the wok), off another side
-					let L = null;
-					for (const deg of dl > 0.2 ? [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180] : [0]) {
-						const u = dir.clone().normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg)), q = leap(a, u, a.y, fwd, 0.03);
-						if (!q || (!q[2] && dl > 0.2)) continue;
-						const c = a.clone().addScaledVector(u, q[0]).setY(q[1]);
-						if (nearEdge(c.x, c.y, c.z)) continue;
-						L = c; break;
-					}
-					if (L && (dl > 0.2 || dl - L.distanceTo(a) > 0.02)) { pts.splice(i, 0, L); i--; continue; }
-				}
-				if (dy > 0 && !opt.hopFwd) { const q = leap(b, dir.clone().normalize().negate(), b.y, fwd, 0.03); if (q && q[0] < dl) fwd = q[0]; } // take off before the box, not inside it
-				const edge = a.clone().add(dir.clone().setLength(Math.max(0, dl - fwd)));
-				if (dl - fwd > 0.01) walkLeg(id, a, edge, opt);
-				if (QUAD && S.posture === "reared" && hasClip("settle")) act(id, "settle", { start: opt.start });
-				const t0 = Math.max(S.t, opt.start ?? 0);
-				const yaw = yawTo(edge, b);
-				addSeg(id, { t0, t1: t0 + clipLen(clip), kind: "hop", clip, tau: (t) => t - t0, from: S.p.clone(), to: b.clone(), yaw, hop: hm });
-				if (QUAD) S.posture = "fours";
-				S.p.copy(b);
-				S.yaw = yaw;
-			} else walkLeg(id, a, b, opt);
-		}
-	}
 	// boxes standing on this surface between a and b, inflated by the rat radius, at the time
 	function blockersAt(t, y, infl = RAT_R, skipObj = null) {
 		const out = [];
@@ -965,84 +799,6 @@ export async function createDirector(opts) {
 			out.push([c.x + o.min.x - infl, c.z + o.min.z - infl, c.x + o.max.x + infl, c.z + o.max.z + infl]);
 		}
 		return out;
-	}
-	// a destination inside a prop's (inflated) box moves to the nearest free spot outside every box,
-	// on the same support (candidates: just past each edge of each box it overlaps, and their corners)
-	function clearSpot(p, t) {
-		const boxes = blockersAt(t, p.y);
-		const inside = (x, z) => boxes.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]);
-		if (!inside(p.x, p.z)) return p.clone();
-		const e = 0.004, cands = [];
-		for (const b of boxes) {
-			const xs = [b[0] - e, b[2] + e, p.x], zs = [b[1] - e, b[3] + e, p.z];
-			for (const x of xs) for (const z of zs) cands.push([x, z]);
-		}
-		let best = null, bd = Infinity;
-		for (const [x, z] of cands) {
-			if (inside(x, z)) continue;
-			if (!onLevel(x, z, p.y, RAT_R * 0.8)) continue; // stay on this support, off its edges
-			const d = Math.hypot(x - p.x, z - p.z) - (z > p.z ? 0.004 : 0); // slight preference for the front
-			if (d < bd) { bd = d; best = [x, z]; }
-		}
-		if (!best) { // nothing free on this support: accept a neighbouring one (a short hop) before giving up
-			for (const [x, z] of cands) {
-				if (inside(x, z)) continue;
-				const g = ground(x, z, p.y + 0.05);
-				if (g <= 0) continue;
-				const d = Math.hypot(x - p.x, z - p.z);
-				if (d < bd) { bd = d; best = [x, z, g]; }
-			}
-			if (!best) { warn(`no free spot near (${p.x.toFixed(2)}, ${p.z.toFixed(2)})${curWalker ? " for " + curWalker : ""}`); return p.clone(); }
-			return new THREE.Vector3(best[0], best[2], best[1]);
-		}
-		return new THREE.Vector3(best[0], p.y, best[1]);
-	}
-	// a spot meant for the static surface (a grid level at its height) that is not cleanly on it (a
-	// raised strip beside the range, an edge): the nearest spot within 15 cm that is, clear of props.
-	// Spots on dynamic stands (no grid level there) are left alone.
-	function footing(p, t) {
-		if (!HF || onLevel(p.x, p.z, p.y, RAT_R * 0.6)) return p;
-		let y = p.y;
-		if (Math.abs(ground(p.x, p.z, p.y + 0.01, 0.01) - p.y) > 0.01) { // not on the static grid...
-			if (ground(p.x, p.z, p.y + 0.01, 0) > p.y - 0.15) return p; // ...a stand top, a towel: leave it
-			// ...nothing within 15 cm below (in the air past the counter, at the fridge handle's height):
-			// the nearest support up to 12 cm lower
-			let best = null;
-			for (let r = 0; r <= 0.2 && !best; r += 0.01) for (let k = 0; k < (r ? 16 : 1); k++) {
-				const a = (k / 16) * Math.PI * 2, g = ground(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, p.y + 0.01, 0);
-				if (g > p.y - 0.12) { best = g; break; }
-			}
-			if (best === null) return p;
-			y = best;
-		}
-		const boxes = blockersAt(t, y);
-		for (let r = 0.01; r <= 0.2; r += 0.01) for (let k = 0; k < 16; k++) {
-			const a = (k / 16) * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
-			if (boxes.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3])) continue;
-			if (onLevel(x, z, y, RAT_R * 0.6)) return new THREE.Vector3(x, y, z);
-		}
-		return p;
-	}
-	// §23a: a target another rat is standing on (or heading to) moves to the nearest free spot around it
-	// (rings of candidates, same support, out of props), so arrivals never collapse onto one point
-	function spaceOut(id, p, t) {
-		const gap = 2.2 * RAT_R;
-		const others = ids.filter((r) => r !== id && Math.abs(rs[r].p.y - p.y) < 0.03).map((r) => rs[r].p);
-		const free = (x, z) => others.every((q) => Math.hypot(q.x - x, q.z - z) >= gap);
-		if (free(p.x, p.z)) return p;
-		const boxes = blockersAt(t, p.y);
-		const okBox = (x, z) => !boxes.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]);
-		for (let ring = 1; ring <= 6; ring++) {
-			const r = ring * 0.035;
-			for (let k = 0; k < 12; k++) {
-				const a = (k / 12) * Math.PI * 2 + ring * 0.4;
-				const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
-				if (!free(x, z) || !okBox(x, z)) continue;
-				if (!onLevel(x, z, p.y, RAT_R * 0.8)) continue;
-				return new THREE.Vector3(x, p.y, z);
-			}
-		}
-		return p;
 	}
 	const inBox = (q, b, e = 0) => q.x > b[0] - e && q.x < b[2] + e && q.z > b[1] - e && q.z < b[3] + e;
 	function segHits(p, q, b) { // slab test, XZ
@@ -1171,96 +927,6 @@ export async function createDirector(opts) {
 		for (let i = 1; i >= 0; i = prev[i]) path.unshift(nodes[i]);
 		return path;
 	}
-	// --- two rats carrying a load between them (carry: obj, rats: [a, b]) --------------------------------------------
-	// Like movers: they take hold on level ground either side of it, facing it, turn to single file for the trip (side by
-	// side a pot and its carriers are 36 cm wide, wider than any lane on this counter: they went through the wok, the ice
-	// bath and the mug), and turn again to set it down where both of them stand level.
-	// -> { a: [Vector3], b: [Vector3], c: [Vector3] }: the three paths, sampled together
-	function pairPlan(obj, a, b, p0, to, D, half, t, handles) { // handles: the world angle of its handles, if it has any (taken hold of there)
-		const floorAt = (c) => ground(c.x, c.z, c.y + 0.005, 0) || c.y; // the level under the load, not the load's own height (the top bowl of a stack)
-		const boxesAt = (y, infl) => blockersAt(t, y, infl, obj).concat(looseBlockers(t, y, infl, obj));
-		const front = EDGE_Z + 0.02, V = (c, ang, d) => new THREE.Vector3(c.x + Math.cos(ang) * d, c.y, c.z + Math.sin(ang) * d);
-		const R = RAT_R * 0.7, ring = [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]];
-		// how badly a carrier stands at q, for a load over floor f (0: level and clear)
-		const stand = (q, f, boxes) => {
-			let w = 0;
-			for (const [u, v] of ring) {
-				const g = ground(q.x + u, q.z + v, f + 0.1, 0);
-				if (!(g > 0) || g < f - 0.045) w += 3; else if (Math.abs(g - f) > 0.012) w += 0.4 + Math.abs(g - f) * 15;
-			}
-			if (q.z > front - 0.02) w += 6 + (q.z - front) * 100;
-			if (q.z < -0.645) w += 6 + (-0.645 - q.z) * 100; // the wall
-			for (const bx of boxes) if (inBox(q, bx)) w += 3;
-			return w;
-		};
-		const angs = Array.from({ length: 24 }, (_, i) => (i * Math.PI) / 12);
-		const turnTo = (x, y) => { let d = (y - x) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
-		// the load's own way: a lane for the load and one rat in front of it
-		let cen = null;
-		for (const k of [1.25, 1.1, 1, 0.9, 0.8, 0.7, 0.6, 0.5]) {
-			if ((cen = route(p0.clone(), to.clone(), t, Math.max(half, RAT_R) * k, obj, "fit", false, [-0.68 + half, Math.min(EDGE_Z - 0.015, -half)]))) break;
-		}
-		// no lane that wide: the load may brush things, but never the wall (the pot went round the wok with its rim in the tiles)
-		if (!cen) cen = route(p0.clone(), to.clone(), t, RAT_R, obj).map((q, i, l) => (i && i < l.length - 1 && q.z < half - 0.68 ? q.clone().setZ(half - 0.68) : q));
-		const cum = [0]; for (let i = 1; i < cen.length; i++) cum.push(cum[i - 1] + Math.hypot(cen[i].x - cen[i - 1].x, cen[i].z - cen[i - 1].z));
-		const L = cum[cum.length - 1], at = (s) => { s = THREE.MathUtils.clamp(s, 0, L); let i = 1; while (i < cen.length - 1 && cum[i] < s) i++; return cen[i - 1].clone().lerp(cen[i], cum[i] > cum[i - 1] ? (s - cum[i - 1]) / (cum[i] - cum[i - 1]) : 0); };
-		const N = Math.max(8, Math.ceil(L / 0.015)), C = [], TH = [];
-		for (let i = 0; i <= N; i++) { // corners rounded over 8 cm (less near the ends, which stay put)
-			const s = (L * i) / N, r = Math.min(0.08, s, L - s), q = new THREE.Vector3();
-			for (let k = -4; k <= 4; k++) q.add(at(s + (r * k) / 4));
-			C.push(q.multiplyScalar(1 / 9));
-		}
-		for (let i = 0; i <= N; i++) { const p = C[Math.max(0, i - 4)], q = C[Math.min(N, i + 4)]; TH.push(Math.atan2(q.z - p.z, q.x - p.x)); }
-		for (let i = 1; i <= N; i++) TH[i] = TH[i - 1] + turnTo(TH[i - 1], TH[i]);
-		const F = C.map((c) => floorAt(c.clone().setY(p0.y + ((to.y - p0.y) * C.indexOf(c)) / N)));
-		const bx0 = boxesAt(F[0], RAT_R * 0.8), near = (c, d) => (bx) => c.x > bx[0] - d && c.x < bx[2] + d && c.z > bx[1] - d && c.z < bx[3] + d;
-		// the ends: every formation angle by how level and clear both stand
-		const ends = (c, f, away) => angs.map((x) => ({ x, w: stand(V(c, x, D), f, bx0) + stand(V(c, x, -D), f, bx0) + away(x) })).sort((p, q) => p.w - q.w);
-		const S0 = ends(C[0], F[0], (x) => (handles === null ? 0 : 5 * Math.abs(Math.sin(x - handles))) + 0.6 * (rs[a].p.distanceTo(V(C[0], x, D)) + rs[b].p.distanceTo(V(C[0], x, -D)))).slice(0, 4);
-		const S1 = ends(C[N], F[N], () => 0).slice(0, 6);
-		const file = L > 0.45, Lt = file ? Math.min(0.3, L * 0.4) : L;
-		let best = null;
-		for (const s0 of S0) for (const s1 of S1) for (const lead of file ? [0, Math.PI] : [0]) {
-			const al = [], d0 = turnTo(s0.x, TH[0] + lead), base = TH.map((x) => x + lead);
-			const k0 = base[0] - (s0.x + d0), d1 = turnTo(base[N] - k0, s1.x), dd = turnTo(s0.x, s1.x);
-			for (let i = 0; i <= N; i++) {
-				const s = (L * i) / N;
-				al.push(file ? s0.x + d0 + (base[i] - base[0]) - d0 * (1 - smooth(s / Lt)) + d1 * smooth((s - (L - Lt)) / Lt) : s0.x + dd * smooth(s / L));
-			}
-			let w = (s0.w + s1.w) * 8 + 0.8 * (file ? Math.abs(d0) + Math.abs(d1) : Math.abs(dd));
-			for (let i = 0; i <= N; i += 2) {
-				const bxs = bx0.filter(near(C[i], D));
-				w += 0.12 * (stand(V(C[i], al[i], D), F[i], bxs) + stand(V(C[i], al[i], -D), F[i], bxs));
-				if (best && w > best.w) break;
-			}
-			if (!best || w < best.w) best = { w, al };
-		}
-		const lvl = (q, f) => { q.y = ground(q.x, q.z, f + 0.045, 0) || f; if (q.y < f - 0.045) q.y = f; return q; };
-		return { w: best.w, c: C, a: C.map((c, i) => lvl(V(c, best.al[i], D), F[i])), b: C.map((c, i) => lvl(V(c, best.al[i], -D), F[i])) };
-	}
-	// walk the planned pair, in step: the slower of the two (the outside of a turn) sets the pace
-	function pairMove(a, b, plan, t0, speed) {
-		const clip = "carry_pair", v = Math.min(cfg.maxWalkSpeed ?? 0.42, speedOf(clip) * speed), N = plan.c.length - 1, T = [0], flat = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
-		for (let i = 1; i <= N; i++) T.push(T[i - 1] + Math.max(flat(plan.c[i], plan.c[i - 1]), flat(plan.a[i], plan.a[i - 1]), flat(plan.b[i], plan.b[i - 1])) / v);
-		const t1 = t0 + T[N];
-		const idx = (t) => { const u = THREE.MathUtils.clamp(t - t0, 0, T[N]); let i = 1; while (i < N && T[i] < u) i++; return i - 1 + (u - T[i - 1]) / Math.max(1e-9, T[i] - T[i - 1]); };
-		for (const [id, P] of [[a, plan.a], [b, plan.b]]) {
-			const S = rs[id], cum = [0];
-			for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + flat(P[i], P[i - 1]));
-			const lerpP = (Q, x) => { const i = Math.min(N - 1, Math.floor(x)); return Q[i].clone().lerp(Q[i + 1], x - i); };
-			const prof = cfg.followGround === false ? null : groundProfile((s) => lerpP(P, (s / cum[N]) * N), cum[N], t0, onLooseTop);
-			const pos = (t) => { const x = idx(t), p = lerpP(P, x); p.y = prof ? prof((x / N) * cum[N]) : P[0].y + ((P[N].y - P[0].y) * x) / N; return p; };
-			const yaw0 = S.yaw, face = (t) => { const x = idx(t); return yawTo(lerpP(P, x), lerpP(plan.c, x)); };
-			addSeg(id, {
-				t0, t1, kind: "walk", clip, path: P.filter((q, i) => i % 6 === 0 || i === N), grounded: !!prof, pair: true,
-				tau: (t) => { const x = idx(t), i = Math.min(N - 1, Math.floor(x)); return (cum[i] + (cum[i + 1] - cum[i]) * (x - i)) / (speedOf(clip) * 0.806); }, // a planted foot goes back 0.5 stride in 0.62 of a step: at the clip's own speed it would slide by a fifth
-				pos, yaw: (t) => (t - t0 < 0.3 ? lerpAngle(yaw0, face(t), smooth((t - t0) / 0.3)) : face(t)),
-			});
-			S.p.copy(pos(t1)); S.yaw = face(t1); P[N].y = S.p.y;
-			S.holdClip = null; S.posture = postureOf(clip) || S.posture;
-		}
-		return t1;
-	}
 	function walkLeg(id, a, b, opt) {
 		const S = rs[id];
 		if (a.distanceTo(b) < 0.004) return;
@@ -1328,8 +994,6 @@ export async function createDirector(opts) {
 		if (opt.look) LOOK.push({ id, t0, t1: seg.t1, at: opt.look });
 		return seg;
 	}
-	// a state/move step anchors to the rat's last act only if nothing (a walk) came after it
-	const lastActOf = (id) => { const S = rs[id], L = SEG[id]; return S.lastAct && L[L.length - 1] === S.lastAct ? S.lastAct : null; };
 	const evTime = (seg, name, frac = 0.5) => {
 		const e = (meta[seg.clip]?.events || []).find((x) => x.name === name);
 		return seg.t0 + (e ? e.t : (seg.t1 - seg.t0) * frac);
@@ -1341,295 +1005,8 @@ export async function createDirector(opts) {
 		return null;
 	}
 
-	// §24c: a crew partner stands cfg.crewGap (or step.gap) further from the lead than the clip authored: the
-	// partner's paws are IK'd onto the tool grips anyway, and the bodies overlapped by 20-29 mm
-	function crewGap(spot, leadP, st) {
-		const g = st.gap ?? cfg.crewGap ?? 0.03;
-		const v = spot.clone().sub(leadP).setY(0), L = v.length();
-		if (g > 0 && L > 1e-4) spot.addScaledVector(v, g / L);
-	}
-	// the height a partner stands at: the lead's own level where that carries it, else the top of whatever is there (the
-	// taster stirred from inside the crate the chef stood on)
-	const beside = (q, leadP, own) => (onLevel(q.x, q.z, leadP.y) ? ground(q.x, q.z, leadP.y + 0.012) : ground(q.x, q.z, Math.max(own, leadP.y + 0.08)));
-	const taskEnd = {};
-	// compile order: repeatedly the ready task (dependencies compiled) with the earliest start, so a
-	// fragment's at:0 task is not queued behind the whole base recipe. Ties keep file order.
-	const known = new Set((cfg.tasks || []).map((t) => t.id));
-	const pending = (cfg.tasks || []).slice(), ordered = [];
-	const startOf = (t) => Math.max(0, ...(t.after || []).filter((a) => known.has(a)).map((a) => taskEnd[a]), t.at ?? 0);
-	const runTask = (task) => {
-		const start = Math.max(0, ...(task.after || []).map((a) => taskEnd[a] ?? (warn(`task ${task.id}: unknown dependency ${a}`), 0)), task.at ?? 0);
-		const touched = new Set();
-		let stepIx = 0;
-		for (const st of task.steps || []) {
-			SRC = task.id + "#" + stepIx++;
-			const rat = st.rat;
-			if (rat && !rs[rat]) { warn(`task ${task.id}: rat '${rat}' missing`); continue; }
-			const S = rat ? rs[rat] : null;
-			if (S) { S.t = Math.max(S.t, start); touched.add(rat); }
-			if (st.walk && S) walk(rat, place(st.walk).p, { via: st.via, start, clip: st.clip, speed: st.speed, allowInside: place(st.walk).inside || st.inside });
-			else if (st.home && S) walk(rat, place(R_[rat].home || rat).p, { start, allowInside: place(R_[rat].home || rat).inside });
-			else if (st.do && S) {
-				if (st.at) walk(rat, place(st.at).p, { start, clip: st.walkClip });
-				const seg = act(rat, st.do, { ...st, start, look: st.look ? lookTarget(st.look) : null });
-				// wield: for the act the object follows this clip's tool frame (full rotation, any object,
-				// adopted nodes included); afterwards it rests at `to` (a place) or where it was before
-				if (st.wield && objects[st.wield]) {
-					const before = ivAt(st.wield, seg.t0);
-					const rest = st.keep ? { mode: "held", rat, hand: "both" } : st.to ? { mode: "at", p: place(st.to).p.clone().add(V3(st.slot)), yaw: place(st.to).yaw } : { ...before };
-					objPush(st.wield, { t0: seg.t0, mode: "held", rat, hand: meta[seg.clip]?.tool?.side || "R", wield: true });
-					objPush(st.wield, { ...rest, t0: seg.t1 });
-				}
-			} else if (st.pick && S) {
-				if (!objects[st.pick]) { warn(`pick: unknown object ${st.pick}`); continue; }
-				const op = objPosAt(st.pick, S.t);
-				const tool = st.hand === "R" || st.hand === "L";
-				walk(rat, st.stand ? place(st.stand).p : standoff(rat, op, st.dist ?? (tool ? 0.06 : 0.07)).p, { start, clip: st.walkClip }); // stand: a place to do it from, where the default spot is taken
-				const seg = act(rat, st.clip || (tool ? "take" : "pick_up"), { face: op });
-				objPush(st.pick, { t0: evTime(seg, "grab"), mode: "held", rat, hand: st.hand || "both" });
-				S.holding = st.pick;
-			} else if (st.put && S) {
-				let tgt, inObj = null, slot = st.slot;
-				if (typeof st.at === "object" && st.at.in) { inObj = st.at.in; slot = st.at.slot || slot; tgt = objPosAt(inObj, S.t); }
-				else tgt = place(st.at).p.clone();
-				walk(rat, st.stand ? place(st.stand).p : standoff(rat, tgt, st.dist ?? 0.07).p, { start, clip: st.walkClip });
-				const seg = act(rat, st.clip || "put_down", { face: tgt });
-				const tr = evTime(seg, "release");
-				const pyaw = typeof st.at === "string" && cfg.places?.[st.at]?.yaw != null ? place(st.at).yaw : null; // §24c: a place with a yaw sets the rest pose (not the rat's facing)
-				const r0 = OBJ[st.put]?.[0]; // back where it began (the skimmer in its pot): the same way up
-				objPush(st.put, inObj ? { t0: tr, mode: "in", in: inObj, slot, rot: r0?.in === inObj ? r0.rot : null } : { t0: tr, mode: "at", p: tgt.clone().add(V3(slot)), yaw: st.yaw != null ? THREE.MathUtils.degToRad(st.yaw) : pyaw ?? S.yaw, rot: st.rot });
-				if (S.holding === st.put) S.holding = null;
-			} else if (st.fill) {
-				// {fill: obj, rat?, from: 1, to: 0, on: 'contact', until: 'drained', dur?}: animate the
-				// vessel's 'level' (props morph) between two events of the rat's last act (or start + dur)
-				const R0 = st.rat ? rs[st.rat] : null;
-				const la = R0 && lastActOf(st.rat) ? R0.lastAct : null;
-				const a = la ? evTime(la, st.on || "contact", 0.3) : R0 ? Math.max(R0.t, start) : start;
-				const b = la && st.until ? evTime(la, st.until, 0.9) : a + (st.dur ?? 1.5);
-				(FILLS[st.fill] ||= []).push({ t0: a, t1: Math.max(a + 0.05, b), from: st.from ?? 1, to: st.to ?? 0 });
-			} else if (st.grab && S) {
-				// {rat, grab: obj, on: event, hand?: 'both'}: the object jumps into the paws at an event of the
-				// rat's last act (a skin strip peeled off, a noodle clump lifted) -- no separate pick clip
-				if (!objects[st.grab]) { warn(`grab: unknown object ${st.grab}`); continue; }
-				const tg = lastActOf(rat) ? evTime(S.lastAct, st.on || "grab", st.frac ?? 0.5) : Math.max(S.t, start);
-				objPush(st.grab, { t0: tg, mode: "held", rat, hand: st.hand || "both" });
-				if (st.state) (OST[st.grab] ||= [{ t: 0 }]).push({ t: tg, state: st.state });
-			} else if (st.split) {
-				// {split: obj, part: partObj, to: partner, on: 'split', key: 'partner'}: at the event the part
-				// follows the lead clip's meta.parts[key].frames (lead root space), then the partner holds it
-				const iv0 = ivAt(st.split, rs[st.rat || Object.keys(rs)[0]].t);
-				const lead = st.rat || (iv0.mode === "held" ? iv0.rat : null);
-				if (!lead || !rs[lead] || !objects[st.part]) { warn(`split: no lead/part for ${st.split}`); continue; }
-				const seg = rs[lead].lastAct;
-				const key = st.key || "partner";
-				if (!seg || !meta[seg.clip]?.parts?.[key]?.frames) { warn(`split: clip ${seg?.clip} has no parts.${key}.frames`); continue; }
-				const ts = evTime(seg, st.on || "split");
-				objPush(st.part, { t0: ts, mode: "frames", rat: lead, seg, key });
-				if (st.to && rs[st.to]) objPush(st.part, { t0: seg.t1, mode: "held", rat: st.to, hand: "both" });
-			} else if (st.push) {
-				// {push: obj, rats: [a, b?], to: place, clip?: 'push', dist?: 0.05}: get behind it, shove it there
-				const pr = (st.rats || [st.rat]).filter((r) => rs[r]);
-				if (!pr.length || !objects[st.push]) { warn(`push: missing rats/object ${st.push}`); continue; }
-				for (const r of pr) { touched.add(r); rs[r].t = Math.max(rs[r].t, start); }
-				const op = objPosAt(st.push, Math.max(...pr.map((r) => rs[r].t)));
-				const to = place(st.to).p.clone();
-				const dir = to.clone().sub(op).setY(0);
-				const L = dir.length();
-				if (L < 1e-4) continue;
-				dir.divideScalar(L);
-				const pushClip = st.clip || (hasClip("push") ? "push" : null);
-				const side = new THREE.Vector3(dir.z, 0, -dir.x), dist = st.dist ?? meta[pushClip]?.pushDist ?? 0.05;
-				pr.forEach((r, i) => walk(r, op.clone().addScaledVector(dir, -dist).addScaledVector(side, (i - (pr.length - 1) / 2) * 0.045), { start }));
-				const t0 = Math.max(...pr.map((r) => rs[r].t));
-				for (const r of pr) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
-				pr.forEach((r, i) => walk(r, to.clone().addScaledVector(dir, -dist).addScaledVector(side, (i - (pr.length - 1) / 2) * 0.045), { start: t0, clip: st.clip || (hasClip("push") ? "push" : undefined), straight: true }));
-				const t1 = Math.max(...pr.map((r) => rs[r].t));
-				objPush(st.push, { t0, mode: "front", rats: pr, dist, dir: dir.clone(), roll: st.roll, p0: op.clone() });
-				objPush(st.push, { t0: t1, mode: "at", p: to.clone(), yaw: ivAt(st.push, t0 - 1e-3)?.yaw || 0 });
-			} else if (st.drive) {
-				// {rat, do: clip, drive: node, axis?: 'y', curve?: meta key (default 'drive'), scale?: 1}
-				// rotates an environment node (fridge door, faucet lever) by the clip's curve; it keeps the
-				// last value until the next drive of that node
-				if (!S) continue;
-				const seg = act(rat, st.do, { ...st, start, look: st.look ? lookTarget(st.look) : null });
-				DRIVES.push({ node: st.drive, axis: st.axis || "y", key: st.curve || "drive", scale: st.scale ?? 1, t0: seg.t0, clip: seg.clip, value: st.value });
-			} else if (st.crew) {
-				// {crew:[lead, ...], do:{lead: clip, partner: clip} | {<rat>: clip}, tool: obj, grips:[g|[g..]],
-				//  for?|loops?, at?: place (for the lead), to?: place (tool rest), dist?}
-				const crew = st.crew.filter((r) => rs[r]);
-				if (crew.length < st.crew.length) warn(`crew: missing rats in ${st.crew.join(",")}`);
-				if (!crew.length) continue;
-				const [lead, ...partners] = crew;
-				const clipOf = (r, i) => (typeof st.do === "string" ? st.do : st.do?.[r] || (i === 0 ? st.do?.lead : st.do?.partner) || "work");
-				for (const r of crew) { touched.add(r); rs[r].t = Math.max(rs[r].t, start); }
-				const tool = st.tool && objects[st.tool] ? st.tool : null;
-				const toolP = tool ? objPosAt(tool, rs[lead].t) : st.at ? place(st.at).p.clone() : rs[lead].p.clone();
-				if (st.at) walk(lead, place(st.at).p, { start, allowInside: place(st.at).inside }); // an `inside` station spot is exact (a scoop spot on a burner grate)
-				else walk(lead, standoff(lead, toolP, st.dist ?? 0.06).p, { start });
-				// partners line up along the tool, alternating sides, facing it -- or where the lead clip
-				// says (meta.crew.partnerAt: [x, y] in the lead's Blender root axes = left, -forward)
-				const leadP = rs[lead].p.clone();
-				const faceSpec = st.face != null ? st.face : null;
-				const faceP = faceSpec == null ? toolP : typeof faceSpec === "string" ? (objects[faceSpec] ? objPosAt(faceSpec, rs[lead].t) : rs[faceSpec] ? rs[faceSpec].p : place(faceSpec).p) : null;
-				const leadYaw = typeof faceSpec === "number" ? THREE.MathUtils.degToRad(faceSpec) : faceP && faceP.distanceTo(leadP) > 1e-4 ? yawTo(leadP, faceP) : rs[lead].yaw;
-				const pAt = meta[clipOf(lead, 0)]?.crew?.partnerAt;
-				const axis = toolP.clone().sub(leadP).setY(0);
-				if (axis.lengthSq() < 1e-8) axis.set(Math.sin(rs[lead].yaw), 0, Math.cos(rs[lead].yaw));
-				axis.normalize();
-				const side = new THREE.Vector3(axis.z, 0, -axis.x);
-				partners.forEach((r, i) => {
-					const g = [].concat(st.grips?.[i + 1] ?? i + 1)[0];
-					const at = pAt ? (Array.isArray(pAt[0]) ? pAt[i] || pAt[0] : pAt) : null;
-					if (at) {
-						const spot = leadP.clone().add(new THREE.Vector3(at[0], 0, -(at[1] ?? 0)).applyAxisAngle(new THREE.Vector3(0, 1, 0), leadYaw));
-						crewGap(spot, leadP, st);
-						const gy = beside(spot, leadP, rs[r].p.y);
-						spot.y = gy > 0 ? gy : leadP.y;
-						walk(r, spot, { start, allowInside: true });
-						return;
-					}
-					const along = tool ? gripLocal(objects[tool].type, g, objects[tool]).y : 0.04 * (i + 1);
-					const spot = leadP.clone().addScaledVector(axis, Math.max(0.02, along * 0.7)).addScaledVector(side, (i % 2 ? -1 : 1) * 0.05);
-					crewGap(spot, leadP, st);
-					const gy = beside(spot, leadP, rs[r].p.y);
-					spot.y = gy > 0 ? gy : leadP.y;
-					walk(r, spot, { start });
-				});
-				const t0 = Math.max(...crew.map((r) => rs[r].t));
-				for (const r of crew) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
-				const lc = clipOf(lead, 0);
-				const dur = st.for ?? (st.loops ? st.loops * clipLen(lc) : clipLen(lc));
-				const faceAll = faceSpec != null ? faceSpec : tool ? toolP : null;
-				const lseg = act(lead, lc, { for: dur, face: faceAll, look: st.look ? lookTarget(st.look) : null });
-				partners.forEach((r, i) => act(r, clipOf(r, i + 1), { for: dur, face: faceAll ?? leadP, offset: pAt ? 0 : (i + 1) * 0.11 }));
-				if (tool) {
-					const before = ivAt(tool, lseg.t0);
-					const rest = st.keep ? { mode: "held", rat: lead, hand: "both" } : st.to ? { mode: "at", p: place(st.to).p.clone().add(V3(st.slot)), yaw: place(st.to).yaw } : { ...before }; // keep: the lead holds on to it for the next step
-					objPush(tool, { t0: lseg.t0, mode: "held", rat: lead, hand: meta[lc]?.tool?.side || "R", wield: true });
-					objPush(tool, { ...rest, t0: lseg.t1 });
-					// the lead clip may give the partners' paw targets itself (meta.crew.gripLocal: per partner
-					// [x,y,z] for both paws or [[L],[R]], tool-local), overriding the sockets
-					const gl = meta[lc]?.crew?.gripLocal;
-					partners.forEach((r, i) => {
-						let paws = null;
-						// format: one entry per partner, each [x,y,z] (both paws) or [[xL,yL,zL],[xR,yR,zR]]
-						const e = gl?.[i];
-						if (e) paws = (Array.isArray(e[0]) ? e : [e, e]).map(V3);
-						CREW.push({ rat: r, t0: lseg.t0 + 0.25, t1: lseg.t1 - 0.2, tool, grip: [].concat(st.grips?.[i + 1] ?? i + 1)[0], paws });
-					});
-				}
-			} else if (st.give) {
-				const A = rs[st.from], B = rs[st.to];
-				if (!A || !B) { warn(`give: missing rat ${st.from}/${st.to}`); continue; }
-				touched.add(st.from); touched.add(st.to);
-				A.t = Math.max(A.t, start); B.t = Math.max(B.t, start);
-				const meet = st.at ? place(st.at).p.clone() : A.p.clone().lerp(B.p, 0.5);
-				const dir = B.p.clone().sub(A.p).setY(0).normalize();
-				// each rat stands on its own support (a counter rat can hand up to the chef on the crate)
-				const onGround = (q, r) => { const g = ground(q.x, q.z, rs[r].p.y, 0.015); q.y = g > 0 ? g : rs[r].p.y; return q; };
-				const gh = cfg.giveGap ?? 0.055; // §24c: half the hand-over distance (0.045 put the bodies 20-24 mm into each other)
-				// whoever has further to go sets the time; the other stays where it is and leaves so as to arrive with it (it
-				// used to go at once and wait at the meeting point, up against whoever worked there)
-				const way = [[st.from, onGround(meet.clone().addScaledVector(dir, -gh), st.from)], [st.to, onGround(meet.clone().addScaledVector(dir, gh), st.to)]]
-					.map(([r, q]) => ({ r, q, d: q.distanceTo(rs[r].p) / 0.2 + 1 })).sort((u, v) => rs[v.r].t + v.d - rs[u.r].t - u.d);
-				walk(way[0].r, way[0].q, { start });
-				walk(way[1].r, way[1].q, { start: Math.max(start, rs[way[0].r].t - way[1].d) });
-				const t0 = Math.max(A.t, B.t);
-				for (const r of [st.from, st.to]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
-				const g = act(st.from, "give", { face: B.p });
-				act(st.to, "take", { face: A.p });
-				objPush(st.give, { t0: evTime(g, "release"), mode: "held", rat: st.to, hand: "both" });
-				A.holding = null;
-				B.holding = st.give;
-			} else if (st.carry && QUAD && hasClip("carry_pair") && !st.clip) {
-				// §23a: a heavy load is carried by two REARED rats standing either side of it, paws on its
-				// carry sockets (socket_carry_a/b, else its flanks), waddling along -- not on their backs
-				const [a, b] = st.rats;
-				const o = objects[st.carry];
-				if (!rs[a] || !rs[b] || !o) { warn("carry: missing rat/object"); continue; }
-				touched.add(a); touched.add(b);
-				const tS = Math.max(rs[a].t, rs[b].t, start);
-				const p0 = objPosAt(st.carry, tS), to = place(st.to).p.clone();
-				o.holder.updateWorldMatrix(true, true);
-				const sockLocal = (n, fb) => { const sk = findSocket(o.holder, n); return sk ? o.holder.worldToLocal(sk.getWorldPosition(new THREE.Vector3())) : fb; };
-				const bb = solidBox(o.holder);
-				const half = bb.isEmpty() ? 0.06 : Math.max(0.03, (bb.max.x - bb.min.x) / 2);
-				// where the paws go: the model's carry sockets, the object's `carryAt` (its handles), else its flanks 5 cm up
-				const hold = (n, i, fb) => (o.carryAt ? new THREE.Vector3(...o.carryAt[i]) : sockLocal(n, fb));
-				const A = hold("socket_carry_a", 0, new THREE.Vector3(half, 0.05, 0)), B = hold("socket_carry_b", 1, new THREE.Vector3(-half, 0.05, 0));
-				const D = (Math.hypot(A.x, A.z) + Math.hypot(B.x, B.z)) / 2 + (o.carryReach ?? cfg.carryReach ?? 0.045);
-				const plan = pairPlan(st.carry, a, b, p0, to, D, half, tS, o.carryAt || findSocket(o.holder, "socket_carry_a") ? Math.atan2(A.z, A.x) - (ivAt(st.carry, tS).yaw || 0) : null);
-				walk(a, plan.a[0], { start: tS, allowInside: true });
-				walk(b, plan.b[0], { start: tS, allowInside: true });
-				const t0 = Math.max(rs[a].t, rs[b].t);
-				for (const r of [a, b]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
-				for (const r of [a, b]) act(r, "reared_idle", { for: 0.6, face: p0.clone().setY(rs[r].p.y) }); // grip and lift
-				const tLift = Math.max(rs[a].t, rs[b].t) - 0.3;
-				const pawH = meta.carry_pair?.carry?.pawHeight ?? 0.09;
-				objPush(st.carry, { t0: tLift, mode: "carried2", rats: [a, b], A: A.clone(), B: B.clone(), yaw: yawTo(p0, to), pawH });
-				const t1 = pairMove(a, b, plan, tLift + 0.3, st.speed || 1);
-				const eA = plan.a[plan.a.length - 1], eB = plan.b[plan.b.length - 1];
-				const yawEnd = Math.atan2(-(eA.z - eB.z), eA.x - eB.x) - Math.atan2(-(A.z - B.z), A.x - B.x);
-				objPush(st.carry, { t0: t1 + 0.3, mode: "at", p: eA.clone().add(eB).multiplyScalar(0.5).setY(to.y), yaw: yawEnd });
-				const g = cfg.carryPaws ?? 0.014;
-				CREW.push({ rat: a, t0: tLift - 0.2, t1: t1 + 0.2, tool: st.carry, paws: [A.clone().add(new THREE.Vector3(0, 0, g)), A.clone().add(new THREE.Vector3(0, 0, -g))] });
-				CREW.push({ rat: b, t0: tLift - 0.2, t1: t1 + 0.2, tool: st.carry, paws: [B.clone().add(new THREE.Vector3(0, 0, -g)), B.clone().add(new THREE.Vector3(0, 0, g))] });
-				for (const r of [a, b]) act(r, "reared_idle", { for: 0.5 }); // set it down
-			} else if (st.carry) {
-				const [a, b] = st.rats;
-				if (!rs[a] || !rs[b]) { warn("carry: missing rat"); continue; }
-				touched.add(a); touched.add(b);
-				const t0 = Math.max(rs[a].t, rs[b].t, start);
-				for (const r of [a, b]) if (rs[r].t < t0) act(r, idleClip(r), { for: t0 - rs[r].t });
-				const to = place(st.to).p;
-				const cc = st.clip || (QUAD ? (hasClip("carry_quad") ? "carry_quad" : "quad_walk") : "carry_walk"); // a quadruped pair carries on all fours
-				walk(a, to.clone().add(new THREE.Vector3(0, 0, 0.04)), { clip: cc, start: t0, straight: true, speed: st.speed });
-				walk(b, to.clone().add(new THREE.Vector3(0, 0, -0.04)), { clip: cc, start: t0, straight: true, speed: st.speed });
-				objPush(st.carry, { t0, mode: "carried", rats: [a, b] });
-				const t1 = Math.max(rs[a].t, rs[b].t);
-				for (const r of [a, b]) if (rs[r].t < t1) act(r, QUAD ? idleClip(r) : "carry_walk", { for: t1 - rs[r].t });
-				objPush(st.carry, { t0: t1, mode: "at", p: to.clone(), yaw: 0 });
-				// step out from under the load (it is set down where they stood)
-				const stepOut = st.stepOut ?? 0.07;
-				if (stepOut > 0) for (const [r, sgn] of [[a, 1], [b, -1]]) walk(r, rs[r].p.clone().add(new THREE.Vector3(0, 0, sgn * stepOut)), { start: t1 + 0.4 });
-			} else if (st.state) {
-				const R0 = st.rat ? rs[st.rat] : null;
-				const t = R0 ? (lastActOf(st.rat) ? evTime(R0.lastAct, st.on || "contact", st.frac ?? 0.6) : Math.max(R0.t, start)) : start;
-				(OST[st.state] ||= [{ t: 0 }]).push({ t: t + (st.delay || 0), state: st.to });
-			} else if (st.move) {
-				const R0 = st.rat ? rs[st.rat] : null;
-				const t0 = R0 ? (lastActOf(st.rat) ? evTime(R0.lastAct, st.on || "release", st.frac ?? 0.5) : Math.max(R0.t, start)) : start;
-				const p0 = objPosAt(st.move, t0);
-				const was = ivAt(st.move, t0);
-				let fromHeld = was.mode === "held" ? { rat: was.rat, hand: was.hand } : null; // starts at the hand, not the rat
-				// a release event may carry `at`: where the object is, in rat-local axes (x left, y up,
-				// z forward), e.g. a tomato tipped out of the spider. Deterministic and exact.
-				const evd = R0 && lastActOf(st.rat) ? (meta[R0.lastAct.clip]?.events || []).find((e) => e.name === (st.on || "release")) : null;
-				if (evd?.at) {
-					const yawE = typeof R0.lastAct.yaw === "function" ? R0.lastAct.yaw(t0) : R0.lastAct.yaw;
-					p0.copy(R0.lastAct.p).add(V3(evd.at).applyAxisAngle(new THREE.Vector3(0, 1, 0), yawE));
-					fromHeld = null;
-				}
-				const dur = st.dur || 0.5;
-				if (typeof st.to === "object" && st.to.in) {
-					objPush(st.move, { t0, mode: "path", p0, inTo: st.to.in, slot: st.to.slot, dur, arc: st.arc, fromHeld });
-					objPush(st.move, { t0: t0 + dur, mode: "in", in: st.to.in, slot: st.to.slot });
-				} else {
-					const p1 = place(st.to).p.clone().add(V3(st.slot));
-					objPush(st.move, { t0, mode: "path", p0, p1, dur, arc: st.arc, fromHeld });
-					objPush(st.move, { t0: t0 + dur, mode: "at", p: p1, yaw: st.yaw != null ? THREE.MathUtils.degToRad(st.yaw) : place(st.to).yaw || 0, rot: st.rot });
-				}
-			} else if (st.wait && S) act(rat, idleClip(rat), { for: st.wait, start });
-			else if (st.sync) {
-				const t = Math.max(start, ...st.sync.filter((r) => rs[r]).map((r) => rs[r].t));
-				for (const r of st.sync) if (rs[r]) { if (t > rs[r].t + 1e-6) act(r, idleClip(r), { for: t - rs[r].t }); touched.add(r); }
-			}
-		}
-		taskEnd[task.id] = Math.max(start, ...[...touched].map((r) => rs[r].t));
-	};
 	let STAGE = null;
-	if (STRICT) {
-		pending.length = 0;
+	{
 		// the tool of a clip at a time, in the frame of the rat as it stands
 		const toolAt = (id, clip, tau) => {
 			const tm = meta[clip]?.tool; if (!tm) return null;
@@ -1642,28 +1019,6 @@ export async function createDirector(opts) {
 		STAGE.ms = Math.round(performance.now() - tS);
 		for (const m of STAGE.problems) console.warn("[stage]", m);
 	}
-	while (pending.length) {
-		let best = -1;
-		for (let i = 0; i < pending.length; i++) {
-			const t = pending[i];
-			if ((t.after || []).some((a) => known.has(a) && taskEnd[a] === undefined)) continue;
-			if (best < 0 || startOf(t) < startOf(pending[best]) - 1e-9) best = i;
-		}
-		if (best < 0) { warn(`tasks with circular dependencies: ${pending.map((t) => t.id).join(", ")}`); best = 0; }
-		const [task] = pending.splice(best, 1);
-		ordered.push(task.id);
-		runTask(task);
-	}
-	// loop closure: everybody walks home and idles until the cycle ends
-	SRC = "loop_close";
-	if (!STRICT) for (const id of ids) {
-		const S = rs[id];
-		if (S.t < CYCLE - 3) walk(id, place(R_[id].home || id).p, { allowInside: place(R_[id].home || id).inside });
-		if (S.t < CYCLE) act(id, idleClip(id), { for: CYCLE - S.t });
-	}
-	SRC = null;
-	const lastEnd = Math.max(0, ...Object.values(taskEnd));
-	if (lastEnd > CYCLE) warn(`recipe runs ${lastEnd.toFixed(0)} s, longer than the ${CYCLE} s cycle`);
 	for (const L of Object.values(OBJ)) L[L.length - 1].t1 = Infinity;
 
 	// =================================================================================
@@ -1738,30 +1093,7 @@ export async function createDirector(opts) {
 		}
 		return best;
 	}
-	// a burner grate is a floor at its bar tops, also between the bars (and between the grates, which stand edge to edge:
-	// their boxes cover only the middles)
-	let GRATES = null;
-	const grateAt = (x, z, y, reach = 0.03) => {
-		if (!GRATES) {
-			GRATES = obstacles.filter((o) => /burner_grate/.test(o.name)).map((o) => ({ x0: o.anchor.x + o.min.x, x1: o.anchor.x + o.max.x, z0: o.anchor.z + o.min.z, z1: o.anchor.z + o.max.z, top: o.anchor.y + o.max.y }));
-			if (GRATES.length > 1) GRATES.push({ x0: Math.min(...GRATES.map((q) => q.x0)), x1: Math.max(...GRATES.map((q) => q.x1)), z0: Math.min(...GRATES.map((q) => q.z0)), z1: Math.max(...GRATES.map((q) => q.z1)), top: GRATES[0].top });
-		}
-		return GRATES.find((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && Math.abs(q.top - y) < reach);
-	};
 	// ---------- a long wait is spent somewhere with room ----------
-	// A step leaves its rat where the work was, which says nothing about how long it will stand there: a porter groomed for
-	// three minutes with its rump in the egg bowl. Now the whole plan is known: a wait of ASIDE.min seconds or more that
-	// has a bowl, a wall of the counter or somebody else's way in it moves to the nearest clear spot (or only turns), and
-	// the rat is back, facing as before, when its next step starts. The schedule does not move.
-	const ASIDE = { min: 6.5, reach: 0.34, far: 0.7, ...(cfg.aside || {}) };
-	const asides = [], found = []; // found: every long wait and where it goes ([id, t0, t1, [w, x, z, yaw, r] | null]), saved by the bake: the search takes a second or two
-	const planKey = () => {
-		const { bake, collision, ...plan } = cfg, str = JSON.stringify(plan) + COLL.head.fp + ids.join(",");
-		let h = 2166136261;
-		for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
-		return "p" + h.toString(16);
-	};
-	const saved = COLL?.head.asides?.plan === (COLL && planKey()) ? COLL.head.asides.list : null;
 	// a tool at rest lies on its side, tip along the place's yaw, turned by 90° steps until its whole footprint lies on the
 	// support, and seated on its lowest point (§24c: tools are not centred on their grip, a skimmer is all basket at one end)
 	const _rh = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rb = new THREE.Box3(), _yAxis = new THREE.Vector3(0, 1, 0);
@@ -1787,295 +1119,13 @@ export async function createDirector(opts) {
 			pick ??= { yaw: y0 + d, seat };
 		}
 		iv._restSeat = pick?.seat ?? 0;
-		if (STRICT && pick) { // down until its first point touches what is under that point
+		if (pick) { // down until its first point touches what is under that point
 			_rq.setFromAxisAngle(_yAxis, pick.yaw).multiply(layFlat(o)); if (o.layRoll) _rq.multiply(layRollQ(o));
 			let low = Infinity; const q = new THREE.Vector3(); for (const p of vertsOf(k)) { q.copy(p).applyQuaternion(_rq); low = Math.min(low, q.y + c.y - (ground(q.x + c.x, q.z + c.z, c.y + 0.02, 0.05) || -9)); }
 			if (isFinite(low)) iv._restSeat = low;
 		}
 		return (iv._restYaw = pick?.yaw ?? y0);
 	}
-	// everything lying about counts here, down to a saucer (routes leave the small things out): [along0, along1, across0, across1, top]
-	const LIES = {};
-	const liesOf = (k) => {
-		if (LIES[k] !== undefined) return LIES[k];
-		const o = objects[k];
-		if (!o?.holder) return (LIES[k] = null);
-		const { min: n, max: x } = sizeOf(k), tool = PROP_AXES[o.type] && !o.restUpright; // (a tool lies on its side, its length along its yaw)
-		const l = sizeOf(k).isEmpty() ? null : tool && o.type === "scallion" ? [n.x, x.x, n.y, x.y, x.z - n.z] : tool ? [n.y, x.y, n.z, x.z, x.x - n.x] : [n.z, x.z, n.x, x.x, x.y - n.y];
-		return (LIES[k] = l && Math.max(l[1] - l[0], l[3] - l[2]) > 0.016 && Math.max(l[1] - l[0], l[3] - l[2]) < 0.4 && l[4] > 0.008 ? l : null);
-	};
-	const lying = (t, y) => { // as boxes about as long as they are wide
-		const out = [];
-		for (const k in objects) {
-			const l = OBJ[k]?.[0]?.mode === undefined ? null : liesOf(k);
-			if (!l) continue;
-			const iv = ivAt(k, t);
-			if (iv.mode !== "at" && iv.mode !== "in") continue;
-			const c = objPosAt(k, t);
-			if (Math.abs(c.y - y) > 0.06 && (c.y + l[4] < y + 0.006 || c.y > y + 0.12)) continue;
-			const yaw = iv.mode === "at" && PROP_AXES[objects[k].type] && !objects[k].restUpright ? restPick(k, iv) : iv.yaw || 0, sn = Math.sin(yaw), cs = Math.cos(yaw), U = l[1] - l[0], W = l[3] - l[2], w = Math.max(0.012, Math.min(U, W)), nu = Math.min(12, Math.max(1, Math.round(U / w))), nv = Math.min(12, Math.max(1, Math.round(W / w)));
-			for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
-				const u = l[0] + (U * (i + 0.5)) / nu, v = l[2] + (W * (j + 0.5)) / nv, px = c.x + v * cs + u * sn, pz = c.z - v * sn + u * cs, h = w * 0.48;
-				out.push([px - h, pz - h, px + h, pz + h]);
-			}
-		}
-		return out;
-	};
-	function stepAside(id) {
-		const L = SEG[id];
-		const BODY = [[0.075, 0.027], [0.035, 0.034], [0, 0.036], [-0.04, 0.036], [-0.075, 0.024]]; // along the body: nose, chest, middle, hips, tail root [offset, radius]
-		for (let i = 0; i < L.length;) {
-			if (!isStatic(L[i]) || !L[i].p) { i++; continue; }
-			let j = i;
-			while (j + 1 < L.length && isStatic(L[j + 1]) && L[j + 1].p && L[j + 1].p.distanceTo(L[i].p) < 1e-4) j++;
-			const first = L[i], last = L[j], a = first.t0, b = last.t1, p = first.p, next = j + 1;
-			i = next;
-			if (b - a < ASIDE.min || holdsDuring(id, a, b)) continue;
-			// already worked out by the bake?
-			const known = saved?.find((v) => v[0] === id && Math.abs(v[1] - a) < 0.05 && Math.abs(v[2] - b) < 0.05);
-			const y = grateAt(p.x, p.z, p.y, 0.06)?.top ?? Math.max(p.y, ground(p.x, p.z, p.y + 0.02, 0) || p.y); // what it really stands on
-			const yawB = yawAt(last, b);
-			let best = known ? known[3] : null, was = 0, bw = 0;
-			if (!known) {
-			// what is about, every couple of seconds
-			const T = []; for (let t = a + 0.5, dt = Math.max(1, (b - a) / 120); t < b; t += dt) T.push(t);
-			const far = ASIDE.far + 0.2;
-			const world = T.map((t) => ({
-				bx: blockersAt(t, y, 0).concat(lying(t, y)).filter((o) => o[0] < p.x + far && o[2] > p.x - far && o[1] < p.z + far && o[3] > p.z - far),
-				rats: ids.filter((o) => o !== id).map((o) => ratPose(SEG[o][segAt(o, t)], t)).filter((q) => Math.abs(q.p.y - p.y) < 0.08 && Math.hypot(q.p.x - p.x, q.p.z - p.z) < far + 0.1).map((q) => [-0.06, 0, 0.06].map((f) => [q.p.x + Math.sin(q.yaw) * f, q.p.z + Math.cos(q.yaw) * f])),
-			}));
-			const flat = (x, z) => !!grateAt(x, z, y) || onLevel(x, z, y);
-			const LV = new Map(), level = (x, z) => { const k = Math.round(x * 100) * 4096 + Math.round(z * 100); let v = LV.get(k); if (v === undefined) LV.set(k, (v = flat(Math.round(x * 100) / 100, Math.round(z * 100) / 100))); return v; };
-			const room = b - a > 40 ? 0.062 : 0.034; // a long waiter needs room to turn and leave (errands)
-			const cost = (x, z, yaw, cap) => { // mean depth (m) of the body in things, edges and other rats
-				const sx = Math.sin(yaw), sz = Math.cos(yaw), pts = BODY.map(([f, r]) => [x + sx * f, z + sz * f, r]);
-				let w = 0;
-				for (const [px, pz, r] of pts) { if (!level(px, pz)) w += 0.03; if (pz + r > EDGE_Z) w += pz + r - EDGE_Z; }
-				if (w > cap) return Infinity;
-				w *= T.length;
-				let worst = 0; // (a rat walked into for six seconds of a three-minute wait counts too)
-				for (const q of world) {
-					const w0 = w;
-					for (const [px, pz, r] of pts) {
-						for (const o of q.bx) {
-							const dx = Math.max(o[0] - px, px - o[2]), dz = Math.max(o[1] - pz, pz - o[3]);
-							const d = dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz);
-							if (d < r) w += r - d;
-						}
-						for (const R of q.rats) for (const [rx, rz] of R) { const d = Math.hypot(rx - px, rz - pz); if (d < r + room) w += (r + room - d) * 0.6; }
-					}
-					if (w - w0 > worst) worst = w - w0;
-					if (w > cap * T.length) return Infinity;
-				}
-				return w / T.length + worst * 0.12;
-			};
-			const mid0 = (a + b) / 2, c0 = cost(p.x, p.z, yawAt(L.slice(L.indexOf(first), j + 1).findLast((q) => q.t0 <= mid0), mid0), Infinity);
-			was = c0;
-			if (c0 >= 0.004) {
-			const homeward = [yawB, ...[1, -1, 2, -2, 3, -3, 4].map((k) => yawB + (k * Math.PI) / 4)];
-			bw = c0 * 0.5;
-			const search = (r0, r1, dr) => {
-				const cands = [];
-				for (let r = r0; r <= r1; r += dr) for (let k = 0; k < (r ? 16 : 1); k++) {
-					const an = (k / 16) * Math.PI * 2, x = p.x + Math.cos(an) * r, z = p.z + Math.sin(an) * r;
-					if (r && !(grateAt(x, z, y) || onLevel(x, z, y, RAT_R))) continue;
-					let hole = 0, wide = 0; // the same level all the way (a rat on a crate chose the window sill and walked there over the pot, through the air)
-					for (let q = 0.02; q < r; q += 0.02) { hole = level(p.x + Math.cos(an) * q, p.z + Math.sin(an) * q) ? 0 : hole + 0.02; if (hole > wide) wide = hole; }
-					if (wide > 0.05) continue;
-					homeward.forEach((yaw, n) => cands.push([r * 0.02 + (n ? 0.0006 : 0), x, z, yaw, r]));
-				}
-				cands.sort((u, v) => u[0] - v[0]);
-				for (const c of cands) { if (c[0] >= bw) break; const w = c[0] + cost(c[1], c[2], c[3], bw - c[0]); if (w < bw) { bw = w; best = c; } }
-			};
-			search(0, ASIDE.reach, 0.034);
-			if (bw > 0.02 && b - a > 20) search(ASIDE.reach + 0.03, ASIDE.far, 0.06); // crowded: a longer way off, if there is time
-			}
-			found.push([id, a, b, best && best.map((v) => +v.toFixed(5))]);
-			}
-			if (!best) continue;
-			// there and back, compiled by the ordinary walk and act on a scratch track
-			const keep = { ...rs[id] }, all = SEG[id], P0 = postureOf(first.clip) || "fours", q = new THREE.Vector3(best[1], ground(best[1], best[2], p.y + 0.012, 0.02) || p.y, best[2]), clip0 = first.clip;
-			const run = (t0, from, yaw0, posture, fn) => { SEG[id] = []; Object.assign(rs[id], { t: t0, p: from.clone(), yaw: yaw0, posture, holding: null, lastAct: null, holdClip: null }); fn(); const out = SEG[id].filter((x) => x.t0 > t0 - 1e-6), end = { t: rs[id].t, p: rs[id].p.clone(), yaw: rs[id].yaw, posture: rs[id].posture }; return { out, end }; };
-			const src0 = SRC; SRC = first.src || null; curWalker = id;
-			const there = run(a, p, yawAt(first, a), P0, () => { act(id, clip0, { for: 0.4 }); if (best[4]) walkLeg(id, p.clone(), q, {}); act(id, "fours_idle", { for: 0.5, face: THREE.MathUtils.radToDeg(best[3]) }); });
-			const back = (t0) => run(t0, there.end.p, there.end.yaw, there.end.posture, () => { if (best[4]) walkLeg(id, there.end.p.clone(), p.clone(), {}); act(id, P0 === "reared" ? "reared_idle" : "fours_idle", { for: 0.6, face: THREE.MathUtils.radToDeg(yawB) }); });
-			const D = back(0).end.t;
-			if (there.end.t + D < b - 3) {
-				const B = back(b - D), mid = { t0: there.end.t, t1: b - D, kind: "idle", clip: "fours_idle", p: there.end.p.clone(), yaw: there.end.yaw, src: SRC };
-				const n0 = all.indexOf(first), put = [...there.out, mid, ...B.out];
-				put[put.length - 1].t1 = b;
-				all.splice(n0, all.indexOf(last) - n0 + 1, ...put);
-				i = n0 + put.length;
-				asides.push({ id, src: SRC, t: [a, b].map((v) => +v.toFixed(1)), by: +best[4].toFixed(3), was: +was.toFixed(4), now: +(bw - best[0]).toFixed(4), at: [q.x, q.z].map((v) => +v.toFixed(3)) });
-			}
-			SRC = src0; SEG[id] = all; Object.assign(rs[id], keep);
-		}
-	}
-	{ const ms = performance.now(); if (QUAD && ASIDE.min > 0 && !STRICT) for (const id of ids) if (!R_[id].pinned) stepAside(id); asides.ms = performance.now() - ms; }
-	// ---------- errands ----------
-	// The recipe is a chain (eggs, tomatoes, wok), so a cook waits its turn four minutes in five: sixteen rats, twelve of them
-	// standing about. A long wait is now broken up by short outings with a reason (cfg.errands.sights: read the recipe card, peer into the
-	// ice bath, warm the paws at the candle; or a look in on a colleague at work) and the rat is back at its post, facing as before.
-	// Each outing is compiled by the ordinary walk and act, then checked against everything and everybody along its whole
-	// way and time; one that would touch anything is dropped and another tried. At most `atOnce` rats are out together.
-	// The search is slow (the bake does it and saves the outings beside the asides); replaying them is not.
-	const ERR = { min: 18, rest: [13, 30], stay: [2.5, 5.5], atOnce: 5, far: 0.95, tries: 14, visit: 1, sights: [], ...(cfg.errands || {}) };
-	const outings = [], savedOut = saved && COLL.head.asides.outings;
-	const tripsAt = (a, b) => outings.reduce((n, o) => n + (o[1] < b && o[2] > a ? 1 : 0), 0);
-	const BODY5 = [[0.075, 0.027], [0.035, 0.034], [0, 0.036], [-0.04, 0.036], [-0.075, 0.024]];
-	const thingsAt = (() => { // what is about at height y, by the half second
-		const M = new Map();
-		return (t, y) => { const k = Math.round(t * 2) * 1000 + Math.round(y * 100); let v = M.get(k); if (!v) M.set(k, (v = blockersAt(Math.round(t * 2) / 2, y, 0).concat(lying(Math.round(t * 2) / 2, y)))); return v; };
-	})();
-	const loads = (t, id) => { // things on the move, as circles
-		const out = [];
-		for (const k in OBJ) {
-			const iv = ivAt(k, t);
-			if (!iv || !HELD.has(iv.mode)) continue;
-			const who = iv.rats || (iv.rat ? [iv.rat] : []), r = footOf(k);
-			if (!who.length || !r || who.includes(id)) continue;
-			let x = 0, z = 0, y = 0;
-			for (const o of who) { const q = ratPose(SEG[o][segAt(o, t)], t); const f = who.length > 1 ? 0 : 0.07; x += q.p.x + Math.sin(q.yaw) * f; z += q.p.z + Math.cos(q.yaw) * f; y += q.p.y; }
-			out.push([x / who.length, z / who.length, r, y / who.length]);
-		}
-		return out;
-	};
-	const clearOf = (id, p, yaw, t, slack, edge, post = null) => { // does a rat standing so touch anything?
-		const sx = Math.sin(yaw), sz = Math.cos(yaw), pts = BODY5.map(([f, r]) => [p.x + sx * f, p.z + sz * f, r]);
-		if (edge && p.z > EDGE_Z) return false;
-		if (edge) for (const [x, z, r] of pts) if (z + r > 0.012 || !(grateAt(x, z, p.y) || onLevel(x, z, p.y))) return false;
-		if (slack < 1) for (const o of thingsAt(t, p.y)) for (const [x, z, r] of pts) {
-			const dx = Math.max(o[0] - x, x - o[2]), dz = Math.max(o[1] - z, z - o[3]);
-			if ((dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz)) < r - slack) return false;
-		}
-		for (const o of ids) {
-			if (o === id) continue;
-			const q = ratPose(SEG[o][segAt(o, t)], t);
-			if (Math.abs(q.p.y - p.y) > 0.12 || Math.hypot(q.p.x - p.x, q.p.z - p.z) > 0.24) continue;
-			const gapTo = (P) => { let g = Infinity; for (const f of [-0.07, 0, 0.07]) { const rx = q.p.x + Math.sin(q.yaw) * f, rz = q.p.z + Math.cos(q.yaw) * f; for (const [x, z, r] of P) g = Math.min(g, Math.hypot(rx - x, rz - z) - r); } return g; };
-			const g = gapTo(pts);
-			if (g >= (slack > 0.02 ? 0.012 : slack > 0.01 ? 0.028 : 0.036)) continue;
-			if (post && g >= gapTo(post) - 0.006) continue; // a neighbour at its own post: no closer than it already stood
-			return false;
-		}
-		for (const [lx, lz, lr, ly] of loads(t, id)) if (Math.abs(ly - p.y) < 0.12) for (const [x, z, r] of pts) if (Math.hypot(lx - x, lz - z) < lr + r) return false;
-		return true;
-	};
-	function errands(id, pass) {
-		const L = SEG[id], R = rng(seed * 57 + id.length * 389 + id.charCodeAt(id.length - 1) * 7 + id.charCodeAt(0) + pass * 101);
-		const between = ([u, v]) => u + R() * (v - u), seen = [];
-		for (let i = 0; i < L.length;) {
-			if (!isStatic(L[i]) || !L[i].p) { i++; continue; }
-			let j = i;
-			while (j + 1 < L.length && isStatic(L[j + 1]) && L[j + 1].p && L[j + 1].p.distanceTo(L[i].p) < 1e-4) j++;
-			const n0 = i, first = L[i], last = L[j], a = first.t0, b = last.t1, home = first.p.clone();
-			i = j + 1;
-			if (b - a < ERR.min || holdsDuring(id, a, b)) continue;
-			const known = savedOut?.filter((o) => o[0] === id && o[1] > a - 0.05 && o[2] < b + 0.05).sort((u, v) => u[1] - v[1]);
-			const P0 = postureOf(first.clip) || "fours", rest = P0 === "reared" ? "reared_idle" : "fours_idle", yawB = yawAt(last, b);
-			const keep = { ...rs[id] }, src0 = SRC, put = [];
-			SRC = first.src || null;
-			const compile = (t0, yaw0, stops) => { // the whole outing on a scratch track -> { segs, end }
-				const all = SEG[id];
-				SEG[id] = []; Object.assign(rs[id], { t: t0, p: home.clone(), yaw: yaw0, posture: P0, holding: null, lastAct: null, holdClip: null });
-				for (const [x, y, z, deg, clip, dur, who] of stops) {
-					walk(id, new THREE.Vector3(x, y, z), { allowInside: true });
-					act(id, "fours_idle", { for: 0.6, face: deg });
-					act(id, clip, { for: dur, look: who ? lookTarget(who) : undefined });
-				}
-				walk(id, home.clone(), { allowInside: true });
-				act(id, rest, { for: 0.6, face: THREE.MathUtils.radToDeg(yawB) });
-				const segs = SEG[id].filter((q) => q.t0 > t0 - 1e-6), end = rs[id].t, back = rs[id].p.distanceTo(home) < 0.004;
-				SEG[id] = all;
-				return { segs, end, back };
-			};
-			const post = BODY5.map(([f, r]) => [home.x + Math.sin(yawB) * f, home.z + Math.cos(yawB) * f, r]);
-			const clear = (segs) => {
-				for (const q of segs) for (let t = q.t0; t < q.t1; t += q.kind === "act" ? 0.5 : 0.12) {
-					const w = ratPose(q, t);
-					const dh = Math.hypot(w.p.x - home.x, w.p.z - home.z), near = dh < 0.17;
-					const atHome = Math.hypot(w.p.x - home.x, w.p.z - home.z) < 0.08; // (its own post may be a tight one)
-					if (q.kind === "hop") { if (!clearOf(id, w.p, w.yaw, t, near || Math.hypot(q.to.x - home.x, q.to.z - home.z) < 0.01 ? 1 : 0.03, false, near ? post : null)) return false; }
-					else if (!clearOf(id, w.p, w.yaw, t, atHome ? 1 : q.kind === "act" ? 0.006 : near ? 0.03 : 0.016, q.kind === "act" && !atHome, near ? post : null)) return false;
-				}
-				return true;
-			};
-			const sights = (t) => { // where one might go: [weight, stops maker, name]
-				const out = [];
-				for (const g of ERR.sights) {
-					const c = g.obj ? (["at", "in"].includes(ivAt(g.obj, t).mode) ? objPosAt(g.obj, t) : null) : new THREE.Vector3(g.at[0], cfg.counterY ?? 0.92, g.at[1]);
-					if (c && Math.hypot(c.x - home.x, c.z - home.z) < ERR.far) out.push([(g.w ?? 1) * (seen.includes(g.id) ? 0.12 : 1), c, g.r ?? 0.05, g.do, g.id, null]);
-				}
-				for (const o of ids) { // a colleague hard at it
-					if (o === id || !busyAt(o, t + 4) || !busyAt(o, t + 8)) continue;
-					const q = ratPose(SEG[o][segAt(o, t + 6)], t + 6).p;
-					if (Math.abs(q.y - 0.92) < 0.08 && Math.hypot(q.x - home.x, q.z - home.z) < ERR.far) out.push([ERR.visit * (seen.includes(o) ? 0.2 : 1), q, 0.075, ["look_around", "sniff_air", "reared_idle"], o, o]);
-				}
-				return out;
-			};
-			const stopAt = (c, r, t, clips, who) => { // a clear spot beside it, facing it
-				const y = cfg.counterY ?? 0.92, spots = [];
-				for (let k = 0; k < 16; k++) for (const d of [r + 0.085, r + 0.11, r + 0.14, r + 0.17]) {
-					const an = (k / 16) * Math.PI * 2, x = c.x + Math.sin(an) * d, z = c.z + Math.cos(an) * d;
-					spots.push([Math.hypot(x - home.x, z - home.z) * 0.5 + R() * 0.4, x, z]);
-				}
-				spots.sort((u, v) => u[0] - v[0]);
-				for (const [, x, z] of spots) {
-					const g = ground(x, z, y + 0.02, 0);
-					if (!(Math.abs(g - y) < 0.012)) continue;
-					const p = new THREE.Vector3(x, g, z), yaw = Math.atan2(c.x - x, c.z - z);
-					if (!clearOf(id, p, yaw, t, 0.004, true) || !clearOf(id, p, yaw, t + 5, 0.004, true)) continue;
-					const clip = clips[Math.floor(R() * clips.length)], L1 = clipLen(clip);
-					const dur = meta[clip]?.loop === false ? L1 : Math.max(L1 > 5 ? 3 : L1, between(ERR.stay));
-					return [x, g, z, THREE.MathUtils.radToDeg(yaw), hasClip(clip) ? clip : rest, dur, who];
-				}
-				return null;
-			};
-			let t = a, yaw = yawAt(first, a), n = 0;
-			const stand = (t1) => { if (t1 > t + 1e-6) put.push(t === a && first.t1 >= t1 ? { ...first, t1 } : { t0: t, t1, kind: "idle", clip: rest, p: home.clone(), yaw: t === a ? first.yaw : yaw, src: SRC }); t = t1; };
-			const go = (t0, stops) => {
-				const c = compile(t0, t0 > a ? (t === a ? yawAt(first, a) : yaw) : yawAt(first, a), stops);
-				return c;
-			};
-			const accept = (t0, c, stops) => { stand(t0); put.push(...c.segs); t = c.end; yaw = yawB; outings.push([id, t0, c.end, stops]); n++; };
-			if (known) for (const o of known) accept(o[1], go(o[1], o[3]), o[3]);
-			else {
-				let looksN = LOOK.length;
-				let t0 = a + between([3, ERR.rest[1]]) * (b - a > 60 ? 1 : 0.4);
-				while (t0 < b - 9) {
-					let ok = false;
-					if (tripsAt(t0, t0 + 10) < ERR.atOnce) {
-						const pool = sights(t0), looks0 = LOOK.length;
-						for (let k = 0; k < ERR.tries && pool.length && !ok; k++) {
-							let q = R() * pool.reduce((u, v) => u + v[0], 0), m = 0;
-							while (m < pool.length - 1 && (q -= pool[m][0]) > 0) m++;
-							const [, c, r, clips, name, who] = pool.splice(m, 1)[0];
-							const walkT = Math.hypot(c.x - home.x, c.z - home.z) / 0.25 + 1.5, s1 = stopAt(c, r, t0 + walkT, clips, who);
-							if (!s1) continue;
-							let stops = [s1], trip = go(t0, stops);
-							const fits = (u) => u.back && u.end < b - 1.5 && clear(u.segs);
-							if (!fits(trip)) continue;
-							// while it is out: something else on the way?
-							for (let more = 0; more < 3 && pool.length && R() < 0.75; more++) {
-								const near = pool.map((u, i2) => [Math.hypot(u[1].x - s1[0], u[1].z - s1[2]) + R() * 0.3, i2]).sort((u, v) => u[0] - v[0])[0][1];
-								const [, c2, r2, clips2, , who2] = pool.splice(near, 1)[0], s2 = stopAt(c2, r2, trip.end, clips2, who2);
-								if (!s2) continue;
-								const longer = go(t0, [...stops, s2]);
-								if (fits(longer)) { stops = [...stops, s2]; trip = longer; }
-							}
-							LOOK.length = looks0; trip = go(t0, stops); // (compiled once more: only this one's glances stay)
-							accept(t0, trip, stops); seen.push(name); if (seen.length > 5) seen.shift(); ok = true;
-						}
-					}
-					if (!ok) LOOK.length = Math.min(LOOK.length, looksN); else looksN = LOOK.length;
-					t0 = ok ? t + between(ERR.rest) : t0 + 4;
-				}
-			}
-			if (n) { stand(b); L.splice(n0, j - n0 + 1, ...put); i = n0 + put.length; }
-			SRC = src0; Object.assign(rs[id], keep);
-		}
-	}
-	{ const ms = performance.now(); if (QUAD && !STRICT && ERR.sights.length && ASIDE.min > 0) for (let pass = 0; pass < (savedOut ? 1 : 2); pass++) for (const id of ids) errands(id, pass); outings.ms = performance.now() - ms; }
 	// what a waiting rat does with itself (idle_clips.js): grooming and sniffing on its haunches, a stretch or a scratch on
 	// four feet, a nap when it has nothing to do for a long time. Never the same thing twice running; at most FILL.asleep
 	// rats nap at once, so the kitchen always looks staffed.
@@ -2093,7 +1143,7 @@ export async function createDirector(opts) {
 			while (j + 1 < L.length && isStatic(L[j + 1]) && L[j + 1].p && L[i].p && L[j + 1].p.distanceTo(L[i].p) < 1e-4) j++;
 			const first = L[i], a0 = first.t0; let b = L[j].t1;
 			// (stage script) at its work a rat waits on its haunches: on all fours its nose would be in the bowl
-			const nx = L[j + 1], onHaunches = STRICT && first.p && (postureOf(first.clip) || "fours") === "fours" && b - a0 > 1.3 && [a0 + 0.02, (a0 + b) / 2, b - 0.02].some((q) => {
+			const nx = L[j + 1], onHaunches = first.p && (postureOf(first.clip) || "fours") === "fours" && b - a0 > 1.3 && [a0 + 0.02, (a0 + b) / 2, b - 0.02].some((q) => {
 				const o = { p: first.p, yaw: yawAt(first, a0) }, up = { ...o, nose: 0.016 };
 				return STAGE.nearby(q, o.p.y).some((x) => STAGE.capToThing(o, x) < 0.004 && STAGE.capToThing(up, x) > STAGE.capToThing(o, x) + 0.004) || ids.some((x) => { if (x === id) return false; const w = STAGE.poseAt(x, q), g = STAGE.gapRats(o, w); return g < 0 && STAGE.gapRats(up, w) > g + 0.004; });
 			});
@@ -2119,10 +1169,10 @@ export async function createDirector(opts) {
 			});
 			let lastAct = null, awake = a + 6 + R() * 40; // no nap before this
 			// (stage script) with something right before its chest a rat does not stretch
-			const close = (q) => STRICT && (STAGE.nearby(q, p.y).some((o) => STAGE.capToThing({ p, yaw }, o) < 0.012) || ids.some((o) => o !== id && STAGE.gapRats({ p, yaw }, STAGE.poseAt(o, q)) < -0.004));
+			const close = (q) => STAGE.nearby(q, p.y).some((o) => STAGE.capToThing({ p, yaw }, o) < 0.012) || ids.some((o) => o !== id && STAGE.gapRats({ p, yaw }, STAGE.poseAt(o, q)) < -0.004);
 			const choose = (list, r) => { // weighted, that fits, not the one just done
 				const near = close(t) || close(t + 3);
-				const c = list.filter(([n]) => n !== lastAct && (!STRICT || (n !== "look_around" && (!near || !/^(stretch|scratch)/.test(n)))) && (n !== "stretch" || roomAhead(t, t + 4)) && (n === "look_around" ? 2.2 : clipLen(n)) <= r);
+				const c = list.filter(([n]) => n !== lastAct && (n !== "look_around" && (!near || !/^(stretch|scratch)/.test(n))) && (n !== "stretch" || roomAhead(t, t + 4)) && (n === "look_around" ? 2.2 : clipLen(n)) <= r);
 				let k = R() * c.reduce((q, x) => q + x[1], 0);
 				for (const [n, w] of c) if ((k -= w) <= 0) return n;
 				return c.length ? c[c.length - 1][0] : null;
@@ -2141,7 +1191,7 @@ export async function createDirector(opts) {
 				if (calm) { beat(calm, clipLen(calm), false); lastAct = calm; lastWatch = false; return; }
 				// (no sniff beats: that clip puts the shoulders 6 mm over the counter)
 				let left = dur - (up ? riseLen : 0);
-				const body = choose(REAR_ACTS, left) || (STRICT ? "reared_idle" : "look_around");
+				const body = choose(REAR_ACTS, left) || "reared_idle";
 				if (up) beat("rear_up", meta.rear_up?.length || 0.5, false);
 				beat(body, body === "look_around" || body === "reared_idle" ? Math.min(left, 2.2 + R() * 2.4) : clipLen(body), false);
 				lastAct = body;
@@ -2151,7 +1201,6 @@ export async function createDirector(opts) {
 			while (b - t > 0.05) {
 				const r = b - t, rest = lo + R() * (hi - lo);
 				if (paws) { // something in its paws: watch; a reared rat alternates a sniff so a long hold never reads as frozen
-					if (lastWatch && !up && !STRICT && r >= 2.2 && hasClip("look_around")) { beat("look_around", Math.min(r, 2.2 * (1 + (r > 6))), true); lastWatch = false; continue; }
 					beat(restClip, Math.min(r, rest), true); lastWatch = true; continue;
 				}
 				if (CAN_NAP && up && t > awake && r > 26) {
@@ -2248,331 +1297,10 @@ export async function createDirector(opts) {
 			}
 		}
 	}
-	const LASTC = {}; // per-rat eased correction on the unbaked path (cleared by setTime)
 	const DANCE_ROOM = {};
 	let curBreak = null, curW = 0;
-	const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), _m = new THREE.Matrix4();
-	// personal space. Walkers yield most, standing rats a little, pinned rats (roster `pinned`, e.g.
-	// the chef on the crate) never. Mobility blends across segment changes, so a rat that stops
-	// next to a neighbour eases aside instead of popping. Stateless: a pure function of the
-	// positions at t, so setTime stays deterministic.
-	const MOB = { walk: 1, hop: 0, idle: 0.35, act: 0.35 };
-	function mobility(id, t) {
-		if (R_[id].pinned) return 0;
-		const L = SEG[id], i = segAt(id, t), s = L[i];
-		const m = MOB[s.kind] ?? 0.35;
-		if (i === 0) return m;
-		const u = smooth((t - s.t0) / 0.5);
-		return u >= 1 ? m : (MOB[L[i - 1].kind] ?? 0.35) * (1 - u) + m * u;
-	}
-	// §24c: rats are capsules along their heading (body nose->hips), not discs: two rats side by side at the
-	// disc gap still met head to hip (QA rat x rat 12-29 mm). Each body: the root +-CAP_HALF along the
-	// heading, radius CAP_R; pushed apart along the closest points of the two segments
-	const CAP_HALF = cfg.capHalf ?? 0.05, CAP_FWD = cfg.capFwd ?? 0.008, CAP_SEP = cfg.capSep ?? 0.058;
-	function closestSeg(px, pz, qx, qz, rx, rz, sx, sz, out) { // closest points of segments pq and rs (Ericson 5.1.9)
-		const ux = qx - px, uz = qz - pz, vx = sx - rx, vz = sz - rz, wx = px - rx, wz = pz - rz;
-		const a = ux * ux + uz * uz, e = vx * vx + vz * vz, f = vx * wx + vz * wz, cl = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
-		let S = 0, T = 0;
-		if (a > 1e-12 || e > 1e-12) {
-			if (a <= 1e-12) T = cl(f / e);
-			else {
-				const c = ux * wx + uz * wz;
-				if (e <= 1e-12) S = cl(-c / a);
-				else {
-					const b = ux * vx + uz * vz, den = a * e - b * b;
-					S = den > 1e-12 ? cl((b * f - c * e) / den) : 0;
-					T = (b * S + f) / e;
-					if (T < 0) { T = 0; S = cl(-c / a); } else if (T > 1) { T = 1; S = cl((b - c) / a); }
-				}
-			}
-		}
-		out[0] = px + S * ux; out[1] = pz + S * uz; out[2] = rx + T * vx; out[3] = rz + T * vz;
-		return out;
-	}
-	const _cs = [0, 0, 0, 0];
-	function separate(t) {
-		const P = ids.map((id) => ratObjects[id].position), M = ids.map((id) => mobility(id, t));
-		const F = ids.map((id) => { const y = ratObjects[id].rotation.y; return [Math.sin(y), Math.cos(y)]; });
-		const G = ids.map((id) => /^(give|take)/.test(SEG[id][segAt(id, t)]?.clip || "")); // a paw-to-paw hand-over is meant to meet
-		const push = ids.map(() => new THREE.Vector3());
-		for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
-			const mi = M[i], mj = M[j];
-			if (mi + mj < 1e-4) continue;
-			const a = P[i], b = P[j];
-			if (Math.abs(a.y - b.y) > 0.03) continue;
-			if (Math.abs(a.x - b.x) > 0.2 || Math.abs(a.z - b.z) > 0.2) continue;
-			if (G[i] && G[j]) continue;
-			const fa = F[i], fb = F[j], ca = a.x + fa[0] * CAP_FWD, za = a.z + fa[1] * CAP_FWD, cb = b.x + fb[0] * CAP_FWD, zb = b.z + fb[1] * CAP_FWD;
-			closestSeg(ca - fa[0] * CAP_HALF, za - fa[1] * CAP_HALF, ca + fa[0] * CAP_HALF, za + fa[1] * CAP_HALF, cb - fb[0] * CAP_HALF, zb - fb[1] * CAP_HALF, cb + fb[0] * CAP_HALF, zb + fb[1] * CAP_HALF, _cs);
-			let dx = _cs[0] - _cs[2], dz = _cs[1] - _cs[3], d = Math.hypot(dx, dz);
-			if (d >= CAP_SEP) continue;
-			if (d < 1e-5) { dx = a.x - b.x; dz = a.z - b.z; d = Math.hypot(dx, dz); if (d < 1e-5) { const k = (i * 7 + j * 13) % 360 * Math.PI / 180; dx = Math.cos(k); dz = Math.sin(k); } d = 1e-5; }
-			const k = CAP_SEP - d, L = Math.hypot(dx, dz), nx = dx / L, nz = dz / L;
-			const wi = mi / (mi + mj), wj = mj / (mi + mj);
-			push[i].x += nx * k * wi; push[i].z += nz * k * wi;
-			push[j].x -= nx * k * wj; push[j].z -= nz * k * wj;
-		}
-		for (let i = 0; i < ids.length; i++) P[i].add(push[i]);
-	}
-	// §23a: a rat's root never ends up inside what it stands near. Static supports: never below the
-	// height grid. Resting objects (board, towel, tomato, mug ...): a broad flat one under the root is
-	// stood on; a small one is stepped out of. Stateless (a function of the poses at t); hops skipped.
-	const _rc = Object.assign(new THREE.Raycaster(), { firstHitOnly: true }), _dn = new THREE.Vector3(0, -1, 0), _o = new THREE.Vector3(), _sb = new THREE.Box3();
-	let ratRoots = null, settleCache = null;
-	// §24c generic contact resolver (bake + unbaked runtime; the bake rate-limits the result, so nothing pops):
-	// each rat is a few spheres off its root by posture (head, chest, belly, hips). Every sphere is tested
-	// against the BVH of every rendered solid mesh (statics and resting objects) near it; a penetration pushes
-	// the root out horizontally (summed per rat, capped). Small food/tools are skipped while the rat works
-	// (an act): scoring, cutting and picking are meant to touch them. Bowls, plates, pots, furniture always count
-	const SPH = {
-		fours: [[0.068, 0.034, 0.017], [0.03, 0.034, 0.021], [-0.008, 0.034, 0.023], [-0.045, 0.034, 0.021]],
-		reared: [[0.024, 0.104, 0.017], [0.012, 0.07, 0.021], [-0.02, 0.036, 0.023]],
-	};
-	const _c = new THREE.Vector3(), _lc = new THREE.Vector3(), _im = new THREE.Matrix4(), _tri = new THREE.Triangle(), _n = new THREE.Vector3(), _cp = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
-	const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3(), _bxR = new THREE.Box3();
-	let resolveBoxes = null;
-	// §24c touch-up layer (content/scene/touchups.json): small eased per-entity corrections applied AFTER the bake, as a
-	// pure function of cycle time (so seeks, needle drops and pokes see the same thing), never changing the schedule.
-	// Entry: {rat|obj, t0, t1, dpos:[x,y,z], dyaw (deg), lift (m)}; eased in/out over `ease` (default 0.3 s) outside [t0, t1]
-	// Entries may carry anchor: {src, t}: written when step `src` ("<task>#<i>", see addSeg) started at t for that rat.
-	// If the step now starts elsewhere (a retime upstream), the entry moves with it. If the step is gone, so is the entry.
-	// tools/resolve_cycle.mjs writes anchored entries, so they survive schedule edits.
-	// A nudge eases in and out while its rat walks. After a re-plan the walk may be elsewhere, and the nudge would drag a
-	// rat across the counter on planted feet: such an entry is dropped (more than 1 cm sideways, ramp mostly at rest).
-	const inWalk = (e, a, b) => {
-		if (Math.hypot(e.dpos?.[0] || 0, e.dpos?.[2] || 0) < 0.01) return true;
-		let w = 0;
-		for (const g of SEG[e.rat]) if (g.kind === "walk" || g.kind === "hop") for (const s of [0, CYCLE, -CYCLE]) w += Math.max(0, Math.min(b, g.t1 + s) - Math.max(a, g.t0 + s));
-		return w > (b - a) * 0.5;
-	};
-	const anchorTouch = (L) => {
-		const out = [];
-		for (const e of L) {
-			if (!e.anchor || !e.rat || !SEG[e.rat]) { out.push(e); continue; }
-			const seg = SEG[e.rat].find((g) => g.src === e.anchor.src && !g.fill);
-			if (!seg) continue;
-			const sh = seg.t0 - e.anchor.t, m = Math.abs(sh) < 1e-6 ? e : { ...e, t0: e.t0 + sh, t1: e.t1 + sh };
-			if (!inWalk(m, m.t0 - (m.ease ?? 0.3), m.t0) || !inWalk(m, m.t1, m.t1 + (m.ease ?? 0.3))) continue;
-			out.push(m);
-		}
-		return out;
-	};
-	let TOUCH = [];
-	if (typeof fetch !== "undefined" && opts.touchups !== false && !STRICT) { try { const r = await fetch(opts.touchupsUrl || "/content/scene/touchups.json"); if (r.ok) { const j = await r.json(); TOUCH = anchorTouch(Array.isArray(j) ? j : j.entries || []); } } catch {} }
-	if (typeof location !== "undefined" && /[?&]objtouch=0/.test(location.search)) TOUCH = TOUCH.filter((e) => !e.obj);
-	// a resting object never moves by itself: an object entry applies only if the object is in someone's paws at both ends
-	// of its ramps (the spoon slid 12 cm across the counter on its own; QA saw those as teleports). ?objtouch=all: every entry
-	const OBJ_TOUCH_ALL = typeof location !== "undefined" && /[?&]objtouch=all/.test(location.search);
-	const OBJ_TOUCH_OK = new WeakMap();
-	const objTouchOk = (e) => { if (OBJ_TOUCH_ALL || !OBJ[e.obj]) return true; const r = e.ease ?? 0.3; const still = (t) => { const iv = ivAt(e.obj, ((t % CYCLE) + CYCLE) % CYCLE); return !HELD.has(iv.mode); }; return !(still(e.t0 - r / 2) || still(e.t1 + r / 2)); };
-	const tuW = (e, tt) => { const r = e.ease ?? 0.3; if (tt < e.t0 - r || tt > e.t1 + r) return 0; return Math.min(smooth((tt - (e.t0 - r)) / r), smooth((e.t1 + r - tt) / r)); };
-	function applyRatTouchups(tt) {
-		for (const e of TOUCH) {
-			if (!e.rat || !ratObjects[e.rat]) continue;
-			const w = tuW(e, tt);
-			if (w <= 0) continue;
-			const o = ratObjects[e.rat], d = e.dpos || [0, 0, 0];
-			o.position.x += d[0] * w; o.position.y += (d[1] + (e.lift || 0)) * w; o.position.z += d[2] * w;
-			if (e.dyaw) o.rotation.y += THREE.MathUtils.degToRad(e.dyaw) * w;
-		}
-	}
-	function applyObjTouchups(tt) {
-		for (const e of TOUCH) {
-			if (!e.obj || !objects[e.obj]?.holder) continue;
-			let ok = OBJ_TOUCH_OK.get(e); if (ok === undefined) OBJ_TOUCH_OK.set(e, (ok = objTouchOk(e))); if (!ok) continue;
-			const w = tuW(e, tt);
-			if (w <= 0) continue;
-			const h = objects[e.obj].holder, d = e.dpos || [0, 0, 0];
-			h.position.x += d[0] * w; h.position.y += (d[1] + (e.lift || 0)) * w; h.position.z += d[2] * w;
-			if (e.dyaw) h.rotation.y += THREE.MathUtils.degToRad(e.dyaw) * w;
-			h.updateMatrixWorld(true);
-		}
-	}
-	const LIVEP = {}, _zero3 = new THREE.Vector3();
-	const RESOLVE = typeof location !== "undefined" && /[?&]resolve=1(&|$)/.test(location.search); // the bake's sampling page only: too heavy per frame live
-	const BONE_SPH = [["head", 0.018], ["nose", 0.012], ["neck", 0.017], ["chest", 0.022], ["spine_02", 0.022], ["spine_01", 0.023], ["hips", 0.022], ["thighL", 0.018], ["thighR", 0.018], [["thighL", "shinL"], 0.016], [["thighR", "shinR"], 0.016], ["shinL", 0.012], ["shinR", 0.012], ["upper_armL", 0.012], ["upper_armR", 0.012], ["forearmL", 0.01], ["forearmR", 0.01], ["ear_01L", 0.011], ["ear_01R", 0.011], ["ear_02L", 0.009], ["ear_02R", 0.009], ["tail_01", 0.011], ["tail_02", 0.01], ["tail_03", 0.009], [["spine_01", "hips"], 0.023], [["neck", "head"], 0.017]]; // §24c: joints + limb/neck midpoints (joint-only spheres saw a 38 mm thigh-in-bowl as 4 mm)
-	function triNormal(g, fi, out) {
-		const ix = g.index, P = g.attributes.position;
-		const i0 = ix ? ix.getX(fi * 3) : fi * 3, i1 = ix ? ix.getX(fi * 3 + 1) : fi * 3 + 1, i2 = ix ? ix.getX(fi * 3 + 2) : fi * 3 + 2;
-		_tri.set(_va.fromBufferAttribute(P, i0), _vb.fromBufferAttribute(P, i1), _vc.fromBufferAttribute(P, i2));
-		return _tri.getNormal(out);
-	}
-	function resolveContacts(t, only = null, staticOnly = false) {
-		if (cfg.resolve === false || !settleCache) return;
-		const { targets, owner } = settleCache;
-		if (!resolveBoxes || resolveBoxes.t !== settleCache.t) {
-			resolveBoxes = { t: settleCache.t, list: targets.filter((n) => n.geometry?.boundsTree).map((n) => { n.updateWorldMatrix(true, false); if (!n.geometry.boundingBox) n.geometry.computeBoundingBox(); const b = n.geometry.boundingBox.clone().applyMatrix4(n.matrixWorld); return { n, b, k: owner.get(n) || null, s: n.matrixWorld.getMaxScaleOnAxis() }; }) };
-		}
-		for (const e of resolveBoxes.list) if (e.k) { e.n.updateWorldMatrix(true, false); e.b.copy(e.n.geometry.boundingBox).applyMatrix4(e.n.matrixWorld); }
-		const maxPush = cfg.resolveMax ?? 0.05;
-		const WS = {};
-		for (const id of ids) {
-			if (R_[id].pinned || (only && !only.has(id))) continue;
-			const s = SEG[id][segAt(id, t)];
-			if (!s || s.kind === "hop") continue;
-			if (s.kind === "idle" && place(R_[id].home || id).inside) continue;
-			const o = ratObjects[id], P = o.position, sc = o.scale.y || 1, yaw = o.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
-			let sph = SPH[QUAD && postureOf(s.clip) === "fours" ? "fours" : "reared"], world = null;
-			if (rigs[id]?.poseOnly && cfg.resolveBones !== false) { // the real clip pose: spheres on the bones
-				o.updateMatrixWorld(true); rigs[id].poseOnly();
-				world = [];
-				for (const [bn, r] of BONE_SPH) {
-					if (Array.isArray(bn)) { const b0 = rigs[id].bone(bn[0]), b1 = rigs[id].bone(bn[1]); if (b0 && b1) world.push([b0.getWorldPosition(new THREE.Vector3()).lerp(b1.getWorldPosition(new THREE.Vector3()), 0.5), r]); }
-					else { const b = rigs[id].bone(bn); if (b) world.push([b.getWorldPosition(new THREE.Vector3()), r]); }
-				}
-				if (!world.length) world = null;
-			}
-			if (world) WS[id] = world;
-			_bxR.min.set(P.x - 0.13, P.y, P.z - 0.13); _bxR.max.set(P.x + 0.13, P.y + 0.15, P.z + 0.13);
-			const near = resolveBoxes.list.filter((e) => e.b.intersectsBox(_bxR) && !(e.k && s.kind === "act" && !footOf(e.k)));
-			if (!near.length) continue;
-			let px = 0, pz = 0;
-			const list = world || sph.map(([f, u, r0]) => [new THREE.Vector3(P.x + fx * f * sc, P.y + u * sc, P.z + fz * f * sc), r0]);
-			for (const [cw, r0] of list) {
-				const r = r0 * sc;
-				_c.copy(cw);
-				for (const e of near) {
-					if (_c.x < e.b.min.x - r || _c.x > e.b.max.x + r || _c.y < e.b.min.y - r || _c.y > e.b.max.y + r || _c.z < e.b.min.z - r || _c.z > e.b.max.z + r) continue;
-					_im.copy(e.n.matrixWorld).invert();
-					_lc.copy(_c).applyMatrix4(_im);
-					const hit = e.n.geometry.boundsTree.closestPointToPoint(_lc, _cp, 0, r / e.s);
-					if (!hit) continue;
-					triNormal(e.n.geometry, hit.faceIndex, _n);
-					const dx = _lc.x - hit.point.x, dy = _lc.y - hit.point.y, dz = _lc.z - hit.point.z;
-					const inside = dx * _n.x + dy * _n.y + dz * _n.z < 0;
-					const d = hit.distance * e.s, depth = inside ? r + d : r - d;
-					if (depth <= 0.001) continue;
-					_vb.copy(_n).transformDirection(e.n.matrixWorld);
-					if (_vb.y > 0.7 && !inside && _vc.copy(hit.point).applyMatrix4(e.n.matrixWorld).y < P.y + 0.012) continue; // the support under it (counter, stand top, at its feet): settle's job, never a sideways shove; a bowl's rim or floor higher up is a contact
-					// push direction (world, horizontal): away from the closest point, or the outward normal when inside
-					_va.set(inside ? _n.x : dx, inside ? _n.y : dy, inside ? _n.z : dz).transformDirection(e.n.matrixWorld);
-					let hx = _va.x, hz = _va.z, hl = Math.hypot(hx, hz);
-					if (hl < 0.2) { hx = _c.x - (e.b.min.x + e.b.max.x) / 2; hz = _c.z - (e.b.min.z + e.b.max.z) / 2; hl = Math.hypot(hx, hz); if (hl < 1e-6) continue; } // a lid or a rim over the sphere: out the short way from the thing's middle
-					px += (hx / hl) * depth; pz += (hz / hl) * depth;
-				}
-			}
-			const L = Math.hypot(px, pz);
-			if (L < 1e-4) continue;
-			const k = Math.min(1, maxPush / L);
-			// stay on the rat's own level: a push over a hole or an edge (the sink, the counter front) is shortened or dropped
-			for (const f of [1, 0.5, 0.25]) {
-				const nx = P.x + px * k * f, nz = P.z + pz * k * f;
-				if (onLevel(nx, nz, P.y) && Math.abs(ground(nx, nz, P.y + 0.02, 0.03) - P.y) < 0.02) { P.x = nx; P.z = nz; break; }
-			}
-		}
-		// rat x rat on the bone spheres (the capsule pass is coarser): pairs split the push by mobility
-		if (cfg.resolveRats === false || staticOnly) return;
-		const rid = Object.keys(WS);
-		for (let i = 0; i < rid.length; i++) for (let j = i + 1; j < rid.length; j++) {
-			const A = rid[i], B = rid[j], pa = ratObjects[A].position, pb = ratObjects[B].position;
-			if (Math.abs(pa.x - pb.x) > 0.3 || Math.abs(pa.z - pb.z) > 0.3 || Math.abs(pa.y - pb.y) > 0.12) continue;
-			const ga = /^(give|take)/.test(SEG[A][segAt(A, t)]?.clip || ""), gb = /^(give|take)/.test(SEG[B][segAt(B, t)]?.clip || "");
-			if (ga && gb) continue;
-			const ma = mobility(A, t), mb = mobility(B, t);
-			if (ma + mb < 1e-4) continue;
-			let px = 0, pz = 0;
-			for (const [ca, ra] of WS[A]) for (const [cb, rb] of WS[B]) {
-				const dx = ca.x - cb.x, dy = ca.y - cb.y, dz = ca.z - cb.z, d = Math.hypot(dx, dy, dz), need = ra + rb + 0.002;
-				if (d >= need) continue;
-				let hx = dx, hz = dz, hl = Math.hypot(hx, hz);
-				if (hl < 1e-4) { hx = pa.x - pb.x; hz = pa.z - pb.z; hl = Math.hypot(hx, hz) || 1; }
-				px += (hx / hl) * (need - d); pz += (hz / hl) * (need - d);
-			}
-			const L = Math.hypot(px, pz);
-			if (L < 1e-4) continue;
-			const k = Math.min(1, maxPush / L), wa = ma / (ma + mb), wb = mb / (ma + mb);
-			for (const [P, w, sg] of [[pa, wa, 1], [pb, wb, -1]]) {
-				if (w <= 0) continue;
-				const nx = P.x + sg * px * k * w, nz = P.z + sg * pz * k * w;
-				if (onLevel(nx, nz, P.y)) { P.x = nx; P.z = nz; }
-			}
-		}
-	}
-	function buildSettleCache(t) {
-		ratRoots ||= new Set(Object.values(ratObjects));
-		if (!settleCache || t < settleCache.t || t - settleCache.t > 0.25) {
-			const holderOf = new Map();
-			for (const k in objects) if (objects[k].holder) holderOf.set(objects[k].holder, k);
-			const targets = [], owner = new Map();
-			const walk = (n, k) => {
-				if (n.visible === false || ratRoots.has(n) || FX_RE.test(n.name)) return;
-				if (holderOf.has(n)) { k = holderOf.get(n); const mode = ivAt(k, t).mode; if (mode !== "at" && mode !== "in") return; }
-				if (n.isMesh && !n.isSkinnedMesh && !(n.material?.transparent && n.material?.depthWrite === false)) { targets.push(n); if (k) owner.set(n, k); }
-				for (const c of n.children) walk(c, k);
-			};
-			walk(scene, null);
-			// BVH per target geometry (built once, kept on the geometry) when the page installed three-mesh-bvh
-			for (const n of targets) { const g = n.geometry; if (g && !g.boundsTree && g.computeBoundsTree && !n.morphTargetInfluences) g.computeBoundsTree(); }
-			settleCache = { t, targets, owner };
-		}
-	}
-	function settleSupports(t) {
-		// targets: every visible solid mesh that is not a rat (the scene's real geometry, as checks see it);
-		// owner: the object (if any) whose holder it hangs under -- held/carried objects are skipped
-		ratRoots ||= new Set(Object.values(ratObjects));
-		gliding = false; placeObjects(t); gliding = true; // resting objects where they are at t (raycasts read matrixWorld)
-		for (const k in objects) objects[k].holder?.updateMatrixWorld(true);
-		buildSettleCache(t);
-		const { targets, owner } = settleCache;
-		// §24c: a burner grate is a support at its bar tops (rays and the 2 cm grid fall between the bars:
-		// the blancher scooping on the back-left burner sank to the pan with only its head above the bars)
-		for (const id of ids) {
-			const s = SEG[id][segAt(id, t)];
-			if (s.kind === "hop") continue;
-			const P = ratObjects[id].position;
-			const gr = grateAt(P.x, P.z, P.y);
-			if (gr) { P.y = gr.top; continue; }
-			const g = ground(P.x, P.z, P.y + 0.045, 0);
-			if (g > P.y + 0.004 && g < P.y + 0.045) P.y = g; // §24c: up to 4.5 cm (the 3.8 cm cutting board: rats stood inside it)
-			if (s.kind === "idle" && place(R_[id].home || id).inside) continue; // tucked in on purpose (napper)
-			if (!targets.length) continue;
-			for (let pass = 0; pass < 3; pass++) {
-				_rc.set(_o.set(P.x, P.y + 0.06, P.z), _dn);
-				_rc.far = 0.1;
-				const hit = _rc.intersectObjects(targets, false)[0];
-				if (!hit || hit.point.y <= P.y + 0.006) break;
-				const k = owner.get(hit.object);
-				if (!k && hit.point.y - P.y < 0.045) { P.y = hit.point.y; break; } // static ledge: step on (deck lip, the cutting board)
-				if (k) solidBox(objects[k].holder, _sb);
-				else { _sb.setFromObject(hit.object); if (Math.max(_sb.max.x - _sb.min.x, _sb.max.z - _sb.min.z) > 0.4) break; } // small static clutter (the basil pot): step out; big furniture: leave
-				const w = _sb.max.x - _sb.min.x, d = _sb.max.z - _sb.min.z;
-				if (k && Math.min(w, d) >= 0.1 && _sb.max.y - _sb.min.y < 0.045 && hit.point.y - P.y < 0.05) { P.y = hit.point.y; break; } // flat & broad (board, towel): step on
-				// small thing: step out of its footprint the short way
-				const m = RAT_R * 0.6;
-				const opts2 = [[_sb.min.x - m - P.x, 0], [_sb.max.x + m - P.x, 0], [0, _sb.min.z - m - P.z], [0, _sb.max.z + m - P.z]];
-				opts2.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
-				const mv = opts2.find(([dx, dz]) => onLevel(P.x + dx, P.z + dz, P.y)) || opts2[0];
-				P.x += mv[0]; P.z += mv[1];
-			}
-			// §24c: the height grid can hold levels nothing renders (a thin lip, an underside, a piece the lean
-			// kitchen does not have): if the real geometry right under the root is lower, step down onto it
-			// (stand tops excepted: the slatted crate and open tins let a ray through)
-			if (!surfaces.some((sf) => /^stand_/.test(sf.name || "") && Math.abs((sf.top ?? 0) - P.y) < 0.02 && P.x > sf.x[0] && P.x < sf.x[1] && P.z > sf.z[0] && P.z < sf.z[1])) {
-				_rc.set(_o.set(P.x, P.y + 0.015, P.z), _dn);
-				_rc.far = 0.2;
-				const dn = _rc.intersectObjects(targets, false)[0];
-				if (dn && dn.point.y < P.y - 0.025 && P.y - dn.point.y < 0.16) P.y = dn.point.y;
-			}
-			// over an edge with nothing underfoot (root past the range deck's lip): the nearest footing
-			if (!onLevel(P.x, P.z, P.y)) {
-				_rc.set(_o.set(P.x, P.y + 0.012, P.z), _dn);
-				_rc.far = 0.03;
-				const under = _rc.intersectObjects(targets, false)[0];
-				if (under && owner.get(under.object)) continue; // standing on a resting object
-				if (under && under.point.y > P.y - 0.015 && !solidAbove(P.x, P.z, P.y + 0.02, P.y + 0.09)) continue;
-				const below = ground(P.x, P.z, P.y + 0.01, 0);
-				if (below > 0 && P.y - below < (s.kind === "walk" ? 0.16 : 0.08) && onLevel(P.x, P.z, below)) { P.y = below; continue; } // what is really underfoot (§24c: a walk planned at a deck's height over the counter steps down, baked and eased, instead of being shoved back sideways)
-				let best = null;
-				for (let r = 0.008; r <= 0.12 && !best; r += 0.008) for (let k = 0; k < 12; k++) {
-					const a = (k / 12) * Math.PI * 2, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r;
-					if (onLevel(x, z, P.y)) { best = [x, z]; break; }
-				}
-				if (best) { P.x = best[0]; P.z = best[1]; }
-				else { const g2 = ground(P.x, P.z, P.y + 0.01, 0); if (g2 > 0 && P.y - g2 < 0.08) P.y = g2; } // no footing nearby: down onto what is there
-			}
-		}
-	}
-	const NOSE_IN = /^(eat|sniff|wok_sniff|peel|taste|pinch|dig_in|nose)/, ROUND = STRICT ? Object.keys(objects).filter((k) => /^(egg|egg_bowl|tomato|serving_bowl|compost|salt_cellar|dish)$/.test(objects[k].type) && !objects[k].mouth) : [];
+	const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+	const NOSE_IN = /^(eat|sniff|wok_sniff|peel|taste|pinch|dig_in|nose)/, ROUND = Object.keys(objects).filter((k) => /^(egg|egg_bowl|tomato|serving_bowl|compost|salt_cellar|dish)$/.test(objects[k].type) && !objects[k].mouth);
 	function evaluate(m, dt, secondary, warm = false) {
 		const t = recipeTime(m);
 		const tt = ((t % CYCLE) + CYCLE) % CYCLE;
@@ -2588,7 +1316,7 @@ export async function createDirector(opts) {
 				const p = L[i - 1];
 				if (p.clip !== s.clip) { list[0].weight = w; list.push({ name: p.clip, time: p.tau ? p.tau(tt) : tt - p.t0, weight: 1 - w }); }
 			}
-			if (STRICT && s.kind === "hop") { // it crouches to jump and gives way as it lands, but its chest does not go through the floor
+			if (s.kind === "hop") { // it crouches to jump and gives way as it lands, but its chest does not go through the floor
 				const u = tt - s.t0, k = Math.max(u < 0.32 ? 0.62 * Math.sin((Math.PI * u) / 0.32) : 0, u > 0.46 ? 0.6 * Math.min(1, (u - 0.46) / 0.14) : 0);
 				if (k > 0.01) { for (const l of list) l.weight *= 1 - k; list.push({ name: "fours_idle", time: tt - s.t0, weight: k }); }
 			}
@@ -2600,8 +1328,6 @@ export async function createDirector(opts) {
 				const v = s.kind === "walk" || s.kind === "hop" ? 0 : smooth(THREE.MathUtils.clamp((turn - 0.6) / 1.6, 0, 1)) * 0.85;
 				if (v > 0 && postureOf(s.clip) !== "reared" && hasClip("quad_walk")) { for (const l of list) l.weight *= 1 - v; list.push({ name: "quad_walk", time: tt * 1.5, weight: v }); }
 			}
-			if (BAKE) BAKE.add(id, tt, pose.p);
-			else poseP[id] = pose.p;
 			let planting = s.kind !== "hop";
 			rigs[id].setFace(null);
 			if (dw > 0 && opts.danceDriver) {
@@ -2650,41 +1376,6 @@ export async function createDirector(opts) {
 			} else rigs[id].setStride(null);
 			rigs[id].lookAt(null);
 		}
-		if (!BAKE && !STRICT) { // §25d: a baked cycle already holds these (no per-frame raycasts)
-			if (dw < 0.999) separate(tt);
-			if (!warm) { settleSupports(tt); if (RESOLVE) { resolveContacts(tt); resolveContacts(tt); resolveContacts(tt, null, true); settleSupports(tt); } } // offline only (tools/bake_cycle.mjs sets ?resolve=1): two resolve passes converge, then re-seat
-			// unbaked (a partial roster, ?bake=0, a stale bake): ease the passes' corrections at the bake's
-			// 0.25 m/s, so a support shove is never a jump (test_dance_edges with 8 rats saw 3.5 cm in a frame)
-			if (!warm && dt > 0) for (const id of ids) {
-				const P = ratObjects[id].position, b = poseP[id];
-				if (!b) continue;
-				const c = tmpA.copy(P).sub(b), L = LASTC[id] ||= c.clone(), lim = 0.25 * dt;
-				for (const k of ["x", "y", "z"]) c[k] = Math.max(L[k] - lim, Math.min(L[k] + lim, c[k]));
-				L.copy(c); P.copy(b).add(c);
-			}
-		}
-		// §24c live contact resolve for the states no bake covers: the dance break (in place, dance clips) and poke
-		// reactions. The same bone-sphere resolver, on the rats that dance or react only, weighted by the blend
-		// and eased per rat (<= 6 mm per frame), so the dance edges never jump
-		if (cfg.liveResolve === true && !warm && dt > 0) { // off by default: with seeks (needle drops, the audit) the eased offset lagged and scenario contacts rose 41 -> 59
-			const only = new Set();
-			for (const id of ids) { const rx = REACT[id]; if (dw > 0.001 || (rx && m >= rx.t0 && m - rx.t0 < rx.dur)) only.add(id); }
-			const want = {};
-			if (only.size) {
-				const before = {};
-				for (const id of ids) before[id] = ratObjects[id].position.clone();
-				buildSettleCache(tt);
-				resolveContacts(tt, only);
-				for (const id of ids) { const P = ratObjects[id].position; if (only.has(id)) { const rx = REACT[id]; const w = Math.max(dw, rx ? 1 : 0); want[id] = P.clone().sub(before[id]).multiplyScalar(Math.min(1, w)).setY(0); } P.copy(before[id]); }
-			}
-			for (const id of ids) {
-				const L = LIVEP[id] ||= new THREE.Vector3(), w = want[id] || _zero3, lim = 0.006;
-				if (L.lengthSq() < 1e-10 && !want[id]) continue;
-				L.x += Math.max(-lim, Math.min(lim, w.x - L.x)); L.z += Math.max(-lim, Math.min(lim, w.z - L.z));
-				ratObjects[id].position.add(L);
-			}
-		}
-		if (TOUCH.length && !RESOLVE) applyRatTouchups(tt); // the bake samples the runtime passes only: touch-ups go on top of the bake at playback (baking them in applied them twice)
 		for (const l of LOOK) if (tt >= l.t0 && tt < l.t1 && rigs[l.id]) rigs[l.id].lookAt(l.at());
 		for (const id in LOOK_DANCE) rigs[id]?.lookAt(LOOK_DANCE[id]);
 		applyPointerLooks(tt);
@@ -2693,11 +1384,10 @@ export async function createDirector(opts) {
 		for (const id of ids) rigs[id].mixer.update(0);
 		for (const id of ids) ratObjects[id].updateMatrixWorld(true);
 		heatPot(tt);
-		if (COLLIDE) COLLIDE.rats(tt, dt); // runtime collision response on the clip pose (src/characters/collide.js)
 		const crewNow = CREW.filter((c) => tt >= c.t0 - 0.3 && tt < c.t1 + 0.3);
 		if (crewNow.length) placeObjects(tt); // tools first, so partner paws can land on them
 		for (const id of ids) { rigs[id].setHandTarget("L", null); rigs[id].setHandTarget("R", null); }
-		if (STRICT) for (const id of ids) { // its head stays out of the round things it holds or stands at (unless it eats, smells or peels)
+		for (const id of ids) { // its head stays out of the round things it holds or stands at (unless it eats, smells or peels)
 			const r = ratObjects[id].position, s = SEG[id][segAt(id, tt)], near = [];
 			if (!brk && !NOSE_IN.test(s.clip)) for (const k of ROUND) {
 				const h = objects[k].holder, p = h.position; if (!h.visible || Math.abs(p.x - r.x) > 0.2 || Math.abs(p.z - r.z) > 0.2 || Math.abs(p.y - r.y) > 0.14 || ivAt(k, tt).mode === "in") continue;
@@ -2717,14 +1407,12 @@ export async function createDirector(opts) {
 				continue;
 			}
 			const w = Math.min(smooth((tt - (c.t0 - 0.3)) / 0.3), 1 - smooth((tt - c.t1) / 0.3)) * (1 - (o.glide?.left || 0)); // a tool still on its way is not reached for
-			if (c.paws) { rig.setHandTarget("L", tmpA.copy(c.paws[0]).applyMatrix4(o.holder.matrixWorld), w, STRICT); rig.setHandTarget("R", tmpA.copy(c.paws[1]).applyMatrix4(o.holder.matrixWorld), w, STRICT); continue; }
+			if (c.paws) { rig.setHandTarget("L", tmpA.copy(c.paws[0]).applyMatrix4(o.holder.matrixWorld), w, true); rig.setHandTarget("R", tmpA.copy(c.paws[1]).applyMatrix4(o.holder.matrixWorld), w, true); continue; }
 			const g = gripLocal(o.type, c.grip, o);
-			for (const [hs, dx] of [["L", -0.007], ["R", 0.007]]) rig.setHandTarget(hs, tmpA.set(g.x + dx, g.y, g.z).applyMatrix4(o.holder.matrixWorld), w, STRICT); // both paws together
+			for (const [hs, dx] of [["L", -0.007], ["R", 0.007]]) rig.setHandTarget(hs, tmpA.set(g.x + dx, g.y, g.z).applyMatrix4(o.holder.matrixWorld), w, true); // both paws together
 		}
 		if (secondary && !opts.noSecondary) for (const id of ids) rigs[id].update(dt);
 		placeObjects(tt);
-		if (TOUCH.length && !RESOLVE) applyObjTouchups(tt);
-		if (COLLIDE) COLLIDE.objects(tt);
 		if (DRIVES.length) applyDrives(tt);
 		if (ropes.length) updateRopes(tt);
 	}
@@ -2853,13 +1541,12 @@ export async function createDirector(opts) {
 		// the clip's exported tool frame drives the object only when it is authored for this
 		// object type (any hand, two-handed vessels included); a foreign clip's frame is ignored
 		const own = tm && (iv.wield || tm.name === o.type || (!tm.name && tm.side === iv.hand));
-		const nose = QUAD && (STRICT ? o.mouth || (postureOf(seg.clip) === "fours" && seg.clip !== "settle") : seg.kind === "walk" || seg.kind === "hop" || postureOf(seg.clip) === "fours") ? rig.bone("nose") || rig.bone("head") : null;
+		const nose = QUAD && (o.mouth || (postureOf(seg.clip) === "fours" && seg.clip !== "settle")) ? rig.bone("nose") || rig.bone("head") : null;
 		if (nose && !own) { // on all fours a rat carries small things in its mouth
 			nose.getWorldPosition(pos);
 			pos.y -= 0.006 * ratObjects[iv.rat].scale.y;
 			quat.setFromAxisAngle(_up, ratObjects[iv.rat].rotation.y);
-			if (STRICT) { if (PROP_AXES[o.type]) quat.multiply(MOUTH_ACROSS); else quat.multiply(_g0.setFromAxisAngle(_up, Math.PI / 2)); } // crosswise, like a dog with a stick
-			else if (carryTilt(o, "mouth")) quat.multiply(CARRY_TILT.mouth);
+			if (PROP_AXES[o.type]) quat.multiply(MOUTH_ACROSS); else quat.multiply(_g0.setFromAxisAngle(_up, Math.PI / 2));
 			if (o.type === "ladle") quat.multiply(LADLE_LEVEL);
 			return "mouth";
 		} else if (own || iv.hand === "R" || iv.hand === "L") {
@@ -3035,17 +1722,13 @@ export async function createDirector(opts) {
 			else if (iv.mode === "in") { placeOne(iv.in); const c = objects[iv.in]?.holder; if (c) { h.position.copy(V3(iv.slot)).applyMatrix4(c.matrixWorld); h.quaternion.copy(c.quaternion); if (iv.rot) h.quaternion.multiply(iv.rot); } }
 			else if (iv.mode === "held") {
 				const L = SEG[iv.rat], si = segAt(iv.rat, t);
-				if (STRICT && !iv.wield && !o.mouth) { how = "hold"; holdPose(id, iv, t, h.position, h.quaternion); h.scale.set(1, 1, 1); applyParts(o, iv, L[si], t); }
+				if (!iv.wield && !o.mouth) { how = "hold"; holdPose(id, iv, t, h.position, h.quaternion); h.scale.set(1, 1, 1); applyParts(o, iv, L[si], t); }
 				else {
 				const hm = (how = heldPose(o, iv, L[si], t, h.position, h.quaternion));
 				// crossfading into/out of a clip with its own tool frame: blend the held transform too
 				const w = FADE > 0 && si > 0 ? smooth((t - L[si].t0) / FADE) : 1;
-				if (STRICT && hm === "own") { // along the clip's own track, not on the wrist: that one is between two poses in a crossfade, or drawn to the tool itself
+				if (hm === "own") { // along the clip's own track, not on the wrist: that one is between two poses in a crossfade, or drawn to the tool itself
 					if (trackAt(iv.rat, L[si], t, _tp, _tq)) { h.position.copy(_tp); h.quaternion.copy(_tq); if (w < 1 && L[si].t0 > iv.t0 + 1e-6 && trackAt(iv.rat, L[si - 1], t, _hp, _hq)) { h.position.lerp(_hp, 1 - w); h.quaternion.slerp(_hq, 1 - w); } }
-				} else if (w < 1 && !STRICT) {
-					heldPose(o, iv, L[si - 1], t, _hp, _hq);
-					h.position.lerp(_hp, 1 - w);
-					h.quaternion.slerp(_hq, 1 - w);
 				}
 				h.scale.set(1, 1, 1);
 				if (cfg.heldBodyClear !== false && (hm === "mouth" || hm === "both")) heldBodyClear(o, h, iv.rat, hm === "mouth" ? 0.005 : 0, vis, hm);
@@ -3053,14 +1736,6 @@ export async function createDirector(opts) {
 				// it (the spider's basket dragged 20-35 mm through the counter and the range ledge); authored tool clips
 				// (scoop, dip, cut) keep their own frames
 				const sg = L[si];
-				if (sg && !STRICT && (cfg.heldClearAll !== false || (!iv.wield && (sg.kind !== "act" || CARRY_BEATS.test(sg.clip))))) { // §24c: wielded tools too (the scoop, authored for the 3.5 cm higher range deck, put the basket 48 mm into the counter); pots and woks are objects, not the height grid, so a dip into them is untouched
-					const bx = solidBox(h);
-					if (!bx.isEmpty()) {
-						const m = 0.006, y0 = bx.min.y;
-						const gy = Math.max(...[[bx.min.x + m, bx.min.z + m], [bx.max.x - m, bx.min.z + m], [bx.min.x + m, bx.max.z - m], [bx.max.x - m, bx.max.z - m], [(bx.min.x + bx.max.x) / 2, (bx.min.z + bx.max.z) / 2]].map(([x, z]) => ground(x, z, y0 + 0.05, 0.09)));
-						if (gy > 0 && y0 < gy + 0.0006) h.position.y += Math.min(0.05, gy + 0.0006 - y0);
-					}
-				}
 				// parts (meta extras.parts): e.g. the egg's bottom shell rides prop.L between 'split' and 'nest'
 				applyParts(o, iv, L[si], t);
 				}
@@ -3115,7 +1790,7 @@ export async function createDirector(opts) {
 				h.position.copy(p0).lerp(p1, u);
 				h.position.y += Math.sin(Math.PI * u) * (iv.arc ?? 0.03);
 			}
-			if (STRICT && !curBreak) passOn(o, iv, t, vis.visible, h);
+			if (!curBreak) passOn(o, iv, t, vis.visible, h);
 			// dance break: anything held or carried is parked in front of its holder, then picked back up
 			if (curBreak && curW > 0 && (iv.mode === "held" || iv.mode === "carried" || iv.mode === "carried2" || iv.mode === "front")) { // §24c: pair carries too (a bowl hung in the air)
 				const holder = iv.rat || iv.rats[0];
@@ -3207,8 +1882,6 @@ export async function createDirector(opts) {
 	}
 	let time = 0;
 	function setTime(t) {
-		if (Math.abs(t - time) > 0.5) for (const k in LASTC) delete LASTC[k]; // a seek, not a frozen-clock step
-		COLLIDE?.reset();
 		time = t;
 		const dt = 1 / 60;
 		for (const id of ids) rigs[id].reset();
@@ -3268,92 +1941,6 @@ export async function createDirector(opts) {
 			parked.push({ name: "parked_" + id, min: [sp.x - r, sp.y, sp.z - r], max: [sp.x + r, sp.y + 0.06, sp.z + r] });
 		}
 		return { layout, surfaces: surfaces.map((x) => ({ ...x })), obstacles: obstacles.map((o) => { const c = o.obj ? objPosAt(o.obj, t) : o.anchor; return { name: o.name, min: c.clone().add(o.min).toArray(), max: c.clone().add(o.max).toArray() }; }).concat(parked), rats: ids.slice(), places: Object.fromEntries(Object.keys(cfg.places || {}).map((k) => [k, place(k).p.toArray()])) };
-	}
-
-	// ---------- §25d baked root corrections ----------
-	// tools/bake_cycle.mjs runs this director offline with the runtime passes (separation, support
-	// settle) and records, per rat, how far those passes moved the root away from the compiled pose,
-	// at bake.hz. At runtime the table is added to the compiled pose and the passes are skipped. The
-	// bake carries a fingerprint of the compiled schedule; a stale bake is ignored (runtime passes run).
-	const poseP = {};
-	let BAKE = null;
-	const fingerprint = (() => {
-		let h = 2166136261;
-		if (COLL) { // the plan's inputs, not the render geometry (§25d: identical under ?render=lean)
-			return planKey();
-		}
-		const mix = (v) => { h ^= Math.round(v * 1e3) | 0; h = Math.imul(h, 16777619) >>> 0; };
-		mix(CYCLE);
-		for (const id of ids) { for (const c of id) mix(c.charCodeAt(0)); for (const g of SEG[id]) { mix(g.t0); mix(g.t1); const q = g.p || g.from; if (q) { mix(q.x); mix(q.y); mix(q.z); } } }
-		return h.toString(16);
-	})();
-	// the compiled plan in brief (per rat: segment count, and each walk's start time and end x/z): the bake
-	// stores it, and a plan that moved past the tolerance makes the bake stale. The fingerprint hashes only the
-	// plan's inputs, so a planner change in this file used to leave the old table shifting the re-planned rats
-	// by offsets meant for other paths. A tolerance, not a hash: the full and lean render paths compile plans
-	// up to 1 cm / 10 ms apart (the plan reads object meshes), and the bake samples on the full path.
-	function planDigest() {
-		const out = {};
-		for (const id of ids) { const w = []; for (const g of SEG[id]) { const q = g.path?.[g.path.length - 1]; if (g.kind === "walk" && q) w.push(+g.t0.toFixed(3), +q.x.toFixed(3), +q.z.toFixed(3)); } out[id] = [SEG[id].length, w]; }
-		return out;
-	}
-	function planDrift(plan, dt = 0.06, dp = 0.03) {
-		const now = planDigest();
-		for (const id of ids) {
-			const a = plan[id], b = now[id];
-			if (!a) return `${id}: not in the bake`;
-			// (the number of segments alone does not matter: a wait cut in two is still the same place at the same time)
-			if (a[1].length !== b[1].length) return `${id}: ${a[1].length / 3} -> ${b[1].length / 3} walks`;
-			for (let i = 0; i < a[1].length; i += 3) {
-				if (Math.abs(a[1][i] - b[1][i]) > dt || Math.abs(a[1][i + 1] - b[1][i + 1]) > dp || Math.abs(a[1][i + 2] - b[1][i + 2]) > dp) return `${id}: walk at ${b[1][i].toFixed(1)} s`;
-			}
-		}
-		return null;
-	}
-	function parseBake(buf) {
-		const dv = new DataView(buf), n = dv.getUint32(4, true);
-		const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
-		const off = 8 + n + ((4 - ((8 + n) % 4)) % 4);
-		const data = new Int16Array(buf, off, (buf.byteLength - off) >> 1);
-		const runs = {}; // id -> [[f0, count, offset]]
-		for (const [ri, f0, cnt, o] of head.runs) (runs[head.rats[ri]] ||= []).push([f0, cnt, o]);
-		const q = head.q || 1e-4, hz = head.hz;
-		return {
-			head, hz,
-			add(id, t, p) {
-				const R = runs[id];
-				if (!R) return;
-				const f = t * hz, f0 = Math.floor(f), u = f - f0;
-				for (const [a, cnt, o] of R) {
-					if (f0 + 1 < a || f0 >= a + cnt) continue;
-					const at = (k) => (k < a || k >= a + cnt ? 0 : 1);
-					for (let c = 0; c < 3; c++) {
-						const v0 = at(f0) ? data[o + (f0 - a) * 3 + c] : 0, v1 = at(f0 + 1) ? data[o + (f0 + 1 - a) * 3 + c] : 0;
-						const v = (v0 + (v1 - v0) * u) * q;
-						if (c === 0) p.x += v; else if (c === 1) p.y += v; else p.z += v;
-					}
-				}
-			},
-		};
-	}
-	{
-		const flag = typeof location !== "undefined" ? new URLSearchParams(location.search).get("bake") : null;
-		const src = opts.bake ?? (flag === "0" ? null : cfg.bake);
-		if (src) {
-			try {
-				const buf = src instanceof ArrayBuffer ? src : await (await fetch(src)).arrayBuffer();
-				const b = parseBake(buf);
-				const drift = b.head.plan ? planDrift(b.head.plan) : null;
-				if (b.head.fingerprint !== fingerprint || b.head.cycle !== CYCLE) console.info(`[director:bake] stale bake (${b.head.fingerprint} != ${fingerprint}); runtime passes on. Re-run node tools/bake_cycle.mjs`);
-				else if (drift) console.info(`[director:bake] stale bake: the compiled plan moved (${drift}); runtime passes on. Re-run node tools/bake_cycle.mjs`);
-				else BAKE = b;
-			} catch (e) { console.info("[director:bake] no baked cycle, runtime passes on:", e.message); }
-		}
-	}
-	// offline: sample the runtime passes' root corrections at cycle time t (BAKE must be off)
-	function bakeSample(t) {
-		evaluate(t, 0, false);
-		return ids.map((id) => { const a = ratObjects[id].position, b = poseP[id]; return [a.x - b.x, a.y - b.y, a.z - b.z, b.x, b.y, b.z]; }); // correction, planned root
 	}
 
 	// ---------- §25f reactive layer: poke a rat ----------
@@ -3419,35 +2006,10 @@ export async function createDirector(opts) {
 		}
 	}
 	const ratOf = (obj) => { for (let n = obj; n; n = n.parent) for (const id of ids) if (ratObjects[id] === n) return id; return null; };
-	// runtime collision response (game-style, after the bake and touch-ups): ?collide=0 or cfg.collide === false turns it off;
-	// the bake's own sampling page (?resolve=1) never runs it
-	const COLLIDE = await (async () => {
-		const flag = typeof location !== "undefined" ? new URLSearchParams(location.search).get("collide") : null;
-		if (STRICT || RESOLVE || flag === "0" || cfg.collide === false || opts.collide === false) return null;
-		const contain = (k, t) => { const out = new Set(); let iv = ivAt(k, t), g = 0; while (iv && iv.mode === "in" && iv.in && g++ < 6) { out.add(iv.in); iv = ivAt(iv.in, t); } for (const j in OBJ) { let jv = ivAt(j, t), h = 0, x = j; while (jv && jv.mode === "in" && jv.in && h++ < 6) { if (jv.in === k) { out.add(j); break; } x = jv.in; jv = ivAt(x, t); } } return out; };
-		const _bb = new THREE.Box3();
-		return await createCollide({
-			scene, ids, ratObjects, rigs, objects, ivAt, cfg, mode: typeof location !== "undefined" ? new URLSearchParams(location.search).get("collidemode") : null, maxv: typeof location !== "undefined" ? new URLSearchParams(location.search).get("maxv") : null, db: typeof location !== "undefined" ? new URLSearchParams(location.search).get("db") : null, rrm: typeof location !== "undefined" ? new URLSearchParams(location.search).get("rrm") : null, pmax: typeof location !== "undefined" ? new URLSearchParams(location.search).get("pmax") : null, ret: typeof location !== "undefined" ? new URLSearchParams(location.search).get("ret") : null,
-			segOf: (id, t) => SEG[id][segAt(id, t)],
-			mobility, onLevel, pinned: (id) => !!R_[id].pinned,
-			tucked: (id, t) => { const s = SEG[id][segAt(id, t)]; return s.kind === "idle" && !!place(R_[id].home || id).inside; },
-			handover: (a, b, t) => /^(give|take)/.test(SEG[a][segAt(a, t)]?.clip || "") && /^(give|take)/.test(SEG[b][segAt(b, t)]?.clip || ""),
-			smallObj: (k) => !footOf(k),
-			boxOf: (k) => (objects[k]?.holder ? solidBox(objects[k].holder, _bb).clone() : null),
-			flatBroad: (k) => { const b = solidBox(objects[k].holder, _bb); return Math.min(b.max.x - b.min.x, b.max.z - b.min.z) >= 0.1 && b.max.y - b.min.y < 0.045; },
-			related: contain,
-			stateKey: (k, t) => objStateAt(k, t),
-			restingAt: (k, t) => ivAt(k, t)?.mode === "at",
-			ground,
-			stands,
-		});
-	})();
 	// load perf (engine boot): with opts.yield (async fn), the initial seek is setTime's exact steps with
 	// `await opts.yield()` between warm-up steps, so its 2.5 s warm-up (~0.5 s of CPU) does not freeze the page.
 	if (typeof opts.yield === "function") {
 		const t = opts.t ?? 0;
-		if (Math.abs(t - time) > 0.5) for (const k in LASTC) delete LASTC[k];
-		COLLIDE?.reset();
 		time = t;
 		const dt = 1 / 60;
 		for (const id of ids) rigs[id].reset();
@@ -3480,7 +2042,7 @@ export async function createDirector(opts) {
 		ratObjects,
 		rigs,
 		objects,
-		schedule: { segments: SEG, objects: OBJ, states: OST, tasks: STAGE?.ends || taskEnd, cues: STAGE?.cues, asides, outings, crew: CREW },
+		schedule: { segments: SEG, objects: OBJ, states: OST, tasks: STAGE.ends, cues: STAGE.cues, crew: CREW },
 		stage: STAGE,
 		dispose() { // takes its objects out of the scene again (tools swap the script in a running page: ctx.replan)
 			for (const o of Object.values(objects)) {
@@ -3491,21 +2053,15 @@ export async function createDirector(opts) {
 		},
 		// world-space XZ boxes of the props at cycle time t (for dance paths, the engine, debugging)
 		obstacles: (t = 0) => obstacles.map((o) => { const c = o.obj ? objPosAt(o.obj, t) : o.anchor; return { name: o.name, obj: o.obj, min: c.clone().add(o.min), max: c.clone().add(o.max) }; }),
-		events: { tasks: taskEnd },
 		ground,
 		place,
 		config: cfg,
-		_resolveProbe(id, t) { evaluate(t, 0, false); buildSettleCache(t); const o = ratObjects[id], b = new THREE.Box3(o.position.clone().addScalar(-0.13), o.position.clone().addScalar(0.13)); return (resolveBoxes = null, settleCache.targets.filter((n) => { n.updateWorldMatrix(true, false); if (!n.geometry.boundingBox) n.geometry.computeBoundingBox(); return n.geometry.boundingBox.clone().applyMatrix4(n.matrixWorld).intersectsBox(b); }).map((n) => [n.name, !!n.geometry.boundsTree, settleCache.owner.get(n) || null])); },
-		setTouchups(list) { TOUCH = Array.isArray(list) ? anchorTouch(list) : []; },
-		get touchups() { return TOUCH.slice(); },
-		collide: COLLIDE,
-		bake: { fingerprint, collisionFp: COLL?.head.fp ?? null, get active() { return !!BAKE; }, sample: bakeSample, planDigest, collisionData: () => ({
+		bake: { collisionFp: COLL?.head.fp ?? null, collisionData: () => ({
 			hf: HF && { x0: HF.x0, z0: HF.z0, cell: HF.cell, nx: HF.nx, nz: HF.nz, L: HF_L, levels: Array.from(HF.levels) },
 			surfaces: surfaces.map((x) => ({ ...x })),
 			obstacles: obstacles.map((o) => ({ name: o.name, obj: o.obj || null, anchor: o.anchor.toArray(), min: o.min.toArray(), max: o.max.toArray() })),
 			places: Object.fromEntries(Object.keys(cfg.places || {}).map((k) => { const r = place(k); return [k, { p: r.p.toArray(), yaw: r.yaw, src: r.src }]; })),
 			sizes: Object.fromEntries(Object.keys(objects).map((k) => [k, objects[k].holder ? measure(k) : null]).filter(([, b]) => b && !b.isEmpty()).map(([k, b]) => [k, { min: b.min.toArray().map((v) => +v.toFixed(4)), max: b.max.toArray().map((v) => +v.toFixed(4)) }])),
-			asides: COLL ? { plan: planKey(), list: saved || found, outings: [...outings] } : null,
 			fromCollision: !!COLL,
 		}) },
 	};
