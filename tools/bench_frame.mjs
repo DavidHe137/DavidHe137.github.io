@@ -39,7 +39,7 @@ async function bench() {
 	await p.evaluate(() => { // who takes how long, nested ones taken out of the outer one
 		const H = window.__hand, E = window.__engine, T = (H.sum = { frame: 0, director: 0, mirror: 0, matrices: 0, three: 0 }), open = [];
 		H.wrap = (o, k, name) => { const f = o[k]; o[k] = function (...a) { const t = H.now(); open.push(0); try { return f.apply(this, a); } finally { const d = H.now() - t, inner = open.pop(); T[name] += d - inner; if (open.length) open[open.length - 1] += d; } }; };
-		H.wrap(E.director, "update", "director"); H.wrap(E.post, "preRender", "mirror"); H.wrap(E.scene, "updateMatrixWorld", "matrices"); H.wrap(E.renderer, "render", "three"); H.wrap(H, "frame", "frame");
+		H.wrap(E.director, "update", "director"); H.wrap(E.post, "preRender", "mirror"); { const f = E.post.render; let t = 0; E.post.render = function () { t = H.now(); f.call(this); }; const g = E.post.preRender; E.post.preRender = () => { const d = H.now() - t; T.matrices += d; T.frame -= d; g(); }; } H.wrap(E.renderer, "render", "three"); H.wrap(H, "frame", "frame");
 	});
 	const at = String(o.at).split(",").map(Number), n = Math.round((o.secs || 2) * 60), rows = [];
 	for (let r = 0; r <= o.rounds; r++) { // (the first round warms the page up)
@@ -85,12 +85,13 @@ function compare(fa, fb) {
 	const worst = new Map(), note = (kind, name, t, d) => { const k = kind + " " + name, w = worst.get(k); if (!w || d > w.d) worst.set(k, { d, t, n: (w?.n || 0) + 1 }); else w.n++; }, max = {}; let S = 0, exact = 0, bad = false;
 	for (;;) {
 		const x = a.next(), y = b.next(); if (!x || !y) { if (!!x !== !!y) { console.log("one recording is longer"); bad = true; } break; } S++; if (x.F.length !== y.F.length || x.t !== y.t) { console.log(`${x.t}: not the same shape`); bad = true; continue; }
-		let i = 0, same = true; const cmp = (kind, name, n, from = 0) => { let d = 0; for (let k = from; k < n; k++) { const e = x.F[i + k] - y.F[i + k]; if (!(Math.abs(e) <= d)) d = Number.isNaN(e) ? Infinity : Math.abs(e); } i += n; max[kind] = Math.max(max[kind] || 0, d); if (d) { same &&= kind === "hidden"; note(kind, name, x.t, d); } };
-		for (let k = 0; k < N.nodes.length; k++) { const v = x.F[i], w = y.F[i]; cmp("shown", N.nodes[k], 1); for (const r of [x, y]) r.F[i] = r.F[i] & ~(3 << 29); /* (29 and 30: the contact passes' own mark on what they draw) */ cmp("layers", N.nodes[k], 1); cmp(v || w ? (N.rat[k] ? "rat" : "object") : "hidden", N.nodes[k], 16); }
+		let i = 0, same = true; const cmp = (kind, name, n, from = 0) => { let d = 0; for (let k = from; k < n; k++) { const e = x.F[i + k] - y.F[i + k]; if (!(Math.abs(e) <= d)) d = Number.isNaN(e) ? Infinity : Math.abs(e); } i += n; max[kind] = Math.max(max[kind] || 0, d); if (d) { same &&= /^hidden|unseen$/.test(kind); note(kind, name, x.t, d); } };
+		const gone = []; for (let k = 0, at = 0, out = false; k < N.nodes.length; k++) { if (/^Scene\/rat_[a-z_0-9]+$/.test(N.nodes[k])) { at = k; out = false; } if (N.rat[k] && /lowpoly/.test(N.nodes[k]) && !x.F[k * 18] && !y.F[k * 18]) for (let j = at; j < N.nodes.length && N.rat[j] && (j === at || !/^Scene\/rat_[a-z_0-9]+$/.test(N.nodes[j])); j++) gone[j] = true; } // rats that are not in the picture
+		for (let k = 0; k < N.nodes.length; k++) { const v = x.F[i], w = y.F[i]; if (N.rat[k] && !/^(rat|Scene)/.test(N.nodes[k].split("/").pop())) i++; else cmp("shown", N.nodes[k], 1); /* (bones are never drawn) */ for (const r of [x, y]) r.F[i] = r.F[i] & ~(3 << 29); /* (29 and 30: the contact passes' own mark on what they draw) */ cmp("layers", N.nodes[k], 1); cmp(N.rat[k] ? (gone[k] ? "rat unseen" : "rat") : v || w ? "object" : "hidden", N.nodes[k], 16); }
 		for (const m of N.morphs) cmp("morph", m, 1); for (const m of N.inst) { cmp("batch shown", m, 1); cmp("batch", m, 16); }
 		cmp("discs", "count", 1); cmp("discs", "matrices", 96 * 16); cmp("tails", "points", x.F.length - i); if (same) exact++;
 	}
 	console.log(`${S} moments, ${exact} the same to the bit`); for (const [k, d] of Object.entries(max)) console.log(`  ${k.padEnd(12)} largest difference ${d === 0 ? "0" : d.toExponential(2)}`);
-	for (const [k, w] of [...worst].filter(([k]) => !k.startsWith("hidden")).sort((p, q) => q[1].d - p[1].d).slice(0, o.limit)) console.log(`${w.d.toExponential(2)} at ${w.t.toFixed(2)} s, ${w.n} moments: ${k}`);
-	bad ||= Object.entries(max).some(([k, d]) => k !== "hidden" && !(d <= o.tol)); console.log(bad ? "DIFFERENT" : "the same"); process.exit(bad ? 1 : 0);
+	for (const [k, w] of [...worst].filter(([k]) => !/^(hidden|rat unseen)/.test(k)).sort((p, q) => q[1].d - p[1].d).slice(0, o.limit)) console.log(`${w.d.toExponential(2)} at ${w.t.toFixed(2)} s, ${w.n} moments: ${k}`);
+	bad ||= Object.entries(max).some(([k, d]) => !/^hidden|unseen$/.test(k) && !(d <= o.tol)); console.log(bad ? "DIFFERENT" : "the same"); process.exit(bad ? 1 : 0);
 }

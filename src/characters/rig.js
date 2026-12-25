@@ -543,8 +543,18 @@ export function createRig(root, opts = {}) {
 	const clean = poseBones.map((b) => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
 	function restoreClean() { for (let i = 0; i < clean.length; i++) { const b = poseBones[i], c = clean[i]; b.position.copy(c[0]); b.quaternion.copy(c[1]); b.scale.copy(c[2]); } }
 	function saveClean() { for (let i = 0; i < clean.length; i++) { const b = poseBones[i], c = clean[i]; c[0].copy(b.position); c[1].copy(b.quaternion); c[2].copy(b.scale); } }
+	// The bones are never drawn, and update() makes all their matrices: three.js need not go through them again in every pass it draws
+	// (visible, settled: engine/matrices.js). And the skin's own matrices are worked out, and sent to the GPU, once for all passes of a
+	// frame: not again before the bones have moved (fresh).
+	for (const b of poseBones) if (!b.parent.isBone) { let shown = false; b.traverse((o) => { shown ||= !o.isBone && o.type !== "Object3D" && o.type !== "Group"; }); if (!shown) b.visible = false; }
+	const skeletons = new Set(); root.traverse((o) => {
+		if (!o.isSkinnedMesh) return; const s = o.skeleton; skeletons.add(s); if (o.freshens) return; o.freshens = true;
+		const move = o.updateMatrixWorld; o.updateMatrixWorld = function (force) { s.fresh = false; move.call(this, force); };
+		if (s.fresh === undefined) { const make = s.update; s.fresh = false; s.update = function () { if (!this.fresh) { this.fresh = true; make.call(this); } }; }
+	});
+	const moved = (done) => { for (const s of skeletons) s.fresh = false; root.settled = done; };
 	let posed = false; // the clips have been read, and every bone is where they have it
-	function pose(dt) { mixer.update(dt); saveClean(); root.updateMatrixWorld(true); posed = true; }
+	function pose(dt) { moved(false); mixer.update(dt); saveClean(); root.updateMatrixWorld(true); posed = true; }
 	function setClips(list) {
 		driven = true; posed = false;
 		restoreClean();
@@ -588,13 +598,13 @@ export function createRig(root, opts = {}) {
 		return d;
 	}
 
-	function update(dt) {
+	function update(dt, rare = false) { // rare: the last time is several frames ago on purpose (nobody sees it), and the springs have all of that to catch up on
 		simTime += dt;
 		if (!driven) restoreClean();
 		if (!posed) pose(driven ? 0 : dt);
 		posed = false;
 		if (currentAction && queued && !currentAction.isRunning()) play(queued, { fade: 0.2 });
-		const sdt = Math.min(dt, 1 / 30);
+		const sdt = Math.min(dt, rare ? 0.1 : 1 / 30);
 		// where the rat is, how it is turned and how large it is: that does not change in here
 		const RM = root.matrixWorld.elements, rootY = RM[13], rq = turnOf(root, _rq), rqi = _rqi.copy(rq).invert(); size = Math.sqrt(RM[4] * RM[4] + RM[5] * RM[5] + RM[6] * RM[6]);
 
@@ -913,8 +923,9 @@ export function createRig(root, opts = {}) {
 		}
 
 		// 8. tail verlet
-		if (tail.on && !off.has("tail")) updateTail(sdt);
+		if (tail.on && !off.has("tail")) updateTail(Math.min(dt, 1 / 30));
 		for (const s of LR) if (grasp[s]?.curl) follow(LIMB[s].hd); // (a paw that let go: its fingers were bent after its arm was placed)
+		moved(true);
 	}
 
 	const BEND = [[2, 0.96], [4, 0.86], [8, 0.62]], STIFF = 0.22, FOLD = 0.68; // (FOLD: the most that one joint ever bends, rad)

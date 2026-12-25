@@ -13,6 +13,7 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { makeGradeLUT } from "./grade.js";
+import { settle } from "./matrices.js";
 import { HEADER, AGX_GLSL, ShadowCache } from "./post.js";
 
 const VERT = /* glsl */ `out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -134,7 +135,7 @@ export class LeanPost {
 		const f = this.frame;
 		camera.updateMatrixWorld();
 		camera.updateProjectionMatrix();
-		scene.updateMatrixWorld();
+		settle(scene);
 		this.preRender?.(); // gpu_batch: mirror source matrices / visibility into the batches, after this frame's matrices
 		const mwau = scene.matrixWorldAutoUpdate;
 		scene.matrixWorldAutoUpdate = false;
