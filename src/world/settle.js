@@ -120,6 +120,12 @@ export function settleProps(props) {
 		// the hoops of the dish rack stood on nothing: two wires across under them
 		M.close(/dish_rack/.test(name) ? tubes([-0.345, -0.255].map((z) => [V([-1.19, 0.9425, z]), V([-0.97, 0.9425, z])]), 0.0013, M.pieces().find((P) => M.low(P).distanceTo(V([-1.1761, 0.942, -0.3462])) < 1e-3)?.[0] ?? 0) : null);
 	}
+	// the tomato whose skin comes off: skin, its pale inside and the flesh under it were as good as in one place, and showed through each other in patches
+	for (const [name, by] of [["tom_peeling_skin", 0.0014], ["tom_peeling_skin_inner", 0], ["tom_peeling_flesh", -0.0012]]) {
+		const M = get(name), N = M?.mesh.geometry.attributes.normal; if (!N || !by) continue; const q = M.mesh.getWorldQuaternion(new THREE.Quaternion());
+		for (let i = 0; i < M.n; i++) M.put(i, M.at(i, v).addScaledVector(w.fromBufferAttribute(N, i).applyQuaternion(q).normalize(), by));
+		M.close();
+	}
 	const plant = get("prop_shelf_dressing_merged_FOOD_atlas_ds_21"), basil = get("prop_basil_merged_FOOD_atlas_ds_8"), stems = get("prop_basil_merged_FOOD_atlas_9"), all = (M) => Array.from({ length: M.n }, (_, i) => M.at(i));
 	if (plant) { const own = new Map(plant.pieces().map((P) => [P, P.map((i) => plant.at(i))])); stalks(plant, (P) => [...own].flatMap(([Q, L]) => (Q === P ? [] : L))); plant.close(); }
 	if (basil && stems) { const L = all(stems); stalks(basil, () => L); overRim(basil, [-1.15, 1.1065, -0.728], 0.052); basil.close(); }

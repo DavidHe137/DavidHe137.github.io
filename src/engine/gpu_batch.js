@@ -112,19 +112,30 @@ export function gpuBatch(scene, { minPerBatch = 2, exclude = null, maxGroupSize 
 	}
 	scene.add(host);
 	const stats = { batches: batches.length, sources, groups: groups.size };
+	// A ball round what a batch shows: three.js passes it by when none of it is in the picture (on a phone held upright that is
+	// every third one). With a margin: the contact passes move things aside by up to 7 cm in the vertex shader.
+	const ball = new THREE.Sphere(), MARGIN = 0.08; let frame = 0;
+	const bound = (bm) => {
+		const B = (bm.boundingSphere ||= new THREE.Sphere()).makeEmpty();
+		for (const [o, , m, vis] of bm.userData.inst) { if (!vis) continue; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); B.union(ball.copy(g.boundingSphere).applyMatrix4(m)); }
+		if (B.isEmpty()) B.set(ball.center.set(0, -1e4, 0), 0); else B.radius += MARGIN;
+	};
 	return {
 		stats, batches,
 		update() {
+			if (++frame === 4) for (const bm of batches) bm.frustumCulled = true; // (everything is drawn once first, so that nothing has to be sent to the GPU when the view turns)
 			for (const bm of batches) {
+				let changed = !bm.boundingSphere;
 				for (const it of bm.userData.inst) {
 					const [o, id, last] = it;
 					// a source whose material was swapped (props cooking states) leaves the batch for good: draw it itself
 					if (it[4]) continue;
-					if (o.material !== bm.material) { it[4] = true; o.layers.set(0); bm.setVisibleAt(id, false); it[3] = false; continue; }
+					if (o.material !== bm.material) { it[4] = true; o.layers.set(0); bm.setVisibleAt(id, false); it[3] = false; changed = true; continue; }
 					const vis = effVisible(o, scene) && o.layers.mask === 1 << HIDDEN_LAYER;
-					if (vis !== it[3]) { bm.setVisibleAt(id, vis); it[3] = vis; }
-					if (vis && (!last.equals(o.matrixWorld) || !it[5])) { last.copy(o.matrixWorld); bm.setMatrixAt(id, _m.copy(o.matrixWorld)); it[5] = true; }
+					if (vis !== it[3]) { bm.setVisibleAt(id, vis); it[3] = vis; changed = true; }
+					if (vis && (!last.equals(o.matrixWorld) || !it[5])) { last.copy(o.matrixWorld); bm.setMatrixAt(id, _m.copy(o.matrixWorld)); it[5] = changed = true; }
 				}
+				if (changed) bound(bm);
 			}
 		},
 		dispose() {

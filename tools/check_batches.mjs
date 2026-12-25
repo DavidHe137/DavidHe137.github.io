@@ -1,13 +1,13 @@
 // Is what the batches draw what is there? The page draws most things through src/engine/gpu_batch.js; every other check
 // (tools/stage_daemon.mjs) runs with it switched off, so a fault in the batching was nobody's to find: one day the egg bowl
 // was drawn as a heap of noodles (a search tree had re-sorted the triangles of a shared index, 1.5 s after the start).
-//   node tools/check_batches.mjs [--bundle 1] [--times 2,45,84,...] [--live 6] [--out dir]
+//   node tools/check_batches.mjs [--bundle 1] [--times 2,45,84,...] [--live 6] [--out dir] [--without WEBGL_multi_draw,EXT_color_buffer_float (as on a phone that lacks them)]
 // Loads the page as a visitor gets it, lets it live for a while, then at each time draws every view twice, once
 // through the batches and once every object by itself, and compares the two pictures. Fails on a difference, a GL
 // error or a page error. Several pages side by side (--pages 3).
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), o = { bundle: 1, times: "3,30,52,84,110,140,186,226,262,300,330,346", live: 6, out: "", pages: 3, plant: "", script: "" }; // (script: another bundle to load in place of dist/kitchen.js)
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), o = { bundle: 1, times: "3,30,52,84,110,140,186,226,262,300,330,346", live: 6, out: "", pages: 3, plant: "", script: "", without: "" }; // (script: another bundle to load in place of dist/kitchen.js)
 const A = process.argv.slice(2); for (let i = 0; i < A.length; i += 2) { const k = A[i].slice(2); o[k] = typeof o[k] === "number" ? +A[i + 1] : A[i + 1]; }
 const VIEWS = [[[0, 1.62, 0.95], [0, 0.95, -0.3], 50], [[0.9, 1.25, 0.35], [0.85, 0.95, -0.35], 42], [[-0.6, 1.25, 0.35], [-0.6, 0.95, -0.3], 42]];
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css" };
@@ -17,7 +17,7 @@ const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftsha
 const nm = path.join(root, "tools/node_modules"), faults = [], all = String(o.times).split(",").map(Number); let shots = 0;
 await Promise.all([...Array(o.pages)].map(async (_, n) => {
 	const times = all.filter((_, i) => i % o.pages === n); if (!times.length) return;
-	const p = await (await b.newContext({ viewport: { width: 480, height: 300 } })).newPage(), gl = new Set();
+	const p = await (await b.newContext({ viewport: { width: 480, height: 300 } })).newPage(), gl = new Set(); if (o.without) await p.addInitScript((names) => { const get = WebGL2RenderingContext.prototype.getExtension, all = WebGL2RenderingContext.prototype.getSupportedExtensions; WebGL2RenderingContext.prototype.getExtension = function (n) { return names.includes(n) ? null : get.call(this, n); }; WebGL2RenderingContext.prototype.getSupportedExtensions = function () { return all.call(this).filter((n) => !names.includes(n)); }; }, o.without.split(","));
 	p.on("console", (m) => { if (/GL_INVALID|GL_OUT/.test(m.text())) gl.add(m.text().replace(/^.*?GL_/, "GL_")); }); p.on("pageerror", (e) => gl.add("page error: " + e.message));
 	await p.route("https://fonts.g*/**", (r) => r.abort()); await p.route("https://cdn.jsdelivr.net/**", (r) => r.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: fs.readFileSync(path.join(nm, new URL(r.request().url()).pathname.replace(/^\/npm\//, "").replace(/@[\d.]+/, ""))) }));
 	if (o.script) await p.route("**/dist/kitchen.js", (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(o.script) }));

@@ -13,6 +13,7 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { makeGradeLUT } from "./grade.js";
+import { settle } from "./matrices.js";
 import { HEADER, AGX_GLSL, ShadowCache } from "./post.js";
 import { SceneTarget } from "./scene_target.js";
 
@@ -72,8 +73,9 @@ void main(){
 const once = { frame: 0, on: false, live: new Set() }, boneUpdate = THREE.Skeleton.prototype.update;
 THREE.Skeleton.prototype.update = function () {
 	if (!once.on) return boneUpdate.call(this);
-	this.drawnAt = once.frame;
+	this.asked = true; // (somebody draws with it; rig.js says so too, and passes this by while its bones have not moved)
 	if (this.sentAt === once.frame) return;
+	if (!once.live.has(this)) this.drawnAt = once.frame;
 	this.sentAt = once.frame; once.live.add(this);
 	boneUpdate.call(this);
 };
@@ -150,8 +152,9 @@ export class LeanPost {
 		const { renderer } = this, send = (t) => { if (t && this.sent.get(t) !== t.version) { renderer.initTexture(t); this.sent.set(t, t.version); } };
 		once.frame++;
 		for (const s of once.live) {
+			if (s.asked) { s.asked = false; s.drawnAt = once.frame; }
 			if (once.frame - s.drawnAt > 30 || !s.boneTexture) { once.live.delete(s); continue; } // (gone, or out of sight)
-			const at = s.drawnAt; s.update(); s.drawnAt = at;
+			s.update(); s.asked = false;
 			send(s.boneTexture);
 		}
 		for (const b of this.batches) {
@@ -166,7 +169,7 @@ export class LeanPost {
 		const f = this.frame;
 		camera.updateMatrixWorld();
 		camera.updateProjectionMatrix();
-		scene.updateMatrixWorld();
+		settle(scene);
 		once.on = true;
 		this.preRender?.(); // gpu_batch: mirror source matrices / visibility into the batches, after this frame's matrices
 		const mwau = scene.matrixWorldAutoUpdate;
