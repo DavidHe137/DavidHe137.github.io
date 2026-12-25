@@ -214,10 +214,9 @@ const kitchen = await loadKitchen(quality); mark("kitchen");
 const envMap = await setupEnvironment(renderer, scene, kitchen.manifest); mark("environment");
 stats.texCap = capTextures(kitchen.root, quality.texMax); // weak tiers: downscale big textures before first upload
 scene.add(kitchen.root);
-const contact = lean && params.get("contact") !== "0" ? contactShadows(renderer, scene, { every: quality.name === "high" ? 1 : 2, res: { high: 3072, medium: 2560 }[quality.name] ?? 1536 }) : null;
+const contact = lean && params.get("contact") !== "0" ? contactShadows(renderer, scene, { every: quality.name === "high" || params.get("still") === "1" ? 1 : 2, res: { high: 3072, medium: 2560 }[quality.name] ?? 1536 }) : null;
 if (MOVED.prop_board) moveBoard(MOVED.prop_board);
-const contactB = contact && contactShadows(renderer, scene, { every: quality.name === "high" ? 2 : 3, area: BOARD });
-contactB?.overlay();
+contact?.add(BOARD);
 contact?.receive(kitchen.root); // before the room's programs compile
 if (lean && params.get("hood") !== "0") hoodLight(scene, kitchen.root);
 ctx.contact = contact;
@@ -318,9 +317,9 @@ async function precompile(label, { visibleOnly = false } = {}) {
 		const a = comp(scene, camera); // compile() itself is synchronous: materials can be restored now
 		for (const [o, m] of stash) o.material = m;
 		stash.length = 0;
-		const b = comp(skyScene, skyCam);
+		const b = comp(skyScene, skyCam), c = label === "cast" && contact ? comp(...contact.sample()) : null;
 		renderer.setRenderTarget(null);
-		await Promise.all([a, b]);
+		await Promise.all([a, b, c]);
 	} catch (e) { console.warn("[engine] precompile failed", e); renderer.setRenderTarget(null); for (const [o, m] of stash) o.material = m; }
 	(stats.compile ||= {})[label] = { ms: Math.round(performance.now() - t0), programs: (renderer.info.programs?.length ?? 0) - n0 };
 }
@@ -421,14 +420,12 @@ if (lean) {
 	}
 	// rats and the director's loose objects (bowls, eggs, tools: adopted props_* nodes have their shadow in the bake)
 	const objRoots = () => Object.values(ctx.director?.objects || {}).filter((o) => !o.adopted).map((o) => o.holder);
-	const tops = contact ? STANDS.map((n) => standTop(scene, n)).filter(Boolean) : [], contactS = tops.map((area, i) => contactShadows(renderer, scene, { every: params.get("still") === "1" ? 1 : quality.name === "high" ? 3 : 5, phase: i, area }));
-	for (const c of contactS) c.overlay();
+	const tops = contact ? STANDS.map((n) => standTop(scene, n)).filter(Boolean) : [];
+	for (const t of tops) contact.add(t);
 	const blobs = blobShadows(scene, () => [...pickables().map((p) => p.object), ...objRoots()], { max: 96, ground: ctx.director?.ground ? (x, z, y) => ctx.director.ground(x, z, y, 0) : null, skip: contact ? (x, z, g) => Math.abs(g - 0.92) < 0.004 || onBoard(x, z, g) || onStand(tops, x, z, g) : null }); // the worktop and the board: contact.js
 	const pre = post.preRender;
 	contact?.collect();
-	contactB?.collect();
-	for (const c of contactS) c.collect();
-	post.preRender = () => { pre?.(); blobs.update(); post.upload(); contact?.update(); contactB?.update(); for (const c of contactS) c.update(); };
+	post.preRender = () => { pre?.(); blobs.update(); post.upload(); contact?.update(camera); };
 	mark("gpuBatch");
 	await slice();
 }
