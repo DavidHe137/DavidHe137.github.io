@@ -15,12 +15,32 @@ function packed(gl, samples) {
 	return !!n?.length && n[0] >= samples;
 }
 
+// Said to work is not the same as works: once, at the start, a small target of this kind goes the whole way (cleared, resolved,
+// its smaller copies made), and what comes out in one of those copies is read back. A wrong answer and half floats are used.
+let works = null;
+function proven(renderer, samples) {
+	if (works !== null) return works;
+	works = false; const gl = renderer.getContext(), st = renderer.state, was = renderer.getRenderTarget(); let t = null, fb = null;
+	try {
+		while (gl.getError()) if (gl.isContextLost()) return false;
+		t = Object.create(SceneTarget.prototype); Object.assign(t, { renderer, width: 16, height: 16, samples }); if (!t._make(true)) return false;
+		st.bindFramebuffer(gl.FRAMEBUFFER, t.many); gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true); gl.clearBufferfv(gl.COLOR, 0, [0.25, 2, 6, 1]);
+		t.finish();
+		fb = gl.createFramebuffer(); st.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 2);
+		const px = new Float32Array(4); gl.readPixels(1, 1, 1, 1, gl.RGBA, gl.FLOAT, px);
+		works = !gl.getError() && [0.25, 2, 6].every((v, i) => Math.abs(px[i] - v) < v * 0.05);
+	} catch (e) { console.warn("[engine] packed scene target", e); } finally {
+		if (fb) gl.deleteFramebuffer(fb); try { t?.dispose(); } catch {} st.bindFramebuffer(gl.FRAMEBUFFER, null); renderer.resetState(); renderer.setRenderTarget(was);
+	}
+	return works;
+}
+
 export class SceneTarget {
 	constructor(renderer, width, height, samples = 4, format = "") {
 		const gl = renderer.getContext();
 		this.renderer = renderer; this.width = width; this.height = height;
 		this.samples = Math.min(samples, gl.getParameter(gl.MAX_SAMPLES));
-		if (format === "half" || !packed(gl, this.samples) || !this._make(true)) this._make(false);
+		if (format === "half" || !packed(gl, this.samples) || !proven(renderer, this.samples) || !this._make(true)) this._make(false);
 	}
 	_make(pack) {
 		const { renderer, width: w, height: h } = this, gl = renderer.getContext();
