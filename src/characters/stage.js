@@ -328,8 +328,9 @@ export function compileStage(cx) {
 					if (!hit) { const me = { p: to, yaw: y1 ?? seg.yaw(seg.t1) }; for (const o of ids) if (!me0.includes(o)) for (let q = seg.t1; q < Math.min(rs[o].t, seg.t1 + 30) && !hit; q += 0.25) if (meets(me, o, q) < 0 && meets(me, o, seg.t1) >= 0) hit = o; }
 					if (hit) no(`runs into ${hit}`, [b0, f0, b1, f1]);
 					if (!hit) {
-						const one = { t, pts, b0, a, out, into }; let dip = 0; if (!H) for (let q = t + back + (stuckIn ? 0.7 : 0.2); q < seg.t1 - 0.3; q += 0.1) dip = Math.max(dip, noseDip(seg.pos(q), seg.yaw(q), q));
-						if (cfg.trace === SRC) trace.push(`  ${t.toFixed(1)}: [${[b0, f0, b1, f1]}] nose ${(dip * 1000).toFixed(0)} mm over something`); if (dip) { if (!poor || dip < poor.dip - 0.002) poor = Object.assign(one, { dip }); continue; } // (with its nose over a bowl on the way: only if there is no other)
+						const one = { t, pts, b0, a, out, into }; let dip = 0; if (!H) for (let q = t + back + (stuckIn ? 0.7 : 0.2); q < seg.t1 - 0.3; q += 0.1) dip = Math.max(dip, noseDip(seg.pos(q), seg.yaw(q), q)); dip = Math.max(0, dip - Math.max(noseDip(S.p, S.yaw, t), noseDip(to, y1 ?? seg.yaw(seg.t1), t))); // (further than where it comes from and where it goes)
+						if (cfg.trace === SRC) trace.push(`  ${t.toFixed(1)}: [${[b0, f0, b1, f1]}] nose ${(dip * 1000).toFixed(0)} mm over something`); const took = seg.t1 - t; if (poor && took > poor.took + 1) continue;
+						if (dip) { if (!poor || dip < poor.dip - 0.005) poor = Object.assign(one, { dip, took }); continue; } // (with its nose over a bowl on the way: only if every other way takes a second longer)
 						done = one; break;
 					}
 				}
