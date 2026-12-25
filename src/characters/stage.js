@@ -111,7 +111,7 @@ export function compileStage(cx) {
 	const capToThing = (q, o) => { const [ax, az, bx, bz] = cap(q); let d = Infinity; for (let i = 0; i <= 6; i++) d = Math.min(d, toThing(ax + (bx - ax) * i / 6, az + (bz - az) * i / 6, o)); return d - BODY.r; };
 
 	// ---------- finding a way (1 cm grid, A*) ----------
-	const TAIL = { r: 0.036, cost: 5 }; // (half the width of a walker, and the tail)
+	const TAIL = { r: 0.046, cost: 6 }; // (half the width of a walker, and the tail)
 	const X0 = -2.02, Z0 = -0.64, NX = 408, NZ = 63, CELL = 0.01, LANE = cfg.laneZ ?? -0.075;
 	const statics = {}; // height -> Uint8Array: is there clear floor at this height for a body's half width?
 	function floorAt(y, H = null) { // H: what is carried has to clear what stands there, too
@@ -238,6 +238,7 @@ export function compileStage(cx) {
 		S.posture = "fours"; S.p.copy(to); S.yaw = yaw;
 	}
 	// would its nose be in something there, on all fours? (the bowl it is on its way to, too)
+	const noseDip = (p, yaw, t) => nearby(t, p.y).reduce((d, o) => (o.top > p.y + 0.02 ? Math.max(d, -0.012 - capToThing({ p, yaw, nose: BODY.nose }, o)) : d), 0); // (how far)
 	const noseIn = (p, yaw, t) => nearby(t, p.y).some((o) => o.top > p.y + 0.02 && capToThing({ p, yaw, nose: BODY.nose }, o) < -0.012); // (a head is 1.2 cm narrower than a body on every side)
 	const held = (id, t) => Object.keys(objects).filter((k) => { const iv = ivAt(k, t); return iv.mode === "held" && iv.rat === id; });
 	// go to a spot; `with`: the others of a crew that set off together (they do not wait for each other)
@@ -292,23 +293,29 @@ export function compileStage(cx) {
 			const goal = { p: to, yaw: face != null ? face * DEG : S.yaw }, taken = !mem && face != null ? ids.find((o) => !me0.includes(o) && gapRats(goal, poseAt(o, rs[o].t + 1), H, armful(o, rs[o].t + 1)) < -0.002) : null;
 			if (taken) no(`${taken} stands there`);
 			const stuckIn = !gait && noseIn(S.p, S.yaw, t00), T0 = performance.now(); // over a bowl: it steps back before it turns
+			// had: the room there was to everybody so far (first: as it sets off). Whoever is too near when it sets off does not get nearer than
+			// that; and once it is clear it does not go back into anybody (3 cm: these bodies are drawn that much wider than the fur is)
+			const meets = (me, o, q) => gapRats(H ? { ...me, nose: BODY.up } : me, poseAt(o, q), H, armful(o, q)), backing = (a, back, t, q) => ({ p: S.p.clone().lerp(a, back > up ? Math.min(1, Math.max(0, (q - t - up) / (back - up))) : 1), yaw: S.yaw });
+			const bumps = (me, q, t, had) => { for (const o of ids) if (!me0.includes(o)) { const g = meets(me, o, q), [first, was] = (had[o] ??= Array(2).fill(meets({ p: S.p, yaw: S.yaw }, o, t))); if (g > was) had[o][1] = g; if (g < 0.004 && (g < first - 0.001 || (g < was - 0.001 && g < -0.03))) { if (cfg.trace === SRC) trace.push(`  ${q.toFixed(1)}: ${id} at ${me.p.x.toFixed(2)}, ${me.p.z.toFixed(2)} yaw ${(me.yaw / DEG).toFixed(0)}, ${o} at ${poseAt(o, q).p.toArray().map((v) => v.toFixed(2))}, gap ${(g * 100).toFixed(1)} cm`); return o; } } return null; };
 			for (let w = 0; w < 70 && !done && !taken; w++) {
 				const t = t00 + (w < 10 ? w * 0.5 : w - 5); if (t > settled + 0.5 || performance.now() - T0 > 40000) break; // (the longest search that ever found something took 14 s)
-				const sig = signature(t, me0);
+				const sig = signature(t, me0), backTime = (b0) => (b0 ? up + Math.abs(b0) / 0.07 + 0.2 : 0);
 				if (sig in stuck) continue; // nothing has changed since it could not even set off
 				const clear = (p, yaw, k) => { if (!H) return true; const T = about(t, p.y, sk), g = (q) => Math.min(loadGap({ p: q, yaw }, H, T), wallGap({ p: q, yaw }, H)); return g(outOf(p, yaw, k)) >= Math.min(0, g(p)) - 0.004; }; // (what it carries has room there, too)
-				const A = [...steps, [-0.08, 0], [-0.13, 0]].filter((k) => !k[0] || (roomAt(outOf(S.p, S.yaw, k), t, me0, sk, H) && clear(S.p, S.yaw, k))), B = y1 == null ? [steps[0]] : steps.filter((k) => !k[0] || (roomAt(outOf(to, y1, k), t, me0, sk, H) && clear(to, y1, k)));
+				const T0s = about(t, S.p.y, sk), among = (p) => T0s.reduce((g, o) => Math.min(g, capToThing({ p, yaw: S.yaw, nose: H ? BODY.up : BODY.nose }, o)), 0), had0 = among(S.p); // (stepping back, its rump does not go into what stands behind it)
+				const A = [...steps, [-0.08, 0], [-0.13, 0]].filter((k) => !k[0] || (roomAt(outOf(S.p, S.yaw, k), t, me0, sk, H) && clear(S.p, S.yaw, k) && among(outOf(S.p, S.yaw, k)) >= had0 - 0.03)), B = y1 == null ? [steps[0]] : steps.filter((k) => !k[0] || (roomAt(outOf(to, y1, k), t, me0, sk, H) && clear(to, y1, k)));
 				const combos = A.flatMap((a) => B.map((b) => [a, b])).sort((a, b) => Math.abs(a[0][0]) + a[1][0] + (stuckIn && !a[0][0]) - Math.abs(b[0][0]) - b[1][0] - (stuckIn && !b[0][0]));
-				let paths = 0;
+				let paths = 0, poor = null;
 				for (const [[b0, f0], [b1, f1]] of combos) {
 					const a = outOf(S.p, S.yaw, [b0, f0]), b = b1 ? outOf(to, y1, [b1, f1]) : to;
 					if (!b1 && (b0 || H) && y1 != null && a.distanceTo(to) < (H ? 0.18 : 0.07)) { // almost there: turn, and one step aside (with its arms full: a few)
-						const by = sweep(id, a, S.yaw, y1, t, me0, sk, H);
+						const back = backTime(b0), had = {}; let hit = null; for (let q = t; b0 && q <= t + back + 0.3 && !hit; q += 0.15) hit = bumps(backing(a, back, t, q), q, t, had); // (the step back is a step like any other)
+						const by = hit ? null : sweep(id, a, S.yaw, y1, t, me0, sk, H);
 						if (by != null && slides(id, to, face, me0, sk, H, { p: a, yaw: y1, t: t + 2 })) { done = { t, b0, a, by }; break; }
 					}
 					const key = `${sig}|${b0}|${f0}|${b1}|${f1}`, found = key in ways ? ways[key] : (ways[key] = (grids[sig] ||= areas(costs(S.p, to, t, me0, sk, false, H))).joined(a, b) ? findWay(a, b, t, me0, sk, false, H, grids[sig].cost) : null); if (!found) { no("no path", [b0, f0, b1, f1]); continue; } const pts = [...found];
 					if (b1) pts.push(to.clone());
-					const back = b0 ? up + Math.abs(b0) / 0.07 + 0.2 : 0, yOut = yawTo(pts[0], pts[1]);
+					const back = backTime(b0), yOut = yawTo(pts[0], pts[1]);
 					const out = sweep(id, a, S.yaw, yOut, t, me0, sk, H), into = out == null || y1 == null ? 0 : sweep(id, to, yawTo(pts[pts.length - 2], pts[pts.length - 1]), y1, t, me0, sk, H, true);
 					if (out == null || into == null) { no("no room to turn", [b0, f0, b1, f1, out == null ? "leaving" : "arriving"]); continue; }
 					paths++;
@@ -316,12 +323,17 @@ export function compileStage(cx) {
 					// look at everybody else all along the way and afterwards
 					let hit = null;
 					if (H) { const T = about(t, to.y, sk), lim = Math.min(0, loadGap({ p: S.p, yaw: S.yaw }, H, T), y1 != null ? loadGap({ p: to, yaw: y1 }, H, T) : 0) - 0.004; for (let q = t + back; q <= seg.t1 && !hit; q += 0.1) if (loadGap({ p: seg.pos(q), yaw: seg.yaw(q) }, H, T) < lim) hit = "something with what it carries"; }
-					const meets = (me, o, q) => gapRats(H ? { ...me, nose: BODY.up } : me, poseAt(o, q), H, armful(o, q)), now = { p: S.p, yaw: S.yaw };
-					for (let q = t; q <= seg.t1 && !hit; q += 0.15) { const me = q < t + back ? { p: S.p.clone().lerp(a, Math.max(0, (q - t - up) / (back - up))), yaw: S.yaw } : { p: seg.pos(q), yaw: seg.yaw(q) }; for (const o of ids) if (!me0.includes(o)) { const g = meets(me, o, q); if (g < 0.004 && g < meets(now, o, t) - 0.001) { hit = o; if (cfg.trace === SRC) trace.push(`  ${q.toFixed(1)}: ${id} at ${me.p.x.toFixed(2)}, ${me.p.z.toFixed(2)} yaw ${(me.yaw / DEG).toFixed(0)}, ${o} at ${poseAt(o, q).p.toArray().map((v) => v.toFixed(2))}, gap ${(g * 100).toFixed(1)} cm`); break; } } }
+					const had = {};
+					for (let q = t; q <= seg.t1 && !hit; q += 0.15) { hit = bumps(q < t + back ? backing(a, back, t, q) : { p: seg.pos(q), yaw: seg.yaw(q) }, q, t, had); }
 					if (!hit) { const me = { p: to, yaw: y1 ?? seg.yaw(seg.t1) }; for (const o of ids) if (!me0.includes(o)) for (let q = seg.t1; q < Math.min(rs[o].t, seg.t1 + 30) && !hit; q += 0.25) if (meets(me, o, q) < 0 && meets(me, o, seg.t1) >= 0) hit = o; }
 					if (hit) no(`runs into ${hit}`, [b0, f0, b1, f1]);
-					if (!hit) { done = { t, pts, b0, a, out, into }; break; }
+					if (!hit) {
+						const one = { t, pts, b0, a, out, into }; let dip = 0; if (!H) for (let q = t + back + (stuckIn ? 0.7 : 0.2); q < seg.t1 - 0.3; q += 0.1) dip = Math.max(dip, noseDip(seg.pos(q), seg.yaw(q), q));
+						if (cfg.trace === SRC) trace.push(`  ${t.toFixed(1)}: [${[b0, f0, b1, f1]}] nose ${(dip * 1000).toFixed(0)} mm over something`); if (dip) { if (!poor || dip < poor.dip - 0.002) poor = Object.assign(one, { dip }); continue; } // (with its nose over a bowl on the way: only if there is no other)
+						done = one; break;
+					}
 				}
+				if (!done) done = poor;
 				if (!done && !paths) stuck[sig] = true;
 			}
 			if (!done && mayWait && findWay(S.p, to, t00, me0, sk, true, H)) { note(id, t00, to, { later: 1 }); throw LATER; } // somebody is in the way: let the others do what comes next for them first
@@ -608,7 +620,8 @@ export function compileStage(cx) {
 			if (far > (st.far ?? DROP_MAX)) bad(`${st.drop} flies ${(far * 100).toFixed(0)} cm into ${st.into || st.to}`);
 			const dur = st.dur ?? Math.max(0.16, Math.sqrt(2 * Math.max(0.01, p0.y - end.y) / 9.8) + far * 1.6);
 			for (const c of CREW) if (c.tool === st.drop && c.t1 === Infinity) c.t1 = t0;
-			if (st.into) { objPush(st.drop, { t0, mode: "path", p0, inTo: st.into, slot: st.slot || [0, 0, 0], dur, arc: st.arc ?? far * 0.35, ...(st.lift ? { lift: st.lift, by: st.rat, ...(st.slotRot ? { rot: new THREE.Quaternion().setFromEuler(new THREE.Euler(...st.slotRot.map((v) => v * DEG))) } : {}) } : {}), ...(st.over ? { over: { v: st.over, slot: was.slot || [0, 0, 0] } } : {}) }); objPush(st.drop, { t0: t0 + dur, mode: "in", in: st.into, slot: st.slot || [0, 0, 0], ...(st.slotRot ? { rot: new THREE.Quaternion().setFromEuler(new THREE.Euler(...st.slotRot.map((v) => v * DEG))) } : {}) }); }
+			if (st.into && was.mode === "held" && isTool(st.drop) && !st.lift && !st.over) objPush(st.drop, { t0, mode: "in", in: st.into, slot: st.slot || [0, 0, 0], ...(st.slotRot ? { rot: new THREE.Quaternion().setFromEuler(new THREE.Euler(...st.slotRot.map((v) => v * DEG))) } : {}) }); // (a tool is not let fall: the paws lay it there, see passOn in director.js)
+			else if (st.into) { objPush(st.drop, { t0, mode: "path", p0, inTo: st.into, slot: st.slot || [0, 0, 0], dur, arc: st.arc ?? far * 0.35, ...(st.lift ? { lift: st.lift, by: st.rat, ...(st.slotRot ? { rot: new THREE.Quaternion().setFromEuler(new THREE.Euler(...st.slotRot.map((v) => v * DEG))) } : {}) } : {}), ...(st.over ? { over: { v: st.over, slot: was.slot || [0, 0, 0] } } : {}) }); objPush(st.drop, { t0: t0 + dur, mode: "in", in: st.into, slot: st.slot || [0, 0, 0], ...(st.slotRot ? { rot: new THREE.Quaternion().setFromEuler(new THREE.Euler(...st.slotRot.map((v) => v * DEG))) } : {}) }); }
 			else { const r = rest(st); objPush(st.drop, { t0, mode: "path", p0, p1: r.p, dur, arc: st.arc ?? far * 0.35 }); objPush(st.drop, { ...r, t0: t0 + dur }); }
 			if (S.holding === st.drop) S.holding = null;
 		},

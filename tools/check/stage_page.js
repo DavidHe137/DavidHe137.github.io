@@ -25,12 +25,13 @@
 //   neck      a head turned or folded more than 125 degrees against the chest
 //   fold      a tail with a corner in it: more than 60 degrees at one joint
 //   tread     a paw put down on somebody else's tail
+//   adrift    a thing that lies somewhere, or is on its way there, and moves although no paw is within 13 mm of it (what is dropped in or poured is no such thing)
 //   spill     what is poured, flicked, sprinkled, cracked open or dropped in with no vessel or dish under the spot where it leaves
 import * as THREE from "three";
 import * as C from "./check_page.js";
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), r3 = (x) => Math.round(x * 1000) / 1000, arr = (p) => [r3(p.x), r3(p.y), r3(p.z)];
-const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.0045, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01, balance: 0.045, shaft: 0.004, rump: 0.003, leg: 0.85, neck: 125, fold: 60, tread: 0.002 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
+const SOFT = 0.014, LIM = { miss: 0.0105, grip: 0.006, partner: 0.012, through: 0.0045, rest: 0.003, foot: 0.012, handoff: 0.012, jump: 0.05, support: 0.003, drop: 0.012, over: 0.01, tail: 0.003, sunk: 0.0045, inHead: 0.01, inBody: 0.0125, loose: 0.01, balance: 0.045, shaft: 0.004, rump: 0.003, leg: 0.85, neck: 125, fold: 60, tread: 0.002, adrift: 0.013 }, UPRIGHT = Math.tan(5 * Math.PI / 180);
 let D, E;
 
 export async function setup(opts = {}) {
@@ -376,6 +377,16 @@ export async function run({ t0, t1, step = 0.5, first = true, mesh = true, focus
 		}
 		if (i % 3 === 0) for (const id in D.ratObjects) for (const s of focus && !focus.has(id) ? [] : ["L", "R"]) { // a paw that reaches for something gets there: one paw at a bowl does not carry it
 			const m = D.rigs[id].missed(s), L = (last["m" + id + s] ||= { n: 0 }); L.n = m > LIM.miss && !Object.keys(O).some((k) => O[k]._pass && C.ivAt(k, t)?.rat === id) ? L.n + 1 : 0; /* (not while a thing goes from one to the other: it is on its way to the paws) */ if (L.n > 6) told.push({ t, kind: "reach", a: "rat:" + id, b: "paw " + s, depth: m, at: arr(D.ratObjects[id].position), note: `its ${s === "L" ? "left" : "right"} paw stops ${(m * 1000).toFixed(0)} mm short of what it reaches for` });
+		}
+		if (i % 3 === 0) { // what moves is moved by somebody, ten times a second
+			const mv = []; for (const k in O) {
+				const iv = C.ivAt(k, t), L = last[k], h = O[k].holder; if (!iv || !h.visible || (iv.mode !== "at" && iv.mode !== "in" && !(iv.mode === "path" && SHAFT.test(k))) || stateAt(k, t) === "gone" || O[k].mouth) { L.rel = null; continue; }
+				const on = iv.mode === "in" ? O[iv.in]?.holder : null, rel = on ? on.worldToLocal(h.position.clone()) : h.position.clone(), q = on ? on.quaternion.clone().invert().multiply(h.quaternion) : h.quaternion.clone(), was = L.rel?.on === on ? L.rel : null; L.rel = { p: rel, q, on, st: stateAt(k, t) };
+				const B = sched[k][sched[k].indexOf(iv) - 1]; if (!SHAFT.test(k) && ((B?.mode === "path" && t - iv.t0 < 0.6) || (was && was.st !== L.rel.st))) continue; // (it fell in and comes to rest, or has just been cut)
+				if (was && (was.p.distanceTo(rel) > 0.004 || was.q.angleTo(q) > 0.12) && (!focus || focus.has(k))) mv.push([k, was.p.distanceTo(rel)]);
+			}
+			if (mv.length) { const by = {}; for (const P of C.objectParts(mv.map((x) => x[0]))) (by[P.key] ||= []).push(P); const near = C.world([]).rats; for (const R of near) C.poseRat(R);
+				for (const [k, d] of mv) if (by[k]) { let best = Infinity, who = ""; for (const R of near) if (R.root.position.distanceTo(O[k].holder.position) < 0.35) { const g = pawGaps(R, by[k]), m = Math.min(g.L, g.R); if (m < best) { best = m; who = R.id; } } if (best > LIM.adrift) told.push({ t, kind: "adrift", a: "obj:" + k, b: who ? "rat:" + who : "air", depth: Math.min(1, best), at: arr(O[k].holder.position), note: `moves by itself (${(d * 1000).toFixed(0)} mm in a tenth of a second): ${who ? `the nearest paw, ${who}'s, is ${(Math.min(9.99, best) * 1000).toFixed(0)} mm away` : "nobody is near"}` }); } }
 		}
 		const due = todo.length && todo[0][0] <= t;
 		if (i % every && !due) continue;

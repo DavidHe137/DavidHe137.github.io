@@ -38,7 +38,7 @@ export function collect(E) {
 	const D = E.director, out = [], rats = new Set(Object.values(D.ratObjects || {})), objs = new Map(Object.entries(D.objects || {}).map(([k, o]) => [o.holder, k]));
 	E.scene.updateMatrixWorld(true);
 	const walk = (o, ent, still) => {
-		if (rats.has(o) || (o.parent?.name === "props" && /^dyn_/.test(o.name))) return; // (templates: hidden for visitors)
+		if (rats.has(o) || /^bite_/.test(o.name) || (o.parent?.name === "props" && /^dyn_/.test(o.name))) return; // (templates: hidden for visitors; morsels: in somebody's paws)
 		if (objs.has(o)) { ent = "obj:" + objs.get(o); still = false; }
 		else if (/^(prop_|stand_|poster_|letterboard$|record_player$)/.test(o.name) && still && !/_merged/.test(o.name) && !(ent && /^(prop_|stand_)/.test(ent))) ent = o.name;
 		else if (o.parent?.name === "kitchen") ent = o.name;

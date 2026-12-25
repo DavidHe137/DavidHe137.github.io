@@ -1017,7 +1017,7 @@ export function createRig(root, opts = {}) {
 		// whatever it was pushed into: no joint is a corner. From the root out every piece turns by FOLD at the most and stays on the
 		// floor; then a corner at the foot of a slope is lifted to where the slope runs out, and the same again
 		const floorAt = (p, i) => ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
-		for (let it = 0; it < 4; it++) {
+		for (let it = 0; it < 12; it++) {
 			let bad = false;
 			for (let i = 2; i < m; i++) {
 				const q = tail.p[i - 1], p = tail.p[i], l = tail.len[i - 1], a = _v1.copy(q).sub(tail.p[i - 2]), b = _v2.copy(p).sub(q), an = a.angleTo(b);
