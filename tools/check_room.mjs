@@ -10,6 +10,7 @@ if (!opt.port) await new Promise((ok, no) => {
 	mine.stdout.on("data", (d) => /ready/.test(d) && ok()); mine.on("exit", () => no(new Error("the page did not start")));
 });
 let R; try {
+	if (mine) await (await fetch(`http://localhost:${port}/plan`, { method: "POST" })).text(); // (a quick page answers nothing before its first plan)
 	const r = await (await fetch(`http://localhost:${port}/eval`, { method: "POST", body: `async (d, e) => JSON.stringify((await import("/tools/check/room.js?" + Date.now())).audit(e))` })).text(); if (!r.startsWith("{") && !r.startsWith('"')) throw new Error(r); R = JSON.parse(r); if (typeof R === "string") R = JSON.parse(R);
 } finally { if (mine) { mine.removeAllListeners("exit"); mine.kill(); } }
 for (const x of R.faults) console.log(x); if (opt.all) for (const x of R.allowed) console.log("may stay: " + x);
