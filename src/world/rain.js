@@ -47,6 +47,9 @@ void main() {
 	vP = vec2(dot(d, uAxisU), dot(d, uAxisV));
 	vec4 mvPosition = viewMatrix * w;
 	gl_Position = projectionMatrix * mvPosition;
+	#ifdef RAIN_FLAT
+	gl_Position.z = gl_Position.w; // the far plane: the outer half of the frame shows through the pane
+	#endif
 	#include <logdepthbuf_vertex>
 }`;
 
@@ -501,11 +504,13 @@ void main() {
 	if (uDebug > .5) gl_FragColor = vec4(wet.x, clear, best.m, 1.);
 	// depth: the glass's own depth only under drops and fresh film, so the engine's DOF blurs the city behind
 	// the clear glass as far away, and the drops as being on the glass.
+	#ifndef RAIN_FLAT
 	float zGlass = gl_FragCoord.z;
 	#ifdef USE_LOGDEPTHBUF
 	zGlass = gl_FragDepth;
 	#endif
 	gl_FragDepth = (uDepthCut < .5 || atGlass) ? zGlass : uFarDepth;
+	#endif
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }`;
@@ -587,10 +592,13 @@ export function applyRain(material, opts = {}) {
 		shader.vertexShader = VERT;
 		shader.fragmentShader = FRAG.replace("__TAPS__", String(taps)).replace(/__PTAPS__/g, String(ptaps));
 	};
-	material.customProgramCacheKey = () => `rain-glass-v1-${q}`;
+	material.customProgramCacheKey = () => `rain-glass-v1-${q}${opts.flat ? "-flat" : ""}`;
 	material.defines = { ...(material.defines || {}), RAIN_Q: q };
+	// flat: nothing reads the depth of the picture (no DOF), so the pane lies at the far plane, drops and all. A shader that
+	// writes its depth has to run behind the rats and the frame too, and both sides of the pane (a thin box) were drawn
+	if (opts.flat) material.defines.RAIN_FLAT = 1;
 	if ("transmission" in material) material.transmission = 0;
-	material.side = THREE.DoubleSide;
+	material.side = opts.flat ? THREE.FrontSide : THREE.DoubleSide;
 	material.transparent = true;
 	material.needsUpdate = true;
 
@@ -686,7 +694,7 @@ export async function install(root, ctx = {}) {
 		const swapped = mats.map((m) => {
 			if (!m || !/^GLASS_window/.test(m.name || "")) return m;
 			const c = m.clone(); c.name = m.name;
-			handles.push(applyRain(c, { quality: ctx.quality, time, seed: n++ * 7.31, lights: lights.length ? lights : undefined, background: ctx.backgroundTexture, coc: ctx.bgCoc, glassBackLod: ctx.glassBackLod, panes: o.userData?.panes, weather: ctx.weather }));
+			handles.push(applyRain(c, { quality: ctx.quality, time, seed: n++ * 7.31, lights: lights.length ? lights : undefined, background: ctx.backgroundTexture, coc: ctx.bgCoc, glassBackLod: ctx.glassBackLod, panes: o.userData?.panes, weather: ctx.weather, flat: ctx.lean }));
 			return c;
 		});
 		o.material = Array.isArray(o.material) ? swapped : swapped[0];
