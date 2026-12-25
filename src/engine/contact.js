@@ -156,7 +156,7 @@ export function contactShadows(renderer, scene, { every = 1, phase = 0, area = W
 			scene.traverse((o) => {
 				const m = o.material;
 				if (!o.isMesh || Array.isArray(m) || !m || (o.layers.mask & ~MINE) !== 1 || casters.has(o)) return;
-				if (m.transparent || m.isShaderMaterial || (C ? /^(BAKED_|EMIT_|GLASS|FX_|lean_)/ : /^(BAKED_|EMIT_|GLASS|FX_|LIQUID|lean_)/).test(m.name || "")) return;
+				if (m.transparent || m.isShaderMaterial || (LAYER === 30 ? /^(BAKED_|EMIT_|GLASS|FX_|lean_)/ : /^(BAKED_|EMIT_|GLASS|FX_|LIQUID|lean_)/).test(m.name || "")) return;
 				casters.add(o);
 			});
 		},

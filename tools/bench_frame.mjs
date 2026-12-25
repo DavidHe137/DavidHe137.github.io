@@ -86,7 +86,7 @@ function compare(fa, fb) {
 	for (;;) {
 		const x = a.next(), y = b.next(); if (!x || !y) { if (!!x !== !!y) { console.log("one recording is longer"); bad = true; } break; } S++; if (x.F.length !== y.F.length || x.t !== y.t) { console.log(`${x.t}: not the same shape`); bad = true; continue; }
 		let i = 0, same = true; const cmp = (kind, name, n, from = 0) => { let d = 0; for (let k = from; k < n; k++) { const e = x.F[i + k] - y.F[i + k]; if (!(Math.abs(e) <= d)) d = Number.isNaN(e) ? Infinity : Math.abs(e); } i += n; max[kind] = Math.max(max[kind] || 0, d); if (d) { same &&= kind === "hidden"; note(kind, name, x.t, d); } };
-		for (let k = 0; k < N.nodes.length; k++) { const v = x.F[i], w = y.F[i]; cmp("shown", N.nodes[k], 1); cmp("layers", N.nodes[k], 1); cmp(v || w ? (N.rat[k] ? "rat" : "object") : "hidden", N.nodes[k], 16); }
+		for (let k = 0; k < N.nodes.length; k++) { const v = x.F[i], w = y.F[i]; cmp("shown", N.nodes[k], 1); for (const r of [x, y]) r.F[i] = r.F[i] & ~(3 << 29); /* (29 and 30: the contact passes' own mark on what they draw) */ cmp("layers", N.nodes[k], 1); cmp(v || w ? (N.rat[k] ? "rat" : "object") : "hidden", N.nodes[k], 16); }
 		for (const m of N.morphs) cmp("morph", m, 1); for (const m of N.inst) { cmp("batch shown", m, 1); cmp("batch", m, 16); }
 		cmp("discs", "count", 1); cmp("discs", "matrices", 96 * 16); cmp("tails", "points", x.F.length - i); if (same) exact++;
 	}

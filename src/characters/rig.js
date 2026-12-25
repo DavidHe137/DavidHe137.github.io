@@ -62,6 +62,51 @@ export function rotateWorld(bone, q) {
 	bone.updateMatrixWorld(true);
 }
 
+// ---- the same things for the bones of a rig, which are asked for hundreds of times a frame ----
+// In a rig `bone.matrix` always goes with the bone's position, turn and size: whoever changes a bone calls place() on it, or
+// updateMatrix() if a bone above it is placed after that. So what hangs from a bone that moved needs one product each and no more.
+// (The results are those of three's own methods to the last bit: same operations in the same order, without what is known here.)
+const under = (b) => { if (!b.under) { b.under = []; b.traverse((o) => { if (o !== b) b.under.push(o); }); } return b.under; }; // parents first
+function mul(o) { // its matrixWorld from its parent's and its own matrix (the last row of both is 0 0 0 1)
+	const a = o.parent.matrixWorld.elements, b = o.matrix.elements, t = o.matrixWorld.elements;
+	const a0 = a[0], a4 = a[4], a8 = a[8], a1 = a[1], a5 = a[5], a9 = a[9], a2 = a[2], a6 = a[6], a10 = a[10];
+	const b0 = b[0], b1 = b[1], b2 = b[2], b4 = b[4], b5 = b[5], b6 = b[6], b8 = b[8], b9 = b[9], b10 = b[10], b12 = b[12], b13 = b[13], b14 = b[14];
+	t[0] = a0 * b0 + a4 * b1 + a8 * b2; t[4] = a0 * b4 + a4 * b5 + a8 * b6; t[8] = a0 * b8 + a4 * b9 + a8 * b10; t[12] = a0 * b12 + a4 * b13 + a8 * b14 + a[12];
+	t[1] = a1 * b0 + a5 * b1 + a9 * b2; t[5] = a1 * b4 + a5 * b5 + a9 * b6; t[9] = a1 * b8 + a5 * b9 + a9 * b10; t[13] = a1 * b12 + a5 * b13 + a9 * b14 + a[13];
+	t[2] = a2 * b0 + a6 * b1 + a10 * b2; t[6] = a2 * b4 + a6 * b5 + a10 * b6; t[10] = a2 * b8 + a6 * b9 + a10 * b10; t[14] = a2 * b12 + a6 * b13 + a10 * b14 + a[14];
+	o.matrixWorldNeedsUpdate = false;
+}
+function follow(b) { const U = b.under || under(b); for (let i = 0; i < U.length; i++) mul(U[i]); } // what hangs from it goes along
+function place(b) { b.matrix.compose(b.position, b.quaternion, b.scale); mul(b); follow(b); }
+function turnOf(n, q) { // the turn in its matrixWorld (no bone is mirrored)
+	const e = n.matrixWorld.elements, sx = 1 / Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]), sy = 1 / Math.sqrt(e[4] * e[4] + e[5] * e[5] + e[6] * e[6]), sz = 1 / Math.sqrt(e[8] * e[8] + e[9] * e[9] + e[10] * e[10]);
+	const m11 = e[0] * sx, m21 = e[1] * sx, m31 = e[2] * sx, m12 = e[4] * sy, m22 = e[5] * sy, m32 = e[6] * sy, m13 = e[8] * sz, m23 = e[9] * sz, m33 = e[10] * sz, trace = m11 + m22 + m33;
+	if (trace > 0) { const s = 0.5 / Math.sqrt(trace + 1); return q.set((m32 - m23) * s, (m13 - m31) * s, (m21 - m12) * s, 0.25 / s); }
+	if (m11 > m22 && m11 > m33) { const s = 2 * Math.sqrt(1 + m11 - m22 - m33); return q.set(0.25 * s, (m12 + m21) / s, (m13 + m31) / s, (m32 - m23) / s); }
+	if (m22 > m33) { const s = 2 * Math.sqrt(1 + m22 - m11 - m33); return q.set((m12 + m21) / s, 0.25 * s, (m23 + m32) / s, (m13 - m31) / s); }
+	const s = 2 * Math.sqrt(1 + m33 - m11 - m22); return q.set((m13 + m31) / s, (m23 + m32) / s, 0.25 * s, (m21 - m12) / s);
+}
+const _tuP = new THREE.Quaternion(), _tuL = new THREE.Quaternion();
+const swing = (b, q) => { turnOf(b.parent, _tuP); b.quaternion.premultiply(_tuL.copy(_tuP).invert().multiply(q).multiply(_tuP)); }; // rotateWorld without the matrices
+const turn = (b, q) => { swing(b, q); place(b); }; // rotateWorld
+const facing = (b, q) => { b.quaternion.copy(turnOf(b.parent, _tuP).invert().multiply(q)); place(b); }; // turned to q in the world
+// twoBoneIK (below), for a limb of a rig
+const _ia = new THREE.Vector3(), _ib = new THREE.Vector3(), _ic = new THREE.Vector3(), _iat = new THREE.Vector3(), _in = new THREE.Vector3(), _iu = new THREE.Vector3(), _iq = new THREE.Quaternion();
+function reach(upper, lower, end, target) {
+	const a = wpos(upper, _ia), b = wpos(lower, _ib), c = wpos(end, _ic), l1 = a.distanceTo(b), l2 = b.distanceTo(c), at = _iat.copy(target).sub(a);
+	let d = at.length(); const dmax = (l1 + l2) * 0.999, dmin = Math.abs(l1 - l2) + 1e-5;
+	if (d > dmax) { at.setLength(dmax); d = dmax; }
+	if (d < dmin) { at.setLength(dmin); d = dmin; }
+	const ab = b.sub(a), n = _in.crossVectors(ab, c.sub(a)); if (n.lengthSq() < 1e-12) n.set(1, 0, 0); n.normalize();
+	const cosA = THREE.MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+	const knee = _iu.copy(at).normalize().applyAxisAngle(n, -Math.acos(cosA)).multiplyScalar(l1).add(a);
+	swing(upper, _iq.setFromUnitVectors(ab.normalize(), knee.sub(a).normalize())); upper.matrix.compose(upper.position, upper.quaternion, upper.scale); mul(upper);
+	let U = end.along; if (!U || U.from !== upper) { U = end.along = []; U.from = upper; for (let q = end; q !== upper; q = q.parent) U.unshift(q); } // for now only as far as its end
+	for (let i = 0; i < U.length; i++) mul(U[i]);
+	const b2 = wpos(lower, _ib), c2 = wpos(end, _ic);
+	swing(lower, _iq.setFromUnitVectors(c2.sub(b2).normalize(), _iu.copy(a).add(at).sub(b2).normalize())); lower.matrix.compose(lower.position, lower.quaternion, lower.scale); follow(upper);
+}
+
 // ---------------------------------------------------------------------------------
 // Retargeting: clips authored on the proxy skeleton -> any T-pose skeleton with the same
 // bone names. Rotations transfer as armature-space deltas over rest (roll independent),
@@ -331,9 +376,10 @@ function shellOf(mesh, bone, names) {
 // how deep a point (in the frame of that bone) is inside, and which way is out (towards the skin, square to the axis)
 function inShell(S, p, out) {
 	const u = (p.y - S.y0) / (S.y1 - S.y0) * SH_N; if (u < 0 || u > SH_N) return 0;
-	const x = p.x - S.x, z = p.z - S.z, l = Math.hypot(x, z); if (l > S.most) return 0;
-	const f = ((Math.atan2(x, z) / (2 * Math.PI) + 1) % 1) * SH_A, i = Math.min(SH_N - 1, Math.floor(u)), a = Math.floor(f) % SH_A, b = (a + 1) % SH_A, g = f - Math.floor(f), k = u - i, R = (j, c) => S.r[j * SH_A + c];
-	const r = (R(i, a) * (1 - g) + R(i, b) * g) * (1 - k) + (R(i + 1, a) * (1 - g) + R(i + 1, b) * g) * k; if (l >= r) return 0;
+	const x = p.x - S.x, z = p.z - S.z; if (x * x + z * z > S.most * S.most * 1.0001) return 0; // (Math.hypot is slow)
+	const l = Math.hypot(x, z); if (l > S.most) return 0;
+	const f = ((Math.atan2(x, z) / (2 * Math.PI) + 1) % 1) * SH_A, i = Math.min(SH_N - 1, Math.floor(u)), a = Math.floor(f) % SH_A, b = (a + 1) % SH_A, g = f - Math.floor(f), k = u - i, R = S.r, j = i * SH_A, j1 = j + SH_A;
+	const r = (R[j + a] * (1 - g) + R[j + b] * g) * (1 - k) + (R[j1 + a] * (1 - g) + R[j1 + b] * g) * k; if (l >= r) return 0;
 	if (l > 1e-5) out.set(x / l, 0, z / l); else out.set(0, 0, 1); return r - l;
 }
 
@@ -344,18 +390,19 @@ export function createRig(root, opts = {}) {
 	const R = rng(seed * 7919 + 13);
 	const B = {};
 	root.traverse((o) => { if (o.isBone || o.type === "Bone" || o.name) B[o.name] = B[o.name] || o; });
-	const bone = (n) => B[boneKey(n)] || B[n];
+	const NAMED = new Map(), bone = (n) => { let b = NAMED.get(n); if (b === undefined) NAMED.set(n, (b = B[boneKey(n)] || B[n])); return b; };
+	const LIMB = {}, LR = ["L", "R"]; for (const s of LR) LIMB[s] = { thigh: bone(`thigh.${s}`), shin: bone(`shin.${s}`), foot: bone(`foot.${s}`), toe: bone(`toe.${s}`), ua: bone(`upper_arm.${s}`), fa: bone(`forearm.${s}`), hd: bone(`hand.${s}`), pr: bone(`prop.${s}`) || bone(`hand.${s}`), prop: bone(`prop.${s}`), eye: bone(`eye.${s}`), e1: bone(`ear_01.${s}`), e2: bone(`ear_02.${s}`), whiskers: bone(`whiskers.${s}`), curl: [1, 2, 3, 4].flatMap((n) => [[bone(`finger_${n}_01.${s}`), 0.95], [bone(`finger_${n}_02.${s}`), 0.8]]).filter(([b]) => b) };
 	const morphMeshes = [];
 	root.traverse((o) => { if (o.isMesh && o.morphTargetDictionary) morphMeshes.push(o); });
 	const hasMorph = (k) => morphMeshes.some((m) => k in m.morphTargetDictionary);
-	const setMorph = (k, v) => { for (const m of morphMeshes) { const i = m.morphTargetDictionary[k]; if (i !== undefined) m.morphTargetInfluences[i] = v; } };
+	const setMorph = (k, v) => { for (const m of morphMeshes) { const i = m.morphTargetDictionary[k]; if (i !== undefined) m.morphTargetInfluences[i] = v; } }, lidMorph = hasMorph("blink_L");
 
 	const mixer = new THREE.AnimationMixer(root);
 	const clipByName = Object.fromEntries(clips.map((c) => [c.name, c]));
-	const actions = {};
+	const actions = {}, played = []; // played: [{name, a, washes}], in the order in which they first came
 	const additive = {};
 	const getAction = (name) => {
-		if (!actions[name]) actions[name] = mixer.clipAction(clipByName[name]);
+		if (!actions[name]) played.push({ name, a: (actions[name] = mixer.clipAction(clipByName[name])), washes: /^(groom|scratch|wash)/.test(name) });
 		return actions[name];
 	};
 	let current = null, currentAction = null, queued = null;
@@ -435,7 +482,7 @@ export function createRig(root, opts = {}) {
 	const _sp = V();
 	function sunk(pts, rootY) {
 		let d = 0;
-		for (const [b, p] of pts) { _sp.copy(p).applyMatrix4(b.matrixWorld); if (_sp.y > rootY + 0.02) continue; const g = ground(_sp.x, _sp.z, rootY), e = g - _sp.y; if (e > d && e < 0.03 && g < rootY + 0.014) d = e; } // (a higher step beside it is a wall, not its floor)
+		for (let i = 0; i < pts.length; i++) { const b = pts[i][0], p = pts[i][1], M = b.matrixWorld.elements; if (M[1] * p.x + M[5] * p.y + M[9] * p.z + M[13] > rootY + 0.02) continue; _sp.copy(p).applyMatrix4(b.matrixWorld); const g = ground(_sp.x, _sp.z, rootY), e = g - _sp.y; if (e > d && e < 0.03 && g < rootY + 0.014) d = e; } // (a higher step beside it is a wall, not its floor)
 		return d;
 	}
 	// its own head and trunk, and the points of its paws and of its forearms: [bone, point, how much further the wrist has to go than the point (0: near the elbow, that only swings out), how much of the give of the fur it may use]
@@ -443,8 +490,11 @@ export function createRig(root, opts = {}) {
 		const o = { shells: [], arms: {}, push: { L: V(), R: V() } }; let m = null; root.traverse((x) => { if (x.isSkinnedMesh && (!m || x.geometry.attributes.position.count > m.geometry.attributes.position.count)) m = x; }); if (!m) return o;
 		for (const [n, names, soft] of [["head", /^(head|jaw|nose)/, 0.0015], ["chest", /^(chest|neck|spine_02)/, 0.005], ["spine_01", /^(spine_01|spine_02|hips)/, 0.005]]) { const b = bone(n); if (b && m.skeleton.bones.includes(b)) o.shells.push({ bone: b, shell: shellOf(m, b, names), soft, chin: n === "head" ? 1 : 0, inv: new THREE.Matrix4() }); }
 		for (const s of ["L", "R"]) { const L = (o.arms[s] = []), hd = bone(`hand.${s}`), l = hd ? hd.position.length() : 0; for (const n of ["forearm", "hand", "finger_1_01", "finger_2_01", "finger_3_01", "finger_4_01"]) { const b = bone(`${n}.${s}`), i = m.skeleton.bones.indexOf(b); if (i < 0) continue; for (const p of outermost(m, i)) { const q = p.clone().applyMatrix4(m.bindMatrix).applyMatrix4(m.skeleton.boneInverses[i]), f = n === "forearm" ? q.dot(hd.position) / (l * l) : 1; if (f > 0.12) L.push([b, q, f > 0.5 ? Math.min(1.8, 1 / f) : 0, n === "forearm" ? 1 : 0.1]); } } }
+		o.skull = o.shells.find((H) => H.chin);
+		o.balls = {}; for (const s of LR) if (o.arms[s]) { const G = (o.balls[s] = []); for (const e of o.arms[s]) { let g = G[G.length - 1]; if (g?.b !== e[0]) G.push((g = { b: e[0], P: [], c: V(), r: 0 })); g.P.push(e); } for (const g of G) { for (const e of g.P) g.c.add(e[1]); g.c.divideScalar(g.P.length); for (const e of g.P) g.r = Math.max(g.r, g.c.distanceTo(e[1])); g.r = g.r * 1.3 + 1e-4; } }
 		return o;
 	})();
+	const _near = V(), beside = (H, g) => { const S = H.shell, p = _near.copy(g.c).applyMatrix4(g.b.matrixWorld).applyMatrix4(H.inv), x = p.x - S.x, z = p.z - S.z, R = S.most + g.r; return p.y + g.r < S.y0 || p.y - g.r > S.y1 || x * x + z * z > R * R; }; // none of them can be in it (with room to spare: the trunk is squashed a little as it breathes)
 	const handTargets = { L: null, R: null }, grasp = { L: null, R: null }; let handShift = null, handTurn = null; // handShift: how far both paws are from where the clip has them
 	const clear = { list: [], a: 0 }, HEAD_BALLS = [[0.1, 0.018], [0.55, 0.016], [1, 0.007]]; // the head as three balls between its joint and the nose
 	let plantEnabled = true, stride = null; // stride: {clip, t, x, z (unit, world: where the body goes), w}
@@ -472,9 +522,9 @@ export function createRig(root, opts = {}) {
 
 	const FACE_KEYS = ["smile", "mouth_open", "brow_up", "brow_down", "brow_angry", "sniff", "cheek_puff", "blink_L", "blink_R", "nose_twitch"];
 	function noBlinkNow() {
-		for (const [n, a] of Object.entries(actions)) {
+		for (const { name, a } of played) {
 			if (a.getEffectiveWeight() < 0.5) continue;
-			const w = meta[n]?.noBlink;
+			const w = meta[name]?.noBlink;
 			if (w && w.some(([s, e]) => a.time >= s && a.time <= e)) return true;
 		}
 		return false;
@@ -489,13 +539,16 @@ export function createRig(root, opts = {}) {
 	// it before the mixer runs each frame.
 	const poseBones = [];
 	root.traverse((o) => { if (o.isBone) poseBones.push(o); });
+	for (const b of poseBones) b.quaternion._onChange(() => {}); // (nobody reads bone.rotation; keeping it up to date took longer than turning the bone)
 	const clean = poseBones.map((b) => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
-	function restoreClean() { poseBones.forEach((b, i) => { b.position.copy(clean[i][0]); b.quaternion.copy(clean[i][1]); b.scale.copy(clean[i][2]); }); }
-	function saveClean() { poseBones.forEach((b, i) => { clean[i][0].copy(b.position); clean[i][1].copy(b.quaternion); clean[i][2].copy(b.scale); }); }
+	function restoreClean() { for (let i = 0; i < clean.length; i++) { const b = poseBones[i], c = clean[i]; b.position.copy(c[0]); b.quaternion.copy(c[1]); b.scale.copy(c[2]); } }
+	function saveClean() { for (let i = 0; i < clean.length; i++) { const b = poseBones[i], c = clean[i]; c[0].copy(b.position); c[1].copy(b.quaternion); c[2].copy(b.scale); } }
+	let posed = false; // the clips have been read, and every bone is where they have it
+	function pose(dt) { mixer.update(dt); saveClean(); root.updateMatrixWorld(true); posed = true; }
 	function setClips(list) {
-		driven = true;
+		driven = true; posed = false;
 		restoreClean();
-		for (const a of Object.values(actions)) { a.enabled = false; a.setEffectiveWeight(0); }
+		for (const { a } of played) if (a.enabled || a.weight) { a.enabled = false; a.setEffectiveWeight(0); }
 		let best = null;
 		for (const { name, time, weight } of list) {
 			if (!clipByName[name] || weight <= 0) continue;
@@ -513,35 +566,46 @@ export function createRig(root, opts = {}) {
 	}
 
 	// a paw at a point, turned as asked: the wrist goes where that takes it, and does not swing round with the forearm
+	const _ppO = V(), _ppH = V(), _ppQ = Q();
 	function putPaw(s, at, q) {
-		const hd = bone(`hand.${s}`), pr = bone(`prop.${s}`) || hd, off = wpos(pr, V()).sub(wpos(hd, V())).applyQuaternion(wquat(hd, Q()).invert()).applyQuaternion(q);
-		twoBoneIK(bone(`upper_arm.${s}`), bone(`forearm.${s}`), hd, at.clone().sub(off));
-		hd.quaternion.copy(wquat(hd.parent, Q()).invert().multiply(q)); hd.updateMatrixWorld(true);
+		const { ua, fa, hd, pr } = LIMB[s], off = wpos(pr, _ppO).sub(wpos(hd, _ppH)).applyQuaternion(turnOf(hd, _ppQ).invert()).applyQuaternion(q);
+		reach(ua, fa, hd, _ppH.copy(at).sub(off)); facing(hd, q);
+	}
+
+	// (kept from frame to frame, so that a frame leaves nothing behind for the garbage collector; each is used in one place only)
+	const _rq = Q(), _rqi = Q(), _right = V(), _hp = V(), _vel = V(), _acc = V(), _fq = Q(), _fp = V(), _tp = V(), _to = V(), _hq = Q(), _hfw = V(), _want = V(), _hup = V(), _hrt = V(), _up = V(), _rgt = V(), _la = V(), _fw = V();
+	const _pawP = { L: V(), R: V() }, _pawQ = { L: Q(), R: Q() }, _was = { L: [V(), Q()], R: [V(), Q()] }, _cur = V(), _wrist = V(), _goal = V(), _wq = Q(), onTool = [], _pool = [], NONE = [];
+	const _w0 = V(), _D = V(), _dir = V(), _q = V(), _best = V(), _qu = Q(), _qf = Q(), _down = V(), _fwd = V(), _ku = Q(), _kh = Q(), _line = V(), _kN = Q(), _kH = Q(), _h0 = V(), _n0 = V(), _cp = V(), _ax = V(), _tq = Q();
+	const ELBOWS = [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2], face = {}, chest = bone("chest"), sp1 = bone("spine_01"), sp2 = bone("spine_02"), hips = bone("hips"), head = bone("head"), neck = bone("neck");
+	let size = 1; // the rat's, in the world
+	function headForward(out) { return out.set(0, 0, 1).applyQuaternion(_hq.copy(_rqi).multiply(turnOf(head, _tq)).multiply(headRestInv)); } // where it faces, in the rat's own frame
+	function footTo(s, target, q) { const l = LIMB[s]; reach(l.thigh, l.shin, l.foot, target); facing(l.foot, q); }
+	function lift(s, up) { const l = LIMB[s], q = turnOf(l.hd, _wq), w = wpos(l.hd, _wrist); reach(l.ua, l.fa, l.hd, w.setY(w.y + up)); facing(l.hd, q); } // a paw, as it is, a little higher
+	// how deep an arm is in its own head or trunk, at the most
+	function ownDepth(A) {
+		let d = 0;
+		for (const H of own.shells) for (const g of A) if (!beside(H, g)) for (const [b, p, k, f] of g.P) d = Math.max(d, (k || 1) * (inShell(H.shell, _q.copy(p).applyMatrix4(b.matrixWorld).applyMatrix4(H.inv), _dir) - H.soft * f));
+		return d;
 	}
 
 	function update(dt) {
 		simTime += dt;
 		if (!driven) restoreClean();
-		mixer.update(driven ? 0 : dt);
-		saveClean();
+		if (!posed) pose(driven ? 0 : dt);
+		posed = false;
 		if (currentAction && queued && !currentAction.isRunning()) play(queued, { fade: 0.2 });
-		root.updateMatrixWorld(true);
 		const sdt = Math.min(dt, 1 / 30);
+		// where the rat is, how it is turned and how large it is: that does not change in here
+		const RM = root.matrixWorld.elements, rootY = RM[13], rq = turnOf(root, _rq), rqi = _rqi.copy(rq).invert(); size = Math.sqrt(RM[4] * RM[4] + RM[5] * RM[5] + RM[6] * RM[6]);
 
 		// 2. breathing + belly
 		const br = breath.step(dt);
-		const chest = bone("chest"), sp1 = bone("spine_01"), sp2 = bone("spine_02"), hips = bone("hips");
-		wquat(root, _q1);
-		const right = V().set(1, 0, 0).applyQuaternion(_q1);
-		if (chest && !off.has("breath")) {
-			rotateWorld(chest, _q2.setFromAxisAngle(right, -0.035 * br));
-			for (const s of ["L", "R"]) { const sh = bone(`shoulder.${s}`); if (sh) sh.position.y += 0; }
-		}
+		if (chest && !off.has("breath")) turn(chest, _q2.setFromAxisAngle(_right.set(1, 0, 0).applyQuaternion(rq), -0.035 * br));
 		if (hips && sp1 && sp2 && !off.has("belly")) {
-			const hp = wpos(hips, V());
+			const hp = wpos(hips, _hp);
 			if (!hipPrev.init) { hipPrev.p.copy(hp); hipPrev.init = true; }
-			const v = hp.clone().sub(hipPrev.p).divideScalar(Math.max(dt, 1e-4));
-			const acc = v.clone().sub(hipPrev.v).divideScalar(Math.max(dt, 1e-4));
+			const v = _vel.copy(hp).sub(hipPrev.p).divideScalar(Math.max(dt, 1e-4));
+			const acc = _acc.copy(v).sub(hipPrev.v).divideScalar(Math.max(dt, 1e-4));
 			hipPrev.v.copy(v); hipPrev.p.copy(hp);
 			acc.clampLength(0, 25);
 			const jig = belly.step(_v1.set(0, -acc.y * 0.006, 0), sdt);
@@ -549,7 +613,7 @@ export function createRig(root, opts = {}) {
 			const bulge = 1 + 0.025 * br * 0.6 - sq * 0.5;
 			sp1.scale.set(bulge, 1 + sq, bulge);
 			sp2.scale.set(1 / bulge, 1 / (1 + sq), 1 / bulge);
-			sp1.updateMatrixWorld(true);
+			sp2.updateMatrix(); place(sp1);
 		}
 
 		// 2b. a rat that carries with another faces the load and walks backwards or sideways, but the clip only steps
@@ -558,18 +622,15 @@ export function createRig(root, opts = {}) {
 		if (stride) {
 			const k = Math.min(1, dt * 7), dur = clipByName[stride.clip]?.duration || 1, len = ((meta[stride.clip]?.rootSpeed || 0.1) * dur) / 2;
 			strideDir.x += (stride.x - strideDir.x) * k; strideDir.z += (stride.z - strideDir.z) * k;
-			const fw = V().set(0, 0, 1).applyQuaternion(wquat(root, Q()));
-			for (const [s, off0] of [["L", 0], ["R", 0.5]]) {
-				const thigh = bone(`thigh.${s}`), shin = bone(`shin.${s}`), foot = bone(`foot.${s}`);
+			const fw = _fw.set(0, 0, 1).applyQuaternion(rq);
+			for (const s of LR) {
+				const { thigh, foot } = LIMB[s], off0 = s === "L" ? 0 : 0.5;
 				if (!thigh || !foot) continue;
 				const ph = (((stride.t / dur + off0) % 1) + 1) % 1, u = ph < STANCE ? ph / STANCE : (ph - STANCE) / (1 - STANCE);
-				const d = (ph < STANCE ? 0.5 - u : -0.5 + u * u * (3 - 2 * u)) * len * stride.w * root.getWorldScale(_v4).y;
-				const fq = wquat(foot, Q()), target = wpos(foot, V());
+				const d = (ph < STANCE ? 0.5 - u : -0.5 + u * u * (3 - 2 * u)) * len * stride.w * size;
+				const fq = turnOf(foot, _fq), target = wpos(foot, _to);
 				target.x += d * (strideDir.x - fw.x); target.z += d * (strideDir.z - fw.z);
-				twoBoneIK(thigh, shin, foot, target);
-				wquat(foot.parent, _q2);
-				foot.quaternion.copy(_q2.invert().multiply(fq));
-				foot.updateMatrixWorld(true);
+				footTo(s, target, fq);
 			}
 		}
 
@@ -578,18 +639,16 @@ export function createRig(root, opts = {}) {
 		// (tiptoe) feet and stretched the legs, so it only runs for them when a clip asks (plant: true)
 		const seated = meta[current]?.noPlant || (meta[current]?.posture === "reared" && !meta[current]?.plant);
 		if (plantEnabled && !seated && !off.has("feet")) {
-			const rootY = wpos(root, _v3).y;
-			for (const s of ["L", "R"]) {
-				const thigh = bone(`thigh.${s}`), shin = bone(`shin.${s}`), foot = bone(`foot.${s}`), toe = bone(`toe.${s}`);
+			for (const s of LR) {
+				const { thigh, foot, toe } = LIMB[s];
 				if (!thigh || !toe) continue;
-				const fp = wpos(foot, V()), tp = wpos(toe, V());
-				const scaleY = root.getWorldScale(_v4).y;
-				const hToe = (tp.y - rootY) / scaleY, hFoot = (fp.y - rootY) / scaleY;
+				const fp = wpos(foot, _fp), tp = wpos(toe, _tp);
+				const hToe = (tp.y - rootY) / size, hFoot = (fp.y - rootY) / size;
 				const contact = hToe < 0.0035 && hFoot < 0.019;
 				const F = feet[s];
 				const gy = ground(tp.x, tp.z, rootY);
 				const lift = gy - rootY; // surface vs. the plane the clip assumes
-				const target = fp.clone();
+				const target = _to.copy(fp);
 				target.y += lift;
 				if (contact) {
 					if (!F.lock) F.lock = { x: fp.x, z: fp.z, ox: 0, oz: 0 };
@@ -604,165 +663,144 @@ export function createRig(root, opts = {}) {
 					target.x += (F.lock.x - fp.x) * F.w;
 					target.z += (F.lock.z - fp.z) * F.w;
 				}
-				if (target.distanceToSquared(fp) > 1e-10) {
-					const fq = wquat(foot, Q()); // keep the animated foot orientation
-					twoBoneIK(thigh, shin, foot, target);
-					wquat(foot.parent, _q2);
-					foot.quaternion.copy(_q2.invert().multiply(fq));
-					foot.updateMatrixWorld(true);
-				}
+				if (target.distanceToSquared(fp) > 1e-10) footTo(s, target, turnOf(foot, _fq)); // (the foot stays turned as it is in the clip)
 			}
 		}
 
-		else for (const s of ["L", "R"]) { feet[s].lock = null; feet[s].w = 0; } // (or its first step on all fours would reach for where it stood before it sat up)
+		else for (const s of LR) { feet[s].lock = null; feet[s].w = 0; } // (or its first step on all fours would reach for where it stood before it sat up)
 
 		// 3b. nothing of it is under the floor: between two clips (a blend) or in one, hips and feet came up to 18 mm into the
 		// counter. The body is raised by what it is short of, the feet stay where they were, or are raised themselves
 		if (hips && !off.has("floor")) {
-			const rootY = wpos(root, _v3).y, up = sunk(soles.body, rootY), foot = { L: sunk(soles.L, rootY), R: sunk(soles.R, rootY) };
-			if (up > 3e-4 || foot.L > 3e-4 || foot.R > 3e-4) {
-				const was = ["L", "R"].map((s) => { const f = bone(`foot.${s}`); return f && [s, wpos(f, V()), wquat(f, Q())]; }).filter(Boolean), paw = up > 3e-4 ? ["L", "R"].map((s) => [s, wpos(bone(`hand.${s}`), V()), wquat(bone(`hand.${s}`), Q())]) : [];
-				if (up > 3e-4) { const p = wpos(hips, V()); p.y += up; hips.position.copy(hips.parent.worldToLocal(p)); hips.updateMatrixWorld(true); }
-				for (const [s, p, q] of was) {
-					if (up <= 3e-4 && foot[s] <= 3e-4) continue;
-					const f = bone(`foot.${s}`); p.y += foot[s];
-					twoBoneIK(bone(`thigh.${s}`), bone(`shin.${s}`), f, p);
-					wquat(f.parent, _q2); f.quaternion.copy(_q2.invert().multiply(q)); f.updateMatrixWorld(true);
+			const up = sunk(soles.body, rootY), footL = sunk(soles.L, rootY), footR = sunk(soles.R, rootY);
+			if (up > 3e-4 || footL > 3e-4 || footR > 3e-4) {
+				for (const s of LR) { const f = LIMB[s].foot; if (f) { wpos(f, _was[s][0]); turnOf(f, _was[s][1]); } if (up > 3e-4) { wpos(LIMB[s].hd, _pawP[s]); turnOf(LIMB[s].hd, _pawQ[s]); } }
+				if (up > 3e-4) { const p = wpos(hips, _hp); p.y += up; hips.position.copy(hips.parent.worldToLocal(p)); place(hips); }
+				for (const s of LR) {
+					const more = s === "L" ? footL : footR; if (!LIMB[s].foot || (up <= 3e-4 && more <= 3e-4)) continue;
+					const [p, q] = _was[s]; p.y += more; footTo(s, p, q);
 				}
-				for (const [s, p, q] of paw) { const h = bone(`hand.${s}`); twoBoneIK(bone(`upper_arm.${s}`), bone(`forearm.${s}`), h, p); wquat(h.parent, _q2); h.quaternion.copy(_q2.invert().multiply(q)); h.updateMatrixWorld(true); } // (the paws stay at their work)
+				if (up > 3e-4) for (const s of LR) { const l = LIMB[s]; reach(l.ua, l.fa, l.hd, _pawP[s]); facing(l.hd, _pawQ[s]); } // (the paws stay at their work)
 			}
 		}
 
 		// 4. hand IK targets. Paws that have to reach further than the arms are long take the back along: it bends forward from
 		// the hips up, a third in each joint, and the neck brings the head up again
-		if (handTurn || (handShift && handShift.lengthSq() > 1e-7)) for (const s of ["L", "R"]) { const h = handTargets[s]; if (h?.w >= 1) continue; const p = wpos(bone(`prop.${s}`) || bone(`hand.${s}`), V()); if (handTurn) p.add(handTurn.to.clone().sub(p).add(p.clone().sub(handTurn.from).applyQuaternion(handTurn.q)).clampLength(0, 0.07)); else p.add(handShift); handTargets[s] = { p: h ? p.lerp(h.p, h.w) : p, w: 1, lean: h?.lean ?? 0.3 }; }
+		if (handTurn || (handShift && handShift.lengthSq() > 1e-7)) for (const s of LR) { const h = handTargets[s]; if (h?.w >= 1) continue; const p = wpos(LIMB[s].pr, V()); if (handTurn) p.add(handTurn.to.clone().sub(p).add(p.clone().sub(handTurn.from).applyQuaternion(handTurn.q)).clampLength(0, 0.07)); else p.add(handShift); handTargets[s] = { p: h ? p.lerp(h.p, h.w) : p, w: 1, lean: h?.lean ?? 0.3 }; }
 		// how a paw lies on what it holds: on a shaft its palm is against the side it is on and its fingers go across, in front (or below, if the shaft
 		// points away); under a heap the palm is up. Fingers are +y of the hand, the palm is -z
-		const palm = {}; for (const s of ["L", "R"]) if (grasp[s] && grasp[s].w > 0.01) {
-			const q = wquat(root, Q()), side = V().set(s === "L" ? -1 : 1, 0, 0).applyQuaternion(q), f = V(), n = V();
-			if (grasp[s].axis) { const a = grasp[s].axis; f.set(0, -0.35, 1).applyQuaternion(q); f.addScaledVector(a, -f.dot(a)).normalize(); n.copy(a).cross(f).normalize(); if (n.dot(side) < 0) n.negate(); }
-			else { f.set(s === "L" ? -0.35 : 0.35, 0, 1).applyQuaternion(q).normalize(); n.set(0, 1, 0); }
-			palm[s] = { w: grasp[s].w, q: Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f.clone().cross(n.clone().negate()), f, n.clone().negate())), at: wpos(bone(`prop.${s}`) || bone(`hand.${s}`), V()) };
+		const palm = {}; for (const s of LR) if (grasp[s] && grasp[s].w > 0.01) {
+			const side = V().set(s === "L" ? -1 : 1, 0, 0).applyQuaternion(rq), f = V(), n = V();
+			if (grasp[s].axis) { const a = grasp[s].axis; f.set(0, -0.35, 1).applyQuaternion(rq); f.addScaledVector(a, -f.dot(a)).normalize(); n.copy(a).cross(f).normalize(); if (n.dot(side) < 0) n.negate(); }
+			else { f.set(s === "L" ? -0.35 : 0.35, 0, 1).applyQuaternion(rq).normalize(); n.set(0, 1, 0); }
+			palm[s] = { w: grasp[s].w, q: Q().setFromRotationMatrix(_m1.makeBasis(f.clone().cross(n.clone().negate()), f, n.clone().negate())), at: wpos(LIMB[s].pr, V()) };
 		}
-		const reachers = ["L", "R"].filter((s) => handTargets[s]?.lean && handTargets[s].w > 0);
-		if (reachers.length && !off.has("lean")) {
-			const back = ["spine_01", "spine_02", "chest"].map(bone).filter(Boolean), axis = V().set(1, 0, 0).applyQuaternion(wquat(root, Q())), q = Q(); let bent = 0;
+		const reachL = handTargets.L?.lean && handTargets.L.w > 0, reachR = handTargets.R?.lean && handTargets.R.w > 0;
+		if ((reachL || reachR) && !off.has("lean")) {
+			const reachers = LR.filter((s) => (s === "L" ? reachL : reachR));
+			const back = [sp1, sp2, chest].filter(Boolean), axis = V().set(1, 0, 0).applyQuaternion(rq), q = Q(); let bent = 0;
 			const most = Math.max(...reachers.map((s) => (handTargets[s].lean === true ? 0.8 : handTargets[s].lean)));
 			const lacks = () => {
 				let lack = 0;
 				for (const s of reachers) {
-					const h = handTargets[s], ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`), a = wpos(ua, V()), b = wpos(fa, V()), c = wpos(hd, V());
-					const goal = h.p.clone().sub(wpos(bone(`prop.${s}`) || hd, V())).multiplyScalar(h.w).add(c);
-					if (palm[s] && bone(`prop.${s}`)) goal.lerp(h.p.clone().sub(bone(`prop.${s}`).getWorldPosition(V()).sub(c).applyQuaternion(wquat(hd, _q2).invert()).applyQuaternion(palm[s].q)), 0.85 * palm[s].w * h.w); // (as the paw will be turned)
+					const h = handTargets[s], { ua, fa, hd, pr, prop } = LIMB[s], a = wpos(ua, _v1), b = wpos(fa, _v2), c = wpos(hd, _wrist);
+					const goal = _goal.copy(h.p).sub(wpos(pr, _cur)).multiplyScalar(h.w).add(c);
+					if (palm[s] && prop) goal.lerp(_cur.sub(c).applyQuaternion(turnOf(hd, _q2).invert()).applyQuaternion(palm[s].q).negate().add(h.p), 0.85 * palm[s].w * h.w); // (as the paw will be turned)
 					lack = Math.max(lack, goal.distanceTo(a) - 0.97 * (a.distanceTo(b) + b.distanceTo(c)));
 				}
 				return lack;
 			};
+			const bend = (ax, a) => { q.setFromAxisAngle(ax, a); for (const b of back) turn(b, q); };
 			if (reachers.length > 1) { // what is beside it, not before it: first the chest turns that way, as far as 30 degrees, so that the far paw gets there too
 				const m = root.worldToLocal(handTargets.L.p.clone().add(handTargets.R.p).multiplyScalar(0.5)), side = Math.atan2(m.x, Math.max(0.02, m.z)), w = Math.min(handTargets.L.w, handTargets.R.w), far = Math.max(0, Math.min(1, lacks() / 0.012)), turn = Math.sign(side) * Math.max(0, Math.min(0.5, Math.abs(side) - 0.2)) * far * far * (3 - 2 * far) * w;
-				if (Math.abs(turn) > 1e-3) { const up = V().set(0, 1, 0); for (const b of back) rotateWorld(b, q.setFromAxisAngle(up, turn / back.length)); axis.applyAxisAngle(up, turn); }
+				if (Math.abs(turn) > 1e-3) { const up = V().set(0, 1, 0); bend(up, turn / back.length); axis.applyAxisAngle(up, turn); }
 			}
 			for (let i = 0; i < 8 && bent < most; i++) {
 				const lack = lacks(); if (lack < 2e-4) break;
-				const an = Math.min(0.14, most - bent, lack / (0.05 * root.getWorldScale(_v4).y)); bent += an;
-				for (const b of back) rotateWorld(b, q.setFromAxisAngle(axis, an / back.length));
+				const an = Math.min(0.14, most - bent, lack / (0.05 * size)); bent += an;
+				bend(axis, an / back.length);
 			}
-			const nk = bone("neck"), hd = bone("head"); if (bent && nk) { rotateWorld(nk, q.setFromAxisAngle(axis, -0.65 * bent)); if (hd) rotateWorld(hd, q.setFromAxisAngle(axis, -0.15 * bent)); } // (it looks where it reaches, chin up over the rim)
+			if (bent && neck) { turn(neck, q.setFromAxisAngle(axis, -0.65 * bent)); if (head) turn(head, q.setFromAxisAngle(axis, -0.15 * bent)); } // (it looks where it reaches, chin up over the rim)
 		}
-		for (const s of ["L", "R"]) if (grasp[s]?.curl) for (const n of [1, 2, 3, 4]) for (const [j, a] of [[1, 0.95], [2, 0.8]]) { const b = bone(`finger_${n}_0${j}.${s}`); if (b) b.quaternion.multiply(_q2.setFromAxisAngle(_v4.set(1, 0, 0), -a * grasp[s].curl * grasp[s].w)); } // (round the handle, towards the palm)
-		for (const s of ["L", "R", "L", "R", "L", "R"]) { // (three times: the wrist turns with the forearm, and takes the paw a few millimetres off)
+		for (const s of LR) if (grasp[s]?.curl) for (const [b, a] of LIMB[s].curl) { b.quaternion.multiply(_q2.setFromAxisAngle(_v4.set(1, 0, 0), -a * grasp[s].curl * grasp[s].w)); b.updateMatrix(); } // (round the handle, towards the palm; placed with the arm)
+		for (let i = 0; i < 3; i++) for (const s of LR) { // (three times: the wrist turns with the forearm, and takes the paw a few millimetres off)
 			const P = palm[s], h = handTargets[s]?.w > 0 ? handTargets[s] : P ? { p: P.at, w: 1 } : null;
 			if (!h) continue;
-			const ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`), pr = bone(`prop.${s}`) || hd;
-			if (P) { putPaw(s, wpos(pr, V()).lerp(h.p, h.w), wquat(hd, Q()).slerp(P.q, 0.85 * grasp[s].w)); continue; }
-			const cur = wpos(pr, V());
-			const wrist = wpos(hd, V());
-			const goal = h.p.clone().sub(cur).multiplyScalar(h.w).add(wrist);
-			twoBoneIK(ua, fa, hd, goal);
+			const { ua, fa, hd, pr } = LIMB[s];
+			if (P) { putPaw(s, wpos(pr, _cur).lerp(h.p, h.w), turnOf(hd, _wq).slerp(P.q, 0.85 * grasp[s].w)); continue; }
+			reach(ua, fa, hd, _goal.copy(h.p).sub(wpos(pr, _cur)).multiplyScalar(h.w).add(wpos(hd, _wrist)));
 		}
 		// §24c: a paw or elbow never goes below the support under it (reared rats' forearms dipped 13-20 mm into
 		// the counter): lift the arm by IK to just above the surface. Hands with an IK target are left alone.
-		if (!off.has("hands")) for (const s of ["L", "R"]) {
+		if (!off.has("hands")) for (const s of LR) {
 			if (handTargets[s]?.w > 0) continue;
-			const ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`);
+			const { ua, fa, hd } = LIMB[s];
 			if (!ua || !fa || !hd) continue;
-			const ry = root.position.y, lift = (up) => { const q = wquat(hd, Q()), w = wpos(hd, V()); twoBoneIK(ua, fa, hd, w.setY(w.y + up)); wquat(hd.parent, _q2); hd.quaternion.copy(_q2.invert().multiply(q)); hd.updateMatrixWorld(true); };
-			const paw = sunk(soles[`paw${s}`], ry); if (paw > 3e-4) lift(paw);
-			const elbow = wpos(fa, V()), ge = ground(elbow.x, elbow.z, ry + 0.03), low = ge > 0 && ge > ry - 0.05 && ge < ry + 0.014 ? ge + 0.01 - elbow.y : 0; if (low <= 3e-4) continue;
+			const ry = root.position.y;
+			const paw = sunk(s === "L" ? soles.pawL : soles.pawR, ry); if (paw > 3e-4) lift(s, paw);
+			const elbow = wpos(fa, _v1), ge = ground(elbow.x, elbow.z, ry + 0.03), low = ge > 0 && ge > ry - 0.05 && ge < ry + 0.014 ? ge + 0.01 - elbow.y : 0; if (low <= 3e-4) continue;
 			// a low elbow swings up about the line from shoulder to wrist, as little as it takes; the paw stays on the floor
 			const a = wpos(ua, V()), ax = wpos(hd, V()).sub(a).normalize(), foot = a.clone().addScaledVector(ax, elbow.clone().sub(a).dot(ax)), e = elbow.clone().sub(foot);
 			const A = e.y, C = V().crossVectors(ax, e).y, R1 = Math.hypot(A, C), h = elbow.y + low - foot.y, top = Math.atan2(C, A), d = Math.acos(THREE.MathUtils.clamp(h / Math.max(R1, 1e-6), -1, 1)), wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x)), t1 = wrap(top - d), t2 = wrap(top + d);
-			if (R1 > 1e-4) { const q = wquat(hd, Q()); rotateWorld(ua, _q1.setFromAxisAngle(ax, Math.abs(t1) < Math.abs(t2) ? t1 : t2)); ua.updateMatrixWorld(true); wquat(hd.parent, _q2); hd.quaternion.copy(_q2.invert().multiply(q)); hd.updateMatrixWorld(true); }
-			const rest = h - R1; if (rest > 1e-3) lift(rest); // (not enough: the whole arm)
+			if (R1 > 1e-4) { const q = turnOf(hd, _wq); turn(ua, _q1.setFromAxisAngle(ax, Math.abs(t1) < Math.abs(t2) ? t1 : t2)); facing(hd, q); }
+			const rest = h - R1; if (rest > 1e-3) lift(s, rest); // (not enough: the whole arm)
 		}
 
 		// 5./6. look-at: rotate chest/neck/head so the *animated* head direction turns toward
 		// the (lagged) target direction; eyes lead with a faster spring and micro-saccades.
-		const head = bone("head"), neck = bone("neck");
-		let grooms = 0; for (const n in actions) if (/^(groom|scratch|wash)/.test(n)) grooms += actions[n].enabled ? actions[n].getEffectiveWeight() : 0; grooms = Math.min(1, grooms); // (it washes where the clip has its head: turned to look at something, the paws would be beside it)
+		let grooms = 0; for (const { a, washes } of played) if (washes) grooms += a.enabled ? a.getEffectiveWeight() : 0; grooms = Math.min(1, grooms); // (it washes where the clip has its head: turned to look at something, the paws would be beside it)
 		if (head && neck && !off.has("look")) {
-			const rq = wquat(root, Q()), rqi = rq.clone().invert();
-			const hp = wpos(head, V());
-			const headFwd = () => V().set(0, 0, 1).applyQuaternion(rqi.clone().multiply(wquat(head, Q())).multiply(headRestInv));
+			const hp = wpos(head, _hp);
 			look.weight += ((look.target ? 1 : 0) - look.weight) * Math.min(1, dt * 2.5);
-			const upw = V().set(0, 1, 0).applyQuaternion(rq), rgt = V().set(1, 0, 0).applyQuaternion(rq);
+			const upw = _up.set(0, 1, 0).applyQuaternion(rq), rgt = _rgt.set(1, 0, 0).applyQuaternion(rq);
 			if (look.weight > 0.001 && look.target) look.goal.copy(look.target);
 			if (look.weight > 0.001) {
-				const want = look.goal.clone().sub(hp).applyQuaternion(rqi).normalize();
-				const sm = look.cur.step(want, sdt).clone().normalize();
-				const f = headFwd();
+				const want = _want.copy(look.goal).sub(hp).applyQuaternion(rqi).normalize();
+				const sm = _v1.copy(look.cur.step(want, sdt)).normalize();
+				const f = headForward(_hfw);
 				let yaw = Math.atan2(sm.x, sm.z) - Math.atan2(f.x, f.z);
 				yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
 				let pitch = Math.asin(THREE.MathUtils.clamp(sm.y, -1, 1)) - Math.asin(THREE.MathUtils.clamp(f.y, -1, 1));
 				const fy = Math.atan2(f.x, f.z); yaw = THREE.MathUtils.clamp(yaw, Math.min(0, -1.3 - fy), Math.max(0, 1.3 - fy)); // (no neck turns further than that, whatever the clip has done already)
 				yaw = THREE.MathUtils.clamp(yaw, -1.2, 1.2) * look.weight * (1 - grooms);
 				pitch = THREE.MathUtils.clamp(pitch, -0.6, 0.5) * look.weight * (1 - grooms);
-				const at = ["L", "R"].map((s) => wpos(bone(`prop.${s}`) || bone(`hand.${s}`), V())); const aq = ["L", "R"].map((s) => wquat(bone(`hand.${s}`), Q()));
+				for (const s of LR) { wpos(LIMB[s].pr, _pawP[s]); turnOf(LIMB[s].hd, _pawQ[s]); }
 				const busy = Math.max(handTargets.L?.w || 0, handTargets.R?.w || 0); // (with its paws at something it looks round with the neck, not the chest)
-				for (const [b, ys, ps] of [[chest, 0.1 * (1 - busy), 0.1 * (1 - busy)], [neck, 0.37 + 0.05 * busy, 0.35], [head, 0.53 + 0.05 * busy, 0.55 + 0.1 * busy]]) {
-					if (!b) continue;
-					_q1.setFromAxisAngle(upw, yaw * ys);
-					_q2.setFromAxisAngle(rgt, -pitch * ps);
-					rotateWorld(b, _q1.multiply(_q2));
-				}
+				const look1 = (b, ys, ps) => { if (b) turn(b, _q1.setFromAxisAngle(upw, yaw * ys).multiply(_q2.setFromAxisAngle(rgt, -pitch * ps))); };
+				look1(chest, 0.1 * (1 - busy), 0.1 * (1 - busy)); look1(neck, 0.37 + 0.05 * busy, 0.35); look1(head, 0.53 + 0.05 * busy, 0.55 + 0.1 * busy);
 				// the chest turns with it, the paws stay where they are and as they are if they hold something or are on the floor
-				if (chest) ["L", "R"].forEach((s, i) => { if (handTargets[s]?.w > 0 || grasp[s] || at[i].y < root.position.y + 0.035) putPaw(s, at[i], aq[i]); }); // (empty paws before its chest go along with it)
+				if (chest) for (const s of LR) if (handTargets[s]?.w > 0 || grasp[s] || _pawP[s].y < root.position.y + 0.035) putPaw(s, _pawP[s], _pawQ[s]); // (empty paws before its chest go along with it)
 			}
 			look.saccT -= dt;
 			if (look.saccT <= 0) { look.saccT = 0.25 + R() * 1.4; look.sacc.set((R() - 0.5) * 0.09, (R() - 0.5) * 0.05, 0); }
-			const f = headFwd();
+			const f = headForward(_hfw);
 			let ey = look.sacc.x, ep = look.sacc.y;
 			if (look.weight > 0.01) {
-				const want = look.goal.clone().sub(hp).applyQuaternion(rqi).normalize();
-				const e = look.eye.step(want, sdt).clone().normalize();
+				const want = _want.copy(look.goal).sub(hp).applyQuaternion(rqi).normalize();
+				const e = _v1.copy(look.eye.step(want, sdt)).normalize();
 				let dy = Math.atan2(e.x, e.z) - Math.atan2(f.x, f.z);
 				dy = Math.atan2(Math.sin(dy), Math.cos(dy));
 				const dp = Math.asin(THREE.MathUtils.clamp(e.y, -1, 1)) - Math.asin(THREE.MathUtils.clamp(f.y, -1, 1));
 				ey += THREE.MathUtils.clamp(dy, -0.55, 0.55) * look.weight;
 				ep += THREE.MathUtils.clamp(dp, -0.35, 0.35) * look.weight;
 			}
-			const hq = rqi.clone().multiply(wquat(head, Q())).multiply(headRestInv);
-			const hup = V().set(0, 1, 0).applyQuaternion(hq).applyQuaternion(rq), hr = V().set(1, 0, 0).applyQuaternion(hq).applyQuaternion(rq);
-			for (const s of ["L", "R"]) {
-				const e = bone(`eye.${s}`);
-				if (!e) continue;
-				_q1.setFromAxisAngle(hup, ey);
-				_q2.setFromAxisAngle(hr, -ep);
-				rotateWorld(e, _q1.multiply(_q2));
-			}
+			const hq = _hq; // (headForward left the turn of the head in it)
+			const hup = _hup.set(0, 1, 0).applyQuaternion(hq).applyQuaternion(rq), hr = _hrt.set(1, 0, 0).applyQuaternion(hq).applyQuaternion(rq);
+			for (const s of LR) { const e = LIMB[s].eye; if (e) turn(e, _q1.setFromAxisAngle(hup, ey).multiply(_q2.setFromAxisAngle(hr, -ep))); }
 			if (look.target) {
-				const d = look.target.clone().sub(hp).normalize();
+				const d = _want.copy(look.target).sub(hp).normalize();
 				if (look.lastDir.lengthSq() > 0 && d.angleTo(look.lastDir) > 0.45 && blink.phase < 0) { blink.phase = 0; blink.dbl = false; }
 				look.lastDir.copy(d);
 			}
 		}
 
 		// 6b. the head stays out of what the rat holds or stands at: it is lifted as far as that takes (setClear)
-		const skull = own.shells.find((H) => H.chin), onTool = []; // its paws on a tool cannot give way: then the head does, too
-		if (skull) for (const q of ["L", "R"]) if (handTargets[q]?.w > 0.2) for (const [b, p, k] of own.arms[q] || []) if (k) onTool.push(p.clone().applyMatrix4(b.matrixWorld));
+		const skull = own.skull; onTool.length = 0; // its paws on a tool cannot give way: then the head does, too
+		if (skull) for (const s of LR) if (handTargets[s]?.w > 0.2) for (const [b, p, k] of own.arms[s] || NONE) if (k) onTool.push((_pool[onTool.length] ||= V()).copy(p).applyMatrix4(b.matrixWorld));
 		if (head && neck && (clear.list.length || onTool.length || clear.a > 1e-3) && !off.has("clear")) {
-			const ns = bone("nose") || head, sc = root.getWorldScale(_v4).y, h0 = V(), n0 = V(), p = V(), rgt = V().set(1, 0, 0).applyQuaternion(wquat(root, Q())), kN = neck.quaternion.clone(), kH = head.quaternion.clone();
-			const tilt = (a) => { neck.quaternion.copy(kN); head.quaternion.copy(kH); neck.updateMatrixWorld(true); if (a) { rotateWorld(neck, _q1.setFromAxisAngle(rgt, -0.55 * a)); rotateWorld(head, _q1.setFromAxisAngle(rgt, -0.45 * a)); } };
+			const ns = bone("nose") || head, sc = size, h0 = _h0, n0 = _n0, p = _cp, rgt = _ax.set(1, 0, 0).applyQuaternion(rq), kN = _kN.copy(neck.quaternion), kH = _kH.copy(head.quaternion);
+			let at = 0; // (how far it is lifted now)
+			const tilt = (a) => { if (a === at) return; at = a; neck.quaternion.copy(kN); head.quaternion.copy(kH); head.updateMatrix(); if (!a) return place(neck); neck.updateMatrix(); mul(neck); swing(neck, _q1.setFromAxisAngle(rgt, -0.55 * a)); neck.updateMatrix(); mul(neck); mul(head); turn(head, _q1.setFromAxisAngle(rgt, -0.45 * a)); for (const c of neck.children) if (c !== head) { mul(c); follow(c); } };
 			const deep = () => { // how far it is in one of them
 				wpos(head, h0); wpos(ns, n0); let d = 0;
 				for (const c of clear.list) for (const [u, r] of HEAD_BALLS) { p.lerpVectors(h0, n0, u); const R = r * sc; if (p.y + R < c.y0) continue; d = Math.max(d, Math.min(c.r + R - Math.hypot(p.x - c.x, p.z - c.z), c.y1 + R - p.y)); }
@@ -782,40 +820,43 @@ export function createRig(root, opts = {}) {
 		// 6c. its paws and forearms stay out of its own head and body: whatever the clip, the reach or the turned head does, they lie
 		// against the skin (a little in it: it gives)
 		const washing = 1 - grooms;
-		if (own.shells.length && !off.has("own")) for (const s of ["L", "R"]) {
-			const A = own.arms[s], h = handTargets[s], S = own.push[s], ua = bone(`upper_arm.${s}`), fa = bone(`forearm.${s}`), hd = bone(`hand.${s}`); if (!A || !ua || !fa || !hd) continue;
-			const most = 0.045 + (0.006 - 0.045) * Math.min(1, (h?.w > 0 ? h.w : 0) * 1.4), w0 = wpos(hd, V()), D = V(), dir = V(), q = V(), best = V(), sc = root.getWorldScale(_v4).y, qu = ua.quaternion.clone(), qf = fa.quaternion.clone(), down = V(), fwd = V();
-			const cb = !h && washing > 0 && bone("chest"), cy = cb ? wpos(cb, dir).y - root.position.y : 0; // empty paws of a rat on its haunches, that the clip has in its chest or under its chin, rest before the chest, elbows at its sides
-			if (cy > 0.06 * sc) {
-				let in0 = 0; for (const H of own.shells) { H.inv.copy(H.bone.matrixWorld).invert(); for (const [b, p, k] of A) if (k) in0 = Math.max(in0, inShell(H.shell, q.copy(p).applyMatrix4(b.matrixWorld).applyMatrix4(H.inv), best)); }
-				const w = washing * THREE.MathUtils.smoothstep(in0, 0.0005, 0.005); if (w > 0) { q.set(s === "L" ? 0.013 : -0.013, -0.008, 0.036).multiplyScalar(sc).applyQuaternion(wquat(root, _q1)).add(dir); D.copy(q).sub(w0).multiplyScalar(w).clampLength(0, most); twoBoneIK(ua, fa, hd, q.copy(w0).add(D)); }
-			}
-			for (let i = 0; i < 6; i++) {
-				let deep = 0;
-				for (const H of own.shells) {
-					H.inv.copy(H.bone.matrixWorld).invert(); down.set(s === "L" ? 0.25 : -0.25, -1, 0.45).applyQuaternion(root.quaternion).transformDirection(H.inv); fwd.set(s === "L" ? 0.2 : -0.2, 0, 1).applyQuaternion(root.quaternion).transformDirection(H.inv);
-					for (const [b, p, k, f] of A) { if (!k) continue; const soft = H.soft * f; // (a forearm sinks into the fur a little, a paw lies on it: its fingers would come out again)
-						q.copy(p).applyMatrix4(b.matrixWorld).applyMatrix4(H.inv); let e = inShell(H.shell, q, dir) - soft; if (e <= 0) continue;
-						let u = H.chin * washing * THREE.MathUtils.smoothstep(-dir.dot(down), -0.3, 0.4); // washing its face it wipes over the skin; else a paw does not go up over cheek and eye but down and out under the chin
-						if (!H.chin && (u = THREE.MathUtils.smoothstep(-dir.dot(fwd), -0.5, 0.2))) dir.lerp(fwd, 0.8 * u); // out of its chest or belly to the front, never through to the back or the side
-						if (u > 0) { if (H.chin) dir.lerp(down, u); dir.normalize(); _own.copy(q); let l = 0; do { l += 0.002; _own.addScaledVector(dir, 0.002); } while (l < 0.05 && inShell(H.shell, _own, _own2) > soft); e = Math.max(e, l - 0.001); }
-						e *= k; if (e > deep) { deep = e; best.copy(dir).transformDirection(H.bone.matrixWorld); }
-					}
+		if (own.shells.length && !off.has("own")) {
+			for (const H of own.shells) H.inv.copy(H.bone.matrixWorld).invert(); // (the arms do not move them)
+			for (const s of LR) {
+				const A = own.balls[s], h = handTargets[s], S = own.push[s], { ua, fa, hd } = LIMB[s]; if (!A || !ua || !fa || !hd) continue;
+				const most = 0.045 + (0.006 - 0.045) * Math.min(1, (h?.w > 0 ? h.w : 0) * 1.4), w0 = wpos(hd, _w0), D = _D.set(0, 0, 0), dir = _dir, q = _q, best = _best, sc = size, qu = _qu.copy(ua.quaternion), qf = _qf.copy(fa.quaternion), down = _down, fwd = _fwd;
+				const cb = !h && washing > 0 && chest, cy = cb ? wpos(cb, dir).y - root.position.y : 0; // empty paws of a rat on its haunches, that the clip has in its chest or under its chin, rest before the chest, elbows at its sides
+				if (cy > 0.06 * sc) {
+					let in0 = 0; for (const H of own.shells) for (const g of A) if (!beside(H, g)) for (const [b, p, k] of g.P) if (k) in0 = Math.max(in0, inShell(H.shell, q.copy(p).applyMatrix4(b.matrixWorld).applyMatrix4(H.inv), best));
+					const w = washing * THREE.MathUtils.smoothstep(in0, 0.0005, 0.005); if (w > 0) { q.set(s === "L" ? 0.013 : -0.013, -0.008, 0.036).multiplyScalar(sc).applyQuaternion(rq).add(dir); D.copy(q).sub(w0).multiplyScalar(w).clampLength(0, most); reach(ua, fa, hd, q.copy(w0).add(D)); }
 				}
-				if (deep < 3e-4) break;
-				D.addScaledVector(best, deep * sc * 1.05).clampLength(0, most); twoBoneIK(ua, fa, hd, q.copy(w0).add(D));
-			}
-			if (D.lengthSq() < 1e-9 && S.lengthSq() < 1e-7) { S.set(0, 0, 0); if (!(Math.abs(own.swing?.[s]) > 1e-3)) continue; }
-			S.lerp(D, Math.min(1, dt * (D.lengthSq() > S.lengthSq() ? 45 : 18))); ua.quaternion.copy(qu); fa.quaternion.copy(qf); ua.updateMatrixWorld(true); if (S.lengthSq() > 1e-8) twoBoneIK(ua, fa, hd, q.copy(w0).add(S));
-			// the paw stays where it is now (on a handle, or against the fur): if the forearm is still inside, the elbow swings out, about the line from shoulder to wrist
-			const O = (own.swing ||= { L: 0, R: 0 }); let want = 0;
-			if (!h || h.w > 0.7 || Math.abs(O[s]) > 1e-3) {
-				const ku = ua.quaternion.clone(), kh = hd.quaternion.clone(), hq = wquat(hd, Q()), line = wpos(hd, V()).sub(wpos(ua, V())).normalize();
-				const turn = (a) => { ua.quaternion.copy(ku); hd.quaternion.copy(kh); ua.updateMatrixWorld(true); if (a) { rotateWorld(ua, _q1.setFromAxisAngle(line, a)); wquat(hd.parent, _q2); hd.quaternion.copy(_q2.invert().multiply(hq)); hd.updateMatrixWorld(true); } };
-				const deep = () => { let d = 0; for (const H of own.shells) { H.inv.copy(H.bone.matrixWorld).invert(); for (const [b, p, k, f] of A) d = Math.max(d, (k || 1) * (inShell(H.shell, q.copy(p).applyMatrix4(b.matrixWorld).applyMatrix4(H.inv), dir) - H.soft * f)); } return d; };
-				let least = !h || h.w > 0.7 ? deep() : 0;
-				if (least > 0.002) for (const a of [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2]) { turn(a); const d = deep(); if (d < least - 5e-4) { least = d; want = a; } if (d <= 0.001) break; }
-				O[s] += (want - O[s]) * Math.min(1, dt * (Math.abs(want) > Math.abs(O[s]) ? 45 : 12)); turn(Math.abs(O[s]) > 1e-3 ? O[s] : 0);
+				for (let i = 0; i < 6; i++) {
+					let deep = 0;
+					for (const H of own.shells) {
+						let ways = false; // (down and fwd are worked out)
+						for (const g of A) { if (beside(H, g)) continue; for (const [b, p, k, f] of g.P) { if (!k) continue; const soft = H.soft * f; // (a forearm sinks into the fur a little, a paw lies on it: its fingers would come out again)
+							q.copy(p).applyMatrix4(b.matrixWorld).applyMatrix4(H.inv); let e = inShell(H.shell, q, dir) - soft; if (e <= 0) continue;
+							if (!ways) { ways = true; down.set(s === "L" ? 0.25 : -0.25, -1, 0.45).applyQuaternion(root.quaternion).transformDirection(H.inv); fwd.set(s === "L" ? 0.2 : -0.2, 0, 1).applyQuaternion(root.quaternion).transformDirection(H.inv); }
+							let u = H.chin * washing * THREE.MathUtils.smoothstep(-dir.dot(down), -0.3, 0.4); // washing its face it wipes over the skin; else a paw does not go up over cheek and eye but down and out under the chin
+							if (!H.chin && (u = THREE.MathUtils.smoothstep(-dir.dot(fwd), -0.5, 0.2))) dir.lerp(fwd, 0.8 * u); // out of its chest or belly to the front, never through to the back or the side
+							if (u > 0) { if (H.chin) dir.lerp(down, u); dir.normalize(); _own.copy(q); let l = 0; do { l += 0.002; _own.addScaledVector(dir, 0.002); } while (l < 0.05 && inShell(H.shell, _own, _own2) > soft); e = Math.max(e, l - 0.001); }
+							e *= k; if (e > deep) { deep = e; best.copy(dir).transformDirection(H.bone.matrixWorld); }
+						} }
+					}
+					if (deep < 3e-4) break;
+					D.addScaledVector(best, deep * sc * 1.05).clampLength(0, most); reach(ua, fa, hd, q.copy(w0).add(D));
+				}
+				if (D.lengthSq() < 1e-9 && S.lengthSq() < 1e-7) { S.set(0, 0, 0); if (!(Math.abs(own.swing?.[s]) > 1e-3)) continue; }
+				S.lerp(D, Math.min(1, dt * (D.lengthSq() > S.lengthSq() ? 45 : 18))); ua.quaternion.copy(qu); fa.quaternion.copy(qf); fa.updateMatrix(); if (S.lengthSq() > 1e-8) { ua.updateMatrix(); mul(ua); mul(fa); mul(hd); reach(ua, fa, hd, q.copy(w0).add(S)); } else place(ua);
+				// the paw stays where it is now (on a handle, or against the fur): if the forearm is still inside, the elbow swings out, about the line from shoulder to wrist
+				const O = (own.swing ||= { L: 0, R: 0 }); let want = 0;
+				if (!h || h.w > 0.7 || Math.abs(O[s]) > 1e-3) {
+					const ku = _ku.copy(ua.quaternion), kh = _kh.copy(hd.quaternion), hq = turnOf(hd, _wq), line = wpos(hd, _line).sub(wpos(ua, _v1)).normalize();
+					let at = 0; const to = (a) => { if (a === at) return; at = a; ua.quaternion.copy(ku); hd.quaternion.copy(kh); hd.updateMatrix(); if (a) { ua.updateMatrix(); mul(ua); turn(ua, _q1.setFromAxisAngle(line, a)); facing(hd, hq); } else place(ua); };
+					let least = !h || h.w > 0.7 ? ownDepth(A) : 0;
+					if (least > 0.002) for (const a of ELBOWS) { to(a); const d = ownDepth(A); if (d < least - 5e-4) { least = d; want = a; } if (d <= 0.001) break; }
+					O[s] += (want - O[s]) * Math.min(1, dt * (Math.abs(want) > Math.abs(O[s]) ? 45 : 12)); to(Math.abs(O[s]) > 1e-3 ? O[s] : 0);
+				}
 			}
 		}
 
@@ -829,12 +870,11 @@ export function createRig(root, opts = {}) {
 			bl = p < close ? (p / close) ** 2 : p < close + hold ? 1 : p < close + hold + open ? 1 - ((p - close - hold) / open) ** 0.7 : 0;
 			if (p > close + hold + open) { blink.phase = blink.dbl ? -0.08 : -1; if (blink.dbl) { blink.dbl = false; blink.phase = 0 - 0.08; } }
 		}
-		const face = {};
 		for (const k of FACE_KEYS) face[k] = 0;
-		for (const [n, a] of Object.entries(actions)) {
+		for (const { name, a } of played) {
 			const w = a.getEffectiveWeight();
-			if (w < 1e-3 || !meta[n]?.face) continue;
-			for (const k of FACE_KEYS) { const v = faceValue(n, k); if (v != null) face[k] += v * w; }
+			if (w < 1e-3 || !meta[name]?.face) continue;
+			for (const k of FACE_KEYS) { const v = faceValue(name, k); if (v != null) face[k] += v * w; }
 		}
 		// external face (e.g. a dance pose): blended in by weight; unknown keys are ignored silently
 		if (faceOverride && faceOverride.w > 0) for (const k of FACE_KEYS) if (faceOverride.v[k] != null) face[k] += (faceOverride.v[k] - face[k]) * faceOverride.w;
@@ -842,170 +882,167 @@ export function createRig(root, opts = {}) {
 		face.blink_R = Math.min(1, Math.max(face.blink_R, bl * 0.97));
 		if (actions.nap) { const w = Math.min(1, 1.3 * actions.nap.getEffectiveWeight()); face.blink_L = Math.max(face.blink_L, w); face.blink_R = Math.max(face.blink_R, w); } // (the clip leaves them a slit open)
 		for (const k of FACE_KEYS) setMorph(k, face[k]);
-		for (const s of ["L", "R"]) if (lids[s]) { const k = face[`blink_${s}`] ** 3; lids[s].eye.position.copy(lids[s].at).addScaledVector(lids[s].in, 0.0025 * k); lids[s].eye.scale.setScalar(1 - 0.45 * k); } // a shut eye is a flat disc: it draws back until only its edge shows, or from above it looks half open
-		if (!hasMorph("blink_L") && !off.has("face")) {
-			for (const s of ["L", "R"]) {
+		for (const s of LR) if (lids[s]) { const k = (s === "L" ? face.blink_L : face.blink_R) ** 3, e = lids[s].eye; e.position.copy(lids[s].at).addScaledVector(lids[s].in, 0.0025 * k); e.scale.setScalar(1 - 0.45 * k); place(e); } // a shut eye is a flat disc: it draws back until only its edge shows, or from above it looks half open
+		if (!lidMorph && !off.has("face")) {
+			for (const s of LR) {
 				const lid = bone(`lid_upper.${s}`);
 				if (!lid) continue;
-				rotateWorld(lid, _q1.setFromAxisAngle(V().set(1, 0, 0).applyQuaternion(wquat(root, Q())), 1.35 * face[`blink_${s}`]));
+				turn(lid, _q1.setFromAxisAngle(_v1.set(1, 0, 0).applyQuaternion(rq), 1.35 * face[`blink_${s}`]));
 			}
 		}
 		S.face = face;
 
 		// 9. ear + whisker springs from head acceleration (head-local)
 		if (head && !off.has("ears")) {
-			const hp = wpos(head, V());
+			const hp = wpos(head, _hp);
 			if (!headPrev.init) { headPrev.p.copy(hp); headPrev.init = true; }
-			const v = hp.clone().sub(headPrev.p).divideScalar(Math.max(dt, 1e-4));
-			const acc = v.clone().sub(headPrev.v).divideScalar(Math.max(dt, 1e-4)).clampLength(0, 30);
+			const v = _vel.copy(hp).sub(headPrev.p).divideScalar(Math.max(dt, 1e-4));
+			const acc = _acc.copy(v).sub(headPrev.v).divideScalar(Math.max(dt, 1e-4)).clampLength(0, 30);
 			headPrev.v.copy(v); headPrev.p.copy(hp);
-			const rq = wquat(root, Q());
-			const la = acc.applyQuaternion(rq.clone().invert()); // character frame: x right(left), y up, z fwd
-			const right = V().set(1, 0, 0).applyQuaternion(rq), fw = V().set(0, 0, 1).applyQuaternion(rq);
-			for (const s of ["L", "R"]) {
+			const la = _la.copy(acc).applyQuaternion(rqi); // character frame: x right(left), y up, z fwd
+			const right = _rgt.set(1, 0, 0).applyQuaternion(rq), fw = _fw.set(0, 0, 1).applyQuaternion(rq);
+			for (const s of LR) {
 				const sg = s === "L" ? 1 : -1;
-				const e1 = bone(`ear_01.${s}`), e2 = bone(`ear_02.${s}`);
+				const { e1, e2, whiskers: w } = LIMB[s];
 				const o = ears[s].step(_v1.set(-la.z * 0.9 + la.y * 0.3, la.x * 0.6 * sg, 0), sdt);
-				if (e1) {
-					rotateWorld(e1, _q1.setFromAxisAngle(right, THREE.MathUtils.clamp(o.x, -0.5, 0.5)).multiply(_q2.setFromAxisAngle(fw, THREE.MathUtils.clamp(o.y, -0.4, 0.4) * sg)));
-				}
-				if (e2) rotateWorld(e2, _q1.setFromAxisAngle(right, THREE.MathUtils.clamp(o.x * 0.8, -0.5, 0.5)));
-				const w = bone(`whiskers.${s}`);
-				const wo = ears["w" + s].step(_v1.set(-la.y * 0.5 - la.z * 0.3, la.x * 0.3 * sg, 0), sdt);
-				if (w) rotateWorld(w, _q1.setFromAxisAngle(right, THREE.MathUtils.clamp(wo.x, -0.3, 0.3)));
+				if (e1) turn(e1, _q1.setFromAxisAngle(right, THREE.MathUtils.clamp(o.x, -0.5, 0.5)).multiply(_q2.setFromAxisAngle(fw, THREE.MathUtils.clamp(o.y, -0.4, 0.4) * sg)));
+				if (e2) turn(e2, _q1.setFromAxisAngle(right, THREE.MathUtils.clamp(o.x * 0.8, -0.5, 0.5)));
+				const wo = (s === "L" ? ears.wL : ears.wR).step(_v1.set(-la.y * 0.5 - la.z * 0.3, la.x * 0.3 * sg, 0), sdt);
+				if (w) turn(w, _q1.setFromAxisAngle(right, THREE.MathUtils.clamp(wo.x, -0.3, 0.3)));
 			}
 		}
 
 		// 8. tail verlet
 		if (tail.on && !off.has("tail")) updateTail(sdt);
+		for (const s of LR) if (grasp[s]?.curl) follow(LIMB[s].hd); // (a paw that let go: its fingers were bent after its arm was placed)
 	}
 
 	const BEND = [[2, 0.96], [4, 0.86], [8, 0.62]], STIFF = 0.22, FOLD = 0.68; // (FOLD: the most that one joint ever bends, rad)
 	const climb = (q) => (q.y < root.position.y - 0.003 ? q.y + 0.016 : Math.max(q.y, root.position.y) + 0.02); // how high the next piece can lie, from one that is at q
+	const lengths = (L) => { if (!L.len) { L.len = [0]; for (let i = 1; i < L.length; i++) L.len.push(Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1], L[i][2] - L[i - 1][2])); } return L.len; }; // of the pieces of a lane (it stays the same as long as the rat does)
 	const laneFrom = (p) => { // how far along its lane the third joint is (the hips move about while it stays)
-		const L = lane.line; let best = 1e9, at = 0, s = 0;
-		for (let i = 1; i < Math.min(L.length, 7); i++) { const [ax, , az] = L[i - 1], dx = L[i][0] - ax, dz = L[i][2] - az, l = Math.hypot(dx, L[i][1] - L[i - 1][1], dz), u = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(p.x - ax - dx * u, p.z - az - dz * u); if (d < best) { best = d; at = s + l * u; } s += l; }
+		const L = lane.line, len = lengths(L); let best = 1e9, at = 0, s = 0;
+		for (let i = 1; i < Math.min(L.length, 7); i++) { const ax = L[i - 1][0], az = L[i - 1][2], dx = L[i][0] - ax, dz = L[i][2] - az, l = len[i], u = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(p.x - ax - dx * u, p.z - az - dz * u); if (d < best) { best = d; at = s + l * u; } s += l; }
 		return at;
 	};
 	const laneAt = (s, u, out) => { // the point s along it; its end stirs a little
-		const L = lane.line; let i = 1, l = 0; for (; i < L.length; i++) { l = Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1], L[i][2] - L[i - 1][2]); if (s <= l || i === L.length - 1) break; s -= l; }
+		const L = lane.line, len = lengths(L); let i = 1, l = 0; for (; i < L.length; i++) { l = len[i]; if (s <= l || i === L.length - 1) break; s -= l; }
 		if (i >= L.length) return null; const a = L[i - 1], b = L[i], k = s / (l || 1), dx = b[0] - a[0], dz = b[2] - a[2], q = 0.004 * u * u * u * Math.sin(lane.t * 0.9 + seed * 1.7) / (Math.hypot(dx, dz) || 1);
 		return out.set(a[0] + dx * k + dz * q, a[1] + (b[1] - a[1]) * k, a[2] + dz * k - dx * q);
 	};
 	const _tH = V(), _tC = V(), _tW = V();
 	const girthAt = (o, y) => { const P = o.prof, h = y - o.y0; if (h < P[0][0] - 0.004 || h > P[P.length - 1][0] + 0.003) return 0; for (let i = 1; i < P.length; i++) if (h <= P[i][0]) { const k = Math.max(0, (h - P[i - 1][0]) / (P[i][0] - P[i - 1][0])); return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * k + 0.003; } return P[P.length - 1][1] + 0.003; }; // how wide a bowl is at a height
+	const away = (o, x, z) => { const X = x - o.mx, Z = z - o.mz; return X * X + Z * Z > o.far; }; // (well clear of one of `others`: the quick answer, mostly)
+	const inside = (o, x, z, y) => {
+		if (o.hx) { const X = x - o.ax, Z = z - o.az, u = Math.abs(X * o.c - Z * o.s) - o.hx, v = Math.abs(X * o.s + Z * o.c) - o.hz; return -(u > 0 || v > 0 ? Math.hypot(Math.max(u, 0), Math.max(v, 0)) : Math.max(u, v)); }
+		const u = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))); return (o.prof ? girthAt(o, y) : o.r) - Math.hypot(x - o.ax - o.dx * u, z - o.az - o.dz * u);
+	};
+	const touches = (x, z, y) => { for (let i = 0; i < others.length; i++) if (!away(others[i], x, z) && inside(others[i], x, z, y) > 0) return true; return false; };
+	const barred = (x, z, g, top) => g > top || g < root.position.y - 0.16 || !!opts.solid?.(x, z, root.position.y + 0.03, root.position.y + 0.1); // (g: the ground there. solid: a wall higher than the ground lookup goes, as the backsplash is behind the tomato board)
+	const ROUND_BY = [0.35, 0.7, 1.05, 1.4, 1.75, -0.35, -0.7, -1.05, -1.4, -1.75, 2.2, -2.2], COS = Math.cos(FOLD) + 1e-9, COS2 = Math.cos(FOLD * 1.15) + 1e-9;
+	const bends = (a, b, cos, most) => { const d = Math.sqrt(a.lengthSq() * b.lengthSq()); return (d === 0 || a.dot(b) / d <= cos) && a.angleTo(b) > most; }; // (cos: a hair more than that of `most`; it saves the arc cosine)
+	const _tA = V(), tailRest = []; for (const b of tailBones) for (const c of b.children) if (!tailBones.includes(c)) tailRest.push(c);
+	const anim = tailBones.map(V), pull = []; if (anim.length) anim.push(V()); // anim: where the clip has it; pull: how strongly it is drawn there, sideways and up
+	for (let i = 0; i < anim.length; i++) pull.push([0.10 * Math.pow(1 - i / anim.length, 0.8) + 0.02, 0.05 * Math.pow(1 - i / anim.length, 1.5) + 0.003]);
 	function updateTail(dt) {
-		const n = tailBones.length;
-		const anim = [];
-		for (let i = 0; i < n; i++) anim.push(wpos(tailBones[i], V()));
+		const n = tailBones.length, m = anim.length, rootY = root.position.y;
+		for (let i = 0; i < n; i++) wpos(tailBones[i], anim[i]);
 		// tip = last bone head + its direction * segment length
 		const lastLen = anim[n - 1].distanceTo(anim[n - 2]);
-		const tipDir = V().set(0, 1, 0).applyQuaternion(wquat(tailBones[n - 1], Q()));
-		anim.push(anim[n - 1].clone().addScaledVector(tipDir, lastLen));
-		const m = anim.length;
+		anim[n].copy(anim[n - 1]).addScaledVector(_v1.set(0, 1, 0).applyQuaternion(turnOf(tailBones[n - 1], _q2)), lastLen);
 		if (tail.p.length !== m) {
 			tail.p = anim.map((a) => a.clone());
 			tail.pp = anim.map((a) => a.clone());
 			tail.len = anim.slice(1).map((a, i) => a.distanceTo(anim[i]));
+			tail.least = BEND.map(([gap, open]) => tail.p.map((_, i) => { let l = 0; for (let k = i - gap; k < i; k++) l += tail.len[k]; return l * open; }));
 			if (lane?.w > 0.5) { let s = laneFrom(anim[2]); for (let i = 3; i < m; i++) if (laneAt(s += tail.len[i - 1], i / m, _v1)) { tail.p[i].copy(_v1); tail.pp[i].copy(_v1); } } // (it lies where it lay)
 		}
-		const g = -9.8 * dt * dt;
-		const scale = root.getWorldScale(_v4).y;
-		const lw = lane?.w || 0; let at = lw ? laneFrom(anim[2]) : 0;
+		const T = tail.p, len = tail.len, g = -9.8 * dt * dt;
+		const lw = lane?.w || 0, drag = 0.94 - 0.14 * lw; let at = lw ? laneFrom(anim[2]) : 0;
 		for (let i = 1; i < m; i++) {
-			const p = tail.p[i], pp = tail.pp[i];
-			const vel = _v1.copy(p).sub(pp).multiplyScalar(0.94 - 0.14 * lw); // air drag
+			const p = T[i], pp = tail.pp[i], to = anim[i];
+			const vx = (p.x - pp.x) * drag, vy = (p.y - pp.y) * drag, vz = (p.z - pp.z) * drag; // air drag
 			pp.copy(p);
-			p.add(vel);
+			p.x += vx; p.y += vy; p.z += vz;
 			p.y += g;
 			// pull toward the animated pose: the clip steers the base and the tail's lateral
 			// S-curve (bending stiffness in the horizontal plane), gravity owns the vertical
 			const own = i <= 2 ? 1 : 1 - lw;
-			const kh = i <= 2 ? 0.45 : own * (0.10 * Math.pow(1 - i / m, 0.8) + 0.02);
-			const kv = i <= 2 ? 0.45 : own * (0.05 * Math.pow(1 - i / m, 1.5) + 0.003);
-			if (lw > 0 && i > 2) laneAt(at += tail.len[i - 1], i / m, _v1) && p.addScaledVector(_v1.sub(p), lw * Math.min(0.2, 0.05 * (i - 2)));
-			p.x += (anim[i].x - p.x) * kh;
-			p.z += (anim[i].z - p.z) * kh;
-			p.y += (anim[i].y - p.y) * kv;
+			const kh = i <= 2 ? 0.45 : own * pull[i][0];
+			const kv = i <= 2 ? 0.45 : own * pull[i][1];
+			if (lw > 0 && i > 2) laneAt(at += len[i - 1], i / m, _v1) && p.addScaledVector(_v1.sub(p), lw * Math.min(0.2, 0.05 * (i - 2)));
+			p.x += (to.x - p.x) * kh;
+			p.z += (to.z - p.z) * kh;
+			p.y += (to.y - p.y) * kv;
 		}
-		tail.p[0].copy(anim[0]);
+		T[0].copy(anim[0]);
 		tail.pp[0].copy(anim[0]);
-		const r = 0.0035 * scale;
+		const r = 0.0035 * size;
 		for (let it = 0; it < 4; it++) {
 			for (let i = 1; i < m; i++) {
-				const a = tail.p[i - 1], b = tail.p[i];
-				const d = _v1.copy(b).sub(a);
-				const L = d.length() || 1e-6;
-				const corr = (L - tail.len[i - 1]) / L;
-				if (i === 1) b.addScaledVector(d, -corr);
-				else { a.addScaledVector(d, corr * 0.5); b.addScaledVector(d, -corr * 0.5); }
+				const a = T[i - 1], b = T[i], dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+				const L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+				const corr = (L - len[i - 1]) / L;
+				if (i === 1) { b.x += dx * -corr; b.y += dy * -corr; b.z += dz * -corr; }
+				else { const h = corr * 0.5, k = -corr * 0.5; a.x += dx * h; a.y += dy * h; a.z += dz * h; b.x += dx * k; b.y += dy * k; b.z += dz * k; }
 			}
 			// a tail does not fold: any three points in a row stay at least 96% as far apart as their two segments are
 			// long (a bend of 33 deg), five in a row 86%. Without it a tail squeezed under a reared rat lay in a zigzag
-			for (const [gap, open] of BEND) for (let i = gap; i < m; i++) {
-				const a = tail.p[i - gap], b = tail.p[i];
-				let least = 0;
-				for (let k = i - gap; k < i; k++) least += tail.len[k];
-				least *= open;
-				const d = _v1.copy(b).sub(a), L = d.length() || 1e-6;
+			for (let j = 0; j < BEND.length; j++) for (let gap = BEND[j][0], i = gap; i < m; i++) {
+				const a = T[i - gap], b = T[i], least = tail.least[j][i];
+				let dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z; const L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
 				if (L >= least) continue;
-				d.multiplyScalar((least - L) / L);
-				if (i === gap) b.add(d);
-				else { b.addScaledVector(d, 0.65); a.addScaledVector(d, -0.35); }
+				const k = (least - L) / L; dx *= k; dy *= k; dz *= k;
+				if (i === gap) { b.x += dx; b.y += dy; b.z += dz; }
+				else { b.x += dx * 0.65; b.y += dy * 0.65; b.z += dz * 0.65; a.x += dx * -0.35; a.y += dy * -0.35; a.z += dz * -0.35; }
 			}
 			// ... and it is springy: each joint is drawn to the line between its neighbours. That takes out the crimp (left,
 			// right, left at every joint) that friction kept in the tail of a rat that sat back on it; long curves stay
 			for (let i = 2; i < m - 1; i++) {
-				const a = tail.p[i - 1], b = tail.p[i], c = tail.p[i + 1];
-				_v1.copy(a).add(c).multiplyScalar(0.5).sub(b).multiplyScalar(STIFF);
-				b.add(_v1);
-				a.addScaledVector(_v1, i === 2 ? 0 : -0.5); c.addScaledVector(_v1, -0.5);
+				const a = T[i - 1], b = T[i], c = T[i + 1], dx = ((a.x + c.x) * 0.5 - b.x) * STIFF, dy = ((a.y + c.y) * 0.5 - b.y) * STIFF, dz = ((a.z + c.z) * 0.5 - b.z) * STIFF, k = i === 2 ? 0 : -0.5;
+				b.x += dx; b.y += dy; b.z += dz;
+				a.x += dx * k; a.y += dy * k; a.z += dz * k; c.x += dx * -0.5; c.y += dy * -0.5; c.z += dz * -0.5;
 			}
 			// ground collision with friction (the tail drags on the counter)
 			for (let i = 1; i < m; i++) {
-				const p = tail.p[i];
+				const p = T[i], q = T[i - 1], top = climb(q); let gp = -1; // gp: the ground under p, as long as p has not moved since
 				// a wall, the drop behind the counter, or something taller than 2 cm in the way is gone round: the segment is
 				// turned about its parent until it lies free, trying the side it took last time first. (Pulled straight back, or
 				// lifted to the thing's top, the tail stood up behind the rat like an aerial.)
 				if (i > 1) {
-					const q = tail.p[i - 1], top = climb(q), bot = root.position.y - 0.16;
-					const inside = (o, x, z, y) => {
-						if (o.hx) { const X = x - o.ax, Z = z - o.az, u = Math.abs(X * o.c - Z * o.s) - o.hx, v = Math.abs(X * o.s + Z * o.c) - o.hz; return -(u > 0 || v > 0 ? Math.hypot(Math.max(u, 0), Math.max(v, 0)) : Math.max(u, v)); }
-						const u = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1))); return (o.prof ? girthAt(o, y) : o.r) - Math.hypot(x - o.ax - o.dx * u, z - o.az - o.dz * u);
-					};
-					const shut = (x, z) => { for (const o of others) if (inside(o, x, z, p.y) > 0) return true; const y = ground(x, z, root.position.y); return y > top || y < bot || !!opts.solid?.(x, z, root.position.y + 0.03, root.position.y + 0.1); }; // (solid: a wall higher than the ground lookup goes, as the backsplash is behind the tomato board)
 					// from above it hangs over the rim of a bowl, not down into it or through its side
-					for (const o of others) if (o.prof) { const P = o.prof, lip = o.y0 + P[P.length - 1][0] + r * 0.8; if (q.y > lip - 0.004 && p.y < lip && p.y > lip - 0.045 && Math.hypot(p.x - o.ax, p.z - o.az) < P[P.length - 1][1] + 0.01) p.y = lip; }
+					for (let j = 0; j < others.length; j++) { const o = others[j]; if (!o.prof || away(o, p.x, p.z)) continue; const P = o.prof, lip = o.y0 + P[P.length - 1][0] + r * 0.8; if (q.y > lip - 0.004 && p.y < lip && p.y > lip - 0.045 && Math.hypot(p.x - o.ax, p.z - o.az) < P[P.length - 1][1] + 0.01) p.y = lip; }
 					// where its root is in there, too, it is eased out to the nearest side
-					for (const o of others) {
+					for (let j = 0; j < others.length; j++) {
+						const o = others[j]; if (away(o, p.x, p.z)) continue;
 						const d = inside(o, p.x, p.z, p.y); if (d <= 0 || inside(o, q.x, q.z, q.y) <= 0) continue; const e = 5e-4, gx = inside(o, p.x - e, p.z, p.y) - inside(o, p.x + e, p.z, p.y), gz = inside(o, p.x, p.z - e, p.y) - inside(o, p.x, p.z + e, p.y), l = Math.hypot(gx, gz) || 1, m = Math.min(d + 1e-4, 0.005);
 						p.x += gx / l * m; p.z += gz / l * m;
 					}
-					if (shut(p.x, p.z) && !shut(q.x, q.z)) {
-						let dx = p.x - q.x, dz = p.z - q.z, l = Math.hypot(dx, dz); const len = tail.len[i - 1];
-						if (l < 0.4 * len) { const o = tail.p[i - 2]; dx = q.x - o.x; dz = q.z - o.z; l = Math.hypot(dx, dz) || 1; }
-						dx *= len / l; dz *= len / l;
+					if ((touches(p.x, p.z, p.y) || barred(p.x, p.z, (gp = ground(p.x, p.z, rootY)), top)) && !touches(q.x, q.z, p.y) && !barred(q.x, q.z, ground(q.x, q.z, rootY), top)) {
+						let dx = p.x - q.x, dz = p.z - q.z, l = Math.hypot(dx, dz);
+						if (l < 0.4 * len[i - 1]) { const o = T[i - 2]; dx = q.x - o.x; dz = q.z - o.z; l = Math.hypot(dx, dz) || 1; }
+						dx *= len[i - 1] / l; dz *= len[i - 1] / l;
 						const side = tail.side || 1;
-						for (const an of [0.35, 0.7, 1.05, 1.4, 1.75, -0.35, -0.7, -1.05, -1.4, -1.75, 2.2, -2.2]) {
+						for (const an of ROUND_BY) {
 							const c = Math.cos(an * side), s = Math.sin(an * side), x = q.x + dx * c - dz * s, z = q.z + dx * s + dz * c;
-							if (shut(x, z)) continue;
-							p.x = x; p.z = z; p.y = Math.min(p.y, q.y); if (an < 0) tail.side = -side;
+							if (touches(x, z, p.y) || barred(x, z, ground(x, z, rootY), top)) continue;
+							p.x = x; p.z = z; p.y = Math.min(p.y, q.y); if (an < 0) tail.side = -side; gp = -1;
 							break;
 						}
 					}
 				}
+				if (gp < 0) gp = ground(p.x, p.z, rootY);
 				// §24c: past the counter's back edge (the backsplash) the height lookup returns the floor and
 				// the tail used to fall through the wall: a point over a drop of > 6 cm is pulled back toward
 				// its parent until it is over the rat's own support again (3 cm: off the range's back ledge the tail hung
 				// 5.5 cm down through the ledge's front face). A low drop (crate, grate, board: under 16 cm) it hangs over:
 				// held on top of the crate, the chef's tail was wound into a coil
-				const low = (q) => { const y = ground(q.x, q.z, root.position.y); return y < root.position.y - 0.16; };
-				for (let k = 0; k < 4 && low(p); k++) { const a = tail.p[i - 1]; p.x = (p.x + a.x) * 0.5; p.z = (p.z + a.z) * 0.5; }
+				for (let k = 0; k < 4 && gp < rootY - 0.16; k++) { p.x = (p.x + q.x) * 0.5; p.z = (p.z + q.z) * 0.5; gp = ground(p.x, p.z, rootY); }
 				// where it hangs over an edge, what stands beside it down there is no floor to be lifted onto
-				if (i > 1) { const q = tail.p[i - 1], up = climb(q); for (let k = 0; k < 4 && ground(p.x, p.z, root.position.y) > up; k++) { p.x = (p.x + q.x) * 0.5; p.z = (p.z + q.z) * 0.5; } }
-				let gy = ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
-				for (const o of lying) { const L2 = o.dx * o.dx + o.dz * o.dz || 1, u = ((p.x - o.ax) * o.dx + (p.z - o.az) * o.dz) / L2; if (u < -0.03 || u > 1.03) continue; const c = Math.max(0, Math.min(1, u)), off = Math.abs((p.x - o.ax) * o.dz - (p.z - o.az) * o.dx) / Math.sqrt(L2); if (off < o.w + 0.008) gy = Math.max(gy, o.ay + o.dy * c + o.h + r); }
-				if (i > 1) { const q = tail.p[i - 1]; for (const u of [0.25, 0.5, 0.75]) { const y = q.y + (p.y - q.y) * u, v = u - Math.min(0.24, 0.007 / tail.len[i - 1]), gx = q.x + (p.x - q.x) * v, gz = q.z + (p.z - q.z) * v, e = Math.min(p.y, q.y) < root.position.y - 0.003 ? 0.006 : 0; let g = Math.max(ground(q.x + (p.x - q.x) * u, q.z + (p.z - q.z) * u, root.position.y), ground(gx, gz, root.position.y)); if (e) g = Math.max(g, ground(gx + e, gz, root.position.y), ground(gx - e, gz, root.position.y), ground(gx, gz + e, root.position.y), ground(gx, gz - e, root.position.y)); if (g > climb(q)) continue; g += r * 0.8; if (g > y && g < y + 0.03) gy = Math.max(gy, p.y + (g - y) / u); } } // it goes over the edge of a board or a lid, not through its corner
+				if (i > 1) for (let k = 0; k < 4 && gp > top; k++) { p.x = (p.x + q.x) * 0.5; p.z = (p.z + q.z) * 0.5; gp = ground(p.x, p.z, rootY); }
+				let gy = gp + r * (1 - i / m * 0.6);
+				for (let j = 0; j < lying.length; j++) { const o = lying[j], L2 = o.dx * o.dx + o.dz * o.dz || 1, u = ((p.x - o.ax) * o.dx + (p.z - o.az) * o.dz) / L2; if (u < -0.03 || u > 1.03) continue; const c = Math.max(0, Math.min(1, u)), off = Math.abs((p.x - o.ax) * o.dz - (p.z - o.az) * o.dx) / Math.sqrt(L2); if (off < o.w + 0.008) gy = Math.max(gy, o.ay + o.dy * c + o.h + r); }
+				if (i > 1) for (let u = 0.25; u < 1; u += 0.25) { const y = q.y + (p.y - q.y) * u, v = u - Math.min(0.24, 0.007 / len[i - 1]), gx = q.x + (p.x - q.x) * v, gz = q.z + (p.z - q.z) * v, e = Math.min(p.y, q.y) < rootY - 0.003 ? 0.006 : 0; let g = Math.max(ground(q.x + (p.x - q.x) * u, q.z + (p.z - q.z) * u, rootY), ground(gx, gz, rootY)); if (e) g = Math.max(g, ground(gx + e, gz, rootY), ground(gx - e, gz, rootY), ground(gx, gz + e, rootY), ground(gx, gz - e, rootY)); if (g > top) continue; g += r * 0.8; if (g > y && g < y + 0.03) gy = Math.max(gy, p.y + (g - y) / u); } // it goes over the edge of a board or a lid, not through its corner
 				if (p.y < gy) {
 					p.y = gy;
 					const pp = tail.pp[i];
@@ -1016,18 +1053,17 @@ export function createRig(root, opts = {}) {
 		}
 		// whatever it was pushed into: no joint is a corner. From the root out every piece turns by FOLD at the most and stays on the
 		// floor; then a corner at the foot of a slope is lifted to where the slope runs out, and the same again
-		const floorAt = (p, i) => ground(p.x, p.z, root.position.y) + r * (1 - i / m * 0.6);
 		for (let it = 0; it < 12; it++) {
 			let bad = false;
 			for (let i = 2; i < m; i++) {
-				const q = tail.p[i - 1], p = tail.p[i], l = tail.len[i - 1], a = _v1.copy(q).sub(tail.p[i - 2]), b = _v2.copy(p).sub(q), an = a.angleTo(b);
-				if (an > FOLD) { const ax = a.clone().cross(b); if (ax.lengthSq() < 1e-14) ax.set(0, 1, 0); p.copy(q).add(a.applyAxisAngle(ax.normalize(), FOLD).setLength(l)); } // (straight back on itself: to the side)
+				const q = T[i - 1], p = T[i], l = len[i - 1], a = _v1.copy(q).sub(T[i - 2]), b = _v2.copy(p).sub(q);
+				if (bends(a, b, COS, FOLD)) { const ax = _tA.crossVectors(a, b); if (ax.lengthSq() < 1e-14) ax.set(0, 1, 0); p.copy(q).add(a.applyAxisAngle(ax.normalize(), FOLD).setLength(l)); } // (straight back on itself: to the side)
 				else if (it) p.copy(q).add(b.setLength(l)); else continue;
-				const gy = floorAt(p, i); if (p.y >= gy || gy >= climb(q)) continue;
+				const gy = ground(p.x, p.z, rootY) + r * (1 - i / m * 0.6); if (p.y >= gy || gy >= climb(q)) continue;
 				const dy = Math.max(-l * 0.9, Math.min(l * 0.9, gy - q.y)), h = Math.hypot(p.x - q.x, p.z - q.z) || 1e-6, k = Math.sqrt(l * l - dy * dy) / h; p.set(q.x + (p.x - q.x) * k, q.y + dy, q.z + (p.z - q.z) * k);
 			}
 			for (let i = m - 2; i > 1; i--) {
-				const a = tail.p[i - 1], b = tail.p[i], c = tail.p[i + 1]; if (_v1.copy(b).sub(a).angleTo(_v2.copy(c).sub(b)) < FOLD * 1.15) continue;
+				const a = T[i - 1], b = T[i], c = T[i + 1]; if (!bends(_v1.copy(b).sub(a), _v2.copy(c).sub(b), COS2, FOLD * 1.15)) continue;
 				bad = true; const up = (a.y + c.y) / 2 - b.y; if (up > 0) b.y += up * 0.6;
 			}
 			if (!bad) break;
@@ -1036,18 +1072,13 @@ export function createRig(root, opts = {}) {
 		// (one pass: each bone's world matrix is made once, from its parent's finished one)
 		for (let i = 0; i < n; i++) {
 			const b = tailBones[i];
-			b.matrixWorld.multiplyMatrices(b.parent.matrixWorld, b.matrix);
-			const h = _tH.setFromMatrixPosition(b.matrixWorld);
-			const cur = i + 1 < n ? _tC.copy(tailBones[i + 1].position).applyMatrix4(b.matrixWorld).sub(h).normalize() : _tC.set(0, 1, 0).applyQuaternion(wquat(b, _q2));
-			const want = _tW.copy(tail.p[i + 1]).sub(h).normalize();
-			if (cur.dot(want) < 0.99999) {
-				wquat(b.parent, _rwP);
-				b.quaternion.premultiply(_rwL.copy(_rwP).invert().multiply(_q1.setFromUnitVectors(cur, want)).multiply(_rwP));
-				b.updateMatrix();
-				b.matrixWorld.multiplyMatrices(b.parent.matrixWorld, b.matrix);
-			}
+			mul(b);
+			const h = wpos(b, _tH);
+			const cur = i + 1 < n ? _tC.copy(tailBones[i + 1].position).applyMatrix4(b.matrixWorld).sub(h).normalize() : _tC.set(0, 1, 0).applyQuaternion(turnOf(b, _q2));
+			const want = _tW.copy(T[i + 1]).sub(h).normalize();
+			if (cur.dot(want) < 0.99999) { swing(b, _q1.setFromUnitVectors(cur, want)); b.updateMatrix(); mul(b); }
 		}
-		for (const b of tailBones) for (const c of b.children) if (!tailBones.includes(c)) c.updateMatrixWorld(true);
+		for (const c of tailRest) { mul(c); follow(c); }
 	}
 
 	var faceOverride = null;
@@ -1059,8 +1090,8 @@ export function createRig(root, opts = {}) {
 		has: (n) => !!clipByName[n],
 		// a pose looked at in passing (stage.js measures paws with it). What it leaves on the bones is the clean pose from here
 		// on: the mixer writes only what changed since it last wrote, and would leave a mixture of two poses otherwise
-		probe(clip, time) { setClips([{ name: clip, time, weight: 1 }]); mixer.update(0); saveClean(); },
-		poseOnly() { mixer.update(0); root.updateMatrixWorld(true); }, // the clip pose at the set times, no IK/sim (bake-time contact checks)
+		probe(clip, time) { setClips([{ name: clip, time, weight: 1 }]); mixer.update(0); saveClean(); posed = false; },
+		poseOnly() { pose(0); }, // the clip pose at the set times, no IK/sim (update() goes on from there)
 		lookAt(p) { look.target = p ? (look.target || V()).copy(p) : null; },
 		setClear(list) { clear.list = list; }, // [{x, z, r, y0, y1}]: upright cylinders (world) the head stays out of
 		setHandTarget(side, p, w = 1, lean = false) { handTargets[side] = p ? { p: p.clone(), w, lean } : null; },
@@ -1070,7 +1101,9 @@ export function createRig(root, opts = {}) {
 		setHandShift(d) { handShift = d ? d.clone().clampLength(0, 0.07) : null; handTurn = null; },
 		// the tool is not where the clip has it (from: place and turn in the clip; to: as it is): the paws stay where they are on it
 		setHandGrip(fromP, fromQ, toP, toQ) { const q = toQ.clone().multiply(fromQ.clone().invert()); handShift = null; handTurn = fromP.distanceToSquared(toP) > 1e-7 || Math.abs(q.w) < 0.99999 ? { from: fromP.clone(), to: toP.clone(), q } : null; },
-		setOthers(list) { others = list; },
+		setOthers(list) { // (with a circle round each that is a little too large: see away)
+			others = list; for (const o of list) { o.mx = o.ax + o.dx / 2; o.mz = o.az + o.dz / 2; let R = o.hx ? Math.hypot(o.hx, o.hz) : o.r || 0; if (o.prof) for (const q of o.prof) R = Math.max(R, q[1]); o.far = (R + Math.hypot(o.dx, o.dz) / 2 + 0.015) ** 2; }
+		},
 		setLying(list) { lying = list; },
 		setTailWay(line, w = 0, t = 0) { lane = line && w > 0 ? { line, w, t } : null; },
 		tailLine() { return tail.p; }, // where its tail lay last (world)

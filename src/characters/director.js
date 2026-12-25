@@ -1568,8 +1568,7 @@ export async function createDirector(opts) {
 		applyPointerLooks(tt);
 		for (const id in REACT) { const rx = REACT[id]; if (rx.look && m >= rx.t0 && m - rx.t0 < rx.dur - 0.2) rigs[id]?.lookAt(typeof rx.look === "function" ? rx.look() : rx.look); }
 		if (userLook && rigs[LOOK_RAT]) rigs[LOOK_RAT].lookAt(userLook);
-		for (const id of ids) rigs[id].mixer.update(0);
-		for (const id of ids) ratObjects[id].updateMatrixWorld(true);
+		for (const id of ids) rigs[id].poseOnly(); // (update() below starts from this pose)
 		heatPot(tt);
 		const crewNow = CREW.filter((c) => tt >= c.t0 - 0.3 && tt < c.t1 + 0.3);
 		const inUse = Object.keys(OBJ).filter((k) => { const iv = ivAt(k, tt); return iv.mode === "held" && iv.wield; });
