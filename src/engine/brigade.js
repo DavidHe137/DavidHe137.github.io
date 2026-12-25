@@ -112,10 +112,11 @@ export async function loadBrigade(env) {
 					lastT = NaN;
 					return ctx.director;
 				};
+				const fr = new THREE.Frustum(), pv = new THREE.Matrix4(), ball = new THREE.Sphere(), seen = (p, r) => fr.intersectsSphere(ball.set(p, r));
 				updaters.push({ update: (dt, t) => {
 					const director = ctx.director;
 					if (time.frozen !== null) { if (t !== lastT) director.setTime(t); }
-					else director.update(dt);
+					else { fr.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); director.update(dt, seen); } // (as the camera was in the last frame: the margins are wide enough)
 					lastT = t;
 					for (const r of ratObjs) r.update(dt, t);
 				} });
