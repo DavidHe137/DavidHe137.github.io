@@ -97,8 +97,23 @@ Not measured here: the container has no GPU. These are the targets and the reaso
 
 ## Dec 22: phones and dynamic resolution
 
-- Phones start at 1.75 px per point (they were at 1: 390 x 664 on a 1170 x 1992 screen), tablets at 1.25. Floors 0.35 / 0.4.
+- Phones start at 1.75 px per point (they were at 1: 390 x 664 on a 1170 x 1992 screen), tablets at 1.25. Floors 0.35 / 0.4 (Dec 25: 0.55 / 0.5).
 - The steps moved to `src/engine/dynres.js`. It can go back up on a 60 Hz screen, and it notices when a step down changes
   nothing (an iPhone in low power mode shows 30 fps whatever is drawn) and goes back to full sharpness.
 - `setViewOffset(w, h, ...)` also sets `camera.aspect = w / h`. Pass a frame of the camera's own shape.
 - The soft focus in lean.js uses 8 fixed taps. Four taps turned by noise made a flickering comb of strong edges.
+
+## Dec 25: what a phone's GPU pays for
+
+- A phone draws in tiles on the chip. What costs is not calls or triangles but memory traffic: each time a pass ends, every
+  sample of the frame goes out, and comes back in if the pass goes on. **Any texture upload in the middle of a pass ends it
+  in Safari** (up to 17 always; from 18 if the texture was already drawn with in this frame). Buffer uploads do not.
+  So `LeanPost.upload()` sends bones and batch matrices before the first pass. Something new that changes a data texture
+  every frame belongs there too. Same reason: leave `perObjectFrustumCulled` and `sortObjects` of the batches off (each
+  pass then sends its own list of what to draw).
+- `scene_target.js`: our own multisampled framebuffer, packed floats (`?scenefmt=half`: as it was), depth thrown away.
+- `contact.js`: one texture for all tops, three passes. `cs.add(area)` for another top; its cost is its rectangle plus
+  what stands near it, and nothing while it is out of the picture.
+- `rain.js`: the pane is drawn at the far plane in lean (no `gl_FragDepth`, one side). Drops no longer lie over the outer
+  part of the window frame.
+- `dynres.js`: floors 0.55 (phones) and 0.5 (tablets). Below 0.7 two samples per pixel.

@@ -105,7 +105,7 @@ export class LeanPost {
 		};
 		this.format = qp.get("scenefmt") || ""; // "half": half floats, to compare
 		this._build(2, 2);
-		renderer.domElement.addEventListener("webglcontextrestored", () => this._build(this.width, this.height)); // (its framebuffer is not one that three makes again)
+		renderer.domElement.addEventListener("webglcontextrestored", () => { this.target = this.skyRT = this.bloomRT = null; this._build(this.width, this.height); }); // (three does not make the frame's framebuffer again; the old ones went with the old context)
 		const sc = new URLSearchParams(location.search).get("shadowcache");
 		this.shadowCache = sc !== "0" && renderer.capabilities.isWebGL2 ? new ShadowCache(renderer, scene) : null;
 		if (this.shadowCache) this.shadowCache.keyOnly = false; // lean has only one shadow light anyway
