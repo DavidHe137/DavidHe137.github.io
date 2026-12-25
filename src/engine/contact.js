@@ -71,12 +71,11 @@ export function contactShadows(renderer, scene, { every = 1, phase = 0, area = W
 		tContact: { value: a.texture }, uContactOn: { value: 0 },
 		uContactM: { value: new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse) },
 	};
-	const depth = new THREE.MeshBasicMaterial({ name: "lean_contact_depth", side: THREE.DoubleSide, toneMapped: false, fog: false });
-	depth.userData.leanConv = true;
+	const depthMaterial = () => { const m = new THREE.MeshBasicMaterial({ name: "lean_contact_depth", side: THREE.DoubleSide, toneMapped: false, fog: false }); m.userData.leanConv = true; m.onBeforeCompile = heights; m.customProgramCacheKey = () => "lean-contact-depth" + LIFT; return m; };
 	// slanted, not straight down: each point slides by its height, so the shade is a cast shadow.
 	// (view space of this camera: xy lie in the counter plane, -z is the height above it)
 	const slide = new THREE.Vector3(SLANT[0], 0, SLANT[1]).transformDirection(cam.matrixWorldInverse).multiplyScalar(Math.hypot(...SLANT));
-	depth.onBeforeCompile = (sh) => {
+	const heights = (sh) => {
 		sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", /* glsl */ `#include <project_vertex>
 			float hgt = clamp(-mvPosition.z - (${LIFT.toFixed(4)}), 0.0, ${REACH.toFixed(3)});
 			mvPosition.xy += vec2(${slide.x.toFixed(4)}, ${slide.y.toFixed(4)}) * hgt;
@@ -86,7 +85,6 @@ export function contactShadows(renderer, scene, { every = 1, phase = 0, area = W
 			gl_FragColor = vec4(1.0 - smoothstep(0.002, 0.016, h), exp(-h / 0.075) * (1.0 - smoothstep(${(REACH * 0.6).toFixed(3)}, ${REACH.toFixed(3)}, h)), 1.0 - smoothstep(0.001, 0.007, h), 1.0);`)
 			.replace("#include <colorspace_fragment>", "");
 	};
-	depth.customProgramCacheKey = () => "lean-contact-depth" + LIFT;
 	const blur = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: BLUR, glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { tSrc: { value: null }, tight: { value: new THREE.Vector2() }, wide: { value: new THREE.Vector2() }, hair: { value: new THREE.Vector2() } } });
 	const quad = new FullScreenQuad(blur);
 	const TIGHT = 0.0035, WIDE = 0.015, HAIR = 0.0017; // blur sigmas, metres
@@ -102,8 +100,14 @@ export function contactShadows(renderer, scene, { every = 1, phase = 0, area = W
 	// a caster counts only while (part of) it is inside the slab over the worktop: the fridge, shelf and far props cost nothing
 	const casters = new Set(), bb = new THREE.Box3(), slab = new THREE.Box3(new THREE.Vector3(W.x0, W.y - Math.max(LIFT, 0) * 5, W.z0), new THREE.Vector3(W.x1, W.y + REACH, W.z1));
 	const ratNear = slab.clone().expandByVector(new THREE.Vector3(0.18, 0.12, 0.18)), at = new THREE.Vector3(); // (a rat, tail and all, about where it stands)
-	const near = (o) => { const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); return bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld).intersectsBox(slab); };
-	const drawn = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+	const wide = slab.clone(); if (LAYER === 30) { wide.min.x -= SLANT[0] * REACH; wide.min.z -= SLANT[1] * REACH; } // (on a small top the shade of what stands beside it counts, too: the wine bottle's falls on the crate)
+	const near = (o, box = slab) => { const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); return bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld).intersectsBox(box); };
+	const drawn = (o) => { for (let p = o; p; p = p.parent) { if (!p.visible) return false; if (p === scene) return true; } return false; }; // (not what has been taken out of the scene since)
+	// The passes draw from a scene of their own that holds only what casts: looking through the whole room for it cost more than the
+	// drawing did. And drawn from the room's scene, without its lights, they made three.js set up every material of the room anew,
+	// each frame. One material for each kind of mesh, for the same reason: a single one is set up anew wherever the kind changes.
+	const cast = new THREE.Scene(), paint = { batch: depthMaterial(), skin: depthMaterial(), mesh: depthMaterial() }, was = [];
+	cast.matrixWorldAutoUpdate = false;
 	let frame = phase;
 	return {
 		uniforms, camera: cam, target: a,
@@ -152,29 +156,28 @@ export function contactShadows(renderer, scene, { every = 1, phase = 0, area = W
 			scene.traverse((o) => {
 				const m = o.material;
 				if (!o.isMesh || Array.isArray(m) || !m || (o.layers.mask & ~MINE) !== 1 || casters.has(o)) return;
-				if (m.transparent || m.isShaderMaterial || /^(BAKED_|EMIT_|GLASS|FX_|LIQUID|lean_)/.test(m.name || "")) return;
+				if (m.transparent || m.isShaderMaterial || (C ? /^(BAKED_|EMIT_|GLASS|FX_|lean_)/ : /^(BAKED_|EMIT_|GLASS|FX_|LIQUID|lean_)/).test(m.name || "")) return;
 				casters.add(o);
 			});
 		},
 		update() {
 			if (frame++ % every) return;
 			if (frame % (15 * every) === 1) this.collect();
+			cast.children.length = was.length = 0;
 			for (const o of casters) {
 				const inst = o.userData.inst;
-				const on = o.isSkinnedMesh ? ratNear.containsPoint(at.setFromMatrixPosition(o.matrixWorld)) : inst ? inst.some(([s, , , vis, out]) => vis && !out && near(s)) : o.layers.isEnabled(0) && drawn(o) && near(o);
-				if (on) o.layers.enable(LAYER); else o.layers.disable(LAYER);
+				const on = o.isSkinnedMesh ? ratNear.containsPoint(at.setFromMatrixPosition(o.matrixWorld)) && drawn(o) : inst ? inst.some(([s, , , vis, out]) => vis && !out && near(s, wide)) : o.layers.isEnabled(0) && drawn(o) && near(o);
+				if (!on) { o.layers.disable(LAYER); continue; }
+				o.layers.enable(LAYER); cast.children.push(o); was.push(o.material); o.material = inst ? paint.batch : o.isSkinnedMesh ? paint.skin : paint.mesh;
 			}
-			const prev = renderer.getRenderTarget(), over = scene.overrideMaterial, ac = renderer.autoClear, mw = scene.matrixWorldAutoUpdate, al = renderer.getClearAlpha();
+			const prev = renderer.getRenderTarget(), ac = renderer.autoClear, al = renderer.getClearAlpha();
 			renderer.getClearColor(clear);
 			renderer.setClearColor(0x000000, 0);
 			renderer.autoClear = false;
-			scene.overrideMaterial = depth;
-			scene.matrixWorldAutoUpdate = false;
 			renderer.setRenderTarget(a);
 			renderer.clear();
-			renderer.render(scene, cam);
-			scene.overrideMaterial = over;
-			scene.matrixWorldAutoUpdate = mw;
+			renderer.render(cast, cam);
+			cast.children.forEach((o, i) => (o.material = was[i]));
 			pass(a, b, 1, 0);
 			pass(b, a, 0, 1);
 			uniforms.uContactOn.value = 1;
