@@ -35,6 +35,8 @@ await b.close(); srv.close(); for (const e of new Set(errors)) console.log(e);
 process.exit(errors.length ? 1 : 0);
 
 async function bench() {
+	const cpu = await p.context().newCDPSession(p); await cpu.send("Performance.enable"); // the main thread's own time: what other programs on the machine take does not count
+	const spent = async () => (await cpu.send("Performance.getMetrics")).metrics.find((m) => m.name === "ThreadTime").value * 1000;
 	const cdp = o.profile && (await p.context().newCDPSession(p)); if (cdp) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 250 }); }
 	await p.evaluate(() => { // who takes how long, nested ones taken out of the outer one
 		const H = window.__hand, E = window.__engine, T = (H.sum = { frame: 0, director: 0, mirror: 0, matrices: 0, three: 0 }), open = [];
@@ -43,9 +45,9 @@ async function bench() {
 	});
 	const at = String(o.at).split(",").map(Number), n = Math.round((o.secs || 2) * 60), rows = [];
 	for (let r = 0; r <= o.rounds; r++) { // (the first round warms the page up)
-		const sum = {}; if (cdp && r === 1) await cdp.send("Profiler.start");
-		for (const t of at) { const S = await p.evaluate(([t, n]) => { const H = window.__hand; H.go(t); for (const k in H.sum) H.sum[k] = 0; H.live(n); return { ...H.sum }; }, [t, n]); for (const k in S) sum[k] = (sum[k] || 0) + S[k] / n / at.length; }
-		if (r) { rows.push(sum); const all = Object.values(sum).reduce((a, x) => a + x, 0); console.log(`round ${r}: ${all.toFixed(2)} ms a frame: director ${sum.director.toFixed(2)}, batches + shades ${sum.mirror.toFixed(2)}, matrices ${sum.matrices.toFixed(2)}, three.js ${sum.three.toFixed(2)}, the rest ${sum.frame.toFixed(2)}`); }
+		const sum = {}; let own = 0; if (cdp && r === 1) await cdp.send("Profiler.start");
+		for (const t of at) { await p.evaluate((t) => window.__hand.go(t), t); const c0 = await spent(), S = await p.evaluate(([t, n]) => { const H = window.__hand; for (const k in H.sum) H.sum[k] = 0; H.live(n); return { ...H.sum }; }, [t, n]); own += ((await spent()) - c0) / n / at.length; for (const k in S) sum[k] = (sum[k] || 0) + S[k] / n / at.length; }
+		if (r) { rows.push(sum); const all = Object.values(sum).reduce((a, x) => a + x, 0); console.log(`round ${r}: ${own.toFixed(2)} ms of processor time a frame; by the clock ${all.toFixed(2)}: director ${sum.director.toFixed(2)}, batches + shades ${sum.mirror.toFixed(2)}, matrices ${sum.matrices.toFixed(2)}, three.js ${sum.three.toFixed(2)}, the rest ${sum.frame.toFixed(2)}`); }
 	}
 	if (cdp) { const { profile } = await cdp.send("Profiler.stop"); fs.writeFileSync(o.profile, JSON.stringify(profile)); console.log(`${o.profile}: ${n * at.length * o.rounds} frames (and ${at.length * o.rounds} seeks of 150 steps)`); }
 }
