@@ -47,7 +47,7 @@ Joint head positions are given in glTF coordinates (x, y, z):
   - `finger_1..4_01.L` → `finger_1..4_02.L` are the 4 small toes of the paw.
   - `prop.L` is the non-deform grip point in the paw, at (0.0172, 0.0026, 0.041). When reared, both paws hold one prop together.
   - `.R` mirrors all of these in X.
-- **Hind legs:** `hips` → `thigh.L` (0.016, 0.033, −0.030) → `shin.L` (0.0205, 0.020, −0.017) → `foot.L` (heel, 0.0195, 0.006, −0.040) → `toe.L` (0.0195, 0.003, −0.015). The foot is plantigrade.
+- **Hind legs:** `hips` → `thigh.L` (0.016, 0.033, −0.030) → `shin.L` (0.0205, 0.020, −0.017) → `foot.L` (heel, 0.0195, 0.006, −0.040) → `toe.L` (0.0195, 0.003, −0.022). The foot is plantigrade and 28 mm long, claws included (it was 39: too long to look at). `fitFeet` (`idle_clips.js`) lowers the hips by up to 6 mm where a clip would otherwise pull the leg straight.
 - **Tail:** `hips` → `tail_01` … `tail_14`. The base sits at (0, 0.040, −0.062); the tail curves down to the floor and runs back along it with an S-curve.
 - **IK targets** are non-deform children of `root`, placed at the rest contacts:
   - `ik_hand.L/R` at (±0.0172, 0.0005, 0.0365)

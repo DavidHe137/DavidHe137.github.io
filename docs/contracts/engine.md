@@ -90,8 +90,15 @@
 - What a visitor sees first is a picture of the scene's own first frame (`assets/preview/`, in `#loader`); the live scene fades in over it. `node tools/preview.mjs` takes it again: run it when the opening view changes.
 - Nothing comes from another server: the fonts are in `assets/fonts` (Latin only).
 - `dist/dance.js` (choreography and music player), the dance clips and the beat maps are fetched 7 s after the scene is up, or on the first touch of the record player.
-- The page draws its meshes in batches (`gpu_batch.js`). Nothing may re-sort or replace the index of a batched geometry afterwards (a ray-lookup tree does, unless it is built with `indirect: true`): whole objects vanish. `node tools/check_batches.mjs` compares pictures with and without batches.
+- The page draws its meshes in batches (`gpu_batch.js`). Nothing may re-sort or replace the index of a batched geometry afterwards (a ray-lookup tree does, unless it is built with `indirect: true`): whole objects vanish. `node tools/check_batches.mjs` compares pictures with and without batches; `--without WEBGL_multi_draw,EXT_color_buffer_float` does so as on a phone that lacks these.
 - `node tools/profile_page.mjs` and `tools/profile_tree.mjs` say where the time goes, `node tools/budget.mjs` what is downloaded.
+
+## Per frame
+
+- World matrices are made by `settle()` (`matrices.js`), which leaves alone whatever has not moved. Whoever changes a node changes its position, quaternion or scale, or sets `matrixWorldNeedsUpdate`: writing into `matrixWorld` alone is not seen.
+- Everything that goes to the GPU for a frame (bones, batch matrices) is sent before the first pass: `lean.js` `upload()`. A texture sent in the middle of a pass makes a phone write the whole picture out and read it back.
+- Rats that are not in the picture, nor anything they hold, move at 15 frames a second (`director.update(dt, seen)`). Frozen pages (`?t=`) and the checks move every rat every time.
+- `node tools/bench_frame.mjs` gives the script time of a frame by part; `--record` and `--compare` say whether a change to this code moved anything.
 
 ## Data (edit these, not code)
 - `content/scene/engine.json`: exposure, post parameters (white balance, bloom, CA, grain, DoF cat's-eye, haze, AO, contact shadows), the colour grade (baked into a 32³ LUT), camera bookmarks, bookmarks that follow live objects (`bookmarkTargets`), and the film keyframes.
