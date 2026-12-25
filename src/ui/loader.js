@@ -1,5 +1,5 @@
-// Loading moment: warm dark veil with the name and a hairline progress bar; lifts when the
-// environment is ready (characters stream in after).
+// Loading moment: a picture of the kitchen as it starts (tools/preview.mjs) with the name and a hairline progress bar; it
+// fades into the live scene, which stands exactly like that when it is ready.
 export class Loader {
 	constructor(name) {
 		this.el = document.getElementById("loader");
@@ -18,6 +18,6 @@ export class Loader {
 		this.progress(1);
 		if (!this.el) return;
 		this.el.classList.add("done");
-		setTimeout(() => this.el.remove(), 2200);
+		setTimeout(() => this.el.remove(), 1200);
 	}
 }

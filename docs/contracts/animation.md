@@ -1,5 +1,12 @@
 # Animation track contract (§21)
 
+## What the page loads: baked clips
+
+`assets/models/rat_clips.bin` (kitchen, 64 clips) and `rat_dance_clips.bin` (dances, 27) are what a visitor gets; `rat_anims.glb` and `rat_dances.glb` are only the source.
+`node tools/bake_clips.mjs` (5 s) corrects them, makes the clips that come from code, fits the ankles to the feet of `rat.glb` and keeps the keys that matter (0.15°, 0.04 mm).
+Only clips that some script names are in the files. Run it after a change to `rat.glb`, the two glbs or `idle_clips.js`, and when a script starts to use another clip;
+`node tools/build.mjs --check` fails when they are out of date. Format and reader: `src/characters/clips_file.js`.
+
 ## Exposed
 
 ### `assets/models/rat_anims.glb`

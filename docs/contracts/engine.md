@@ -85,6 +85,14 @@
 
 **Boot order (§24f):** kitchen → environment → sky / rain / reflection → posters → **props** → compile (visible room, HDR target bound) → first frame → veil lifts → rats → fx → dance → batching → compile (cast) → loop. A module that adds lights must load before the first frame, or every lit program recompiles.
 
+## Loading
+
+- What a visitor sees first is a picture of the scene's own first frame (`assets/preview/`, in `#loader`); the live scene fades in over it. `node tools/preview.mjs` takes it again: run it when the opening view changes.
+- Nothing comes from another server: the fonts are in `assets/fonts` (Latin only).
+- `dist/dance.js` (choreography and music player), the dance clips and the beat maps are fetched 7 s after the scene is up, or on the first touch of the record player.
+- The page draws its meshes in batches (`gpu_batch.js`). Nothing may re-sort or replace the index of a batched geometry afterwards (a ray-lookup tree does, unless it is built with `indirect: true`): whole objects vanish. `node tools/check_batches.mjs` compares pictures with and without batches.
+- `node tools/profile_page.mjs` and `tools/profile_tree.mjs` say where the time goes, `node tools/budget.mjs` what is downloaded.
+
 ## Data (edit these, not code)
 - `content/scene/engine.json`: exposure, post parameters (white balance, bloom, CA, grain, DoF cat's-eye, haze, AO, contact shadows), the colour grade (baked into a 32³ LUT), camera bookmarks, bookmarks that follow live objects (`bookmarkTargets`), and the film keyframes.
 - `content/papers.json` and `content/site.json`: posters, letterboard and the SEO block.

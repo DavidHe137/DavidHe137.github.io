@@ -8,7 +8,7 @@
 // (tools/web/audit_page.mjs on the QA branch) so results line up with its gate: rat_rat, rat_prop,
 // held_vs_holder, held_vs_surface, prop_prop, rat_sunk, rat_float. Plus rat_edge: a rat on the worktop whose hips or planted feet are past the counter's front edge.
 import * as THREE from "three";
-import { MeshBVH } from "three-mesh-bvh";
+import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
 
 const SKIP_NAME = /^col_|^fx_|fx$|steam|haze|smoke|shadow|decal|droplet|puddle|helper|bubbles|flame|reflection/i;
 const SKIP_MAT = /^(GLASS|LIQUID|FX_|SHADOW)|shadow|decal|reflection/i;
@@ -42,6 +42,17 @@ function entityOf(mesh) {
 	}
 	return { id: "misc:?", kind: "misc" };
 }
+// Every ray of the check goes through a tree of its own (the live page has none: it draws its meshes in batches). "indirect"
+// leaves the order of the triangles alone. A mesh whose points move gets the tree refitted.
+const plainRaycast = THREE.Mesh.prototype.raycast; globalThis.__plain = (m, ray, hits) => plainRaycast.call(m, ray, hits); // (to compare)
+THREE.Mesh.prototype.raycast = function (ray, hits) {
+	const g = this.geometry, p = g?.attributes.position;
+	if (this.isSkinnedMesh || this.isBatchedMesh || this.isInstancedMesh || !p || this.morphTargetInfluences?.length || (g.index || p).count < 300) return plainRaycast.call(this, ray, hits);
+	const v = (p.data || p).version + (g.index?.version || 0);
+	if (!g.boundsTree) { g.boundsTree = new MeshBVH(g, { maxLeafSize: 8, indirect: true }); g.userData._treeV = v; }
+	else if (g.userData._treeV !== undefined && g.userData._treeV !== v) { g.boundsTree.refit(); g.userData._treeV = v; }
+	return acceleratedRaycast.call(this, ray, hits);
+};
 function bvhOf(g) { if (!g.boundsTree) g.boundsTree = new MeshBVH(g, { maxLeafSize: 8 }); return g.boundsTree; }
 function rcAll() { const r = new THREE.Raycaster(); r.layers.enableAll(); r.firstHitOnly = true; return r; }
 function faceNormal(geom, fi, out) {

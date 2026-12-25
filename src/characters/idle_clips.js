@@ -112,12 +112,26 @@ export function fitFeet(gltf, model) {
 		const f = B("foot" + s), at = (r, n) => r.getObjectByName(n).getWorldPosition(V()), d = pos("toe" + s).sub(pos("foot" + s)).sub(at(model, "toe" + s).sub(at(model, "foot" + s)));
 		cut[s] = d.applyQuaternion(f.getWorldQuaternion(new THREE.Quaternion()).invert()); toe[s] = B("toe" + s).position.clone().sub(cut[s]);
 	}
-	const mixer = new THREE.AnimationMixer(root), reset = () => { for (const [o, p, r, k] of rest) { o.position.copy(p); o.quaternion.copy(r); o.scale.copy(k); } }, floor = Math.min(pos("toeL").y, pos("toeR").y); let done = 0, most = 0; const short = {};
+	const mixer = new THREE.AnimationMixer(root), reset = () => { for (const [o, p, r, k] of rest) { o.position.copy(p); o.quaternion.copy(r); o.scale.copy(k); } }, floor = Math.min(pos("toeL").y, pos("toeR").y); let done = 0, most = 0; const short = {}, sunk = {}, BENT = 0.84;
 	for (const c of anims) {
 		mixer.stopAllAction(); reset(); mixer.clipAction(c).reset().play();
-		const at = (t) => { mixer.setTime(Math.min(t, c.duration * 0.9999)); root.updateMatrixWorld(true); }, n = Math.max(1, Math.round(c.duration * 30)), times = [], q = legs.map(() => []); let any = 0;
+		const at = (t) => { mixer.setTime(Math.min(t, c.duration * 0.9999)); root.updateMatrixWorld(true); }, n = Math.max(1, Math.round(c.duration * 30)), times = [], q = legs.map(() => []), hq = [], hips = B("hips"); let any = 0, sink = 0;
+		// a leg that was bent and would be pulled straight: the hips a little lower, the same through the whole clip
 		for (let i = 0; i <= n; i++) {
-			at((c.duration * i) / n); times.push((c.duration * i) / n); const was = legs.map((m) => B(m).quaternion.clone());
+			at((c.duration * i) / n);
+			for (const s of ["L", "R"]) {
+				const w = B("foot" + s).getWorldQuaternion(new THREE.Quaternion()), k = 1 - ss(0.012, 0.03, pos("toe" + s).y - floor), down = Math.min(0, cut[s].clone().applyQuaternion(w).y) * k; if (down > -1e-4) continue;
+				const a = pos("thigh" + s), b = pos("shin" + s), f = pos("foot" + s), l0 = a.distanceTo(b) + b.distanceTo(f), is = a.distanceTo(f) / l0, flat = Math.hypot(a.x - f.x, a.z - f.z), to = Math.max(BENT, is) * l0;
+				if (is < BENT + 0.03) sink = Math.max(sink, a.y - f.y - down - Math.sqrt(Math.max(0, to * to - flat * flat)));
+			}
+		}
+		sink = Math.min(sink, 0.006); if (sink > 3e-4) sunk[c.name] = +(sink * 1000).toFixed(1); else sink = 0;
+		for (let i = 0; i <= n; i++) {
+			at((c.duration * i) / n); times.push((c.duration * i) / n); const was = legs.map((m) => B(m).quaternion.clone()), hp = hips.position.clone();
+			if (sink) {
+				const stood = ["L", "R"].map((s) => [s, pos("foot" + s), B("foot" + s).getWorldQuaternion(new THREE.Quaternion())]), h = pos("hips"); h.y -= sink; hips.position.copy(hips.parent.worldToLocal(h)); hips.updateMatrixWorld(true); any = Math.max(any, sink); hq.push(...hips.position.toArray());
+				for (const [s, at, w] of stood) { const f = B("foot" + s); twoBoneIK(B("thigh" + s), B("shin" + s), f, at); f.quaternion.copy(f.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); f.updateMatrixWorld(true); }
+			}
 			for (const s of ["L", "R"]) {
 				const f = B("foot" + s), w = f.getWorldQuaternion(new THREE.Quaternion()), d = cut[s].clone().applyQuaternion(w), l = d.length(), k = 1 - ss(0.012, 0.03, pos("toe" + s).y - floor), down = Math.min(0, d.y) * k; if (down > -1e-4) continue;
 				const h = V(d.x, 0, d.z), back = h.clone().sub(h.lengthSq() > 1e-10 ? h.clone().setLength(l) : V()).multiplyScalar(k); if (h.length() < 0.3 * l) back.set(0, 0, 0); // (a foot on its tips points nowhere)
@@ -128,14 +142,14 @@ export function fitFeet(gltf, model) {
 				if (high > 2e-4 && flat > 0.004) rotateWorld(f, new THREE.Quaternion().setFromAxisAngle(V(v.z, 0, -v.x).normalize(), Math.asin(clamp01((high - v.y) / l)) - Math.asin(clamp01(-v.y / l))));
 				any = Math.max(any, -down); most = Math.max(most, -down); if (u < 1) short[c.name] = Math.max(short[c.name] || 0, +((1 - u) * 100).toFixed(0));
 			}
-			legs.forEach((m, k) => { q[k].push(...B(m).quaternion.toArray()); B(m).quaternion.copy(was[k]); });
+			legs.forEach((m, k) => { q[k].push(...B(m).quaternion.toArray()); B(m).quaternion.copy(was[k]); }); hips.position.copy(hp);
 		}
 		if (any < 2e-4) { mixer.stopAllAction(); mixer.uncacheClip(c); continue; }
-		const own = new Set(legs.map((m) => `${B(m).name}.quaternion`)); mixer.stopAllAction(); mixer.uncacheClip(c);
-		c.tracks = c.tracks.filter((t) => !own.has(t.name)).concat(legs.map((m, k) => new THREE.QuaternionKeyframeTrack(`${B(m).name}.quaternion`, times, q[k]))); done++;
+		const own = new Set(legs.map((m) => `${B(m).name}.quaternion`)); if (sink) own.add(`${hips.name}.position`); mixer.stopAllAction(); mixer.uncacheClip(c);
+		c.tracks = c.tracks.filter((t) => !own.has(t.name)).concat(legs.map((m, k) => new THREE.QuaternionKeyframeTrack(`${B(m).name}.quaternion`, times, q[k])), sink ? [new THREE.VectorKeyframeTrack(`${hips.name}.position`, times, hq)] : []); done++;
 	}
 	mixer.uncacheRoot(root); reset(); for (const s of ["L", "R"]) B("toe" + s).position.copy(toe[s]); root.updateMatrixWorld(true);
-	return { clips: done, most: +(most * 1000).toFixed(1), short };
+	return { clips: done, most: +(most * 1000).toFixed(1), short, sunk };
 }
 
 export function addIdleClips(gltf) {

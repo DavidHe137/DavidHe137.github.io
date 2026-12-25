@@ -276,9 +276,10 @@ export function compileStage(cx) {
 		}
 		if (d > 0.004) {
 			const has = held(id, S.t), small = d < 0.045, H = armful(id, S.t + 0.01);
+			const slid = () => (recall(id, S.t, to) || note(id, S.t, to, { slide: slides(id, to, face, [id, ...crew], [...skip, ...has], H) ? 1 : 0 })).slide === 1; // (kept too: it takes the map of the whole floor)
 			const gait = clip || (has.length && !has.every((k) => objects[k].mouth) ? "carry_pair" : null);
 			if (small || (d < 0.2 && S.p.y > (cfg.counterY ?? 0.92) + 0.03 && onStand(S.p, to))) { shift(id, to, face, gait); return; } // on a stand there is only room for a few steps
-			if (d < 0.13 && (face == null || Math.abs(Math.atan2(Math.sin(face * DEG - S.yaw), Math.cos(face * DEG - S.yaw))) < 0.7) && slides(id, to, face, [id, ...crew], [...skip, ...has], H)) { shift(id, to, face, gait); return; }
+			if (d < 0.13 && (face == null || Math.abs(Math.atan2(Math.sin(face * DEG - S.yaw), Math.cos(face * DEG - S.yaw))) < 0.7) && slid()) { shift(id, to, face, gait); return; }
 			// it steps back from its work before it turns round, and walks up to the next with it straight ahead: a rat that
 			// turned on the spot there would sweep its nose and tail through what is on either side of it
 			const t00 = S.t, sk = [...skip, ...has], me0 = [id, ...crew], dirOf = (y) => V(Math.sin(y), 0, Math.cos(y)), up = S.posture === "reared" && !gait ? clipLen("settle") : 0;

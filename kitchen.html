@@ -15,8 +15,9 @@
 		<meta property="og:image:height" content="630" />
 		<meta property="og:image:alt" content="Rats cooking dinner on a kitchen counter at night, rain on the window" />
 		<meta name="twitter:card" content="summary_large_image" />
-		<link rel="preconnect" href="https://fonts.googleapis.com" />
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link rel="preload" as="image" type="image/webp" href="/assets/preview/portrait.webp" media="(max-aspect-ratio: 1/1)" fetchpriority="high" />
+		<link rel="preload" as="image" type="image/webp" href="/assets/preview/landscape.webp" media="(min-aspect-ratio: 1001/1000)" fetchpriority="high" />
+		<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display-italic.woff2" crossorigin />
 		<link href="/stylesheet.css" rel="stylesheet" type="text/css" />
 		<link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png" />
 		<link rel="icon" type="image/png" sizes="32x32" href="/favicon/favicon-32x32.png" />
@@ -84,6 +85,7 @@
 	</head>
 	<body>
 		<div id="loader" role="status" aria-live="polite">
+			<picture><source media="(max-aspect-ratio: 1/1)" srcset="/assets/preview/portrait.webp" /><img src="/assets/preview/landscape.webp" alt="" decoding="async" /></picture>
 			<div class="name">David He</div>
 			<div class="sub">dinner is almost ready</div>
 			<div class="bar"><i></i></div>

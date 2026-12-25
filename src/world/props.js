@@ -460,26 +460,20 @@ function steamNoiseTexture() {
 		return g;
 	};
 	const q5 = (t) => t * t * t * (t * (t * 6 - 15) + 10);
-	const noise = (g, per, x, y, z) => {
-		const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
-		const ux = q5(fx), uy = q5(fy), uz = q5(fz);
-		let acc = 0;
-		for (let c = 0; c < 8; c++) {
-			const dx = c & 1, dy = (c >> 1) & 1, dz = c >> 2;
-			const i = ((((iz + dz) % per) * per + ((iy + dy) % per)) * per + ((ix + dx) % per)) * 3;
-			const v = g[i] * (fx - dx) + g[i + 1] * (fy - dy) + g[i + 2] * (fz - dz);
-			acc += v * (dx ? ux : 1 - ux) * (dy ? uy : 1 - uy) * (dz ? uz : 1 - uz);
-		}
-		return acc;
-	};
-	const g = [1, 2, 4, 8].map((f) => grads(P * f));
-	const data = new Uint8Array(N * N * N);
+	const data = new Uint8Array(N * N * N), sum = new Float64Array(N * N * N);
 	const k = P / N;
-	for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
-		let v = 0;
-		for (let j = 0, f = 1, a = 0.5; j < 4; j++, f *= 2, a *= 0.5) v += a * noise(g[j], P * f, x * k * f + 0.37 * j, y * k * f + 0.71 * j, z * k * f + 0.13 * j);
-		data[o] = Math.max(0, Math.min(255, Math.round((v + 0.5) * 255))); // |v| < 0.45: [-0.5, 0.5] in 8 bits
+	for (let j = 0, f = 1, a = 0.5; j < 4; j++, f *= 2, a *= 0.5) {
+		const per = P * f, g = grads(per), axis = (off) => { const A = { a: new Int32Array(N), b: new Int32Array(N), f: new Float64Array(N), u: new Float64Array(N) }; for (let i = 0; i < N; i++) { const x = i * k * f + off * j, l = Math.floor(x); A.a[i] = l % per; A.b[i] = (l + 1) % per; A.f[i] = x - l; A.u[i] = q5(x - l); } return A; };
+		const X = axis(0.37), Y = axis(0.71), Z = axis(0.13), Xa = X.a, Xb = X.b, Xf = X.f, Xu = X.u;
+		for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let c = 0; c < 4; c++) { // four edges along x, each with its share
+			const up = c & 1, on = c >> 1, dy = Y.f[y] - up, dz = Z.f[z] - on, w = a * (up ? Y.u[y] : 1 - Y.u[y]) * (on ? Z.u[z] : 1 - Z.u[z]), r = ((on ? Z.b[z] : Z.a[z]) * per + (up ? Y.b[y] : Y.a[y])) * per;
+			for (let x = 0, o = (z * N + y) * N; x < N; x++, o++) {
+				const i = (r + Xa[x]) * 3, e = (r + Xb[x]) * 3, fx = Xf[x], h = g[i] * fx + g[i + 1] * dy + g[i + 2] * dz;
+				sum[o] += w * (h + (g[e] * (fx - 1) + g[e + 1] * dy + g[e + 2] * dz - h) * Xu[x]);
+			}
+		}
 	}
+	for (let o = 0; o < data.length; o++) data[o] = Math.max(0, Math.min(255, Math.round((sum[o] + 0.5) * 255))); // |v| < 0.45: [-0.5, 0.5] in 8 bits
 	const tex = new THREE.Data3DTexture(data, N, N, N);
 	tex.format = THREE.RedFormat; tex.type = THREE.UnsignedByteType;
 	tex.minFilter = tex.magFilter = THREE.LinearFilter;

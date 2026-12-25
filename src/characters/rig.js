@@ -305,7 +305,7 @@ function outermost(mesh, i) {
 	const g = mesh.geometry; let by = OUTER.get(g);
 	if (!by) { // the points of every bone, once
 		OUTER.set(g, (by = {})); const P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight;
-		for (let v = 0; v < P.count; v++) for (let k = 0; k < 4; k++) if (W.getComponent(v, k) > 0.5) (by[J.getComponent(v, k)] ||= []).push(new THREE.Vector3().fromBufferAttribute(P, v));
+		const p = P.array, j = J.array, w = W.array; for (let v = 0; v < P.count; v++) for (let k = v * 4; k < v * 4 + 4; k++) if (w[k] > 0.5) (by[j[k]] ||= []).push(new THREE.Vector3(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]));
 	}
 	const all = by[i] || []; if (all.done) return all.done;
 	return (all.done = [...new Set(SIDES.map((d) => all.reduce((b, p) => (!b || p.dot(d) > b.dot(d) ? p : b), null)).filter(Boolean))]);
@@ -313,19 +313,27 @@ function outermost(mesh, i) {
 
 // the outline of a part of the body in the frame of one of its bones: how far its skin is from an axis along that bone (y), by height
 // and by direction. Measured once per geometry, in the bind pose. names: the bones whose skin counts
-const SHELLS = new WeakMap(), SH_N = 14, SH_A = 16;
+const SHELLS = new WeakMap(), SH_N = 14, SH_A = 16, SH_SIN = Array.from({ length: SH_A }, (_, a) => Math.sin((a * 2 * Math.PI) / SH_A)), SH_COS = Array.from({ length: SH_A }, (_, a) => Math.cos((a * 2 * Math.PI) / SH_A));
 function shellOf(mesh, bone, names) {
 	const g = mesh.geometry; let by = SHELLS.get(g); if (!by) SHELLS.set(g, (by = {})); if (by[bone.name]) return by[bone.name];
-	const i = mesh.skeleton.bones.indexOf(bone), P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight, I = g.index, n = I ? I.count : P.count;
-	const M = new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[i], mesh.bindMatrix), own = new Uint8Array(P.count), at = [];
-	for (let v = 0; v < P.count; v++) { let w = 0, j = 0; for (let k = 0; k < 4; k++) if (W.getComponent(v, k) > w) { w = W.getComponent(v, k); j = J.getComponent(v, k); } own[v] = names.test(mesh.skeleton.bones[j].name) ? 1 : 0; at.push(new THREE.Vector3().fromBufferAttribute(P, v).applyMatrix4(M)); }
-	const T = [], box = new THREE.Box3(); for (let k = 0; k < n; k += 3) { const q = [0, 1, 2].map((e) => (I ? I.getX(k + e) : k + e)); if (q.every((v) => own[v])) { T.push(q.map((v) => at[v])); for (const v of q) box.expandByPoint(at[v]); } }
-	const S = { y0: box.min.y, y1: box.max.y, x: 0, z: (box.min.z + box.max.z) / 2, r: new Float32Array((SH_N + 1) * SH_A), most: 0 }, ray = new THREE.Ray(), hit = V();
-	for (let u = 0; u <= SH_N; u++) for (let a = 0; a < SH_A; a++) {
-		const f = a * 2 * Math.PI / SH_A; let far = 0; ray.origin.set(S.x, S.y0 + (S.y1 - S.y0) * Math.min(0.985, Math.max(0.015, u / SH_N)), S.z); ray.direction.set(Math.sin(f), 0, Math.cos(f));
-		for (const t of T) if (ray.intersectTriangle(t[0], t[1], t[2], false, hit)) far = Math.max(far, hit.distanceTo(ray.origin));
-		S.r[u * SH_A + a] = far; S.most = Math.max(S.most, far);
+	const i = mesh.skeleton.bones.indexOf(bone), P = g.attributes.position.array, J = g.attributes.skinIndex.array, W = g.attributes.skinWeight.array, n = P.length / 3, I = g.index?.array;
+	const m = new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[i], mesh.bindMatrix).elements, mine = mesh.skeleton.bones.map((b) => names.test(b.name)), own = new Uint8Array(n), at = new Float64Array(n * 3), T = [], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+	for (let v = 0; v < n; v++) {
+		let w = 0, j = 0; for (let k = 0; k < 4; k++) if (W[v * 4 + k] > w) { w = W[v * 4 + k]; j = J[v * 4 + k]; } if (!mine[j]) continue; own[v] = 1;
+		const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2]; for (let k = 0; k < 3; k++) at[v * 3 + k] = m[k] * x + m[k + 4] * y + m[k + 8] * z + m[k + 12];
 	}
+	for (let k = 0, e = I ? I.length : n; k < e; k += 3) { const a = I ? I[k] : k, b = I ? I[k + 1] : k + 1, c = I ? I[k + 2] : k + 2; if (own[a] && own[b] && own[c]) { T.push(a, b, c); for (const v of [a, b, c]) for (let q = 0; q < 3; q++) { lo[q] = Math.min(lo[q], at[v * 3 + q]); hi[q] = Math.max(hi[q], at[v * 3 + q]); } } }
+	const S = { y0: lo[1], y1: hi[1], x: 0, z: (lo[2] + hi[2]) / 2, r: new Float32Array((SH_N + 1) * SH_A), most: 0 }, cut = [0, 0, 0, 0];
+	for (let u = 0; u <= SH_N; u++) { // a cut through the skin at each height: where its lines cross the rays out from the axis
+		const y = S.y0 + (S.y1 - S.y0) * Math.min(0.985, Math.max(0.015, u / SH_N));
+		for (let k = 0; k < T.length; k += 3) {
+			let c = 0; for (let e = 0; e < 3 && c < 4; e++) { const p = T[k + e] * 3, q = T[k + ((e + 1) % 3)] * 3, h = at[p + 1] - y, l = at[q + 1] - y; if (h < 0 === l < 0) continue; const f = h / (h - l); cut[c++] = at[p] + (at[q] - at[p]) * f - S.x; cut[c++] = at[p + 2] + (at[q + 2] - at[p + 2]) * f - S.z; }
+			if (c < 4) continue;
+			const [ax, az, bx, bz] = cut;
+			for (let a = 0; a < SH_A; a++) { const s = SH_SIN[a], o = SH_COS[a], da = ax * o - az * s, db = bx * o - bz * s; if (da < 0 === db < 0) continue; const f = da / (da - db), r = (ax + (bx - ax) * f) * s + (az + (bz - az) * f) * o, i = u * SH_A + a; if (r > S.r[i]) S.r[i] = r; }
+		}
+	}
+	for (const r of S.r) S.most = Math.max(S.most, r);
 	return (by[bone.name] = S);
 }
 // how deep a point (in the frame of that bone) is inside, and which way is out (towards the skin, square to the axis)

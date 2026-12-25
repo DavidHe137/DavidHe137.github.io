@@ -78,20 +78,30 @@ export const boneName = (n) => THREE.PropertyBinding.sanitizeNodeName(n);
 export const getBone = (skeleton, n) => skeleton.getBoneByName(boneName(n));
 
 // meshopt/KHR_mesh_quantization stores some attributes as normalized integers: decode to float first.
+const UNIT = { Int8Array: 127, Int16Array: 32767, Uint8Array: 255, Uint16Array: 65535 };
 function toFloat(attr) {
 	if (!attr || attr.array instanceof Float32Array) return attr;
-	const n = attr.count, k = attr.itemSize, out = new Float32Array(n * k);
+	let f = FLOATS.get(attr); if (!f) FLOATS.set(attr, (f = decode(attr))); return f; // (once: all rats are made from one model. Clone it before you change it)
+}
+const FLOATS = new WeakMap();
+function decode(attr) {
+	const n = attr.count, k = attr.itemSize, out = new Float32Array(n * k), by = attr.normalized && !attr.isInterleavedBufferAttribute && UNIT[attr.array.constructor.name];
+	if (by) { const a = attr.array; for (let i = 0; i < out.length; i++) out[i] = Math.max(a[i] / by, -1); return new THREE.BufferAttribute(out, k); }
 	for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) out[i * k + c] = attr.getComponent(i, c);
 	return new THREE.BufferAttribute(out, k);
 }
+
+const AROUND = new THREE.Sphere(new THREE.Vector3(0, 0.05, 0), 0.35); // the rat at rest, tail and all
 
 // Bake the per-rat blend of var_* morphs into the base geometry, keep only expression targets.
 function bakeVariantMorphs(mesh, weights) {
 	const dict = mesh.morphTargetDictionary;
 	if (!dict) return;
-	const g = mesh.geometry.clone();
+	const was = mesh.geometry, g = new THREE.BufferGeometry(); // (its own places and normals; the rest is the model's)
+	g.index = was.index; Object.assign(g.attributes, was.attributes); for (const a in was.morphAttributes) g.morphAttributes[a] = was.morphAttributes[a];
+	g.morphTargetsRelative = was.morphTargetsRelative; g.userData = was.userData; // (one for all rats, as clone() does: see snRaw)
 	mesh.geometry = g;
-	for (const a of ["position", "normal"]) if (g.attributes[a]) g.setAttribute(a, toFloat(g.attributes[a]));
+	for (const a of ["position", "normal"]) if (g.attributes[a]) g.setAttribute(a, toFloat(g.attributes[a]).clone());
 	for (const a of Object.keys(g.morphAttributes)) g.morphAttributes[a] = g.morphAttributes[a].map(toFloat);
 	for (const [name, w] of Object.entries(weights)) {
 		const i = dict["var_" + name];
@@ -112,9 +122,9 @@ function bakeVariantMorphs(mesh, weights) {
 		mesh.morphTargetDictionary = Object.fromEntries(keep.map(([n], j) => [n, j]));
 		mesh.morphTargetInfluences = keep.map(() => 0);
 	}
-	const n = g.attributes.normal, v = new THREE.Vector3();
-	if (n) for (let k = 0; k < n.count; k++) { v.fromBufferAttribute(n, k).normalize(); n.setXYZ(k, v.x, v.y, v.z); }
-	g.computeBoundingSphere();
+	const n = g.attributes.normal?.array;
+	if (n) for (let k = 0; k < n.length; k += 3) { const l = 1 / (Math.hypot(n[k], n[k + 1], n[k + 2]) || 1); n[k] *= l; n[k + 1] *= l; n[k + 2] *= l; }
+	g.boundingSphere = AROUND; // (rats are never culled by it, and with morph targets it takes a while to work out)
 }
 
 let _maps = null;
@@ -195,16 +205,37 @@ function shadowDepthMaterial() {
 	return (_depthMat = m);
 }
 
+// What differs from rat to rat is where the corners are and how they face; all else is worked out for the first and shared.
+const _shared = {}; // (two sets: see snRaw)
 function mergeLowpoly(list, skelMesh) {
 	const parts = list.map((mesh) => ({ mesh, pid: PART_ID[mesh.name.replace(/_\d+$/, "").replace(/[LR]$/, "")] })).filter((p) => p.pid !== undefined);
 	parts.sort((a, b) => MERGE_ORDER.indexOf(a.pid) - MERGE_ORDER.indexOf(b.pid));
-	const names = [...new Set(parts.flatMap((p) => Object.keys(p.mesh.morphTargetDictionary || {})))];
 	// the mouth bag is a single sheet: give it real back faces instead of a DoubleSide material (ears are closed shells)
-	const copies = (p) => (p.pid === 4 ? 2 : 1);
+	const copies = (p) => (p.pid === 4 ? 2 : 1), key = parts.map((p) => p.mesh.name + p.mesh.geometry.attributes.position.count + (p.mesh.geometry.userData.snRaw ? "r" : "")).join("|");
+	const all = (_shared[key] ||= mergeShared(parts, copies));
+	const position = new Float32Array(all.nv * 3), normal = new Float32Array(all.nv * 3); let v0 = 0;
+	for (const p of parts) {
+		const a = p.mesh.geometry.attributes, P = toFloat(a.position).array, N = toFloat(a.normal).array;
+		for (let c = 0; c < copies(p); c++) { position.set(P, v0 * 3); normal.set(N, v0 * 3); if (c) for (let j = v0 * 3; j < v0 * 3 + N.length; j++) normal[j] = -normal[j]; v0 += a.position.count; }
+	}
+	const geo = new THREE.BufferGeometry();
+	geo.setAttribute("position", new THREE.BufferAttribute(position, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+	for (const k in all.attributes) geo.setAttribute(k, all.attributes[k]);
+	geo.setIndex(all.index);
+	if (all.morphs) { geo.morphAttributes.position = all.morphs.position; geo.morphAttributes.normal = all.morphs.normal; geo.morphTargetsRelative = true; }
+	geo.boundingSphere = AROUND;
+	const mesh = new THREE.SkinnedMesh(geo);
+	mesh.name = "rat_lowpoly";
+	mesh.bind(skelMesh.skeleton, skelMesh.bindMatrix);
+	mesh.updateMorphTargets();
+	return { mesh, lodEnds: all.lodEnds };
+}
+function mergeShared(parts, copies) {
+	const names = [...new Set(parts.flatMap((p) => Object.keys(p.mesh.morphTargetDictionary || {})))];
 	let nv = 0, ni = 0;
 	for (const p of parts) { const g = p.mesh.geometry; nv += g.attributes.position.count * copies(p); ni += (g.index ? g.index.count : g.attributes.position.count) * copies(p); }
 	const F = (k) => new Float32Array(nv * k);
-	const A = { position: F(3), normal: F(3), sn: F(3), coata: F(3), coatb: F(3), uv: F(2), ear_inner: F(1), part: F(1), skinWeight: F(4) };
+	const A = { sn: F(3), coata: F(3), coatb: F(3), uv: F(2), ear_inner: F(1), part: F(1), skinWeight: F(4) };
 	const skinIndex = new Uint16Array(nv * 4);
 	const mp = names.map(() => F(3)), mn = names.map(() => F(3));
 	const index = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
@@ -213,7 +244,7 @@ function mergeLowpoly(list, skelMesh) {
 	for (const p of parts) {
 		const g = p.mesh.geometry, n = g.attributes.position.count;
 		const get = (k) => toFloat(g.attributes[k]);
-		const src = { position: get("position"), normal: get("normal"), sn: get("sn") || get("normal"), coata: get("coata"), coatb: get("coatb"), uv: get("uv"), ear_inner: get("ear_inner"), skinWeight: get("skinWeight") };
+		const src = { sn: get("sn") || get("normal"), coata: get("coata"), coatb: get("coatb"), uv: get("uv"), ear_inner: get("ear_inner"), skinWeight: get("skinWeight") };
 		const si = g.attributes.skinIndex, idx = g.index ? g.index.array : null, nIdx = idx ? idx.length : n;
 		const dict = p.mesh.morphTargetDictionary || {};
 		for (let c = 0; c < copies(p); c++) {
@@ -222,7 +253,7 @@ function mergeLowpoly(list, skelMesh) {
 				const s2 = src[k], it = arr.length / nv;
 				if (k === "part") { arr.fill(p.pid, v0, v0 + n); continue; }
 				if (!s2) continue;
-				const f = flip < 0 && (k === "normal" || k === "sn") ? -1 : 1;
+				const f = flip < 0 && k === "sn" ? -1 : 1;
 				for (let j = 0; j < n * it; j++) arr[v0 * it + j] = s2.array[j] * f;
 			}
 			for (let j = 0; j < n * 4; j++) skinIndex[v0 * 4 + j] = si.array[j];
@@ -241,22 +272,10 @@ function mergeLowpoly(list, skelMesh) {
 		}
 		ends[p.pid] = i0;
 	}
-	const geo = new THREE.BufferGeometry();
-	for (const [k, arr] of Object.entries(A)) geo.setAttribute(k, new THREE.BufferAttribute(arr, arr.length / nv));
-	geo.setAttribute("skinIndex", new THREE.BufferAttribute(skinIndex, 4));
-	geo.setIndex(new THREE.BufferAttribute(index, 1));
-	if (names.length) {
-		geo.morphAttributes.position = mp.map((a, t) => Object.assign(new THREE.BufferAttribute(a, 3), { name: names[t] }));
-		geo.morphAttributes.normal = mn.map((a, t) => Object.assign(new THREE.BufferAttribute(a, 3), { name: names[t] }));
-		geo.morphTargetsRelative = true;
-	}
-	geo.computeBoundingSphere();
-	const mesh = new THREE.SkinnedMesh(geo);
-	mesh.name = "rat_lowpoly";
-	mesh.bind(skelMesh.skeleton, skelMesh.bindMatrix);
-	mesh.updateMorphTargets();
-	const lodEnds = [i0, ends[5] ?? ends[1], ends[1] ?? i0];
-	return { mesh, lodEnds };
+	const attributes = Object.fromEntries(Object.entries(A).map(([k, arr]) => [k, new THREE.BufferAttribute(arr, arr.length / nv)]));
+	attributes.skinIndex = new THREE.BufferAttribute(skinIndex, 4);
+	const target = (list) => list.map((a, t) => Object.assign(new THREE.BufferAttribute(a, 3), { name: names[t] }));
+	return { nv, attributes, index: new THREE.BufferAttribute(index, 1), morphs: names.length ? { position: target(mp), normal: target(mn) } : null, lodEnds: [i0, ends[5] ?? ends[1], ends[1] ?? i0] };
 }
 
 const PART_MAT = { eye: "eye", nose: "nose", ear: "ear", mouth: "mouth", whiskers: "whisker" };
@@ -299,6 +318,9 @@ export async function createRat(id = "chef", opts = {}) {
 		}
 		for (const k of Object.keys(o.geometry.attributes)) if (k.startsWith("_")) o.geometry.setAttribute(k.slice(1), o.geometry.attributes[k]);
 		// the glTF exporter writes custom attributes raw (Blender axes); the smooth normal must be in glTF axes
+		// (it is turned for the first rat only, the head chef; the others keep the exporter's axes, and the coat
+		// lays its pale patches by this normal: these are the markings the brigade is known by)
+		if (o.geometry.attributes.sn && o.geometry.userData.snGltf) o.geometry.userData.snRaw = true;
 		if (o.geometry.attributes.sn && !o.geometry.userData.snGltf) {
 			const a = toFloat(o.geometry.attributes.sn).clone();
 			for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i); a.setY(i, z); a.setZ(i, -y); }

@@ -2288,13 +2288,13 @@ export async function createDirector(opts) {
 		}
 	}
 	let time = 0;
-	function setTime(t) {
+	function* warmUp(t, secs = 2.5, dt = 1 / 60) { // everything that swings, settled as if it had been running
 		time = t;
-		const dt = 1 / 60;
 		for (const id of ids) rigs[id].reset();
-		for (let s = t - 2.5; s < t - 1e-6; s += dt) evaluate(s, dt, true, true);
+		for (let s = t - secs; s < t - 1e-6; s += dt) yield evaluate(s, dt, true, true);
 		evaluate(t, dt, true);
 	}
+	function setTime(t, secs, dt) { for (const _ of warmUp(t, secs, dt)); }
 	function update(dt) {
 		dt = Math.min(dt, 0.1);
 		const r0 = recipeTime(time);
@@ -2413,15 +2413,10 @@ export async function createDirector(opts) {
 		}
 	}
 	const ratOf = (obj) => { for (let n = obj; n; n = n.parent) for (const id of ids) if (ratObjects[id] === n) return id; return null; };
-	// load perf (engine boot): with opts.yield (async fn), the initial seek is setTime's exact steps with
-	// `await opts.yield()` between warm-up steps, so its 2.5 s warm-up (~0.5 s of CPU) does not freeze the page.
+	// load perf (engine boot): with opts.yield (async fn), the initial seek awaits it between warm-up steps, so it does not
+	// freeze the page. opts.warm = [seconds, step]: a live page needs half a second (2 mm from the full 2.5 s at t = 0).
 	if (typeof opts.yield === "function") {
-		const t = opts.t ?? 0;
-		time = t;
-		const dt = 1 / 60;
-		for (const id of ids) rigs[id].reset();
-		for (let s = t - 2.5; s < t - 1e-6; s += dt) { evaluate(s, dt, true, true); await opts.yield(); }
-		evaluate(t, dt, true);
+		for (const _ of warmUp(opts.t ?? 0, ...(opts.warm || []))) await opts.yield();
 	} else setTime(opts.t ?? 0);
 
 	return {

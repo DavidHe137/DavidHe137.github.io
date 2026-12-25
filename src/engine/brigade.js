@@ -81,8 +81,9 @@ export async function loadBrigade(env) {
 					return rat.object;
 				};
 				let steps = 0;
-				const seekYield = () => { progress(0.82 + 0.08 * Math.min(1, ++steps / 150)); return slice(); };
-				const director = await dirMod.createDirector({ ...dh.opts, scene, anims: dh.anims, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: env.quality.name, seed: 7, t: time.t, yield: seekYield });
+				const seekYield = () => { progress(0.82 + 0.08 * Math.min(1, ++steps / 30)); return slice(); };
+				const director = await dirMod.createDirector({ ...dh.opts, scene, anims: dh.anims, ratFactory, props: pa || {}, propsApi: pa, stands: pa?.stands || {}, config: cfg || undefined, quality: env.quality.name, seed: 7, t: time.t, yield: seekYield,
+					warm: time.frozen === null ? [0.5] : undefined }); // (half a second settles them to within 2 mm of the full 2.5 s that a tool asks for)
 				progress(0.9);
 				ctx.director = director;
 				stats.rats = director.count ?? ratObjs.length;
