@@ -34,6 +34,7 @@ page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice
 page.on("console", (m) => { if (/\[director\]/.test(m.text())) errors.push(m.text().slice(0, 240)); });
 await page.goto(base + `/kitchen.html?t=${T0}&quality=${quality}&rats=${rats}&cam=${cam}&nointro=1&dynres=0&post=0`, { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true && window.__dance?.test && window.__engine?.director, null, { timeout: 900000, polling: 500 });
+await page.evaluate(() => window.__dance.load()); // (a live page fetches the moves and the choreography a while after the start)
 errors.length = 0; // load-time roster warnings (reduced ?rats=) are not the break's
 const r = await page.evaluate(({ SONG, SECS }) => {
 	const d = window.__engine.director, H = window.__dance.test, ids = d.rats, dt = 1 / 30;
