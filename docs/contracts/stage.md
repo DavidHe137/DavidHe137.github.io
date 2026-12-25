@@ -12,7 +12,7 @@ done is reported as a problem and has to be changed in the script.
 | Where a rat stands to work | comes from the clip: every working clip knows where its bowl, board, pan or partner is. `{do, on, face}` has one answer |
 | Where a thing is | in exactly one place: lying `at` a place, `in` a container, `held` in paws, or on its way for a fraction of a second. Its height at rest is found from the meshes |
 | Hand-overs | both rats stand two holds apart, the thing does not move while it changes paws |
-| Walks | go round things and round rats (also those that will come by), wait until the way is free, step back from the work before turning |
+| Walks | go round things and round rats (also those that will come by), wait until the way is free, step back from the work before turning. The step back is looked at like any other: nobody backs into somebody or into what stands behind. Two who are too close as one sets off may only get further apart. A way over a tail costs as much as a detour, and one on which the nose comes over a bowl is taken only if every other is a second longer |
 | Tails | wherever a rat stays for a while, a lane for its tail is looked for before the round begins (`tails.js`): beside the things that lie there, out of the ways of the others, not over an edge it need not hang over, without a sharp bend. Whoever walks goes round the tail of a rat that stands (`TAIL` in `stage.js`: it costs as much as a detour, it is no wall) |
 | Waiting | a rat that waits longer than 4 s grooms, scratches, sniffs the air or naps by itself (seeded). At a bowl or pan it waits on its haunches |
 | Heads, hops, reach | the head is lifted out of a bowl, pot, tomato or standing sticks in front of it; paws that have to reach further take the back along; no rat sits up beneath a shelf |
@@ -72,7 +72,7 @@ of one task follow each other; tasks run side by side, a rat does one step at a 
 | `{swing: bowl, crew: [a, b], from?, face, at \| down: place, way?, wayIn?}` | two rats side by side lift a big bowl and turn round with it; `down`: set it down there. `swing: ""`: they turn without anything. `helpers: [rat]`: more paws on the rim. `by: [x, z]`: the way bulges by that much in the middle. `rest: [x0, x1, z0, z1]`: over this top it is slid along, not carried |
 | `{rat, turn: clip, tau, face, with?: tool}` | keeps the pose of a clip and turns with what it holds |
 | `{roll: thing, rat, to}`, `{slide: thing, rat, to}` | push it along the counter |
-| `{drop: thing, into: container, slot \| to: place, rat, on: event \| "now", arc?, dur?, far?, slotRot?}` | lets go of it (at most 16 cm away). With `lift: metres` it is not let go but set down: up, across and down into the slot, the paws staying on it (the chopsticks, back among the eggs) |
+| `{drop: thing, into: container, slot \| to: place, rat, on: event \| "now", arc?, dur?, far?, slotRot?}` | lets go of it (at most 16 cm away). With `lift: metres` it is not let go but set down: up, across and down into the slot, the paws staying on it (the chopsticks, back among the eggs). A tool that somebody holds is never let fall: the paws lay it into its slot |
 | `{split: egg, part, to: partner, rat, on, delay?}` | one half to the partner |
 | `{state: thing, is: state, rat?, on?: event, delay?}`, `{fill: vessel, rat, fromLevel?, toLevel?, on, until}` | looks, levels, at an event of that rat's last clip |
 | `{rat, wait: s}`, `{sync: [rats]}`, `{cue: name, rats: [...]}` | |
@@ -110,7 +110,7 @@ board. A measure of depth does not see that, the walls are thinner than what it 
 `support` (it would tip over), `rat_prop`, `rat_rat`, `prop_prop`, `held_vs_holder`, `held_vs_surface` (one mesh inside another, how deep), `rest` (a thing lies on nothing, or over an
 edge), `grip` (nobody's paws at a thing that is carried), `balance` (nobody could carry it like that: its weight is more than 45 mm
 beside the paws that hold it, and it lies on nothing else either), `reach` (a paw stops more than a centimetre short of what it reaches for, for longer than a hand-over takes), `jump` (more than 6 cm in one frame), `hover` (paws that hang above the floor: 2 mm is enough), `rump` (hips past the edge of the stand), `legs` (a hind leg pulled straight),
-`neck` (a head turned too far), `fold` (a tail with a corner in it), `tread` (a paw put down on somebody's tail), `foot`, `rat_float`, `rat_sunk`. What may touch is in `tools/check/allow.json`, with the reason.
+`neck` (a head turned too far), `fold` (a tail with a corner in it), `tread` (a paw put down on somebody's tail), `adrift` (a thing that moves with no paw within 13 mm of it), `foot`, `rat_float`, `rat_sunk`. What may touch is in `tools/check/allow.json`, with the reason.
 
 ## Several at once
 
