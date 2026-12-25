@@ -38,8 +38,9 @@ export function detectQuality(renderer, params) {
 	else if (/Intel|UHD|Iris|Mali|Adreno|PowerVR/i.test(gpu) && !/Arc/i.test(gpu)) tier = "medium";
 	const q = { ...TIERS[tier], forced: false, gpu };
 	// phones and tablets: 1 px per point was a third of a phone's sharpness, a cap from before the lean renderer. A phone at
-	// 1.75 is 0.8 MP, a third of a laptop's frame. Too slow = the dynamic resolution (main.js) steps down, lower than before.
-	if (mobile && !/SwiftShader|llvmpipe|Software/i.test(gpu)) { q.maxDpr = small ? 1.75 : 1.25; q.minScale = small ? 0.35 : 0.4; }
+	// 1.75 is 0.8 MP, a third of a laptop's frame. Too slow = the dynamic resolution (dynres.js) steps down, but
+	// not below a pixel per point: 0.35, as this was, is 0.6, and that is blocks, not a picture.
+	if (mobile && !/SwiftShader|llvmpipe|Software/i.test(gpu)) { q.maxDpr = small ? 1.75 : 1.25; q.minScale = small ? 0.55 : 0.5; }
 	return q;
 }
 

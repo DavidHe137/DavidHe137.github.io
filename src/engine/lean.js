@@ -113,7 +113,7 @@ export class LeanPost {
 	_build(w, h) {
 		this.dispose(true);
 		this.width = w; this.height = h;
-		this.target = new SceneTarget(this.renderer, w, h, this.q.msaa ?? 4, this.format);
+		this.target = new SceneTarget(this.renderer, w, h, this.q.msaa ?? (this.scale < 0.7 ? 2 : 4), this.format);
 		this.sceneRT = this.target.rt;
 		const ss = this.q.skyScale ?? 0.5;
 		this.skyRT = new THREE.WebGLRenderTarget(Math.max(2, Math.round(w * ss)), Math.max(2, Math.round(h * ss)), { type: THREE.HalfFloatType, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });

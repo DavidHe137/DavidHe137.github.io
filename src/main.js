@@ -425,7 +425,8 @@ if (lean) {
 	const blobs = blobShadows(scene, () => [...pickables().map((p) => p.object), ...objRoots()], { max: 96, ground: ctx.director?.ground ? (x, z, y) => ctx.director.ground(x, z, y, 0) : null, skip: contact ? (x, z, g) => Math.abs(g - 0.92) < 0.004 || onBoard(x, z, g) || onStand(tops, x, z, g) : null }); // the worktop and the board: contact.js
 	const pre = post.preRender;
 	contact?.collect();
-	post.preRender = () => { pre?.(); blobs.update(); post.upload(); contact?.update(camera); };
+	const every = contact?.every;
+	post.preRender = () => { pre?.(); blobs.update(); post.upload(); if (contact) { contact.every = every + (post.scale < 1 ? 1 : 0); contact.update(camera); } }; // (a slow GPU: less often)
 	mark("gpuBatch");
 	await slice();
 }

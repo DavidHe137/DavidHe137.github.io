@@ -13,16 +13,21 @@ const material = () => (_mat ||= new THREE.MeshStandardMaterial({ name: "dishes"
 const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const C = (c) => new THREE.Color(c);
 // colour: a Color, or (position) -> Color
+// (indexed: a corner is shaded once, not once for each of the six faces that meet in it. The colour goes by face, so that
+// painted edges stay crisp: a corner between two colours is there twice)
 function tint(geo, colour) {
-	const g = geo.index ? geo.toNonIndexed() : geo;
-	const p = g.attributes.position, col = new Float32Array(p.count * 3), v = new THREE.Vector3();
-	for (let i = 0; i < p.count; i++) {
-		// by face, so painted edges stay crisp
-		if (i % 3 === 0) { v.set(0, 0, 0); for (let k = 0; k < 3; k++) v.add(_v.fromBufferAttribute(p, i + k)); v.divideScalar(3); }
-		const c = typeof colour === "function" ? colour(v) : colour; col.set([c.r, c.g, c.b], i * 3);
+	const p = geo.attributes.position, I = geo.index ? geo.index.array : Array.from({ length: p.count }, (_, i) => i), byFace = typeof colour === "function", v = new THREE.Vector3();
+	const from = byFace ? [] : Array.from({ length: p.count }, (_, i) => i), col = [], index = byFace ? [] : I, at = new Map();
+	if (!byFace) from.forEach(() => col.push(colour.r, colour.g, colour.b));
+	else for (let i = 0; i < I.length; i += 3) {
+		v.set(0, 0, 0); for (let k = 0; k < 3; k++) v.add(_v.fromBufferAttribute(p, I[i + k]));
+		const c = colour(v.divideScalar(3));
+		for (let k = 0; k < 3; k++) { const key = `${I[i + k]} ${c.r} ${c.g} ${c.b}`; let n = at.get(key); if (n === undefined) { at.set(key, (n = from.length)); from.push(I[i + k]); col.push(c.r, c.g, c.b); } index.push(n); }
 	}
-	g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-	for (const k of Object.keys(g.attributes)) if (!/^(position|normal|color|uv)$/.test(k)) g.deleteAttribute(k);
+	const g = new THREE.BufferGeometry();
+	for (const k of ["position", "normal"]) { const a = geo.attributes[k].array, b = new Float32Array(from.length * 3); from.forEach((q, i) => { b[i * 3] = a[q * 3]; b[i * 3 + 1] = a[q * 3 + 1]; b[i * 3 + 2] = a[q * 3 + 2]; }); g.setAttribute(k, new THREE.BufferAttribute(b, 3)); }
+	g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+	g.setIndex(Array.from(index));
 	return g;
 }
 const mesh = (parts) => { const m = new THREE.Mesh(mergeGeometries(parts), material()); m.castShadow = m.receiveShadow = true; return m; };

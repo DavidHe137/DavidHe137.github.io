@@ -212,7 +212,7 @@ export function contactShadows(renderer, scene, { every = 1, res = 2560 } = {}) 
 	const clear = new THREE.Color();
 	let frame = 0;
 	return {
-		uniforms: top.uniforms, camera: top.cam, areas, get target() { return a; },
+		uniforms: top.uniforms, camera: top.cam, areas, every, get target() { return a; },
 		receive(root) {
 			root.traverse((o) => {
 				const m = o.material;
@@ -266,8 +266,8 @@ export function contactShadows(renderer, scene, { every = 1, res = 2560 } = {}) 
 		update(camera) {
 			if (!a) layout();
 			const news = look(camera);
-			if (frame++ % every && !news) return;
-			if (frame % (15 * every) === 1) this.collect();
+			if (frame++ % this.every && !news) return;
+			if (frame % (15 * this.every) === 1) this.collect();
 			const on = areas.filter((A) => { if (!A.see) A.on = false; return A.see; });
 			if (!on.length) return;
 			for (const A of on) aim(A);
