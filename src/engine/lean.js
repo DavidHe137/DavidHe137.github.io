@@ -14,6 +14,7 @@ import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { makeGradeLUT } from "./grade.js";
 import { HEADER, AGX_GLSL, ShadowCache } from "./post.js";
+import { SceneTarget } from "./scene_target.js";
 
 const VERT = /* glsl */ `out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const mat = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, glslVersion: THREE.GLSL3 });
@@ -66,6 +67,17 @@ void main(){
 	outColor = vec4(enc, 1.0);
 }`;
 
+// Bones: three works them out and sends them again for every pass that draws a rat, each time in the middle of that pass
+// (see LeanPost.upload). While `once` is set, the first call in a frame does it and the others are no work.
+const once = { frame: 0, on: false, live: new Set() }, boneUpdate = THREE.Skeleton.prototype.update;
+THREE.Skeleton.prototype.update = function () {
+	if (!once.on) return boneUpdate.call(this);
+	this.drawnAt = once.frame;
+	if (this.sentAt === once.frame) return;
+	this.sentAt = once.frame; once.live.add(this);
+	boneUpdate.call(this);
+};
+
 export class LeanPost {
 	constructor(renderer, scene, camera, quality) {
 		this.renderer = renderer; this.scene = scene; this.camera = camera; this.q = quality;
@@ -80,6 +92,7 @@ export class LeanPost {
 		this.spots = []; this.points = []; this.key = null;
 		this.frame = 0; this.resetHistory = true;
 		this.scale = quality.scale; this.width = this.height = 1;
+		this.batches = []; this.sent = new WeakMap(); // (gpu_batch.js's meshes; the version of each texture last sent)
 		this.quad = new FullScreenQuad(null);
 		const qp = new URLSearchParams(location.search);
 		this.skyCopy = qp.get("skycopy") === "1";
@@ -90,7 +103,9 @@ export class LeanPost {
 			bloom: mat(BLOOM, { tColor: { value: null }, maxLod: { value: 6 } }),
 			uber: mat(UBER, { tColor: { value: null }, tBloom: { value: null }, tLut: { value: makeGradeLUT(32) }, wb: { value: new THREE.Vector3(1, 1, 1) }, lutSize: { value: 32 }, lutMix: { value: 1 }, exposure: { value: 1 }, bloom: { value: 0.3 }, vignette: { value: 0.4 }, frame: { value: 0 }, tiltY: { value: 0.46 }, tiltBand: { value: 0.16 }, tiltMax: { value: 2.6 }, maxLod: { value: 6 }, texel: { value: new THREE.Vector2() }, aspect: { value: new THREE.Vector2(1, 1) } }),
 		};
+		this.format = qp.get("scenefmt") || ""; // "half": half floats, to compare
 		this._build(2, 2);
+		renderer.domElement.addEventListener("webglcontextrestored", () => this._build(this.width, this.height)); // (its framebuffer is not one that three makes again)
 		const sc = new URLSearchParams(location.search).get("shadowcache");
 		this.shadowCache = sc !== "0" && renderer.capabilities.isWebGL2 ? new ShadowCache(renderer, scene) : null;
 		if (this.shadowCache) this.shadowCache.keyOnly = false; // lean has only one shadow light anyway
@@ -98,7 +113,8 @@ export class LeanPost {
 	_build(w, h) {
 		this.dispose(true);
 		this.width = w; this.height = h;
-		this.sceneRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.q.msaa ?? 4, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+		this.target = new SceneTarget(this.renderer, w, h, this.q.msaa ?? 4, this.format);
+		this.sceneRT = this.target.rt;
 		const ss = this.q.skyScale ?? 0.5;
 		this.skyRT = new THREE.WebGLRenderTarget(Math.max(2, Math.round(w * ss)), Math.max(2, Math.round(h * ss)), { type: THREE.HalfFloatType, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
 		// quarter res = mip 2 of sceneRT exactly (WebGL mip sizes floor), so its texel centres land on mip 2's
@@ -127,6 +143,22 @@ export class LeanPost {
 		for (const [k, val] of Object.entries(data.lean || {})) if (k in this.params && typeof val === "number") this.params[k] = val;
 		if (data.grade) { this.m.uber.uniforms.tLut.value.dispose(); this.m.uber.uniforms.tLut.value = makeGradeLUT(32, data.grade); }
 	}
+	// Everything that changes from frame to frame goes to the GPU here, before the first pass that reads it. three sends a
+	// texture when it first draws with it, so in the middle of a pass. On an iPhone that ends the pass: all samples of the
+	// frame so far are written to memory and read back (some 75 MB at phone size, once for every rat in the picture).
+	upload() {
+		const { renderer } = this, send = (t) => { if (t && this.sent.get(t) !== t.version) { renderer.initTexture(t); this.sent.set(t, t.version); } };
+		once.frame++;
+		for (const s of once.live) {
+			if (once.frame - s.drawnAt > 30 || !s.boneTexture) { once.live.delete(s); continue; } // (gone, or out of sight)
+			const at = s.drawnAt; s.update(); s.drawnAt = at;
+			send(s.boneTexture);
+		}
+		for (const b of this.batches) {
+			if (b._visibilityChanged) b.onBeforeRender(renderer, this.scene, this.camera, b.geometry, b.material); // (its list of what to draw)
+			send(b._matricesTexture); send(b._indirectTexture);
+		}
+	}
 	_pass(material, target) { this.quad.material = material; this.renderer.setRenderTarget(target); this.quad.render(this.renderer); }
 	render() {
 		const { renderer, scene, camera, params: P, m } = this;
@@ -135,6 +167,7 @@ export class LeanPost {
 		camera.updateMatrixWorld();
 		camera.updateProjectionMatrix();
 		scene.updateMatrixWorld();
+		once.on = true;
 		this.preRender?.(); // gpu_batch: mirror source matrices / visibility into the batches, after this frame's matrices
 		const mwau = scene.matrixWorldAutoUpdate;
 		scene.matrixWorldAutoUpdate = false;
@@ -170,10 +203,12 @@ export class LeanPost {
 		const mask = camera.layers.mask;
 		if (this.glassLayer) camera.layers.enable(this.glassLayer);
 		renderer.render(scene, camera);
+		this.target.finish(); // resolve + mip chain
+		once.on = false;
 		camera.layers.mask = mask;
 		renderer.autoClear = ac;
 		scene.matrixWorldAutoUpdate = mwau;
-		// --- uber pass to the screen (the MSAA resolve + mip chain happen in three after the render above)
+		// --- uber pass to the screen
 		const u = m.uber.uniforms;
 		u.tColor.value = this.sceneRT.texture;
 		u.exposure.value = P.exposure; u.bloom.value = P.enabled.bloom ? P.bloom : 0; u.vignette.value = P.vignette; u.lutMix.value = P.lutMix;
@@ -193,7 +228,7 @@ export class LeanPost {
 		this.resetHistory = false;
 	}
 	dispose(keepMaterials) {
-		this.sceneRT?.dispose(); this.skyRT?.dispose(); this.bloomRT?.dispose();
+		this.target?.dispose(); this.skyRT?.dispose(); this.bloomRT?.dispose();
 		if (!keepMaterials) Object.values(this.m).forEach((x) => x.dispose());
 	}
 }

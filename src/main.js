@@ -109,7 +109,7 @@ addEventListener("error", (e) => { if (!window.__ready) lofi(e.message); });
 addEventListener("unhandledrejection", (e) => { if (!window.__ready) lofi(String(e.reason?.message || e.reason)); });
 
 // ------------------------------------------------------------------ renderer
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false, preserveDrawingBuffer: false });
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false, depth: !LEAN || new URLSearchParams(location.search).get("post") === "0", preserveDrawingBuffer: false }); // (lean: only ever a full-screen pass on the canvas itself, which needs no depth)
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = !LEAN; // lean: blob shadows (lean.js), no shadow passes
@@ -416,6 +416,7 @@ if (lean) {
 		const keep = (o) => { if (o.geometry && !o.geometry.attributes.normal) return true; for (let p = o; p; p = p.parent) if (p === letterboard) return true; return false; };
 		const gb = gpuBatch(scene, { exclude: keep, minPerBatch: 1 });
 		post.preRender = () => gb.update();
+		post.batches = gb.batches;
 		stats.gpuBatch = gb.stats;
 	}
 	// rats and the director's loose objects (bowls, eggs, tools: adopted props_* nodes have their shadow in the bake)
@@ -427,7 +428,7 @@ if (lean) {
 	contact?.collect();
 	contactB?.collect();
 	for (const c of contactS) c.collect();
-	post.preRender = () => { pre?.(); blobs.update(); contact?.update(); contactB?.update(); for (const c of contactS) c.update(); };
+	post.preRender = () => { pre?.(); blobs.update(); post.upload(); contact?.update(); contactB?.update(); for (const c of contactS) c.update(); };
 	mark("gpuBatch");
 	await slice();
 }
