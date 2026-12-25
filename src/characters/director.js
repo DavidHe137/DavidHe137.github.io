@@ -4,7 +4,7 @@
 //   import { createDirector, install } from "./characters/director.js";
 //   const d = await createDirector({
 //     scene,                      // THREE.Scene; the director adds object stand-ins / props to it
-//     anims,                      // loaded rat_anims.glb (GLTF)
+//     anims,                      // the clips: clips_file.js {animations, meta, propCorr} (fitted to rat.glb), or a loaded rat_anims.glb
 //     rats,                       // optional { id: Object3D } already created (rat.js createRat().object)
 //     ratFactory,                 // optional async (id, rosterEntry) => Object3D for missing roster ids
 //     props, stands,              // props.js api: props.dyn (dyn_* nodes) / props.stands (stand_* nodes)
@@ -254,7 +254,7 @@ export function parseCollision(buf) {
 export async function createDirector(opts) {
 	const { scene, anims, props = {}, stands = {}, quality = "high", seed = 7 } = opts;
 	const cfg = await loadConfig(opts);
-	const meta = readAnimMeta(anims);
+	const meta = anims.meta ? { ...anims.meta } : readAnimMeta(anims); // (clips_file.js, or a glb as it was exported)
 	const clipLen = (n) => meta[n]?.length || 1;
 	const hasClip = (n) => !!meta[n];
 	const CYCLE = cfg.cycle || 660;
@@ -413,8 +413,8 @@ export async function createDirector(opts) {
 	for (const id of ids) {
 		const root = ratObjects[id];
 		root.updateMatrixWorld(true);
-		propCorr[id] = { L: propCorrection(anims.scene, root, "L"), R: propCorrection(anims.scene, root, "R") };
-		const clips = retargetClips(anims.animations, anims.scene, root);
+		propCorr[id] = anims.propCorr || { L: propCorrection(anims.scene, root, "L"), R: propCorrection(anims.scene, root, "R") };
+		const clips = anims.propCorr ? anims.animations : retargetClips(anims.animations, anims.scene, root);
 		const tierQ = ids.indexOf(id) < tierCount ? quality : "low";
 		rigs[id] = createRig(root, { clips, meta, quality: tierQ, seed: ids.indexOf(id) + seed * 31, ground, solid: solidAbove, disable: opts.disable });
 	}
@@ -2428,6 +2428,7 @@ export async function createDirector(opts) {
 		update, setTime,
 		setLookTarget(p) { userLook = p ? p.clone() : null; },
 		enterDance, exitDance, danceData,
+		addClips(list, more) { for (const n in more) meta[n] ||= more[n]; for (const id in rigs) rigs[id].addClips(list); },
 		poke: (id, arg) => !!poke(id, arg)?.reacted, pokeInfo: poke, ratOf, hover, lookAt: cursorLook,
 		pickables: () => ids.map((id) => ({ id, object: ratObjects[id], radius: 0.07 })),
 		get reacting() { return Object.keys(REACT); },

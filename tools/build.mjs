@@ -26,6 +26,7 @@ const stamp = hash.digest("hex").slice(0, 16);
 if (process.argv.includes("--check")) {
 	const cur = fs.existsSync(out) ? (fs.readFileSync(out, "utf8").match(/kitchen-build ([0-9a-f]{16})/) || [])[1] : null;
 	if (cur !== stamp) { console.error(`dist/kitchen.js is stale (built ${cur}, sources ${stamp}): run node tools/build.mjs`); process.exit(1); }
+	const clips = (await import("./bake_clips.mjs")).staleClips(); if (clips) { console.error(`${clips}: run node tools/bake_clips.mjs`); process.exit(1); }
 	console.log("dist/kitchen.js up to date", stamp);
 	process.exit(0);
 }

@@ -1,4 +1,5 @@
 import { prepareDirectorDance } from "./dance_bridge.js";
+import { loadClips } from "../characters/clips_file.js";
 // The brigade: rats + director integration (SPEC §4, §17, §18, §20b). Owned by the engine "brigade" unit.
 // The animation track's director owns the roster (content/scene/stage.json) and asks us for each rat
 // through ratFactory -> character createRat. main.js calls loadBrigade(env) once; per-frame work goes through
@@ -49,30 +50,23 @@ export async function loadBrigade(env) {
 		}
 	}
 
-	// Characters: rat.glb + rat_anims.glb through src/characters/{rat,fur,rig,director}.js
-	const [animGltf, ratMod, furMod, rigMod, dirMod] = await Promise.all([
-		tryGLTF("/assets/models/rat_anims.glb"),
+	// Characters: rat.glb + the clips fitted to it (rat_clips.bin, tools/bake_clips.mjs) through src/characters/{rat,fur,rig,director}.js
+	const [lib, ratMod, furMod, rigMod, dirMod] = await Promise.all([
+		loadClips("/assets/models/rat_clips.bin").catch((e) => { console.warn("[brigade] no clips", e); return null; }),
 		tryImport("/src/characters/rat.js"), tryImport("/src/characters/fur.js"), tryImport("/src/characters/rig.js"), tryImport("/src/characters/director.js"),
 	]);
 	let charactersReal = false;
-	// grooming, naps, stretches for the rats that wait (built from the skeleton; ?idleclips=0 for A/B)
-	if (animGltf && env.params?.get("idleclips") !== "0") {
-		try { const t0 = performance.now(), M = await import("../characters/idle_clips.js"), tucked = M.tuckFeet(animGltf).length + M.plantPaws(animGltf), n = M.addIdleClips(animGltf).length; stats.idleClips = { n, tucked, lowered: animGltf.userData?.lowered, ms: Math.round(performance.now() - t0) }; }
-		catch (e) { console.warn("[brigade] idle clips failed", e); }
-	}
-	const clips = animGltf?.animations || [];
+	const clips = lib?.animations || [];
 	const ratObjs = [];
 	if (ratMod?.createRat) {
 		// Character API: createRat(id, {quality, look, lod, fur}) -> {object, setLOD, update(dt, t), stats, ...}
 		try {
-			if (dirMod?.createDirector && animGltf) {
+			if (dirMod?.createDirector && lib) {
 				const cfg = await json(env.params?.get("plan") || "/content/scene/stage.json").catch(() => null); // ?plan=: another script (tools)
 				renderer.localClippingEnabled = true; // director contract
 				const pa = ctx.propsApi;
-				const dh = await prepareDirectorDance(env, animGltf, rigMod); // dance-wiring unit: dance clips + late-bound driver
-				// Load perf: the director builds the rats one by one through ratFactory (one slice each), and the first
-				// rat's retarget (every clip, ~0.4 s, shared by all rats through rig.js's cache) runs here in slices, with
-				// the rat in the scene and its matrices updated exactly as createDirector does right before its own call.
+				const dh = await prepareDirectorDance(env, lib); // dance-wiring unit: late-bound driver (and the dance clips, if they dance from the start)
+				// Load perf: the director builds the rats one by one through ratFactory (one slice each)
 				const nRats = Math.max(1, Math.min(maxRats, cfg?.roster?.length || maxRats));
 				let k = 0;
 				const ratFactory = async (id) => {
@@ -82,14 +76,6 @@ export async function loadBrigade(env) {
 					ratObjs.push(rat);
 					if (rat.look !== "lowpoly") furLod.add(rat);
 					progress(0.62 + 0.1 * Math.min(1, k / nRats));
-					if (k === 1 && rigMod?.retargetClipsAsync) {
-						scene.add(rat.object);
-						rat.object.updateMatrixWorld(true);
-						const n = dh.anims.animations.length;
-						let c = 0;
-						try { await rigMod.retargetClipsAsync(dh.anims.animations, dh.anims.scene, rat.object, () => { progress(0.72 + 0.08 * (++c / n)); return slice(); }); }
-						catch (e) { console.warn("[brigade] retarget prewarm failed (the director retargets itself)", e); }
-					}
 					await slice();
 					if (env.params?.get("plan")) rat.object.traverse((o) => { o.userData.rest0 = [o.position.clone(), o.quaternion.clone(), o.scale.clone()]; });
 					return rat.object;
@@ -141,7 +127,7 @@ export async function loadBrigade(env) {
 		} catch (e) { console.error("[brigade] characters failed, using stand-ins", e); }
 	} else if (ratMod) {
 		const ratGltf = await tryGLTF("/assets/models/rat.glb");
-		const extra = { gltf: ratGltf, clips, animGltf, props: propsRoot, modules: { rat: ratMod, fur: furMod, rig: rigMod, director: dirMod } };
+		const extra = { gltf: ratGltf, clips, props: propsRoot, modules: { rat: ratMod, fur: furMod, rig: rigMod, director: dirMod } };
 		if (ratGltf) charactersReal = await runHook(ratMod, ratGltf.scene, "rat", extra);
 	}
 	if (charactersReal && ratObjs.some((r) => r.setLOD && r.look === "lowpoly")) {

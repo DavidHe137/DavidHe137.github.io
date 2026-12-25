@@ -1,6 +1,6 @@
 // What a rat does while it waits. rat_anims.glb has the kitchen work; between jobs there were only two in-place clips
-// (look around, stand), and with 16 rats and one recipe most of the cycle is waiting. These clips are built once at load
-// from the skeleton itself: a base pose of an existing clip, then world-space bends and two-bone IK per frame.
+// (look around, stand), and with 16 rats and one recipe most of the cycle is waiting. These clips are built once, by
+// tools/bake_clips.mjs (not on the page), from the skeleton itself: a base pose of an existing clip, then world-space bends and two-bone IK per frame.
 //
 //   addIdleClips(animGltf)  -> appends the clips (and their meta: posture, face curves) to the loaded rat_anims.glb
 //
@@ -98,6 +98,44 @@ export function plantPaws(gltf) {
 	}
 	mixer.uncacheRoot(root); reset(); root.updateMatrixWorld(true);
 	return done;
+}
+
+// The model's feet are shorter than those the clips were made for (tools/rat_feet.mjs). Flat on the floor that is all there is to it:
+// the ankle stays, the toes end sooner. With the heel up the toes would hang in the air: the ankle comes down until they are as
+// high as they were, and as far ahead of it as when the foot is flat (so they still do not slide under a step).
+export function fitFeet(gltf, model) {
+	const root = gltf?.scene, anims = gltf?.animations || [], bones = {}, rest = []; if (!root) return null;
+	root.traverse((o) => { bones[o.name.replace(/[.]/g, "")] ||= o; rest.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); });
+	const B = (n) => bones[n], pos = (n) => B(n).getWorldPosition(V()), legs = ["L", "R"].flatMap((s) => ["thigh", "shin", "foot"].map((n) => n + s)); if (!B("hips") || legs.some((n) => !B(n))) return null;
+	root.updateMatrixWorld(true); model.updateMatrixWorld(true);
+	const cut = {}, toe = {}; for (const s of ["L", "R"]) { // how much shorter, in the foot's own frame, and where the toes are to be in it
+		const f = B("foot" + s), at = (r, n) => r.getObjectByName(n).getWorldPosition(V()), d = pos("toe" + s).sub(pos("foot" + s)).sub(at(model, "toe" + s).sub(at(model, "foot" + s)));
+		cut[s] = d.applyQuaternion(f.getWorldQuaternion(new THREE.Quaternion()).invert()); toe[s] = B("toe" + s).position.clone().sub(cut[s]);
+	}
+	const mixer = new THREE.AnimationMixer(root), reset = () => { for (const [o, p, r, k] of rest) { o.position.copy(p); o.quaternion.copy(r); o.scale.copy(k); } }, floor = Math.min(pos("toeL").y, pos("toeR").y); let done = 0, most = 0; const short = {};
+	for (const c of anims) {
+		mixer.stopAllAction(); reset(); mixer.clipAction(c).reset().play();
+		const at = (t) => { mixer.setTime(Math.min(t, c.duration * 0.9999)); root.updateMatrixWorld(true); }, n = Math.max(1, Math.round(c.duration * 30)), times = [], q = legs.map(() => []); let any = 0;
+		for (let i = 0; i <= n; i++) {
+			at((c.duration * i) / n); times.push((c.duration * i) / n); const was = legs.map((m) => B(m).quaternion.clone());
+			for (const s of ["L", "R"]) {
+				const f = B("foot" + s), w = f.getWorldQuaternion(new THREE.Quaternion()), d = cut[s].clone().applyQuaternion(w), l = d.length(), k = 1 - ss(0.012, 0.03, pos("toe" + s).y - floor), down = Math.min(0, d.y) * k; if (down > -1e-4) continue;
+				const h = V(d.x, 0, d.z), back = h.clone().sub(h.lengthSq() > 1e-10 ? h.clone().setLength(l) : V()).multiplyScalar(k); if (h.length() < 0.3 * l) back.set(0, 0, 0); // (a foot on its tips points nowhere)
+				const from = pos("foot" + s), a = pos("thigh" + s), b = pos("shin" + s), l0 = a.distanceTo(b) + b.distanceTo(from), move = back.add(V(0, down, 0)), goal = pos("toe" + s).y;
+				const reach = (u) => a.distanceTo(from.clone().addScaledVector(move, u)) / l0, limit = Math.max(0.95, reach(0)); let u = 1; while (u > 0 && reach(u) > limit) u -= 0.05; // (a leg is not pulled straight for it)
+				twoBoneIK(B("thigh" + s), B("shin" + s), f, from.addScaledVector(move, Math.max(0, u))); f.quaternion.copy(f.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); f.updateMatrixWorld(true);
+				const t = toe[s].clone().applyMatrix4(f.matrixWorld), high = (t.y - goal) * k, v = t.sub(pos("foot" + s)), flat = Math.hypot(v.x, v.z); // what is missing then: the heel up a little more
+				if (high > 2e-4 && flat > 0.004) rotateWorld(f, new THREE.Quaternion().setFromAxisAngle(V(v.z, 0, -v.x).normalize(), Math.asin(clamp01((high - v.y) / l)) - Math.asin(clamp01(-v.y / l))));
+				any = Math.max(any, -down); most = Math.max(most, -down); if (u < 1) short[c.name] = Math.max(short[c.name] || 0, +((1 - u) * 100).toFixed(0));
+			}
+			legs.forEach((m, k) => { q[k].push(...B(m).quaternion.toArray()); B(m).quaternion.copy(was[k]); });
+		}
+		if (any < 2e-4) { mixer.stopAllAction(); mixer.uncacheClip(c); continue; }
+		const own = new Set(legs.map((m) => `${B(m).name}.quaternion`)); mixer.stopAllAction(); mixer.uncacheClip(c);
+		c.tracks = c.tracks.filter((t) => !own.has(t.name)).concat(legs.map((m, k) => new THREE.QuaternionKeyframeTrack(`${B(m).name}.quaternion`, times, q[k]))); done++;
+	}
+	mixer.uncacheRoot(root); reset(); for (const s of ["L", "R"]) B("toe" + s).position.copy(toe[s]); root.updateMatrixWorld(true);
+	return { clips: done, most: +(most * 1000).toFixed(1), short };
 }
 
 export function addIdleClips(gltf) {

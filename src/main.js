@@ -30,7 +30,7 @@ import { setupFX } from "./engine/fx.js";
 // used to start only after the previous step's processing. Start every big download now (HTTP cache) so the network
 // overlaps the processing. Same URLs as the loaders use; a failed prefetch is harmless.
 // The loaders take the prefetched bytes (THREE.FileLoader patch below): a loader starting while the prefetch is still in
-// flight used to download the file a second time (assets track: rat_anims.glb, 6.6 MB, twice).
+// flight used to download the file a second time (6.6 MB of clips, twice).
 const prefetched = new Map();
 // §25 lean: the full-path files swap to the assets track's lean set here, in one place, so every loader (kitchen,
 // props, record player, probes) picks them up unchanged (docs/contracts/assets.md).
@@ -74,7 +74,7 @@ if (new URLSearchParams(location.search).get("lofi") !== "1") {
 	// (lean: no skyline.glb, no lightmaps, no full-size HDRs: the backdrop, the BAKED atlas and env/*.hdr replace them)
 	const sw = (u) => LEAN_SWAP[u] || u;
 	pf(sw("/assets/models/kitchen.glb"), "high");
-	for (const u of ["/assets/hdri/kitchen_probe.hdr", ...(LEAN ? [] : ["/assets/models/skyline.glb", "/assets/hdri/kitchen_window_reflection.hdr"]), "/assets/models/props.glb", "/assets/models/rat.glb", "/assets/models/rat_anims.glb", "/assets/models/rat_dances.glb", "/assets/models/record_player.glb"]) pf(sw(u));
+	for (const u of ["/assets/hdri/kitchen_probe.hdr", ...(LEAN ? [] : ["/assets/models/skyline.glb", "/assets/hdri/kitchen_window_reflection.hdr"]), "/assets/models/props.glb", "/assets/models/rat.glb", "/assets/models/record_player.glb"]) pf(sw(u));
 }
 
 const params = new URLSearchParams(location.search);
@@ -718,6 +718,7 @@ renderer.setAnimationLoop(loop);
 		loader.done();
 		if (!frozen && params.get("nointro") !== "1" && !params.has("cam")) rig.intro(BOOKMARKS[startCam], 4.2);
 		setTimeout(prebuildFocusBvh, 1500); // after the veil's fade
+		if (!frozen) setTimeout(() => dance.load(), 7000); // the moves and the beat map: nobody needs them before the first click on the record player
 	};
 	requestAnimationFrame(reveal);
 }

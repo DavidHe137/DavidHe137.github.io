@@ -1057,6 +1057,7 @@ export function createRig(root, opts = {}) {
 		clipTime: () => currentAction?.time ?? 0,
 		action: (n) => actions[n],
 		has: (n) => !!clipByName[n],
+		addClips(list) { for (const c of list) clipByName[c.name] ||= c; }, // (the dance moves, which come later)
 		// a pose looked at in passing (stage.js measures paws with it). What it leaves on the bones is the clean pose from here
 		// on: the mixer writes only what changed since it last wrote, and would leave a mixture of two poses otherwise
 		probe(clip, time) { setClips([{ name: clip, time, weight: 1 }]); mixer.update(0); saveClean(); },
