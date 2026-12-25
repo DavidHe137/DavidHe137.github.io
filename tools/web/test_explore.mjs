@@ -1,6 +1,6 @@
 // §24e explorable-camera smoke test (engine track): drag / right-drag / wheel / touch pinch move the camera inside
 // its limits, a drag that starts on a poster does not open it, a click still does, double-click and the home button
-// go back, and depth of field follows the screen centre.
+// go back, and exploring leaves the draw batches alone.
 // Usage: node tools/web/test_explore.mjs [outdir]     (exit code 1 on any failed check)
 import http from "node:http";
 import fs from "node:fs";
@@ -74,7 +74,8 @@ ok("right-drag pans", dist(s.target, t0) > 0.01, { moved: +dist(s.target, t0).to
 // 4) DoF follows the screen centre
 await frames(40);
 s = await state();
-ok("focus follows the centre", s.focusTarget > 0 && Math.abs(Math.log(s.focus / s.focusTarget)) < 0.2, { focus: s.focus, target: s.focusTarget });
+// (the lens blur that a focus was for is only in the full path. Its search trees re-sorted the batches' triangles: none here)
+ok("nothing re-sorts a batch", ...(await page.evaluate(() => { let n = 0, bad = 0; window.__engine.scene.traverse((x) => { if (!x.userData.gpuBatch) return; n++; if (x.geometry.boundsTree || !!x.geometry.index !== (x._multiDrawBytesPerElement > 1) && x._multiDrawCount) bad++; }); return [n > 0 && !bad, { batches: n, bad }]; })));
 
 // 5) limits: a long drag can't leave the camera box
 await page.mouse.move(500, 320);

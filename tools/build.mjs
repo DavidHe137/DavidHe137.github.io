@@ -1,5 +1,5 @@
 // Production bundle for /kitchen.html: node tools/build.mjs [--check]
-// One minified ES module (dist/kitchen.js) with three.js, three-mesh-bvh and every src/ module the lean path
+// One minified ES module (dist/kitchen.js) with three.js and every src/ module the lean path
 // loads, so the page makes one script request instead of a ~20-hop module waterfall across two origins.
 //   * tryImport("/src/x.js") calls get a static import() thunk (bundled inline, no HEAD probe).
 //   * import.meta.url in each src file becomes that file's served URL, so relative asset URLs keep working.
@@ -51,7 +51,7 @@ const plugin = {
 			return { path: path.join(nm, "three/examples/jsm", sub) };
 		});
 		b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: stubCode(STUBS[a.path]), loader: "js" }));
-		b.onResolve({ filter: /^three-mesh-bvh$/ }, () => ({ path: path.join(nm, "three-mesh-bvh/build/index.module.js") }));
+		b.onResolve({ filter: /^three-mesh-bvh$/ }, () => ({ external: true })); // (full path only)
 		b.onLoad({ filter: /\/src\/.*\.js$/ }, (a) => {
 			const rel = "/" + path.relative(root, a.path).split(path.sep).join("/");
 			let s = fs.readFileSync(a.path, "utf8");
@@ -60,6 +60,7 @@ const plugin = {
 				const target = path.relative(path.dirname(a.path), path.join(root, u)).split(path.sep).join("/");
 				return `tryImport(${JSON.stringify(u)}, () => import(${JSON.stringify(target.startsWith(".") ? target : "./" + target)}))`;
 			});
+			s = s.replace(/new URLSearchParams\(location\.search\)\.get\("render"\) !== "full"/g, "true"); // the bundle is always lean: what only the full path uses falls away
 			s = s.replace(/import\.meta\.url/g, `(location.origin + ${JSON.stringify(rel)})`);
 			return { contents: s, loader: "js" };
 		});

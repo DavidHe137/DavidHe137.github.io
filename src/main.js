@@ -26,15 +26,6 @@ import { Ambience } from "./ui/audio.js";
 import { loadBrigade } from "./engine/brigade.js";
 import { setupDance } from "./engine/dance_bridge.js";
 import { setupFX } from "./engine/fx.js";
-// Perf: BVH-accelerated raycasts (three-mesh-bvh). Same hits as brute force, ~100x fewer triangle tests. The
-// director's per-frame support pass (settleSupports) was ~115 ms/frame of brute-force triangle tests without it.
-// Optional: if the CDN import fails, raycasts fall back to three's brute force.
-try {
-	const bvh = await import("three-mesh-bvh");
-	THREE.BufferGeometry.prototype.computeBoundsTree = bvh.computeBoundsTree;
-	THREE.BufferGeometry.prototype.disposeBoundsTree = bvh.disposeBoundsTree;
-	THREE.Mesh.prototype.raycast = bvh.acceleratedRaycast;
-} catch (e) { console.warn("[perf] three-mesh-bvh unavailable, brute-force raycasts", e); }
 // Perf: the boot sequence awaits each module in turn (kitchen -> sky -> props -> rats -> dance), so each download
 // used to start only after the previous step's processing. Start every big download now (HTTP cache) so the network
 // overlaps the processing. Same URLs as the loaders use; a failed prefetch is harmless.
@@ -45,6 +36,15 @@ const prefetched = new Map();
 // props, record player, probes) picks them up unchanged (docs/contracts/assets.md).
 // §25 (user, 2026-12-14): lean is the DEFAULT render path; ?render=full keeps the PBR/post-stack path.
 const LEAN = new URLSearchParams(location.search).get("render") !== "full";
+// Perf: BVH-accelerated raycasts for the autofocus of the full path's depth of field. Never in lean, which has no such
+// blur: building the trees cost a third of the first seconds' script time, and computeBoundsTree re-sorts a geometry's
+// index. That is fatal for a gpu_batch, whose objects are ranges of one index: the egg bowl was drawn as noodles.
+if (!LEAN) try {
+	const bvh = await import("three-mesh-bvh");
+	THREE.BufferGeometry.prototype.computeBoundsTree = bvh.computeBoundsTree;
+	THREE.BufferGeometry.prototype.disposeBoundsTree = bvh.disposeBoundsTree;
+	THREE.Mesh.prototype.raycast = bvh.acceleratedRaycast;
+} catch (e) { console.warn("[perf] three-mesh-bvh unavailable, brute-force raycasts", e); }
 const LEAN_SWAP = LEAN ? {
 	"/assets/models/kitchen.glb": "/assets/models/kitchen_lean.glb",
 	"/assets/models/props.glb": "/assets/models/props_lean.glb",
@@ -564,7 +564,7 @@ const focusRay = new THREE.Raycaster();
 focusRay.firstHitOnly = true;
 let focusMeshes = null;
 const focusable = (o) => {
-	if (!o.isMesh || o.isSkinnedMesh || !o.visible || !o.layers.test(focusRay.layers) || o.userData.winReflOverlay) return false;
+	if (!o.isMesh || o.isSkinnedMesh || o.isBatchedMesh || !o.visible || !o.layers.test(focusRay.layers) || o.userData.winReflOverlay) return false;
 	if (o.material?.transparent && !o.material.depthWrite) return false; // fx sprites, steam
 	for (let p = o; p; p = p.parent) if (/^(rat_|fx_)/.test(p.name)) return false;
 	return true;
@@ -584,7 +584,7 @@ function focusTargets() {
 // Load perf: the first drag used to build every focus BVH in one frame (~200 ms on SwiftShader). Build them after
 // ready instead, one mesh per idle callback (live pages only: ?t= tools keep the exact old raycast state).
 function prebuildFocusBvh() {
-	if (frozen) return;
+	if (frozen || LEAN) return;
 	const todo = [];
 	scene.traverse((o) => { if (focusable(o) && needsBvh(o)) todo.push(o.geometry); });
 	todo.sort((a, b) => a.attributes.position.count - b.attributes.position.count); // small first
@@ -598,7 +598,7 @@ function prebuildFocusBvh() {
 }
 const _c0 = new THREE.Vector2(0, 0);
 function autoFocus() {
-	if (!orbit.active || rig.anim) return;
+	if (LEAN || !orbit.active || rig.anim) return; // (lean has no lens blur to focus)
 	focusMeshes ||= focusTargets();
 	focusRay.setFromCamera(_c0, camera);
 	focusRay.far = 30;
